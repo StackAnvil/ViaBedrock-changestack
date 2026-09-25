@@ -19,6 +19,10 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -26,14 +30,35 @@ import java.util.Map;
 public class MapTracker extends StoredObject {
 
     private final Map<Long, Integer> javaIds = new HashMap<>();
-    private int nextMapId;
+    private int nextJavaId;
 
     public MapTracker(final UserConnection user) {
         super(user);
     }
 
-    public int getJavaId(final long bedrockUuid) {
-        return this.javaIds.computeIfAbsent(bedrockUuid, ignored -> this.nextMapId++);
+    public int javaId(final long bedrockId) {
+        final Integer existingId = this.javaIds.get(bedrockId);
+        if (existingId != null) {
+            return existingId;
+        }
+
+        final int javaId = this.nextJavaId++;
+        this.javaIds.put(bedrockId, javaId);
+        return javaId;
+    }
+
+    public int itemJavaId(final long bedrockId) {
+        final Integer existingId = this.javaIds.get(bedrockId);
+        if (existingId != null) {
+            return existingId;
+        }
+
+        final int javaId = this.javaId(bedrockId);
+        final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, this.user());
+        request.write(BedrockTypes.VAR_LONG, bedrockId);
+        request.write(BedrockTypes.UNSIGNED_INT_LE, 0L); // client pixel count
+        request.sendToServer(BedrockProtocol.class);
+        return javaId;
     }
 
 }
