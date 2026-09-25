@@ -23,7 +23,18 @@ sourceSets {
     tool.runtimeClasspath += tool.compileClasspath
 }
 
+def stackAnvilMavenRepo = providers.gradleProperty("stackanvilMavenRepo")
+def cubeConverterDependency = stackAnvilMavenRepo.present
+    ? "org.oryxel.cube:cubeconverter:1.3-StackAnvil"
+    : "com.github.oryxel1:CubeConverter:abecffaaea"
+
 repositories {
+    if (stackAnvilMavenRepo.present) {
+        maven {
+            name = "StackAnvilLocal"
+            url = uri(stackAnvilMavenRepo.get())
+        }
+    }
     //mavenLocal() // Uncomment when updating
     maven {
         name = "ViaVersion"
@@ -95,7 +106,7 @@ dependencies {
     api "com.vdurmont:semver4j:3.1.0"
     api "com.mojang:brigadier:1.3.10"
     api "at.yawk.lz4:lz4-java:1.11.3"
-    api("com.github.oryxel1:CubeConverter:abecffaaea") {
+    api(cubeConverterDependency) {
         transitive = false
     }
     api("team.unnamed:mocha:3.0.1") {
