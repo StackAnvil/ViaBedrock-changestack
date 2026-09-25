@@ -74,6 +74,7 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
         ClientboundBedrockPackets.BIOME_DEFINITION_LIST,
         ClientboundBedrockPackets.DIMENSION_DATA,
         ClientboundBedrockPackets.AVAILABLE_COMMANDS,
+        ClientboundBedrockPackets.SYNC_ENTITY_PROPERTY,
         ClientboundBedrockPackets.START_GAME
     );
 
@@ -154,6 +155,7 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
 
         user.put(new InventoryTransactionRewriter(user));
         user.put(new MapTracker(user));
+        user.put(new EntityPropertyTracker(user));
     }
 
     @Override

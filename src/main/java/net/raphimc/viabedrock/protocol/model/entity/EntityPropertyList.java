@@ -1,0 +1,97 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package net.raphimc.viabedrock.protocol.model.entity;
+
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viaversion.libs.fastutil.ints.Int2IntMap;
+import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+public record EntityPropertyList(List<EntityProperty> intProperties, List<EntityProperty.FloatProperty> floatProperties) {
+
+    public EntityPropertyList {
+        intProperties = List.copyOf(intProperties);
+        floatProperties = List.copyOf(floatProperties);
+    }
+
+    public static Optional<EntityPropertyList> fromTag(final CompoundTag tag) {
+        final ListTag<CompoundTag> definitions = tag.getListTag("properties", CompoundTag.class);
+        if (definitions == null) {
+            return Optional.empty();
+        }
+
+        final List<EntityProperty> integers = new ArrayList<>();
+        final List<EntityProperty.FloatProperty> floats = new ArrayList<>();
+        for (CompoundTag definition : definitions) {
+            final String name = definition.getString("name");
+            if (name == null || name.isBlank() || !definition.contains("type")) {
+                return Optional.empty();
+            }
+            switch (definition.getInt("type")) {
+                case 0 -> integers.add(new EntityProperty.IntProperty(name, definition.getInt("min"), definition.getInt("max")));
+                case 1 -> floats.add(new EntityProperty.FloatProperty(name, definition.getFloat("min"), definition.getFloat("max")));
+                case 2 -> integers.add(new EntityProperty.BooleanProperty(name));
+                case 3 -> {
+                    final ListTag<StringTag> values = definition.getListTag("enum", StringTag.class);
+                    if (values == null || values.isEmpty()) {
+                        return Optional.empty();
+                    }
+                    integers.add(new EntityProperty.EnumProperty(name, values.stream().map(StringTag::getValue).toList()));
+                }
+                default -> {
+                    return Optional.empty();
+                }
+            }
+        }
+        return Optional.of(new EntityPropertyList(integers, floats));
+    }
+
+    public List<IntValue> resolveInts(final Int2IntMap values) {
+        final List<IntValue> resolved = new ArrayList<>(values.size());
+        for (Int2IntMap.Entry entry : values.int2IntEntrySet()) {
+            final int index = entry.getIntKey();
+            if (index >= 0 && index < this.intProperties.size()) {
+                resolved.add(new IntValue(this.intProperties.get(index), entry.getIntValue()));
+            }
+        }
+        return resolved;
+    }
+
+    public List<FloatValue> resolveFloats(final Int2ObjectMap<Float> values) {
+        final List<FloatValue> resolved = new ArrayList<>(values.size());
+        for (Int2ObjectMap.Entry<Float> entry : values.int2ObjectEntrySet()) {
+            final int index = entry.getIntKey();
+            if (index >= 0 && index < this.floatProperties.size()) {
+                resolved.add(new FloatValue(this.floatProperties.get(index), entry.getValue()));
+            }
+        }
+        return resolved;
+    }
+
+    public record IntValue(EntityProperty property, int value) {
+    }
+
+    public record FloatValue(EntityProperty.FloatProperty property, float value) {
+    }
+
+}

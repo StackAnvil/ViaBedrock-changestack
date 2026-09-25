@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.DataItemType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.BossEventOperationType;
+import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.EntityMetadataRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -64,6 +65,7 @@ public class Entity {
     protected String name;
     protected int age;
     protected boolean hasBossBar;
+    protected boolean hasNectar;
 
     // Mounting
     protected List<Long> passengers = new ArrayList<>();
@@ -102,6 +104,18 @@ public class Entity {
         setEntityData.send(BedrockProtocol.class);
     }
 
+    public final void updateEntityData(final EntityData[] entityData, final EntityProperties properties) {
+        final List<EntityData> javaEntityData = new ArrayList<>();
+        this.updateEntityData(entityData, javaEntityData);
+        this.translateEntityProperties(properties, javaEntityData);
+        if (!javaEntityData.isEmpty()) {
+            final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, this.user);
+            setEntityData.write(Types.VAR_INT, this.javaId); // entity id
+            setEntityData.write(VersionedTypes.V26_3.entityDataList, javaEntityData); // entity data
+            setEntityData.send(BedrockProtocol.class);
+        }
+    }
+
     public final void updateEntityData(final EntityData[] entityData, final List<EntityData> javaEntityData) {
         for (EntityData data : entityData) {
             final ActorDataIds dataId = ActorDataIds.getByValue(data.id());
@@ -121,6 +135,10 @@ public class Entity {
             }
         }
         this.onEntityDataChanged();
+    }
+
+    public final void translateEntityProperties(final EntityProperties properties, final List<EntityData> javaEntityData) {
+        EntityMetadataRewriter.rewriteProperties(this.user, this, properties, javaEntityData);
     }
 
     public void playSound(final String soundEvent) {
@@ -162,6 +180,14 @@ public class Entity {
 
     public EntityTypes26_3 javaType() {
         return this.javaType;
+    }
+
+    public boolean hasNectar() {
+        return this.hasNectar;
+    }
+
+    public void setHasNectar(final boolean hasNectar) {
+        this.hasNectar = hasNectar;
     }
 
     public Position3f position() {
