@@ -98,8 +98,7 @@ public final class ResourcePackPackets {
                             return;
                         }
                         final PacketWrapper response = PacketWrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, user);
-                        response.write(BedrockTypes.UNSIGNED_VAR_INT, ResourcePackResponse.DownloadingFinished.getValue()); // status
-                        response.write(BedrockTypes.STRING, "downloadingfinished"); // #blameMojang
+                        ResourcePackClientResponse.write(response, ResourcePackResponse.DownloadingFinished);
                         response.sendToServer(BedrockProtocol.class);
                     });
                 }).exceptionally(e -> {
@@ -108,8 +107,7 @@ public final class ResourcePackPackets {
                 });
             } else {
                 final PacketWrapper response = PacketWrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, wrapper.user());
-                response.write(BedrockTypes.UNSIGNED_VAR_INT, ResourcePackResponse.DownloadingFinished.getValue()); // status
-                response.write(BedrockTypes.STRING, "downloadingfinished"); // #blameMojang
+                ResourcePackClientResponse.write(response, ResourcePackResponse.DownloadingFinished);
                 response.sendToServer(BedrockProtocol.class);
             }
         });
@@ -213,17 +211,14 @@ public final class ResourcePackPackets {
                     if (resourcePackStorage != null) {
                         resourcePackStorage.setLoadedOnJavaClient();
                     }
-                    wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ResourcePackResponse.ResourcePackStackFinished.getValue()); // status
-                    wrapper.write(BedrockTypes.STRING, "resourcepackstackfinished"); // #blameMojang
+                    ResourcePackClientResponse.write(wrapper, ResourcePackResponse.ResourcePackStackFinished);
                 }
                 case FAILED_DOWNLOAD, FAILED_RELOAD, DISCARDED -> {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Client resource pack download/load failed");
-                    wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ResourcePackResponse.ResourcePackStackFinished.getValue()); // status
-                    wrapper.write(BedrockTypes.STRING, "resourcepackstackfinished"); // #blameMojang
+                    ResourcePackClientResponse.write(wrapper, ResourcePackResponse.ResourcePackStackFinished);
                 }
                 case DECLINED, INVALID_URL -> {
-                    wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ResourcePackResponse.ResourcePackStackFinished.getValue()); // status
-                    wrapper.write(BedrockTypes.STRING, "resourcepackstackfinished"); // #blameMojang
+                    ResourcePackClientResponse.write(wrapper, ResourcePackResponse.ResourcePackStackFinished);
                 }
                 case ACCEPTED, DOWNLOADED -> wrapper.cancel();
                 default -> throw new IllegalStateException("Unhandled ResourcePackAction: " + action);
@@ -277,8 +272,7 @@ public final class ResourcePackPackets {
 
     private static void sendStackFinished(final UserConnection user) {
         final PacketWrapper response = PacketWrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, user);
-        response.write(BedrockTypes.UNSIGNED_VAR_INT, ResourcePackResponse.ResourcePackStackFinished.getValue()); // status
-        response.write(BedrockTypes.STRING, "resourcepackstackfinished"); // #blameMojang
+        ResourcePackClientResponse.write(response, ResourcePackResponse.ResourcePackStackFinished);
         response.scheduleSendToServer(BedrockProtocol.class);
     }
 
