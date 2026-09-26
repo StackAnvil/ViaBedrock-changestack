@@ -28,6 +28,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.BitSets;
@@ -47,12 +48,19 @@ import net.raphimc.viabedrock.protocol.data.enums.java.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.*;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
+import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.Locale;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
@@ -112,8 +120,8 @@ public final class ClientPlayerPackets {
                         wrapper.write(Types.VAR_INT, chunkTracker.getDimension().ordinal()); // dimension id
                         wrapper.write(Types.STRING, chunkTracker.getDimension().getKey()); // dimension name
                         wrapper.write(Types.LONG, 0L); // hashed seed
-                        wrapper.write(Types.BYTE, (byte) clientPlayer.javaGameMode().ordinal()); // game mode
-                        wrapper.write(Types.BYTE, (byte) -1); // previous game mode
+                        wrapper.write(Types.VAR_INT, clientPlayer.javaGameMode().ordinal()); // game mode
+                        wrapper.write(Types.OPTIONAL_VAR_INT, null); // previous game mode
                         wrapper.write(Types.BOOLEAN, false); // is debug
                         wrapper.write(Types.BOOLEAN, gameSession.isFlatGenerator()); // is flat
                         wrapper.write(Types.OPTIONAL_GLOBAL_POSITION, null); // last death position
@@ -227,18 +235,24 @@ public final class ClientPlayerPackets {
             wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
 
             final Pair<UUID, String> playerListEntry = playerList.getPlayer(entityUniqueId);
-            if (playerListEntry == null) {
+            // The local actor can receive game mode updates without a player list entry.
+            final boolean localPlayer = entityUniqueId == clientPlayer.abilities().entityUniqueId()
+                || (playerListEntry != null && playerListEntry.key().equals(clientPlayer.javaUuid()));
+            if (playerListEntry == null && !localPlayer) {
                 wrapper.cancel();
                 return;
+            }
+            if (localPlayer) {
+                clientPlayer.setGameType(gameType);
             }
 
             wrapper.write(Types.PROFILE_ACTIONS_ENUM1_21_4, BitSets.create(8, PlayerInfoUpdateAction.UPDATE_GAME_MODE)); // actions
             wrapper.write(Types.VAR_INT, 1); // length
-            wrapper.write(Types.UUID, playerListEntry.key()); // uuid
-            wrapper.write(Types.VAR_INT, GameTypeRewriter.getEffectiveGameMode(gameType, gameSession.getLevelGameType()).ordinal()); // game mode
+            wrapper.write(Types.UUID, localPlayer ? clientPlayer.javaUuid() : playerListEntry.key()); // uuid
+            wrapper.write(Types.VAR_INT, localPlayer ? clientPlayer.javaGameMode().ordinal()
+                : GameTypeRewriter.getEffectiveGameMode(gameType, gameSession.getLevelGameType()).ordinal()); // game mode
 
-            if (playerListEntry.key().equals(clientPlayer.javaUuid())) {
-                clientPlayer.setGameType(gameType);
+            if (localPlayer) {
                 CLIENT_PLAYER_GAME_MODE_UPDATE.handle(wrapper);
             }
         });
@@ -351,8 +365,8 @@ public final class ClientPlayerPackets {
                     chunkTracker.handleBlockChange(position, 0, chunkTracker.bedrockAirId());
                     PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, ProtocolConstants.JAVA_AIR_ID);
                 }
-                case SWAP_ITEM_WITH_OFFHAND, STAB -> {
-                }
+                case SWAP_ITEM_WITH_OFFHAND -> swapOffhand(wrapper);
+                case STAB -> { }
                 default -> throw new IllegalStateException("Unhandled PlayerActionAction: " + action);
             }
 
@@ -642,6 +656,35 @@ public final class ClientPlayerPackets {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.MissedSwing);
             }
         });
+    }
+
+    private static void swapOffhand(final PacketWrapper wrapper) {
+        final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
+        final InventoryContainer hotbar = inventory.getInventoryContainer();
+        final OffhandContainer offhand = inventory.getOffhandContainer();
+        final int slot = Byte.toUnsignedInt(hotbar.getSelectedHotbarSlot());
+        final BedrockItem held = hotbar.getItem(slot);
+        final BedrockItem equipped = offhand.getItem(0);
+        if (held.isEmpty() && equipped.isEmpty()) {
+            return;
+        }
+
+        final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
+                0, null,
+                List.of(
+                        new InventoryActionData(
+                                new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
+                                slot, held, equipped),
+                        new InventoryActionData(
+                                new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_OFFHAND.getValue(), InventorySourceFlags.No_Flag),
+                                0, equipped, held)),
+                ComplexInventoryTransaction_Type.NormalTransaction,
+                new InventoryTransactionData.NormalTransactionData());
+        final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
+        packet.write(wrapper.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType(), transaction);
+        packet.sendToServer(BedrockProtocol.class);
+        hotbar.setItem(slot, equipped.copy());
+        offhand.setItem(0, held.copy());
     }
 
     private ClientPlayerPackets() {

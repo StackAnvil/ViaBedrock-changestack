@@ -35,6 +35,8 @@ public final class ItemStackActionType extends Type<ItemStackRequestAction> {
 
     @Override
     public void write(final ByteBuf buffer, final ItemStackRequestAction value) {
+        // Cereal writes the oneOf variant index before the action's own type field.
+        BedrockTypes.UNSIGNED_VAR_INT.write(buffer, value.getType().getValue());
         buffer.writeByte(value.getType().getValue());
         if (value instanceof ItemStackRequestAction.TakeAction action) {
             buffer.writeByte(action.count());

@@ -71,9 +71,7 @@ public class InventoryContainer extends Container {
 
     @Override
     public FullContainerName getFullContainerName(final int slot) {
-        return new FullContainerName(
-                slot < 9 ? ContainerEnumName.HotbarContainer : ContainerEnumName.InventoryContainer,
-                null);
+        return new FullContainerName(ContainerEnumName.CombinedHotbarAndInventoryContainer, null);
     }
 
     @Override

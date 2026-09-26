@@ -22,11 +22,13 @@ import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.Holder;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
 import com.viaversion.viaversion.libs.mcstructs.converter.impl.v1_21_5.NbtConverter_v1_21_5;
 import com.viaversion.viaversion.libs.mcstructs.core.Identifier;
@@ -68,14 +70,20 @@ import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
+import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.model.recipe.EnchantData;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.InventoryTypes;
@@ -94,6 +102,27 @@ public final class InventoryPackets {
                 + " text only elements. Clicking it has the same effect as closing the dialog.";
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.CREATIVE_CONTENT, null, wrapper -> {
+            wrapper.cancel();
+            final int groups = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            for (int i = 0; i < groups; i++) {
+                wrapper.read(Types.UNSIGNED_BYTE); // category
+                wrapper.read(BedrockTypes.STRING); // name
+                readCreativeItem(wrapper); // icon
+            }
+
+            final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
+            itemRewriter.clearCreativeItems();
+            final int entries = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            for (int i = 0; i < entries; i++) {
+                wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // creative net ID
+                final BedrockItem item = readCreativeItem(wrapper);
+                wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // group index
+                if (!item.isEmpty()) {
+                    itemRewriter.addCreativeItem(item);
+                }
+            }
+        });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_OPEN,
                 ClientboundPackets26_3.OPEN_SCREEN,
@@ -1009,17 +1038,36 @@ public final class InventoryPackets {
                 null,
                 wrapper -> {
                     wrapper.cancel();
-                    wrapper.read(Types.SHORT); // slot
-                    wrapper.read(VersionedTypes.V26_3.lengthPrefixedItem); // item
+                    final int javaSlot = wrapper.read(Types.SHORT);
+                    final Item javaItem = wrapper.read(VersionedTypes.V26_3.lengthPrefixedItem);
 
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
-                    if (inventoryTracker.getPendingCloseContainer() != null) {
-                        wrapper.cancel();
+                    final InventoryContainer inventory = inventoryTracker.getInventoryContainer();
+                    if (javaSlot < 36 || javaSlot >= 45 || javaItem.isEmpty()
+                            || inventoryTracker.getPendingCloseContainer() != null) {
+                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventory);
                         return;
                     }
-                    PacketFactory.sendJavaContainerSetContent(
-                            wrapper.user(), inventoryTracker.getInventoryContainer());
+                    final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
+                    final BedrockItem creativeItem = itemRewriter.creativeItem(javaItem);
+                    final int slot = inventory.bedrockSlot(javaSlot);
+                    if (creativeItem == null || !inventory.getItem(slot).isEmpty()) {
+                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventory);
+                        return;
+                    }
+                    final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
+                            0, null,
+                            List.of(
+                                    new InventoryActionData(new InventorySource(InventorySourceType.Creative_Inventory, ContainerID.CONTAINER_ID_NONE.getValue(), InventorySourceFlags.No_Flag),
+                                            1, creativeItem, BedrockItem.empty()),
+                                    new InventoryActionData(new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
+                                            slot, BedrockItem.empty(), creativeItem)),
+                            ComplexInventoryTransaction_Type.NormalTransaction,
+                            new InventoryTransactionData.NormalTransactionData());
+                    final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
+                    packet.write(wrapper.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType(), transaction);
+                    packet.sendToServer(BedrockProtocol.class);
                 });
         protocol.registerServerbound(
                 ServerboundPackets26_3.CUSTOM_CLICK_ACTION,
@@ -1164,6 +1212,22 @@ public final class InventoryPackets {
                     // 9)
                     wrapper.write(Types.BOOLEAN, includeData); // include data
                 });
+    }
+
+    private static BedrockItem readCreativeItem(final PacketWrapper wrapper) throws InformativeException {
+        final int id = wrapper.read(BedrockTypes.VAR_INT);
+        final int amount = wrapper.read(BedrockTypes.UNSIGNED_SHORT_LE);
+        final int data = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+        final int blockRuntimeId = wrapper.read(BedrockTypes.VAR_INT);
+        wrapper.read(BedrockTypes.BYTE_ARRAY); // user data
+        if (id == 0) {
+            return BedrockItem.empty();
+        }
+        final BedrockItem item = new BedrockItem(id);
+        item.setAmount(amount);
+        item.setData(data);
+        item.setBlockRuntimeId(blockRuntimeId);
+        return item;
     }
 
     private static void addTextToDialog(

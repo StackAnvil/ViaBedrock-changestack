@@ -81,6 +81,7 @@ class ItemStackCodecTest {
         final ItemStackRequestSlotInfo slot = new ItemStackRequestSlotInfo(FullContainerName.EMPTY, (byte) 50, -57);
         type.write(buffer, slot);
 
+        assertArrayEquals(new byte[]{0, 0, 50, (byte) 0xC7, -1, -1, -1}, bytes(buffer));
         assertEquals(slot, type.read(buffer));
         assertEquals(0, buffer.readableBytes());
     }
@@ -94,7 +95,7 @@ class ItemStackCodecTest {
                 List.of(new ItemStackRequestAction.CraftRecipeAction(42, 1)), List.of(),
                 TextProcessingEventOrigin.AnvilText));
 
-        assertArrayEquals(new byte[]{1, 1, 10, 42, 1, 0, 4, 0, 0, 0}, bytes(buffer));
+        assertArrayEquals(new byte[]{1, 1, 10, 10, 42, 1, 0, 4, 0, 0, 0}, bytes(buffer));
     }
 
     @Test
@@ -102,9 +103,9 @@ class ItemStackCodecTest {
         final ByteBuf container = Unpooled.buffer();
         new ItemStackSlotRequestType().write(container,
                 new ItemStackRequestSlotInfo(
-                        new FullContainerName(ContainerEnumName.InventoryContainer, null),
+                        new FullContainerName(ContainerEnumName.CombinedHotbarAndInventoryContainer, null),
                         (byte) 5, 0));
-        assertArrayEquals(new byte[]{32, 0, 5, 0}, bytes(container));
+        assertArrayEquals(new byte[]{12, 0, 5, 0, 0, 0, 0}, bytes(container));
 
         final ByteBuf source = Unpooled.buffer();
         new InventorySourcePacketType().write(source,

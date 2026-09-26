@@ -62,6 +62,7 @@ import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.logging.Level;
 
@@ -78,6 +79,7 @@ public class ItemRewriter extends StoredObject {
     private final Type<BedrockItem> newItemType;
     private final Type<BedrockItem> optionalNewItemType;
     private final Type<BedrockItem[]> newItemArrayType;
+    private final Int2ObjectMap<BedrockItem> creativeItemStacks = new Int2ObjectOpenHashMap<>();
 
     static {
         // TODO: Add missing item nbt rewriters
@@ -400,6 +402,31 @@ public class ItemRewriter extends StoredObject {
     public BedrockItem bedrockItem(final Item javaItem) {
         throw new UnsupportedOperationException(
                 "Translating Java items to Bedrock is not yet supported");
+    }
+
+    public void clearCreativeItems() {
+        this.creativeItemStacks.clear();
+    }
+
+    public void addCreativeItem(final BedrockItem item) {
+        final Item javaItem = this.javaItem(item);
+        if (!javaItem.isEmpty()) {
+            final String bedrockName = this.items.inverse().get(item.identifier());
+            final String javaName = BedrockProtocol.MAPPINGS.getJavaItems().inverse().get(javaItem.identifier());
+            if (!this.creativeItemStacks.containsKey(javaItem.identifier()) || Objects.equals(bedrockName, javaName)) {
+                this.creativeItemStacks.put(javaItem.identifier(), item.copy());
+            }
+        }
+    }
+
+    public BedrockItem creativeItem(final Item item) {
+        final BedrockItem creativeItem = this.creativeItemStacks.get(item.identifier());
+        if (creativeItem == null) {
+            return null;
+        }
+        final BedrockItem result = creativeItem.copy();
+        result.setAmount(item.amount());
+        return result;
     }
 
     public BedrockItem[] bedrockItems(final Item[] javaItems) {
