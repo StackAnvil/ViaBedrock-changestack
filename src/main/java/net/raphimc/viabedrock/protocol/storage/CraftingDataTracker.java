@@ -167,7 +167,7 @@ public final class CraftingDataTracker extends StoredObject {
                 continue;
             }
             final ItemDescriptor descriptor = recipe.getIngredients().get(0);
-            if (!(descriptor instanceof ItemDescriptor.DeferredDescriptor ingredient)) {
+            if (!(descriptor instanceof ItemDescriptor.ItemNameDescriptor ingredient)) {
                 continue;
             }
             final Integer bedrockId = rewriter.getItems().get(ingredient.fullName());

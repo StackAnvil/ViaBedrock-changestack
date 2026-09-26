@@ -33,55 +33,57 @@ public class NetworkItemDescriptorType extends Type<ItemDescriptor> {
 
     @Override
     public ItemDescriptor read(final ByteBuf buffer) {
-        final ItemDescriptorType type = ItemDescriptorType.getByValue(buffer.readUnsignedByte());
-        if (type == null
-                || type == ItemDescriptorType.DEFAULT
-                || type == ItemDescriptorType.COMPLEX_ALIAS) {
-            throw new IllegalArgumentException("Unknown recipe ingredient descriptor: " + type);
-        }
-        final ItemDescriptor descriptor =
-            switch (type) {
-                case INVALID -> new ItemDescriptor.InvalidDescriptor();
-                case DEFERRED ->
-                    new ItemDescriptor.DeferredDescriptor(
-                                    BedrockTypes.STRING.read(buffer),
-                                    BedrockTypes.VAR_INT.read(buffer));
-                case MOLANG ->
-                    new ItemDescriptor.MolangDescriptor(
-                                    BedrockTypes.STRING.read(buffer), buffer.readShortLE());
-                case ITEM_TAG ->
-                    new ItemDescriptor.ItemTagDescriptor(BedrockTypes.STRING.read(buffer));
-                default -> throw new IllegalStateException("Unexpected descriptor: " + type);
+        final int variant = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        final ItemDescriptor descriptor;
+        if (variant == 0) {
+            BedrockTypes.VAR_INT.read(buffer); // empty descriptor metadata
+            descriptor = new ItemDescriptor.InvalidDescriptor();
+        } else if (variant == 1) {
+            final String type = BedrockTypes.STRING.read(buffer);
+            descriptor = switch (type) {
+                case "name" -> new ItemDescriptor.ItemNameDescriptor(
+                    BedrockTypes.STRING.read(buffer), BedrockTypes.VAR_INT.read(buffer));
+                case "molang" -> new ItemDescriptor.MolangDescriptor(
+                    BedrockTypes.STRING.read(buffer), buffer.readShortLE());
+                case "item_tag" -> {
+                    final String itemTag = BedrockTypes.STRING.read(buffer);
+                    BedrockTypes.VAR_INT.read(buffer); // tag descriptor metadata
+                    yield new ItemDescriptor.ItemTagDescriptor(itemTag);
+                }
+                default -> throw new IllegalArgumentException("Unknown recipe ingredient descriptor: " + type);
             };
-        return descriptor.withAmount(buffer.readUnsignedShortLE());
+        } else {
+            throw new IllegalArgumentException("Unknown recipe ingredient variant: " + variant);
+        }
+        return descriptor.withAmount(BedrockTypes.VAR_INT.read(buffer));
     }
 
     @Override
     public void write(final ByteBuf buffer, final ItemDescriptor value) {
         final ItemDescriptorType type = value.getType();
-        if (type == ItemDescriptorType.DEFAULT || type == ItemDescriptorType.COMPLEX_ALIAS) {
-            throw new IllegalArgumentException(
-                    "Descriptor cannot be encoded in protocol 2193: " + type);
-        }
-        buffer.writeByte(type.getValue());
+        BedrockTypes.UNSIGNED_VAR_INT.write(buffer, type == ItemDescriptorType.INVALID ? 0 : 1);
         switch (type) {
-            case DEFERRED -> {
-                final var descriptor = (ItemDescriptor.DeferredDescriptor) value;
+            case ITEM_NAME -> {
+                BedrockTypes.STRING.write(buffer, "name");
+                final var descriptor = (ItemDescriptor.ItemNameDescriptor) value;
                 BedrockTypes.STRING.write(buffer, descriptor.fullName());
                 BedrockTypes.VAR_INT.write(buffer, descriptor.auxValue());
             }
             case MOLANG -> {
+                BedrockTypes.STRING.write(buffer, "molang");
                 final var descriptor = (ItemDescriptor.MolangDescriptor) value;
                 BedrockTypes.STRING.write(buffer, descriptor.tagExpression());
                 buffer.writeShortLE(descriptor.molangVersion());
             }
-            case ITEM_TAG ->
+            case ITEM_TAG -> {
+                BedrockTypes.STRING.write(buffer, "item_tag");
                 BedrockTypes.STRING.write(
-                            buffer, ((ItemDescriptor.ItemTagDescriptor) value).itemTag());
-            case INVALID -> { }
-            default -> throw new IllegalStateException("Unexpected descriptor: " + type);
+                    buffer, ((ItemDescriptor.ItemTagDescriptor) value).itemTag());
+                BedrockTypes.VAR_INT.write(buffer, (int) Short.MAX_VALUE);
+            }
+            case INVALID -> BedrockTypes.VAR_INT.write(buffer, (int) Short.MAX_VALUE);
         }
-        buffer.writeShortLE(value.amount());
+        BedrockTypes.VAR_INT.write(buffer, value.amount());
     }
 
 }

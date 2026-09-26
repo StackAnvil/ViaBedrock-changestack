@@ -41,15 +41,15 @@ public interface ItemDescriptor {
         return auxValue == -1 || auxValue == Short.MAX_VALUE || auxValue == item.data();
     }
 
-    record DeferredDescriptor(String fullName, int auxValue, int amount) implements ItemDescriptor {
+    record ItemNameDescriptor(String fullName, int auxValue, int amount) implements ItemDescriptor {
 
-        public DeferredDescriptor(final String fullName, final int auxValue) {
+        public ItemNameDescriptor(final String fullName, final int auxValue) {
             this(fullName, auxValue, 1);
         }
 
         @Override
         public ItemDescriptorType getType() {
-            return ItemDescriptorType.DEFERRED;
+            return ItemDescriptorType.ITEM_NAME;
         }
 
         @Override
@@ -65,7 +65,7 @@ public interface ItemDescriptor {
 
         @Override
         public ItemDescriptor withAmount(final int amount) {
-            return new DeferredDescriptor(this.fullName, this.auxValue, amount);
+            return new ItemNameDescriptor(this.fullName, this.auxValue, amount);
         }
     }
 

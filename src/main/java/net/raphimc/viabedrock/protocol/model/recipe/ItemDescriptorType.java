@@ -23,11 +23,9 @@ import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 public enum ItemDescriptorType {
 
     INVALID(0),
-    DEFAULT(4),
+    ITEM_NAME(1),
     MOLANG(2),
-    ITEM_TAG(3),
-    DEFERRED(1),
-    COMPLEX_ALIAS(5);
+    ITEM_TAG(3);
 
     private static final Int2ObjectMap<ItemDescriptorType> BY_VALUE = new Int2ObjectOpenHashMap<>();
     private final int value;

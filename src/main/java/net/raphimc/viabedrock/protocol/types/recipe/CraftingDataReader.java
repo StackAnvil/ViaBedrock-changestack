@@ -158,7 +158,11 @@ public final class CraftingDataReader {
     }
 
     private static void readUnlocking(final PacketWrapper packet) {
-        if (packet.read(BedrockTypes.VAR_INT) == 0) {
+        if (!packet.read(Types.BOOLEAN)) {
+            return;
+        }
+        packet.read(BedrockTypes.VAR_INT); // unlock context
+        if (packet.read(Types.BOOLEAN)) {
             packet.read(INGREDIENTS);
         }
     }
