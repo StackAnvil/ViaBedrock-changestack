@@ -230,7 +230,7 @@ public final class JoinPackets {
                 final EditorWorldType editorWorldType = EditorWorldType.getByValue(wrapper.read(BedrockTypes.VAR_INT)); // world editor type
                 wrapper.read(Types.BOOLEAN); // created in world editor
                 wrapper.read(Types.BOOLEAN); // exported from world editor
-                final int currentTime = wrapper.read(BedrockTypes.VAR_INT); // day cycle stop time
+                final int dayCycleStopTime = wrapper.read(BedrockTypes.VAR_INT); // day cycle stop time
                 wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // education edition offers
                 wrapper.read(Types.BOOLEAN); // education features enabled
                 wrapper.read(BedrockTypes.STRING); // education product id
@@ -381,7 +381,7 @@ public final class JoinPackets {
                 clientPlayer.setGameType(playerGameType);
                 clientPlayer.setName(wrapper.user().getProtocolInfo().getUsername());
 
-                wrapper.user().put(new JoinGameStorage(levelName, difficulty, rainLevel, lightningLevel, currentTime, chunkTickRange));
+                wrapper.user().put(new JoinGameStorage(levelName, difficulty, rainLevel, lightningLevel, dayCycleStopTime, chunkTickRange));
                 wrapper.user().put(new GameRulesStorage(wrapper.user(), gameRules));
                 wrapper.user().put(new BlockStateRewriter(blockProperties, hashedRuntimeBlockIds));
                 wrapper.user().put(new ItemRewriter(wrapper.user(), new ItemEntry[0]));
@@ -628,9 +628,15 @@ public final class JoinPackets {
             }
         }
 
-        final PacketWrapper setTime = PacketWrapper.create(ClientboundBedrockPackets.SET_TIME, user);
-        setTime.write(BedrockTypes.VAR_INT, joinGameStorage.currentTime()); // time of day
-        setTime.send(BedrockProtocol.class, false);
+        final PacketWrapper setTime = PacketWrapper.create(ClientboundPackets26_3.SET_TIME, user);
+        WorldPackets.writeJavaTime(setTime, gameSession.getLevelTime(),
+            initialDayTime(joinGameStorage.dayCycleStopTime(), gameSession.getLevelTime()),
+            gameRulesStorage.getGameRule("doDayLightCycle"));
+        setTime.send(BedrockProtocol.class);
+    }
+
+    static long initialDayTime(final int dayCycleStopTime, final long levelTime) {
+        return dayCycleStopTime >= 0 ? dayCycleStopTime : levelTime;
     }
 
     private JoinPackets() {

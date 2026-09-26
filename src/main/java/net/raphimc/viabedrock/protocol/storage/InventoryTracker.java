@@ -108,6 +108,33 @@ public class InventoryTracker extends StoredObject {
         return null;
     }
 
+    public Container getContainerClientboundSlot(
+            final byte containerId,
+            final int slot,
+            final FullContainerName containerName,
+            final BedrockItem storageItem) {
+        if (containerId == this.hudContainer.containerId()
+                && this.currentContainer != null) {
+            if (slot == 50 && containerName == null) {
+                return this.hudContainer;
+            }
+            final FullContainerName currentSlotName;
+            try {
+                currentSlotName = this.currentContainer.getFullContainerName(slot);
+            } catch (final IllegalArgumentException exception) {
+                return this.hudContainer;
+            }
+            if (currentSlotName.name() != ContainerEnumName.LevelEntityContainer
+                    && currentSlotName.name() != ContainerEnumName.CreatedOutputContainer
+                    && (containerName == null || currentSlotName.equals(containerName))
+                    && this.currentContainer.javaSlot(slot) >= 0
+                    && this.currentContainer.javaSlot(slot) < this.currentContainer.size()) {
+                return this.currentContainer;
+            }
+        }
+        return this.getContainerClientbound(containerId, containerName, storageItem);
+    }
+
     public Container getContainerServerbound(final byte containerId) {
         if (this.currentContainer != null
                 && containerId == this.currentContainer.javaContainerId()) {

@@ -147,7 +147,7 @@ public class Entity {
         levelSoundEvent.write(BedrockTypes.POSITION_3F, this.position); // position
         levelSoundEvent.write(BedrockTypes.VAR_INT, 0); // data
         levelSoundEvent.write(BedrockTypes.STRING, this.type); // entity identifier
-        levelSoundEvent.write(Types.BOOLEAN, false); // is baby mob
+        levelSoundEvent.write(Types.BOOLEAN, this.entityFlags().contains(ActorFlags.BABY)); // is baby mob
         levelSoundEvent.write(Types.BOOLEAN, false); // is global sound
         levelSoundEvent.write(BedrockTypes.LONG_LE, -1L); // entity unique id
         levelSoundEvent.write(BedrockTypes.OPTIONAL_POSITION_3F, null); // fire at position

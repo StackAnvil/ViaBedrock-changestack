@@ -135,9 +135,9 @@ public final class WorldEffectPackets {
 
             wrapper.write(Types.SOUND_EVENT, Holder.of(javaSound.id())); // sound id
             wrapper.write(Types.VAR_INT, javaSound.category().ordinal()); // category
-            wrapper.write(Types.INT, position.x()); // x
-            wrapper.write(Types.INT, position.y()); // y
-            wrapper.write(Types.INT, position.z()); // z
+            wrapper.write(Types.INT, position.x() * 8); // x
+            wrapper.write(Types.INT, position.y() * 8); // y
+            wrapper.write(Types.INT, position.z() * 8); // z
             wrapper.write(Types.FLOAT, volume); // volume
             wrapper.write(Types.FLOAT, pitch); // pitch
             wrapper.write(Types.LONG, ThreadLocalRandom.current().nextLong()); // seed
@@ -717,9 +717,17 @@ public final class WorldEffectPackets {
         }
         SoundDefinitions.ConfiguredSound configuredSound = null;
         if (!entityIdentifier.isEmpty()) { // entity specific sound
-            configuredSound = soundEvents.get(Key.namespaced(entityIdentifier));
+            final String entityId = Key.namespaced(entityIdentifier);
+            configuredSound = soundEvents.get(entityId);
+            if (configuredSound == null && "minecraft:chicken".equals(entityId) && soundEvent.endsWith(".baby")) {
+                final String adultEvent = soundEvent.substring(0, soundEvent.length() - ".baby".length());
+                final Map<String, SoundDefinitions.ConfiguredSound> adultSounds = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents().get(adultEvent);
+                if (adultSounds != null && (configuredSound = adultSounds.get(entityId)) != null) {
+                    return babyMobSound(adultEvent, entityId, configuredSound);
+                }
+            }
             if (isBabyMob && configuredSound != null) {
-                configuredSound = new SoundDefinitions.ConfiguredSound(configuredSound.sound(), configuredSound.minVolume(), configuredSound.maxVolume(), configuredSound.minPitch() + 0.5F, configuredSound.maxPitch() + 0.5F);
+                configuredSound = babyMobSound(soundEvent, entityId, configuredSound);
             }
         }
         if (configuredSound == null && data != -1) { // block specific sound
@@ -745,6 +753,22 @@ public final class WorldEffectPackets {
             configuredSound = soundEvents.get(null); // generic sound
         }
         return configuredSound;
+    }
+
+    private static SoundDefinitions.ConfiguredSound babyMobSound(final String soundEvent, final String entityIdentifier, final SoundDefinitions.ConfiguredSound sound) {
+        if ("minecraft:chicken".equals(entityIdentifier)) {
+            final String babyChickenSound = switch (soundEvent) {
+                case "ambient" -> "mob.baby_chicken.ambient";
+                case "death" -> "mob.baby_chicken.death";
+                case "hurt" -> "mob.baby_chicken.hurt";
+                case "step" -> "mob.baby_chicken.step";
+                default -> null;
+            };
+            if (babyChickenSound != null) {
+                return new SoundDefinitions.ConfiguredSound(babyChickenSound, sound.minVolume(), sound.maxVolume(), sound.minPitch(), sound.maxPitch());
+            }
+        }
+        return new SoundDefinitions.ConfiguredSound(sound.sound(), sound.minVolume(), sound.maxVolume(), sound.minPitch() + 0.5F, sound.maxPitch() + 0.5F);
     }
 
     private WorldEffectPackets() {

@@ -89,7 +89,7 @@ public class EntityTracker extends StoredObject {
             this.clientPlayerEntity = playerEntity;
         }
 
-        final Entity prevEntity = this.entities.put(entity.uniqueId(), entity);
+        final Entity prevEntity = this.entities.get(entity.uniqueId());
         if (prevEntity != null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate entity unique ID: " + entity.uniqueId());
             this.removeEntity(prevEntity);
@@ -97,6 +97,7 @@ public class EntityTracker extends StoredObject {
             removeEntities.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{prevEntity.javaId()}); // entity ids
             removeEntities.send(BedrockProtocol.class);
         }
+        this.entities.put(entity.uniqueId(), entity);
         if (this.javaIdToUniqueId.put(entity.javaId(), (Long) entity.uniqueId()) != null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate Java entity ID: " + entity.javaId());
         }
@@ -119,7 +120,27 @@ public class EntityTracker extends StoredObject {
         this.entities.remove(entity.uniqueId());
         this.runtimeIdToUniqueId.remove(entity.runtimeId());
         this.javaIdToUniqueId.remove(entity.javaId());
+        for (Entity trackedEntity : this.entities.values()) {
+            trackedEntity.removePassenger(entity.uniqueId());
+        }
+        if (this.clientPlayerEntity != null && this.clientPlayerEntity.mountEntityRuntimeId() == entity.runtimeId()) {
+            this.clientPlayerEntity.setMountEntityRuntimeId(-1);
+            this.clientPlayerEntity.setRequestedDismount(false);
+        }
         entity.remove();
+    }
+
+    public List<Entity> getTrackedPassengers(final Entity vehicle) {
+        final List<Entity> passengers = new ArrayList<>();
+        for (long passengerUid : List.copyOf(vehicle.passengers())) {
+            final Entity passenger = this.getEntityByUid(passengerUid);
+            if (passenger == null) {
+                vehicle.removePassenger(passengerUid);
+            } else {
+                passengers.add(passenger);
+            }
+        }
+        return passengers;
     }
 
     public void spawnItemFrame(final BlockPosition position, final BlockState blockState) {

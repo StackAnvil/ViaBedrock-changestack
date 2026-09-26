@@ -22,7 +22,6 @@ import com.viaversion.viaversion.api.type.Type;
 import io.netty.buffer.ByteBuf;
 
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
-import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptorType;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 public class NetworkItemDescriptorType extends Type<ItemDescriptor> {
@@ -34,51 +33,50 @@ public class NetworkItemDescriptorType extends Type<ItemDescriptor> {
     @Override
     public ItemDescriptor read(final ByteBuf buffer) {
         final int variant = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
-        final ItemDescriptor descriptor;
-        if (variant == 0) {
-            BedrockTypes.VAR_INT.read(buffer); // empty descriptor metadata
-            descriptor = new ItemDescriptor.InvalidDescriptor();
-        } else if (variant == 1) {
-            final String type = BedrockTypes.STRING.read(buffer);
-            descriptor = switch (type) {
+        final ItemDescriptor descriptor = switch (variant) {
+            case 0 -> {
+                BedrockTypes.VAR_INT.read(buffer); // empty descriptor aux value
+                yield new ItemDescriptor.InvalidDescriptor();
+            }
+            case 1 -> switch (BedrockTypes.STRING.read(buffer)) {
                 case "name" -> new ItemDescriptor.ItemNameDescriptor(
-                    BedrockTypes.STRING.read(buffer), BedrockTypes.VAR_INT.read(buffer));
+                        BedrockTypes.STRING.read(buffer), BedrockTypes.VAR_INT.read(buffer));
                 case "molang" -> new ItemDescriptor.MolangDescriptor(
-                    BedrockTypes.STRING.read(buffer), buffer.readShortLE());
+                        BedrockTypes.STRING.read(buffer), buffer.readShortLE());
                 case "item_tag" -> {
-                    final String itemTag = BedrockTypes.STRING.read(buffer);
-                    BedrockTypes.VAR_INT.read(buffer); // tag descriptor metadata
-                    yield new ItemDescriptor.ItemTagDescriptor(itemTag);
+                    final String tag = BedrockTypes.STRING.read(buffer);
+                    BedrockTypes.VAR_INT.read(buffer); // item tag aux value
+                    yield new ItemDescriptor.ItemTagDescriptor(tag);
                 }
-                default -> throw new IllegalArgumentException("Unknown recipe ingredient descriptor: " + type);
+                default -> throw new IllegalArgumentException("Unknown recipe ingredient subtype");
             };
-        } else {
-            throw new IllegalArgumentException("Unknown recipe ingredient variant: " + variant);
-        }
+            default -> throw new IllegalArgumentException(
+                    "Unknown recipe ingredient variant: " + variant);
+        };
         return descriptor.withAmount(BedrockTypes.VAR_INT.read(buffer));
     }
 
     @Override
     public void write(final ByteBuf buffer, final ItemDescriptor value) {
-        final ItemDescriptorType type = value.getType();
-        BedrockTypes.UNSIGNED_VAR_INT.write(buffer, type == ItemDescriptorType.INVALID ? 0 : 1);
-        switch (type) {
+        BedrockTypes.UNSIGNED_VAR_INT.write(
+                buffer, value instanceof ItemDescriptor.InvalidDescriptor ? 0 : 1);
+        switch (value.getType()) {
             case ITEM_NAME -> {
-                BedrockTypes.STRING.write(buffer, "name");
                 final var descriptor = (ItemDescriptor.ItemNameDescriptor) value;
+                BedrockTypes.STRING.write(buffer, "name");
                 BedrockTypes.STRING.write(buffer, descriptor.fullName());
                 BedrockTypes.VAR_INT.write(buffer, descriptor.auxValue());
             }
             case MOLANG -> {
-                BedrockTypes.STRING.write(buffer, "molang");
                 final var descriptor = (ItemDescriptor.MolangDescriptor) value;
+                BedrockTypes.STRING.write(buffer, "molang");
                 BedrockTypes.STRING.write(buffer, descriptor.tagExpression());
                 buffer.writeShortLE(descriptor.molangVersion());
             }
             case ITEM_TAG -> {
                 BedrockTypes.STRING.write(buffer, "item_tag");
                 BedrockTypes.STRING.write(
-                    buffer, ((ItemDescriptor.ItemTagDescriptor) value).itemTag());
+                        buffer, ((ItemDescriptor.ItemTagDescriptor) value).itemTag());
                 BedrockTypes.VAR_INT.write(buffer, (int) Short.MAX_VALUE);
             }
             case INVALID -> BedrockTypes.VAR_INT.write(buffer, (int) Short.MAX_VALUE);

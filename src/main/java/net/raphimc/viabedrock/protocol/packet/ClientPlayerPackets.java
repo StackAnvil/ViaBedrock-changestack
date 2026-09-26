@@ -83,6 +83,19 @@ public final class ClientPlayerPackets {
         PacketFactory.sendJavaGameEvent(wrapper.user(), GameEventType.CHANGE_GAME_MODE, clientPlayer.javaGameMode().ordinal());
     };
 
+    static void updateDestroyDirection(final ClientPlayerEntity clientPlayer, final BlockPosition position,
+                                       final Direction direction, final boolean serverAuthoritative) {
+        final ClientPlayerEntity.BlockBreakingInfo breakingInfo = clientPlayer.blockBreakingInfo();
+        if (breakingInfo == null || !breakingInfo.position().equals(position)) {
+            return;
+        }
+
+        clientPlayer.setBlockBreakingInfo(new ClientPlayerEntity.BlockBreakingInfo(position, direction));
+        if (serverAuthoritative) {
+            clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.ContinueDestroyBlock, position, direction.ordinal()));
+        }
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.RESPAWN, ClientboundPackets26_3.RESPAWN, wrapper -> {
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
@@ -98,6 +111,7 @@ public final class ClientPlayerPackets {
             switch (state) {
                 case ReadyToSpawn -> {
                     final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
+                    clientPlayer.setShieldBlockingHand(null);
                     clientPlayer.setPosition(position);
 
                     if (clientPlayer.isInitiallySpawned()) {
@@ -344,6 +358,7 @@ public final class ClientPlayerPackets {
 
                     clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.StartDestroyBlock, position, direction.ordinal()));
                 }
+                case CHANGE_DESTROY_DIRECTION -> updateDestroyDirection(clientPlayer, position, direction, gameSession.isBlockBreakingServerAuthoritative());
                 case ABORT_DESTROY_BLOCK -> {
                     clientPlayer.setBlockBreakingInfo(null);
                     clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, 0/*TODO: Figure this value out*/));
@@ -408,13 +423,11 @@ public final class ClientPlayerPackets {
                 final InteractionHand hand = InteractionHand.values()[wrapper.read(Types.VAR_INT)];
                 final Vector3d location = wrapper.read(Types.LOW_PRECISION_VECTOR);
                 wrapper.read(Types.BOOLEAN); // using secondary action
-                if (hand == InteractionHand.MAIN_HAND) {
-                    InteractionPackets.sendUseItemOnBlock(
-                            wrapper.user(), itemFrame.position(), itemFrame.facing(),
-                            new Position3f((float) location.x() + 0.5F, (float) location.y() + 0.5F, (float) location.z() + 0.5F),
-                            false
-                    );
-                }
+                InteractionPackets.sendUseItemOnBlock(
+                        wrapper.user(), hand, itemFrame.position(), itemFrame.facing(),
+                        new Position3f((float) location.x() + 0.5F, (float) location.y() + 0.5F, (float) location.z() + 0.5F),
+                        false
+                );
                 return;
             }
             final Entity entity = entityTracker.getEntityByJid(entityId);
@@ -497,6 +510,7 @@ public final class ClientPlayerPackets {
             }
 
             if (!clientPlayer.isInitiallySpawned() || clientPlayer.isDead()) {
+                clientPlayer.setShieldBlockingHand(null);
                 wrapper.cancel();
                 return;
             }
@@ -523,9 +537,6 @@ public final class ClientPlayerPackets {
             if (clientPlayer.inputFlags().contains(InputFlag.JUMP)) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.JumpDown, PlayerAuthInputData.Jumping, PlayerAuthInputData.WantUp, PlayerAuthInputData.JumpCurrentRaw);
             }
-            if (clientPlayer.inputFlags().contains(InputFlag.SHIFT)) {
-                clientPlayer.addAuthInputData(PlayerAuthInputData.SneakDown, PlayerAuthInputData.Sneaking, PlayerAuthInputData.WantDown, PlayerAuthInputData.SneakCurrentRaw);
-            }
             if (clientPlayer.inputFlags().contains(InputFlag.SPRINT)) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.SprintDown, PlayerAuthInputData.Sprinting);
             }
@@ -537,12 +548,21 @@ public final class ClientPlayerPackets {
             }
             if (clientPlayer.inputFlags().contains(InputFlag.SHIFT) && !prevInputFlags.contains(InputFlag.SHIFT)) {
                 clientPlayer.setSneaking(true);
-                clientPlayer.addAuthInputData(PlayerAuthInputData.SneakPressedRaw, PlayerAuthInputData.StartSneaking);
             }
             if (prevInputFlags.contains(InputFlag.SHIFT) && !clientPlayer.inputFlags().contains(InputFlag.SHIFT)) {
                 clientPlayer.setSneaking(false);
-                clientPlayer.addAuthInputData(PlayerAuthInputData.SneakReleasedRaw, PlayerAuthInputData.StopSneaking);
             }
+
+            if (clientPlayer.isShieldBlocking()) {
+                final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
+                final BedrockItem usedItem = clientPlayer.shieldBlockingHand() == InteractionHand.OFF_HAND
+                        ? inventoryTracker.getOffhandContainer().getItem(0)
+                        : inventoryTracker.getInventoryContainer().getSelectedHotbarItem();
+                if (usedItem.identifier() != wrapper.user().get(ItemRewriter.class).getItems().getOrDefault("minecraft:shield", -1)) {
+                    clientPlayer.setShieldBlockingHand(null);
+                }
+            }
+            clientPlayer.updateBedrockSneakingInput();
 
             final Position3f positionDelta = clientPlayer.position().subtract(prevPosition);
             final Position3f velocity;
@@ -569,7 +589,7 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().x()); // pitch
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().y()); // yaw
             wrapper.write(BedrockTypes.POSITION_3F, clientPlayer.position()); // position
-            wrapper.write(BedrockTypes.POSITION_2F, MathUtil.calculateMovementDirections(clientPlayer.authInputData(), clientPlayer.isSneaking())); // move vector
+            wrapper.write(BedrockTypes.POSITION_2F, MathUtil.calculateMovementDirections(clientPlayer.authInputData(), clientPlayer.isBedrockSneaking())); // move vector
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().z()); // head yaw
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, clientPlayer.authInputData().size()); // input flags count
             for (PlayerAuthInputData inputData : PlayerAuthInputData.values()) {

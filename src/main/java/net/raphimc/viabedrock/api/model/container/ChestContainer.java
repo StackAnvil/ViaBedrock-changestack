@@ -38,10 +38,20 @@ public class ChestContainer extends Container {
             final TextComponent title,
             final BlockPosition position,
             final int size) {
+        this(user, containerId, ContainerType.CONTAINER, title, position, size);
+    }
+
+    public ChestContainer(
+            final UserConnection user,
+            final byte containerId,
+            final ContainerType type,
+            final TextComponent title,
+            final BlockPosition position,
+            final int size) {
         super(
                 user,
                 containerId,
-                ContainerType.CONTAINER,
+                type,
                 title,
                 position,
                 size,
@@ -50,8 +60,9 @@ public class ChestContainer extends Container {
                 CustomBlockTags.BARREL,
                 CustomBlockTags.SHULKER_BOX,
                 CustomBlockTags.ENDER_CHEST);
-        final String tag =
-                user.get(BlockStateRewriter.class)
+        final String tag = position == null
+                ? null
+                : user.get(BlockStateRewriter.class)
                         .tag(user.get(ChunkTracker.class).getBlockState(position));
         this.requestName =
                 CustomBlockTags.BARREL.equals(tag)

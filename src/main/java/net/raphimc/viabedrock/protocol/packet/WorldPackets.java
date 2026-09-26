@@ -90,6 +90,7 @@ public final class WorldPackets {
         }
 
         wrapper.write(Types.VAR_INT, remappedBlock.keyInt()); // block state
+        chunkTracker.sendNearbyRedstoneUpdates(List.of(position));
 
         if (remappedBlock.value() != null) {
             wrapper.send(BedrockProtocol.class);
@@ -143,6 +144,8 @@ public final class WorldPackets {
                 // Bedrock client gets stuck in loading terrain until a proper CHANGE_DIMENSION packet is received
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received CHANGE_DIMENSION packet for the same dimension");
             }
+
+            wrapper.user().get(PlayerWaypointTracker.class).clear();
 
             wrapper.user().put(new ChunkTracker(wrapper.user(), dimension));
             final EntityTracker oldEntityTracker = wrapper.user().get(EntityTracker.class);
@@ -422,12 +425,14 @@ public final class WorldPackets {
 
             final Map<BlockPosition, List<BlockChangeRecord>> blockChanges = new HashMap<>();
             final Map<BlockPosition, BlockEntity> blockEntities = new HashMap<>();
+            final List<BlockPosition> changedPositions = new ArrayList<>();
             for (int layer = 0; layer < blockUpdatesArray.length; layer++) {
                 for (BlockChangeEntry entry : blockUpdatesArray[layer]) {
                     final IntObjectPair<BlockEntity> remappedBlock = chunkTracker.handleBlockChange(entry.position(), layer, entry.blockState());
                     if (remappedBlock == null) {
                         continue;
                     }
+                    changedPositions.add(entry.position());
                     if (remappedBlock.value() != null) {
                         blockEntities.put(entry.position(), remappedBlock.value());
                     }
@@ -438,10 +443,23 @@ public final class WorldPackets {
                 }
             }
 
+            // A single packet may replace several neighboring wires. Resolve their shapes after all changes are stored.
+            for (Map.Entry<BlockPosition, List<BlockChangeRecord>> entry : blockChanges.entrySet()) {
+                final BlockPosition section = entry.getKey();
+                final List<BlockChangeRecord> changes = entry.getValue();
+                for (BlockChangeRecord change : changes) {
+                    final BlockPosition position = new BlockPosition((section.x() << 4) + change.getSectionX(),
+                            (section.y() << 4) + change.getSectionY(), (section.z() << 4) + change.getSectionZ());
+                    if (chunkTracker.isRedstoneWire(position)) {
+                        change.setBlockId(chunkTracker.getJavaBlockState(position));
+                    }
+                }
+            }
+
             for (Map.Entry<BlockPosition, List<BlockChangeRecord>> entry : blockChanges.entrySet()) {
                 final BlockPosition chunkPosition = entry.getKey();
                 final List<BlockChangeRecord> changes = entry.getValue();
-                final long chunkKey = (chunkPosition.x() & 0x3FFFFFL) << 42 | (chunkPosition.z() & 0x3FFFFFL) << 20 | (chunkPosition.y() & 0xFFFL);
+                final long chunkKey = packSectionPosition(chunkPosition);
 
                 final PacketWrapper multiBlockChange = wrapper.create(ClientboundPackets26_3.SECTION_BLOCKS_UPDATE);
                 multiBlockChange.write(Types.LONG, chunkKey); // chunk position
@@ -451,6 +469,7 @@ public final class WorldPackets {
             for (Map.Entry<BlockPosition, BlockEntity> entry : blockEntities.entrySet()) {
                 PacketFactory.sendJavaBlockEntityData(wrapper.user(), entry.getKey(), entry.getValue());
             }
+            chunkTracker.sendNearbyRedstoneUpdates(changedPositions);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.BLOCK_ENTITY_DATA, ClientboundPackets26_3.BLOCK_ENTITY_DATA, new PacketHandlers() {
             @Override
@@ -511,12 +530,8 @@ public final class WorldPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_TIME, ClientboundPackets26_3.SET_TIME, wrapper -> {
             final long bedrockTime = wrapper.read(BedrockTypes.VAR_INT); // time
-            wrapper.write(Types.LONG, wrapper.user().get(GameSessionStorage.class).getLevelTime()); // game time
-            wrapper.write(Types.VAR_INT, 1); // clock update count
-            wrapper.write(Types.VAR_INT, 0); // registry id (overworld clock)
-            wrapper.write(Types.VAR_LONG, bedrockTime >= 0L ? bedrockTime % 24000L : 24000L + (bedrockTime % 24000L)); // total ticks
-            wrapper.write(Types.FLOAT, 0F); // partial tick
-            wrapper.write(Types.FLOAT, wrapper.user().get(GameRulesStorage.class).getGameRule("doDayLightCycle") ? 1F : 0F); // rate
+            writeJavaTime(wrapper, wrapper.user().get(GameSessionStorage.class).getLevelTime(), bedrockTime,
+                wrapper.user().get(GameRulesStorage.class).getGameRule("doDayLightCycle"));
         });
 
         protocol.registerServerbound(ServerboundPackets26_3.SIGN_UPDATE, ServerboundBedrockPackets.BLOCK_ENTITY_DATA, wrapper -> {
@@ -552,6 +567,19 @@ public final class WorldPackets {
             wrapper.write(BedrockTypes.BLOCK_POSITION, position); // position
             wrapper.write(BedrockTypes.NETWORK_TAG, signTag.copy()); // block entity tag
         });
+    }
+
+    static void writeJavaTime(final PacketWrapper wrapper, final long gameTime, final long bedrockTime, final boolean dayCycleEnabled) {
+        wrapper.write(Types.LONG, gameTime); // game time
+        wrapper.write(Types.VAR_INT, 1); // clock update count
+        wrapper.write(Types.VAR_INT, 0); // registry id (overworld clock)
+        wrapper.write(Types.VAR_LONG, bedrockTime); // total ticks
+        wrapper.write(Types.FLOAT, 0F); // partial tick
+        wrapper.write(Types.FLOAT, dayCycleEnabled ? 1F : 0F); // rate
+    }
+
+    static long packSectionPosition(final BlockPosition section) {
+        return (section.x() & 0x3FFFFFL) << 42 | (section.z() & 0x3FFFFFL) << 20 | (section.y() & 0xFFFFFL);
     }
 
     private WorldPackets() {

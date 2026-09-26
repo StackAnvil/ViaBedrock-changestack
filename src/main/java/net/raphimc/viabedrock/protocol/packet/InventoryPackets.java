@@ -198,10 +198,24 @@ public final class InventoryPackets {
                         container =
                                         new ChestContainer(
                                                 wrapper.user(), containerId, title, position, size);
+                        case MINECART_CHEST, CHEST_BOAT ->
+                        container =
+                                        new ChestContainer(
+                                                wrapper.user(), containerId, type,
+                                                new TranslationComponent(
+                                                        type == ContainerType.MINECART_CHEST
+                                                                ? "container.minecart"
+                                                                : "container.chest"),
+                                                null, 27);
                         case HOPPER ->
                         container =
                                         new HopperContainer(
                                                 wrapper.user(), containerId, title, position);
+                        case MINECART_HOPPER ->
+                        container =
+                                        new HopperContainer(
+                                                wrapper.user(), containerId, type,
+                                                new TranslationComponent("container.hopper"), null);
                         case FURNACE ->
                         container =
                                         new FurnaceContainer(
@@ -255,6 +269,8 @@ public final class InventoryPackets {
                                         new CrafterContainer(
                                                 wrapper.user(), containerId, title, position);
                         case COMPOUND_CREATOR, ELEMENT_CONSTRUCTOR, MATERIAL_REDUCER, LAB_TABLE -> {
+                            PacketFactory.sendBedrockContainerClose(
+                                    wrapper.user(), containerId, ContainerType.NONE);
                             wrapper.cancel();
                             return;
                         }
@@ -378,8 +394,8 @@ public final class InventoryPackets {
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
                     final Container container =
-                            inventoryTracker.getContainerClientbound(
-                                    (byte) containerId, containerName, storageItem);
+                            inventoryTracker.getContainerClientboundSlot(
+                                    (byte) containerId, slot, containerName, storageItem);
                     if (container != null && container.setItem(slot, item)) {
                         container.markServerUpdate();
                         if (container.type() == ContainerType.HUD && slot == 0) { // cursor item
@@ -1052,19 +1068,12 @@ public final class InventoryPackets {
                     final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
                     final BedrockItem creativeItem = itemRewriter.creativeItem(javaItem);
                     final int slot = inventory.bedrockSlot(javaSlot);
-                    if (creativeItem == null || !inventory.getItem(slot).isEmpty()) {
+                    if (creativeItem == null) {
                         PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventory);
                         return;
                     }
-                    final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
-                            0, null,
-                            List.of(
-                                    new InventoryActionData(new InventorySource(InventorySourceType.Creative_Inventory, ContainerID.CONTAINER_ID_NONE.getValue(), InventorySourceFlags.No_Flag),
-                                            1, creativeItem, BedrockItem.empty()),
-                                    new InventoryActionData(new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
-                                            slot, BedrockItem.empty(), creativeItem)),
-                            ComplexInventoryTransaction_Type.NormalTransaction,
-                            new InventoryTransactionData.NormalTransactionData());
+                    final BedrockInventoryTransaction transaction = creativeSlotTransaction(
+                            slot, inventory.getItem(slot), creativeItem);
                     final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
                     packet.write(wrapper.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType(), transaction);
                     packet.sendToServer(BedrockProtocol.class);
@@ -1212,6 +1221,31 @@ public final class InventoryPackets {
                     // 9)
                     wrapper.write(Types.BOOLEAN, includeData); // include data
                 });
+    }
+
+    static BedrockInventoryTransaction creativeSlotTransaction(
+            final int slot, final BedrockItem previousItem, final BedrockItem creativeItem) {
+        final InventorySource creativeSource = new InventorySource(
+                InventorySourceType.Creative_Inventory,
+                ContainerID.CONTAINER_ID_NONE.getValue(),
+                InventorySourceFlags.No_Flag);
+        final List<InventoryActionData> actions = new ArrayList<>(previousItem.isEmpty() ? 2 : 3);
+        if (!previousItem.isEmpty()) {
+            actions.add(new InventoryActionData(
+                    creativeSource, 0, BedrockItem.empty(), previousItem));
+        }
+        actions.add(new InventoryActionData(
+                creativeSource, 1, creativeItem, BedrockItem.empty()));
+        actions.add(new InventoryActionData(
+                new InventorySource(
+                        InventorySourceType.Container_Inventory,
+                        ContainerID.CONTAINER_ID_INVENTORY.getValue(),
+                        InventorySourceFlags.No_Flag),
+                slot, previousItem, creativeItem));
+        return new BedrockInventoryTransaction(
+                0, null, actions,
+                ComplexInventoryTransaction_Type.NormalTransaction,
+                new InventoryTransactionData.NormalTransactionData());
     }
 
     private static BedrockItem readCreativeItem(final PacketWrapper wrapper) throws InformativeException {

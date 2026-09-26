@@ -81,6 +81,11 @@ public final class EntityPackets {
         }
     };
 
+    static Position3f mergePosition(final Position3f current, final boolean hasX, final float x,
+                                    final boolean hasY, final float y, final boolean hasZ, final float z) {
+        return new Position3f(hasX ? x : current.x(), hasY ? y : current.y(), hasZ ? z : current.z());
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.ADD_ENTITY, ClientboundPackets26_3.ADD_ENTITY, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
@@ -282,9 +287,7 @@ public final class EntityPackets {
                     wrapper.cancel();
                     return;
                 }
-
-                entity.setPosition(new Position3f(x, y, z));
-
+                entity.setPosition(mergePosition(entity.position(), hasX, x, hasY, y, hasZ, z));
                 if (teleported) {
                     wrapper.setPacketType(ClientboundPackets26_3.PLAYER_POSITION);
                     entityTracker.getClientPlayer().writePlayerPositionPacketToClient(wrapper, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
@@ -303,15 +306,7 @@ public final class EntityPackets {
                 return;
             }
 
-            if (hasX) {
-                entity.setPosition(new Position3f(x, entity.position().y(), entity.position().z()));
-            }
-            if (hasY) {
-                entity.setPosition(new Position3f(entity.position().x(), y, entity.position().z()));
-            }
-            if (hasZ) {
-                entity.setPosition(new Position3f(entity.position().x(), entity.position().y(), z));
-            }
+            entity.setPosition(mergePosition(entity.position(), hasX, x, hasY, y, hasZ, z));
             if (hasPitch) {
                 entity.setRotation(new Position3f(MathUtil.byte2Float(pitch), entity.rotation().y(), entity.rotation().z()));
             }

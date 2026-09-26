@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.EulerAngle;
@@ -29,6 +30,7 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
+import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.model.entity.EntityProperty;
@@ -57,6 +59,15 @@ public final class EntityMetadataRewriter {
         final EntityTracker entityTracker = user.get(EntityTracker.class);
 
         switch (id) {
+            case NAME -> {
+                final String name = entityData.value();
+                final Tag javaName = name.isEmpty() ? null : TextUtil.stringToNbt(name);
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME), VersionedTypes.V26_3.entityDataTypes().optionalComponentType, javaName));
+            }
+            case NAMETAG_ALWAYS_SHOW -> {
+                final boolean alwaysShow = readNumber(entityData).intValue() != 0;
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME_VISIBLE), VersionedTypes.V26_3.entityDataTypes().booleanType, alwaysShow));
+            }
             case RESERVED_0, RESERVED_092 -> { // Entity flags mask
                 final Set<ActorFlags> bedrockFlags = entity.entityFlags();
                 byte javaBitMask = 0; // https://minecraft.wiki/w/Java_Edition_protocol/Entity_metadata#Entity
@@ -127,6 +138,13 @@ public final class EntityMetadataRewriter {
                 if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_AGEABLE)) {
                     final boolean isBaby = bedrockFlags.contains(ActorFlags.BABY);
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_3.entityDataTypes().booleanType, isBaby));
+
+                    if (entity.javaType().is(EntityTypes26_3.GOAT)) {
+                        final EntityData scaleData = entity.entityData().get(ActorDataIds.RESERVED_038);
+                        if (scaleData != null) {
+                            updateScale(entity, readNumber(scaleData).floatValue(), javaEntityData);
+                        }
+                    }
                 }
 
                 if (entity.javaType().is(EntityTypes26_3.AXOLOTL)) {
@@ -150,11 +168,7 @@ public final class EntityMetadataRewriter {
                 }
 
                 if (entity.javaType().is(EntityTypes26_3.SHEEP)) {
-                    byte sheepBitMask = 0;
-                    if (bedrockFlags.contains(ActorFlags.SHEARED)) {
-                        sheepBitMask |= 0x10;
-                    }
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WOOL), VersionedTypes.V26_3.entityDataTypes().byteType, sheepBitMask));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WOOL), VersionedTypes.V26_3.entityDataTypes().byteType, sheepWool(entity)));
                 }
 
                 if (entity.javaType().is(EntityTypes26_3.SNIFFER)) {
@@ -367,10 +381,8 @@ public final class EntityMetadataRewriter {
                     case WOLF, CAT -> {
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COLLAR_COLOR), VersionedTypes.V26_3.entityDataTypes().varIntType, javaColorIndex));
                     }
-                    case SHEEP -> { // TODO: This seems to get overwritten by the entity flags sheared value, need to combine both
-                        byte sheepBitMask = 0;
-                        sheepBitMask |= (byte) (javaColorIndex & 0x0F); // Lower 4 bits for color
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WOOL), VersionedTypes.V26_3.entityDataTypes().byteType, sheepBitMask));
+                    case SHEEP -> {
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WOOL), VersionedTypes.V26_3.entityDataTypes().byteType, sheepWool(entity)));
                     }
                     default -> {
                         if (javaColorIndex != 0) { // For some reason bedrock seems to send color index 0 for many entities that don't have colors
@@ -720,11 +732,7 @@ public final class EntityMetadataRewriter {
             }
             case RESERVED_038 -> { // SCALE
                 final float scale = readNumber(entityData).floatValue();
-
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.LIVING_ENTITY) && scale != 0f) {
-                    final LivingEntity livingEntity = (LivingEntity) entity;
-                    livingEntity.updateAttributes(new EntityAttribute("minecraft:scale", scale, (float) 1 / 16, 16));
-                }
+                updateScale(entity, scale, javaEntityData);
             }
             case AGENT, BALLOON_ANCHOR -> {
             } // Education edition only, ignore
@@ -920,6 +928,47 @@ public final class EntityMetadataRewriter {
             javaFlags |= 0x08;
         }
         return javaFlags;
+    }
+
+    static byte sheepWool(final Entity entity) {
+        final EntityData colorData = entity.entityData().get(ActorDataIds.COLOR_INDEX);
+        final int color = colorData != null ? readNumber(colorData).intValue() & 0x0F : 0;
+        return (byte) (color | (entity.entityFlags().contains(ActorFlags.SHEARED) ? 0x10 : 0));
+    }
+
+    private static void updateScale(final Entity entity, final float scale, final List<EntityData> javaEntityData) {
+        if (!entity.javaType().isOrHasParent(EntityTypes26_3.LIVING_ENTITY) || scale == 0f) {
+            return;
+        }
+
+        if (entity.javaType().is(EntityTypes26_3.SALMON)) {
+            final int type = salmonType(scale);
+            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE), VersionedTypes.V26_3.entityDataTypes().varIntType, type));
+        }
+
+        final LivingEntity livingEntity = (LivingEntity) entity;
+        livingEntity.updateAttributes(new EntityAttribute("minecraft:scale", javaScale(entity, scale), (float) 1 / 16, 16));
+    }
+
+    static float javaScale(final Entity entity, final float bedrockScale) {
+        // Java salmon models and baby goats apply their own size multiplier.
+        if (entity.javaType().is(EntityTypes26_3.SALMON) && (bedrockScale == 0.5f || bedrockScale == 1f || bedrockScale == 1.5f)) {
+            return 1f;
+        }
+        if (entity.javaType().is(EntityTypes26_3.GOAT) && entity.entityFlags().contains(ActorFlags.BABY)) {
+            return bedrockScale * 2f;
+        }
+        return bedrockScale;
+    }
+
+    static int salmonType(final float scale) {
+        if (scale == 0.5f) {
+            return 0; // SMALL
+        }
+        if (scale == 1.5f) {
+            return 2; // LARGE
+        }
+        return 1; // MEDIUM, including custom scales
     }
 
     private static Number readNumber(final EntityData data) {

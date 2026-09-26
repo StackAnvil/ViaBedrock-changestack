@@ -35,12 +35,14 @@ import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
@@ -66,6 +68,11 @@ public final class InteractionPackets {
         final InventoryContainer inventory = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
 
         if (action == PlayerActionAction.RELEASE_USE_ITEM) {
+            final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            if (clientPlayer.isShieldBlocking()) {
+                clientPlayer.setShieldBlockingHand(null);
+                return true;
+            }
             final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
                     0,
                     null,
@@ -75,7 +82,7 @@ public final class InteractionPackets {
                             ItemReleaseActionType.Release,
                             inventory.getSelectedHotbarSlot(),
                             inventory.getSelectedHotbarItem(),
-                            wrapper.user().get(EntityTracker.class).getClientPlayer().position()
+                            clientPlayer.position()
                     )
             );
             final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
@@ -131,7 +138,7 @@ public final class InteractionPackets {
         return true;
     }
 
-    public static void sendUseItemOnBlock(final UserConnection user, final BlockPosition position, final int faceInt,
+    public static void sendUseItemOnBlock(final UserConnection user, final InteractionHand hand, final BlockPosition position, final int faceInt,
                                           final Position3f clickPosition, final boolean insideBlock) {
         final Direction direction = Direction.getFromVerticalId(faceInt);
         if (direction == null) {
@@ -143,6 +150,17 @@ public final class InteractionPackets {
         final InventoryTracker inventoryTracker = user.get(InventoryTracker.class);
         final ChunkTracker chunkTracker = user.get(ChunkTracker.class);
         final InventoryTransactionRewriter inventoryTransactionRewriter = user.get(InventoryTransactionRewriter.class);
+        final HandSlot bedrockHand = hand == InteractionHand.OFF_HAND ? HandSlot.Offhand : HandSlot.Mainhand;
+        final int slot = hand == InteractionHand.OFF_HAND ? 0 : inventoryTracker.getInventoryContainer().getSelectedHotbarSlot();
+        final int containerId = hand == InteractionHand.OFF_HAND
+                ? ContainerID.CONTAINER_ID_OFFHAND.getValue()
+                : ContainerID.CONTAINER_ID_INVENTORY.getValue();
+        final BedrockItem usedItem = hand == InteractionHand.OFF_HAND
+                ? inventoryTracker.getOffhandContainer().getItem(0)
+                : inventoryTracker.getInventoryContainer().getSelectedHotbarItem();
+        if (hand == InteractionHand.OFF_HAND && usedItem.isEmpty()) {
+            return;
+        }
 
         // The bedrock client will send a start item use on action to the server first.
         PlayerActionPacketFactory.sendBedrockPlayerAction(
@@ -157,7 +175,7 @@ public final class InteractionPackets {
         // This is the main packet that the bedrock client use to interact with block.The rest of the
         final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
 
-        BedrockItem predictedToItem = inventoryTracker.getInventoryContainer().getSelectedHotbarItem().copy();
+        BedrockItem predictedToItem = usedItem.copy();
         // This is not entirely correct, but at least it's more accurate than not sending actions or sending the original item data.
         if (predictedToItem.blockRuntimeId() != 0 && clientPlayer.javaGameMode() != GameMode.CREATIVE) {
             predictedToItem.setAmount(predictedToItem.amount() - 1);
@@ -171,9 +189,9 @@ public final class InteractionPackets {
                 null,
                 List.of(
                         new InventoryActionData(
-                                new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
-                                inventoryTracker.getInventoryContainer().getSelectedHotbarSlot(),
-                                inventoryTracker.getInventoryContainer().getSelectedHotbarItem(),
+                                new InventorySource(InventorySourceType.Container_Inventory, containerId, InventorySourceFlags.No_Flag),
+                                slot,
+                                usedItem,
                                 predictedToItem
                         )
                 ),
@@ -183,9 +201,9 @@ public final class InteractionPackets {
                         ItemUseTriggerType.Player_Input,
                         position,
                         faceInt,
-                        inventoryTracker.getInventoryContainer().getSelectedHotbarSlot(),
-                        HandSlot.Mainhand,
-                        inventoryTracker.getInventoryContainer().getSelectedHotbarItem(),
+                        slot,
+                        bedrockHand,
+                        usedItem,
                         clientPlayer.position(),
                         clickPosition,
                         chunkTracker.getBlockState(position),
@@ -209,22 +227,39 @@ public final class InteractionPackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
-        // TODO: Track when the player start using item and send the StartUsingItem input data to the server.
         protocol.registerServerbound(ServerboundPackets26_3.USE_ITEM, ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-            final InventoryContainer inventoryContainer = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
+            final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
+            final InventoryContainer inventoryContainer = inventoryTracker.getInventoryContainer();
             final InventoryTransactionRewriter inventoryTransactionRewriter = wrapper.user().get(InventoryTransactionRewriter.class);
 
-            final int hand = wrapper.read(Types.VAR_INT); // hand
+            final int javaHand = wrapper.read(Types.VAR_INT); // hand
             wrapper.read(Types.VAR_INT); // sequence
             wrapper.read(Types.FLOAT); // yaw
             wrapper.read(Types.FLOAT); // pitch
 
-            // Bedrock can't hold the majority of item in offhand and can't use any either.
             // TODO: We need to handle cases where the item changes, or it affect player movement (eg: eating/blocking/etc)
-            if (hand != InteractionHand.MAIN_HAND.ordinal()) {
+            if (javaHand < 0 || javaHand >= InteractionHand.values().length) {
                 wrapper.cancel();
                 return;
+            }
+            final InteractionHand hand = InteractionHand.values()[javaHand];
+            final HandSlot bedrockHand = hand == InteractionHand.OFF_HAND ? HandSlot.Offhand : HandSlot.Mainhand;
+            final int slot = hand == InteractionHand.OFF_HAND ? 0 : inventoryContainer.getSelectedHotbarSlot();
+            final BedrockItem usedItem = hand == InteractionHand.OFF_HAND
+                    ? inventoryTracker.getOffhandContainer().getItem(0)
+                    : inventoryContainer.getSelectedHotbarItem();
+            if (hand == InteractionHand.OFF_HAND && usedItem.isEmpty()) {
+                wrapper.cancel();
+                return;
+            }
+
+            final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
+            final int shieldId = wrapper.user().get(ItemRewriter.class).getItems().getOrDefault("minecraft:shield", -1);
+            if (usedItem.identifier() == shieldId) {
+                clientPlayer.setShieldBlockingHand(hand);
+            } else {
+                clientPlayer.setShieldBlockingHand(null);
             }
 
             final BedrockInventoryTransaction inventoryTransaction = new BedrockInventoryTransaction(
@@ -237,9 +272,9 @@ public final class InteractionPackets {
                             ItemUseTriggerType.Unknown,
                             new BlockPosition(0, 0, 0), // block position
                             255, // block face
-                            inventoryContainer.getSelectedHotbarSlot(),
-                            HandSlot.Mainhand,
-                            inventoryContainer.getSelectedHotbarItem(),
+                            slot,
+                            bedrockHand,
+                            usedItem,
                             entityTracker.getClientPlayer().position(),
                             Position3f.ZERO, // click position
                             0, // block runtime id
@@ -268,12 +303,7 @@ public final class InteractionPackets {
             // Send back block changed ack with the sequence, this will help with ghost blocks.
             PacketFactory.sendJavaBlockChangedAck(wrapper.user(), wrapper.read(Types.VAR_INT));
 
-            // The player can only interact using the main hand on Bedrock!
-            if (hand != InteractionHand.MAIN_HAND) {
-                return;
-            }
-
-            sendUseItemOnBlock(wrapper.user(), position, faceInt, clickPosition, insideBlock);
+            sendUseItemOnBlock(wrapper.user(), hand, position, faceInt, clickPosition, insideBlock);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.INVENTORY_TRANSACTION, null, wrapper -> {
             final InventoryTransactionRewriter inventoryTransactionRewriter = wrapper.user().get(InventoryTransactionRewriter.class);
@@ -322,33 +352,29 @@ public final class InteractionPackets {
             }
 
             final Entity passenger = entityTracker.getEntityByUid(linkType.toEntityUniqueId());
+            if (passenger == null && linkType.type() != ActorLinkType.None) {
+                wrapper.cancel();
+                return;
+            }
 
             // TODO: Handle Passenger type if needed
             switch (linkType.type()) {
                 case Riding, Passenger -> { // TODO: This needs to be ordered properly based on the link types (rider first, then passengers)
                     vehicle.addPassenger(passenger.uniqueId());
 
-                    wrapper.write(Types.VAR_INT, entityTracker.getEntityByUid(linkType.fromEntityUniqueId()).javaId()); // vehicle
-                    wrapper.write(Types.VAR_INT, vehicle.passengers().size()); // number of passengers
-                    for (long passengerUid : vehicle.passengers()) {
-                        wrapper.write(Types.VAR_INT, entityTracker.getEntityByUid(passengerUid).javaId()); // passenger id
-                    }
+                    writeJavaPassengers(wrapper, entityTracker, vehicle);
 
                     if (passenger.uniqueId() == entityTracker.getClientPlayer().uniqueId()) { // TODO: This could be applied to all passengers not just players
                         // The player is now riding an entity, update the state
-                        entityTracker.getClientPlayer().setMountEntityRuntimeId(entityTracker.getEntityByUid(linkType.fromEntityUniqueId()).runtimeId());
+                        entityTracker.getClientPlayer().setMountEntityRuntimeId(vehicle.runtimeId());
                     }
                 }
                 case None -> { // Remove
-                    vehicle.removePassenger(passenger.uniqueId());
+                    vehicle.removePassenger(linkType.toEntityUniqueId());
 
-                    wrapper.write(Types.VAR_INT, vehicle.javaId()); // vehicle
-                    wrapper.write(Types.VAR_INT, vehicle.passengers().size()); // number of passengers
-                    for (long passengerUid : vehicle.passengers()) {
-                        wrapper.write(Types.VAR_INT, entityTracker.getEntityByUid(passengerUid).javaId()); // passenger id
-                    }
+                    writeJavaPassengers(wrapper, entityTracker, vehicle);
 
-                    if (passenger.uniqueId() == entityTracker.getClientPlayer().uniqueId()) { // TODO: This could be applied to all passengers not just players
+                    if (linkType.toEntityUniqueId() == entityTracker.getClientPlayer().uniqueId()) { // TODO: This could be applied to all passengers not just players
                         // The player is no longer riding an entity, update the state
                         entityTracker.getClientPlayer().setMountEntityRuntimeId(-1);
                         entityTracker.getClientPlayer().setRequestedDismount(false);
@@ -357,6 +383,16 @@ public final class InteractionPackets {
             }
         });
 
+    }
+
+    private static void writeJavaPassengers(final PacketWrapper wrapper,
+                                            final EntityTracker entityTracker, final Entity vehicle) {
+        final List<Entity> passengers = entityTracker.getTrackedPassengers(vehicle);
+        wrapper.write(Types.VAR_INT, vehicle.javaId()); // vehicle
+        wrapper.write(Types.VAR_INT, passengers.size()); // number of passengers
+        for (Entity passenger : passengers) {
+            wrapper.write(Types.VAR_INT, passenger.javaId()); // passenger id
+        }
     }
 
 }

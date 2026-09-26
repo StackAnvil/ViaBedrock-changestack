@@ -75,6 +75,11 @@ public class InventoryContainer extends Container {
     }
 
     @Override
+    public boolean ownsBedrockSlot(final FullContainerName name, final int slot) {
+        return slot >= 0 && slot < this.size() && name.equals(this.getFullContainerName(slot));
+    }
+
+    @Override
     public int bedrockSlot(final int javaSlot) {
         return javaSlot >= 36 && javaSlot < 45 ? javaSlot - 36 : javaSlot;
     }

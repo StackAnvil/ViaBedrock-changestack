@@ -166,6 +166,7 @@ public class BedrockProtocol
         user.put(new PacketSyncStorage(user));
         user.put(new ChannelStorage());
         user.put(new PlayerListStorage());
+        user.put(new PlayerWaypointTracker(user));
         user.put(new ScoreboardTracker());
         user.put(new InventoryTracker(user));
         user.put(new InventoryRequestTracker(user));
