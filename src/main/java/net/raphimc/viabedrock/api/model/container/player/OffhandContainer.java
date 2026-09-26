@@ -20,11 +20,14 @@ package net.raphimc.viabedrock.api.model.container.player;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
+
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -36,16 +39,33 @@ public class OffhandContainer extends InventorySubContainer {
     }
 
     @Override
+    public FullContainerName getFullContainerName(final int slot) {
+        return new FullContainerName(ContainerEnumName.OffhandContainer, null);
+    }
+
+    @Override
+    public int bedrockSlot(final int javaSlot) {
+        return 0;
+    }
+
+    @Override
     public int javaSlot(final int slot) {
         return 45;
     }
 
     @Override
-    protected void onSlotChanged(final int slot, final BedrockItem oldItem, final BedrockItem newItem) {
+    protected void onSlotChanged(
+            final int slot, final BedrockItem oldItem, final BedrockItem newItem) {
         super.onSlotChanged(slot, oldItem, newItem);
         if (slot == 0) {
-            final PacketWrapper mobEquipment = PacketWrapper.create(ServerboundBedrockPackets.MOB_EQUIPMENT, this.user);
-            mobEquipment.write(BedrockTypes.UNSIGNED_VAR_LONG, this.user.get(EntityTracker.class).getClientPlayer().runtimeId()); // entity runtime id
+            final PacketWrapper mobEquipment =
+                    PacketWrapper.create(ServerboundBedrockPackets.MOB_EQUIPMENT, this.user);
+            mobEquipment.write(
+                    BedrockTypes.UNSIGNED_VAR_LONG,
+                    this.user
+                            .get(EntityTracker.class)
+                            .getClientPlayer()
+                            .runtimeId()); // entity runtime id
             mobEquipment.write(this.user.get(ItemRewriter.class).newItemType(), newItem); // item
             mobEquipment.write(Types.BYTE, (byte) 1); // slot
             mobEquipment.write(Types.BYTE, (byte) 0); // selected slot

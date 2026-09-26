@@ -24,13 +24,16 @@ import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -41,12 +44,41 @@ public class InventoryContainer extends Container {
     private byte selectedHotbarSlot = 0;
 
     public InventoryContainer(final UserConnection user) {
-        super(user, (byte) ContainerID.CONTAINER_ID_INVENTORY.getValue(), ContainerType.INVENTORY, null, null, 36);
+        super(
+                user,
+                (byte) ContainerID.CONTAINER_ID_INVENTORY.getValue(),
+                ContainerType.INVENTORY,
+                null,
+                null,
+                36);
     }
 
-    public InventoryContainer(final UserConnection user, final byte containerId, final BlockPosition position, final InventoryContainer inventoryContainer) {
-        super(user, containerId, inventoryContainer.type, inventoryContainer.title, position, inventoryContainer.items, inventoryContainer.validBlockTags);
+    public InventoryContainer(
+            final UserConnection user,
+            final byte containerId,
+            final BlockPosition position,
+            final InventoryContainer inventoryContainer) {
+        super(
+                user,
+                containerId,
+                inventoryContainer.type,
+                inventoryContainer.title,
+                position,
+                inventoryContainer.items,
+                inventoryContainer.validBlockTags);
         this.selectedHotbarSlot = inventoryContainer.selectedHotbarSlot;
+    }
+
+    @Override
+    public FullContainerName getFullContainerName(final int slot) {
+        return new FullContainerName(
+                slot < 9 ? ContainerEnumName.HotbarContainer : ContainerEnumName.InventoryContainer,
+                null);
+    }
+
+    @Override
+    public int bedrockSlot(final int javaSlot) {
+        return javaSlot >= 36 && javaSlot < 45 ? javaSlot - 36 : javaSlot;
     }
 
     @Override
@@ -101,7 +133,8 @@ public class InventoryContainer extends Container {
     }
 
     public void sendSelectedHotbarSlotToClient() {
-        final PacketWrapper setHeldSlot = PacketWrapper.create(ClientboundPackets26_3.SET_HELD_SLOT, this.user);
+        final PacketWrapper setHeldSlot =
+                PacketWrapper.create(ClientboundPackets26_3.SET_HELD_SLOT, this.user);
         setHeldSlot.write(Types.VAR_INT, (int) this.selectedHotbarSlot);
         setHeldSlot.send(BedrockProtocol.class);
     }
@@ -114,25 +147,38 @@ public class InventoryContainer extends Container {
     }
 
     @Override
-    protected void onSlotChanged(final int slot, final BedrockItem oldItem, final BedrockItem newItem) {
+    protected void onSlotChanged(
+            final int slot, final BedrockItem oldItem, final BedrockItem newItem) {
         super.onSlotChanged(slot, oldItem, newItem);
         if (slot == this.selectedHotbarSlot) {
-            final PacketWrapper mobEquipment = PacketWrapper.create(ServerboundBedrockPackets.MOB_EQUIPMENT, this.user);
+            final PacketWrapper mobEquipment =
+                    PacketWrapper.create(ServerboundBedrockPackets.MOB_EQUIPMENT, this.user);
             this.onSelectedHotbarSlotChanged(oldItem, newItem, mobEquipment);
             mobEquipment.sendToServer(BedrockProtocol.class);
         }
     }
 
-    private void onSelectedHotbarSlotChanged(final BedrockItem oldItem, final BedrockItem newItem, final PacketWrapper mobEquipment) {
+    private void onSelectedHotbarSlotChanged(
+            final BedrockItem oldItem,
+            final BedrockItem newItem,
+            final PacketWrapper mobEquipment) {
         if (oldItem.isDifferent(newItem)) {
-            final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user);
-            interact.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.InteractUpdate.getValue()); // action
+            final PacketWrapper interact =
+                    PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user);
+            interact.write(
+                    Types.UNSIGNED_BYTE,
+                    (short) InteractPacketPayload_Action.InteractUpdate.getValue()); // action
             interact.write(BedrockTypes.UNSIGNED_VAR_LONG, 0L); // target entity runtime id
             interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null); // position
             interact.sendToServer(BedrockProtocol.class);
         }
 
-        mobEquipment.write(BedrockTypes.UNSIGNED_VAR_LONG, this.user.get(EntityTracker.class).getClientPlayer().runtimeId()); // entity runtime id
+        mobEquipment.write(
+                BedrockTypes.UNSIGNED_VAR_LONG,
+                this.user
+                        .get(EntityTracker.class)
+                        .getClientPlayer()
+                        .runtimeId()); // entity runtime id
         mobEquipment.write(this.user.get(ItemRewriter.class).newItemType(), newItem); // item
         mobEquipment.write(Types.BYTE, this.selectedHotbarSlot); // slot
         mobEquipment.write(Types.BYTE, this.selectedHotbarSlot); // selected slot

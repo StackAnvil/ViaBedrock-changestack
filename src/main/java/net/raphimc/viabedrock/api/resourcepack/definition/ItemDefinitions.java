@@ -21,6 +21,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
+
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -38,21 +39,40 @@ public class ItemDefinitions {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             for (String itemPath : pack.content().getFilesDeep("items/", ".json")) {
                 try {
-                    final JsonObject item = pack.content().getJson(itemPath).getAsJsonObject("minecraft:item");
-                    final String identifier = Key.namespaced(item.getAsJsonObject("description").get("identifier").getAsString());
+                    final JsonObject item =
+                            pack.content().getJson(itemPath).getAsJsonObject("minecraft:item");
+                    final String identifier =
+                            Key.namespaced(
+                                    item.getAsJsonObject("description")
+                                            .get("identifier")
+                                            .getAsString());
                     final ItemDefinition itemDefinition = new ItemDefinition(identifier);
                     if (item.has("components")) {
                         final JsonObject components = item.getAsJsonObject("components");
                         if (components.has("minecraft:icon")) {
-                            itemDefinition.iconComponent = components.get("minecraft:icon").getAsString();
+                            itemDefinition.iconComponent =
+                                    components.get("minecraft:icon").getAsString();
                         }
                         if (components.has("minecraft:display_name")) {
-                            itemDefinition.displayNameComponent = components.get("minecraft:display_name").getAsString();
+                            itemDefinition.displayNameComponent =
+                                    components.get("minecraft:display_name").getAsString();
+                        }
+                        if (components.has("minecraft:max_stack_size")) {
+                            itemDefinition.maxStackSize =
+                                    components.get("minecraft:max_stack_size").getAsInt();
                         }
                     }
                     this.items.put(identifier, itemDefinition);
                 } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse item definition " + itemPath + " in pack " + pack.key(), e);
+                    ViaBedrock.getPlatform()
+                            .getLogger()
+                            .log(
+                                    Level.WARNING,
+                                    "Failed to parse item definition "
+                                            + itemPath
+                                            + " in pack "
+                                            + pack.key(),
+                                    e);
                 }
             }
         }
@@ -68,6 +88,9 @@ public class ItemDefinitions {
                             itemDefinition.iconComponent = defaultTexture.getValue();
                         }
                     }
+                }
+                if (itemProperties.contains("minecraft:max_stack_size")) {
+                    itemDefinition.maxStackSize = itemProperties.getInt("minecraft:max_stack_size");
                 }
             }
             if (components.get("minecraft:display_name") instanceof CompoundTag displayName) {
@@ -92,6 +115,7 @@ public class ItemDefinitions {
         private final String identifier;
         private String iconComponent;
         private String displayNameComponent;
+        private Integer maxStackSize;
 
         public ItemDefinition(final String identifier) {
             this.identifier = identifier;
@@ -109,6 +133,9 @@ public class ItemDefinitions {
             return this.displayNameComponent;
         }
 
+        public Integer maxStackSize() {
+            return this.maxStackSize;
+        }
     }
 
 }

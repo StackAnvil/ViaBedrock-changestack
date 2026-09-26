@@ -32,16 +32,18 @@ import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
+
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
+
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.protocol.StatelessTransitionProtocol;
 import net.raphimc.viabedrock.api.util.PacketFactory;
-import net.raphimc.viabedrock.protocol.packet.MapPackets;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayStatus;
 import net.raphimc.viabedrock.protocol.packet.*;
+import net.raphimc.viabedrock.protocol.packet.MapPackets;
 import net.raphimc.viabedrock.protocol.provider.BlobCacheProvider;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
@@ -53,37 +55,46 @@ import net.raphimc.viabedrock.protocol.task.*;
 import java.util.EnumSet;
 import java.util.logging.Level;
 
-public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedrockPackets, ClientboundPackets26_3, ServerboundBedrockPackets, ServerboundPackets26_3> {
+public class BedrockProtocol
+        extends StatelessTransitionProtocol<
+                ClientboundBedrockPackets,
+                ClientboundPackets26_3,
+                ServerboundBedrockPackets,
+                ServerboundPackets26_3> {
 
     public static final BedrockMappingData MAPPINGS = new BedrockMappingData();
 
-    private static final EnumSet<ClientboundBedrockPackets> LOGIN_STATE_WHITELIST = EnumSet.of(
-        ClientboundBedrockPackets.NETWORK_SETTINGS,
-        ClientboundBedrockPackets.SERVER_TO_CLIENT_HANDSHAKE,
-        ClientboundBedrockPackets.PLAY_STATUS,
-        ClientboundBedrockPackets.DISCONNECT,
-        ClientboundBedrockPackets.PACKET_VIOLATION_WARNING,
-        ClientboundBedrockPackets.NETWORK_STACK_LATENCY
-    );
+    private static final EnumSet<ClientboundBedrockPackets> LOGIN_STATE_WHITELIST =
+            EnumSet.of(
+                    ClientboundBedrockPackets.NETWORK_SETTINGS,
+                    ClientboundBedrockPackets.SERVER_TO_CLIENT_HANDSHAKE,
+                    ClientboundBedrockPackets.PLAY_STATUS,
+                    ClientboundBedrockPackets.DISCONNECT,
+                    ClientboundBedrockPackets.PACKET_VIOLATION_WARNING,
+                    ClientboundBedrockPackets.NETWORK_STACK_LATENCY);
 
-    private static final EnumSet<ClientboundBedrockPackets> BEFORE_PLAY_STATE_WHITELIST = EnumSet.of(
-        ClientboundBedrockPackets.RESOURCE_PACKS_INFO,
-        ClientboundBedrockPackets.RESOURCE_PACK_DATA_INFO,
-        ClientboundBedrockPackets.RESOURCE_PACK_CHUNK_DATA,
-        ClientboundBedrockPackets.RESOURCE_PACK_STACK,
-        ClientboundBedrockPackets.BIOME_DEFINITION_LIST,
-        ClientboundBedrockPackets.DIMENSION_DATA,
-        ClientboundBedrockPackets.AVAILABLE_COMMANDS,
-        ClientboundBedrockPackets.SYNC_ENTITY_PROPERTY,
-        ClientboundBedrockPackets.START_GAME
-    );
+    private static final EnumSet<ClientboundBedrockPackets> BEFORE_PLAY_STATE_WHITELIST =
+            EnumSet.of(
+                    ClientboundBedrockPackets.RESOURCE_PACKS_INFO,
+                    ClientboundBedrockPackets.RESOURCE_PACK_DATA_INFO,
+                    ClientboundBedrockPackets.RESOURCE_PACK_CHUNK_DATA,
+                    ClientboundBedrockPackets.RESOURCE_PACK_STACK,
+                    ClientboundBedrockPackets.BIOME_DEFINITION_LIST,
+                    ClientboundBedrockPackets.DIMENSION_DATA,
+                    ClientboundBedrockPackets.AVAILABLE_COMMANDS,
+                    ClientboundBedrockPackets.SYNC_ENTITY_PROPERTY,
+                    ClientboundBedrockPackets.START_GAME);
 
     static {
         BEFORE_PLAY_STATE_WHITELIST.addAll(LOGIN_STATE_WHITELIST);
     }
 
     public BedrockProtocol() {
-        super(ClientboundBedrockPackets.class, ClientboundPackets26_3.class, ServerboundBedrockPackets.class, ServerboundPackets26_3.class);
+        super(
+                ClientboundBedrockPackets.class,
+                ClientboundPackets26_3.class,
+                ServerboundBedrockPackets.class,
+                ServerboundPackets26_3.class);
     }
 
     @Override
@@ -123,11 +134,18 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
     @Override
     public void register(final ViaProviders providers) {
         providers.require(NettyPipelineProvider.class);
-        providers.register(ResourcePackProvider.class, ViaBedrock.getConfig().getPackCacheMode().createProvider());
-        providers.register(BlobCacheProvider.class, ViaBedrock.getConfig().getBlobCacheMode().createProvider());
+        providers.register(
+                ResourcePackProvider.class,
+                ViaBedrock.getConfig().getPackCacheMode().createProvider());
+        providers.register(
+                BlobCacheProvider.class,
+                ViaBedrock.getConfig().getBlobCacheMode().createProvider());
         providers.register(SkinProvider.class, new SkinProvider());
 
-        if (!ViaBedrock.getConfig().getBlobCacheMode().equals(ViaBedrockConfig.BlobCacheMode.DISABLED) && !providers.get(BlobCacheProvider.class).hasBlob(0L)) {
+        if (!ViaBedrock.getConfig()
+                        .getBlobCacheMode()
+                        .equals(ViaBedrockConfig.BlobCacheMode.DISABLED)
+                && !providers.get(BlobCacheProvider.class).hasBlob(0L)) {
             providers.get(BlobCacheProvider.class).addBlob(0L, new byte[0]);
         }
 
@@ -137,7 +155,6 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
         Via.getPlatform().runRepeatingSync(new BlobCacheTickTask(), 2L);
         Via.getPlatform().runRepeatingSync(new EntityTrackerTickTask(), 1L);
         Via.getPlatform().runRepeatingSync(new InventoryTrackerTickTask(), 1L);
-
     }
 
     @Override
@@ -151,6 +168,8 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
         user.put(new PlayerListStorage());
         user.put(new ScoreboardTracker());
         user.put(new InventoryTracker(user));
+        user.put(new InventoryRequestTracker(user));
+        user.put(new CraftingDataTracker(user));
         user.put(new BreakingTracker(user));
 
         user.put(new InventoryTransactionRewriter(user));
@@ -164,25 +183,46 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
     }
 
     @Override
-    public void transform(final Direction direction, final State state, final PacketWrapper wrapper) throws InformativeException, CancelException {
+    public void transform(final Direction direction, final State state, final PacketWrapper wrapper)
+            throws InformativeException, CancelException {
         if (direction == Direction.CLIENTBOUND) {
             State serverState = wrapper.user().getProtocolInfo().getServerState();
-            final ClientboundBedrockPackets packet = ClientboundBedrockPackets.getPacket(wrapper.getId());
+            final ClientboundBedrockPackets packet =
+                    ClientboundBedrockPackets.getPacket(wrapper.getId());
             if (packet == null) {
                 final ByteBuf content = ((PacketWrapperImpl) wrapper).getInputBuffer();
-                ViaBedrock.getPlatform().getLogger().warning("Received unknown packet " + wrapper.getId() + " in state " + serverState + " with content: " + ByteBufUtil.hexDump(content));
+                ViaBedrock.getPlatform()
+                        .getLogger()
+                        .warning(
+                                "Received unknown packet "
+                                        + wrapper.getId()
+                                        + " in state "
+                                        + serverState
+                                        + " with content: "
+                                        + ByteBufUtil.hexDump(content));
                 throw CancelException.generate();
             }
-            if (serverState == State.LOGIN && !LOGIN_STATE_WHITELIST.contains(packet) && BEFORE_PLAY_STATE_WHITELIST.contains(packet)) { // Bedrock client can skip the login state
+            if (serverState == State.LOGIN
+                    && !LOGIN_STATE_WHITELIST.contains(packet)
+                    && BEFORE_PLAY_STATE_WHITELIST.contains(
+                            packet)) { // Bedrock client can skip the login state
                 ViaBedrock.getPlatform().getLogger().warning("Skipping LOGIN state");
-                final PacketWrapper playStatus = PacketWrapper.create(ClientboundBedrockPackets.PLAY_STATUS, wrapper.user());
+                final PacketWrapper playStatus =
+                        PacketWrapper.create(ClientboundBedrockPackets.PLAY_STATUS, wrapper.user());
                 playStatus.write(Types.INT, PlayStatus.LoginSuccess.getValue()); // status
                 playStatus.send(BedrockProtocol.class, false);
                 wrapper.user().getProtocolInfo().setServerState(State.CONFIGURATION);
                 serverState = State.CONFIGURATION;
             }
-            if (serverState != State.PLAY && !BEFORE_PLAY_STATE_WHITELIST.contains(packet)) { // Bedrock client ignores most packets before receiving the START_GAME packet
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received packet " + packet + " outside PLAY state. Ignoring it.");
+            if (serverState != State.PLAY
+                    && !BEFORE_PLAY_STATE_WHITELIST.contains(
+                            packet)) { // Bedrock client ignores most packets before receiving the
+                // START_GAME packet
+                ViaBedrock.getPlatform()
+                        .getLogger()
+                        .log(
+                                Level.WARNING,
+                                "Received packet " + packet + " outside PLAY state. Ignoring it.");
                 throw CancelException.generate();
             }
         }
@@ -204,18 +244,26 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
         kickForIllegalState(user, reason, null);
     }
 
-    public static void kickForIllegalState(final UserConnection user, final String reason, final Throwable e) {
+    public static void kickForIllegalState(
+            final UserConnection user, final String reason, final Throwable e) {
         ViaBedrock.getPlatform().getLogger().log(Level.SEVERE, "Illegal state: " + reason, e);
 
-        final PacketType disconnectPacketType = switch (user.getProtocolInfo().getServerState()) {
-            case LOGIN -> ClientboundLoginPackets.LOGIN_DISCONNECT;
-            case CONFIGURATION -> ClientboundConfigurationPackets26_3.DISCONNECT;
-            case PLAY -> ClientboundPackets26_3.DISCONNECT;
-            default -> throw new IllegalStateException("Unexpected state: " + user.getProtocolInfo().getServerState());
-        };
+        final PacketType disconnectPacketType =
+            switch (user.getProtocolInfo().getServerState()) {
+                case LOGIN -> ClientboundLoginPackets.LOGIN_DISCONNECT;
+                case CONFIGURATION -> ClientboundConfigurationPackets26_3.DISCONNECT;
+                case PLAY -> ClientboundPackets26_3.DISCONNECT;
+                default ->
+                            throw new IllegalStateException(
+                                    "Unexpected state: " + user.getProtocolInfo().getServerState());
+            };
         try {
             final PacketWrapper disconnect = PacketWrapper.create(disconnectPacketType, user);
-            PacketFactory.writeJavaDisconnect(disconnect, "§4ViaBedrock encountered an error:\n§c" + reason + "\n\n§rPlease report this issue on the ViaBedrock GitHub page.");
+            PacketFactory.writeJavaDisconnect(
+                    disconnect,
+                    "§4ViaBedrock encountered an error:\n§c"
+                            + reason
+                            + "\n\n§rPlease report this issue on the ViaBedrock GitHub page.");
             disconnect.send(BedrockProtocol.class);
         } catch (final Throwable ignored) {
         }

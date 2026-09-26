@@ -21,6 +21,7 @@ import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.util.Pair;
+
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
@@ -36,8 +37,19 @@ public class BundleContainer extends Container {
     private final FullContainerName containerName;
 
     public BundleContainer(final UserConnection user, final FullContainerName containerName) {
-        super(user, (byte) ContainerID.CONTAINER_ID_REGISTRY.getValue(), ContainerType.NONE, null, null, 64);
+        super(
+                user,
+                (byte) ContainerID.CONTAINER_ID_REGISTRY.getValue(),
+                ContainerType.NONE,
+                null,
+                null,
+                64);
         this.containerName = containerName;
+    }
+
+    @Override
+    public FullContainerName getFullContainerName(final int slot) {
+        return this.containerName;
     }
 
     @Override
@@ -144,7 +156,10 @@ public class BundleContainer extends Container {
                 continue;
             }
 
-            final String itemTag = BedrockProtocol.MAPPINGS.getBedrockCustomItemTags().get(itemRewriter.getItems().inverse().get(item.identifier()));
+            final String itemTag =
+                    BedrockProtocol.MAPPINGS
+                            .getBedrockCustomItemTags()
+                            .get(itemRewriter.getItems().inverse().get(item.identifier()));
             if (!CustomItemTags.BUNDLE.equals(itemTag)) {
                 continue;
             }

@@ -20,13 +20,50 @@ package net.raphimc.viabedrock.api.model.container;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
+
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 
 public class ChestContainer extends Container {
 
-    public ChestContainer(final UserConnection user, final byte containerId, final TextComponent title, final BlockPosition position, final int size) {
-        super(user, containerId, ContainerType.CONTAINER, title, position, size, CustomBlockTags.CHEST, CustomBlockTags.TRAPPED_CHEST);
+    private final ContainerEnumName requestName;
+
+    public ChestContainer(
+            final UserConnection user,
+            final byte containerId,
+            final TextComponent title,
+            final BlockPosition position,
+            final int size) {
+        super(
+                user,
+                containerId,
+                ContainerType.CONTAINER,
+                title,
+                position,
+                size,
+                CustomBlockTags.CHEST,
+                CustomBlockTags.TRAPPED_CHEST,
+                CustomBlockTags.BARREL,
+                CustomBlockTags.SHULKER_BOX,
+                CustomBlockTags.ENDER_CHEST);
+        final String tag =
+                user.get(BlockStateRewriter.class)
+                        .tag(user.get(ChunkTracker.class).getBlockState(position));
+        this.requestName =
+                CustomBlockTags.BARREL.equals(tag)
+                        ? ContainerEnumName.BarrelContainer
+                        : CustomBlockTags.SHULKER_BOX.equals(tag)
+                                ? ContainerEnumName.ShulkerBoxContainer
+                                : ContainerEnumName.LevelEntityContainer;
+    }
+
+    @Override
+    public FullContainerName getFullContainerName(final int slot) {
+        return new FullContainerName(this.requestName, null);
     }
 
 }
