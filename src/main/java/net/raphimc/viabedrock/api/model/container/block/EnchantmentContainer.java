@@ -29,6 +29,7 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.RegistryUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
@@ -117,8 +118,8 @@ public class EnchantmentContainer extends Container {
         final InventoryTracker inventoryTracker = user.get(InventoryTracker.class);
         final InventoryRequestTracker inventoryRequestTracker = user.get(InventoryRequestTracker.class);
         final EntityTracker entityTracker = user.get(EntityTracker.class);
-        final boolean consumesLapis = entityTracker.getClientPlayer().gameType() == GameType.Survival
-                || entityTracker.getClientPlayer().gameType() == GameType.Adventure;
+        final GameMode gameMode = entityTracker.getClientPlayer().javaGameMode();
+        final boolean consumesLapis = gameMode == GameMode.SURVIVAL || gameMode == GameMode.ADVENTURE;
         if (inventoryRequestTracker.hasPending()
                 || !canEnchant(this.data.get(button), this.getItem(14), this.getItem(15),
                         button + 1, consumesLapis)) {
@@ -132,34 +133,8 @@ public class EnchantmentContainer extends Container {
 
         final int reqId = inventoryRequestTracker.nextRequestId();
 
-        final List<ItemStackRequestAction> actions = new ArrayList<>();
-
-        final ItemStackRequestAction craftAction =
-                new ItemStackRequestAction.CraftRecipeAction(this.data.get(button).netId(), 1);
-        final ItemStackRequestAction resultsAction =
-                new ItemStackRequestAction.CraftResultsDeprecatedAction(
-                        List.of(resultItem(this.getItem(14), this.data.get(button))), 1);
-        final ItemStackRequestAction consumeAction =
-                new ItemStackRequestAction.ConsumeAction(
-                        1,
-                        new ItemStackRequestSlotInfo(
-                                this.getFullContainerName(14),
-                                (byte) 14,
-                                this.getItem(14).netId()));
-        final ItemStackRequestAction placeAction =
-                new ItemStackRequestAction.PlaceAction(
-                        1,
-                        new ItemStackRequestSlotInfo(
-                                new FullContainerName(
-                                        ContainerEnumName.CreatedOutputContainer, null),
-                                (byte) 50,
-                                reqId),
-                        new ItemStackRequestSlotInfo(
-                                this.getFullContainerName(14), (byte) 14, reqId));
-        actions.add(craftAction);
-        actions.add(resultsAction);
-        actions.add(consumeAction);
-        actions.add(placeAction);
+        final List<ItemStackRequestAction> actions = this.requestActions(
+                this.data.get(button), button + 1, consumesLapis, reqId);
 
         final ItemStackRequestInfo request =
                 new ItemStackRequestInfo(
@@ -230,6 +205,9 @@ public class EnchantmentContainer extends Container {
         final BedrockItem result = input.copy();
         result.setNetId(null);
         final CompoundTag tag = result.tag() == null ? new CompoundTag() : result.tag();
+        if (tag.get("Damage") == null) {
+            tag.putInt("Damage", 0);
+        }
         ListTag<CompoundTag> enchantments = tag.getListTag("ench", CompoundTag.class);
         if (enchantments == null) {
             enchantments = new ListTag<>(CompoundTag.class);
@@ -245,6 +223,28 @@ public class EnchantmentContainer extends Container {
         return result;
     }
 
+    List<ItemStackRequestAction> requestActions(final EnchantData option, final int lapisCost,
+            final boolean consumesLapis, final int requestId) {
+        final List<ItemStackRequestAction> actions = new ArrayList<>();
+        actions.add(new ItemStackRequestAction.CraftRecipeAction(option.netId(), 1));
+        actions.add(new ItemStackRequestAction.CraftResultsDeprecatedAction(
+                List.of(resultItem(this.getItem(14), option)), 1));
+        actions.add(new ItemStackRequestAction.ConsumeAction(1,
+                new ItemStackRequestSlotInfo(this.getFullContainerName(14), (byte) 14,
+                        this.getItem(14).netId())));
+        actions.add(new ItemStackRequestAction.PlaceAction(1,
+                new ItemStackRequestSlotInfo(
+                        new FullContainerName(ContainerEnumName.CreatedOutputContainer, null),
+                        (byte) 50, requestId),
+                new ItemStackRequestSlotInfo(this.getFullContainerName(14), (byte) 14, requestId)));
+        if (consumesLapis) {
+            actions.add(new ItemStackRequestAction.ConsumeAction(lapisCost,
+                    new ItemStackRequestSlotInfo(this.getFullContainerName(15), (byte) 15,
+                            this.getItem(15).netId())));
+        }
+        return actions;
+    }
+
     static boolean canEnchant(final EnchantData option, final BedrockItem input,
             final BedrockItem material, final int requiredLapis, final boolean consumesLapis) {
         return option.netId() > 0
@@ -254,31 +254,3 @@ public class EnchantmentContainer extends Container {
     }
 
 }
-
-// [13:32:53:879] [CLIENT BOUND] - PlayerEnchantOptionsPacket(options=[EnchantOptionData(cost=2,
-// primarySlot=16, enchants0=[], enchants1=[EnchantData(type=9, level=1)], enchants2=[],
-// enchantName=dry physical enchant , enchantNetId=3407), EnchantOptionData(cost=5, primarySlot=16,
-// enchants0=[], enchants1=[EnchantData(type=10, level=1)], enchants2=[], enchantName=destroy beast
-// enchant spirit , enchantNetId=3408), EnchantOptionData(cost=7, primarySlot=16, enchants0=[],
-// enchants1=[], enchants2=[EnchantData(type=12, level=1)], enchantName=enchant towards snuff cube ,
-// enchantNetId=3409)])
-
-// [13:33:59:981] [SERVER BOUND] - ItemStackRequestPacket(requests=[ItemStackRequest(requestId=-109,
-// actions=[CraftRecipeAction(recipeNetworkId=3409, numberOfRequestedCrafts=1),
-// CraftResultsDeprecatedAction(resultItems=[BaseItemData(definition=SimpleItemDefinition(identifier=minecraft:diamond_sword, runtimeId=347, version=LEGACY, componentBased=false, componentData=null), damage=0, count=1, tag={
-//        "Damage": 0i,
-//        "ench": [
-//        {
-//        "id": 12s,
-//        "lvl": 1s
-//    }
-//            ]
-//            }, canPlace=[], canBreak=[], blockingTicks=0,
-// blockDefinition=UnknownDefinition[runtimeId=0], usingNetId=false, netId=0)], timesCrafted=1),
-// ConsumeAction(count=1, source=ItemStackRequestSlotData(container=ENCHANTING_INPUT, slot=14,
-// stackNetworkId=37, containerName=FullContainerName(container=ENCHANTING_INPUT, dynamicId=null))),
-// PlaceAction(count=1, source=ItemStackRequestSlotData(container=CREATED_OUTPUT, slot=50,
-// stackNetworkId=-109, containerName=FullContainerName(container=CREATED_OUTPUT, dynamicId=null)),
-// destination=ItemStackRequestSlotData(container=ENCHANTING_INPUT, slot=14, stackNetworkId=-109,
-// containerName=FullContainerName(container=ENCHANTING_INPUT, dynamicId=null)))], filterStrings=[],
-// textProcessingEventOrigin=null)])
