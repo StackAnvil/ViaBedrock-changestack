@@ -40,4 +40,14 @@ class EntityPacketsTest {
         assertNull(EntityPackets.javaEntityEvent(ActorEvent.IN_LOVE_HEARTS, EntityTypes26_3.PIG));
     }
 
+    @Test
+    void protocol2193ActorEventIdsTranslateToJavaStatuses() {
+        assertEquals(EntityEvent.EAT_GRASS,
+                EntityPackets.javaEntityEvent(ActorEvent.getByValue(9), EntityTypes26_3.SHEEP));
+        assertEquals(EntityEvent.POOF,
+                EntityPackets.javaEntityEvent(ActorEvent.getByValue(41), EntityTypes26_3.PIG));
+        assertEquals(EntityEvent.TENDRILS_SHIVER,
+                EntityPackets.javaEntityEvent(ActorEvent.getByValue(56), EntityTypes26_3.PIG));
+    }
+
 }

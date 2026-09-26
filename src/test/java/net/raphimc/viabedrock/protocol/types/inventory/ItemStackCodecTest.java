@@ -12,11 +12,20 @@ package net.raphimc.viabedrock.protocol.types.inventory;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 
+import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceFlags;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
+import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
 
 import org.junit.jupiter.api.Test;
 
@@ -74,6 +83,34 @@ class ItemStackCodecTest {
 
         assertEquals(slot, type.read(buffer));
         assertEquals(0, buffer.readableBytes());
+    }
+
+    @Test
+    void protocol2193CraftRequestUsesActionAndOriginIds() {
+        final ItemStackRequestType type = new ItemStackRequestType(
+                new BedrockItemType(0, new Int2ObjectOpenHashMap<>(), false));
+        final ByteBuf buffer = Unpooled.buffer();
+        type.write(buffer, new ItemStackRequestInfo(-1,
+                List.of(new ItemStackRequestAction.CraftRecipeAction(42, 1)), List.of(),
+                TextProcessingEventOrigin.AnvilText));
+
+        assertArrayEquals(new byte[]{1, 1, 10, 42, 1, 0, 4, 0, 0, 0}, bytes(buffer));
+    }
+
+    @Test
+    void protocol2193ContainerAndInventorySourceIds() {
+        final ByteBuf container = Unpooled.buffer();
+        new ItemStackSlotRequestType().write(container,
+                new ItemStackRequestSlotInfo(
+                        new FullContainerName(ContainerEnumName.InventoryContainer, null),
+                        (byte) 5, 0));
+        assertArrayEquals(new byte[]{32, 0, 5, 0}, bytes(container));
+
+        final ByteBuf source = Unpooled.buffer();
+        new InventorySourcePacketType().write(source,
+                new InventorySource(InventorySourceType.Non_Implemented_Feature_TODO, 7,
+                        InventorySourceFlags.No_Flag));
+        assertArrayEquals(new byte[]{4, 1, 7, 0}, bytes(source));
     }
 
     private static byte[] bytes(final ByteBuf buffer) {

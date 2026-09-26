@@ -10,7 +10,7 @@ public enum InventorySourceType {
     Global_Inventory(1),
     World_Interaction(2),
     Creative_Inventory(3),
-    Non_Implemented_Feature_TODO(99999),
+    Non_Implemented_Feature_TODO(4),
     ;
 
     private static final Int2ObjectMap<InventorySourceType> BY_VALUE = new Int2ObjectOpenHashMap<>();
