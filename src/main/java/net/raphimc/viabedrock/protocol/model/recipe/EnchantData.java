@@ -17,6 +17,14 @@
  */
 package net.raphimc.viabedrock.protocol.model.recipe;
 
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
+import java.util.List;
 
-public record EnchantData(int cost, Enchant_Type type, int level, int netId) { }
+public record EnchantData(int cost, List<Enchantment> enchantments, int netId) {
+
+    public EnchantData {
+        enchantments = List.copyOf(enchantments);
+    }
+
+    public record Enchantment(int typeId, int level) { }
+
+}

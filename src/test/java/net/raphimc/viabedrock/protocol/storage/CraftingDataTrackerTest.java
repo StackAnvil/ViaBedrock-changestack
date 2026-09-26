@@ -101,6 +101,13 @@ class CraftingDataTrackerTest {
         assertFalse(tracker.isRecipeUnlocked(locked));
     }
 
+    @Test
+    void recipeDisplayUsesDefaultMetadataForWildcardIngredients() {
+        assertEquals(0, CraftingDataTracker.javaDisplayAuxValue(-1));
+        assertEquals(0, CraftingDataTracker.javaDisplayAuxValue(Short.MAX_VALUE));
+        assertEquals(7, CraftingDataTracker.javaDisplayAuxValue(7));
+    }
+
     private static CraftingDataStorage recipe(final String name, final UUID id,
             final int networkId, final boolean alwaysUnlocked) {
         return new CraftingDataStorage(RecipeType.SHAPELESS, networkId,

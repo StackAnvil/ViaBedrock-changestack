@@ -14,18 +14,57 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+
+import net.raphimc.viabedrock.api.model.container.ChestContainer;
+import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class InventoryPacketsTest {
+
+    @Test
+    void entityBackedGenericContainerKeepsTheWireTypeAndUsesEntitySlots() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
+                (proxy, method, args) -> null);
+        final Entity chestBoat = new Entity(
+                user, 1, 2, "minecraft:chest_boat", 3, new UUID(0, 1), null);
+        final Entity chestMinecart = new Entity(
+                user, 4, 5, "minecraft:chest_minecart", 6, new UUID(0, 2), null);
+        final Entity hopperMinecart = new Entity(
+                user, 7, 8, "minecraft:hopper_minecart", 9, new UUID(0, 3), null);
+
+        assertEquals(ContainerType.CHEST_BOAT,
+                InventoryPackets.vehicleScreenType(ContainerType.CONTAINER, chestBoat));
+        assertEquals(ContainerType.MINECART_CHEST,
+                InventoryPackets.vehicleScreenType(ContainerType.CONTAINER, chestMinecart));
+        assertEquals(ContainerType.MINECART_HOPPER,
+                InventoryPackets.vehicleScreenType(ContainerType.CONTAINER, hopperMinecart));
+        assertEquals(ContainerType.CONTAINER,
+                InventoryPackets.vehicleScreenType(ContainerType.CONTAINER, null));
+
+        final ChestContainer container = new ChestContainer(
+                user, (byte) 10, ContainerType.CONTAINER, null, null, 27);
+        assertEquals(ContainerType.CONTAINER, container.type());
+        assertNull(container.position());
+        assertEquals(ContainerEnumName.LevelEntityContainer,
+                container.getFullContainerName(0).name());
+    }
 
     @Test
     void replacingOccupiedCreativeSlotDeletesTheOldItemBeforePickingTheNewItem() {

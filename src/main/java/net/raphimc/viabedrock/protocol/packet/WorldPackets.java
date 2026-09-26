@@ -30,7 +30,6 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
-import com.viaversion.viaversion.util.MathUtil;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -227,7 +226,8 @@ public final class WorldPackets {
                 }
             }
 
-            final BedrockChunk chunk = chunkTracker.createChunk(chunkX, chunkZ, requestSubChunks ? requestSectionCount : sectionCount);
+            final BedrockChunk chunk = chunkTracker.createChunk(chunkX, chunkZ,
+                requestSubChunks ? Math.max(requestSectionCount, sectionCount) : sectionCount);
             if (chunk == null) {
                 return;
             }
@@ -236,8 +236,12 @@ public final class WorldPackets {
             final int fRequestSectionCount = requestSectionCount;
             final Consumer<byte[]> dataConsumer = combinedData -> {
                 try {
-                    if (fRequestSectionCount > 0) {
-                        chunkTracker.requestSubChunks(chunkX, chunkZ, startY, MathUtil.clamp(startY + fRequestSectionCount, startY + 1, endY));
+                    if (chunkTracker.getChunk(chunkX, chunkZ) != chunk) {
+                        return; // Data from a chunk that has since been replaced
+                    }
+                    if (fRequestSectionCount > sectionCount) {
+                        chunkTracker.requestSubChunks(chunkX, chunkZ, startY + sectionCount,
+                            Math.min(startY + fRequestSectionCount, endY));
                     }
                     final ByteBuf dataBuf = Unpooled.wrappedBuffer(combinedData);
 
@@ -368,7 +372,7 @@ public final class WorldPackets {
                             }
                         } else {
                             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received sub chunk with result " + result);
-                            chunkTracker.requestSubChunk(absolute.x(), absolute.y(), absolute.z());
+                            chunkTracker.retrySubChunk(absolute.x(), absolute.y(), absolute.z());
                         }
                     } catch (final Throwable e) {
                         throw new RuntimeException("Error handling sub chunk data", e);

@@ -98,11 +98,7 @@ public final class EntityMetadataRewriter {
                 javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SHARED_FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, javaBitMask));
 
                 if (entity.javaType().isOrHasParent(EntityTypes26_3.LIVING_ENTITY)) {
-                    final boolean offhandShield = entity instanceof ClientPlayerEntity clientPlayer && clientPlayer.isShieldBlocking()
-                            ? clientPlayer.shieldBlockingHand() == InteractionHand.OFF_HAND
-                            : entity.isOffhandShield();
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LIVING_ENTITY_FLAGS),
-                            VersionedTypes.V26_3.entityDataTypes().byteType, livingUseFlags(bedrockFlags, offhandShield)));
+                    javaEntityData.add(livingUseMetadata(entity));
                 }
 
                 if (entity.javaType().is(EntityTypes26_3.END_CRYSTAL)) {
@@ -945,6 +941,14 @@ public final class EntityMetadataRewriter {
             return 0;
         }
         return (byte) (1 | (flags.contains(ActorFlags.BLOCKING) && offhandShield ? 2 : 0));
+    }
+
+    public static EntityData livingUseMetadata(final Entity entity) {
+        final boolean offhandShield = entity instanceof ClientPlayerEntity clientPlayer && clientPlayer.isShieldBlocking()
+                ? clientPlayer.shieldBlockingHand() == InteractionHand.OFF_HAND
+                : entity.isOffhandShield();
+        return new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LIVING_ENTITY_FLAGS),
+                VersionedTypes.V26_3.entityDataTypes().byteType, livingUseFlags(entity.entityFlags(), offhandShield));
     }
 
     static byte sheepWool(final Entity entity) {

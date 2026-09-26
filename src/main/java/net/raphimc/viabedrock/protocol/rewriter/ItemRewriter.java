@@ -56,6 +56,7 @@ import net.raphimc.viabedrock.protocol.storage.MapTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.array.ArrayType;
+import net.raphimc.viabedrock.protocol.types.inventory.ItemStackRequestResultType;
 import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
 import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType;
 
@@ -79,6 +80,7 @@ public class ItemRewriter extends StoredObject {
     private final Type<BedrockItem> newItemType;
     private final Type<BedrockItem> optionalNewItemType;
     private final Type<BedrockItem[]> newItemArrayType;
+    private final Type<BedrockItem> stackRequestResultType;
     private final Int2ObjectMap<BedrockItem> creativeItemStacks = new Int2ObjectOpenHashMap<>();
 
     static {
@@ -139,6 +141,8 @@ public class ItemRewriter extends StoredObject {
                         false);
         this.optionalNewItemType = new OptionalType<>(this.newItemType);
         this.newItemArrayType = new ArrayType<>(this.newItemType, BedrockTypes.UNSIGNED_VAR_INT);
+        this.stackRequestResultType = new ItemStackRequestResultType(
+                id -> this.items.inverse().get(id), this.items.getOrDefault("minecraft:shield", 0));
     }
 
     public Item javaItem(final BedrockItem bedrockItem) {
@@ -483,6 +487,10 @@ public class ItemRewriter extends StoredObject {
 
     public Type<BedrockItem[]> newItemArrayType() {
         return this.newItemArrayType;
+    }
+
+    public Type<BedrockItem> stackRequestResultType() {
+        return this.stackRequestResultType;
     }
 
     public interface NbtRewriter {

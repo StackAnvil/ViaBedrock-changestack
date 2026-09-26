@@ -30,12 +30,14 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -45,10 +47,12 @@ public class InventoryRequestTracker extends StoredObject {
 
     private static final long RESPONSE_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(5);
     private static final long RECOVERY_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
+    private static final int MAX_QUEUED_INTERACTIONS = 32;
 
     private final Int2ObjectOpenHashMap<InventoryRequestStorage> requests =
             new Int2ObjectOpenHashMap<>();
     private final InventoryRequestRecovery recovery = new InventoryRequestRecovery();
+    private final ArrayDeque<QueuedInteraction> queuedInteractions = new ArrayDeque<>();
     private int requestIdCounter = -1;
     private long pendingSinceNanos;
 
@@ -71,6 +75,28 @@ public class InventoryRequestTracker extends StoredObject {
 
     public boolean hasPending() {
         return !this.requests.isEmpty();
+    }
+
+    public boolean queueClick(final Container container, final int revision, final short slot,
+                              final byte button, final ContainerInput action) {
+        return this.queueInteraction(new QueuedClick(container, revision, slot, button, action));
+    }
+
+    public boolean queueButtonClick(final Container container, final int button) {
+        return this.queueInteraction(new QueuedButtonClick(container, button));
+    }
+
+    private boolean queueInteraction(final QueuedInteraction interaction) {
+        if (this.recovery.isActive() || this.queuedInteractions.size() >= MAX_QUEUED_INTERACTIONS) {
+            this.queuedInteractions.clear();
+            return false;
+        }
+        this.queuedInteractions.addLast(interaction);
+        return true;
+    }
+
+    public void clearQueuedInteractions() {
+        this.queuedInteractions.clear();
     }
 
     public InventoryRequestStorage getRequest(final int requestId) {
@@ -109,6 +135,7 @@ public class InventoryRequestTracker extends StoredObject {
         final boolean offhandTouched = request.prevContainers().stream()
                 .anyMatch(container -> container.containerId() == tracker.getOffhandContainer().containerId());
         this.recovery.begin(now, armorTouched, offhandTouched);
+        this.clearQueuedInteractions();
         tracker.closeScreenForInventoryRecovery();
         final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user());
         interact.write(Types.UNSIGNED_BYTE,
@@ -164,6 +191,7 @@ public class InventoryRequestTracker extends StoredObject {
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
         final Set<Container> changed = new HashSet<>();
         if (response.result() != ItemStackNetResult.Success) {
+            this.clearQueuedInteractions();
             ViaBedrock.getPlatform()
                     .getLogger()
                     .warning(
@@ -213,10 +241,31 @@ public class InventoryRequestTracker extends StoredObject {
             }
         }
 
+        if (response.result() == ItemStackNetResult.Success) {
+            this.drainQueuedInteractions();
+        }
+
         for (Container container : changed) {
             PacketFactory.sendJavaContainerSetContent(this.user(), container);
         }
         PacketFactory.sendJavaContainerSetContent(this.user(), tracker.getInventoryContainer());
+    }
+
+    void drainQueuedInteractions() {
+        final InventoryTracker tracker = this.user().get(InventoryTracker.class);
+        while (!this.hasPending() && !this.queuedInteractions.isEmpty()) {
+            final QueuedInteraction interaction = this.queuedInteractions.removeFirst();
+            if (tracker.getPendingCloseContainer() != null
+                    || tracker.getContainerServerbound(interaction.container().javaContainerId()) != interaction.container()
+                    || !interaction.apply()) {
+                this.clearQueuedInteractions();
+                final Container current = tracker.getCurrentContainer();
+                if (current != null) {
+                    PacketFactory.sendJavaContainerSetContent(this.user(), current);
+                }
+                return;
+            }
+        }
     }
 
     private static boolean updatedSinceRequest(
@@ -230,6 +279,30 @@ public class InventoryRequestTracker extends StoredObject {
             }
         }
         return false;
+    }
+
+    private sealed interface QueuedInteraction permits QueuedClick, QueuedButtonClick {
+
+        Container container();
+
+        boolean apply();
+    }
+
+    private record QueuedClick(Container container, int revision, short slot, byte button,
+                               ContainerInput action) implements QueuedInteraction {
+
+        @Override
+        public boolean apply() {
+            return this.container.handleClick(this.revision, this.slot, this.button, this.action);
+        }
+    }
+
+    private record QueuedButtonClick(Container container, int button) implements QueuedInteraction {
+
+        @Override
+        public boolean apply() {
+            return this.container.handleButtonClick(this.button);
+        }
     }
 
 }

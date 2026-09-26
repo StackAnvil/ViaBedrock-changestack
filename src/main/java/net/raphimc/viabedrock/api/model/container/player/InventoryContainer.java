@@ -166,11 +166,8 @@ public class InventoryContainer extends Container {
             final BedrockItem newItem,
             final PacketWrapper mobEquipment) {
         if (oldItem.isDifferent(newItem)) {
-            final PacketWrapper interact =
-                    PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user);
-            interact.write(
-                    Types.UNSIGNED_BYTE,
-                    (short) InteractPacketPayload_Action.InteractUpdate.getValue()); // action
+            final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user);
+            interact.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.InteractUpdate.getValue()); // action
             interact.write(BedrockTypes.UNSIGNED_VAR_LONG, 0L); // target entity runtime id
             interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null); // position
             interact.sendToServer(BedrockProtocol.class);

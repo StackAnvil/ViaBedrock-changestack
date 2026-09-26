@@ -133,8 +133,17 @@ public interface ItemDescriptor {
 
         @Override
         public boolean matchesItem(final UserConnection user, final BedrockItem item) {
-            // TODO
-            return false;
+            if (item.isEmpty()) {
+                return false;
+            }
+            final MolangTagQuery query = MolangTagQuery.parse(this.tagExpression).orElse(null);
+            if (query == null) {
+                return false;
+            }
+            final ItemRewriter itemRewriter = user.get(ItemRewriter.class);
+            final String itemName = itemRewriter.getItems().inverse().get(item.identifier());
+            final Set<String> tags = BedrockProtocol.MAPPINGS.getBedrockItemTags().get(itemName);
+            return tags != null && query.matches(tags);
         }
 
         @Override

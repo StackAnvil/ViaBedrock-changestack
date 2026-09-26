@@ -46,6 +46,7 @@ import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.AnimateAction;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
@@ -58,6 +59,7 @@ import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.EntityEffect;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.rewriter.EntityMetadataRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
@@ -633,9 +635,18 @@ public final class EntityPackets {
                 wrapper.write(Types.BYTE, (byte) EquipmentSlot.MAINHAND.ordinal()); // slot
                 wrapper.write(VersionedTypes.V26_3.item, itemRewriter.javaItem(item)); // item
             } else if (containerId == ContainerID.CONTAINER_ID_OFFHAND.getValue()) {
-                entity.setOffhandShield(item.identifier() == itemRewriter.getItems().getOrDefault("minecraft:shield", -1));
+                final boolean offhandShield = item.identifier() == itemRewriter.getItems().getOrDefault("minecraft:shield", -1);
+                final boolean shieldChanged = entity.isOffhandShield() != offhandShield;
+                entity.setOffhandShield(offhandShield);
                 wrapper.write(Types.BYTE, (byte) EquipmentSlot.OFFHAND.ordinal()); // slot
                 wrapper.write(VersionedTypes.V26_3.item, itemRewriter.javaItem(item)); // item
+                if (shieldChanged && entity.javaType().isOrHasParent(EntityTypes26_3.LIVING_ENTITY)
+                        && (entity.entityFlags().contains(ActorFlags.BLOCKING) || entity.entityFlags().contains(ActorFlags.USINGITEM))) {
+                    final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, wrapper.user());
+                    setEntityData.write(Types.VAR_INT, entity.javaId()); // entity id
+                    setEntityData.write(VersionedTypes.V26_3.entityDataList, List.of(EntityMetadataRewriter.livingUseMetadata(entity))); // entity data
+                    setEntityData.scheduleSend(BedrockProtocol.class);
+                }
             } else {
                 wrapper.cancel();
             }

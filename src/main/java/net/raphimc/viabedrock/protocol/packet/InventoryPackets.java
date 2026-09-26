@@ -144,7 +144,16 @@ public final class InventoryPackets {
                     }
                     final BlockPosition position =
                             wrapper.read(BedrockTypes.BLOCK_POSITION); // position
-                    wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
+                    final long entityUniqueId =
+                            wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
+                    final Entity containerEntity =
+                            wrapper.user()
+                                    .get(EntityTracker.class)
+                                    .getEntityByUid(entityUniqueId);
+                    final ContainerType screenType =
+                            vehicleScreenType(type, containerEntity);
+                    final BlockPosition containerPosition =
+                            screenType != type ? null : position;
 
                     if (inventoryTracker.isAnyScreenOpen()) {
                         ViaBedrock.getPlatform()
@@ -183,7 +192,7 @@ public final class InventoryPackets {
                             && blockEntity.tag().contains("pairlead")) {
                         size = 54;
                     }
-                    switch (type) {
+                    switch (screenType) {
                         case INVENTORY -> {
                             inventoryTracker.setCurrentContainer(
                                     new InventoryContainer(
@@ -197,20 +206,22 @@ public final class InventoryPackets {
                         case CONTAINER ->
                         container =
                                         new ChestContainer(
-                                                wrapper.user(), containerId, title, position, size);
+                                                wrapper.user(), containerId, type, title,
+                                                containerPosition, size);
                         case MINECART_CHEST, CHEST_BOAT ->
                         container =
                                         new ChestContainer(
                                                 wrapper.user(), containerId, type,
                                                 new TranslationComponent(
-                                                        type == ContainerType.MINECART_CHEST
+                                                        screenType == ContainerType.MINECART_CHEST
                                                                 ? "container.minecart"
                                                                 : "container.chest"),
                                                 null, 27);
                         case HOPPER ->
                         container =
                                         new HopperContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, type, title,
+                                                containerPosition);
                         case MINECART_HOPPER ->
                         container =
                                         new HopperContainer(
@@ -291,7 +302,7 @@ public final class InventoryPackets {
                                     .getLogger()
                                     .log(
                                             Level.WARNING,
-                                            "Tried to open unimplemented container: " + type);
+                                            "Tried to open unimplemented container: " + screenType);
                             PacketFactory.sendBedrockContainerClose(
                                     wrapper.user(), containerId, ContainerType.NONE);
                             return;
@@ -302,12 +313,12 @@ public final class InventoryPackets {
                     wrapper.write(Types.VAR_INT, (int) containerId); // container id
                     wrapper.write(
                             Types.VAR_INT,
-                            type == ContainerType.CONTAINER && size == 54
+                            screenType == ContainerType.CONTAINER && size == 54
                                     ? BedrockProtocol.MAPPINGS.getJavaMenuId(
                                             "minecraft:generic_9x6")
                                     : BedrockProtocol.MAPPINGS
                                             .getBedrockToJavaContainers()
-                                            .get(type)); // type
+                                            .get(screenType)); // type
                     wrapper.write(Types.TAG, TextUtil.textComponentToNbt(container.title())); // title
                 });
         protocol.registerClientbound(
@@ -835,25 +846,19 @@ public final class InventoryPackets {
                     for (int i = 0; i < size; i++) {
                         final int cost = Byte.toUnsignedInt(wrapper.read(Types.BYTE));
                         wrapper.read(BedrockTypes.INT_LE);
-                        Enchant_Type selected = null;
-                        int level = 0;
+                        final List<EnchantData.Enchantment> enchantments = new ArrayList<>();
                         for (int group = 0; group < 3; group++) {
                             final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                             for (int j = 0; j < count; j++) {
-                                final Enchant_Type enchant =
-                                        Enchant_Type.getByValue(
-                                                wrapper.read(BedrockTypes.UNSIGNED_VAR_INT));
+                                final int enchant = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                                 final int enchantLevel =
                                         Byte.toUnsignedInt(wrapper.read(Types.BYTE));
-                                if (selected == null && enchant != null) {
-                                    selected = enchant;
-                                    level = enchantLevel;
-                                }
+                                enchantments.add(new EnchantData.Enchantment(enchant, enchantLevel));
                             }
                         }
                         wrapper.read(BedrockTypes.STRING);
                         final int netId = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-                        options.add(new EnchantData(cost, selected, level, netId));
+                        options.add(new EnchantData(cost, enchantments, netId));
                     }
                     if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
                             instanceof EnchantmentContainer enchantment) {
@@ -968,18 +973,11 @@ public final class InventoryPackets {
                             final PacketWrapper interact =
                                     PacketWrapper.create(
                                             ServerboundBedrockPackets.INTERACT, wrapper.user());
-                            interact.write(
-                                    Types.UNSIGNED_BYTE,
-                                    (short)
-                                            InteractPacketPayload_Action.OpenInventory
-                                                    .getValue()); // action
-                            interact.write(
-                                    BedrockTypes.UNSIGNED_VAR_LONG,
-                                    wrapper.user()
-                                            .get(EntityTracker.class)
-                                            .getClientPlayer()
-                                            .runtimeId()); // target entity runtime id
-                            interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null); // position
+                            interact.write(Types.UNSIGNED_BYTE,
+                                    (short) InteractPacketPayload_Action.OpenInventory.getValue());
+                            interact.write(BedrockTypes.UNSIGNED_VAR_LONG,
+                                    wrapper.user().get(EntityTracker.class).getClientPlayer().runtimeId());
+                            interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
                             interact.sendToServer(BedrockProtocol.class);
                             PacketFactory.sendJavaContainerSetContent(
                                     wrapper.user(), inventoryTracker.getInventoryContainer());
@@ -988,8 +986,11 @@ public final class InventoryPackets {
                         wrapper.cancel();
                         return;
                     }
-                    if (wrapper.user().get(InventoryRequestTracker.class).hasPending()) {
-                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
+                    final InventoryRequestTracker requestTracker = wrapper.user().get(InventoryRequestTracker.class);
+                    if (requestTracker.hasPending()) {
+                        if (!requestTracker.queueClick(container, revision, slot, button, action)) {
+                            PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
+                        }
                         return;
                     }
                     if (!container.handleClick(revision, slot, button, action)) {
@@ -1040,8 +1041,11 @@ public final class InventoryPackets {
                     if (container == null) {
                         return;
                     }
-                    if (wrapper.user().get(InventoryRequestTracker.class).hasPending()) {
-                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
+                    final InventoryRequestTracker requestTracker = wrapper.user().get(InventoryRequestTracker.class);
+                    if (requestTracker.hasPending()) {
+                        if (!requestTracker.queueButtonClick(container, button)) {
+                            PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
+                        }
                         return;
                     }
                     if (!container.handleButtonClick(button)) {
@@ -1270,6 +1274,18 @@ public final class InventoryPackets {
                     // 9)
                     wrapper.write(Types.BOOLEAN, includeData); // include data
                 });
+    }
+
+    static ContainerType vehicleScreenType(final ContainerType type, final Entity entity) {
+        if (entity == null || (type != ContainerType.CONTAINER && type != ContainerType.HOPPER)) {
+            return type;
+        }
+        return switch (entity.type()) {
+            case "minecraft:chest_boat" -> ContainerType.CHEST_BOAT;
+            case "minecraft:chest_minecart" -> ContainerType.MINECART_CHEST;
+            case "minecraft:hopper_minecart" -> ContainerType.MINECART_HOPPER;
+            default -> type;
+        };
     }
 
     static BedrockInventoryTransaction creativeSlotTransaction(

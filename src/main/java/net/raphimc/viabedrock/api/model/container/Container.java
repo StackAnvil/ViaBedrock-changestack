@@ -348,7 +348,7 @@ public abstract class Container {
         if (button < 0 || button > 8) {
             return null;
         }
-        final SlotRef source = this.resolveJavaSlot(clickContext, javaSlot);
+        final SlotRef source = this.resolveJavaSlot(clickContext.inventoryTracker, javaSlot);
         if (source == null) {
             return null;
         }
@@ -402,7 +402,7 @@ public abstract class Container {
 
     private List<ItemStackRequestAction> handleQuickMoveClick(
             final ClickContext clickContext, final short javaSlot) {
-        final SlotRef source = this.resolveJavaSlot(clickContext, javaSlot);
+        final SlotRef source = this.resolveJavaSlot(clickContext.inventoryTracker, javaSlot);
         if (source == null) {
             return List.of();
         }
@@ -499,7 +499,7 @@ public abstract class Container {
             return this.dropCursorItem(clickContext.inventoryTracker, button);
         }
 
-        final SlotRef source = this.resolveJavaSlot(clickContext, javaSlot);
+        final SlotRef source = this.resolveJavaSlot(clickContext.inventoryTracker, javaSlot);
         if (source == null) {
             return null;
         }
@@ -561,7 +561,7 @@ public abstract class Container {
         }
         final List<SlotRef> destinations = new ArrayList<>();
         for (final short javaSlot : state.javaSlots) {
-            final SlotRef destination = this.resolveJavaSlot(clickContext, javaSlot);
+            final SlotRef destination = this.resolveJavaSlot(clickContext.inventoryTracker, javaSlot);
             if (destination != null && this.canDistributeTo(clickContext, destination, cursor)) {
                 destinations.add(destination);
             }
@@ -617,7 +617,7 @@ public abstract class Container {
         final int visibleSlots = this instanceof InventoryContainer ? 46 : this.size() + 36;
         for (int offset = 0; offset < visibleSlots; offset++) {
             final short candidateSlot = (short) ((javaSlot + offset) % visibleSlots);
-            final SlotRef source = this.resolveJavaSlot(clickContext, candidateSlot);
+            final SlotRef source = this.resolveJavaSlot(clickContext.inventoryTracker, candidateSlot);
             if (source == null || !this.canCollectFrom(clickContext, source, cursor)) {
                 continue;
             }
@@ -846,14 +846,12 @@ public abstract class Container {
         return -1;
     }
 
-    private SlotRef resolveJavaSlot(final ClickContext clickContext, final short javaSlot) {
+    SlotRef resolveJavaSlot(final InventoryTracker inventoryTracker, final short javaSlot) {
         if (javaSlot < 0) {
             return null;
         }
 
-        final Container container = clickContext.container;
-        final int bedrockSlot = clickContext.bedrockSlot;
-        final InventoryTracker inventoryTracker = clickContext.inventoryTracker;
+        final Container container = this;
 
         if (!(container instanceof InventoryContainer)
                 && (javaSlot < 0 || javaSlot >= container.getItems().length)) {
@@ -879,7 +877,7 @@ public abstract class Container {
             }
         }
 
-        return new SlotRef(container, bedrockSlot);
+        return new SlotRef(container, container.bedrockSlot(javaSlot));
     }
 
     private BedrockItem copyStackWithAmount(final BedrockItem item, final int amount) {
@@ -1089,7 +1087,7 @@ public abstract class Container {
         }
     }
 
-    private record SlotRef(Container container, int bedrockSlot) { }
+    record SlotRef(Container container, int bedrockSlot) { }
 
     private record QuickMoveRange(
             Container container, int startJavaSlot, int endJavaSlot, boolean backwards) { }

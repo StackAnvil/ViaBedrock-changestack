@@ -118,7 +118,7 @@ public final class PacketFactory {
     public static void sendBedrockInventoryRequest(
             final UserConnection user, final ItemStackRequestInfo[] requests) {
         final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.ITEM_STACK_REQUEST, user);
-        packet.write(new ArrayType<>(new ItemStackRequestType(user.get(ItemRewriter.class).newItemType()), BedrockTypes.UNSIGNED_VAR_INT), requests);
+        packet.write(new ArrayType<>(new ItemStackRequestType(user.get(ItemRewriter.class).stackRequestResultType()), BedrockTypes.UNSIGNED_VAR_INT), requests);
         packet.sendToServer(BedrockProtocol.class);
     }
 

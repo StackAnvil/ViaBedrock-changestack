@@ -179,6 +179,7 @@ public class InventoryTracker extends StoredObject {
         if (this.pendingCloseContainer != null) {
             throw new IllegalStateException("There is already another container pending close");
         }
+        this.clearQueuedInteractions();
         if (this.currentContainer == container) {
             this.currentContainer = null;
         }
@@ -186,6 +187,7 @@ public class InventoryTracker extends StoredObject {
     }
 
     public void setCurrentContainerClosed(final boolean serverInitiated) {
+        this.clearQueuedInteractions();
         if (serverInitiated) {
             PacketFactory.sendBedrockContainerClose(
                     this.user(), this.currentContainer.containerId(), ContainerType.NONE);
@@ -195,6 +197,7 @@ public class InventoryTracker extends StoredObject {
     }
 
     public void closeScreenForInventoryRecovery() {
+        this.clearQueuedInteractions();
         if (this.currentContainer != null) {
             if (this.currentContainer.type() != ContainerType.INVENTORY) {
                 PacketFactory.sendJavaContainerClose(
@@ -205,6 +208,13 @@ public class InventoryTracker extends StoredObject {
         }
         this.currentContainer = null;
         this.pendingCloseContainer = null;
+    }
+
+    private void clearQueuedInteractions() {
+        final InventoryRequestTracker requestTracker = this.user().get(InventoryRequestTracker.class);
+        if (requestTracker != null) {
+            requestTracker.clearQueuedInteractions();
+        }
     }
 
     public void closeCurrentForm() {

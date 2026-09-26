@@ -30,6 +30,7 @@ import net.raphimc.viabedrock.tool.ToolPaths;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -122,8 +123,31 @@ public final class BedrockDataEnumGenerator {
             genEnum.members().addMethod("public", "int", "getValue", method -> method.code().add("return this.value;"));
 
             final JsonArray enumFields = jsonObject.getAsJsonArray("enum");
-            for (int i = 0; i < enumFields.size(); i++) {
-                final JsonElement enumFieldElement = enumFields.get(i);
+            final List<JsonElement> orderedFields = new ArrayList<>(enumFields.asList());
+            if (enumName.equals("ContainerEnumName") && jsonObject.has("x-protocol-version")
+                && jsonObject.get("x-protocol-version").getAsInt() == 2193) {
+                // The 2193 beta metadata inserted these names at 18-20, but the stable
+                // codec adds them at 64-66. Earlier container IDs must not shift.
+                final List<String> recipeCategories = List.of(
+                    "RecipeFoodContainer", "RecipeBlocksContainer", "RecipeFurnaceItemsContainer");
+                if (orderedFields.size() != 67) {
+                    throw new IllegalStateException("Unexpected 2193 ContainerEnumName metadata layout");
+                }
+                if (orderedFields.subList(18, 21).stream().map(JsonElement::getAsString).toList()
+                    .equals(recipeCategories)) {
+                    if (jsonObject.has("x-enum-binary-value")) {
+                        throw new IllegalStateException("Cannot reorder explicit container enum values");
+                    }
+                    final List<JsonElement> addedCategories = new ArrayList<>(orderedFields.subList(18, 21));
+                    orderedFields.subList(18, 21).clear();
+                    orderedFields.addAll(addedCategories);
+                } else if (!orderedFields.subList(64, 67).stream().map(JsonElement::getAsString)
+                    .toList().equals(recipeCategories)) {
+                    throw new IllegalStateException("Unexpected 2193 ContainerEnumName metadata layout");
+                }
+            }
+            for (int i = 0; i < orderedFields.size(); i++) {
+                final JsonElement enumFieldElement = orderedFields.get(i);
                 final String name = enumFieldElement.getAsString().replace(" ", "_");
                 String value = null;
                 if (jsonObject.has("x-enum-binary-value")) {
@@ -131,6 +155,9 @@ public final class BedrockDataEnumGenerator {
                     if (binaryValues.size() > i) {
                         value = binaryValues.get(i).getAsString();
                     }
+                }
+                if (enumName.equals("ContainerEnumName") && value == null) {
+                    value = Integer.toString(i);
                 }
 
                 genEnum.enumFields().add(new Field(name, null, null, value, new Javadoc()));

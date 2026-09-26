@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 public final class CraftingDataTracker extends StoredObject {
 
@@ -265,19 +266,17 @@ public final class CraftingDataTracker extends StoredObject {
                 continue;
             }
             final ItemDescriptor descriptor = recipe.getIngredients().get(0);
-            if (!(descriptor instanceof ItemDescriptor.ItemNameDescriptor ingredient)) {
+            final HolderSet inputs = this.javaIngredient(rewriter, descriptor);
+            if (inputs == null || inputs.ids().length == 0) {
                 continue;
             }
-            final Integer bedrockId = rewriter.getItems().get(ingredient.fullName());
-            if (bedrockId == null) {
-                continue;
-            }
-            final Item javaInput = rewriter.javaItem(new BedrockItem(bedrockId));
             final Item javaOutput = rewriter.javaItem(recipe.getResults().get(0));
-            if (javaInput.isEmpty() || javaOutput.isEmpty()) {
+            if (javaOutput.isEmpty()) {
                 continue;
             }
-            entries.add(new StonecutterEntry(javaInput.identifier(), javaOutput));
+            for (final int inputId : inputs.ids()) {
+                entries.add(new StonecutterEntry(inputId, javaOutput));
+            }
         }
 
         final PacketWrapper packet =
@@ -393,6 +392,10 @@ public final class CraftingDataTracker extends StoredObject {
         packet.write(Types.VAR_INT, display.craftingStationId());
     }
 
+    static short javaDisplayAuxValue(final int auxValue) {
+        return auxValue >= 0 && auxValue < Short.MAX_VALUE ? (short) auxValue : 0;
+    }
+
     private HolderSet javaIngredient(final ItemRewriter rewriter,
             final ItemDescriptor ingredient) {
         if (ingredient instanceof ItemDescriptor.InvalidDescriptor) {
@@ -403,27 +406,35 @@ public final class CraftingDataTracker extends StoredObject {
             if (id == null) {
                 return null;
             }
-            final short data = named.auxValue() >= 0 && named.auxValue() <= Short.MAX_VALUE
-                    ? (short) named.auxValue() : 0;
+            final short data = javaDisplayAuxValue(named.auxValue());
             final Item javaItem = rewriter.javaItem(new BedrockItem(id, data, (byte) 1));
             return javaItem.isEmpty() ? null : HolderSet.of(new int[] {javaItem.identifier()});
         }
+        final Predicate<Set<String>> tagMatcher;
         if (ingredient instanceof ItemDescriptor.ItemTagDescriptor tagged) {
-            final int[] ids = rewriter.getItems().entrySet().stream()
-                    .filter(entry -> {
-                        final Set<String> tags = BedrockProtocol.MAPPINGS
-                                .getBedrockItemTags().get(entry.getKey());
-                        return tags != null && tags.contains(tagged.itemTag());
-                    })
-                    .map(Map.Entry::getValue)
-                    .mapToInt(id -> rewriter.javaItem(new BedrockItem(id)).identifier())
-                    .filter(id -> id > 0)
-                    .distinct()
-                    .sorted()
-                    .toArray();
-            return ids.length == 0 ? null : HolderSet.of(ids);
+            tagMatcher = tags -> tags.contains(tagged.itemTag());
+        } else if (ingredient instanceof ItemDescriptor.MolangDescriptor molang) {
+            final MolangTagQuery query = MolangTagQuery.parse(molang.tagExpression()).orElse(null);
+            if (query == null) {
+                return null;
+            }
+            tagMatcher = query::matches;
+        } else {
+            return null;
         }
-        return null;
+        final int[] ids = rewriter.getItems().entrySet().stream()
+                .filter(entry -> {
+                    final Set<String> tags = BedrockProtocol.MAPPINGS
+                            .getBedrockItemTags().get(entry.getKey());
+                    return tags != null && tagMatcher.test(tags);
+                })
+                .map(Map.Entry::getValue)
+                .mapToInt(id -> rewriter.javaItem(new BedrockItem(id)).identifier())
+                .filter(id -> id > 0)
+                .distinct()
+                .sorted()
+                .toArray();
+        return ids.length == 0 ? null : HolderSet.of(ids);
     }
 
     private void writeIngredientDisplay(final PacketWrapper packet, final HolderSet ingredient) {

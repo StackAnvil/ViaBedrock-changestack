@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.api.model.container.block;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
@@ -135,6 +136,9 @@ public class EnchantmentContainer extends Container {
 
         final ItemStackRequestAction craftAction =
                 new ItemStackRequestAction.CraftRecipeAction(this.data.get(button).netId(), 1);
+        final ItemStackRequestAction resultsAction =
+                new ItemStackRequestAction.CraftResultsDeprecatedAction(
+                        List.of(resultItem(this.getItem(14), this.data.get(button))), 1);
         final ItemStackRequestAction consumeAction =
                 new ItemStackRequestAction.ConsumeAction(
                         1,
@@ -153,21 +157,9 @@ public class EnchantmentContainer extends Container {
                         new ItemStackRequestSlotInfo(
                                 this.getFullContainerName(14), (byte) 14, reqId));
         actions.add(craftAction);
+        actions.add(resultsAction);
         actions.add(consumeAction);
         actions.add(placeAction);
-
-        if (consumesLapis) {
-            final ItemStackRequestAction consumeAction2 =
-                    new ItemStackRequestAction.ConsumeAction(
-                            button + 1,
-                            new ItemStackRequestSlotInfo(
-                                    this.getFullContainerName(15),
-                                    (byte) 15,
-                                    this.getItem(15).netId()));
-            actions.add(consumeAction2);
-
-            this.setItem(15, this.itemAfterRemovingAmount(this.getItem(15), button + 1));
-        }
 
         final ItemStackRequestInfo request =
                 new ItemStackRequestInfo(
@@ -190,11 +182,15 @@ public class EnchantmentContainer extends Container {
         // Send to java client
         for (int i = 0; i < 3; i++) {
             final EnchantData d = i < this.data.size() ? this.data.get(i) : null;
+            final EnchantData.Enchantment display = d == null ? null : d.enchantments().stream()
+                    .filter(enchantment -> Enchant_Type.getByValue(enchantment.typeId()) != null)
+                    .findFirst().orElse(null);
+            final Enchant_Type displayType = display == null ? null : Enchant_Type.getByValue(display.typeId());
             PacketFactory.sendJavaContainerProperties(
                     this.user, this, (short) i, (short) (d == null ? 0 : d.cost()));
 
-            final String javaEnchant = d == null ? null
-                    : BedrockProtocol.MAPPINGS.getBedrockToJavaEnchantments().get(d.type());
+            final String javaEnchant = displayType == null ? null
+                    : BedrockProtocol.MAPPINGS.getBedrockToJavaEnchantments().get(displayType);
             int javaId = -1;
             // Update the java item with the enchantment
             if (javaEnchant != null) {
@@ -213,21 +209,40 @@ public class EnchantmentContainer extends Container {
                 } else {
                     javaId = RegistryUtil.getRegistryIndex(enchantmentsRegistry, enchantmentEntry);
                 }
-            } else if (d != null && d.type() != null) {
+            } else if (displayType != null) {
                 ViaBedrock.getPlatform()
                         .getLogger()
                         .log(
                                 Level.WARNING,
                                 "Unknown enchantment with id "
-                                        + d.type()
+                                        + displayType
                                         + " and level "
-                                        + d.level());
+                                        + display.level());
             }
             PacketFactory.sendJavaContainerProperties(
                     this.user, this, (short) (i + 4), (short) javaId);
             PacketFactory.sendJavaContainerProperties(
-                    this.user, this, (short) (i + 7), (short) (d == null ? 0 : d.level()));
+                    this.user, this, (short) (i + 7), (short) (display == null ? 0 : display.level()));
         }
+    }
+
+    static BedrockItem resultItem(final BedrockItem input, final EnchantData option) {
+        final BedrockItem result = input.copy();
+        result.setNetId(null);
+        final CompoundTag tag = result.tag() == null ? new CompoundTag() : result.tag();
+        ListTag<CompoundTag> enchantments = tag.getListTag("ench", CompoundTag.class);
+        if (enchantments == null) {
+            enchantments = new ListTag<>(CompoundTag.class);
+            tag.put("ench", enchantments);
+        }
+        for (EnchantData.Enchantment enchantment : option.enchantments()) {
+            final CompoundTag entry = new CompoundTag();
+            entry.putShort("id", (short) enchantment.typeId());
+            entry.putShort("lvl", (short) enchantment.level());
+            enchantments.add(entry);
+        }
+        result.setTag(tag);
+        return result;
     }
 
     static boolean canEnchant(final EnchantData option, final BedrockItem input,
