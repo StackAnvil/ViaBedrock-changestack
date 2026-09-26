@@ -28,6 +28,7 @@ import com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -39,6 +40,7 @@ import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -95,6 +97,14 @@ public final class EntityMetadataRewriter {
 
                 javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SHARED_FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, javaBitMask));
 
+                if (entity.javaType().isOrHasParent(EntityTypes26_3.LIVING_ENTITY)) {
+                    final boolean offhandShield = entity instanceof ClientPlayerEntity clientPlayer && clientPlayer.isShieldBlocking()
+                            ? clientPlayer.shieldBlockingHand() == InteractionHand.OFF_HAND
+                            : entity.isOffhandShield();
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LIVING_ENTITY_FLAGS),
+                            VersionedTypes.V26_3.entityDataTypes().byteType, livingUseFlags(bedrockFlags, offhandShield)));
+                }
+
                 if (entity.javaType().is(EntityTypes26_3.END_CRYSTAL)) {
                     final boolean showBottom = bedrockFlags.contains(ActorFlags.SHOW_BOTTOM);
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SHOW_BOTTOM), VersionedTypes.V26_3.entityDataTypes().booleanType, showBottom));
@@ -139,7 +149,7 @@ public final class EntityMetadataRewriter {
                     final boolean isBaby = bedrockFlags.contains(ActorFlags.BABY);
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_3.entityDataTypes().booleanType, isBaby));
 
-                    if (entity.javaType().is(EntityTypes26_3.GOAT)) {
+                    if (hasBedrockBabyRenderCompensation(entity)) {
                         final EntityData scaleData = entity.entityData().get(ActorDataIds.RESERVED_038);
                         if (scaleData != null) {
                             updateScale(entity, readNumber(scaleData).floatValue(), javaEntityData);
@@ -930,6 +940,13 @@ public final class EntityMetadataRewriter {
         return javaFlags;
     }
 
+    static byte livingUseFlags(final Set<ActorFlags> flags, final boolean offhandShield) {
+        if (!flags.contains(ActorFlags.USINGITEM) && !flags.contains(ActorFlags.BLOCKING)) {
+            return 0;
+        }
+        return (byte) (1 | (flags.contains(ActorFlags.BLOCKING) && offhandShield ? 2 : 0));
+    }
+
     static byte sheepWool(final Entity entity) {
         final EntityData colorData = entity.entityData().get(ActorDataIds.COLOR_INDEX);
         final int color = colorData != null ? readNumber(colorData).intValue() & 0x0F : 0;
@@ -951,14 +968,22 @@ public final class EntityMetadataRewriter {
     }
 
     static float javaScale(final Entity entity, final float bedrockScale) {
-        // Java salmon models and baby goats apply their own size multiplier.
+        // Java salmon sizes and baby models are already represented by their entity data.
         if (entity.javaType().is(EntityTypes26_3.SALMON) && (bedrockScale == 0.5f || bedrockScale == 1f || bedrockScale == 1.5f)) {
             return 1f;
         }
-        if (entity.javaType().is(EntityTypes26_3.GOAT) && entity.entityFlags().contains(ActorFlags.BABY)) {
+        if (hasBedrockBabyRenderCompensation(entity) && entity.entityFlags().contains(ActorFlags.BABY)) {
             return bedrockScale * 2f;
         }
         return bedrockScale;
+    }
+
+    private static boolean hasBedrockBabyRenderCompensation(final Entity entity) {
+        // These vanilla Bedrock baby models render at twice their entity scale.
+        return switch (entity.javaType()) {
+            case AXOLOTL, BEE, CHICKEN, COW, FOX, GOAT, MOOSHROOM, OCELOT, PIG, SHEEP, WOLF -> true;
+            default -> false;
+        };
     }
 
     static int salmonType(final float scale) {

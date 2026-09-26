@@ -308,7 +308,7 @@ public final class InventoryPackets {
                                     : BedrockProtocol.MAPPINGS
                                             .getBedrockToJavaContainers()
                                             .get(type)); // type
-                    wrapper.write(Types.TAG, TextUtil.textComponentToNbt(title)); // title
+                    wrapper.write(Types.TAG, TextUtil.textComponentToNbt(container.title())); // title
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_CLOSE,
@@ -371,6 +371,8 @@ public final class InventoryPackets {
                                     (byte) containerId, containerName, storageItem);
                     if (container != null && container.setItems(items)) {
                         container.markServerUpdate();
+                        wrapper.user().get(InventoryRequestTracker.class)
+                                .handleAuthoritativeContent(container);
                         PacketFactory.writeJavaContainerSetContent(wrapper, container);
                     } else {
                         wrapper.cancel();
@@ -398,6 +400,8 @@ public final class InventoryPackets {
                                     (byte) containerId, slot, containerName, storageItem);
                     if (container != null && container.setItem(slot, item)) {
                         container.markServerUpdate();
+                        wrapper.user().get(InventoryRequestTracker.class)
+                                .handleAuthoritativeSlot(container, slot);
                         if (container.type() == ContainerType.HUD && slot == 0) { // cursor item
                             wrapper.setPacketType(ClientboundPackets26_3.SET_CURSOR_ITEM);
                         } else {
@@ -782,6 +786,22 @@ public final class InventoryPackets {
                     tracker.sendJavaUpdateRecipes(wrapper.user());
                 });
         protocol.registerClientbound(
+                ClientboundBedrockPackets.UNLOCKED_RECIPES,
+                null,
+                wrapper -> {
+                    wrapper.cancel();
+                    final int type = wrapper.read(BedrockTypes.INT_LE);
+                    final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                    final List<String> ids = new ArrayList<>(count);
+                    for (int i = 0; i < count; i++) {
+                        ids.add(wrapper.read(BedrockTypes.STRING));
+                    }
+                    final CraftingDataTracker tracker =
+                            wrapper.user().get(CraftingDataTracker.class);
+                    tracker.updateUnlockedRecipes(type, ids);
+                    tracker.sendJavaUpdateRecipes(wrapper.user());
+                });
+        protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_SET_DATA,
                 ClientboundPackets26_3.CONTAINER_SET_DATA,
                 wrapper -> {
@@ -981,6 +1001,31 @@ public final class InventoryPackets {
                     }
                 });
         protocol.registerServerbound(
+                ServerboundPackets26_3.PLACE_RECIPE,
+                null,
+                wrapper -> {
+                    wrapper.cancel();
+                    final int containerId = wrapper.read(Types.VAR_INT);
+                    final int displayId = wrapper.read(Types.VAR_INT);
+                    final boolean maxItems = wrapper.read(Types.BOOLEAN);
+                    final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
+                    final Container container = inventory.getContainerServerbound((byte) containerId);
+                    if (container instanceof CraftingTableContainer table) {
+                        final CraftingDataTracker recipes =
+                                wrapper.user().get(CraftingDataTracker.class);
+                        final CraftingDataStorage recipe = recipes.getDisplayedRecipe(displayId);
+                        if (recipe != null && table.handleRecipePlacement(recipe, maxItems)) {
+                            return;
+                        }
+                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), table);
+                        PacketFactory.sendJavaContainerSetContent(
+                                wrapper.user(), inventory.getInventoryContainer());
+                        if (recipe != null) {
+                            recipes.sendJavaGhostRecipe(wrapper.user(), containerId, displayId);
+                        }
+                    }
+                });
+        protocol.registerServerbound(
                 ServerboundPackets26_3.CONTAINER_BUTTON_CLICK,
                 null,
                 wrapper -> {
@@ -1060,16 +1105,20 @@ public final class InventoryPackets {
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
                     final InventoryContainer inventory = inventoryTracker.getInventoryContainer();
-                    if (javaSlot < 36 || javaSlot >= 45 || javaItem.isEmpty()
+                    if (javaSlot < 9 || javaSlot >= 45
                             || inventoryTracker.getPendingCloseContainer() != null) {
                         PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventory);
                         return;
                     }
                     final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
-                    final BedrockItem creativeItem = itemRewriter.creativeItem(javaItem);
+                    final BedrockItem creativeItem =
+                            javaItem.isEmpty() ? BedrockItem.empty() : itemRewriter.creativeItem(javaItem);
                     final int slot = inventory.bedrockSlot(javaSlot);
                     if (creativeItem == null) {
                         PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventory);
+                        return;
+                    }
+                    if (creativeItem.isEmpty() && inventory.getItem(slot).isEmpty()) {
                         return;
                     }
                     final BedrockInventoryTransaction transaction = creativeSlotTransaction(
@@ -1229,13 +1278,15 @@ public final class InventoryPackets {
                 InventorySourceType.Creative_Inventory,
                 ContainerID.CONTAINER_ID_NONE.getValue(),
                 InventorySourceFlags.No_Flag);
-        final List<InventoryActionData> actions = new ArrayList<>(previousItem.isEmpty() ? 2 : 3);
+        final List<InventoryActionData> actions = new ArrayList<>(3);
         if (!previousItem.isEmpty()) {
             actions.add(new InventoryActionData(
                     creativeSource, 0, BedrockItem.empty(), previousItem));
         }
-        actions.add(new InventoryActionData(
-                creativeSource, 1, creativeItem, BedrockItem.empty()));
+        if (!creativeItem.isEmpty()) {
+            actions.add(new InventoryActionData(
+                    creativeSource, 1, creativeItem, BedrockItem.empty()));
+        }
         actions.add(new InventoryActionData(
                 new InventorySource(
                         InventorySourceType.Container_Inventory,

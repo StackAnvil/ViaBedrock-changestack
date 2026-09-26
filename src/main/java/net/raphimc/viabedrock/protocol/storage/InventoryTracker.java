@@ -194,6 +194,19 @@ public class InventoryTracker extends StoredObject {
         this.pendingCloseContainer = null;
     }
 
+    public void closeScreenForInventoryRecovery() {
+        if (this.currentContainer != null) {
+            if (this.currentContainer.type() != ContainerType.INVENTORY) {
+                PacketFactory.sendJavaContainerClose(
+                        this.user(), this.currentContainer.javaContainerId());
+            }
+            PacketFactory.sendBedrockContainerClose(
+                    this.user(), this.currentContainer.containerId(), ContainerType.NONE);
+        }
+        this.currentContainer = null;
+        this.pendingCloseContainer = null;
+    }
+
     public void closeCurrentForm() {
         if (this.currentForm == null) {
             throw new IllegalStateException("There is no form currently open");
@@ -210,6 +223,7 @@ public class InventoryTracker extends StoredObject {
     }
 
     public void tick() {
+        this.user().get(InventoryRequestTracker.class).tick();
         if (this.currentContainer != null && this.currentContainer.position() != null) {
             if (this.currentContainer.type() == ContainerType.INVENTORY) {
                 return;

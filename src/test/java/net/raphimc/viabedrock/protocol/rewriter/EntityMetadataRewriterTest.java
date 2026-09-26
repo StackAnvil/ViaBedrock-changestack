@@ -15,6 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class EntityMetadataRewriterTest {
 
     @Test
+    void mapsBlockingAndItemUseToJavaActiveHandFlags() {
+        assertEquals((byte) 0, EntityMetadataRewriter.livingUseFlags(Set.of(), true));
+        assertEquals((byte) 1, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.USINGITEM), true));
+        assertEquals((byte) 1, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.BLOCKING), false));
+        assertEquals((byte) 3, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.BLOCKING), true));
+    }
+
+    @Test
     void keepsBeeAngerWhenNectarChanges() {
         assertEquals((byte) 0x0A, EntityMetadataRewriter.beeFlags(Set.of(ActorFlags.ANGRY), true));
         assertEquals((byte) 0x02, EntityMetadataRewriter.beeFlags(Set.of(ActorFlags.ANGRY), false));
@@ -54,6 +62,24 @@ class EntityMetadataRewriterTest {
 
         goat.entityData().put(ActorDataIds.RESERVED_0, new EntityData(ActorDataIds.RESERVED_0.getValue(), EntityDataTypesBedrock.LONG, 0L));
         assertEquals(0.5f, EntityMetadataRewriter.javaScale(goat, 0.5f));
+    }
+
+    @Test
+    void usesJavaBabyModelsWithoutApplyingBedrockRenderScaleTwice() {
+        for (final EntityTypes26_3 type : new EntityTypes26_3[] {
+            EntityTypes26_3.CHICKEN, EntityTypes26_3.COW, EntityTypes26_3.SHEEP,
+            EntityTypes26_3.WOLF, EntityTypes26_3.AXOLOTL
+        }) {
+            final Entity baby = new Entity(null, 1, 1, type.identifier(), 1, null, type);
+            baby.entityData().put(ActorDataIds.RESERVED_0, new EntityData(
+                    ActorDataIds.RESERVED_0.getValue(), EntityDataTypesBedrock.LONG,
+                    1L << ActorFlags.BABY.getValue()));
+            assertEquals(1f, EntityMetadataRewriter.javaScale(baby, 0.5f), type.name());
+
+            baby.entityData().put(ActorDataIds.RESERVED_0, new EntityData(
+                    ActorDataIds.RESERVED_0.getValue(), EntityDataTypesBedrock.LONG, 0L));
+            assertEquals(0.5f, EntityMetadataRewriter.javaScale(baby, 0.5f), type.name());
+        }
     }
 
 }

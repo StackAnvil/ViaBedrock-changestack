@@ -70,6 +70,7 @@ public class Entity {
     // Mounting
     protected List<Long> passengers = new ArrayList<>();
     protected long mountRuntimeId = -1;
+    private boolean offhandShield;
 
     public Entity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_3 javaType) {
         this.user = user;
@@ -269,6 +270,14 @@ public class Entity {
 
     public long mountEntityRuntimeId() {
         return this.mountRuntimeId;
+    }
+
+    public void setOffhandShield(final boolean offhandShield) {
+        this.offhandShield = offhandShield;
+    }
+
+    public boolean isOffhandShield() {
+        return this.offhandShield;
     }
 
     public final int getJavaEntityDataIndex(final String fieldName) {

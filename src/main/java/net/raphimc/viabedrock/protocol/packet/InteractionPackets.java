@@ -269,7 +269,7 @@ public final class InteractionPackets {
                     ComplexInventoryTransaction_Type.ItemUseTransaction,
                     new InventoryTransactionData.UseItemTransactionData(
                             ItemUseActionType.Use,
-                            ItemUseTriggerType.Unknown,
+                            ItemUseTriggerType.Player_Input,
                             new BlockPosition(0, 0, 0), // block position
                             255, // block face
                             slot,

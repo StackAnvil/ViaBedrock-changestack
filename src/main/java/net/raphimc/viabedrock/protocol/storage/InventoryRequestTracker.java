@@ -19,25 +19,38 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
 
 public class InventoryRequestTracker extends StoredObject {
 
+    private static final long RESPONSE_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(5);
+    private static final long RECOVERY_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
+
     private final Int2ObjectOpenHashMap<InventoryRequestStorage> requests =
             new Int2ObjectOpenHashMap<>();
+    private final InventoryRequestRecovery recovery = new InventoryRequestRecovery();
     private int requestIdCounter = -1;
+    private long pendingSinceNanos;
 
     public InventoryRequestTracker(final UserConnection user) {
         super(user);
@@ -52,6 +65,8 @@ public class InventoryRequestTracker extends StoredObject {
             throw new IllegalStateException("An inventory request is already pending");
         }
         this.requests.put(info.requestInfo().requestId(), info);
+        this.pendingSinceNanos = System.nanoTime();
+        this.recovery.reset();
     }
 
     public boolean hasPending() {
@@ -64,9 +79,78 @@ public class InventoryRequestTracker extends StoredObject {
 
     public void removeRequest(final int requestId) {
         this.requests.remove(requestId);
+        if (!this.hasPending()) {
+            this.resetRecovery();
+        }
+    }
+
+    public void tick() {
+        if (!this.hasPending()) {
+            return;
+        }
+        final long now = System.nanoTime();
+        if (this.recovery.isActive()) {
+            if (this.recovery.hasTimedOut(now, RECOVERY_TIMEOUT_NANOS)) {
+                BedrockProtocol.kickForIllegalState(this.user(),
+                        "Inventory state could not be synchronized with the Bedrock server. Reconnect to refresh your items.");
+            }
+            return;
+        }
+        if (now - this.pendingSinceNanos < RESPONSE_TIMEOUT_NANOS) {
+            return;
+        }
+
+        ViaBedrock.getPlatform().getLogger().log(Level.WARNING,
+                "Inventory request timed out; reopening player inventory for authoritative state");
+        final InventoryTracker tracker = this.user().get(InventoryTracker.class);
+        final InventoryRequestStorage request = this.requests.values().iterator().next();
+        final boolean armorTouched = request.prevContainers().stream()
+                .anyMatch(container -> container.containerId() == tracker.getArmorContainer().containerId());
+        final boolean offhandTouched = request.prevContainers().stream()
+                .anyMatch(container -> container.containerId() == tracker.getOffhandContainer().containerId());
+        this.recovery.begin(now, armorTouched, offhandTouched);
+        tracker.closeScreenForInventoryRecovery();
+        final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user());
+        interact.write(Types.UNSIGNED_BYTE,
+                (short) InteractPacketPayload_Action.OpenInventory.getValue());
+        interact.write(BedrockTypes.UNSIGNED_VAR_LONG,
+                this.user().get(EntityTracker.class).getClientPlayer().runtimeId());
+        interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
+        interact.sendToServer(BedrockProtocol.class);
+    }
+
+    public void handleAuthoritativeContent(final Container container) {
+        this.noteAuthoritativeUpdate(container, true, -1);
+    }
+
+    public void handleAuthoritativeSlot(final Container container, final int slot) {
+        this.noteAuthoritativeUpdate(container, false, slot);
+    }
+
+    private void noteAuthoritativeUpdate(
+            final Container container, final boolean fullContent, final int slot) {
+        if (!this.recovery.isActive() || !this.hasPending()) {
+            return;
+        }
+        final InventoryTracker tracker = this.user().get(InventoryTracker.class);
+        if (this.recovery.observe(container, tracker.getHudContainer(), fullContent, slot)) {
+            this.requests.clear();
+            this.resetRecovery();
+            PacketFactory.sendJavaContainerSetContent(this.user(), tracker.getInventoryContainer());
+        }
+    }
+
+    private void resetRecovery() {
+        this.pendingSinceNanos = 0;
+        this.recovery.reset();
     }
 
     public void handleResponse(final ItemStackResponseInfo response) {
+        if (this.recovery.isActive() && this.requests.containsKey(response.requestId())) {
+            // The original screen has been closed. Its response cannot restore a complete
+            // player inventory or cursor, and its slot IDs may now refer to another screen.
+            return;
+        }
         final InventoryRequestStorage request = this.requests.remove(response.requestId());
         if (request == null) {
             ViaBedrock.getPlatform()
@@ -75,6 +159,7 @@ public class InventoryRequestTracker extends StoredObject {
                             "Received unknown inventory request response: " + response.requestId());
             return;
         }
+        this.resetRecovery();
 
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
         final Set<Container> changed = new HashSet<>();

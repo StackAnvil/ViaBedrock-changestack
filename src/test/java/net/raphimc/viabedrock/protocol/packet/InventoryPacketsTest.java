@@ -55,4 +55,24 @@ class InventoryPacketsTest {
         assertSame(newItem, replace.toItem());
     }
 
+    @Test
+    void clearingOccupiedCreativeSlotOnlyDeletesTheOldItem() {
+        final BedrockItem oldItem = new BedrockItem(1);
+        final BedrockInventoryTransaction transaction =
+                InventoryPackets.creativeSlotTransaction(12, oldItem, BedrockItem.empty());
+
+        assertEquals(2, transaction.actions().size());
+        final InventoryActionData delete = transaction.actions().get(0);
+        assertEquals(InventorySourceType.Creative_Inventory, delete.source().type());
+        assertEquals(0, delete.slot());
+        assertSame(oldItem, delete.toItem());
+
+        final InventoryActionData clear = transaction.actions().get(1);
+        assertEquals(InventorySourceType.Container_Inventory, clear.source().type());
+        assertEquals(ContainerID.CONTAINER_ID_INVENTORY.getValue(), clear.source().containerId());
+        assertEquals(12, clear.slot());
+        assertSame(oldItem, clear.fromItem());
+        assertTrue(clear.toItem().isEmpty());
+    }
+
 }

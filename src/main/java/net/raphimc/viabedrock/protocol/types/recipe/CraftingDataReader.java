@@ -85,7 +85,7 @@ public final class CraftingDataReader {
             final String tag = packet.read(BedrockTypes.STRING);
             final int priority = packet.read(BedrockTypes.VAR_INT);
             final boolean symmetric = packet.read(Types.BOOLEAN);
-            readUnlocking(packet);
+            final boolean alwaysUnlocked = readUnlocking(packet);
             final int netId = packet.read(BedrockTypes.UNSIGNED_VAR_INT);
             if (width <= 0
                     || height <= 0
@@ -104,7 +104,8 @@ public final class CraftingDataReader {
                             type,
                             netId,
                             new ShapedRecipe(
-                                    id, uuid, tag, priority, pattern, results, symmetric)));
+                                    id, uuid, tag, priority, pattern, results, symmetric),
+                            alwaysUnlocked));
         }
     }
 
@@ -120,7 +121,7 @@ public final class CraftingDataReader {
             final UUID uuid = packet.read(BedrockTypes.UUID);
             final String tag = packet.read(BedrockTypes.STRING);
             final int priority = packet.read(BedrockTypes.VAR_INT);
-            readUnlocking(packet);
+            final boolean alwaysUnlocked = readUnlocking(packet);
             final int netId = packet.read(BedrockTypes.UNSIGNED_VAR_INT);
             if (!results.isEmpty()) {
                 recipes.add(
@@ -128,7 +129,8 @@ public final class CraftingDataReader {
                                 type,
                                 netId,
                                 new ShapelessRecipe(
-                                        id, uuid, tag, priority, ingredients, results)));
+                                        id, uuid, tag, priority, ingredients, results),
+                                alwaysUnlocked));
             }
         }
     }
@@ -153,18 +155,20 @@ public final class CraftingDataReader {
                             transform ? RecipeType.SMITHING_TRANSFORM : RecipeType.SMITHING_TRIM,
                             netId,
                             new SmithingRecipe(
-                                    id, uuid, tag, 0, template, base, addition, result)));
+                                    id, uuid, tag, 0, template, base, addition, result),
+                            true));
         }
     }
 
-    private static void readUnlocking(final PacketWrapper packet) {
+    private static boolean readUnlocking(final PacketWrapper packet) {
         if (!packet.read(Types.BOOLEAN)) {
-            return;
+            return true;
         }
-        packet.read(BedrockTypes.VAR_INT); // unlock context
+        final int context = packet.read(BedrockTypes.VAR_INT);
         if (packet.read(Types.BOOLEAN)) {
             packet.read(INGREDIENTS);
         }
+        return context == 1; // AlwaysUnlocked
     }
 
     private CraftingDataReader() { }

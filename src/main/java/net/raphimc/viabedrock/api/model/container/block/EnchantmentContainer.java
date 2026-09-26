@@ -46,7 +46,7 @@ import java.util.logging.Level;
 
 public class EnchantmentContainer extends Container {
 
-    List<EnchantData> data = new ArrayList<>();
+    private List<EnchantData> data = List.of();
 
     public EnchantmentContainer(
             final UserConnection user, final byte containerId, final TextComponent title, final BlockPosition position) {
@@ -116,6 +116,13 @@ public class EnchantmentContainer extends Container {
         final InventoryTracker inventoryTracker = user.get(InventoryTracker.class);
         final InventoryRequestTracker inventoryRequestTracker = user.get(InventoryRequestTracker.class);
         final EntityTracker entityTracker = user.get(EntityTracker.class);
+        final boolean consumesLapis = entityTracker.getClientPlayer().gameType() == GameType.Survival
+                || entityTracker.getClientPlayer().gameType() == GameType.Adventure;
+        if (inventoryRequestTracker.hasPending()
+                || !canEnchant(this.data.get(button), this.getItem(14), this.getItem(15),
+                        button + 1, consumesLapis)) {
+            return false;
+        }
 
         final List<Container> prevContainers = new ArrayList<>();
         final Container prevCursorContainer = inventoryTracker.getHudContainer().copy();
@@ -149,8 +156,7 @@ public class EnchantmentContainer extends Container {
         actions.add(consumeAction);
         actions.add(placeAction);
 
-        if (entityTracker.getClientPlayer().gameType() == GameType.Survival
-                || entityTracker.getClientPlayer().gameType() == GameType.Adventure) {
+        if (consumesLapis) {
             final ItemStackRequestAction consumeAction2 =
                     new ItemStackRequestAction.ConsumeAction(
                             button + 1,
@@ -179,15 +185,17 @@ public class EnchantmentContainer extends Container {
     }
 
     public void setEnchantData(final List<EnchantData> data) {
-        this.data = data;
+        this.data = List.copyOf(data);
 
         // Send to java client
-        for (int i = 0; i < Math.min(this.data.size(), 3); i++) {
-            final EnchantData d = this.data.get(i);
-            PacketFactory.sendJavaContainerProperties(this.user, this, (short) i, (short) d.cost());
+        for (int i = 0; i < 3; i++) {
+            final EnchantData d = i < this.data.size() ? this.data.get(i) : null;
+            PacketFactory.sendJavaContainerProperties(
+                    this.user, this, (short) i, (short) (d == null ? 0 : d.cost()));
 
-            final String javaEnchant =
-                    BedrockProtocol.MAPPINGS.getBedrockToJavaEnchantments().get(d.type());
+            final String javaEnchant = d == null ? null
+                    : BedrockProtocol.MAPPINGS.getBedrockToJavaEnchantments().get(d.type());
+            int javaId = -1;
             // Update the java item with the enchantment
             if (javaEnchant != null) {
                 final CompoundTag enchantmentsRegistry =
@@ -203,12 +211,9 @@ public class EnchantmentContainer extends Container {
                                     Level.WARNING,
                                     "Enchantment entry is null for enchantment " + javaEnchant);
                 } else {
-                    final int javaId =
-                            RegistryUtil.getRegistryIndex(enchantmentsRegistry, enchantmentEntry);
-                    PacketFactory.sendJavaContainerProperties(
-                            this.user, this, (short) (i + 4), (short) javaId);
+                    javaId = RegistryUtil.getRegistryIndex(enchantmentsRegistry, enchantmentEntry);
                 }
-            } else {
+            } else if (d != null && d.type() != null) {
                 ViaBedrock.getPlatform()
                         .getLogger()
                         .log(
@@ -218,10 +223,19 @@ public class EnchantmentContainer extends Container {
                                         + " and level "
                                         + d.level());
             }
-
             PacketFactory.sendJavaContainerProperties(
-                    this.user, this, (short) (i + 7), (short) d.level());
+                    this.user, this, (short) (i + 4), (short) javaId);
+            PacketFactory.sendJavaContainerProperties(
+                    this.user, this, (short) (i + 7), (short) (d == null ? 0 : d.level()));
         }
+    }
+
+    static boolean canEnchant(final EnchantData option, final BedrockItem input,
+            final BedrockItem material, final int requiredLapis, final boolean consumesLapis) {
+        return option.netId() > 0
+                && !input.isEmpty() && input.netId() != null
+                && (!consumesLapis || (!material.isEmpty() && material.netId() != null
+                        && material.amount() >= requiredLapis));
     }
 
 }

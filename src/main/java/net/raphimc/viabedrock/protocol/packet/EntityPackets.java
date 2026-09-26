@@ -633,6 +633,7 @@ public final class EntityPackets {
                 wrapper.write(Types.BYTE, (byte) EquipmentSlot.MAINHAND.ordinal()); // slot
                 wrapper.write(VersionedTypes.V26_3.item, itemRewriter.javaItem(item)); // item
             } else if (containerId == ContainerID.CONTAINER_ID_OFFHAND.getValue()) {
+                entity.setOffhandShield(item.identifier() == itemRewriter.getItems().getOrDefault("minecraft:shield", -1));
                 wrapper.write(Types.BYTE, (byte) EquipmentSlot.OFFHAND.ordinal()); // slot
                 wrapper.write(VersionedTypes.V26_3.item, itemRewriter.javaItem(item)); // item
             } else {
