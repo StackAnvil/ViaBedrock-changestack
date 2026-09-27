@@ -27,6 +27,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.CraftingPlacement;
+import net.raphimc.viabedrock.api.model.container.CraftingOutputPlan;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -237,14 +238,21 @@ public class InventoryContainer extends Container {
         if (!toInventory && !hud.getItem(0).isEmpty()) {
             return false;
         }
-        final int destination = toInventory ? this.firstEmptySlot() : 0;
+        final CraftingOutputPlan plan = toInventory
+                ? CraftingOutputPlan.plan(this, result, hud, 28, match.amounts(),
+                        this.user.get(ItemRewriter.class).maxStackSize(result)) : null;
+        final int destination = toInventory ? plan == null ? -1 : plan.destination() : 0;
         if (destination < 0) {
             return false;
         }
+        final int crafts = toInventory ? plan.crafts() : 1;
+        final int outputAmount = toInventory ? plan.outputAmount() : result.amount();
+        final int destinationNetId = toInventory ? plan.destinationNetId() : 0;
         final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
         final int requestId = requests.nextRequestId();
-        final List<ItemStackRequestAction> actions = craftingOutputActions(match, result, hud,
-                this, destination, toInventory, requestId);
+        final List<ItemStackRequestAction> actions = craftingOutputActions(match, hud,
+                this, destination, toInventory, requestId, crafts, outputAmount,
+                destinationNetId);
         if (actions == null) {
             return false;
         }
@@ -259,10 +267,10 @@ public class InventoryContainer extends Container {
             }
             final int slot = 28 + index;
             final BedrockItem ingredient = hud.getItem(slot);
-            hud.setItem(slot, this.itemAfterRemovingAmount(ingredient, amount));
+            hud.setItem(slot, this.itemAfterRemovingAmount(ingredient, amount * crafts));
         }
         if (toInventory) {
-            this.setItem(destination, result.copy());
+            plan.apply(this, result);
         } else {
             hud.setItem(0, result.copy());
         }
@@ -272,11 +280,12 @@ public class InventoryContainer extends Container {
     }
 
     static List<ItemStackRequestAction> craftingOutputActions(
-            final CraftingDataTracker.RecipeMatch match, final BedrockItem result,
-            final HudContainer hud, final InventoryContainer inventory,
-            final int destination, final boolean toInventory, final int requestId) {
+            final CraftingDataTracker.RecipeMatch match, final HudContainer hud,
+            final InventoryContainer inventory,
+            final int destination, final boolean toInventory, final int requestId,
+            final int crafts, final int outputAmount, final int destinationNetId) {
         final List<ItemStackRequestAction> actions = new ArrayList<>();
-        actions.add(new ItemStackRequestAction.CraftRecipeAction(match.data().networkId(), 1));
+        actions.add(new ItemStackRequestAction.CraftRecipeAction(match.data().networkId(), crafts));
         for (int index = 0; index < match.amounts().length; index++) {
             final int amount = match.amounts()[index];
             if (amount == 0) {
@@ -287,32 +296,18 @@ public class InventoryContainer extends Container {
             if (ingredient.netId() == null) {
                 return null;
             }
-            actions.add(new ItemStackRequestAction.ConsumeAction(amount,
+            actions.add(new ItemStackRequestAction.ConsumeAction(amount * crafts,
                     new ItemStackRequestSlotInfo(hud.getFullContainerName(slot),
                             (byte) slot, ingredient.netId())));
         }
-        actions.add(new ItemStackRequestAction.PlaceAction(result.amount(),
+        actions.add(new ItemStackRequestAction.PlaceAction(outputAmount,
                 new ItemStackRequestSlotInfo(
                         new FullContainerName(ContainerEnumName.CreatedOutputContainer, null),
                         (byte) 50, requestId),
                 new ItemStackRequestSlotInfo(toInventory
                         ? inventory.getFullContainerName(destination) : hud.getFullContainerName(0),
-                        (byte) destination, 0)));
+                        (byte) destination, destinationNetId)));
         return actions;
-    }
-
-    private int firstEmptySlot() {
-        for (int slot = 9; slot < this.size(); slot++) {
-            if (this.getItem(slot).isEmpty()) {
-                return slot;
-            }
-        }
-        for (int slot = 0; slot < 9; slot++) {
-            if (this.getItem(slot).isEmpty()) {
-                return slot;
-            }
-        }
-        return -1;
     }
 
     private static BedrockItem craftingResult(final CraftingDataStorage data) {

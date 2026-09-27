@@ -203,10 +203,14 @@ public final class ClientPlayerPackets {
     }
 
     static void writeOpenInventoryInteraction(final PacketWrapper wrapper, final ClientPlayerEntity clientPlayer) {
-        wrapper.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.OpenInventory.getValue());
         final long mountRuntimeId = clientPlayer.mountEntityRuntimeId();
-        wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG,
+        writeOpenInventoryInteraction(wrapper,
                 mountRuntimeId >= 0 ? mountRuntimeId : clientPlayer.runtimeId());
+    }
+
+    static void writeOpenInventoryInteraction(final PacketWrapper wrapper, final long targetRuntimeId) {
+        wrapper.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.OpenInventory.getValue());
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, targetRuntimeId);
         wrapper.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
     }
 

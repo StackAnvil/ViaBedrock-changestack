@@ -64,6 +64,7 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.HorseContainer;
 import net.raphimc.viabedrock.api.model.container.block.*;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -243,6 +244,17 @@ public final class InventoryPackets {
                                         new HopperContainer(
                                                 wrapper.user(), containerId, type,
                                                 new TranslationComponent("container.hopper"), null);
+                        case HORSE -> {
+                            if (containerEntity == null
+                                    || !"minecraft:horse".equals(containerEntity.type())) {
+                                PacketFactory.sendBedrockContainerClose(
+                                        wrapper.user(), containerId, ContainerType.NONE);
+                                wrapper.cancel();
+                                return;
+                            }
+                            container = new HorseContainer(
+                                    wrapper.user(), containerId, containerEntity.javaId());
+                        }
                         case FURNACE ->
                         container =
                                         new FurnaceContainer(
@@ -325,6 +337,11 @@ public final class InventoryPackets {
                         }
                     }
                     inventoryTracker.setCurrentContainer(container);
+
+                    if (screenType == ContainerType.HORSE) {
+                        ((HorseContainer) container).writeJavaOpen(wrapper);
+                        return;
+                    }
 
                     wrapper.write(Types.VAR_INT, (int) containerId); // container id
                     wrapper.write(

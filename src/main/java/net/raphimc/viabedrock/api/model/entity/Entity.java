@@ -256,6 +256,11 @@ public class Entity {
         }
     }
 
+    public void addPrimaryPassenger(final long passengerUniqueId) {
+        this.passengers.remove(passengerUniqueId);
+        this.passengers.add(0, passengerUniqueId);
+    }
+
     public void removePassenger(final long passengerRuntimeId) {
         this.passengers.remove(passengerRuntimeId);
     }

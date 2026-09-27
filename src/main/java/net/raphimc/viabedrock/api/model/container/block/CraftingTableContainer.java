@@ -23,6 +23,7 @@ import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.CraftingPlacement;
+import net.raphimc.viabedrock.api.model.container.CraftingOutputPlan;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -131,15 +132,21 @@ public final class CraftingTableContainer extends Container {
         if (!toInventory && !inventory.getHudContainer().getItem(0).isEmpty()) {
             return false;
         }
-        final int destination = toInventory ? firstEmptySlot(player) : 0;
+        final CraftingOutputPlan plan = toInventory
+                ? CraftingOutputPlan.plan(player, result, this, 32, match.amounts(),
+                        this.user.get(ItemRewriter.class).maxStackSize(result)) : null;
+        final int destination = toInventory ? plan == null ? -1 : plan.destination() : 0;
         if (destination < 0) {
             return false;
         }
+        final int crafts = toInventory ? plan.crafts() : 1;
+        final int outputAmount = toInventory ? plan.outputAmount() : result.amount();
+        final int destinationNetId = toInventory ? plan.destinationNetId() : 0;
 
         final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
         final int requestId = requests.nextRequestId();
         final List<ItemStackRequestAction> actions = new ArrayList<>();
-        actions.add(new ItemStackRequestAction.CraftRecipeAction(match.data().networkId(), 1));
+        actions.add(new ItemStackRequestAction.CraftRecipeAction(match.data().networkId(), crafts));
         for (int index = 0; index < match.amounts().length; index++) {
             if (match.amounts()[index] == 0) {
                 continue;
@@ -151,7 +158,7 @@ public final class CraftingTableContainer extends Container {
             }
             actions.add(
                     new ItemStackRequestAction.ConsumeAction(
-                            match.amounts()[index],
+                            match.amounts()[index] * crafts,
                             new ItemStackRequestSlotInfo(
                                     this.getFullContainerName(slot),
                                     (byte) slot,
@@ -163,13 +170,14 @@ public final class CraftingTableContainer extends Container {
                         : inventory.getHudContainer().getFullContainerName(0);
         actions.add(
                 new ItemStackRequestAction.PlaceAction(
-                        result.amount(),
+                        outputAmount,
                         new ItemStackRequestSlotInfo(
                                 new FullContainerName(
                                         ContainerEnumName.CreatedOutputContainer, null),
                                 (byte) 50,
                                 requestId),
-                        new ItemStackRequestSlotInfo(targetName, (byte) destination, 0)));
+                        new ItemStackRequestSlotInfo(targetName, (byte) destination,
+                                destinationNetId)));
         final ItemStackRequestInfo request =
                 new ItemStackRequestInfo(
                         requestId, actions, List.of(), TextProcessingEventOrigin.unknown);
@@ -184,10 +192,11 @@ public final class CraftingTableContainer extends Container {
             }
             final int slot = index + 32;
             final BedrockItem ingredient = this.getItem(slot);
-            this.setItem(slot, this.itemAfterRemovingAmount(ingredient, match.amounts()[index]));
+            this.setItem(slot, this.itemAfterRemovingAmount(
+                    ingredient, match.amounts()[index] * crafts));
         }
         if (toInventory) {
-            player.setItem(destination, result.copy());
+            plan.apply(player, result);
         } else {
             inventory.getHudContainer().setItem(0, result.copy());
         }
@@ -238,20 +247,6 @@ public final class CraftingTableContainer extends Container {
             return recipe.getResults().get(0);
         }
         return BedrockItem.empty();
-    }
-
-    private static int firstEmptySlot(final InventoryContainer inventory) {
-        for (int slot = 9; slot < inventory.size(); slot++) {
-            if (inventory.getItem(slot).isEmpty()) {
-                return slot;
-            }
-        }
-        for (int slot = 0; slot < 9; slot++) {
-            if (inventory.getItem(slot).isEmpty()) {
-                return slot;
-            }
-        }
-        return -1;
     }
 
 }

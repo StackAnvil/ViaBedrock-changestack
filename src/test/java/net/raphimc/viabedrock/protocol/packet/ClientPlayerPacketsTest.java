@@ -24,7 +24,6 @@ import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
@@ -211,7 +210,7 @@ class ClientPlayerPacketsTest {
                 Unpooled.buffer(), user);
         ClientPlayerPackets.writeOpenInventoryInteraction(ownInventory, player);
 
-        assertEquals(InteractPacketPayload_Action.OpenInventory.getValue(),
+        assertEquals(6,
                 ownInventory.get(Types.UNSIGNED_BYTE, 0).intValue());
         assertEquals(player.runtimeId(), ownInventory.get(BedrockTypes.UNSIGNED_VAR_LONG, 0));
         assertNull(ownInventory.get(BedrockTypes.OPTIONAL_POSITION_3F, 0));

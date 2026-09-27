@@ -51,7 +51,7 @@ class InventoryContainerTest {
                 new int[] {0, 0, 1, 0});
 
         final List<ItemStackRequestAction> actions = InventoryContainer.craftingOutputActions(
-                match, new BedrockItem(2), hud, inventory, 0, false, -3);
+                match, hud, inventory, 0, false, -3, 1, 1, 0);
         final ItemStackRequestAction.CraftRecipeAction craft = assertInstanceOf(
                 ItemStackRequestAction.CraftRecipeAction.class, actions.get(0));
         assertEquals(37, craft.recipeNetworkId());
@@ -66,6 +66,39 @@ class InventoryContainerTest {
         assertEquals(-3, place.source().stackNetworkId());
         assertEquals(ContainerEnumName.CursorContainer, place.destination().container().name());
         assertEquals(0, place.destination().slot());
+    }
+
+    @Test
+    void playerShiftCraftRequestBatchesConsumptionAndMergesOutput() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[] {UserConnection.class},
+                (proxy, method, args) -> null);
+        final HudContainer hud = new HudContainer(user);
+        final BedrockItem ingredient = new BedrockItem(1);
+        ingredient.setAmount(5);
+        ingredient.setNetId(19);
+        hud.setItem(28, ingredient);
+        final InventoryContainer inventory = new InventoryContainer(user);
+        final ShapedRecipe recipe = new ShapedRecipe("test", UUID.randomUUID(),
+                "crafting_table", 0, new ItemDescriptor[][] {{new TestDescriptor()}},
+                List.of(new BedrockItem(2)), false);
+        final CraftingDataTracker.RecipeMatch match = new CraftingDataTracker.RecipeMatch(
+                new CraftingDataStorage(RecipeType.SHAPED, 37, recipe, true),
+                new int[] {1, 0, 0, 0});
+
+        final List<ItemStackRequestAction> actions = InventoryContainer.craftingOutputActions(
+                match, hud, inventory, 9, true, -3, 4, 4, 23);
+
+        final ItemStackRequestAction.CraftRecipeAction craft = assertInstanceOf(
+                ItemStackRequestAction.CraftRecipeAction.class, actions.get(0));
+        assertEquals(4, craft.numberOfRequestedCrafts());
+        final ItemStackRequestAction.ConsumeAction consume = assertInstanceOf(
+                ItemStackRequestAction.ConsumeAction.class, actions.get(1));
+        assertEquals(4, consume.count());
+        final ItemStackRequestAction.PlaceAction place = assertInstanceOf(
+                ItemStackRequestAction.PlaceAction.class, actions.get(2));
+        assertEquals(4, place.count());
+        assertEquals(23, place.destination().stackNetworkId());
     }
 
     private record TestDescriptor() implements ItemDescriptor {

@@ -43,11 +43,18 @@ import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.entity.*;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
+import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
@@ -60,6 +67,8 @@ public class EntityTracker extends StoredObject {
     private final Long2ObjectMap<Entity> entities = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<Long> runtimeIdToUniqueId = new Long2ObjectOpenHashMap<>();
     private final Int2ObjectMap<Long> javaIdToUniqueId = new Int2ObjectOpenHashMap<>();
+    private final Map<LinkKey, EntityLink> pendingEntityLinks = new LinkedHashMap<>();
+    private final Set<Long> passengerUpdates = new LinkedHashSet<>();
     private final Object2IntMap<BlockPosition> itemFrames = new Object2IntOpenHashMap<>();
     private final Int2ObjectMap<ItemFrame> itemFramesByJavaId = new Int2ObjectOpenHashMap<>();
 
@@ -109,6 +118,8 @@ public class EntityTracker extends StoredObject {
             player.createTeam();
         }
 
+        this.resolvePendingEntityLinks();
+
         return entity;
     }
 
@@ -120,13 +131,86 @@ public class EntityTracker extends StoredObject {
         this.entities.remove(entity.uniqueId());
         this.runtimeIdToUniqueId.remove(entity.runtimeId());
         this.javaIdToUniqueId.remove(entity.javaId());
+        this.pendingEntityLinks.keySet().removeIf(key -> key.vehicleId() == entity.uniqueId()
+                || key.passengerId() == entity.uniqueId());
+        this.passengerUpdates.remove(entity.uniqueId());
         for (Entity trackedEntity : this.entities.values()) {
-            trackedEntity.removePassenger(entity.uniqueId());
+            if (trackedEntity.passengers().contains(entity.uniqueId())) {
+                trackedEntity.removePassenger(entity.uniqueId());
+                this.passengerUpdates.add(trackedEntity.uniqueId());
+            }
         }
         if (this.clientPlayerEntity != null && this.clientPlayerEntity.mountEntityRuntimeId() == entity.runtimeId()) {
             this.clientPlayerEntity.dismountVehicle(entity);
         }
         entity.remove();
+    }
+
+    public void applyEntityLink(final EntityLink link) {
+        final LinkKey key = new LinkKey(link.fromEntityUniqueId(), link.toEntityUniqueId());
+        this.pendingEntityLinks.remove(key);
+        if (link.type() == ActorLinkType.None) {
+            final Entity vehicle = this.getEntityByUid(link.fromEntityUniqueId());
+            if (vehicle != null && vehicle.passengers().contains(link.toEntityUniqueId())) {
+                vehicle.removePassenger(link.toEntityUniqueId());
+                this.passengerUpdates.add(vehicle.uniqueId());
+            }
+            if (vehicle != null && this.clientPlayerEntity != null
+                    && link.toEntityUniqueId() == this.clientPlayerEntity.uniqueId()) {
+                this.clientPlayerEntity.dismountVehicle(vehicle);
+                this.clientPlayerEntity.scheduleDismountPositionCorrection();
+            }
+            return;
+        }
+
+        final Entity vehicle = this.getEntityByUid(link.fromEntityUniqueId());
+        final Entity passenger = this.getEntityByUid(link.toEntityUniqueId());
+        if (vehicle == null || passenger == null) {
+            this.pendingEntityLinks.put(key, link);
+            return;
+        }
+        this.applyResolvedEntityLink(vehicle, passenger, link.type());
+    }
+
+    public List<Entity> drainPassengerUpdates() {
+        final List<Entity> vehicles = new ArrayList<>();
+        for (long uniqueId : this.passengerUpdates) {
+            final Entity vehicle = this.getEntityByUid(uniqueId);
+            if (vehicle != null) {
+                vehicles.add(vehicle);
+            }
+        }
+        this.passengerUpdates.clear();
+        return vehicles;
+    }
+
+    private void resolvePendingEntityLinks() {
+        final Iterator<EntityLink> links = this.pendingEntityLinks.values().iterator();
+        while (links.hasNext()) {
+            final EntityLink link = links.next();
+            final Entity vehicle = this.getEntityByUid(link.fromEntityUniqueId());
+            final Entity passenger = this.getEntityByUid(link.toEntityUniqueId());
+            if (vehicle != null && passenger != null) {
+                links.remove();
+                this.applyResolvedEntityLink(vehicle, passenger, link.type());
+            }
+        }
+    }
+
+    private void applyResolvedEntityLink(final Entity vehicle, final Entity passenger,
+                                         final ActorLinkType type) {
+        final List<Long> previousPassengers = List.copyOf(vehicle.passengers());
+        if (type == ActorLinkType.Riding) {
+            vehicle.addPrimaryPassenger(passenger.uniqueId());
+        } else {
+            vehicle.addPassenger(passenger.uniqueId());
+        }
+        if (!vehicle.passengers().equals(previousPassengers)) {
+            this.passengerUpdates.add(vehicle.uniqueId());
+        }
+        if (passenger == this.clientPlayerEntity) {
+            this.clientPlayerEntity.setMountEntityRuntimeId(vehicle.runtimeId());
+        }
     }
 
     public List<Entity> getTrackedPassengers(final Entity vehicle) {
@@ -258,6 +342,9 @@ public class EntityTracker extends StoredObject {
 
     public int getNextJavaEntityId() {
         return this.idCounter.getAndIncrement();
+    }
+
+    private record LinkKey(long vehicleId, long passengerId) {
     }
 
     public record ItemFrame(BlockPosition position, int facing) {

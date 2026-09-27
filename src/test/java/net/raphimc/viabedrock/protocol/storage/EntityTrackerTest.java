@@ -13,6 +13,8 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
+import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
@@ -71,6 +73,37 @@ class EntityTrackerTest {
         assertEquals(-1, player.mountEntityRuntimeId());
         assertEquals(new Position3f(12F, 65.62F, 8F), player.position());
         assertSame(player, tracker.getEntityByUid(player.uniqueId()));
+    }
+
+    @Test
+    void riderPrecedesPassengerRegardlessOfLinkArrivalOrder() {
+        final EntityTracker tracker = new EntityTracker(user());
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
+        tracker.addEntity(11, 101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        tracker.addEntity(12, 102, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+
+        tracker.applyEntityLink(link(10, 11, ActorLinkType.Passenger));
+        tracker.applyEntityLink(link(10, 12, ActorLinkType.Riding));
+        tracker.applyEntityLink(link(10, 12, ActorLinkType.Riding));
+
+        assertEquals(List.of(12L, 11L), vehicle.passengers());
+    }
+
+    @Test
+    void linksReceivedWithSpawnSurviveUntilBothEntitiesExist() {
+        final EntityTracker tracker = new EntityTracker(user());
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
+
+        tracker.applyEntityLink(link(10, 11, ActorLinkType.Riding));
+        tracker.addEntity(11, 101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+
+        assertEquals(List.of(11L), vehicle.passengers());
+        tracker.applyEntityLink(link(10, 11, ActorLinkType.None));
+        assertEquals(List.of(), vehicle.passengers());
+    }
+
+    private static EntityLink link(final long vehicle, final long passenger, final ActorLinkType type) {
+        return new EntityLink(vehicle, passenger, type, false, false, 0F);
     }
 
     private static UserConnection user() {

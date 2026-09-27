@@ -17,8 +17,10 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
-import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import com.viaversion.nbt.tag.CompoundTag;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -28,6 +30,26 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class InventoryRequestTrackerTest {
+
+    @Test
+    void successfulResponseUpdatesNameAndCountWithoutTreatingDurabilityCorrectionAsDamage() {
+        final BedrockItem current = new BedrockItem(276);
+        current.setAmount(1);
+        current.setNetId(17);
+        final CompoundTag originalTag = new CompoundTag();
+        originalTag.putInt("Damage", 7);
+        current.setTag(originalTag);
+        final ItemStackResponseSlotInfo slot = new ItemStackResponseSlotInfo(
+                (byte) 4, (byte) 4, (byte) 2, 29, "Repaired", null, 3);
+
+        final BedrockItem reconciled = InventoryRequestTracker.reconcileResponseItem(current, slot);
+
+        assertEquals(2, reconciled.amount());
+        assertEquals(29, reconciled.netId());
+        final CompoundTag tag = reconciled.tag();
+        assertEquals(7, tag.getInt("Damage"));
+        assertEquals("Repaired", tag.getCompoundTag("display").getString("Name"));
+    }
 
     @Test
     void inventoryClicksWaitForOpenInOrderAndExpireWhenItNeverArrives() {

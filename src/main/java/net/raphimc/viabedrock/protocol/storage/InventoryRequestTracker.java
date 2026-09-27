@@ -360,10 +360,8 @@ public class InventoryRequestTracker extends StoredObject {
                     if (updatedSinceRequest(container, request)) {
                         continue;
                     }
-                    final BedrockItem item = container.getItem(slot).copy();
-                    item.setAmount(Byte.toUnsignedInt(slotInfo.amount()));
-                    item.setNetId(slotInfo.itemNetId());
-                    container.setItem(slot, item.amount() == 0 ? BedrockItem.empty() : item);
+                    container.setItem(slot,
+                            reconcileResponseItem(container.getItem(slot), slotInfo));
                     changed.add(container);
                 }
             }
@@ -378,6 +376,31 @@ public class InventoryRequestTracker extends StoredObject {
             PacketFactory.sendJavaContainerSetContent(this.user(), container);
         }
         PacketFactory.sendJavaContainerSetContent(this.user(), tracker.getInventoryContainer());
+    }
+
+    static BedrockItem reconcileResponseItem(final BedrockItem current,
+                                             final ItemStackResponseSlotInfo slotInfo) {
+        if (slotInfo.amount() == 0) {
+            return BedrockItem.empty();
+        }
+        final BedrockItem item = current.copy();
+        item.setAmount(Byte.toUnsignedInt(slotInfo.amount()));
+        item.setNetId(slotInfo.itemNetId());
+
+        final CompoundTag tag = item.tag() == null ? new CompoundTag() : item.tag();
+        final CompoundTag display = tag.getCompoundTag("display");
+        if (slotInfo.customName() != null && !slotInfo.customName().isEmpty()) {
+            final CompoundTag updatedDisplay = display == null ? new CompoundTag() : display;
+            updatedDisplay.putString("Name", slotInfo.customName());
+            tag.put("display", updatedDisplay);
+        } else if (display != null) {
+            display.remove("Name");
+            if (display.isEmpty()) {
+                tag.remove("display");
+            }
+        }
+        item.setTag(tag.isEmpty() ? null : tag);
+        return item;
     }
 
     private void handleMineBlockResponse(final MineBlockRequest request,
