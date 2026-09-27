@@ -384,6 +384,9 @@ public final class InventoryPackets {
                         container.markServerUpdate();
                         wrapper.user().get(InventoryRequestTracker.class)
                                 .handleAuthoritativeContent(container);
+                        if (container.type() == ContainerType.HUD) {
+                            inventoryTracker.getInventoryContainer().updateCraftingOutput();
+                        }
                         PacketFactory.writeJavaContainerSetContent(wrapper, container);
                     } else {
                         wrapper.cancel();
@@ -413,6 +416,12 @@ public final class InventoryPackets {
                         container.markServerUpdate();
                         wrapper.user().get(InventoryRequestTracker.class)
                                 .handleAuthoritativeSlot(container, slot);
+                        if (container.type() == ContainerType.HUD
+                                && ((slot >= 28 && slot <= 31) || slot == 50)) {
+                            inventoryTracker.getInventoryContainer().refreshCraftingOutput();
+                            wrapper.cancel();
+                            return;
+                        }
                         if (container.type() == ContainerType.HUD && slot == 0) { // cursor item
                             wrapper.setPacketType(ClientboundPackets26_3.SET_CURSOR_ITEM);
                         } else {
@@ -794,6 +803,8 @@ public final class InventoryPackets {
                             wrapper.user().get(CraftingDataTracker.class);
                     final CraftingDataReader.Data data = CraftingDataReader.read(wrapper);
                     tracker.updateCraftingDataList(data.recipes(), data.clearRecipes());
+                    wrapper.user().get(InventoryTracker.class).getInventoryContainer()
+                            .refreshCraftingOutput();
                     tracker.sendJavaUpdateRecipes(wrapper.user());
                 });
         protocol.registerClientbound(
@@ -1011,16 +1022,22 @@ public final class InventoryPackets {
                     final boolean maxItems = wrapper.read(Types.BOOLEAN);
                     final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
                     final Container container = inventory.getContainerServerbound((byte) containerId);
-                    if (container instanceof CraftingTableContainer table) {
+                    if (container instanceof CraftingTableContainer
+                            || container instanceof InventoryContainer) {
                         final CraftingDataTracker recipes =
                                 wrapper.user().get(CraftingDataTracker.class);
                         final CraftingDataStorage recipe = recipes.getDisplayedRecipe(displayId);
-                        if (recipe != null && table.handleRecipePlacement(recipe, maxItems)) {
+                        final boolean placed = recipe != null && (container instanceof CraftingTableContainer
+                                ? ((CraftingTableContainer) container).handleRecipePlacement(recipe, maxItems)
+                                : ((InventoryContainer) container).handleRecipePlacement(recipe, maxItems));
+                        if (placed) {
                             return;
                         }
-                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), table);
-                        PacketFactory.sendJavaContainerSetContent(
-                                wrapper.user(), inventory.getInventoryContainer());
+                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
+                        if (container != inventory.getInventoryContainer()) {
+                            PacketFactory.sendJavaContainerSetContent(
+                                    wrapper.user(), inventory.getInventoryContainer());
+                        }
                         if (recipe != null) {
                             recipes.sendJavaGhostRecipe(wrapper.user(), containerId, displayId);
                         }

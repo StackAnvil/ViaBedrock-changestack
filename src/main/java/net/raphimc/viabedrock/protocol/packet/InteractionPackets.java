@@ -56,9 +56,16 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Level;
 
 public final class InteractionPackets {
+
+    private static final Set<String> CONTINUOUS_USE_ITEMS = Set.of(
+            "minecraft:bow", "minecraft:crossbow", "minecraft:trident",
+            "minecraft:potion", "minecraft:milk_bucket", "minecraft:ominous_bottle",
+            "minecraft:spyglass", "minecraft:goat_horn", "minecraft:brush"
+    );
 
     private InteractionPackets() {
     }
@@ -238,7 +245,6 @@ public final class InteractionPackets {
             wrapper.read(Types.FLOAT); // yaw
             wrapper.read(Types.FLOAT); // pitch
 
-            // TODO: We need to handle cases where the item changes, or it affect player movement (eg: eating/blocking/etc)
             if (javaHand < 0 || javaHand >= InteractionHand.values().length) {
                 wrapper.cancel();
                 return;
@@ -249,19 +255,26 @@ public final class InteractionPackets {
             final BedrockItem usedItem = hand == InteractionHand.OFF_HAND
                     ? inventoryTracker.getOffhandContainer().getItem(0)
                     : inventoryContainer.getSelectedHotbarItem();
-            if (hand == InteractionHand.OFF_HAND && usedItem.isEmpty()) {
+            if (usedItem.isEmpty()) {
                 wrapper.cancel();
                 return;
             }
 
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
-            final int shieldId = wrapper.user().get(ItemRewriter.class).getItems().getOrDefault("minecraft:shield", -1);
+            final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
+            final int shieldId = itemRewriter.getItems().getOrDefault("minecraft:shield", -1);
             if (usedItem.identifier() == shieldId) {
                 clientPlayer.setShieldBlockingHand(hand);
             } else {
                 clientPlayer.setShieldBlockingHand(null);
             }
+            final String itemIdentifier = itemRewriter.getItems().inverse().get(usedItem.identifier());
+            if (isContinuousUseItem(itemIdentifier, BedrockProtocol.MAPPINGS.getBedrockItemTags().getOrDefault(itemIdentifier, Set.of()))) {
+                clientPlayer.addAuthInputData(PlayerAuthInputData.StartUsingItem);
+            }
 
+            // Bedrock's authoritative inventory update supplies the consumed or replacement item.
+            // Native air-use transactions have no predicted slot actions, even when a rocket is consumed.
             final BedrockInventoryTransaction inventoryTransaction = new BedrockInventoryTransaction(
                     0, // legacy request id
                     null,
@@ -383,6 +396,10 @@ public final class InteractionPackets {
             }
         });
 
+    }
+
+    static boolean isContinuousUseItem(final String identifier, final Set<String> tags) {
+        return identifier != null && (tags.contains("minecraft:is_food") || CONTINUOUS_USE_ITEMS.contains(identifier));
     }
 
     private static void writeJavaPassengers(final PacketWrapper wrapper,

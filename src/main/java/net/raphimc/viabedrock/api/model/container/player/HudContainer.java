@@ -66,6 +66,9 @@ public class HudContainer extends InventoryRedirectContainer {
 
     @Override
     public int javaSlot(final int slot) {
+        if (slot == 50) {
+            return 0;
+        }
         if (slot >= 28 && slot <= 31) {
             return slot - 27;
         } else {

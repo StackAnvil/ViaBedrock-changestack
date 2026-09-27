@@ -221,8 +221,7 @@ public class ItemRewriter extends StoredObject {
         if (javaItemMapping != null) {
             final StructuredDataContainer data = ProtocolConstants.createStructuredDataContainer();
             if (javaItemMapping.overrideTag() != null) {
-                // javaTag.setValue(this.overrideTag.copy().getValue());
-                // TODO: Update: Fix this
+                ItemDataRewriter.applyJavaOverride(javaItemMapping.overrideTag(), data, BedrockProtocol.MAPPINGS.getJavaRegistries());
             }
             if (javaItemMapping.name() != null) {
                 final ResourcePackStorage resourcePackStorage =
@@ -340,7 +339,7 @@ public class ItemRewriter extends StoredObject {
             }
         }
 
-        ItemDataRewriter.handleItem(this.user(), bedrockItem, bedrockTag, javaItem);
+        ItemDataRewriter.handleItem(this.user(), identifier, bedrockItem, bedrockTag, javaItem);
 
         final String tag = BedrockProtocol.MAPPINGS.getBedrockCustomItemTags().get(identifier);
         if (ITEM_NBT_REWRITERS.containsKey(tag)) {

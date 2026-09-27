@@ -39,6 +39,8 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.CommandsStorage;
@@ -70,6 +72,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean prevOnGround;
     private final Set<PlayerAuthInputData> authInputData = EnumSet.noneOf(PlayerAuthInputData.class);
     private final List<AuthInputBlockAction> authInputBlockActions = new ArrayList<>();
+    private ItemStackRequestInfo authInputItemStackRequest;
+    private BedrockInventoryTransaction authInputItemInteraction;
     private Set<InputFlag> inputFlags = EnumSet.noneOf(InputFlag.class);
     private Set<InputFlag> prevInputFlags = EnumSet.noneOf(InputFlag.class);
     private boolean horizontalCollision;
@@ -523,6 +527,32 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void setBlockBreakingInfo(final BlockBreakingInfo blockBreakingInfo) {
         this.blockBreakingInfo = blockBreakingInfo;
+    }
+
+    public ItemStackRequestInfo authInputItemStackRequest() {
+        return this.authInputItemStackRequest;
+    }
+
+    public void setAuthInputItemStackRequest(final ItemStackRequestInfo request) {
+        this.authInputItemStackRequest = request;
+        if (request != null) {
+            this.authInputData.add(PlayerAuthInputData.PerformItemStackRequest);
+        } else {
+            this.authInputData.remove(PlayerAuthInputData.PerformItemStackRequest);
+        }
+    }
+
+    public BedrockInventoryTransaction authInputItemInteraction() {
+        return this.authInputItemInteraction;
+    }
+
+    public void setAuthInputItemInteraction(final BedrockInventoryTransaction transaction) {
+        this.authInputItemInteraction = transaction;
+        if (transaction != null) {
+            this.authInputData.add(PlayerAuthInputData.PerformItemInteraction);
+        } else {
+            this.authInputData.remove(PlayerAuthInputData.PerformItemInteraction);
+        }
     }
 
     public void setRequestedDismount(final boolean requestedDismount) {

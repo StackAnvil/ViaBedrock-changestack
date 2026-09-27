@@ -14,7 +14,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 
 import java.util.List;
 
-public sealed interface ItemStackRequestAction permits ItemStackRequestAction.TakeAction, ItemStackRequestAction.PlaceAction, ItemStackRequestAction.SwapAction, ItemStackRequestAction.DropAction, ItemStackRequestAction.DestroyAction, ItemStackRequestAction.ConsumeAction, ItemStackRequestAction.BeaconPaymentAction, ItemStackRequestAction.CraftRecipeAction, ItemStackRequestAction.CraftRecipeOptionalAction, ItemStackRequestAction.CraftResultsDeprecatedAction {
+public sealed interface ItemStackRequestAction permits ItemStackRequestAction.TakeAction, ItemStackRequestAction.PlaceAction, ItemStackRequestAction.SwapAction, ItemStackRequestAction.DropAction, ItemStackRequestAction.DestroyAction, ItemStackRequestAction.ConsumeAction, ItemStackRequestAction.BeaconPaymentAction, ItemStackRequestAction.MineBlockAction, ItemStackRequestAction.CraftRecipeAction, ItemStackRequestAction.CraftRecipeOptionalAction, ItemStackRequestAction.CraftResultsDeprecatedAction {
 
     ItemStackRequestActionType getType();
 
@@ -73,6 +73,14 @@ public sealed interface ItemStackRequestAction permits ItemStackRequestAction.Ta
         @Override
         public ItemStackRequestActionType getType() {
             return ItemStackRequestActionType.ScreenBeaconPayment;
+        }
+    }
+
+    record MineBlockAction(int hotbarSlot, int predictedDurability, int stackNetworkId)
+            implements ItemStackRequestAction {
+        @Override
+        public ItemStackRequestActionType getType() {
+            return ItemStackRequestActionType.ScreenHUDMineBlock;
         }
     }
 

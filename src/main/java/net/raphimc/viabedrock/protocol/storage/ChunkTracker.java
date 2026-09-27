@@ -69,7 +69,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.logging.Level;
 
-// TODO: Feature: Incremental light updates instead of whole section recomputations
 public class ChunkTracker extends StoredObject {
 
     private static final int MAX_SUB_CHUNK_REQUEST_OFFSETS_PER_PACKET = 256;
@@ -476,8 +475,10 @@ public class ChunkTracker extends StoredObject {
         }
         final DataPalette palette = section.palettes(PaletteType.BLOCKS).get(layer);
         final int prevBlockState = palette.idAt(sectionX, sectionY, sectionZ);
+        final int previousJavaState = this.getJavaBlockState(section, sectionX, sectionY, sectionZ);
         final String prevTag = blockStateRewriter.tag(prevBlockState);
         palette.setIdAt(sectionX, sectionY, sectionZ, blockState);
+        final int currentJavaState = this.getJavaBlockState(section, sectionX, sectionY, sectionZ);
         final String tag = blockStateRewriter.tag(blockState);
 
         int remappedBlockState = this.getJavaBlockState(blockPosition);
@@ -488,14 +489,10 @@ public class ChunkTracker extends StoredObject {
 
         if (prevBlockState != blockState) {
             this.invalidateJavaBlockStates(blockPosition.x() >> 4, blockPosition.y() >> 4, blockPosition.z() >> 4);
-            final int chunkX = blockPosition.x() >> 4;
-            final int chunkZ = blockPosition.z() >> 4;
-            final long chunkKey = ChunkPosition.chunkKey(chunkX, chunkZ);
-            if (this.chunkLight.containsKey(chunkKey)) {
-                this.lightVersions.merge(chunkKey, 1L, Long::sum);
-                this.lightDirtyChunks.add(chunkKey);
+            if (changesLight(previousJavaState, currentJavaState,
+                    BedrockProtocol.MAPPINGS.getJavaBlockLightEmission(), BedrockProtocol.MAPPINGS.getJavaBlockOpacity())) {
+                this.updateLightAfterBlockChange(blockPosition, previousJavaState, currentJavaState);
             }
-            this.invalidateNearbyLight(chunkX, chunkZ);
 
             if (CustomBlockTags.ITEM_FRAME.equals(tag)) {
                 entityTracker.spawnItemFrame(blockPosition, blockStateRewriter.blockState(blockState));
@@ -519,6 +516,86 @@ public class ChunkTracker extends StoredObject {
         }
 
         return new IntObjectImmutablePair<>(remappedBlockState, null);
+    }
+
+    static boolean changesLight(final int previousState, final int currentState, final byte[] emission, final byte[] opacity) {
+        return emission[previousState] != emission[currentState] || opacity[previousState] != opacity[currentState];
+    }
+
+    private void updateLightAfterBlockChange(final BlockPosition position, final int previousState, final int currentState) {
+        final int chunkX = position.x() >> 4;
+        final int chunkZ = position.z() >> 4;
+        final byte[] emission = BedrockProtocol.MAPPINGS.getJavaBlockLightEmission();
+        final byte[] opacity = BedrockProtocol.MAPPINGS.getJavaBlockOpacity();
+        final int previousEmission = emission[previousState] & 0xFF;
+        final int currentEmission = emission[currentState] & 0xFF;
+        if (opacity[previousState] != opacity[currentState] || currentEmission <= previousEmission) {
+            this.invalidateLightRegion(chunkX, chunkZ);
+            return;
+        }
+
+        // A chunk awaiting its first send or a replacement section may already have changed the
+        // region without updating its neighbors' cached light. Refresh those caches first.
+        for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                final long key = ChunkPosition.chunkKey(chunkX + dx, chunkZ + dz);
+                if (this.dirtyChunks.contains(key) || (this.chunks.containsKey(key) && !this.chunkLight.containsKey(key))) {
+                    this.invalidateLightRegion(chunkX, chunkZ);
+                    return;
+                }
+            }
+        }
+
+        final long[] keys = new long[9];
+        final ChunkLight[] cached = new ChunkLight[9];
+        boolean hasCleanChunk = false;
+        for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                final int index = (dz + 1) * 3 + dx + 1;
+                final long key = keys[index] = ChunkPosition.chunkKey(chunkX + dx, chunkZ + dz);
+                final ChunkLight light = this.chunkLight.get(key);
+                if (light == null) {
+                    continue;
+                }
+                this.lightVersions.merge(key, 1L, Long::sum);
+                if (this.lightDirtyChunks.contains(key) || this.pendingLightComputations.contains(key)) {
+                    this.lightDirtyChunks.add(key);
+                } else {
+                    cached[index] = light;
+                    hasCleanChunk = true;
+                }
+            }
+        }
+        if (!hasCleanChunk) {
+            return;
+        }
+
+        final ChunkLight[] updated = LightEngine.brightenBlockLight(this.snapshotRegionStates(chunkX, chunkZ),
+            this.worldHeight >> 4, position.x() & 15, position.y() - this.minY, position.z() & 15,
+            currentEmission, opacity, cached);
+        for (int i = 0; i < updated.length; i++) {
+            if (cached[i] == null || cached[i] == updated[i]) {
+                continue;
+            }
+            final long key = keys[i];
+            this.chunkLight.put(key, updated[i]);
+            final LightPacketData data = buildDiffLightPacketData(updated[i], cached[i]);
+            final ChunkPosition chunk = new ChunkPosition(key);
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.LIGHT_UPDATE, this.user());
+            packet.write(Types.VAR_INT, chunk.chunkX());
+            packet.write(Types.VAR_INT, chunk.chunkZ());
+            this.writeLightData(packet, data);
+            packet.send(BedrockProtocol.class);
+        }
+    }
+
+    private void invalidateLightRegion(final int chunkX, final int chunkZ) {
+        final long chunkKey = ChunkPosition.chunkKey(chunkX, chunkZ);
+        if (this.chunkLight.containsKey(chunkKey)) {
+            this.lightVersions.merge(chunkKey, 1L, Long::sum);
+            this.lightDirtyChunks.add(chunkKey);
+        }
+        this.invalidateNearbyLight(chunkX, chunkZ);
     }
 
     public BedrockChunkSection handleBlockPalette(final BedrockChunkSection section) {
@@ -718,8 +795,8 @@ public class ChunkTracker extends StoredObject {
     private ChunkLight computeChunkLight(final int chunkX, final int chunkZ) {
         final int[][][] regionStates = new int[9][][];
         regionStates[4] = this.snapshotChunkStates(this.chunks.get(ChunkPosition.chunkKey(chunkX, chunkZ)));
-        return LightEngine.computeRegionLight(regionStates, this.worldHeight >> 4, this.skyLight,
-            BedrockProtocol.MAPPINGS.getJavaBlockLightEmission(), BedrockProtocol.MAPPINGS.getJavaBlockOpacity())[4];
+        return LightEngine.computeCenterLight(regionStates, this.worldHeight >> 4, this.skyLight,
+            BedrockProtocol.MAPPINGS.getJavaBlockLightEmission(), BedrockProtocol.MAPPINGS.getJavaBlockOpacity());
     }
 
     /**
@@ -760,8 +837,8 @@ public class ChunkTracker extends StoredObject {
             ChunkLight light = null;
             Throwable failure = null;
             try {
-                light = LightEngine.computeRegionLight(regionStates, this.worldHeight >> 4, this.skyLight,
-                    BedrockProtocol.MAPPINGS.getJavaBlockLightEmission(), BedrockProtocol.MAPPINGS.getJavaBlockOpacity())[4];
+                light = LightEngine.computeCenterLight(regionStates, this.worldHeight >> 4, this.skyLight,
+                    BedrockProtocol.MAPPINGS.getJavaBlockLightEmission(), BedrockProtocol.MAPPINGS.getJavaBlockOpacity());
             } catch (final Throwable e) {
                 failure = e;
             } finally {
@@ -843,6 +920,27 @@ public class ChunkTracker extends StoredObject {
                 for (int z = 0; z < 16; z++) {
                     for (int x = 0; x < 16; x++) {
                         states[(y << 8) | (z << 4) | x] = entryJavaIds[layer0.paletteIndexAt(layer0.index(x, y, z))];
+                    }
+                }
+            }
+        }
+        if (blockPalettes.size() > 1) {
+            final DataPalette layer1 = blockPalettes.get(1);
+            final int airId = this.bedrockAirId();
+            if (layer1.size() != 1 || layer1.idByIndex(0) != airId) {
+                for (int y = 0; y < 16; y++) {
+                    for (int z = 0; z < 16; z++) {
+                        for (int x = 0; x < 16; x++) {
+                            if (layer0.idAt(x, y, z) == airId || layer1.idAt(x, y, z) == airId
+                                || !CustomBlockTags.WATER.equals(blockStateRewriter.tag(layer1.idAt(x, y, z)))) {
+                                continue;
+                            }
+                            final int index = (y << 8) | (z << 4) | x;
+                            final int waterlogged = blockStateRewriter.waterlog(states[index]);
+                            if (waterlogged != -1) {
+                                states[index] = waterlogged;
+                            }
+                        }
                     }
                 }
             }

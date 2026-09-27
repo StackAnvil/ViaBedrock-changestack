@@ -17,6 +17,9 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.IntTag;
+import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.Vector3d;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
@@ -54,11 +57,14 @@ import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransacti
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.types.inventory.ItemStackRequestType;
 
 import java.util.Locale;
 import java.util.List;
@@ -95,6 +101,92 @@ public final class ClientPlayerPackets {
         if (serverAuthoritative) {
             clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.ContinueDestroyBlock, position, direction.ordinal()));
         }
+    }
+
+    static void queueStartDestroyAction(final ClientPlayerEntity clientPlayer,
+            final BlockPosition position, final Direction direction, final boolean creative) {
+        clientPlayer.setBlockBreakingInfo(creative ? null
+                : new ClientPlayerEntity.BlockBreakingInfo(position, direction));
+        clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
+                creative ? PlayerActionType.CreativeDestroyBlock : PlayerActionType.StartDestroyBlock,
+                position, direction.ordinal()));
+    }
+
+    static BedrockItem predictedMinedItem(final BedrockItem item,
+                                          final boolean damageableWithoutTag) {
+        if (item.isEmpty()) {
+            return null;
+        }
+        final int damage;
+        if (item.tag() != null && item.tag().get("Damage") instanceof NumberTag currentDamage) {
+            damage = currentDamage.asInt();
+        } else if (damageableWithoutTag) {
+            damage = 0;
+        } else {
+            return null;
+        }
+        final BedrockItem predicted = item.copy();
+        final CompoundTag tag = predicted.tag() != null ? predicted.tag() : new CompoundTag();
+        tag.put("Damage", new IntTag(damage + 1));
+        predicted.setTag(tag);
+        return predicted;
+    }
+
+    private static boolean damageableMiningItem(final BedrockItem item,
+                                                final ItemRewriter itemRewriter) {
+        final String identifier = itemRewriter.getItems().inverse().get(item.identifier());
+        final Set<String> tags = BedrockProtocol.MAPPINGS.getBedrockItemTags()
+                .getOrDefault(identifier, Set.of());
+        return tags.contains("minecraft:is_tool") || tags.contains("minecraft:is_shears");
+    }
+
+    private static void queueMineBlockRequest(final ClientPlayerEntity player,
+                                              final InventoryTracker inventory,
+                                              final InventoryRequestTracker requests,
+                                              final ItemRewriter itemRewriter) {
+        if (player.authInputItemStackRequest() != null || requests.hasPending()
+                || requests.hasPendingMineBlockRequest()) {
+            return;
+        }
+        final InventoryContainer hotbar = inventory.getInventoryContainer();
+        final BedrockItem held = hotbar.getSelectedHotbarItem();
+        final BedrockItem predicted = predictedMinedItem(
+                held, damageableMiningItem(held, itemRewriter));
+        if (predicted == null || held.netId() == null || held.netId() <= 0) {
+            return;
+        }
+        final int slot = Byte.toUnsignedInt(hotbar.getSelectedHotbarSlot());
+        player.setAuthInputItemStackRequest(new ItemStackRequestInfo(
+                requests.nextRequestId(),
+                List.of(new ItemStackRequestAction.MineBlockAction(
+                        slot, predicted.tag().getIntTag("Damage").asInt(), held.netId())),
+                List.of(), TextProcessingEventOrigin.unknown));
+    }
+
+    private static void queueLegacyDestroyTransaction(final ClientPlayerEntity player,
+                                                       final InventoryTracker inventory,
+                                                       final ChunkTracker chunks,
+                                                       final BlockPosition position,
+                                                       final Direction direction,
+                                                       final ItemRewriter itemRewriter) {
+        final InventoryContainer hotbar = inventory.getInventoryContainer();
+        final int slot = Byte.toUnsignedInt(hotbar.getSelectedHotbarSlot());
+        final BedrockItem held = hotbar.getSelectedHotbarItem();
+        final BedrockItem predicted = predictedMinedItem(
+                held, damageableMiningItem(held, itemRewriter));
+        final List<InventoryActionData> actions = predicted == null ? List.of()
+                : List.of(new InventoryActionData(
+                        new InventorySource(InventorySourceType.Container_Inventory,
+                                ContainerID.CONTAINER_ID_INVENTORY.getValue(),
+                                InventorySourceFlags.No_Flag),
+                        slot, held, predicted));
+        player.setAuthInputItemInteraction(new BedrockInventoryTransaction(
+                0, null, actions, ComplexInventoryTransaction_Type.ItemUseTransaction,
+                new InventoryTransactionData.UseItemTransactionData(
+                        ItemUseActionType.Destroy, ItemUseTriggerType.Player_Input,
+                        position, direction.ordinal(), slot, HandSlot.Mainhand, held,
+                        player.position(), Position3f.ZERO, chunks.getBlockState(position),
+                        ItemUsePredictedResult.Success, ItemUseClientCooldownState.Off)));
     }
 
     static Entity predictedVehicle(final EntityTracker entityTracker, final ClientPlayerEntity clientPlayer) {
@@ -363,43 +455,54 @@ public final class ClientPlayerPackets {
 
             final boolean isMining = action == PlayerActionAction.START_DESTROY_BLOCK || action == PlayerActionAction.ABORT_DESTROY_BLOCK || action == PlayerActionAction.STOP_DESTROY_BLOCK || action == PlayerActionAction.CHANGE_DESTROY_DIRECTION;
             if (isMining && (gameSession.isImmutableWorld() || !clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Mine))) {
-                // TODO: Prevent breaking and cancel any packets that would be sent (swing, player action)
+                clientPlayer.cancelNextSwingPacket();
                 PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, chunkTracker.getJavaBlockState(position));
                 PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
                 return;
             }
 
-            // TODO: Block breaking: Send correct inventory transactions
-
             switch (action) {
                 case START_DESTROY_BLOCK -> {
                     clientPlayer.sendSwingPacketToServer();
                     clientPlayer.cancelNextSwingPacket();
-                    clientPlayer.setBlockBreakingInfo(new ClientPlayerEntity.BlockBreakingInfo(position, direction));
                     // TODO: Handle instant breaking
-                    // TODO: Handle creative mode mining
                     // TODO: Test breaking fire
-                    // TODO: The java client keeps spamming swing packets while waiting for the block break cooldown. Those need to be cancelled
-
-                    clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.StartDestroyBlock, position, direction.ordinal()));
+                    queueStartDestroyAction(clientPlayer, position, direction,
+                            clientPlayer.javaGameMode() == GameMode.CREATIVE);
+                    if (clientPlayer.javaGameMode() == GameMode.CREATIVE) {
+                        chunkTracker.handleBlockChange(position, 0, chunkTracker.bedrockAirId());
+                        PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, ProtocolConstants.JAVA_AIR_ID);
+                    }
                 }
                 case CHANGE_DESTROY_DIRECTION -> updateDestroyDirection(clientPlayer, position, direction, gameSession.isBlockBreakingServerAuthoritative());
                 case ABORT_DESTROY_BLOCK -> {
                     clientPlayer.setBlockBreakingInfo(null);
-                    clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, 0/*TODO: Figure this value out*/));
+                    clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, direction.ordinal()));
                 }
                 case STOP_DESTROY_BLOCK -> {
                     clientPlayer.cancelNextSwingPacket();
                     clientPlayer.setBlockBreakingInfo(null);
 
+                    if (clientPlayer.javaGameMode() == GameMode.CREATIVE) {
+                        break;
+                    }
+
                     if (!gameSession.isBlockBreakingServerAuthoritative()) {
+                        queueLegacyDestroyTransaction(clientPlayer,
+                                wrapper.user().get(InventoryTracker.class), chunkTracker,
+                                position, direction,
+                                wrapper.user().get(ItemRewriter.class));
                         clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.StopDestroyBlock));
                         clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.CrackBlock, position, direction.ordinal()));
-                        clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, 0));
+                        clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, direction.ordinal()));
                     } else {
+                        queueMineBlockRequest(clientPlayer,
+                                wrapper.user().get(InventoryTracker.class),
+                                wrapper.user().get(InventoryRequestTracker.class),
+                                wrapper.user().get(ItemRewriter.class));
                         clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.ContinueDestroyBlock, position, direction.ordinal()));
                         clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.PredictDestroyBlock, position, direction.ordinal()));
-                        clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, 0));
+                        clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, direction.ordinal()));
                     }
 
                     chunkTracker.handleBlockChange(position, 0, chunkTracker.bedrockAirId());
@@ -565,6 +668,8 @@ public final class ClientPlayerPackets {
 
             if (!clientPlayer.isInitiallySpawned() || clientPlayer.isDead()) {
                 clientPlayer.setShieldBlockingHand(null);
+                clientPlayer.setAuthInputItemInteraction(null);
+                clientPlayer.setAuthInputItemStackRequest(null);
                 wrapper.cancel();
                 return;
             }
@@ -670,8 +775,23 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().y()); // interact yaw
             wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, (long) clientPlayer.age()); // tick
             wrapper.write(BedrockTypes.POSITION_3F, velocity); // delta
-            wrapper.write(Types.BOOLEAN, false); // no item interaction
-            wrapper.write(Types.BOOLEAN, false); // no item stack request
+            final BedrockInventoryTransaction itemInteraction = clientPlayer.authInputItemInteraction();
+            wrapper.write(Types.BOOLEAN, itemInteraction != null);
+            if (itemInteraction != null) {
+                wrapper.write(wrapper.user().get(InventoryTransactionRewriter.class)
+                        .getInventoryTransactionType(), itemInteraction);
+            }
+            final ItemStackRequestInfo itemStackRequest = clientPlayer.authInputItemStackRequest();
+            wrapper.write(Types.BOOLEAN, itemStackRequest != null);
+            if (itemStackRequest != null) {
+                wrapper.write(new ItemStackRequestType(
+                        wrapper.user().get(ItemRewriter.class).stackRequestResultType()),
+                        itemStackRequest);
+                final ItemStackRequestAction.MineBlockAction mining =
+                        (ItemStackRequestAction.MineBlockAction) itemStackRequest.actions().get(0);
+                wrapper.user().get(InventoryRequestTracker.class).addMineBlockRequest(
+                        itemStackRequest.requestId(), mining.hotbarSlot(), mining.stackNetworkId());
+            }
             final boolean hasBlockActions = clientPlayer.authInputData().contains(PlayerAuthInputData.PerformBlockActions);
             wrapper.write(Types.BOOLEAN, hasBlockActions);
             if (hasBlockActions) {
@@ -698,6 +818,8 @@ public final class ClientPlayerPackets {
 
             clientPlayer.authInputData().clear();
             clientPlayer.authInputBlockActions().clear();
+            clientPlayer.setAuthInputItemInteraction(null);
+            clientPlayer.setAuthInputItemStackRequest(null);
         });
         protocol.registerServerbound(ServerboundPackets26_3.PLAYER_ABILITIES, null, wrapper -> {
             wrapper.cancel();
@@ -736,19 +858,22 @@ public final class ClientPlayerPackets {
                 return;
             }
 
+            if (clientPlayer.blockBreakingInfo() != null) {
+                wrapper.cancel();
+                if (!gameSession.isBlockBreakingServerAuthoritative()) {
+                    final ClientPlayerEntity.BlockBreakingInfo breaking = clientPlayer.blockBreakingInfo();
+                    clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
+                            PlayerActionType.CrackBlock, breaking.position(), breaking.direction().ordinal()));
+                }
+                return;
+            }
+
             wrapper.write(Types.UNSIGNED_BYTE, (short) AnimatePacketPayload_Action.Swing.getValue()); // action
             wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, clientPlayer.runtimeId()); // entity runtime id
             wrapper.write(BedrockTypes.FLOAT_LE, 0F); // data
             wrapper.write(BedrockTypes.OPTIONAL_STRING, ActorSwingSource.Attack.name().toLowerCase(Locale.ROOT)); // swing source // TODO: 1.21.130
 
-            if (clientPlayer.blockBreakingInfo() != null) {
-                if (!gameSession.isBlockBreakingServerAuthoritative()) {
-                    final ClientPlayerEntity.BlockBreakingInfo blockBreakingInfo = clientPlayer.blockBreakingInfo();
-                    clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.CrackBlock, blockBreakingInfo.position(), blockBreakingInfo.direction().ordinal()));
-                }
-            } else {
-                clientPlayer.addAuthInputData(PlayerAuthInputData.MissedSwing);
-            }
+            clientPlayer.addAuthInputData(PlayerAuthInputData.MissedSwing);
         });
     }
 

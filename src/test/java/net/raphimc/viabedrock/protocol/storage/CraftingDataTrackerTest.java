@@ -61,6 +61,26 @@ class CraftingDataTrackerTest {
     }
 
     @Test
+    void playerGridMatchesShiftedTwoByTwoRecipeButRejectsThreeWideRecipe() {
+        final BedrockItem[] grid = BedrockItem.emptyArray(4);
+        grid[2] = new BedrockItem(1);
+        grid[3] = new BedrockItem(2);
+        final ShapedRecipe twoWide = new ShapedRecipe(
+                "two-wide", UUID.randomUUID(), "crafting_table", 0,
+                new ItemDescriptor[][] {{new TestDescriptor(1, 1), new TestDescriptor(2, 1)}},
+                List.of(new BedrockItem(3)), false);
+        assertArrayEquals(new int[] {0, 0, 1, 1}, CraftingDataTracker.matchShaped(
+                twoWide, grid, 2, (descriptor, item) -> descriptor.matchesItem(null, item)));
+
+        final ShapedRecipe threeWide = new ShapedRecipe(
+                "three-wide", UUID.randomUUID(), "crafting_table", 0,
+                new ItemDescriptor[][] {{new TestDescriptor(1, 1), new TestDescriptor(2, 1),
+                        new TestDescriptor(1, 1)}}, List.of(new BedrockItem(3)), false);
+        assertNull(CraftingDataTracker.matchShaped(
+                threeWide, grid, 2, (descriptor, item) -> descriptor.matchesItem(null, item)));
+    }
+
+    @Test
     void extraItemsRejectRecipe() {
         final BedrockItem[] grid = BedrockItem.emptyArray(9);
         grid[0] = new BedrockItem(1);

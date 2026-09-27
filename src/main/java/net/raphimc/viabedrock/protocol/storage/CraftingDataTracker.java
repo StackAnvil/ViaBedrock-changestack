@@ -19,6 +19,7 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.recipe.*;
@@ -122,7 +123,8 @@ public final class CraftingDataTracker extends StoredObject {
     }
 
     public RecipeMatch getRecipeMatch(final Container container, final String tag) {
-        final BedrockItem[] inputs = new BedrockItem[9];
+        final int gridWidth = container instanceof InventoryContainer ? 2 : 3;
+        final BedrockItem[] inputs = new BedrockItem[gridWidth * gridWidth];
         for (int slot = 0; slot < inputs.length; slot++) {
             inputs[slot] = this.input(container, slot);
         }
@@ -135,7 +137,7 @@ public final class CraftingDataTracker extends StoredObject {
                 case SHAPELESS, USER_DATA_SHAPELESS -> matchShapeless(
                         ((ShapelessRecipe) data.recipe()).getIngredients(), inputs, this::matches);
                 case SHAPED -> matchShaped(
-                        (ShapedRecipe) data.recipe(), inputs, this::matches);
+                        (ShapedRecipe) data.recipe(), inputs, gridWidth, this::matches);
                 default -> null;
             };
             if (amounts != null && (selected == null
@@ -192,20 +194,26 @@ public final class CraftingDataTracker extends StoredObject {
     static int[] matchShaped(final ShapedRecipe recipe,
             final BedrockItem[] inputs,
             final BiPredicate<ItemDescriptor, BedrockItem> matches) {
+        return matchShaped(recipe, inputs, 3, matches);
+    }
+
+    static int[] matchShaped(final ShapedRecipe recipe,
+            final BedrockItem[] inputs, final int gridWidth,
+            final BiPredicate<ItemDescriptor, BedrockItem> matches) {
         final ItemDescriptor[][] pattern = recipe.getPattern();
         final int height = pattern.length;
         final int width = pattern[0].length;
-        if (width > 3 || height > 3) {
+        if (width > gridWidth || height > gridWidth) {
             return null;
         }
-        for (int startY = 0; startY <= 3 - height; startY++) {
-            for (int startX = 0; startX <= 3 - width; startX++) {
-                final int[] amounts = matchPattern(inputs, pattern, startX, startY, false, matches);
+        for (int startY = 0; startY <= gridWidth - height; startY++) {
+            for (int startX = 0; startX <= gridWidth - width; startX++) {
+                final int[] amounts = matchPattern(inputs, pattern, startX, startY, false, gridWidth, matches);
                 if (amounts != null) {
                     return amounts;
                 }
                 if (recipe.isMirrored()) {
-                    final int[] mirrored = matchPattern(inputs, pattern, startX, startY, true, matches);
+                    final int[] mirrored = matchPattern(inputs, pattern, startX, startY, true, gridWidth, matches);
                     if (mirrored != null) {
                         return mirrored;
                     }
@@ -221,13 +229,14 @@ public final class CraftingDataTracker extends StoredObject {
             final int startX,
             final int startY,
             final boolean mirror,
+            final int gridWidth,
             final BiPredicate<ItemDescriptor, BedrockItem> matches) {
         final int[] amounts = new int[inputs.length];
-        for (int y = 0; y < 3; y++) {
-            for (int x = 0; x < 3; x++) {
+        for (int y = 0; y < gridWidth; y++) {
+            for (int x = 0; x < gridWidth; x++) {
                 final int py = y - startY;
                 final int px = x - startX;
-                final int slot = y * 3 + x;
+                final int slot = y * gridWidth + x;
                 final BedrockItem item = inputs[slot];
                 if (py < 0 || py >= pattern.length || px < 0 || px >= pattern[0].length) {
                     if (!item.isEmpty()) {
@@ -247,6 +256,9 @@ public final class CraftingDataTracker extends StoredObject {
     }
 
     private BedrockItem input(final Container container, final int index) {
+        if (container instanceof InventoryContainer) {
+            return this.user().get(InventoryTracker.class).getHudContainer().getItem(28 + index);
+        }
         return container.getItem(container.bedrockSlot(index + 1));
     }
 

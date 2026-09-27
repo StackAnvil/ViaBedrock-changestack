@@ -32,6 +32,16 @@ class ChunkTrackerTest {
         assertEquals(3, section.palette(PaletteType.BLOCKS).idAt(0));
     }
 
+    @Test
+    void onlyLightPropertiesRequireRecomputation() {
+        final byte[] emission = {0, 0, 12, 0};
+        final byte[] opacity = {0, 0, 0, 15};
+
+        assertFalse(ChunkTracker.changesLight(0, 1, emission, opacity));
+        assertTrue(ChunkTracker.changesLight(1, 2, emission, opacity));
+        assertTrue(ChunkTracker.changesLight(1, 3, emission, opacity));
+    }
+
     private static BedrockChunkSectionImpl sectionWithBlock(final int blockId) {
         final BedrockChunkSectionImpl section = new BedrockChunkSectionImpl();
         final BedrockDataPalette palette = new BedrockDataPalette();

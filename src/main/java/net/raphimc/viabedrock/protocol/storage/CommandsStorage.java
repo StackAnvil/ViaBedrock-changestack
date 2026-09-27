@@ -223,10 +223,6 @@ public class CommandsStorage extends StoredObject {
 
                     final ArgumentBuilder<UserConnection, ?> argument;
                     if (parameter.enumData() != null) {
-                        if ((parameter.flags() & CommandParameterOption.EnumAsChainedCommand.getValue()) != 0) {
-                            throw new UnsupportedOperationException("Enum as chained command is not supported yet");
-                        }
-
                         final String literalValue = getLiteralEnumValue(parameter);
                         if (literalValue != null) {
                             argument = literal(literalValue);
@@ -253,11 +249,9 @@ public class CommandsStorage extends StoredObject {
                             argument = argument(parameter.name() + ": " + parameter.enumData().name(), argumentType).suggests(argumentType::listSuggestions);
                         }
                     } else if (parameter.subCommandData() != null) {
-                        // TODO: Enhancement: Sub commands
-                        continue;
+                        argument = literalParameter(parameter.name() + ": subcommand", parameter.subCommandData().values().keySet());
                     } else if (parameter.postfix() != null) {
-                        // TODO: Enhancement: Postfix support
-                        continue;
+                        argument = literalParameter(parameter.name() + ": postfix", Set.of(parameter.postfix()));
                     } else if (parameter.type() != null) {
                         ArgumentType<?> argumentType = null;
                         switch (parameter.type()) {
@@ -441,6 +435,18 @@ public class CommandsStorage extends StoredObject {
 
         final String value = parameter.enumData().values().keySet().iterator().next();
         return value.isEmpty() || value.chars().anyMatch(Character::isWhitespace) ? null : value;
+    }
+
+    static ArgumentBuilder<UserConnection, ?> literalParameter(final String name, final Set<String> values) {
+        if (values.size() == 1) {
+            final String value = values.iterator().next();
+            if (!value.isEmpty() && value.chars().noneMatch(Character::isWhitespace)) {
+                return literal(value);
+            }
+        }
+
+        final ArgumentType<?> argumentType = EnumArgumentType.values(values);
+        return argument(name, argumentType).suggests(argumentType::listSuggestions);
     }
 
 }

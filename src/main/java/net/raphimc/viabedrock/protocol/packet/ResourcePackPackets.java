@@ -72,7 +72,7 @@ public final class ResourcePackPackets {
                 final String version = wrapper.read(BedrockTypes.STRING); // pack version
                 wrapper.read(BedrockTypes.UNSIGNED_LONG_LE); // pack size
                 final byte[] contentKey = wrapper.read(BedrockTypes.BYTE_ARRAY); // content key
-                wrapper.read(BedrockTypes.STRING); // subpack names
+                wrapper.read(BedrockTypes.STRING); // selected subpack name (stack selection is authoritative)
                 final String contentId = wrapper.read(BedrockTypes.STRING); // content identity
                 wrapper.read(Types.BOOLEAN); // has scripts
                 wrapper.read(Types.BOOLEAN); // is addon pack
@@ -122,10 +122,11 @@ public final class ResourcePackPackets {
 
             wrapper.read(Types.BOOLEAN); // resource pack required
             final ResourcePack.Key[] keys = new ResourcePack.Key[wrapper.read(BedrockTypes.UNSIGNED_VAR_INT)]; // resource packs size
+            final String[] subpackNames = new String[keys.length];
             for (int i = 0; i < keys.length; i++) {
                 final UUID id = UUID.fromString(wrapper.read(BedrockTypes.STRING)); // id
                 final String version = wrapper.read(BedrockTypes.STRING); // version
-                wrapper.read(BedrockTypes.STRING); // subpack name
+                subpackNames[i] = wrapper.read(BedrockTypes.STRING); // selected subpack name
                 keys[i] = new ResourcePack.Key(id, version);
             }
             wrapper.read(BedrockTypes.STRING); // base game version
@@ -149,14 +150,18 @@ public final class ResourcePackPackets {
                         BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", error);
                     } else {
                         try {
-                            finishStack(user, loadStateTracker, keys);
+                            finishStack(user, loadStateTracker, keys, subpackNames);
                         } catch (final Throwable e) {
                             BedrockProtocol.kickForIllegalState(user, "Failed to prepare the server resource packs.", e);
                         }
                     }
                 }, user.getChannel().eventLoop());
             } else {
-                finishStack(user, loadStateTracker, keys);
+                try {
+                    finishStack(user, loadStateTracker, keys, subpackNames);
+                } catch (final Throwable e) {
+                    BedrockProtocol.kickForIllegalState(user, "Failed to prepare the server resource packs.", e);
+                }
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.RESOURCE_PACK_DATA_INFO, null, wrapper -> {
@@ -226,14 +231,15 @@ public final class ResourcePackPackets {
         });
     }
 
-    private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys) {
+    private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames) {
         if (user.get(ResourcePackLoadStateTracker.class) != loadStateTracker) {
             return;
         }
         user.remove(ResourcePackLoadStateTracker.class);
         loadStateTracker.loadUnrequestedResourcePacks(keys);
         final List<ResourcePack> resourcePacks = new ArrayList<>();
-        for (ResourcePack.Key key : keys) {
+        for (int i = 0; i < keys.length; i++) {
+            final ResourcePack.Key key = keys[i];
             final ResourcePack resourcePack = loadStateTracker.getResourcePack(key);
             if (resourcePack != null) {
                 final ResourcePackLoadStateTracker.Info info = loadStateTracker.getRequest(key);
@@ -245,7 +251,7 @@ public final class ResourcePackPackets {
                         ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to save resource pack: " + resourcePack.key(), e);
                     }
                 }
-                resourcePacks.add(resourcePack);
+                resourcePacks.add(resourcePack.selectSubpack(subpackNames[i]));
             } else {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing resource pack: " + key);
             }
