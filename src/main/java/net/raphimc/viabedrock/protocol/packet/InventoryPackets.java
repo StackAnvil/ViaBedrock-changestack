@@ -291,6 +291,11 @@ public final class InventoryPackets {
                         container =
                                         new StonecutterContainer(
                                                 wrapper.user(), containerId, title, position);
+                        case LECTERN ->
+                        container =
+                                        new LecternContainer(
+                                                wrapper.user(), containerId, title, position,
+                                                blockEntity != null ? blockEntity.tag() : null);
                         case DISPENSER, DROPPER ->
                         container =
                                         new Generic3x3Container(
@@ -353,6 +358,9 @@ public final class InventoryPackets {
                                             .getBedrockToJavaContainers()
                                             .get(screenType)); // type
                     wrapper.write(Types.TAG, TextUtil.textComponentToNbt(container.title())); // title
+                    if (container instanceof LecternContainer lectern) {
+                        lectern.sendInitialState();
+                    }
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_CLOSE,
@@ -1320,6 +1328,12 @@ public final class InventoryPackets {
 
                                     if (container.javaContainerId() != container.containerId()) {
                                         wrapper.set(Types.BYTE, 0, container.containerId());
+                                    }
+                                    if (container instanceof LecternContainer lectern) {
+                                        wrapper.cancel();
+                                        lectern.sendPageUpdate();
+                                        inventoryTracker.setCurrentContainerClosed(false);
+                                        return;
                                     }
                                     inventoryTracker.markPendingClose(container);
                                 });

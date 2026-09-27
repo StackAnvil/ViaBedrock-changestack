@@ -371,15 +371,24 @@ public class ItemRewriter extends StoredObject {
             return null;
         }
 
+        final BedrockItem item = this.bedrockItemStack(bedrockTag);
+        return item.isEmpty() ? null : this.javaItem(item);
+    }
+
+    public BedrockItem bedrockItemStack(final CompoundTag bedrockTag) {
+        return itemFromTag(bedrockTag, this.items);
+    }
+
+    static BedrockItem itemFromTag(final CompoundTag bedrockTag, final Map<String, Integer> itemIds) {
         final String bedrockId = bedrockTag.getString("Name");
         if (bedrockId == null || bedrockId.isEmpty()) {
-            return null;
+            return BedrockItem.empty();
         }
 
-        final Integer id = this.items.get(bedrockId);
+        final Integer id = itemIds.get(bedrockId);
         if (id == null) {
             ViaBedrock.getPlatform().getLogger().warning("Could not find item " + bedrockId);
-            return null;
+            return BedrockItem.empty();
         }
 
         final BedrockItem item =
@@ -388,11 +397,7 @@ public class ItemRewriter extends StoredObject {
                         (short) 0,
                         bedrockTag.getByte("Count"),
                         bedrockTag.getCompoundTag("tag"));
-        if (item.isEmpty()) {
-            return null;
-        }
-
-        return this.javaItem(item);
+        return item;
     }
 
     public Item[] javaItems(final BedrockItem[] bedrockItems) {

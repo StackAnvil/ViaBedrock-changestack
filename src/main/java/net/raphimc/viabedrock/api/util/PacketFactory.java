@@ -226,7 +226,8 @@ public final class PacketFactory {
         final InventoryTracker tracker = wrapper.user().get(InventoryTracker.class);
         Item[] items = container.getJavaItems();
         if (tracker.getCurrentContainer() == container
-                && container.type() != ContainerType.INVENTORY) {
+                && container.type() != ContainerType.INVENTORY
+                && container.type() != ContainerType.LECTERN) {
             final Item[] playerItems = tracker.getInventoryContainer().getJavaItems();
             items = Arrays.copyOf(items, items.length + 36);
             System.arraycopy(playerItems, 9, items, container.size(), 36);
