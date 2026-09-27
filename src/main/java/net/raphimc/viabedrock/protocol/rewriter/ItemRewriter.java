@@ -48,6 +48,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomItemTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.rewriter.item.BundleItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
@@ -62,8 +63,8 @@ import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.logging.Level;
 
@@ -81,7 +82,7 @@ public class ItemRewriter extends StoredObject {
     private final Type<BedrockItem> optionalNewItemType;
     private final Type<BedrockItem[]> newItemArrayType;
     private final Type<BedrockItem> stackRequestResultType;
-    private final Int2ObjectMap<BedrockItem> creativeItemStacks = new Int2ObjectOpenHashMap<>();
+    private volatile CreativeCatalog creativeCatalog = CreativeCatalog.empty();
 
     static {
         // TODO: Add missing item nbt rewriters
@@ -407,29 +408,17 @@ public class ItemRewriter extends StoredObject {
                 "Translating Java items to Bedrock is not yet supported");
     }
 
-    public void clearCreativeItems() {
-        this.creativeItemStacks.clear();
+    public CreativeCatalog creativeCatalog() {
+        return this.creativeCatalog;
     }
 
-    public void addCreativeItem(final BedrockItem item) {
-        final Item javaItem = this.javaItem(item);
-        if (!javaItem.isEmpty()) {
-            final String bedrockName = this.items.inverse().get(item.identifier());
-            final String javaName = BedrockProtocol.MAPPINGS.getJavaItems().inverse().get(javaItem.identifier());
-            if (!this.creativeItemStacks.containsKey(javaItem.identifier()) || Objects.equals(bedrockName, javaName)) {
-                this.creativeItemStacks.put(javaItem.identifier(), item.copy());
-            }
-        }
+    public void setCreativeCatalog(final List<CreativeCatalog.Group> groups,
+                                   final List<CreativeCatalog.Entry> entries) {
+        this.creativeCatalog = new CreativeCatalog(groups, entries);
     }
 
     public BedrockItem creativeItem(final Item item) {
-        final BedrockItem creativeItem = this.creativeItemStacks.get(item.identifier());
-        if (creativeItem == null) {
-            return null;
-        }
-        final BedrockItem result = creativeItem.copy();
-        result.setAmount(item.amount());
-        return result;
+        return this.creativeCatalog.creativeItem(item);
     }
 
     public BedrockItem[] bedrockItems(final Item[] javaItems) {

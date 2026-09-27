@@ -77,6 +77,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
@@ -94,6 +95,7 @@ import net.raphimc.viabedrock.protocol.types.recipe.CraftingDataReader;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.logging.Level;
 
 public final class InventoryPackets {
@@ -109,22 +111,33 @@ public final class InventoryPackets {
             wrapper.cancel();
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
             final int groups = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            final List<CreativeCatalog.Group> creativeGroups = new ArrayList<>(groups);
             for (int i = 0; i < groups; i++) {
-                wrapper.read(Types.UNSIGNED_BYTE); // category
-                wrapper.read(BedrockTypes.STRING); // name
-                readCreativeItem(wrapper, itemRewriter); // icon
+                final int category = wrapper.read(Types.UNSIGNED_BYTE);
+                final String name = wrapper.read(BedrockTypes.STRING);
+                final BedrockItem icon = readCreativeItem(wrapper, itemRewriter);
+                creativeGroups.add(new CreativeCatalog.Group(category, name, itemRewriter.javaItem(icon)));
             }
 
-            itemRewriter.clearCreativeItems();
             final int entries = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            final List<CreativeCatalog.Entry> creativeEntries = new ArrayList<>(entries);
             for (int i = 0; i < entries; i++) {
-                wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // creative net ID
+                final int netId = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                 final BedrockItem item = readCreativeItem(wrapper, itemRewriter);
-                wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // group index
+                final int groupIndex = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                 if (!item.isEmpty()) {
-                    itemRewriter.addCreativeItem(item);
+                    final Item javaItem = itemRewriter.javaItem(item);
+                    if (javaItem.isEmpty()) {
+                        continue;
+                    }
+                    final String bedrockName = itemRewriter.getItems().inverse().get(item.identifier());
+                    final String javaName = BedrockProtocol.MAPPINGS.getJavaItems().inverse().get(javaItem.identifier());
+                    final boolean canonical = Objects.equals(bedrockName, javaName);
+                    creativeEntries.add(new CreativeCatalog.Entry(netId, groupIndex, item, javaItem,
+                            !canonical, canonical));
                 }
             }
+            itemRewriter.setCreativeCatalog(creativeGroups, creativeEntries);
         });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_OPEN,
@@ -1191,6 +1204,7 @@ public final class InventoryPackets {
                     packet.write(wrapper.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType(), transaction);
                     packet.sendToServer(BedrockProtocol.class);
                     target.setItem(slot, creativeItem.copy());
+                    PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventory);
                 });
         protocol.registerServerbound(
                 ServerboundPackets26_3.CUSTOM_CLICK_ACTION,
