@@ -50,6 +50,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerActionAct
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -269,6 +270,7 @@ public final class InteractionPackets {
                 clientPlayer.setShieldBlockingHand(null);
             }
             final String itemIdentifier = itemRewriter.getItems().inverse().get(usedItem.identifier());
+            final boolean flightRocket = isFlightRocket(itemIdentifier, clientPlayer.isGliding());
             if (isContinuousUseItem(itemIdentifier, BedrockProtocol.MAPPINGS.getBedrockItemTags().getOrDefault(itemIdentifier, Set.of()))) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.StartUsingItem);
             }
@@ -282,7 +284,7 @@ public final class InteractionPackets {
                     ComplexInventoryTransaction_Type.ItemUseTransaction,
                     new InventoryTransactionData.UseItemTransactionData(
                             ItemUseActionType.Use,
-                            ItemUseTriggerType.Unknown,
+                            flightRocket ? ItemUseTriggerType.Player_Input : ItemUseTriggerType.Unknown,
                             new BlockPosition(0, 0, 0), // block position
                             255, // block face
                             slot,
@@ -291,10 +293,15 @@ public final class InteractionPackets {
                             entityTracker.getClientPlayer().position(),
                             Position3f.ZERO, // click position
                             0, // block runtime id
-                            ItemUsePredictedResult.Failure,
+                            flightRocket ? ItemUsePredictedResult.Success : ItemUsePredictedResult.Failure,
                             ItemUseClientCooldownState.Off
                     )
             );
+            if (flightRocket) {
+                clientPlayer.setAuthInputItemInteraction(inventoryTransaction);
+                wrapper.cancel();
+                return;
+            }
             wrapper.write(inventoryTransactionRewriter.getInventoryTransactionType(), inventoryTransaction);
         });
 
@@ -313,9 +320,27 @@ public final class InteractionPackets {
             final boolean insideBlock = wrapper.read(Types.BOOLEAN); // inside block
             wrapper.read(Types.BOOLEAN); // world border, this doesn't exist on Bedrock.
 
-            // Send back block changed ack with the sequence, this will help with ghost blocks.
-            PacketFactory.sendJavaBlockChangedAck(wrapper.user(), wrapper.read(Types.VAR_INT));
-
+            final int sequence = wrapper.read(Types.VAR_INT);
+            final Direction direction = Direction.getFromVerticalId(faceInt);
+            if (direction == null || (hand == InteractionHand.OFF_HAND
+                    && wrapper.user().get(InventoryTracker.class).getOffhandContainer().getItem(0).isEmpty())) {
+                PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
+                return;
+            }
+            final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
+            if (hand == InteractionHand.MAIN_HAND) {
+                wrapper.user().get(BlockInteractionSoundTracker.class).recordInteraction(position,
+                        BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(chunkTracker.getJavaBlockState(position)));
+            }
+            final BlockPosition placedPosition = insideBlock ? position : position.getRelative(direction.blockFace());
+            final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
+            final BedrockItem usedItem = hand == InteractionHand.MAIN_HAND
+                    ? inventoryTracker.getInventoryContainer().getSelectedHotbarItem()
+                    : inventoryTracker.getOffhandContainer().getItem(0);
+            if (usedItem.blockRuntimeId() != 0) {
+                wrapper.user().get(BlockInteractionSoundTracker.class).recordPlacement(position, placedPosition);
+            }
+            chunkTracker.trackBlockPrediction(sequence, position, placedPosition);
             sendUseItemOnBlock(wrapper.user(), hand, position, faceInt, clickPosition, insideBlock);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.INVENTORY_TRANSACTION, null, wrapper -> {
@@ -389,8 +414,7 @@ public final class InteractionPackets {
 
                     if (linkType.toEntityUniqueId() == entityTracker.getClientPlayer().uniqueId()) { // TODO: This could be applied to all passengers not just players
                         // The player is no longer riding an entity, update the state
-                        entityTracker.getClientPlayer().setMountEntityRuntimeId(-1);
-                        entityTracker.getClientPlayer().setRequestedDismount(false);
+                        entityTracker.getClientPlayer().dismountVehicle(vehicle);
                     }
                 }
             }
@@ -400,6 +424,10 @@ public final class InteractionPackets {
 
     static boolean isContinuousUseItem(final String identifier, final Set<String> tags) {
         return identifier != null && (tags.contains("minecraft:is_food") || CONTINUOUS_USE_ITEMS.contains(identifier));
+    }
+
+    static boolean isFlightRocket(final String identifier, final boolean gliding) {
+        return gliding && "minecraft:firework_rocket".equals(identifier);
     }
 
     private static void writeJavaPassengers(final PacketWrapper wrapper,

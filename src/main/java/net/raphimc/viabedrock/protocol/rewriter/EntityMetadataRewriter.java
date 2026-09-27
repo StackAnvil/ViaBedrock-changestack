@@ -62,11 +62,17 @@ public final class EntityMetadataRewriter {
 
         switch (id) {
             case NAME -> {
+                if (!shouldTranslateName(entity)) {
+                    break;
+                }
                 final String name = entityData.value();
                 final Tag javaName = name.isEmpty() ? null : TextUtil.stringToNbt(name);
                 javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME), VersionedTypes.V26_3.entityDataTypes().optionalComponentType, javaName));
             }
             case NAMETAG_ALWAYS_SHOW -> {
+                if (!shouldTranslateName(entity)) {
+                    break;
+                }
                 final boolean alwaysShow = readNumber(entityData).intValue() != 0;
                 javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME_VISIBLE), VersionedTypes.V26_3.entityDataTypes().booleanType, alwaysShow));
             }
@@ -282,6 +288,14 @@ public final class EntityMetadataRewriter {
                 final int variant = readNumber(entityData).intValue();
 
                 switch (entity.javaType()) {
+                    case CUSHION -> {
+                        final int color = cushionColor(variant);
+                        if (color >= 0) {
+                            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COLOR), VersionedTypes.V26_3.entityDataTypes().dyeColorType, color));
+                        } else {
+                            ViaBedrock.getPlatform().getLogger().warning("Unknown cushion variant " + variant + " for entity " + entity.type());
+                        }
+                    }
                     case WOLF -> {
                         final int javaVariant = switch (variant) {
                             case 0 -> 4; // PALE
@@ -923,6 +937,19 @@ public final class EntityMetadataRewriter {
             index++;
         }
         return -1;
+    }
+
+    static boolean shouldTranslateName(final Entity entity) {
+        // Bedrock uses NAME for an item's label and a projectile's source item. Java
+        // treats it as a visible custom entity name, even when nothing was renamed.
+        return !entity.javaType().is(EntityTypes26_3.ITEM)
+                && !entity.javaType().isOrHasParent(EntityTypes26_3.PROJECTILE);
+    }
+
+    static int cushionColor(final int bedrockVariant) {
+        // Bedrock's cushion render controller orders dyes black to white. Java's
+        // DyeColor metadata uses white to black, so the indexes are reversed.
+        return bedrockVariant >= 0 && bedrockVariant < 16 ? 15 - bedrockVariant : -1;
     }
 
     static byte beeFlags(final Set<ActorFlags> flags, final boolean hasNectar) {

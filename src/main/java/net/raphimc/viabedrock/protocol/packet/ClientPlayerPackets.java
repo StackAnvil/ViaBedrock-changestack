@@ -108,8 +108,12 @@ public final class ClientPlayerPackets {
         clientPlayer.setBlockBreakingInfo(creative ? null
                 : new ClientPlayerEntity.BlockBreakingInfo(position, direction));
         clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
-                creative ? PlayerActionType.CreativeDestroyBlock : PlayerActionType.StartDestroyBlock,
-                position, direction.ordinal()));
+                PlayerActionType.StartDestroyBlock, position, direction.ordinal()));
+        if (creative) {
+            // CreativeDestroyBlock is only valid in PlayerActionPacket, not PlayerAuthInputPacket.
+            clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
+                    PlayerActionType.PredictDestroyBlock, position, direction.ordinal()));
+        }
     }
 
     static BedrockItem predictedMinedItem(final BedrockItem item,
@@ -295,7 +299,7 @@ public final class ClientPlayerPackets {
                 return;
             }
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
-            wrapper.read(BedrockTypes.POSITION_3F); // position delta
+            final Position3f positionDelta = wrapper.read(BedrockTypes.POSITION_3F); // corrected velocity
             final Position2f vehicleRotation = wrapper.read(BedrockTypes.POSITION_2F);
             if (wrapper.read(Types.BOOLEAN)) {
                 wrapper.read(BedrockTypes.FLOAT_LE); // vehicle angular velocity
@@ -311,7 +315,11 @@ public final class ClientPlayerPackets {
                 case Player -> {
                     clientPlayer.setPosition(position);
                     clientPlayer.setOnGround(onGround);
-                    clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
+                    if (clientPlayer.isGliding()) {
+                        clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.ROTATION, true, positionDelta);
+                    } else {
+                        clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
+                    }
                 }
                 case Vehicle -> {
                     final Entity vehicle = predictedVehicle(wrapper.user().get(EntityTracker.class), clientPlayer);
@@ -413,7 +421,11 @@ public final class ClientPlayerPackets {
                     wrapper.write(Types.BYTE, (byte) PlayerRespawnState.ClientReadyToSpawn.getValue()); // state
                     wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, clientPlayer.runtimeId()); // entity runtime id
                 }
-                case REQUEST_STATS, REQUEST_GAMERULE_VALUES -> wrapper.cancel();
+                case REQUEST_STATS -> wrapper.cancel();
+                case REQUEST_GAMERULE_VALUES -> {
+                    wrapper.cancel();
+                    PlayPackets.sendJavaGameRuleValues(wrapper.user());
+                }
                 default -> throw new IllegalStateException("Unhandled ClientCommandAction: " + action);
             }
         });
@@ -425,6 +437,7 @@ public final class ClientPlayerPackets {
             wrapper.read(Types.VAR_INT); // data
 
             switch (action) {
+                case STOP_SLEEPING -> clientPlayer.sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
                 case START_SPRINTING -> {
                     clientPlayer.setSprinting(true);
                     clientPlayer.addAuthInputData(PlayerAuthInputData.StartSprinting);
@@ -467,9 +480,11 @@ public final class ClientPlayerPackets {
                     clientPlayer.cancelNextSwingPacket();
                     // TODO: Handle instant breaking
                     // TODO: Test breaking fire
-                    queueStartDestroyAction(clientPlayer, position, direction,
-                            clientPlayer.javaGameMode() == GameMode.CREATIVE);
-                    if (clientPlayer.javaGameMode() == GameMode.CREATIVE) {
+                    final boolean creative = clientPlayer.javaGameMode() == GameMode.CREATIVE;
+                    queueStartDestroyAction(clientPlayer, position, direction, creative);
+                    if (creative) {
+                        clientPlayer.sendPlayerActionPacketToServer(
+                                PlayerActionType.CreativeDestroyBlock, position, direction.ordinal());
                         chunkTracker.handleBlockChange(position, 0, chunkTracker.bedrockAirId());
                         PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, ProtocolConstants.JAVA_AIR_ID);
                     }
@@ -779,7 +794,7 @@ public final class ClientPlayerPackets {
             wrapper.write(Types.BOOLEAN, itemInteraction != null);
             if (itemInteraction != null) {
                 wrapper.write(wrapper.user().get(InventoryTransactionRewriter.class)
-                        .getInventoryTransactionType(), itemInteraction);
+                        .getPackedItemUseTransactionType(), itemInteraction);
             }
             final ItemStackRequestInfo itemStackRequest = clientPlayer.authInputItemStackRequest();
             wrapper.write(Types.BOOLEAN, itemStackRequest != null);

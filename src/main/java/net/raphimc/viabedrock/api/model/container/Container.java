@@ -118,8 +118,10 @@ public abstract class Container {
 
         clickContext.snapshot(this);
 
-        final List<ItemStackRequestAction> itemActions =
-            switch (action) {
+        final List<ItemStackRequestAction> itemActions;
+        inventoryRequestTracker.setPredictingClick(true);
+        try {
+            itemActions = switch (action) {
                 case PICKUP ->
                     this.singletonAction(
                                     this.handlePickupClick(clickContext, javaSlot, button));
@@ -134,6 +136,9 @@ public abstract class Container {
                 case PICKUP_ALL -> this.handlePickupAllClick(clickContext, javaSlot);
                 default -> List.of();
             };
+        } finally {
+            inventoryRequestTracker.setPredictingClick(false);
+        }
 
         if (itemActions.isEmpty()) {
             return false;

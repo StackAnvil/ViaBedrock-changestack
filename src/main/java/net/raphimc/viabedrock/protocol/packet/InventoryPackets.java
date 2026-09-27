@@ -50,6 +50,8 @@ import com.viaversion.viaversion.libs.mcstructs.text.components.StringComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.components.TranslationComponent;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 
 import net.lenni0451.mcstructs_bedrock.forms.Form;
 import net.lenni0451.mcstructs_bedrock.forms.elements.*;
@@ -87,6 +89,7 @@ import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.InventoryTypes;
+import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
 import net.raphimc.viabedrock.protocol.types.recipe.CraftingDataReader;
 
 import java.util.ArrayList;
@@ -104,19 +107,19 @@ public final class InventoryPackets {
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.CREATIVE_CONTENT, null, wrapper -> {
             wrapper.cancel();
+            final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
             final int groups = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
             for (int i = 0; i < groups; i++) {
                 wrapper.read(Types.UNSIGNED_BYTE); // category
                 wrapper.read(BedrockTypes.STRING); // name
-                readCreativeItem(wrapper); // icon
+                readCreativeItem(wrapper, itemRewriter); // icon
             }
 
-            final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
             itemRewriter.clearCreativeItems();
             final int entries = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
             for (int i = 0; i < entries; i++) {
                 wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // creative net ID
-                final BedrockItem item = readCreativeItem(wrapper);
+                final BedrockItem item = readCreativeItem(wrapper, itemRewriter);
                 wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // group index
                 if (!item.isEmpty()) {
                     itemRewriter.addCreativeItem(item);
@@ -194,12 +197,12 @@ public final class InventoryPackets {
                     }
                     switch (screenType) {
                         case INVENTORY -> {
-                            inventoryTracker.setCurrentContainer(
-                                    new InventoryContainer(
-                                            wrapper.user(),
-                                            containerId,
-                                            position,
-                                            inventoryTracker.getInventoryContainer()));
+                            final InventoryContainer playerInventory = new InventoryContainer(
+                                    wrapper.user(), containerId, position,
+                                    inventoryTracker.getInventoryContainer());
+                            inventoryTracker.setCurrentContainer(playerInventory);
+                            wrapper.user().get(InventoryRequestTracker.class)
+                                    .handleInventoryOpen(playerInventory);
                             wrapper.cancel();
                             return;
                         }
@@ -384,6 +387,8 @@ public final class InventoryPackets {
                         container.markServerUpdate();
                         wrapper.user().get(InventoryRequestTracker.class)
                                 .handleAuthoritativeContent(container);
+                        wrapper.user().get(InventoryRequestTracker.class)
+                                .handleLegacyOffhandUpdate(container);
                         if (container.type() == ContainerType.HUD) {
                             inventoryTracker.getInventoryContainer().updateCraftingOutput();
                         }
@@ -416,6 +421,13 @@ public final class InventoryPackets {
                         container.markServerUpdate();
                         wrapper.user().get(InventoryRequestTracker.class)
                                 .handleAuthoritativeSlot(container, slot);
+                        if (wrapper.user().get(InventoryRequestTracker.class)
+                                .handleLegacyOffhandUpdate(container)) {
+                            wrapper.setPacketType(ClientboundPackets26_3.CONTAINER_SET_CONTENT);
+                            PacketFactory.writeJavaContainerSetContent(
+                                    wrapper, inventoryTracker.getInventoryContainer());
+                            return;
+                        }
                         if (container.type() == ContainerType.HUD
                                 && ((slot >= 28 && slot <= 31) || slot == 50)) {
                             inventoryTracker.getInventoryContainer().refreshCraftingOutput();
@@ -977,32 +989,56 @@ public final class InventoryPackets {
                     }
                     final Container container =
                             inventoryTracker.getContainerServerbound((byte) containerId);
+                    final InventoryRequestTracker requestTracker =
+                            wrapper.user().get(InventoryRequestTracker.class);
+                    if (requestTracker.isRecoveringLegacyOffhand()) {
+                        return;
+                    }
                     if (container == null) {
                         if (containerId == ContainerID.CONTAINER_ID_INVENTORY.getValue()) {
-                            // Bedrock client can send multiple OpenInventory requests if the server
-                            // doesn't respond, so this is fine here
-                            final PacketWrapper interact =
-                                    PacketWrapper.create(
-                                            ServerboundBedrockPackets.INTERACT, wrapper.user());
-                            interact.write(Types.UNSIGNED_BYTE,
-                                    (short) InteractPacketPayload_Action.OpenInventory.getValue());
-                            interact.write(BedrockTypes.UNSIGNED_VAR_LONG,
-                                    wrapper.user().get(EntityTracker.class).getClientPlayer().runtimeId());
-                            interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
-                            interact.sendToServer(BedrockProtocol.class);
-                            PacketFactory.sendJavaContainerSetContent(
-                                    wrapper.user(), inventoryTracker.getInventoryContainer());
+                            final boolean requestOpen = !requestTracker.isWaitingForInventoryOpen();
+                            if (!requestTracker.queueInventoryOpenClick(
+                                    revision, slot, button, action)) {
+                                PacketFactory.sendJavaContainerSetContent(
+                                        wrapper.user(), inventoryTracker.getInventoryContainer());
+                                return;
+                            }
+                            if (requestOpen) {
+                                final PacketWrapper interact = PacketWrapper.create(
+                                        ServerboundBedrockPackets.INTERACT, wrapper.user());
+                                interact.write(Types.UNSIGNED_BYTE,
+                                        (short) InteractPacketPayload_Action.OpenInventory.getValue());
+                                interact.write(BedrockTypes.UNSIGNED_VAR_LONG,
+                                        wrapper.user().get(EntityTracker.class).getClientPlayer().runtimeId());
+                                interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
+                                interact.sendToServer(BedrockProtocol.class);
+                            }
                         }
 
                         wrapper.cancel();
                         return;
                     }
-                    final InventoryRequestTracker requestTracker = wrapper.user().get(InventoryRequestTracker.class);
-                    if (requestTracker.hasPending()) {
+                    if (requestTracker.hasPending() || requestTracker.isWaitingForLegacyOffhand()) {
                         if (!requestTracker.queueClick(container, revision, slot, button, action)) {
                             PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
                         }
                         return;
+                    }
+                    if (container instanceof InventoryContainer
+                            && slot == 45 && button == 0 && action == ContainerInput.PICKUP) {
+                        final BedrockItem cursor = inventoryTracker.getHudContainer().getItem(0);
+                        final BedrockItem offhand = inventoryTracker.getOffhandContainer().getItem(0);
+                        if (!cursor.isEmpty() && offhand.isEmpty()) {
+                            final BedrockInventoryTransaction transaction =
+                                    legacyOffhandTransaction(cursor);
+                            requestTracker.awaitLegacyOffhand(cursor);
+                            final PacketWrapper packet = PacketWrapper.create(
+                                    ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
+                            packet.write(wrapper.user().get(InventoryTransactionRewriter.class)
+                                    .getInventoryTransactionType(), transaction);
+                            packet.sendToServer(BedrockProtocol.class);
+                            return;
+                        }
                     }
                     if (!container.handleClick(revision, slot, button, action)) {
                         if (container.type() != ContainerType.INVENTORY) {
@@ -1059,7 +1095,10 @@ public final class InventoryPackets {
                         return;
                     }
                     final InventoryRequestTracker requestTracker = wrapper.user().get(InventoryRequestTracker.class);
-                    if (requestTracker.hasPending()) {
+                    if (requestTracker.isRecoveringLegacyOffhand()) {
+                        return;
+                    }
+                    if (requestTracker.hasPending() || requestTracker.isWaitingForLegacyOffhand()) {
                         if (!requestTracker.queueButtonClick(container, button)) {
                             PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
                         }
@@ -1126,24 +1165,28 @@ public final class InventoryPackets {
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
                     final InventoryContainer inventory = inventoryTracker.getInventoryContainer();
-                    if (javaSlot < 9 || javaSlot >= 45
+                    if (javaSlot < 5 || javaSlot > 45
                             || inventoryTracker.getPendingCloseContainer() != null) {
                         PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventory);
                         return;
                     }
+                    final Container target = javaSlot < 9
+                            ? inventoryTracker.getArmorContainer()
+                            : javaSlot == 45 ? inventoryTracker.getOffhandContainer() : inventory;
                     final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
                     final BedrockItem creativeItem =
                             javaItem.isEmpty() ? BedrockItem.empty() : itemRewriter.creativeItem(javaItem);
-                    final int slot = inventory.bedrockSlot(javaSlot);
+                    final int slot = target.bedrockSlot(javaSlot);
                     if (creativeItem == null) {
                         PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventory);
                         return;
                     }
-                    if (creativeItem.isEmpty() && inventory.getItem(slot).isEmpty()) {
+                    final BedrockItem previousItem = target.getItem(slot);
+                    if (creativeItem.isEmpty() && previousItem.isEmpty()) {
                         return;
                     }
                     final BedrockInventoryTransaction transaction = creativeSlotTransaction(
-                            slot, inventory.getItem(slot), creativeItem);
+                            target.containerId() & 0xFF, slot, previousItem, creativeItem);
                     final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
                     packet.write(wrapper.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType(), transaction);
                     packet.sendToServer(BedrockProtocol.class);
@@ -1235,6 +1278,10 @@ public final class InventoryPackets {
                                     final Container container =
                                             inventoryTracker.getContainerServerbound(containerId);
                                     if (container == null) {
+                                        if (containerId == ContainerID.CONTAINER_ID_INVENTORY.getValue()) {
+                                            wrapper.user().get(InventoryRequestTracker.class)
+                                                    .clearQueuedInteractions();
+                                        }
                                         wrapper.cancel();
                                         return;
                                     }
@@ -1306,7 +1353,7 @@ public final class InventoryPackets {
     }
 
     static BedrockInventoryTransaction creativeSlotTransaction(
-            final int slot, final BedrockItem previousItem, final BedrockItem creativeItem) {
+            final int containerId, final int slot, final BedrockItem previousItem, final BedrockItem creativeItem) {
         final InventorySource creativeSource = new InventorySource(
                 InventorySourceType.Creative_Inventory,
                 ContainerID.CONTAINER_ID_NONE.getValue(),
@@ -1323,7 +1370,7 @@ public final class InventoryPackets {
         actions.add(new InventoryActionData(
                 new InventorySource(
                         InventorySourceType.Container_Inventory,
-                        ContainerID.CONTAINER_ID_INVENTORY.getValue(),
+                        containerId,
                         InventorySourceFlags.No_Flag),
                 slot, previousItem, creativeItem));
         return new BedrockInventoryTransaction(
@@ -1332,12 +1379,35 @@ public final class InventoryPackets {
                 new InventoryTransactionData.NormalTransactionData());
     }
 
-    private static BedrockItem readCreativeItem(final PacketWrapper wrapper) throws InformativeException {
+    static BedrockInventoryTransaction legacyOffhandTransaction(final BedrockItem cursor) {
+        final InventorySource playerUi = new InventorySource(
+                InventorySourceType.Container_Inventory,
+                ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(),
+                InventorySourceFlags.No_Flag);
+        final InventorySource offhand = new InventorySource(
+                InventorySourceType.Container_Inventory,
+                ContainerID.CONTAINER_ID_OFFHAND.getValue(),
+                InventorySourceFlags.No_Flag);
+        return new BedrockInventoryTransaction(
+                0, null, List.of(
+                        new InventoryActionData(playerUi, 0, cursor, BedrockItem.empty()),
+                        new InventoryActionData(offhand, 0, BedrockItem.empty(), cursor)),
+                ComplexInventoryTransaction_Type.NormalTransaction,
+                new InventoryTransactionData.NormalTransactionData());
+    }
+
+    private static BedrockItem readCreativeItem(final PacketWrapper wrapper, final ItemRewriter itemRewriter)
+            throws InformativeException {
+        return readCreativeItem(wrapper, itemRewriter.getItems().getOrDefault("minecraft:shield", 0));
+    }
+
+    static BedrockItem readCreativeItem(final PacketWrapper wrapper, final int blockingId)
+            throws InformativeException {
         final int id = wrapper.read(BedrockTypes.VAR_INT);
         final int amount = wrapper.read(BedrockTypes.UNSIGNED_SHORT_LE);
         final int data = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
         final int blockRuntimeId = wrapper.read(BedrockTypes.VAR_INT);
-        wrapper.read(BedrockTypes.BYTE_ARRAY); // user data
+        final byte[] userData = wrapper.read(BedrockTypes.BYTE_ARRAY);
         if (id == 0) {
             return BedrockItem.empty();
         }
@@ -1345,6 +1415,12 @@ public final class InventoryPackets {
         item.setAmount(amount);
         item.setData(data);
         item.setBlockRuntimeId(blockRuntimeId);
+        final ByteBuf buffer = Unpooled.wrappedBuffer(userData);
+        try {
+            BedrockItemType.readUserData(buffer, item, blockingId);
+        } finally {
+            buffer.release();
+        }
         return item;
     }
 

@@ -28,4 +28,11 @@ class InteractionPacketsTest {
         assertFalse(InteractionPackets.isContinuousUseItem(null, Set.of()));
     }
 
+    @Test
+    void flightRocketRoutingRequiresGlidingAndAcceptsEitherHand() {
+        assertTrue(InteractionPackets.isFlightRocket("minecraft:firework_rocket", true));
+        assertFalse(InteractionPackets.isFlightRocket("minecraft:firework_rocket", false));
+        assertFalse(InteractionPackets.isFlightRocket("minecraft:firework_star", true));
+    }
+
 }

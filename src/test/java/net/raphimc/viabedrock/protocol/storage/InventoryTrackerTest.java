@@ -43,6 +43,25 @@ class InventoryTrackerTest {
     }
 
     @Test
+    void armorAndOffhandResponsesUseBedrockSlotBounds() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
+                (proxy, method, args) -> null);
+        final InventoryTracker tracker = new InventoryTracker(user);
+        final FullContainerName armorName = new FullContainerName(ContainerEnumName.ArmorContainer, null);
+        final FullContainerName offhandName = new FullContainerName(ContainerEnumName.OffhandContainer, null);
+
+        for (int slot = 0; slot < 4; slot++) {
+            assertSame(tracker.getArmorContainer(), tracker.getContainerFromName(armorName, slot));
+            assertTrue(tracker.getArmorContainer().ownsBedrockSlot(armorName, slot));
+        }
+        assertFalse(tracker.getArmorContainer().ownsBedrockSlot(armorName, 4));
+        assertSame(tracker.getOffhandContainer(), tracker.getContainerFromName(offhandName, 0));
+        assertTrue(tracker.getOffhandContainer().ownsBedrockSlot(offhandName, 0));
+        assertFalse(tracker.getOffhandContainer().ownsBedrockSlot(offhandName, 1));
+    }
+
+    @Test
     void craftingInputResponseUsesOpenTableInsteadOfPlayerGrid() {
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(
                 UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},

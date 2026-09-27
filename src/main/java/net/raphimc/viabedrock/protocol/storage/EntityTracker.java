@@ -124,8 +124,7 @@ public class EntityTracker extends StoredObject {
             trackedEntity.removePassenger(entity.uniqueId());
         }
         if (this.clientPlayerEntity != null && this.clientPlayerEntity.mountEntityRuntimeId() == entity.runtimeId()) {
-            this.clientPlayerEntity.setMountEntityRuntimeId(-1);
-            this.clientPlayerEntity.setRequestedDismount(false);
+            this.clientPlayerEntity.dismountVehicle(entity);
         }
         entity.remove();
     }

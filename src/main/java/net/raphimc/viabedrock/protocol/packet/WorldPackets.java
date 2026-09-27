@@ -17,7 +17,10 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.IntTag;
+import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.minecraft.*;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
@@ -27,6 +30,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
@@ -46,6 +50,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandBlockMode;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ServerboundLoadingScreenPacketType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SpawnPositionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SubChunkPacketPayload_HeightMapDataType;
@@ -53,6 +58,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SubChunkPack
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.java.RespawnKeepFlag;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
+import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import net.raphimc.viabedrock.protocol.model.BlockChangeEntry;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
@@ -90,6 +96,8 @@ public final class WorldPackets {
 
         wrapper.write(Types.VAR_INT, remappedBlock.keyInt()); // block state
         chunkTracker.sendNearbyRedstoneUpdates(List.of(position));
+        chunkTracker.sendUpperDoorUpdates(List.of(position));
+        chunkTracker.observeBlockUpdates(List.of(position));
 
         if (remappedBlock.value() != null) {
             wrapper.send(BedrockProtocol.class);
@@ -474,6 +482,8 @@ public final class WorldPackets {
                 PacketFactory.sendJavaBlockEntityData(wrapper.user(), entry.getKey(), entry.getValue());
             }
             chunkTracker.sendNearbyRedstoneUpdates(changedPositions);
+            chunkTracker.sendUpperDoorUpdates(changedPositions);
+            chunkTracker.observeBlockUpdates(changedPositions);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.BLOCK_ENTITY_DATA, ClientboundPackets26_3.BLOCK_ENTITY_DATA, new PacketHandlers() {
             @Override
@@ -534,8 +544,24 @@ public final class WorldPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_TIME, ClientboundPackets26_3.SET_TIME, wrapper -> {
             final long bedrockTime = wrapper.read(BedrockTypes.VAR_INT); // time
-            writeJavaTime(wrapper, wrapper.user().get(GameSessionStorage.class).getLevelTime(), bedrockTime,
+            writeJavaTime(wrapper, currentJavaGameTime(wrapper), bedrockTime,
                 wrapper.user().get(GameRulesStorage.class).getGameRule("doDayLightCycle"));
+        });
+        protocol.registerClientbound(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, ClientboundPackets26_3.SET_TIME, wrapper -> {
+            final List<WorldClockTracker.ClockUpdate> bedrockUpdates = wrapper.user().get(WorldClockTracker.class).readUpdates(wrapper);
+            final CompoundTag javaClocks = wrapper.user().get(GameSessionStorage.class).getJavaRegistries().getCompoundTag(RegistryKeys.WORLD_CLOCK);
+            final List<JavaClockUpdate> javaUpdates = new ArrayList<>();
+            for (WorldClockTracker.ClockUpdate update : bedrockUpdates) {
+                final int registryId = javaWorldClockId(javaClocks, update.name());
+                if (registryId >= 0) {
+                    javaUpdates.add(new JavaClockUpdate(registryId, update.time(), !update.paused()));
+                }
+            }
+            if (javaUpdates.isEmpty()) {
+                wrapper.cancel();
+                return;
+            }
+            writeJavaTime(wrapper, currentJavaGameTime(wrapper), javaUpdates);
         });
 
         protocol.registerServerbound(ServerboundPackets26_3.SIGN_UPDATE, ServerboundBedrockPackets.BLOCK_ENTITY_DATA, wrapper -> {
@@ -571,15 +597,85 @@ public final class WorldPackets {
             wrapper.write(BedrockTypes.BLOCK_POSITION, position); // position
             wrapper.write(BedrockTypes.NETWORK_TAG, signTag.copy()); // block entity tag
         });
+        protocol.registerServerbound(ServerboundPackets26_3.SET_COMMAND_BLOCK, ServerboundBedrockPackets.COMMAND_BLOCK_UPDATE, wrapper -> {
+            final BlockPosition position = wrapper.read(Types.BLOCK_POSITION1_14);
+            final String command = wrapper.read(Types.STRING);
+            final int javaMode = wrapper.read(Types.VAR_INT);
+            final byte flags = wrapper.read(Types.BYTE);
+            final CommandBlockMode mode = commandBlockMode(javaMode);
+            if (mode == null) {
+                wrapper.cancel();
+                return;
+            }
+
+            final BedrockBlockEntity blockEntity = wrapper.user().get(ChunkTracker.class).getBlockEntity(position);
+            final CompoundTag tag = blockEntity != null ? blockEntity.tag() : new CompoundTag();
+            writeCommandBlockUpdate(wrapper, position, command, mode, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, tag);
+        });
+    }
+
+    static CommandBlockMode commandBlockMode(final int javaMode) {
+        // Java 26.3 sends CommandBlockEntity.Mode in SEQUENCE, AUTO, REDSTONE order.
+        return switch (javaMode) {
+            case 0 -> CommandBlockMode.Chain;
+            case 1 -> CommandBlockMode.Repeating;
+            case 2 -> CommandBlockMode.Normal;
+            default -> null;
+        };
+    }
+
+    static void writeCommandBlockUpdate(final PacketWrapper wrapper, final BlockPosition position, final String command,
+                                        final CommandBlockMode mode, final boolean trackOutput, final boolean conditional,
+                                        final boolean automatic, final CompoundTag tag) {
+        wrapper.write(Types.BOOLEAN, true); // block target
+        wrapper.write(BedrockTypes.BLOCK_POSITION, position);
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, mode.getValue());
+        wrapper.write(Types.BOOLEAN, !automatic); // redstone mode
+        wrapper.write(Types.BOOLEAN, conditional);
+        wrapper.write(BedrockTypes.STRING, command);
+        wrapper.write(BedrockTypes.STRING, tag.get("LastOutput") instanceof StringTag value ? value.getValue() : "");
+        wrapper.write(BedrockTypes.STRING, tag.get("CustomName") instanceof StringTag value ? value.getValue() : "@");
+        wrapper.write(BedrockTypes.STRING, ""); // filtered name
+        wrapper.write(Types.BOOLEAN, trackOutput);
+        wrapper.write(BedrockTypes.INT_LE, tag.get("TickDelay") instanceof IntTag value ? value.asInt() : 0);
+        wrapper.write(Types.BOOLEAN, tag.get("ExecuteOnFirstTick") instanceof ByteTag value && value.asByte() != 0);
     }
 
     static void writeJavaTime(final PacketWrapper wrapper, final long gameTime, final long bedrockTime, final boolean dayCycleEnabled) {
+        writeJavaTime(wrapper, gameTime, List.of(new JavaClockUpdate(0, bedrockTime, dayCycleEnabled)));
+    }
+
+    private static long currentJavaGameTime(final PacketWrapper wrapper) {
+        final long levelTime = wrapper.user().get(GameSessionStorage.class).getLevelTime();
+        final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
+        return javaGameTime(levelTime, player != null ? player.age() : 0);
+    }
+
+    static long javaGameTime(final long levelTime, final int clientTicks) {
+        return levelTime + clientTicks;
+    }
+
+    static void writeJavaTime(final PacketWrapper wrapper, final long gameTime, final List<JavaClockUpdate> updates) {
         wrapper.write(Types.LONG, gameTime); // game time
-        wrapper.write(Types.VAR_INT, 1); // clock update count
-        wrapper.write(Types.VAR_INT, 0); // registry id (overworld clock)
-        wrapper.write(Types.VAR_LONG, bedrockTime); // total ticks
-        wrapper.write(Types.FLOAT, 0F); // partial tick
-        wrapper.write(Types.FLOAT, dayCycleEnabled ? 1F : 0F); // rate
+        wrapper.write(Types.VAR_INT, updates.size()); // clock update count
+        for (JavaClockUpdate update : updates) {
+            wrapper.write(Types.VAR_INT, update.registryId());
+            wrapper.write(Types.VAR_LONG, update.time());
+            wrapper.write(Types.FLOAT, 0F); // partial tick
+            wrapper.write(Types.FLOAT, update.running() ? 1F : 0F); // rate
+        }
+    }
+
+    static int javaWorldClockId(final CompoundTag registry, final String bedrockName) {
+        final String name = Key.namespaced(bedrockName);
+        int id = 0;
+        for (String entry : registry.keySet()) {
+            if (entry.equals(name)) {
+                return id;
+            }
+            id++;
+        }
+        return -1;
     }
 
     static long packSectionPosition(final BlockPosition section) {
@@ -587,6 +683,9 @@ public final class WorldPackets {
     }
 
     private WorldPackets() {
+    }
+
+    record JavaClockUpdate(int registryId, long time, boolean running) {
     }
 
 }

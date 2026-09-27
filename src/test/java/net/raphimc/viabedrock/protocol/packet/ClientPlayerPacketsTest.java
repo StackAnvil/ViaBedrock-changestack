@@ -14,8 +14,14 @@ import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
@@ -40,12 +46,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ClientPlayerPacketsTest {
 
     @Test
-    void creativeMiningBreaksOnStartWhileSurvivalTracksProgress() {
+    void creativeMiningPredictsTheBreakWithoutQueuingCreativeAction() {
         final BlockPosition position = new BlockPosition(3, 64, 5);
         final ClientPlayerEntity creative = player();
         ClientPlayerPackets.queueStartDestroyAction(creative, position, Direction.NORTH, true);
-        assertEquals(PlayerActionType.CreativeDestroyBlock,
-                creative.authInputBlockActions().get(0).action());
+        assertEquals(List.of(PlayerActionType.StartDestroyBlock, PlayerActionType.PredictDestroyBlock),
+                creative.authInputBlockActions().stream().map(ClientPlayerEntity.AuthInputBlockAction::action).toList());
         assertNull(creative.blockBreakingInfo());
 
         final ClientPlayerEntity survival = player();
@@ -204,6 +210,26 @@ class ClientPlayerPacketsTest {
         player.authInputData().clear();
         player.addPaddlingInput();
         assertFalse(player.authInputData().contains(PlayerAuthInputData.PaddlingLeft));
+    }
+
+    @Test
+    void glideCorrectionWritesServerVelocityAsAbsoluteJavaVelocity() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0));
+        player.setPosition(new Position3f(3F, 64F, 5F));
+        final PacketWrapper packet = new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_POSITION,
+                Unpooled.buffer(), user);
+
+        player.writePlayerPositionPacketToClient(packet, Relative.ROTATION, true,
+                new Position3f(0.4F, 0.1F, -0.2F));
+
+        assertEquals(0.4F, packet.get(Types.DOUBLE, 3).floatValue());
+        assertEquals(0.1F, packet.get(Types.DOUBLE, 4).floatValue());
+        assertEquals(-0.2F, packet.get(Types.DOUBLE, 5).floatValue());
+        assertEquals(Relative.Y_ROT.getBit() | Relative.X_ROT.getBit(),
+                packet.get(Types.INT, 0));
     }
 
     private static ClientPlayerEntity player() {

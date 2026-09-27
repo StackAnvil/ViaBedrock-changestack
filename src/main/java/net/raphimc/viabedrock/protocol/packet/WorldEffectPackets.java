@@ -52,6 +52,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
 import net.raphimc.viabedrock.protocol.storage.BreakingTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -207,6 +208,11 @@ public final class WorldEffectPackets {
             wrapper.read(BedrockTypes.LONG_LE); // entity unique id
             wrapper.read(BedrockTypes.OPTIONAL_POSITION_3F); // fire at position
 
+            if (!isGlobal && wrapper.user().get(BlockInteractionSoundTracker.class).consumeLocallyPlayed(soundEvent, position)) {
+                wrapper.cancel();
+                return;
+            }
+
             final boolean globalSound = isGlobal || Float.isNaN(position.x()) || Float.isNaN(position.y()) || Float.isNaN(position.z());
             final SoundDefinitions.ConfiguredSound configuredSound;
             switch (soundEvent) {
@@ -223,23 +229,8 @@ public final class WorldEffectPackets {
                     final float pitch = (float) Math.pow(2D, (double) (key - 12) / 12);
                     configuredSound = new SoundDefinitions.ConfiguredSound(noteBlockSound, 1F, 1F, pitch, pitch);
                 }
-                case "place" -> {
-                    // TODO: Mixin in VFP and a setting, Block place sounds are sent by the server
-                    wrapper.cancel();
-                    return;
-                }
-                // TODO: I suspect block break sounds are sent by the server as well
                 default -> {
                     configuredSound = tryFindSound(wrapper.user(), soundEvent, data, entityIdentifier, isBabyMob);
-                    if (configuredSound == null) { // Fallback for some special handled sounds
-                        /*switch (soundEvent) {
-                         *     case AmbientBaby, MobWarningBaby, HurtBaby, DeathBaby, StepBaby -> {
-                         *         final SharedTypes_Legacy_LevelSoundEvent soundEventAdult = EnumUtil.getEnumConstantOrNull(SharedTypes_Legacy_LevelSoundEvent.class, soundEvent.name().replace("Baby", ""));
-                         *         configuredSound = tryFindSound(wrapper.user(), soundEventAdult, data, entityIdentifier, true);
-                         *     }
-                         *     case AmbientInWater, AmbientInAir -> configuredSound = tryFindSound(wrapper.user(), SharedTypes_Legacy_LevelSoundEvent.Ambient, data, entityIdentifier, isBabyMob);
-                         * }*/
-                    }
                     if (configuredSound == null) {
                         if (LEVEL_SOUND_DEBUG_LOG) {
                             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing level sound event mapping for " + soundEvent + " with entity identifier '" + entityIdentifier + "' and data " + data);
@@ -256,7 +247,12 @@ public final class WorldEffectPackets {
                 return;
             }
 
-            wrapper.write(Types.SOUND_EVENT, Holder.of(javaSound.id())); // sound id
+            // Bedrock names both copper trapdoor actions "open_trapdoor.copper".
+            // Use the Java close sound for its separate close event.
+            final int javaSoundId = "trapdoor.close".equals(soundEvent) && "open_trapdoor.copper".equals(configuredSound.sound())
+                    ? BedrockProtocol.MAPPINGS.getJavaSounds().get("minecraft:block.copper_trapdoor.close")
+                    : javaSound.id();
+            wrapper.write(Types.SOUND_EVENT, Holder.of(javaSoundId)); // sound id
             wrapper.write(Types.VAR_INT, javaSound.category().ordinal()); // category
             wrapper.write(Types.INT, (int) (position.x() * 8F)); // x
             wrapper.write(Types.INT, (int) (position.y() * 8F)); // y

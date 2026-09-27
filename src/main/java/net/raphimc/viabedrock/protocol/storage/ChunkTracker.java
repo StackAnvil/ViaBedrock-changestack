@@ -51,6 +51,7 @@ import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
@@ -100,6 +101,7 @@ public class ChunkTracker extends StoredObject {
     private final PriorityQueue<SubChunkPosition> subChunkRequests = new PriorityQueue<>(this::compareSubChunkRequests);
     private final Set<SubChunkPosition> queuedSubChunkRequests = new HashSet<>();
     private final Set<SubChunkPosition> pendingSubChunks = new HashSet<>();
+    private final BlockPredictionQueue blockPredictions = new BlockPredictionQueue();
 
     private int centerX = 0;
     private int centerZ = 0;
@@ -234,6 +236,12 @@ public class ChunkTracker extends StoredObject {
     public int getJavaBlockState(final BlockPosition blockPosition) {
         final int javaId = this.getUnconnectedJavaBlockState(blockPosition);
         final BlockState state = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(javaId);
+        if (isUpperDoor(state)) {
+            final BlockPosition lowerPosition = new BlockPosition(blockPosition.x(), blockPosition.y() - 1, blockPosition.z());
+            final BlockState lowerState = this.getUnconnectedJavaBlockStateModel(lowerPosition);
+            final BlockState connected = connectUpperDoor(state, lowerState);
+            return BedrockProtocol.MAPPINGS.getJavaBlockStates().getOrDefault(connected, javaId);
+        }
         if (!RedstoneWireConnections.isWire(state)) {
             return javaId;
         }
@@ -241,6 +249,20 @@ public class ChunkTracker extends StoredObject {
         final BlockState connected = RedstoneWireConnections.shape(blockPosition, state,
                 this::getUnconnectedJavaBlockStateModel, this::isRedstoneConductor);
         return BedrockProtocol.MAPPINGS.getJavaBlockStates().get(connected);
+    }
+
+    private static boolean isUpperDoor(final BlockState state) {
+        return state != null && state.identifier().endsWith("_door") && state.hasProperty("half", "upper");
+    }
+
+    static BlockState connectUpperDoor(final BlockState upper, final BlockState lower) {
+        if (!isUpperDoor(upper) || lower == null || !lower.hasProperty("half", "lower")
+                || !lower.properties().containsKey("open")
+                || !upper.namespacedIdentifier().equals(lower.namespacedIdentifier())) {
+            return upper;
+        }
+        // Bedrock's upper half can retain a closed open_bit while the lower half opens.
+        return upper.withProperty("open", lower.properties().get("open"));
     }
 
     public boolean isRedstoneWire(final BlockPosition position) {
@@ -451,6 +473,16 @@ public class ChunkTracker extends StoredObject {
         return true;
     }
 
+    public void trackBlockPrediction(final int sequence, final BlockPosition clickedPosition, final BlockPosition placedPosition) {
+        final Set<BlockPosition> positions = clickedPosition.equals(placedPosition)
+                ? Set.of(clickedPosition) : Set.of(clickedPosition, placedPosition);
+        this.blockPredictions.add(sequence, positions, System.nanoTime());
+    }
+
+    public void observeBlockUpdates(final Collection<BlockPosition> positions) {
+        this.blockPredictions.observeUpdates(positions, System.nanoTime());
+    }
+
     public IntObjectPair<BlockEntity> handleBlockChange(final BlockPosition blockPosition, final int layer, final int blockState) {
         final BedrockChunkSection section = this.getChunkSection(blockPosition);
         if (section == null) {
@@ -487,7 +519,8 @@ public class ChunkTracker extends StoredObject {
             entityTracker.removeItemFrame(blockPosition);
         }
 
-        if (prevBlockState != blockState) {
+        final boolean stateChanged = prevBlockState != blockState;
+        if (stateChanged) {
             this.invalidateJavaBlockStates(blockPosition.x() >> 4, blockPosition.y() >> 4, blockPosition.z() >> 4);
             if (changesLight(previousJavaState, currentJavaState,
                     BedrockProtocol.MAPPINGS.getJavaBlockLightEmission(), BedrockProtocol.MAPPINGS.getJavaBlockOpacity())) {
@@ -496,22 +529,24 @@ public class ChunkTracker extends StoredObject {
 
             if (CustomBlockTags.ITEM_FRAME.equals(tag)) {
                 entityTracker.spawnItemFrame(blockPosition, blockStateRewriter.blockState(blockState));
-            } else if (BlockEntityRewriter.isBlockEntity(tag)) {
-                final BedrockBlockEntity bedrockBlockEntity = this.getBlockEntity(blockPosition);
-                BlockEntity javaBlockEntity = null;
-                if (bedrockBlockEntity != null) {
-                    javaBlockEntity = BlockEntityRewriter.toJava(this.user(), blockState, bedrockBlockEntity);
-                    if (javaBlockEntity instanceof BlockEntityWithBlockState blockEntityWithBlockState) {
-                        remappedBlockState = blockEntityWithBlockState.blockState();
-                    }
-                } else if (BedrockProtocol.MAPPINGS.getJavaBlockEntities().containsKey(tag)) {
-                    final int javaType = BedrockProtocol.MAPPINGS.getJavaBlockEntities().get(tag);
-                    javaBlockEntity = new BlockEntityImpl(BlockEntity.pack(sectionX, sectionZ), (short) blockPosition.y(), javaType, new CompoundTag());
-                }
+            }
+        }
 
-                if (javaBlockEntity != null && javaBlockEntity.tag() != null) {
-                    return new IntObjectImmutablePair<>(remappedBlockState, javaBlockEntity);
+        if (BlockEntityRewriter.isBlockEntity(tag)) {
+            final BedrockBlockEntity bedrockBlockEntity = this.getBlockEntity(blockPosition);
+            BlockEntity javaBlockEntity = null;
+            if (bedrockBlockEntity != null) {
+                javaBlockEntity = BlockEntityRewriter.toJava(this.user(), blockState, bedrockBlockEntity);
+                if (javaBlockEntity instanceof BlockEntityWithBlockState blockEntityWithBlockState) {
+                    remappedBlockState = blockEntityWithBlockState.blockState();
                 }
+            } else if (stateChanged && BedrockProtocol.MAPPINGS.getJavaBlockEntities().containsKey(tag)) {
+                final int javaType = BedrockProtocol.MAPPINGS.getJavaBlockEntities().get(tag);
+                javaBlockEntity = new BlockEntityImpl(BlockEntity.pack(sectionX, sectionZ), (short) blockPosition.y(), javaType, new CompoundTag());
+            }
+
+            if (stateChanged && javaBlockEntity != null && javaBlockEntity.tag() != null) {
+                return new IntObjectImmutablePair<>(remappedBlockState, javaBlockEntity);
             }
         }
 
@@ -650,6 +685,28 @@ public class ChunkTracker extends StoredObject {
         }
         candidates.removeAll(changedPositions);
         candidates.forEach(this::sendRedstoneUpdate);
+    }
+
+    public void sendUpperDoorUpdates(final Collection<BlockPosition> changedPositions) {
+        final Set<BlockPosition> changed = new HashSet<>(changedPositions);
+        for (BlockPosition position : changedPositions) {
+            final BlockState lower = this.getUnconnectedJavaBlockStateModel(position);
+            if (lower == null || !lower.identifier().endsWith("_door") || !lower.hasProperty("half", "lower")) {
+                continue;
+            }
+            final BlockPosition upperPosition = new BlockPosition(position.x(), position.y() + 1, position.z());
+            if (changed.contains(upperPosition)) {
+                continue;
+            }
+            final BlockState upper = this.getUnconnectedJavaBlockStateModel(upperPosition);
+            if (!isUpperDoor(upper) || !upper.namespacedIdentifier().equals(lower.namespacedIdentifier())) {
+                continue;
+            }
+            final PacketWrapper update = PacketWrapper.create(ClientboundPackets26_3.BLOCK_UPDATE, this.user());
+            update.write(Types.BLOCK_POSITION1_14, upperPosition);
+            update.write(Types.VAR_INT, this.getJavaBlockState(upperPosition));
+            update.send(BedrockProtocol.class);
+        }
     }
 
     private void refreshNeighboringRedstoneBorders(final int chunkX, final int chunkZ) {
@@ -988,6 +1045,10 @@ public class ChunkTracker extends StoredObject {
     }
 
     public void tick() {
+        final int acknowledgedSequence = this.blockPredictions.pollAcknowledgement(System.nanoTime());
+        if (acknowledgedSequence > 0) {
+            PacketFactory.sendJavaBlockChangedAck(this.user(), acknowledgedSequence);
+        }
         // Keep request preparation and Java chunk sends within the same per-tick time budget.
         final long deadline = System.nanoTime() + 30_000_000L;
         if (this.user().get(EntityTracker.class) != null && this.user().get(EntityTracker.class).getClientPlayer().isInitiallySpawned()) {
@@ -1178,7 +1239,7 @@ public class ChunkTracker extends StoredObject {
                         for (int x = 0; x < 16; x++) {
                             final int javaId = remappedBlockPalette.idAt(x, y, z);
                             final BlockState state = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(javaId);
-                            if (RedstoneWireConnections.isWire(state)) {
+                            if (RedstoneWireConnections.isWire(state) || isUpperDoor(state)) {
                                 final BlockPosition position = new BlockPosition((chunk.getX() << 4) + x,
                                         this.minY + (idx << 4) + y, (chunk.getZ() << 4) + z);
                                 remappedBlockPalette.setIdAt(x, y, z, this.getJavaBlockState(position));

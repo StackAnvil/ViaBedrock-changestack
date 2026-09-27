@@ -1,0 +1,90 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2026 RK_01/RaphiMC and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package net.raphimc.viabedrock.protocol.storage;
+
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class InventoryRequestTrackerTest {
+
+    @Test
+    void inventoryClicksWaitForOpenInOrderAndExpireWhenItNeverArrives() {
+        final InventoryRequestTracker.PendingInventoryOpenClicks pending =
+                new InventoryRequestTracker.PendingInventoryOpenClicks();
+        final InventoryRequestTracker.InventoryOpenClick first =
+                new InventoryRequestTracker.InventoryOpenClick(1, (short) 37, (byte) 0,
+                        ContainerInput.PICKUP);
+        final InventoryRequestTracker.InventoryOpenClick second =
+                new InventoryRequestTracker.InventoryOpenClick(2, (short) 45, (byte) 0,
+                        ContainerInput.PICKUP);
+
+        assertTrue(pending.add(first, 100));
+        assertTrue(pending.add(second, 101));
+        assertFalse(pending.expire(104, 5));
+        assertEquals(List.of(first, second), pending.drain());
+        assertTrue(pending.isEmpty());
+
+        assertTrue(pending.add(first, 200));
+        assertTrue(pending.expire(205, 5));
+        assertTrue(pending.isEmpty());
+    }
+
+    @Test
+    void inventoryOpenQueueRejectsUnboundedOptimisticClicks() {
+        final InventoryRequestTracker.PendingInventoryOpenClicks pending =
+                new InventoryRequestTracker.PendingInventoryOpenClicks();
+        final InventoryRequestTracker.InventoryOpenClick click =
+                new InventoryRequestTracker.InventoryOpenClick(0, (short) 36, (byte) 0,
+                        ContainerInput.PICKUP);
+
+        for (int i = 0; i < 32; i++) {
+            assertTrue(pending.add(click, i));
+        }
+        assertFalse(pending.add(click, 32));
+        assertTrue(pending.isEmpty());
+    }
+
+    @Test
+    void legacyOffhandAcceptsReassignedNetIdForSameStack() {
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setAmount(1);
+        shield.setNetId(12);
+        final InventoryRequestTracker.PendingLegacyOffhand pending =
+                new InventoryRequestTracker.PendingLegacyOffhand(shield, 0);
+
+        final BedrockItem accepted = shield.copy();
+        assertTrue(pending.matches(accepted));
+
+        accepted.setNetId(13);
+        assertTrue(pending.matches(accepted));
+        accepted.setNetId(12);
+        accepted.setAmount(2);
+        assertFalse(pending.matches(accepted));
+        accepted.setAmount(1);
+        accepted.setIdentifier(359);
+        assertFalse(pending.matches(accepted));
+    }
+
+}

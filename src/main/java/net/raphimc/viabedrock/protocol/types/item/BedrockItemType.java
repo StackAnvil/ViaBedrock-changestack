@@ -65,10 +65,16 @@ public class BedrockItemType extends Type<BedrockItem> {
         }
 
         final ByteBuf userData = buffer.readSlice(BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
+        readUserData(userData, item, this.blockingId);
+
+        return item;
+    }
+
+    public static void readUserData(final ByteBuf userData, final BedrockItem item, final int blockingId) {
         try {
             final short marker = userData.readShortLE();
             if (marker == 0) {
-                return item;
+                return;
             } else if (marker != -1) { // Bedrock client crashes if marker isn't -1
                 throw new IllegalStateException("Expected -1 marker but got " + marker);
             }
@@ -77,15 +83,13 @@ public class BedrockItemType extends Type<BedrockItem> {
                 item.setTag((CompoundTag) BedrockTypes.TAG_LE.read(userData));
                 item.setCanPlace(BedrockTypes.UTF8_STRING_ARRAY.read(userData));
                 item.setCanBreak(BedrockTypes.UTF8_STRING_ARRAY.read(userData));
-                if (item.identifier() == this.blockingId) {
+                if (item.identifier() == blockingId) {
                     item.setBlockingTicks(userData.readLongLE());
                 }
             }
         } catch (final IndexOutOfBoundsException ignored) {
             // Bedrock client stops reading at whatever point and loads whatever it has read successfully
         }
-
-        return item;
     }
 
     @Override

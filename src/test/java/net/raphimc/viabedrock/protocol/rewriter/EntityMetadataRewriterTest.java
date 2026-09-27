@@ -11,8 +11,32 @@ import org.junit.jupiter.api.Test;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EntityMetadataRewriterTest {
+
+    @Test
+    void omitsBedrockItemAndProjectileLabelsFromJavaCustomNames() {
+        for (final EntityTypes26_3 type : new EntityTypes26_3[] {EntityTypes26_3.ITEM, EntityTypes26_3.EGG, EntityTypes26_3.ARROW}) {
+            final Entity entity = new Entity(null, 1, 1, type.identifier(), 1, null, type);
+            assertFalse(EntityMetadataRewriter.shouldTranslateName(entity), type.name());
+        }
+
+        for (final EntityTypes26_3 type : new EntityTypes26_3[] {EntityTypes26_3.PLAYER, EntityTypes26_3.SHEEP, EntityTypes26_3.CUSHION}) {
+            final Entity entity = new Entity(null, 1, 1, type.identifier(), 1, null, type);
+            assertTrue(EntityMetadataRewriter.shouldTranslateName(entity), type.name());
+        }
+    }
+
+    @Test
+    void reversesBedrockCushionVariantsForJavaDyeColors() {
+        for (int bedrockVariant = 0; bedrockVariant < 16; bedrockVariant++) {
+            assertEquals(15 - bedrockVariant, EntityMetadataRewriter.cushionColor(bedrockVariant));
+        }
+        assertEquals(-1, EntityMetadataRewriter.cushionColor(-1));
+        assertEquals(-1, EntityMetadataRewriter.cushionColor(16));
+    }
 
     @Test
     void mapsBlockingAndItemUseToJavaActiveHandFlags() {

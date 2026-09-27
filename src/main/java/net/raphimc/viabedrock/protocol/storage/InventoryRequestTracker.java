@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
@@ -57,9 +58,14 @@ public class InventoryRequestTracker extends StoredObject {
             new Int2ObjectOpenHashMap<>();
     private final InventoryRequestRecovery recovery = new InventoryRequestRecovery();
     private final ArrayDeque<QueuedInteraction> queuedInteractions = new ArrayDeque<>();
+    private final PendingInventoryOpenClicks pendingInventoryOpenClicks =
+            new PendingInventoryOpenClicks();
     private int requestIdCounter = -1;
+    private boolean predictingClick;
     private long pendingSinceNanos;
     private MineBlockRequest mineBlockRequest;
+    private PendingLegacyOffhand pendingLegacyOffhand;
+    private boolean recoveringLegacyOffhand;
 
     public InventoryRequestTracker(final UserConnection user) {
         super(user);
@@ -82,6 +88,42 @@ public class InventoryRequestTracker extends StoredObject {
         return !this.requests.isEmpty();
     }
 
+    public boolean isPredictingClick() {
+        return this.predictingClick;
+    }
+
+    public boolean isWaitingForLegacyOffhand() {
+        return this.pendingLegacyOffhand != null;
+    }
+
+    public boolean isRecoveringLegacyOffhand() {
+        return this.recoveringLegacyOffhand;
+    }
+
+    public void awaitLegacyOffhand(final BedrockItem item) {
+        if (this.pendingLegacyOffhand != null) {
+            throw new IllegalStateException("An offhand transfer is already pending");
+        }
+        this.pendingLegacyOffhand = new PendingLegacyOffhand(item.copy(), System.nanoTime());
+    }
+
+    public boolean handleLegacyOffhandUpdate(final Container container) {
+        if (this.pendingLegacyOffhand == null
+                || container != this.user().get(InventoryTracker.class).getOffhandContainer()
+                || !this.pendingLegacyOffhand.matches(container.getItem(0))) {
+            return false;
+        }
+        this.pendingLegacyOffhand = null;
+        final InventoryTracker tracker = this.user().get(InventoryTracker.class);
+        tracker.getHudContainer().setItem(0, BedrockItem.empty());
+        this.drainQueuedInteractions();
+        return true;
+    }
+
+    public void setPredictingClick(final boolean predictingClick) {
+        this.predictingClick = predictingClick;
+    }
+
     public boolean hasPendingMineBlockRequest() {
         return this.mineBlockRequest != null;
     }
@@ -100,6 +142,32 @@ public class InventoryRequestTracker extends StoredObject {
         return this.queueInteraction(new QueuedClick(container, revision, slot, button, action));
     }
 
+    public boolean isWaitingForInventoryOpen() {
+        return !this.pendingInventoryOpenClicks.isEmpty();
+    }
+
+    public boolean queueInventoryOpenClick(final int revision, final short slot,
+                                           final byte button, final ContainerInput action) {
+        return this.pendingInventoryOpenClicks.add(
+                new InventoryOpenClick(revision, slot, button, action), System.nanoTime());
+    }
+
+    public void handleInventoryOpen(final Container container) {
+        for (final InventoryOpenClick click : this.pendingInventoryOpenClicks.drain()) {
+            if (this.hasPending()) {
+                if (!this.queueClick(container, click.revision(), click.slot(),
+                        click.button(), click.action())) {
+                    this.clearQueuedInteractions();
+                    PacketFactory.sendJavaContainerSetContent(this.user(), container);
+                    return;
+                }
+            } else if (!container.handleClick(
+                    click.revision(), click.slot(), click.button(), click.action())) {
+                PacketFactory.sendJavaContainerSetContent(this.user(), container);
+            }
+        }
+    }
+
     public boolean queueButtonClick(final Container container, final int button) {
         return this.queueInteraction(new QueuedButtonClick(container, button));
     }
@@ -115,6 +183,7 @@ public class InventoryRequestTracker extends StoredObject {
 
     public void clearQueuedInteractions() {
         this.queuedInteractions.clear();
+        this.pendingInventoryOpenClicks.clear();
     }
 
     public InventoryRequestStorage getRequest(final int requestId) {
@@ -129,12 +198,39 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public void tick() {
+        if (this.pendingLegacyOffhand != null
+                && System.nanoTime() - this.pendingLegacyOffhand.sentAtNanos()
+                >= RESPONSE_TIMEOUT_NANOS) {
+            this.pendingLegacyOffhand = null;
+            this.clearQueuedInteractions();
+            final InventoryTracker tracker = this.user().get(InventoryTracker.class);
+            this.recoveringLegacyOffhand = true;
+            this.recovery.begin(System.nanoTime(), false, true);
+            tracker.closeScreenForInventoryRecovery();
+            final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user());
+            interact.write(Types.UNSIGNED_BYTE,
+                    (short) InteractPacketPayload_Action.OpenInventory.getValue());
+            interact.write(BedrockTypes.UNSIGNED_VAR_LONG,
+                    this.user().get(EntityTracker.class).getClientPlayer().runtimeId());
+            interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
+            interact.sendToServer(BedrockProtocol.class);
+        }
+        if (this.pendingInventoryOpenClicks.expire(
+                System.nanoTime(), RESPONSE_TIMEOUT_NANOS)) {
+            PacketFactory.sendJavaContainerSetContent(this.user(),
+                    this.user().get(InventoryTracker.class).getInventoryContainer());
+        }
         if (this.mineBlockRequest != null
                 && System.nanoTime() - this.mineBlockRequest.sentAtNanos()
                 >= RESPONSE_TIMEOUT_NANOS) {
             this.mineBlockRequest = null;
         }
         if (!this.hasPending()) {
+            if (this.recoveringLegacyOffhand
+                    && this.recovery.hasTimedOut(System.nanoTime(), RECOVERY_TIMEOUT_NANOS)) {
+                BedrockProtocol.kickForIllegalState(this.user(),
+                        "Offhand state could not be synchronized with the Bedrock server. Reconnect to refresh your items.");
+            }
             return;
         }
         final long now = System.nanoTime();
@@ -179,12 +275,13 @@ public class InventoryRequestTracker extends StoredObject {
 
     private void noteAuthoritativeUpdate(
             final Container container, final boolean fullContent, final int slot) {
-        if (!this.recovery.isActive() || !this.hasPending()) {
+        if (!this.recovery.isActive() || (!this.hasPending() && !this.recoveringLegacyOffhand)) {
             return;
         }
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
         if (this.recovery.observe(container, tracker.getHudContainer(), fullContent, slot)) {
             this.requests.clear();
+            this.recoveringLegacyOffhand = false;
             this.resetRecovery();
             tracker.getInventoryContainer().updateCraftingOutput();
             PacketFactory.sendJavaContainerSetContent(this.user(), tracker.getInventoryContainer());
@@ -365,6 +462,59 @@ public class InventoryRequestTracker extends StoredObject {
 
     private record MineBlockRequest(int requestId, int hotbarSlot, int stackNetworkId,
                                     long sentAtNanos) { }
+
+    record PendingLegacyOffhand(BedrockItem item, long sentAtNanos) {
+
+        boolean matches(final BedrockItem observed) {
+            return !observed.isEmpty()
+                    && !this.item.isDifferent(observed)
+                    && this.item.amount() == observed.amount();
+        }
+
+    }
+
+    static final class PendingInventoryOpenClicks {
+
+        private final ArrayDeque<InventoryOpenClick> clicks = new ArrayDeque<>();
+        private long firstClickAtNanos;
+
+        boolean add(final InventoryOpenClick click, final long now) {
+            if (this.clicks.size() >= MAX_QUEUED_INTERACTIONS) {
+                this.clear();
+                return false;
+            }
+            if (this.clicks.isEmpty()) {
+                this.firstClickAtNanos = now;
+            }
+            this.clicks.addLast(click);
+            return true;
+        }
+
+        boolean isEmpty() {
+            return this.clicks.isEmpty();
+        }
+
+        List<InventoryOpenClick> drain() {
+            final List<InventoryOpenClick> pending = List.copyOf(this.clicks);
+            this.clear();
+            return pending;
+        }
+
+        boolean expire(final long now, final long timeoutNanos) {
+            if (this.clicks.isEmpty() || now - this.firstClickAtNanos < timeoutNanos) {
+                return false;
+            }
+            this.clear();
+            return true;
+        }
+
+        void clear() {
+            this.clicks.clear();
+            this.firstClickAtNanos = 0;
+        }
+    }
+
+    record InventoryOpenClick(int revision, short slot, byte button, ContainerInput action) { }
 
     private sealed interface QueuedInteraction permits QueuedClick, QueuedButtonClick {
 

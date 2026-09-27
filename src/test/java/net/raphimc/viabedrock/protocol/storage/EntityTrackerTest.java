@@ -14,6 +14,7 @@ import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -60,12 +61,15 @@ class EntityTrackerTest {
         final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
         tracker.addEntity(player, false);
         final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        vehicle.setPosition(new Position3f(12F, 64F, 8F));
+        player.setPosition(new Position3f(0F, 65.62F, 0F));
         player.setMountEntityRuntimeId(vehicle.runtimeId());
         vehicle.addPassenger(player.uniqueId());
 
         tracker.removeEntity(vehicle);
 
         assertEquals(-1, player.mountEntityRuntimeId());
+        assertEquals(new Position3f(12F, 65.62F, 8F), player.position());
         assertSame(player, tracker.getEntityByUid(player.uniqueId()));
     }
 

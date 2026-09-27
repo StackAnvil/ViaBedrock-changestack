@@ -15,6 +15,11 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.exception.InformativeException;
+import com.viaversion.nbt.tag.CompoundTag;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -25,6 +30,8 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySou
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -36,6 +43,66 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class InventoryPacketsTest {
+
+    @Test
+    void creativeDescriptorsConsumeEmptyIconBeforeTaggedFirework() throws InformativeException {
+        final CompoundTag fireworks = new CompoundTag();
+        fireworks.putByte("Flight", (byte) 1);
+        final CompoundTag tag = new CompoundTag();
+        tag.put("Fireworks", fireworks);
+
+        final ByteBuf userData = Unpooled.buffer();
+        userData.writeShortLE(-1);
+        userData.writeByte(1);
+        BedrockTypes.TAG_LE.write(userData, tag);
+        BedrockTypes.UTF8_STRING_ARRAY.write(userData, new String[0]);
+        BedrockTypes.UTF8_STRING_ARRAY.write(userData, new String[0]);
+
+        final ByteBuf descriptors = Unpooled.buffer();
+        writeCreativeDescriptor(descriptors, 0, new byte[0]);
+        final byte[] fireworkData = new byte[userData.readableBytes()];
+        userData.readBytes(fireworkData);
+        writeCreativeDescriptor(descriptors, 529, fireworkData);
+        final PacketWrapper wrapper = new PacketWrapperImpl(0, descriptors, null);
+
+        assertTrue(InventoryPackets.readCreativeItem(wrapper, 0).isEmpty());
+        final BedrockItem firework = InventoryPackets.readCreativeItem(wrapper, 0);
+        assertEquals(529, firework.identifier());
+        assertEquals(1, firework.tag().getCompoundTag("Fireworks").getByte("Flight"));
+        assertEquals(0, descriptors.readableBytes());
+    }
+
+    private static void writeCreativeDescriptor(
+            final ByteBuf buffer, final int id, final byte[] userData) {
+        BedrockTypes.VAR_INT.write(buffer, id);
+        buffer.writeShortLE(1);
+        BedrockTypes.UNSIGNED_VAR_INT.write(buffer, 0);
+        BedrockTypes.VAR_INT.write(buffer, 0);
+        BedrockTypes.BYTE_ARRAY.write(buffer, userData);
+    }
+
+    @Test
+    void legacyOffhandTransferMovesTheAuthoritativePlayerUiCursor() {
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setAmount(1);
+        shield.setNetId(17);
+
+        final BedrockInventoryTransaction transaction =
+                InventoryPackets.legacyOffhandTransaction(shield);
+        assertEquals(2, transaction.actions().size());
+        final InventoryActionData take = transaction.actions().get(0);
+        final InventoryActionData place = transaction.actions().get(1);
+        assertEquals(InventorySourceType.Container_Inventory, take.source().type());
+        assertEquals(ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), take.source().containerId());
+        assertEquals(0, take.slot());
+        assertSame(shield, take.fromItem());
+        assertTrue(take.toItem().isEmpty());
+        assertEquals(InventorySourceType.Container_Inventory, place.source().type());
+        assertEquals(ContainerID.CONTAINER_ID_OFFHAND.getValue(), place.source().containerId());
+        assertEquals(0, place.slot());
+        assertTrue(place.fromItem().isEmpty());
+        assertSame(shield, place.toItem());
+    }
 
     @Test
     void entityBackedGenericContainerKeepsTheWireTypeAndUsesEntitySlots() {
@@ -71,7 +138,7 @@ class InventoryPacketsTest {
         final BedrockItem oldItem = new BedrockItem(1);
         final BedrockItem newItem = new BedrockItem(2);
         final BedrockInventoryTransaction transaction =
-                InventoryPackets.creativeSlotTransaction(4, oldItem, newItem);
+                InventoryPackets.creativeSlotTransaction(ContainerID.CONTAINER_ID_INVENTORY.getValue(), 4, oldItem, newItem);
 
         assertEquals(3, transaction.actions().size());
         final InventoryActionData delete = transaction.actions().get(0);
@@ -98,7 +165,7 @@ class InventoryPacketsTest {
     void clearingOccupiedCreativeSlotOnlyDeletesTheOldItem() {
         final BedrockItem oldItem = new BedrockItem(1);
         final BedrockInventoryTransaction transaction =
-                InventoryPackets.creativeSlotTransaction(12, oldItem, BedrockItem.empty());
+                InventoryPackets.creativeSlotTransaction(ContainerID.CONTAINER_ID_INVENTORY.getValue(), 12, oldItem, BedrockItem.empty());
 
         assertEquals(2, transaction.actions().size());
         final InventoryActionData delete = transaction.actions().get(0);
@@ -112,6 +179,18 @@ class InventoryPacketsTest {
         assertEquals(12, clear.slot());
         assertSame(oldItem, clear.fromItem());
         assertTrue(clear.toItem().isEmpty());
+    }
+
+    @Test
+    void creativeTransactionsAddressArmorAndOffhandContainers() {
+        for (int containerId : new int[]{ContainerID.CONTAINER_ID_ARMOR.getValue(), ContainerID.CONTAINER_ID_OFFHAND.getValue()}) {
+            final BedrockInventoryTransaction transaction = InventoryPackets.creativeSlotTransaction(
+                    containerId, 0, BedrockItem.empty(), new BedrockItem(1));
+            final InventoryActionData target = transaction.actions().get(transaction.actions().size() - 1);
+            assertEquals(InventorySourceType.Container_Inventory, target.source().type());
+            assertEquals(containerId, target.source().containerId());
+            assertEquals(0, target.slot());
+        }
     }
 
 }
