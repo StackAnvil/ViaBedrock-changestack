@@ -44,6 +44,7 @@ import net.raphimc.viabedrock.api.chunk.datapalette.BedrockBiomeArray;
 import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -88,6 +89,7 @@ public final class WorldPackets {
             return;
         }
 
+        final boolean removedJukebox = layer == 0 && isJukebox(chunkTracker.getJavaBlockState(position));
         final IntObjectPair<BlockEntity> remappedBlock = chunkTracker.handleBlockChange(position, layer, blockState);
         if (remappedBlock == null) {
             wrapper.cancel();
@@ -95,6 +97,9 @@ public final class WorldPackets {
         }
 
         wrapper.write(Types.VAR_INT, remappedBlock.keyInt()); // block state
+        if (removedJukebox && !isJukebox(remappedBlock.keyInt())) {
+            WorldEffectPackets.stopJukeboxSong(wrapper.user(), position);
+        }
         chunkTracker.sendNearbyRedstoneUpdates(List.of(position));
         chunkTracker.sendUpperDoorUpdates(List.of(position));
         chunkTracker.observeBlockUpdates(List.of(position));
@@ -440,9 +445,13 @@ public final class WorldPackets {
             final List<BlockPosition> changedPositions = new ArrayList<>();
             for (int layer = 0; layer < blockUpdatesArray.length; layer++) {
                 for (BlockChangeEntry entry : blockUpdatesArray[layer]) {
+                    final boolean removedJukebox = layer == 0 && isJukebox(chunkTracker.getJavaBlockState(entry.position()));
                     final IntObjectPair<BlockEntity> remappedBlock = chunkTracker.handleBlockChange(entry.position(), layer, entry.blockState());
                     if (remappedBlock == null) {
                         continue;
+                    }
+                    if (removedJukebox && !isJukebox(remappedBlock.keyInt())) {
+                        WorldEffectPackets.stopJukeboxSong(wrapper.user(), entry.position());
                     }
                     changedPositions.add(entry.position());
                     if (remappedBlock.value() != null) {
@@ -639,6 +648,11 @@ public final class WorldPackets {
         wrapper.write(Types.BOOLEAN, trackOutput);
         wrapper.write(BedrockTypes.INT_LE, tag.get("TickDelay") instanceof IntTag value ? value.asInt() : 0);
         wrapper.write(Types.BOOLEAN, tag.get("ExecuteOnFirstTick") instanceof ByteTag value && value.asByte() != 0);
+    }
+
+    static boolean isJukebox(final int javaBlockState) {
+        final BlockState state = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(javaBlockState);
+        return state != null && Key.stripMinecraftNamespace(state.identifier()).equals("jukebox");
     }
 
     static void writeJavaTime(final PacketWrapper wrapper, final long gameTime, final long bedrockTime, final boolean dayCycleEnabled) {

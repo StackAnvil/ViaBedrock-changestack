@@ -202,6 +202,14 @@ public final class ClientPlayerPackets {
         return vehicle;
     }
 
+    static void writeOpenInventoryInteraction(final PacketWrapper wrapper, final ClientPlayerEntity clientPlayer) {
+        wrapper.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.OpenInventory.getValue());
+        final long mountRuntimeId = clientPlayer.mountEntityRuntimeId();
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG,
+                mountRuntimeId >= 0 ? mountRuntimeId : clientPlayer.runtimeId());
+        wrapper.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.RESPAWN, ClientboundPackets26_3.RESPAWN, wrapper -> {
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
@@ -450,6 +458,11 @@ public final class ClientPlayerPackets {
                     clientPlayer.setGliding(true);
                     clientPlayer.addAuthInputData(PlayerAuthInputData.StartGliding);
                 }
+                case OPEN_INVENTORY -> {
+                    final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, wrapper.user());
+                    writeOpenInventoryInteraction(interact, clientPlayer);
+                    interact.sendToServer(BedrockProtocol.class);
+                }
                 default -> throw new IllegalStateException("Unhandled PlayerCommandAction: " + action);
             }
         });
@@ -476,6 +489,7 @@ public final class ClientPlayerPackets {
 
             switch (action) {
                 case START_DESTROY_BLOCK -> {
+                    wrapper.user().get(BlockInteractionSoundTracker.class).startMining(position);
                     clientPlayer.sendSwingPacketToServer();
                     clientPlayer.cancelNextSwingPacket();
                     // TODO: Handle instant breaking
@@ -491,10 +505,12 @@ public final class ClientPlayerPackets {
                 }
                 case CHANGE_DESTROY_DIRECTION -> updateDestroyDirection(clientPlayer, position, direction, gameSession.isBlockBreakingServerAuthoritative());
                 case ABORT_DESTROY_BLOCK -> {
+                    wrapper.user().get(BlockInteractionSoundTracker.class).stopMining(position);
                     clientPlayer.setBlockBreakingInfo(null);
                     clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, direction.ordinal()));
                 }
                 case STOP_DESTROY_BLOCK -> {
+                    wrapper.user().get(BlockInteractionSoundTracker.class).stopMining(position);
                     clientPlayer.cancelNextSwingPacket();
                     clientPlayer.setBlockBreakingInfo(null);
 

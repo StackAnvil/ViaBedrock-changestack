@@ -22,10 +22,13 @@ import java.util.function.LongSupplier;
 public final class BlockInteractionSoundTracker implements StorableObject {
 
     private static final long MAX_AGE_NANOS = 2_000_000_000L;
+    private static final long BREAK_EVENT_AGE_NANOS = 500_000_000L;
     private static final int MAX_PENDING = 8;
 
     private final ArrayDeque<PendingSound> pending = new ArrayDeque<>();
+    private final ArrayDeque<PendingBreakSound> pendingBreakSounds = new ArrayDeque<>();
     private final LongSupplier clock;
+    private BlockPosition miningPosition;
 
     public BlockInteractionSoundTracker() {
         this(System::nanoTime);
@@ -62,6 +65,55 @@ public final class BlockInteractionSoundTracker implements StorableObject {
 
     public void recordPlacement(final BlockPosition clickedPosition, final BlockPosition placedPosition) {
         this.record(placedPosition, clickedPosition.equals(placedPosition) ? null : clickedPosition, "place");
+    }
+
+    public void startMining(final BlockPosition position) {
+        this.miningPosition = position;
+    }
+
+    public void stopMining(final BlockPosition position) {
+        if (position.equals(this.miningPosition)) {
+            this.miningPosition = null;
+        }
+    }
+
+    public boolean isLocallyPlayedMiningSound(final String event, final Position3f position,
+                                              final long actorUniqueId, final long localPlayerUniqueId) {
+        if (this.miningPosition == null || actorUniqueId != 0 && actorUniqueId != -1 && actorUniqueId != localPlayerUniqueId) {
+            return false;
+        }
+        if ("attack.nodamage".equals(event)) {
+            return actorUniqueId == localPlayerUniqueId;
+        }
+        return "hit".equals(event) && position != null && matches(position, this.miningPosition);
+    }
+
+    public boolean isDuplicateBreakSound(final Position3f position, final int blockState,
+                                         final BreakSoundSource source) {
+        if (blockState < 0 || position == null || !Float.isFinite(position.x())
+                || !Float.isFinite(position.y()) || !Float.isFinite(position.z())) {
+            return false;
+        }
+        final long now = this.clock.getAsLong();
+        while (!this.pendingBreakSounds.isEmpty()
+                && now - this.pendingBreakSounds.peekFirst().createdAt() > BREAK_EVENT_AGE_NANOS) {
+            this.pendingBreakSounds.removeFirst();
+        }
+        for (final Iterator<PendingBreakSound> iterator = this.pendingBreakSounds.iterator(); iterator.hasNext(); ) {
+            final PendingBreakSound previous = iterator.next();
+            if (previous.blockState() == blockState && previous.source() != source
+                    && matches(position, previous.position())) {
+                iterator.remove();
+                return true;
+            }
+        }
+        if (this.pendingBreakSounds.size() == MAX_PENDING) {
+            this.pendingBreakSounds.removeFirst();
+        }
+        this.pendingBreakSounds.addLast(new PendingBreakSound(
+                new BlockPosition((int) Math.floor(position.x()), (int) Math.floor(position.y()), (int) Math.floor(position.z())),
+                blockState, source, now));
+        return false;
     }
 
     private void record(final BlockPosition position, final BlockPosition alternatePosition, final String event) {
@@ -109,6 +161,14 @@ public final class BlockInteractionSoundTracker implements StorableObject {
     }
 
     private record PendingSound(BlockPosition position, BlockPosition alternatePosition, String event, long createdAt) {
+    }
+
+    private record PendingBreakSound(BlockPosition position, int blockState, BreakSoundSource source, long createdAt) {
+    }
+
+    public enum BreakSoundSource {
+        LEVEL_EVENT,
+        LEVEL_SOUND_EVENT
     }
 
 }

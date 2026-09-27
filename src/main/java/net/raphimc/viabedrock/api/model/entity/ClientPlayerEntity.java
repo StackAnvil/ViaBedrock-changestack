@@ -436,6 +436,12 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.requestedDismount = false;
     }
 
+    public void scheduleDismountPositionCorrection() {
+        final PacketWrapper playerPosition = PacketWrapper.create(ClientboundPackets26_3.PLAYER_POSITION, this.user);
+        this.writePlayerPositionPacketToClient(playerPosition, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
+        playerPosition.scheduleSend(BedrockProtocol.class);
+    }
+
     @Override
     public void setMountEntityRuntimeId(final long runtimeId) {
         if (this.mountRuntimeId != runtimeId) {

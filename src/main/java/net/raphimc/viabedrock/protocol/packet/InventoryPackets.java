@@ -1190,6 +1190,7 @@ public final class InventoryPackets {
                     final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
                     packet.write(wrapper.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType(), transaction);
                     packet.sendToServer(BedrockProtocol.class);
+                    target.setItem(slot, creativeItem.copy());
                 });
         protocol.registerServerbound(
                 ServerboundPackets26_3.CUSTOM_CLICK_ACTION,

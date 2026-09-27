@@ -415,6 +415,7 @@ public final class InteractionPackets {
                     if (linkType.toEntityUniqueId() == entityTracker.getClientPlayer().uniqueId()) { // TODO: This could be applied to all passengers not just players
                         // The player is no longer riding an entity, update the state
                         entityTracker.getClientPlayer().dismountVehicle(vehicle);
+                        entityTracker.getClientPlayer().scheduleDismountPositionCorrection();
                     }
                 }
             }

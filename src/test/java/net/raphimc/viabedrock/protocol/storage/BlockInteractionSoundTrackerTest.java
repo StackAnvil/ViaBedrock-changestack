@@ -3,6 +3,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker.BreakSoundSource;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -12,6 +13,48 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BlockInteractionSoundTrackerTest {
+
+    @Test
+    void keepsOneBreakSoundRegardlessOfPacketOrder() {
+        final AtomicLong clock = new AtomicLong();
+        final BlockInteractionSoundTracker tracker = new BlockInteractionSoundTracker(clock::get);
+        final Position3f block = new Position3f(10.5F, 64.5F, 20.5F);
+
+        assertFalse(tracker.isDuplicateBreakSound(block, 12, BreakSoundSource.LEVEL_EVENT));
+        assertTrue(tracker.isDuplicateBreakSound(block, 12, BreakSoundSource.LEVEL_SOUND_EVENT));
+        assertFalse(tracker.isDuplicateBreakSound(block, 12, BreakSoundSource.LEVEL_SOUND_EVENT));
+        assertTrue(tracker.isDuplicateBreakSound(block, 12, BreakSoundSource.LEVEL_EVENT));
+    }
+
+    @Test
+    void leavesOtherBlocksAndDelayedBreaksAudible() {
+        final AtomicLong clock = new AtomicLong();
+        final BlockInteractionSoundTracker tracker = new BlockInteractionSoundTracker(clock::get);
+        final Position3f block = new Position3f(10.5F, 64.5F, 20.5F);
+
+        assertFalse(tracker.isDuplicateBreakSound(block, 12, BreakSoundSource.LEVEL_EVENT));
+        assertFalse(tracker.isDuplicateBreakSound(new Position3f(11.5F, 64.5F, 20.5F), 12,
+                BreakSoundSource.LEVEL_SOUND_EVENT));
+        assertFalse(tracker.isDuplicateBreakSound(block, 13, BreakSoundSource.LEVEL_SOUND_EVENT));
+        clock.set(500_000_001L);
+        assertFalse(tracker.isDuplicateBreakSound(block, 12, BreakSoundSource.LEVEL_SOUND_EVENT));
+    }
+
+    @Test
+    void filtersOnlyMiningSoundsFromTheLocalBlockAndActor() {
+        final BlockInteractionSoundTracker tracker = new BlockInteractionSoundTracker();
+        final BlockPosition block = new BlockPosition(10, 64, 20);
+        tracker.startMining(block);
+
+        assertTrue(tracker.isLocallyPlayedMiningSound("hit", new Position3f(10.5F, 64.5F, 20.5F), 0, 42));
+        assertFalse(tracker.isLocallyPlayedMiningSound("hit", new Position3f(11.5F, 64.5F, 20.5F), 0, 42));
+        assertFalse(tracker.isLocallyPlayedMiningSound("hit", new Position3f(10.5F, 64.5F, 20.5F), 43, 42));
+        assertTrue(tracker.isLocallyPlayedMiningSound("attack.nodamage", new Position3f(10.5F, 65F, 20.5F), 42, 42));
+        assertFalse(tracker.isLocallyPlayedMiningSound("attack.nodamage", new Position3f(10.5F, 65F, 20.5F), 43, 42));
+
+        tracker.stopMining(block);
+        assertFalse(tracker.isLocallyPlayedMiningSound("hit", new Position3f(10.5F, 64.5F, 20.5F), 0, 42));
+    }
 
     @Test
     void consumesOnlyThePredictedSoundAtTheClickedDoor() {

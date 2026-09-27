@@ -21,8 +21,10 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
@@ -32,6 +34,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -196,6 +199,29 @@ class ClientPlayerPacketsTest {
         player.setMountEntityRuntimeId(-1);
         player.setMountEntityRuntimeId(boat.runtimeId());
         assertEquals(Position3f.ZERO, player.vehiclePositionDelta(boat));
+    }
+
+    @Test
+    void openInventoryTargetsTheVehicleWhenMounted() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0));
+        final PacketWrapper ownInventory = new PacketWrapperImpl(ServerboundBedrockPackets.INTERACT,
+                Unpooled.buffer(), user);
+        ClientPlayerPackets.writeOpenInventoryInteraction(ownInventory, player);
+
+        assertEquals(InteractPacketPayload_Action.OpenInventory.getValue(),
+                ownInventory.get(Types.UNSIGNED_BYTE, 0).intValue());
+        assertEquals(player.runtimeId(), ownInventory.get(BedrockTypes.UNSIGNED_VAR_LONG, 0));
+        assertNull(ownInventory.get(BedrockTypes.OPTIONAL_POSITION_3F, 0));
+
+        player.setMountEntityRuntimeId(42);
+        final PacketWrapper vehicleInventory = new PacketWrapperImpl(ServerboundBedrockPackets.INTERACT,
+                Unpooled.buffer(), user);
+        ClientPlayerPackets.writeOpenInventoryInteraction(vehicleInventory, player);
+
+        assertEquals(42L, vehicleInventory.get(BedrockTypes.UNSIGNED_VAR_LONG, 0));
     }
 
     @Test

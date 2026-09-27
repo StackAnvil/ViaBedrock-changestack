@@ -357,9 +357,14 @@ public final class EntityPackets {
                 wrapper.cancel();
                 return;
             }
+            final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
+            final boolean dismountingPlayer = clientPlayer != null && clientPlayer.mountEntityRuntimeId() == entity.runtimeId();
             entityTracker.removeEntity(entity);
 
             wrapper.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{entity.javaId()}); // entity ids
+            if (dismountingPlayer) {
+                clientPlayer.scheduleDismountPositionCorrection();
+            }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.ADD_PAINTING, ClientboundPackets26_3.ADD_ENTITY, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
