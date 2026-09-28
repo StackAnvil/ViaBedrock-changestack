@@ -466,7 +466,7 @@ public final class WorldPackets {
                 }
             }
 
-            // A single packet may replace several neighboring wires. Resolve their shapes after all changes are stored.
+            // A single packet may replace several neighboring blocks. Resolve their shapes after all changes are stored.
             for (Map.Entry<BlockPosition, List<BlockChangeRecord>> entry : blockChanges.entrySet()) {
                 final BlockPosition section = entry.getKey();
                 final List<BlockChangeRecord> changes = entry.getValue();

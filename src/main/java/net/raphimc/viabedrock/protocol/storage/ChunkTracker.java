@@ -242,11 +242,6 @@ public class ChunkTracker extends StoredObject {
             final BlockState connected = connectUpperDoor(state, lowerState);
             return BedrockProtocol.MAPPINGS.getJavaBlockStates().getOrDefault(connected, javaId);
         }
-        if (RedstoneWireConnections.isWire(state)) {
-            final BlockState connected = RedstoneWireConnections.shape(blockPosition, state,
-                    this::getUnconnectedJavaBlockStateModel, this::isRedstoneConductor);
-            return BedrockProtocol.MAPPINGS.getJavaBlockStates().get(connected);
-        }
         if (ConnectedBlockShapes.isConnected(state)) {
             final BlockState connected = ConnectedBlockShapes.shape(blockPosition, state,
                     this::getUnconnectedJavaBlockStateModel, this::isRedstoneConductor);
@@ -271,7 +266,7 @@ public class ChunkTracker extends StoredObject {
 
     public boolean isConnectedBlock(final BlockPosition position) {
         final BlockState state = this.getUnconnectedJavaBlockStateModel(position);
-        return RedstoneWireConnections.isWire(state) || ConnectedBlockShapes.isConnected(state);
+        return ConnectedBlockShapes.isConnected(state);
     }
 
     private int getUnconnectedJavaBlockState(final BlockPosition blockPosition) {
@@ -1244,7 +1239,7 @@ public class ChunkTracker extends StoredObject {
                         for (int x = 0; x < 16; x++) {
                             final int javaId = remappedBlockPalette.idAt(x, y, z);
                             final BlockState state = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(javaId);
-                            if (RedstoneWireConnections.isWire(state) || ConnectedBlockShapes.isConnected(state) || isUpperDoor(state)) {
+                            if (ConnectedBlockShapes.isConnected(state) || isUpperDoor(state)) {
                                 final BlockPosition position = new BlockPosition((chunk.getX() << 4) + x,
                                         this.minY + (idx << 4) + y, (chunk.getZ() << 4) + z);
                                 remappedBlockPalette.setIdAt(x, y, z, this.getJavaBlockState(position));

@@ -16,6 +16,13 @@ class ConnectedBlockShapesTest {
     private final Map<BlockPosition, BlockState> blocks = new HashMap<>();
 
     @Test
+    void routesRedstoneThroughTheSharedShapePath() {
+        final BlockState wire = BlockState.fromString("minecraft:redstone_wire[east=none,north=none,power=0,south=none,west=none]");
+        this.blocks.put(new BlockPosition(1, 64, 0), wire);
+        assertEquals("side", this.shape(wire).properties().get("east"));
+    }
+
+    @Test
     void fencesRefreshWhenMatchingNeighborsAppearAndDisappear() {
         final BlockState fence = BlockState.fromString("minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false]");
         this.blocks.put(new BlockPosition(1, 64, 0), fence);
