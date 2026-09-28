@@ -190,7 +190,7 @@ public class ChunkTracker extends StoredObject {
         final PacketWrapper unloadChunk = PacketWrapper.create(ClientboundPackets26_3.FORGET_LEVEL_CHUNK, this.user());
         unloadChunk.write(Types.CHUNK_POSITION, chunkPos); // chunk position
         unloadChunk.send(BedrockProtocol.class);
-        this.refreshNeighboringRedstoneBorders(chunkPos.chunkX(), chunkPos.chunkZ());
+        this.refreshNeighboringConnectedBorders(chunkPos.chunkX(), chunkPos.chunkZ());
     }
 
     public BedrockChunk getChunk(final int chunkX, final int chunkZ) {
@@ -242,13 +242,17 @@ public class ChunkTracker extends StoredObject {
             final BlockState connected = connectUpperDoor(state, lowerState);
             return BedrockProtocol.MAPPINGS.getJavaBlockStates().getOrDefault(connected, javaId);
         }
-        if (!RedstoneWireConnections.isWire(state)) {
-            return javaId;
+        if (RedstoneWireConnections.isWire(state)) {
+            final BlockState connected = RedstoneWireConnections.shape(blockPosition, state,
+                    this::getUnconnectedJavaBlockStateModel, this::isRedstoneConductor);
+            return BedrockProtocol.MAPPINGS.getJavaBlockStates().get(connected);
         }
-
-        final BlockState connected = RedstoneWireConnections.shape(blockPosition, state,
-                this::getUnconnectedJavaBlockStateModel, this::isRedstoneConductor);
-        return BedrockProtocol.MAPPINGS.getJavaBlockStates().get(connected);
+        if (ConnectedBlockShapes.isConnected(state)) {
+            final BlockState connected = ConnectedBlockShapes.shape(blockPosition, state,
+                    this::getUnconnectedJavaBlockStateModel, this::isRedstoneConductor);
+            return BedrockProtocol.MAPPINGS.getJavaBlockStates().getOrDefault(connected, javaId);
+        }
+        return javaId;
     }
 
     private static boolean isUpperDoor(final BlockState state) {
@@ -265,8 +269,9 @@ public class ChunkTracker extends StoredObject {
         return upper.withProperty("open", lower.properties().get("open"));
     }
 
-    public boolean isRedstoneWire(final BlockPosition position) {
-        return RedstoneWireConnections.isWire(this.getUnconnectedJavaBlockStateModel(position));
+    public boolean isConnectedBlock(final BlockPosition position) {
+        final BlockState state = this.getUnconnectedJavaBlockStateModel(position);
+        return RedstoneWireConnections.isWire(state) || ConnectedBlockShapes.isConnected(state);
     }
 
     private int getUnconnectedJavaBlockState(final BlockPosition blockPosition) {
@@ -666,10 +671,10 @@ public class ChunkTracker extends StoredObject {
         // Initial lighting uses this chunk alone. Refresh its borders with any loaded neighbors.
         this.lightDirtyChunks.add(chunkKey);
         this.invalidateNearbyLight(chunkX, chunkZ);
-        this.refreshNeighboringRedstoneBorders(chunkX, chunkZ);
+        this.refreshNeighboringConnectedBorders(chunkX, chunkZ);
     }
 
-    public void sendNearbyRedstoneUpdates(final Collection<BlockPosition> changedPositions) {
+    public void sendNearbyConnectedUpdates(final Collection<BlockPosition> changedPositions) {
         final Set<BlockPosition> candidates = new HashSet<>();
         for (BlockPosition changed : changedPositions) {
             for (int y = -1; y <= 1; y++) {
@@ -684,7 +689,7 @@ public class ChunkTracker extends StoredObject {
             }
         }
         candidates.removeAll(changedPositions);
-        candidates.forEach(this::sendRedstoneUpdate);
+        candidates.forEach(this::sendConnectedUpdate);
     }
 
     public void sendUpperDoorUpdates(final Collection<BlockPosition> changedPositions) {
@@ -709,7 +714,7 @@ public class ChunkTracker extends StoredObject {
         }
     }
 
-    private void refreshNeighboringRedstoneBorders(final int chunkX, final int chunkZ) {
+    private void refreshNeighboringConnectedBorders(final int chunkX, final int chunkZ) {
         final boolean westLoaded = this.chunkLight.containsKey(ChunkPosition.chunkKey(chunkX - 1, chunkZ));
         final boolean eastLoaded = this.chunkLight.containsKey(ChunkPosition.chunkKey(chunkX + 1, chunkZ));
         final boolean northLoaded = this.chunkLight.containsKey(ChunkPosition.chunkKey(chunkX, chunkZ - 1));
@@ -720,24 +725,24 @@ public class ChunkTracker extends StoredObject {
         for (int offset = 0; offset < 16; offset++) {
             for (int y = this.minY; y < this.minY + this.worldHeight; y++) {
                 if (westLoaded) {
-                    this.sendRedstoneUpdate(new BlockPosition((chunkX << 4) - 1, y, (chunkZ << 4) + offset));
+                    this.sendConnectedUpdate(new BlockPosition((chunkX << 4) - 1, y, (chunkZ << 4) + offset));
                 }
                 if (eastLoaded) {
-                    this.sendRedstoneUpdate(new BlockPosition((chunkX << 4) + 16, y, (chunkZ << 4) + offset));
+                    this.sendConnectedUpdate(new BlockPosition((chunkX << 4) + 16, y, (chunkZ << 4) + offset));
                 }
                 if (northLoaded) {
-                    this.sendRedstoneUpdate(new BlockPosition((chunkX << 4) + offset, y, (chunkZ << 4) - 1));
+                    this.sendConnectedUpdate(new BlockPosition((chunkX << 4) + offset, y, (chunkZ << 4) - 1));
                 }
                 if (southLoaded) {
-                    this.sendRedstoneUpdate(new BlockPosition((chunkX << 4) + offset, y, (chunkZ << 4) + 16));
+                    this.sendConnectedUpdate(new BlockPosition((chunkX << 4) + offset, y, (chunkZ << 4) + 16));
                 }
             }
         }
     }
 
-    private void sendRedstoneUpdate(final BlockPosition position) {
+    private void sendConnectedUpdate(final BlockPosition position) {
         if (!this.chunkLight.containsKey(ChunkPosition.chunkKey(position.x() >> 4, position.z() >> 4))
-                || !RedstoneWireConnections.isWire(this.getUnconnectedJavaBlockStateModel(position))) {
+                || !this.isConnectedBlock(position)) {
             return;
         }
         final PacketWrapper update = PacketWrapper.create(ClientboundPackets26_3.BLOCK_UPDATE, this.user());
@@ -1239,7 +1244,7 @@ public class ChunkTracker extends StoredObject {
                         for (int x = 0; x < 16; x++) {
                             final int javaId = remappedBlockPalette.idAt(x, y, z);
                             final BlockState state = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(javaId);
-                            if (RedstoneWireConnections.isWire(state) || isUpperDoor(state)) {
+                            if (RedstoneWireConnections.isWire(state) || ConnectedBlockShapes.isConnected(state) || isUpperDoor(state)) {
                                 final BlockPosition position = new BlockPosition((chunk.getX() << 4) + x,
                                         this.minY + (idx << 4) + y, (chunk.getZ() << 4) + z);
                                 remappedBlockPalette.setIdAt(x, y, z, this.getJavaBlockState(position));

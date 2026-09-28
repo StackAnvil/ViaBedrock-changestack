@@ -104,8 +104,7 @@ public final class StonecutterContainer extends Container {
         if (javaSlot != 1) {
             final boolean handled = super.handleClick(revision, javaSlot, button, action);
             if (handled && javaSlot == 0) {
-                this.updateRecipes();
-                this.refreshOutput();
+                this.refreshInput();
             }
             return handled;
         }
@@ -174,8 +173,7 @@ public final class StonecutterContainer extends Container {
         } else {
             inventory.getHudContainer().setItem(0, result.copy());
         }
-        this.updateRecipes();
-        this.refreshOutput();
+        this.refreshInput();
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[] {request});
         return true;
     }
@@ -191,6 +189,11 @@ public final class StonecutterContainer extends Container {
         return true;
     }
 
+    public void refreshInput() {
+        this.updateRecipes();
+        this.refreshOutput();
+    }
+
     private void updateRecipes() {
         final BedrockItem input = this.getItem(3);
         final List<CraftingDataStorage> matches = new ArrayList<>();
@@ -201,8 +204,7 @@ public final class StonecutterContainer extends Container {
                     || recipe.getResults().isEmpty()) {
                 continue;
             }
-            if (recipe.getIngredients().get(0).matchesItem(this.user, input)
-                    && input.amount() >= recipe.getIngredients().get(0).amount()) {
+            if (recipe.getIngredients().get(0).matchesItem(this.user, input)) {
                 matches.add(data);
             }
         }
@@ -213,14 +215,11 @@ public final class StonecutterContainer extends Container {
     }
 
     private void refreshOutput() {
-        final BedrockItem result =
-                this.availableRecipes.isEmpty()
-                        ? BedrockItem.empty()
-                        : ((ShapelessRecipe)
-                                        this.availableRecipes.get(this.selectedRecipe).recipe())
-                                .getResults()
-                                .get(0)
-                                .copy();
+        final BedrockItem input = this.getItem(3);
+        final ShapelessRecipe recipe = this.availableRecipes.isEmpty() ? null
+                : (ShapelessRecipe) this.availableRecipes.get(this.selectedRecipe).recipe();
+        final BedrockItem result = recipe == null || input.amount() < recipe.getIngredients().get(0).amount()
+                ? BedrockItem.empty() : recipe.getResults().get(0).copy();
         this.setItem(50, result);
         PacketFactory.sendJavaContainerSetContent(this.user, this);
     }

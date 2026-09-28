@@ -102,7 +102,7 @@ public final class WorldPackets {
         if (removedJukebox && !isJukebox(remappedBlock.keyInt())) {
             WorldEffectPackets.stopJukeboxSong(wrapper.user(), position);
         }
-        chunkTracker.sendNearbyRedstoneUpdates(List.of(position));
+        chunkTracker.sendNearbyConnectedUpdates(List.of(position));
         chunkTracker.sendUpperDoorUpdates(List.of(position));
         chunkTracker.observeBlockUpdates(List.of(position));
 
@@ -473,7 +473,7 @@ public final class WorldPackets {
                 for (BlockChangeRecord change : changes) {
                     final BlockPosition position = new BlockPosition((section.x() << 4) + change.getSectionX(),
                             (section.y() << 4) + change.getSectionY(), (section.z() << 4) + change.getSectionZ());
-                    if (chunkTracker.isRedstoneWire(position)) {
+                    if (chunkTracker.isConnectedBlock(position)) {
                         change.setBlockId(chunkTracker.getJavaBlockState(position));
                     }
                 }
@@ -492,7 +492,7 @@ public final class WorldPackets {
             for (Map.Entry<BlockPosition, BlockEntity> entry : blockEntities.entrySet()) {
                 PacketFactory.sendJavaBlockEntityData(wrapper.user(), entry.getKey(), entry.getValue());
             }
-            chunkTracker.sendNearbyRedstoneUpdates(changedPositions);
+            chunkTracker.sendNearbyConnectedUpdates(changedPositions);
             chunkTracker.sendUpperDoorUpdates(changedPositions);
             chunkTracker.observeBlockUpdates(changedPositions);
         });
