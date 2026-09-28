@@ -966,10 +966,11 @@ public final class EntityMetadataRewriter {
     }
 
     static boolean shouldTranslateName(final Entity entity) {
-        // Bedrock uses NAME for an item's label and a projectile's source item. Java
-        // treats it as a visible custom entity name, even when nothing was renamed.
+        // Bedrock uses NAME for an item's label, a projectile's source item, and
+        // experience orbs. Java treats these as visible custom entity names.
         return !entity.javaType().is(EntityTypes26_3.ITEM)
-                && !entity.javaType().isOrHasParent(EntityTypes26_3.PROJECTILE);
+                && !entity.javaType().isOrHasParent(EntityTypes26_3.PROJECTILE)
+                && !entity.javaType().is(EntityTypes26_3.EXPERIENCE_ORB);
     }
 
     static int cushionColor(final int bedrockVariant) {

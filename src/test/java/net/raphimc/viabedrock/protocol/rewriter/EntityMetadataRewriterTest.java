@@ -17,8 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EntityMetadataRewriterTest {
 
     @Test
-    void omitsBedrockItemAndProjectileLabelsFromJavaCustomNames() {
-        for (final EntityTypes26_3 type : new EntityTypes26_3[] {EntityTypes26_3.ITEM, EntityTypes26_3.EGG, EntityTypes26_3.ARROW}) {
+    void omitsBedrockItemProjectileAndExperienceOrbLabelsFromJavaCustomNames() {
+        for (final EntityTypes26_3 type : new EntityTypes26_3[] {
+            EntityTypes26_3.ITEM, EntityTypes26_3.EGG, EntityTypes26_3.ARROW, EntityTypes26_3.EXPERIENCE_ORB
+        }) {
             final Entity entity = new Entity(null, 1, 1, type.identifier(), 1, null, type);
             assertFalse(EntityMetadataRewriter.shouldTranslateName(entity), type.name());
         }
