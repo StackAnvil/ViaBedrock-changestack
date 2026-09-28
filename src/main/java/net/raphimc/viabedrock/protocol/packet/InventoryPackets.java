@@ -415,7 +415,6 @@ public final class InventoryPackets {
                             wrapper.read(BedrockTypes.FULL_CONTAINER_NAME); // container name
                     final BedrockItem storageItem =
                             wrapper.read(itemRewriter.newItemType()); // storage item
-
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
                     final Container container =
@@ -427,6 +426,8 @@ public final class InventoryPackets {
                                 .handleAuthoritativeContent(container);
                         wrapper.user().get(InventoryRequestTracker.class)
                                 .handleLegacyOffhandUpdate(container);
+                        wrapper.user().get(InventoryRequestTracker.class)
+                                .handleLegacyCursorPlacementUpdate(container);
                         if (container.type() == ContainerType.HUD) {
                             inventoryTracker.getInventoryContainer().updateCraftingOutput();
                         }
@@ -449,7 +450,6 @@ public final class InventoryPackets {
                     final BedrockItem storageItem =
                             wrapper.read(itemRewriter.optionalNewItemType()); // storage item
                     final BedrockItem item = wrapper.read(itemRewriter.newItemType()); // item
-
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
                     final Container container =
@@ -461,6 +461,13 @@ public final class InventoryPackets {
                                 .handleAuthoritativeSlot(container, slot);
                         if (wrapper.user().get(InventoryRequestTracker.class)
                                 .handleLegacyOffhandUpdate(container)) {
+                            wrapper.setPacketType(ClientboundPackets26_3.CONTAINER_SET_CONTENT);
+                            PacketFactory.writeJavaContainerSetContent(
+                                    wrapper, inventoryTracker.getInventoryContainer());
+                            return;
+                        }
+                        if (wrapper.user().get(InventoryRequestTracker.class)
+                                .handleLegacyCursorPlacementUpdate(container)) {
                             wrapper.setPacketType(ClientboundPackets26_3.CONTAINER_SET_CONTENT);
                             PacketFactory.writeJavaContainerSetContent(
                                     wrapper, inventoryTracker.getInventoryContainer());
@@ -1062,21 +1069,8 @@ public final class InventoryPackets {
                         }
                         return;
                     }
-                    if (container instanceof InventoryContainer
-                            && slot == 45 && button == 0 && action == ContainerInput.PICKUP) {
-                        final BedrockItem cursor = inventoryTracker.getHudContainer().getItem(0);
-                        final BedrockItem offhand = inventoryTracker.getOffhandContainer().getItem(0);
-                        if (!cursor.isEmpty() && offhand.isEmpty()) {
-                            final BedrockInventoryTransaction transaction =
-                                    legacyOffhandTransaction(cursor);
-                            requestTracker.awaitLegacyOffhand(cursor);
-                            final PacketWrapper packet = PacketWrapper.create(
-                                    ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
-                            packet.write(wrapper.user().get(InventoryTransactionRewriter.class)
-                                    .getInventoryTransactionType(), transaction);
-                            packet.sendToServer(BedrockProtocol.class);
-                            return;
-                        }
+                    if (handleLegacyOffhandClick(wrapper.user(), container, slot, button, action)) {
+                        return;
                     }
                     if (!container.handleClick(revision, slot, button, action)) {
                         if (container.type() != ContainerType.INVENTORY) {
@@ -1425,6 +1419,71 @@ public final class InventoryPackets {
                 new InventoryTransactionData.NormalTransactionData());
     }
 
+    public static boolean handleLegacyOffhandClick(final UserConnection user, final Container container,
+                                                   final short slot, final byte button, final ContainerInput action) {
+        final InventoryTracker inventoryTracker = user.get(InventoryTracker.class);
+        final InventoryRequestTracker requestTracker = user.get(InventoryRequestTracker.class);
+        final BedrockItem cursor = inventoryTracker.getHudContainer().getItem(0);
+        final boolean offhandSlotClick = container instanceof InventoryContainer
+                && slot == 45 && button == 0 && action == ContainerInput.PICKUP;
+        if (requestTracker.hasLegacyOffhandCursor() && !offhandSlotClick) {
+            if (container instanceof InventoryContainer inventory
+                    && slot >= 9 && slot < 45 && button == 0 && action == ContainerInput.PICKUP) {
+                final int inventorySlot = inventory.bedrockSlot(slot);
+                if (!cursor.isEmpty() && inventory.getItem(inventorySlot).isEmpty()) {
+                    final BedrockInventoryTransaction transaction =
+                            legacyCursorInventoryTransaction(cursor, inventorySlot);
+                    requestTracker.awaitLegacyCursorPlacement(cursor, inventorySlot);
+                    sendLegacyInventoryTransaction(user, transaction);
+                    return true;
+                }
+            }
+            PacketFactory.sendJavaContainerSetContent(user, container);
+            return true;
+        }
+        if (!offhandSlotClick) {
+            return false;
+        }
+        final BedrockItem offhand = inventoryTracker.getOffhandContainer().getItem(0);
+        final BedrockInventoryTransaction transaction;
+        if (!cursor.isEmpty() && offhand.isEmpty()) {
+            transaction = legacyOffhandTransaction(cursor);
+            requestTracker.awaitLegacyOffhand(cursor);
+        } else if (cursor.isEmpty() && !offhand.isEmpty()) {
+            transaction = legacyOffhandTakeTransaction(offhand);
+            requestTracker.awaitLegacyOffhandTake(offhand);
+        } else {
+            return false;
+        }
+        sendLegacyInventoryTransaction(user, transaction);
+        return true;
+    }
+
+    private static void sendLegacyInventoryTransaction(
+            final UserConnection user, final BedrockInventoryTransaction transaction) {
+        final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
+        packet.write(user.get(InventoryTransactionRewriter.class).getInventoryTransactionType(), transaction);
+        packet.sendToServer(BedrockProtocol.class);
+    }
+
+    static BedrockInventoryTransaction legacyCursorInventoryTransaction(
+            final BedrockItem cursor, final int inventorySlot) {
+        final InventorySource playerUi = new InventorySource(
+                InventorySourceType.Container_Inventory,
+                ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(),
+                InventorySourceFlags.No_Flag);
+        final InventorySource inventory = new InventorySource(
+                InventorySourceType.Container_Inventory,
+                ContainerID.CONTAINER_ID_INVENTORY.getValue(),
+                InventorySourceFlags.No_Flag);
+        return new BedrockInventoryTransaction(
+                0, null, List.of(
+                        new InventoryActionData(playerUi, 0, cursor, BedrockItem.empty()),
+                        new InventoryActionData(inventory, inventorySlot, BedrockItem.empty(), cursor)),
+                ComplexInventoryTransaction_Type.NormalTransaction,
+                new InventoryTransactionData.NormalTransactionData());
+    }
+
     static BedrockInventoryTransaction legacyOffhandTransaction(final BedrockItem cursor) {
         final InventorySource playerUi = new InventorySource(
                 InventorySourceType.Container_Inventory,
@@ -1438,6 +1497,23 @@ public final class InventoryPackets {
                 0, null, List.of(
                         new InventoryActionData(playerUi, 0, cursor, BedrockItem.empty()),
                         new InventoryActionData(offhand, 0, BedrockItem.empty(), cursor)),
+                ComplexInventoryTransaction_Type.NormalTransaction,
+                new InventoryTransactionData.NormalTransactionData());
+    }
+
+    static BedrockInventoryTransaction legacyOffhandTakeTransaction(final BedrockItem item) {
+        final InventorySource offhand = new InventorySource(
+                InventorySourceType.Container_Inventory,
+                ContainerID.CONTAINER_ID_OFFHAND.getValue(),
+                InventorySourceFlags.No_Flag);
+        final InventorySource playerUi = new InventorySource(
+                InventorySourceType.Container_Inventory,
+                ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(),
+                InventorySourceFlags.No_Flag);
+        return new BedrockInventoryTransaction(
+                0, null, List.of(
+                        new InventoryActionData(offhand, 0, item, BedrockItem.empty()),
+                        new InventoryActionData(playerUi, 0, BedrockItem.empty(), item)),
                 ComplexInventoryTransaction_Type.NormalTransaction,
                 new InventoryTransactionData.NormalTransactionData());
     }

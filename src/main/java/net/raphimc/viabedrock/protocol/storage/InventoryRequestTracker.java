@@ -39,6 +39,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
+import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayDeque;
@@ -65,6 +66,8 @@ public class InventoryRequestTracker extends StoredObject {
     private long pendingSinceNanos;
     private MineBlockRequest mineBlockRequest;
     private PendingLegacyOffhand pendingLegacyOffhand;
+    private PendingLegacyCursorPlacement pendingLegacyCursorPlacement;
+    private BedrockItem legacyOffhandCursor;
     private boolean recoveringLegacyOffhand;
 
     public InventoryRequestTracker(final UserConnection user) {
@@ -93,7 +96,11 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public boolean isWaitingForLegacyOffhand() {
-        return this.pendingLegacyOffhand != null;
+        return this.pendingLegacyOffhand != null || this.pendingLegacyCursorPlacement != null;
+    }
+
+    public boolean hasLegacyOffhandCursor() {
+        return this.legacyOffhandCursor != null;
     }
 
     public boolean isRecoveringLegacyOffhand() {
@@ -104,7 +111,14 @@ public class InventoryRequestTracker extends StoredObject {
         if (this.pendingLegacyOffhand != null) {
             throw new IllegalStateException("An offhand transfer is already pending");
         }
-        this.pendingLegacyOffhand = new PendingLegacyOffhand(item.copy(), System.nanoTime());
+        this.pendingLegacyOffhand = new PendingLegacyOffhand(item.copy(), false, System.nanoTime());
+    }
+
+    public void awaitLegacyOffhandTake(final BedrockItem item) {
+        if (this.pendingLegacyOffhand != null) {
+            throw new IllegalStateException("An offhand transfer is already pending");
+        }
+        this.pendingLegacyOffhand = new PendingLegacyOffhand(item.copy(), true, System.nanoTime());
     }
 
     public boolean handleLegacyOffhandUpdate(final Container container) {
@@ -113,9 +127,40 @@ public class InventoryRequestTracker extends StoredObject {
                 || !this.pendingLegacyOffhand.matches(container.getItem(0))) {
             return false;
         }
+        final PendingLegacyOffhand pending = this.pendingLegacyOffhand;
         this.pendingLegacyOffhand = null;
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
-        tracker.getHudContainer().setItem(0, BedrockItem.empty());
+        if (pending.taking()) {
+            if (tracker.getHudContainer().getItem(0).isEmpty()) {
+                tracker.getHudContainer().setItem(0, pending.item());
+                this.legacyOffhandCursor = pending.item();
+            }
+        } else {
+            tracker.getHudContainer().setItem(0, BedrockItem.empty());
+            this.legacyOffhandCursor = null;
+        }
+        this.drainQueuedInteractions();
+        return true;
+    }
+
+    public void awaitLegacyCursorPlacement(final BedrockItem item, final int inventorySlot) {
+        if (this.pendingLegacyCursorPlacement != null || this.pendingLegacyOffhand != null) {
+            throw new IllegalStateException("A legacy inventory transfer is already pending");
+        }
+        this.pendingLegacyCursorPlacement = new PendingLegacyCursorPlacement(
+                item.copy(), inventorySlot, System.nanoTime());
+    }
+
+    public boolean handleLegacyCursorPlacementUpdate(final Container container) {
+        if (this.pendingLegacyCursorPlacement == null
+                || container != this.user().get(InventoryTracker.class).getInventoryContainer()
+                || !this.pendingLegacyCursorPlacement.matches(
+                        container.getItem(this.pendingLegacyCursorPlacement.inventorySlot()))) {
+            return false;
+        }
+        this.pendingLegacyCursorPlacement = null;
+        this.legacyOffhandCursor = null;
+        this.user().get(InventoryTracker.class).getHudContainer().setItem(0, BedrockItem.empty());
         this.drainQueuedInteractions();
         return true;
     }
@@ -139,7 +184,7 @@ public class InventoryRequestTracker extends StoredObject {
 
     public boolean queueClick(final Container container, final int revision, final short slot,
                               final byte button, final ContainerInput action) {
-        return this.queueInteraction(new QueuedClick(container, revision, slot, button, action));
+        return this.queueInteraction(new QueuedClick(this.user(), container, revision, slot, button, action));
     }
 
     public boolean isWaitingForInventoryOpen() {
@@ -154,15 +199,17 @@ public class InventoryRequestTracker extends StoredObject {
 
     public void handleInventoryOpen(final Container container) {
         for (final InventoryOpenClick click : this.pendingInventoryOpenClicks.drain()) {
-            if (this.hasPending()) {
+            if (this.hasPending() || this.isWaitingForLegacyOffhand()) {
                 if (!this.queueClick(container, click.revision(), click.slot(),
                         click.button(), click.action())) {
                     this.clearQueuedInteractions();
                     PacketFactory.sendJavaContainerSetContent(this.user(), container);
                     return;
                 }
-            } else if (!container.handleClick(
-                    click.revision(), click.slot(), click.button(), click.action())) {
+            } else if (!InventoryPackets.handleLegacyOffhandClick(
+                    this.user(), container, click.slot(), click.button(), click.action())
+                    && !container.handleClick(
+                            click.revision(), click.slot(), click.button(), click.action())) {
                 PacketFactory.sendJavaContainerSetContent(this.user(), container);
             }
         }
@@ -198,10 +245,14 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public void tick() {
-        if (this.pendingLegacyOffhand != null
+        if ((this.pendingLegacyOffhand != null
                 && System.nanoTime() - this.pendingLegacyOffhand.sentAtNanos()
-                >= RESPONSE_TIMEOUT_NANOS) {
+                >= RESPONSE_TIMEOUT_NANOS)
+                || (this.pendingLegacyCursorPlacement != null
+                && System.nanoTime() - this.pendingLegacyCursorPlacement.sentAtNanos()
+                >= RESPONSE_TIMEOUT_NANOS)) {
             this.pendingLegacyOffhand = null;
+            this.pendingLegacyCursorPlacement = null;
             this.clearQueuedInteractions();
             final InventoryTracker tracker = this.user().get(InventoryTracker.class);
             this.recoveringLegacyOffhand = true;
@@ -282,6 +333,7 @@ public class InventoryRequestTracker extends StoredObject {
         if (this.recovery.observe(container, tracker.getHudContainer(), fullContent, slot)) {
             this.requests.clear();
             this.recoveringLegacyOffhand = false;
+            this.legacyOffhandCursor = null;
             this.resetRecovery();
             tracker.getInventoryContainer().updateCraftingOutput();
             PacketFactory.sendJavaContainerSetContent(this.user(), tracker.getInventoryContainer());
@@ -455,7 +507,8 @@ public class InventoryRequestTracker extends StoredObject {
 
     void drainQueuedInteractions() {
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
-        while (!this.hasPending() && !this.queuedInteractions.isEmpty()) {
+        while (!this.hasPending() && !this.isWaitingForLegacyOffhand()
+                && !this.queuedInteractions.isEmpty()) {
             final QueuedInteraction interaction = this.queuedInteractions.removeFirst();
             if (tracker.getPendingCloseContainer() != null
                     || tracker.getContainerServerbound(interaction.container().javaContainerId()) != interaction.container()
@@ -486,7 +539,20 @@ public class InventoryRequestTracker extends StoredObject {
     private record MineBlockRequest(int requestId, int hotbarSlot, int stackNetworkId,
                                     long sentAtNanos) { }
 
-    record PendingLegacyOffhand(BedrockItem item, long sentAtNanos) {
+    record PendingLegacyOffhand(BedrockItem item, boolean taking, long sentAtNanos) {
+
+        boolean matches(final BedrockItem observed) {
+            if (this.taking) {
+                return observed.isEmpty();
+            }
+            return !observed.isEmpty()
+                    && !this.item.isDifferent(observed)
+                    && this.item.amount() == observed.amount();
+        }
+
+    }
+
+    record PendingLegacyCursorPlacement(BedrockItem item, int inventorySlot, long sentAtNanos) {
 
         boolean matches(final BedrockItem observed) {
             return !observed.isEmpty()
@@ -546,12 +612,14 @@ public class InventoryRequestTracker extends StoredObject {
         boolean apply();
     }
 
-    private record QueuedClick(Container container, int revision, short slot, byte button,
+    private record QueuedClick(UserConnection user, Container container, int revision, short slot, byte button,
                                ContainerInput action) implements QueuedInteraction {
 
         @Override
         public boolean apply() {
-            return this.container.handleClick(this.revision, this.slot, this.button, this.action);
+            return InventoryPackets.handleLegacyOffhandClick(
+                    this.user, this.container, this.slot, this.button, this.action)
+                    || this.container.handleClick(this.revision, this.slot, this.button, this.action);
         }
     }
 

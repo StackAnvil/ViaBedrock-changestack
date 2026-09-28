@@ -94,7 +94,7 @@ class InventoryRequestTrackerTest {
         shield.setAmount(1);
         shield.setNetId(12);
         final InventoryRequestTracker.PendingLegacyOffhand pending =
-                new InventoryRequestTracker.PendingLegacyOffhand(shield, 0);
+                new InventoryRequestTracker.PendingLegacyOffhand(shield, false, 0);
 
         final BedrockItem accepted = shield.copy();
         assertTrue(pending.matches(accepted));
@@ -107,6 +107,33 @@ class InventoryRequestTrackerTest {
         accepted.setAmount(1);
         accepted.setIdentifier(359);
         assertFalse(pending.matches(accepted));
+    }
+
+    @Test
+    void legacyOffhandTakeWaitsForAuthoritativeEmptySlot() {
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setAmount(1);
+        final InventoryRequestTracker.PendingLegacyOffhand pending =
+                new InventoryRequestTracker.PendingLegacyOffhand(shield, true, 0);
+
+        assertFalse(pending.matches(shield));
+        assertTrue(pending.matches(BedrockItem.empty()));
+    }
+
+    @Test
+    void legacyCursorPlacementWaitsForMatchingInventoryStack() {
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setAmount(1);
+        final InventoryRequestTracker.PendingLegacyCursorPlacement pending =
+                new InventoryRequestTracker.PendingLegacyCursorPlacement(shield, 9, 0);
+
+        assertEquals(9, pending.inventorySlot());
+        assertFalse(pending.matches(BedrockItem.empty()));
+        final BedrockItem observed = shield.copy();
+        observed.setNetId(5);
+        assertTrue(pending.matches(observed));
+        observed.setAmount(2);
+        assertFalse(pending.matches(observed));
     }
 
 }
