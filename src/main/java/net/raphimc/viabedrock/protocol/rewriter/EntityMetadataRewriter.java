@@ -970,6 +970,8 @@ public final class EntityMetadataRewriter {
         // experience orbs. Java treats these as visible custom entity names.
         return !entity.javaType().is(EntityTypes26_3.ITEM)
                 && !entity.javaType().isOrHasParent(EntityTypes26_3.PROJECTILE)
+                && !entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_FIREBALL)
+                && !entity.javaType().is(EntityTypes26_3.EYE_OF_ENDER)
                 && !entity.javaType().is(EntityTypes26_3.EXPERIENCE_ORB);
     }
 

@@ -45,6 +45,7 @@ import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.container.block.BeaconContainer;
 import net.raphimc.viabedrock.api.model.container.block.LecternContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -513,6 +514,11 @@ public final class WorldPackets {
                             instanceof LecternContainer lectern
                             && bedrockBlockEntity.position().equals(lectern.position())) {
                         lectern.updateFromBlockEntity(bedrockBlockEntity.tag());
+                    }
+                    if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
+                            instanceof BeaconContainer beacon
+                            && bedrockBlockEntity.position().equals(beacon.position())) {
+                        beacon.refreshPowerLevel();
                     }
                     wrapper.user().get(EntityTracker.class).updateItemFrame(bedrockBlockEntity.position(), bedrockBlockEntity);
 

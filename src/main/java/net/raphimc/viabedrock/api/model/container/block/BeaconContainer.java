@@ -23,6 +23,8 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.NumberTag;
 
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
@@ -48,20 +50,15 @@ import java.util.List;
 
 public class BeaconContainer extends Container {
 
+    private int powerLevel = -1;
+
     public BeaconContainer(
             final UserConnection user, final byte containerId, final TextComponent title, final BlockPosition position) {
         super(user, containerId, ContainerType.BEACON, title, position, 1, CustomBlockTags.BEACON);
 
-        final PacketWrapper propertiesPacket =
-                PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_DATA, user);
-        propertiesPacket.write(Types.VAR_INT, (int) containerId);
-        propertiesPacket.write(Types.SHORT, (short) 0); // Property ID (Power level)
-        // TODO: Dynamically set this based on the beacon's current level
-        propertiesPacket.write(Types.SHORT, (short) 4); // Property Value (0-4)
-        propertiesPacket.scheduleSend(BedrockProtocol.class);
-
         final ChunkTracker chunkTracker = user.get(ChunkTracker.class);
         final BedrockBlockEntity bedrockBlockEntity = chunkTracker.getBlockEntity(position);
+        this.refreshPowerLevel();
         if (bedrockBlockEntity != null) {
             final int primaryEffect = bedrockBlockEntity.tag().getInt("primary", 0);
             final int secondaryEffect = bedrockBlockEntity.tag().getInt("secondary", 0);
@@ -114,6 +111,30 @@ public class BeaconContainer extends Container {
             propertiesPacket3.write(Types.SHORT, (short) javaIdSecondary); // Property Value
             propertiesPacket3.scheduleSend(BedrockProtocol.class);
         }
+    }
+
+    public void refreshPowerLevel() {
+        final ChunkTracker chunkTracker = this.user.get(ChunkTracker.class);
+        final BedrockBlockEntity blockEntity = chunkTracker.getBlockEntity(this.position());
+        final int nextLevel = powerLevel(blockEntity != null ? blockEntity.tag() : null);
+        if (nextLevel == this.powerLevel) {
+            return;
+        }
+        this.powerLevel = nextLevel;
+
+        final PacketWrapper propertiesPacket =
+                PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_DATA, this.user);
+        propertiesPacket.write(Types.VAR_INT, (int) this.javaContainerId());
+        propertiesPacket.write(Types.SHORT, (short) 0);
+        propertiesPacket.write(Types.SHORT, (short) nextLevel);
+        propertiesPacket.scheduleSend(BedrockProtocol.class);
+    }
+
+    static int powerLevel(final CompoundTag tag) {
+        if (tag != null && tag.get("Levels") instanceof NumberTag level) {
+            return Math.max(0, Math.min(4, level.asInt()));
+        }
+        return 0;
     }
 
     @Override
