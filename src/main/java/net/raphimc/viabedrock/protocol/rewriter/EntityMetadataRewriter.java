@@ -48,6 +48,7 @@ import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntUnaryOperator;
 import java.util.logging.Level;
 
 public final class EntityMetadataRewriter {
@@ -330,8 +331,7 @@ public final class EntityMetadataRewriter {
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT), VersionedTypes.V26_3.entityDataTypes().frogVariantType, javaVariant));
                     }
                     case TROPICAL_FISH -> {
-                        //TODO: Remap tropical fish variants properly
-                        //javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE_VARIANT), VersionedTypes.V26_3.entityDataTypes().varIntType, variant));
+                        addTropicalFishVariant(entity, javaEntityData);
                     }
                     case PUFFERFISH -> {
                     } // For some reason bedrock sends the puffed state here as well as in the PUFFED_STATE Actor ID so we ignore this one
@@ -398,6 +398,7 @@ public final class EntityMetadataRewriter {
                 final int javaColorIndex = readNumber(entityData).intValue();
 
                 switch (entity.javaType()) {
+                    case TROPICAL_FISH -> addTropicalFishVariant(entity, javaEntityData);
                     case WOLF, CAT -> {
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COLLAR_COLOR), VersionedTypes.V26_3.entityDataTypes().varIntType, javaColorIndex));
                     }
@@ -409,6 +410,31 @@ public final class EntityMetadataRewriter {
                             ViaBedrock.getPlatform().getLogger().warning("Received non-zero COLOR_INDEX " + javaColorIndex + " for unsupported entity " + entity.type());
                         }
                     }
+                }
+            }
+            case MARK_VARIANT, COLOR_2_INDEX -> {
+                if (entity.javaType().is(EntityTypes26_3.TROPICAL_FISH)) {
+                    addTropicalFishVariant(entity, javaEntityData);
+                }
+            }
+            case ROW_TIME_LEFT, ROW_TIME_RIGHT -> {
+                if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)) {
+                    final String field = id == ActorDataIds.ROW_TIME_LEFT ? EntityDataFields.PADDLE_LEFT : EntityDataFields.PADDLE_RIGHT;
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(field),
+                            VersionedTypes.V26_3.entityDataTypes().booleanType, boatPaddleTurning(entity, id)));
+                }
+            }
+            case DISPLAY_TILE_RUNTIME_ID, CUSTOM_DISPLAY -> {
+                if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_MINECART)) {
+                    final int blockState = minecartDisplayBlockState(entity, user.get(BlockStateRewriter.class)::javaId);
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_DISPLAY_BLOCK),
+                            VersionedTypes.V26_3.entityDataTypes().optionalBlockStateType, blockState));
+                }
+            }
+            case DISPLAY_OFFSET -> {
+                if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_MINECART)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.DISPLAY_OFFSET),
+                            VersionedTypes.V26_3.entityDataTypes().varIntType, readNumber(entityData).intValue()));
                 }
             }
             case OWNER -> {
@@ -982,6 +1008,48 @@ public final class EntityMetadataRewriter {
         final EntityData colorData = entity.entityData().get(ActorDataIds.COLOR_INDEX);
         final int color = colorData != null ? readNumber(colorData).intValue() & 0x0F : 0;
         return (byte) (color | (entity.entityFlags().contains(ActorFlags.SHEARED) ? 0x10 : 0));
+    }
+
+    private static void addTropicalFishVariant(final Entity entity, final List<EntityData> javaEntityData) {
+        final int variant = tropicalFishVariant(entity);
+        if (variant >= 0) {
+            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE_VARIANT),
+                    VersionedTypes.V26_3.entityDataTypes().varIntType, variant));
+        }
+    }
+
+    static int tropicalFishVariant(final Entity entity) {
+        final int base = tropicalFishComponent(entity, ActorDataIds.VARIANT, 1);
+        final int pattern = tropicalFishComponent(entity, ActorDataIds.MARK_VARIANT, 5);
+        final int baseColor = tropicalFishComponent(entity, ActorDataIds.COLOR_INDEX, 15);
+        final int patternColor = tropicalFishComponent(entity, ActorDataIds.COLOR_2_INDEX, 15);
+        if (base < 0 || pattern < 0 || baseColor < 0 || patternColor < 0) {
+            return -1;
+        }
+        return base | pattern << 8 | baseColor << 16 | patternColor << 24;
+    }
+
+    private static int tropicalFishComponent(final Entity entity, final ActorDataIds id, final int maximum) {
+        final EntityData data = entity.entityData().get(id);
+        if (data == null) {
+            return 0;
+        }
+        final int value = readNumber(data).intValue();
+        return value >= 0 && value <= maximum ? value : -1;
+    }
+
+    static boolean boatPaddleTurning(final Entity entity, final ActorDataIds id) {
+        final EntityData data = entity.entityData().get(id);
+        return data != null && readNumber(data).floatValue() > 0f;
+    }
+
+    static int minecartDisplayBlockState(final Entity entity, final IntUnaryOperator bedrockToJavaBlockState) {
+        final EntityData customDisplay = entity.entityData().get(ActorDataIds.CUSTOM_DISPLAY);
+        final EntityData displayTile = entity.entityData().get(ActorDataIds.DISPLAY_TILE_RUNTIME_ID);
+        if (customDisplay == null || displayTile == null || readNumber(customDisplay).intValue() == 0) {
+            return 0;
+        }
+        return Math.max(0, bedrockToJavaBlockState.applyAsInt(readNumber(displayTile).intValue()));
     }
 
     private static void updateScale(final Entity entity, final float scale, final List<EntityData> javaEntityData) {
