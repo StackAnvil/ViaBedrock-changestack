@@ -30,6 +30,7 @@ public class ResourcePackStorage implements StorableObject {
 
     private final Set<ResourcePack> packStackBottomToTop = Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75F, true));
     private final Set<ResourcePack> packStackTopToBottom = Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75F, false));
+    private final Set<ResourcePack> serverPacks = new HashSet<>();
 
     private boolean loadedOnJavaClient;
     private final Map<String, Object> converterData = new ConcurrentHashMap<>();
@@ -49,6 +50,7 @@ public class ResourcePackStorage implements StorableObject {
 
     public ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom) {
         final List<ResourcePack> orderedPacks = ResourcePackStack.orderTopToBottom(resourcePacksTopToBottom);
+        this.serverPacks.addAll(orderedPacks);
         if (BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null) { // null if ran from ResourcePackConverterTest
             this.packStackBottomToTop.addAll(BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks());
         }
@@ -82,6 +84,10 @@ public class ResourcePackStorage implements StorableObject {
 
     public Collection<ResourcePack> getPackStackTopToBottom() {
         return this.packStackTopToBottom;
+    }
+
+    public boolean isServerPack(final ResourcePack pack) {
+        return this.serverPacks.contains(pack);
     }
 
     public boolean isLoadedOnJavaClient() {

@@ -34,6 +34,8 @@ import net.raphimc.viabedrock.api.util.CombinationUtil;
 import net.raphimc.viabedrock.api.util.HashedPaletteComparator;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.BlockProperties;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResourceRewriter;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.*;
 import java.util.logging.Level;
@@ -48,7 +50,7 @@ public class BlockStateRewriter implements StorableObject {
     private final Int2ObjectMap<String> blockStateTags = new Int2ObjectOpenHashMap<>(); // Bedrock
     private final BlockStateSanitizer blockStateSanitizer;
 
-    public BlockStateRewriter(final BlockProperties[] blockProperties, final boolean hashedRuntimeBlockIds) {
+    public BlockStateRewriter(final BlockProperties[] blockProperties, final boolean hashedRuntimeBlockIds, final ResourcePackStorage resourcePackStorage) {
         this.blockStateIdMappings.defaultReturnValue(-1);
         this.legacyBlockStateIdMappings.defaultReturnValue(-1);
 
@@ -58,6 +60,9 @@ public class BlockStateRewriter implements StorableObject {
         final Map<String, String> blockTags = BedrockProtocol.MAPPINGS.getBedrockCustomBlockTags();
         final Set<String> bedrockBlockIdentifiers = bedrockBlockStates.stream().map(BedrockBlockState::namespacedIdentifier).collect(Collectors.toSet());
         final List<BedrockBlockState> customBlockStates = new ArrayList<>();
+        final Map<String, Integer> terrainStates = resourcePackStorage.isLoadedOnJavaClient()
+                ? CustomBlockResourceRewriter.assignedStates(resourcePackStorage) : Map.of();
+        final Map<String, Integer> customJavaStates = new HashMap<>();
 
         final Map<String, CompoundTag> effectiveBlockProperties = new HashMap<>();
         for (BlockProperties blockProperty : blockProperties) {
@@ -77,6 +82,11 @@ public class BlockStateRewriter implements StorableObject {
             }
             if (!(blockProperty.getValue().get("menu_category") instanceof CompoundTag)) { // Bedrock client crashes if this tag is missing
                 throw new IllegalStateException("Missing menu_category tag for " + blockProperty.getKey());
+            }
+
+            final String terrainTexture = fullCubeTexture(blockProperty.getValue());
+            if (terrainTexture != null && terrainStates.containsKey(terrainTexture)) {
+                customJavaStates.put(blockProperty.getKey(), terrainStates.get(terrainTexture));
             }
 
             final Map<String, Set<Tag>> propertiesMap = new LinkedHashMap<>();
@@ -172,6 +182,8 @@ public class BlockStateRewriter implements StorableObject {
             if (bedrockToJavaBlockStates.containsKey(bedrockBlockState)) {
                 final int javaId = javaBlockStates.get(bedrockToJavaBlockStates.get(bedrockBlockState));
                 this.blockStateIdMappings.put(bedrockId, javaId);
+            } else if (customJavaStates.containsKey(bedrockBlockState.namespacedIdentifier())) {
+                this.blockStateIdMappings.put(bedrockId, customJavaStates.get(bedrockBlockState.namespacedIdentifier()).intValue());
             } else {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing bedrock -> java block state mapping: " + bedrockBlockState.toBlockStateString());
                 final int javaId = javaBlockStates.get(bedrockToJavaBlockStates.get(BedrockBlockState.INFO_UPDATE));
@@ -190,6 +202,48 @@ public class BlockStateRewriter implements StorableObject {
         }
 
         this.blockStateSanitizer = new BlockStateSanitizer(bedrockBlockStates);
+    }
+
+    static String fullCubeTexture(final CompoundTag properties) {
+        final ListTag<CompoundTag> permutations = properties.getListTag("permutations", CompoundTag.class);
+        if (permutations != null && !permutations.isEmpty()) {
+            return null;
+        }
+        if (!(properties.get("components") instanceof CompoundTag components)) {
+            return null;
+        }
+        final Tag geometry = components.get("minecraft:geometry");
+        final String geometryName;
+        if (geometry instanceof StringTag name) {
+            geometryName = name.getValue();
+        } else if (geometry instanceof CompoundTag details && details.get("identifier") instanceof StringTag name) {
+            geometryName = name.getValue();
+        } else {
+            return null;
+        }
+        if (!geometryName.equals("minecraft:geometry.full_block") && !geometryName.equals("geometry.full_block")) {
+            return null;
+        }
+        if (!(components.get("minecraft:material_instances") instanceof CompoundTag instances)) {
+            return null;
+        }
+        CompoundTag materials = instances;
+        if (instances.get("materials") instanceof CompoundTag definedMaterials) {
+            if (instances.get("mappings") instanceof CompoundTag mappings && mappings.size() != 0) {
+                return null;
+            }
+            materials = definedMaterials;
+        }
+        if (materials.size() != 1
+                || !(materials.get("*") instanceof CompoundTag material)
+                || !(material.get("texture") instanceof StringTag texture)) {
+            return null;
+        }
+        if (material.get("render_method") instanceof StringTag method
+                && !method.getValue().equals("opaque")) {
+            return null;
+        }
+        return texture.getValue();
     }
 
     public int bedrockId(final CompoundTag bedrockBlockStateTag) {

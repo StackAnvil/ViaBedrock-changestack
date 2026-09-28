@@ -47,6 +47,8 @@ import java.util.logging.Level;
 
 public class ConvertedResourcePackCache {
 
+    private static final String CONVERSION_VERSION = "custom-full-block-models-1";
+
     private final Path directory;
     private final ViaBedrockConfig.PackCacheMode mode;
     private final ExecutorService executor = Executors.newFixedThreadPool(Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors())), task -> {
@@ -142,6 +144,7 @@ public class ConvertedResourcePackCache {
         final MessageDigest digest = digest("SHA-256");
         try (var output = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
             writeString(output, ViaBedrock.IMPL_VERSION);
+            writeString(output, CONVERSION_VERSION);
             for (ResourcePack pack : packs) {
                 writeString(output, pack.key().toString());
                 final List<String> paths = new ArrayList<>(pack.content().getFilesDeep("", ""));
