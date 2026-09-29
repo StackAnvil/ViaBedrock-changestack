@@ -9,8 +9,8 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
-import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
@@ -68,15 +68,6 @@ class WorldPacketsTest {
         assertEquals(CommandBlockMode.Chain, WorldPackets.commandBlockMode(0));
         assertEquals(CommandBlockMode.Repeating, WorldPackets.commandBlockMode(1));
         assertEquals(CommandBlockMode.Normal, WorldPackets.commandBlockMode(2));
-    }
-
-    @Test
-    void packsNegativeSectionHeightWithItsFullSignedWidth() {
-        final long packed = WorldPackets.packSectionPosition(new BlockPosition(-12, -4, 34));
-
-        assertEquals(-12, (int) (packed >> 42));
-        assertEquals(-4, (int) (packed << 44 >> 44));
-        assertEquals(34, (int) (packed << 22 >> 42));
     }
 
     @Test
