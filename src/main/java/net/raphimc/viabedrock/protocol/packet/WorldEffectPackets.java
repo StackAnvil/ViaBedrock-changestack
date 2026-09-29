@@ -259,7 +259,7 @@ public final class WorldEffectPackets {
                     }
                 }
             }
-            final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getBedrockToJavaSounds().get(configuredSound.sound());
+            final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getJavaSoundForLevelSoundEvent(soundEvent, configuredSound.sound());
             if (javaSound == null) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + configuredSound.sound());
                 wrapper.cancel();
@@ -271,12 +271,7 @@ public final class WorldEffectPackets {
                 return;
             }
 
-            // Bedrock names both copper trapdoor actions "open_trapdoor.copper".
-            // Use the Java close sound for its separate close event.
-            final int javaSoundId = "trapdoor.close".equals(soundEvent) && "open_trapdoor.copper".equals(configuredSound.sound())
-                    ? BedrockProtocol.MAPPINGS.getJavaSounds().get("minecraft:block.copper_trapdoor.close")
-                    : javaSound.id();
-            wrapper.write(Types.SOUND_EVENT, Holder.of(javaSoundId)); // sound id
+            wrapper.write(Types.SOUND_EVENT, Holder.of(javaSound.id())); // sound id
             wrapper.write(Types.VAR_INT, javaSound.category().ordinal()); // category
             wrapper.write(Types.INT, (int) (position.x() * 8F)); // x
             wrapper.write(Types.INT, (int) (position.y() * 8F)); // y
