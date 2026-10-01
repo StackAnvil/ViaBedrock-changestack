@@ -62,6 +62,7 @@ public final class CustomBlockModel {
         final Map<String, String> textureBindings = new LinkedHashMap<>();
         final Map<String, String> textureMethods = new LinkedHashMap<>();
         final Map<Direction, String> directionMethods = new LinkedHashMap<>();
+        final Map<String, Boolean> faceDimming = new LinkedHashMap<>();
         boolean opaque = true;
         boolean ao = true;
         String renderMethod = "opaque";
@@ -89,6 +90,7 @@ public final class CustomBlockModel {
             textureMethods.put(binding, method);
             textureIds.put(direction, image == null ? vanillaTexture : "viabedrock:block/custom/slot_" + javaState + '/' + binding);
             directionMethods.put(direction, method);
+            faceDimming.put(face, !(material.get("face_dimming") instanceof NumberTag value) || value.asInt() != 0);
             opaque &= method.equals("opaque") || !method.equals("blend") && CustomBlockResourceRewriter.hasOpaquePixels(image);
             ao &= !(material.get("ambient_occlusion") instanceof NumberTag value) || value.asDouble() != 0;
             if (method.equals("blend") || renderMethod.equals("opaque")) {
@@ -121,12 +123,38 @@ public final class CustomBlockModel {
         model.addProperty("ambientocclusion", ao);
         final Transform transformation = new Transform(components.getCompoundTag("minecraft:transformation"));
         transformModel(model, transformation);
+        applyFaceDimming(model, faceDimming);
         final boolean occluding = fullCube && opaque && transformation.identity();
         return new CustomBlockVisual(state, javaState, textureBindings.values().iterator().next(), JsonUtil.sort(model, Comparator.naturalOrder()).toString(), renderMethod,
                 boxes(components.getCompoundTag("minecraft:collision_box"), false, transformation),
                 boxes(components.getCompoundTag("minecraft:selection_box"), true, transformation), occluding,
                 light(components, "minecraft:light_emission", "emission", 0),
                 light(components, "minecraft:block_light_filter", "lightLevel", 15), textureBindings, textureMethods);
+    }
+
+    private static void applyFaceDimming(final JsonObject model, final Map<String, Boolean> faceDimming) {
+        final JsonArray elements = new JsonArray();
+        for (JsonElement value : model.getAsJsonArray("elements")) {
+            final JsonObject element = value.getAsJsonObject();
+            final JsonObject shadedFaces = new JsonObject();
+            final JsonObject unshadedFaces = new JsonObject();
+            for (Map.Entry<String, JsonElement> face : element.getAsJsonObject("faces").entrySet()) {
+                (faceDimming.getOrDefault(face.getKey(), true) ? shadedFaces : unshadedFaces).add(face.getKey(), face.getValue());
+            }
+            if (!shadedFaces.isEmpty()) {
+                element.add("faces", shadedFaces);
+                elements.add(element);
+            }
+            if (!unshadedFaces.isEmpty()) {
+                final JsonObject unshaded = element.deepCopy();
+                unshaded.add("faces", unshadedFaces);
+                // Java 26.3 replaces the old shade flag with a direction override.
+                // Upward faces have no directional attenuation, without making them emissive.
+                unshaded.addProperty("shade_direction_override", "up");
+                elements.add(unshaded);
+            }
+        }
+        model.add("elements", elements);
     }
 
     private static int light(final CompoundTag components, final String component, final String key, final int fallback) {

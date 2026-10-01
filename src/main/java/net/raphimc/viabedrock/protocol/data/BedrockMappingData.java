@@ -1356,7 +1356,7 @@ public class BedrockMappingData extends MappingDataBase {
             final String identifier = blockState.namespacedIdentifier();
 
             final Integer opacity = opacityByIdentifier.get(identifier);
-            this.javaBlockOpacity[stateId] = opacity != null ? opacity.byteValue() : (byte) 15;
+            this.javaBlockOpacity[stateId] = (byte) getStateLightOpacity(blockState, opacity != null ? opacity : 15);
 
             // State dependent emission rules take precedence over the static values from the data
             // asset
@@ -1368,6 +1368,15 @@ public class BedrockMappingData extends MappingDataBase {
                 this.javaBlockLightEmission[stateId] = emission != null ? emission.byteValue() : 0;
             }
         }
+    }
+
+    static int getStateLightOpacity(final BlockState blockState, final int defaultOpacity) {
+        // Bedrock single slabs diffuse skylight; doubles are opaque. Java uses the same block
+        // identifier for both, so identifier-only opacity cannot represent their filtering.
+        if (blockState.identifier().endsWith("_slab")) {
+            return blockState.hasProperty("type", "double") ? 15 : 1;
+        }
+        return defaultOpacity;
     }
 
     /**

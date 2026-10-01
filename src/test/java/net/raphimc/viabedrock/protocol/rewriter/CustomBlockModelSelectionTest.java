@@ -205,6 +205,37 @@ class CustomBlockModelSelectionTest {
     }
 
     @Test
+    void partitionsFaceDimmingWithoutChangingGeometryOrLightEmission() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+        final CompoundTag west = new CompoundTag();
+        west.putString("texture", "gold");
+        west.putByte("face_dimming", (byte) 0);
+        components.getCompoundTag("minecraft:material_instances").put("west", west);
+        final var visual = CustomBlockModel.compile(storage, "test:block", 12, components);
+        final var elements = JsonParser.parseString(visual.modelJson()).getAsJsonObject().getAsJsonArray("elements");
+        assertEquals(2, elements.size());
+        final var shaded = elements.get(0).getAsJsonObject();
+        final var unshaded = elements.get(1).getAsJsonObject();
+        assertEquals(5, shaded.getAsJsonObject("faces").size());
+        assertEquals(1, unshaded.getAsJsonObject("faces").size());
+        assertTrue(unshaded.getAsJsonObject("faces").has("west"));
+        assertFalse(shaded.has("shade_direction_override"));
+        assertEquals("up", unshaded.get("shade_direction_override").getAsString());
+        assertEquals(shaded.get("from"), unshaded.get("from"));
+        assertEquals(shaded.get("to"), unshaded.get("to"));
+        assertEquals(shaded.get("rotation"), unshaded.get("rotation"));
+        assertTrue(visual.occluding());
+        assertEquals(0, visual.lightEmission());
+
+        components.getCompoundTag("minecraft:material_instances").getCompoundTag("*").putByte("face_dimming", (byte) 0);
+        final var allUnshaded = CustomBlockModel.compile(storage, "test:block", 12, components);
+        final var allElements = JsonParser.parseString(allUnshaded.modelJson()).getAsJsonObject().getAsJsonArray("elements");
+        assertEquals(1, allElements.size());
+        assertEquals(6, allElements.get(0).getAsJsonObject().getAsJsonObject("faces").size());
+    }
+
+    @Test
     void usesVanillaSpritesWhenServersOmitKnownVanillaAssets() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
         final var visual = CustomBlockModel.compile(storage, "test:vanilla", 14,
