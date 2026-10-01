@@ -15,6 +15,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUseActionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUseClientCooldownState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUsePredictedResult;
@@ -24,10 +25,12 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.model.inventory.LegacySetItemSlotData;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -95,6 +98,35 @@ class InventoryTransactionPacketTypeTest {
         assertEquals(HandSlot.Offhand, decodedUse.handSlot());
         assertEquals(ItemUsePredictedResult.Success, decodedUse.predictedResult());
         assertEquals(0, packed.readableBytes());
+    }
+
+    @Test
+    void legacyItemUseEncodesNegativeEvenIdAndPhysicalInventorySlotMetadata() {
+        final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
+                -4, List.of(new LegacySetItemSlotData(ContainerEnumName.InventoryContainer, new byte[]{0})),
+                null, ComplexInventoryTransaction_Type.ItemUseTransaction,
+                new InventoryTransactionData.UseItemTransactionData(
+                        ItemUseActionType.Use, ItemUseTriggerType.Unknown,
+                        new BlockPosition(0, 0, 0), 255, 0, HandSlot.Mainhand,
+                        new BedrockItem(12), new Position3f(1F, 2F, 3F), Position3f.ZERO,
+                        0, ItemUsePredictedResult.Failure, ItemUseClientCooldownState.Off));
+        final InventoryTransactionPacketType type = new InventoryTransactionPacketType(
+                () -> ITEM_TYPE, ACTIONS_TYPE);
+        final ByteBuf buffer = Unpooled.buffer();
+        try {
+            type.write(buffer, transaction);
+            final byte[] header = new byte[8];
+            buffer.getBytes(buffer.readerIndex(), header);
+            assertArrayEquals(new byte[]{7, 1, 1, 29, 1, 0, 2, 0}, header);
+            final BedrockInventoryTransaction decoded = type.read(buffer);
+            assertEquals(-4, decoded.legacyRequestId());
+            assertEquals(1, decoded.legacySlots().size());
+            assertEquals(ContainerEnumName.InventoryContainer, decoded.legacySlots().get(0).container());
+            assertArrayEquals(new byte[]{0}, decoded.legacySlots().get(0).slots());
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
     }
 
     @Test

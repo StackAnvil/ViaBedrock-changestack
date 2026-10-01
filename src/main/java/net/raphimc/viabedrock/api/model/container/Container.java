@@ -279,14 +279,8 @@ public abstract class Container {
 
         return new ItemStackRequestAction.TakeAction(
                 amountToTake,
-                new ItemStackRequestSlotInfo(
-                        container.getFullContainerName(bedrockSlot),
-                        (byte) bedrockSlot,
-                        finalCursorItem.netId()),
-                new ItemStackRequestSlotInfo(
-                        clickContext.inventoryTracker.getHudContainer().getFullContainerName(0),
-                        (byte) 0,
-                        0));
+                container.requestSlotInfo(bedrockSlot, finalCursorItem.netId()),
+                clickContext.inventoryTracker.getHudContainer().requestSlotInfo(0, 0));
     }
 
     private ItemStackRequestAction handlePickupPlace(
@@ -324,14 +318,8 @@ public abstract class Container {
 
         return new ItemStackRequestAction.PlaceAction(
                 amountToPlace,
-                new ItemStackRequestSlotInfo(
-                        clickContext.inventoryTracker.getHudContainer().getFullContainerName(0),
-                        (byte) 0,
-                        cursorNetId),
-                new ItemStackRequestSlotInfo(
-                        container.getFullContainerName(bedrockSlot),
-                        (byte) bedrockSlot,
-                        containerNetId));
+                clickContext.inventoryTracker.getHudContainer().requestSlotInfo(0, cursorNetId),
+                container.requestSlotInfo(bedrockSlot, containerNetId));
     }
 
     private ItemStackRequestAction handlePickupSwap(
@@ -347,19 +335,13 @@ public abstract class Container {
         clickContext.inventoryTracker.getHudContainer().setItem(0, itemCopy);
 
         return new ItemStackRequestAction.SwapAction(
-                new ItemStackRequestSlotInfo(
-                        clickContext.inventoryTracker.getHudContainer().getFullContainerName(0),
-                        (byte) 0,
-                        cursorItem.netId()),
-                new ItemStackRequestSlotInfo(
-                        container.getFullContainerName(bedrockSlot),
-                        (byte) bedrockSlot,
-                        item.netId()));
+                clickContext.inventoryTracker.getHudContainer().requestSlotInfo(0, cursorItem.netId()),
+                container.requestSlotInfo(bedrockSlot, item.netId()));
     }
 
     private ItemStackRequestAction handleSwapClick(
             final ClickContext clickContext, final short javaSlot, final byte button) {
-        if (button < 0 || button > 8) {
+        if (button != 40 && (button < 0 || button > 8)) {
             return null;
         }
         final SlotRef source = this.resolveJavaSlot(clickContext.inventoryTracker, javaSlot);
@@ -368,50 +350,47 @@ public abstract class Container {
         }
         final Container container = source.container();
         final int sourceSlot = source.bedrockSlot();
-        final Container hotbarContainer = clickContext.inventoryTracker.getInventoryContainer();
-        if (container == hotbarContainer && sourceSlot == button) {
+        final Container targetContainer = button == 40
+                ? clickContext.inventoryTracker.getOffhandContainer()
+                : clickContext.inventoryTracker.getInventoryContainer();
+        final int targetSlot = button == 40 ? 0 : button;
+        if (container == targetContainer && sourceSlot == targetSlot) {
             return null;
         }
         clickContext.snapshot(container);
-        clickContext.snapshot(hotbarContainer);
+        clickContext.snapshot(targetContainer);
 
         final BedrockItem item = container.getItem(sourceSlot).copy();
-        final BedrockItem hotbarItem = hotbarContainer.getItem(button).copy();
+        final BedrockItem targetItem = targetContainer.getItem(targetSlot).copy();
 
-        if (item.isEmpty() && hotbarItem.isEmpty()) {
+        if (item.isEmpty() && targetItem.isEmpty()) {
             return null;
         }
 
-        container.setItem(sourceSlot, hotbarItem);
-        hotbarContainer.setItem(button, item);
+        container.setItem(sourceSlot, targetItem);
+        targetContainer.setItem(targetSlot, item);
 
-        if (hotbarItem.isEmpty()) {
+        return swapAction(container, sourceSlot, item, targetContainer, targetSlot, targetItem);
+    }
+
+    static ItemStackRequestAction swapAction(final Container container, final int sourceSlot,
+                                             final BedrockItem item, final Container targetContainer,
+                                             final int targetSlot, final BedrockItem targetItem) {
+        if (targetItem.isEmpty()) {
             return new ItemStackRequestAction.PlaceAction(
                     item.amount(),
-                    new ItemStackRequestSlotInfo(
-                            container.getFullContainerName(sourceSlot),
-                            (byte) sourceSlot,
-                            item.netId()),
-                    new ItemStackRequestSlotInfo(
-                            hotbarContainer.getFullContainerName(button), button, 0));
+                    container.requestSlotInfo(sourceSlot, item.netId()),
+                    targetContainer.requestSlotInfo(targetSlot, 0));
         } else if (item.isEmpty()) {
             return new ItemStackRequestAction.PlaceAction(
-                    hotbarItem.amount(),
-                    new ItemStackRequestSlotInfo(
-                            hotbarContainer.getFullContainerName(button),
-                            button,
-                            hotbarItem.netId()),
-                    new ItemStackRequestSlotInfo(
-                            container.getFullContainerName(sourceSlot), (byte) sourceSlot, 0));
+                    targetItem.amount(),
+                    targetContainer.requestSlotInfo(targetSlot, targetItem.netId()),
+                    container.requestSlotInfo(sourceSlot, 0));
         }
 
         return new ItemStackRequestAction.SwapAction(
-                new ItemStackRequestSlotInfo(
-                        hotbarContainer.getFullContainerName(button), button, hotbarItem.netId()),
-                new ItemStackRequestSlotInfo(
-                        container.getFullContainerName(sourceSlot),
-                        (byte) sourceSlot,
-                        item.netId()));
+                targetContainer.requestSlotInfo(targetSlot, targetItem.netId()),
+                container.requestSlotInfo(sourceSlot, item.netId()));
     }
 
     private List<ItemStackRequestAction> handleQuickMoveClick(
@@ -479,15 +458,8 @@ public abstract class Container {
                     actions.add(
                             new ItemStackRequestAction.PlaceAction(
                                     amountToMove,
-                                    new ItemStackRequestSlotInfo(
-                                            source.container()
-                                                    .getFullContainerName(source.bedrockSlot()),
-                                            (byte) source.bedrockSlot(),
-                                            sourceItem.netId()),
-                                    new ItemStackRequestSlotInfo(
-                                            range.container().getFullContainerName(bedrockDestSlot),
-                                            (byte) bedrockDestSlot,
-                                            destNetId)));
+                                    source.container().requestSlotInfo(source.bedrockSlot(), sourceItem.netId()),
+                                    range.container().requestSlotInfo(bedrockDestSlot, destNetId)));
 
                     final BedrockItem newSourceItem =
                             this.itemAfterRemovingAmount(sourceItem, amountToMove);
@@ -538,10 +510,7 @@ public abstract class Container {
 
         return new ItemStackRequestAction.DropAction(
                 amountToDrop,
-                new ItemStackRequestSlotInfo(
-                        container.getFullContainerName(source.bedrockSlot()),
-                        (byte) source.bedrockSlot(),
-                        item.netId()),
+                container.requestSlotInfo(source.bedrockSlot(), item.netId()),
                 false);
     }
 
@@ -609,10 +578,8 @@ public abstract class Container {
             clickContext.snapshot(container);
             actions.add(new ItemStackRequestAction.PlaceAction(
                     amount,
-                    new ItemStackRequestSlotInfo(cursorContainer.getFullContainerName(0),
-                            (byte) 0, cursor.netId()),
-                    new ItemStackRequestSlotInfo(container.getFullContainerName(slot),
-                            (byte) slot, existing.isEmpty() ? 0 : existing.netId())));
+                    cursorContainer.requestSlotInfo(0, cursor.netId()),
+                    container.requestSlotInfo(slot, existing.isEmpty() ? 0 : existing.netId())));
             final BedrockItem placed = existing.isEmpty() ? cursor.copy() : existing.copy();
             placed.setAmount(existing.amount() + amount);
             container.setItem(slot, placed);
@@ -656,10 +623,8 @@ public abstract class Container {
             clickContext.snapshot(container);
             actions.add(new ItemStackRequestAction.TakeAction(
                     amount,
-                    new ItemStackRequestSlotInfo(container.getFullContainerName(slot),
-                            (byte) slot, item.netId()),
-                    new ItemStackRequestSlotInfo(cursorContainer.getFullContainerName(0),
-                            (byte) 0, cursor.netId())));
+                    container.requestSlotInfo(slot, item.netId()),
+                    cursorContainer.requestSlotInfo(0, cursor.netId())));
             container.setItem(slot, this.itemAfterRemovingAmount(item, amount));
             final BedrockItem collected = cursor.copy();
             collected.setAmount(cursor.amount() + amount);
@@ -728,10 +693,7 @@ public abstract class Container {
 
         return new ItemStackRequestAction.DropAction(
                 amountToDrop,
-                new ItemStackRequestSlotInfo(
-                        inventoryTracker.getHudContainer().getFullContainerName(0),
-                        (byte) 0,
-                        cursorItem.netId()),
+                inventoryTracker.getHudContainer().requestSlotInfo(0, cursorItem.netId()),
                 false);
     }
 
@@ -747,10 +709,7 @@ public abstract class Container {
 
         return new ItemStackRequestAction.DropAction(
                 amountToDrop,
-                new ItemStackRequestSlotInfo(
-                        container.getFullContainerName(bedrockSlot),
-                        (byte) bedrockSlot,
-                        item.netId()),
+                container.requestSlotInfo(bedrockSlot, item.netId()),
                 false);
     }
 
@@ -956,7 +915,11 @@ public abstract class Container {
     }
 
     public BedrockItem getItem(final int slot) {
-        return this.items[slot];
+        return this.items[this.itemIndex(slot)];
+    }
+
+    protected int itemIndex(final int slot) {
+        return slot;
     }
 
     public BedrockItem[] getItems() {
@@ -964,7 +927,8 @@ public abstract class Container {
     }
 
     public boolean setItem(final int slot, final BedrockItem item) {
-        if (slot < 0 || slot >= this.items.length) {
+        final int itemIndex = this.itemIndex(slot);
+        if (itemIndex < 0 || itemIndex >= this.items.length) {
             ViaBedrock.getPlatform()
                     .getLogger()
                     .log(
@@ -977,9 +941,9 @@ public abstract class Container {
             return false;
         }
 
-        final BedrockItem oldItem = this.items[slot];
-        this.items[slot] = item;
-        this.onSlotChanged(slot, oldItem, item);
+        final BedrockItem oldItem = this.items[itemIndex];
+        this.items[itemIndex] = item;
+        this.onSlotChanged(itemIndex, oldItem, item);
         return true;
     }
 
@@ -1011,6 +975,19 @@ public abstract class Container {
         return new FullContainerName(ContainerEnumName.LevelEntityContainer, null);
     }
 
+    public ItemStackRequestSlotInfo requestSlotInfo(final int slot, final int stackNetworkId) {
+        return new ItemStackRequestSlotInfo(this.getFullContainerName(slot),
+                (byte) this.requestSlot(slot), stackNetworkId);
+    }
+
+    public int requestSlot(final int slot) {
+        return slot;
+    }
+
+    public int slotFromRequest(final int slot) {
+        return slot;
+    }
+
     public boolean ownsBedrockSlot(final FullContainerName name, final int slot) {
         try {
             return name.equals(this.getFullContainerName(slot))
@@ -1037,6 +1014,11 @@ public abstract class Container {
                         this.position,
                         itemsCopy,
                         this.validBlockTags) {
+                    @Override
+                    protected int itemIndex(final int slot) {
+                        return Container.this.itemIndex(slot);
+                    }
+
                     @Override
                     public FullContainerName getFullContainerName(final int slot) {
                         return Container.this.getFullContainerName(slot);

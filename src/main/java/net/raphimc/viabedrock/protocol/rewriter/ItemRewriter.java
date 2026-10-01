@@ -422,10 +422,6 @@ public class ItemRewriter extends StoredObject {
         this.creativeCatalog = new CreativeCatalog(groups, entries);
     }
 
-    public BedrockItem creativeItem(final Item item) {
-        return this.creativeCatalog.creativeItem(item);
-    }
-
     public BedrockItem[] bedrockItems(final Item[] javaItems) {
         final BedrockItem[] bedrockItems = new BedrockItem[javaItems.length];
         for (int i = 0; i < javaItems.length; i++) {

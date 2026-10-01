@@ -28,6 +28,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.util.Pair;
@@ -216,6 +217,22 @@ public final class ClientPlayerPackets {
         wrapper.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
     }
 
+    static void flushFlightItemUses(final PacketWrapper authInput, final ClientPlayerEntity player,
+                                    final Type<BedrockInventoryTransaction> transactionType) {
+        if (player.pendingFlightItemUses().isEmpty()) {
+            return;
+        }
+        // Establish this frame's glide start and movement before applying item use.
+        // Native air-use transactions are separate packets paired with the next input frame.
+        authInput.sendToServer(BedrockProtocol.class);
+        authInput.cancel();
+        while (!player.pendingFlightItemUses().isEmpty()) {
+            final PacketWrapper itemUse = authInput.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION);
+            itemUse.write(transactionType, player.pendingFlightItemUses().removeFirst());
+            itemUse.sendToServer(BedrockProtocol.class);
+        }
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.RESPAWN, ClientboundPackets26_3.RESPAWN, wrapper -> {
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
@@ -347,9 +364,9 @@ public final class ClientPlayerPackets {
                     clientPlayer.vehiclePositionDelta(vehicle);
                     wrapper.setPacketType(ClientboundPackets26_3.MOVE_VEHICLE);
                     wrapper.write(Types.DOUBLE, (double) position.x());
-                    wrapper.write(Types.DOUBLE, (double) position.y());
+                    wrapper.write(Types.DOUBLE, (double) vehicle.javaPosition().y());
                     wrapper.write(Types.DOUBLE, (double) position.z());
-                    wrapper.write(Types.FLOAT, vehicleRotation.y()); // yaw
+                    wrapper.write(Types.FLOAT, vehicle.javaRotation().y()); // yaw
                     wrapper.write(Types.FLOAT, vehicleRotation.x()); // pitch
                 }
                 default -> throw new IllegalStateException("Unhandled RewindType: " + rewindType);
@@ -588,11 +605,15 @@ public final class ClientPlayerPackets {
                 final InteractionHand hand = InteractionHand.values()[wrapper.read(Types.VAR_INT)];
                 final Vector3d location = wrapper.read(Types.LOW_PRECISION_VECTOR);
                 wrapper.read(Types.BOOLEAN); // using secondary action
-                InteractionPackets.sendUseItemOnBlock(
-                        wrapper.user(), hand, itemFrame.position(), itemFrame.facing(),
-                        new Position3f((float) location.x() + 0.5F, (float) location.y() + 0.5F, (float) location.z() + 0.5F),
-                        false
-                );
+                if (hand == InteractionHand.MAIN_HAND) {
+                    InteractionPackets.sendUseItemOnBlock(
+                            wrapper.user(), itemFrame.position(), itemFrame.facing(),
+                            new Position3f((float) location.x() + 0.5F, (float) location.y() + 0.5F, (float) location.z() + 0.5F),
+                            false
+                    );
+                } else {
+                    PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryContainer);
+                }
                 return;
             }
             final Entity entity = entityTracker.getEntityByJid(entityId);
@@ -653,8 +674,8 @@ public final class ClientPlayerPackets {
             final Entity vehicle = predictedVehicle(wrapper.user().get(EntityTracker.class),
                     wrapper.user().get(EntityTracker.class).getClientPlayer());
             if (vehicle != null) {
-                vehicle.setPosition(position);
-                vehicle.setRotation(new Position3f(pitch, yaw, yaw));
+                vehicle.setJavaPosition(position);
+                vehicle.setJavaRotation(new Position3f(pitch, yaw, yaw));
                 vehicle.setOnGround(onGround);
             }
         });
@@ -707,6 +728,7 @@ public final class ClientPlayerPackets {
                 clientPlayer.setShieldBlockingHand(null);
                 clientPlayer.setAuthInputItemInteraction(null);
                 clientPlayer.setAuthInputItemStackRequest(null);
+                clientPlayer.pendingFlightItemUses().clear();
                 wrapper.cancel();
                 return;
             }
@@ -860,6 +882,8 @@ public final class ClientPlayerPackets {
             clientPlayer.authInputBlockActions().clear();
             clientPlayer.setAuthInputItemInteraction(null);
             clientPlayer.setAuthInputItemStackRequest(null);
+            flushFlightItemUses(wrapper, clientPlayer,
+                    wrapper.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType());
         });
         protocol.registerServerbound(ServerboundPackets26_3.PLAYER_ABILITIES, null, wrapper -> {
             wrapper.cancel();
@@ -918,6 +942,10 @@ public final class ClientPlayerPackets {
     }
 
     private static void swapOffhand(final PacketWrapper wrapper) {
+        if (wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()) {
+            InventoryPackets.swapOffhand(wrapper.user());
+            return;
+        }
         final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
         final InventoryContainer hotbar = inventory.getInventoryContainer();
         final OffhandContainer offhand = inventory.getOffhandContainer();

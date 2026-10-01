@@ -50,6 +50,27 @@ public class OffhandContainer extends InventorySubContainer {
     }
 
     @Override
+    public int requestSlot(final int slot) {
+        if (slot != 0) {
+            throw new IllegalArgumentException("Invalid offhand inventory slot: " + slot);
+        }
+        return 1;
+    }
+
+    @Override
+    public int slotFromRequest(final int slot) {
+        if (slot != 1) {
+            throw new IllegalArgumentException("Invalid offhand request slot: " + slot);
+        }
+        return 0;
+    }
+
+    @Override
+    public boolean ownsBedrockSlot(final FullContainerName name, final int slot) {
+        return slot == 1 && name.equals(this.getFullContainerName(0));
+    }
+
+    @Override
     public int javaSlot(final int slot) {
         return 45;
     }

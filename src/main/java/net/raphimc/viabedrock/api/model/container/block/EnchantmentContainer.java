@@ -92,16 +92,8 @@ public class EnchantmentContainer extends Container {
     }
 
     @Override
-    public BedrockItem getItem(int bedrockSlot) {
-        // Fix magic offset
-        bedrockSlot -= 14;
-        return this.items[bedrockSlot];
-    }
-
-    @Override
-    public boolean setItem(final int bedrockSlot, final BedrockItem item) {
-        // Fix magic offset
-        return super.setItem(bedrockSlot - 14, item);
+    protected int itemIndex(final int slot) {
+        return slot - 14;
     }
 
     @Override

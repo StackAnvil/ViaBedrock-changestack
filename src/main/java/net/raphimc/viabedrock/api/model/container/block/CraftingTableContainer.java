@@ -88,13 +88,8 @@ public final class CraftingTableContainer extends Container {
     }
 
     @Override
-    public BedrockItem getItem(final int slot) {
-        return this.items[this.javaSlot(slot)];
-    }
-
-    @Override
-    public boolean setItem(final int slot, final BedrockItem item) {
-        return super.setItem(this.javaSlot(slot), item);
+    protected int itemIndex(final int slot) {
+        return this.javaSlot(slot);
     }
 
     @Override
@@ -147,6 +142,8 @@ public final class CraftingTableContainer extends Container {
         final int requestId = requests.nextRequestId();
         final List<ItemStackRequestAction> actions = new ArrayList<>();
         actions.add(new ItemStackRequestAction.CraftRecipeAction(match.data().networkId(), crafts));
+        actions.add(new ItemStackRequestAction.CraftResultsDeprecatedAction(
+                List.of(result.copy()), crafts));
         for (int index = 0; index < match.amounts().length; index++) {
             if (match.amounts()[index] == 0) {
                 continue;

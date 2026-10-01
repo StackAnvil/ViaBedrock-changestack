@@ -14,14 +14,23 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
-import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
-import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import com.viaversion.viaversion.exception.InformativeException;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
-
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
+import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.player.ArmorContainer;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
@@ -30,19 +39,80 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySou
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
-import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class InventoryPacketsTest {
+
+    @Test
+    void rapidCreativePacketsDuringNativeCloseRetainTheirSlotsAndQuantities() {
+        final CloseFixture fixture = new CloseFixture();
+        final InventoryContainer inventory = fixture.inventory.getInventoryContainer();
+        fixture.inventory.setCurrentContainer(inventory);
+        fixture.inventory.markPendingClose(inventory);
+        assertFalse(fixture.requests.hasPending());
+        assertFalse(fixture.requests.isWaitingForInventoryOpen());
+
+        final int[] slots = {36, 9, 36};
+        final int[] quantities = {64, 64, 16};
+        for (int index = 0; index < slots.length; index++) {
+            final PacketWrapper packet = new PacketWrapperImpl(0, Unpooled.buffer(), fixture.user);
+            packet.write(Types.SHORT, (short) slots[index]);
+            packet.write(VersionedTypes.V26_3.lengthPrefixedItem,
+                    new StructuredItem(1, quantities[index], new StructuredDataContainer()));
+            packet.resetReader();
+            InventoryPackets.handleCreativeSlotPacket(packet);
+            assertTrue(packet.isCancelled());
+        }
+        assertEquals(List.of(36, 9, 36), fixture.requests.creativeSlots);
+        assertEquals(List.of(64, 64, 16), fixture.requests.creativeItems.stream().map(Item::amount).toList());
+        assertSame(inventory, fixture.inventory.getPendingCloseContainer());
+    }
+
+    @Test
+    void nativePlayerInventoryCloseAcknowledgementDoesNotCloseTheJavaCreativeScreen() {
+        final CloseFixture fixture = new CloseFixture();
+        final InventoryContainer inventory = fixture.inventory.getInventoryContainer();
+        fixture.inventory.setCurrentContainer(inventory);
+        fixture.inventory.markPendingClose(inventory);
+        final PacketWrapper response = fixture.closePacket(ContainerType.NONE, false);
+
+        InventoryPackets.handleContainerClose(response);
+
+        assertTrue(response.isCancelled());
+        assertFalse(fixture.inventory.serverInitiated);
+        assertNull(fixture.inventory.getCurrentContainer());
+        assertNull(fixture.inventory.getPendingCloseContainer());
+    }
+
+    @Test
+    void genuineServerInventoryClosureStillClosesTheJavaScreen() {
+        final CloseFixture fixture = new CloseFixture();
+        fixture.inventory.setCurrentContainer(fixture.inventory.getInventoryContainer());
+        final PacketWrapper response = fixture.closePacket(ContainerType.INVENTORY, true);
+
+        InventoryPackets.handleContainerClose(response);
+
+        assertFalse(response.isCancelled());
+        assertTrue(fixture.inventory.serverInitiated);
+        assertNull(fixture.inventory.getCurrentContainer());
+    }
 
     @Test
     void creativeDescriptorsConsumeEmptyIconBeforeTaggedFirework() throws InformativeException {
@@ -177,62 +247,137 @@ class InventoryPacketsTest {
     }
 
     @Test
-    void replacingOccupiedCreativeSlotDeletesTheOldItemBeforePickingTheNewItem() {
-        final BedrockItem oldItem = new BedrockItem(1);
-        final BedrockItem newItem = new BedrockItem(2);
-        final BedrockInventoryTransaction transaction =
-                InventoryPackets.creativeSlotTransaction(ContainerID.CONTAINER_ID_INVENTORY.getValue(), 4, oldItem, newItem);
+    void replacingCreativeStackUsesItsPaletteIdentityAndDestroysThePreviousStack() {
+        final BedrockItem previous = new BedrockItem(1);
+        previous.setAmount(5);
+        previous.setNetId(17);
+        final BedrockItem selected = new BedrockItem(2);
+        selected.setAmount(64);
+        final InventoryContainer inventory = new InventoryContainer(null);
+        final List<ItemStackRequestAction> actions = InventoryPackets.creativeSlotActions(
+                inventory, 4, previous, selected, 300, -3);
 
-        assertEquals(3, transaction.actions().size());
-        final InventoryActionData delete = transaction.actions().get(0);
-        assertEquals(InventorySourceType.Creative_Inventory, delete.source().type());
-        assertEquals(0, delete.slot());
-        assertTrue(delete.fromItem().isEmpty());
-        assertSame(oldItem, delete.toItem());
-
-        final InventoryActionData pick = transaction.actions().get(1);
-        assertEquals(InventorySourceType.Creative_Inventory, pick.source().type());
-        assertEquals(1, pick.slot());
-        assertSame(newItem, pick.fromItem());
-        assertTrue(pick.toItem().isEmpty());
-
-        final InventoryActionData replace = transaction.actions().get(2);
-        assertEquals(InventorySourceType.Container_Inventory, replace.source().type());
-        assertEquals(ContainerID.CONTAINER_ID_INVENTORY.getValue(), replace.source().containerId());
-        assertEquals(4, replace.slot());
-        assertSame(oldItem, replace.fromItem());
-        assertSame(newItem, replace.toItem());
+        assertEquals(4, actions.size());
+        assertEquals(new ItemStackRequestAction.CraftCreativeAction(300, 1), actions.get(0));
+        final ItemStackRequestAction.CraftResultsDeprecatedAction results =
+                (ItemStackRequestAction.CraftResultsDeprecatedAction) actions.get(1);
+        assertEquals(1, results.timesCrafted());
+        assertEquals(64, results.resultItems().get(0).amount());
+        assertEquals(2, results.resultItems().get(0).identifier());
+        final ItemStackRequestAction.DestroyAction destroy = (ItemStackRequestAction.DestroyAction) actions.get(2);
+        assertEquals(5, destroy.count());
+        assertEquals(17, destroy.item().stackNetworkId());
+        assertEquals(inventory.getFullContainerName(4), destroy.item().container());
+        assertEquals(4, destroy.item().slot());
+        final ItemStackRequestAction.PlaceAction place = (ItemStackRequestAction.PlaceAction) actions.get(3);
+        assertEquals(64, place.count());
+        assertEquals(ContainerEnumName.CreatedOutputContainer, place.source().container().name());
+        assertEquals(50, place.source().slot());
+        assertEquals(-3, place.source().stackNetworkId());
+        assertEquals(inventory.getFullContainerName(4), place.destination().container());
+        assertEquals(4, place.destination().slot());
+        assertEquals(0, place.destination().stackNetworkId());
+        selected.setAmount(1);
+        assertEquals(64, results.resultItems().get(0).amount());
+        assertEquals(5, previous.amount());
     }
 
     @Test
-    void clearingOccupiedCreativeSlotOnlyDeletesTheOldItem() {
-        final BedrockItem oldItem = new BedrockItem(1);
-        final BedrockInventoryTransaction transaction =
-                InventoryPackets.creativeSlotTransaction(ContainerID.CONTAINER_ID_INVENTORY.getValue(), 12, oldItem, BedrockItem.empty());
+    void clearingCreativeSlotOnlyDestroysItsAuthoritativeStack() {
+        final BedrockItem previous = new BedrockItem(1);
+        previous.setAmount(12);
+        previous.setNetId(29);
+        final InventoryContainer inventory = new InventoryContainer(null);
+        final List<ItemStackRequestAction> actions = InventoryPackets.creativeSlotActions(
+                inventory, 12, previous, BedrockItem.empty(), 0, -3);
 
-        assertEquals(2, transaction.actions().size());
-        final InventoryActionData delete = transaction.actions().get(0);
-        assertEquals(InventorySourceType.Creative_Inventory, delete.source().type());
-        assertEquals(0, delete.slot());
-        assertSame(oldItem, delete.toItem());
-
-        final InventoryActionData clear = transaction.actions().get(1);
-        assertEquals(InventorySourceType.Container_Inventory, clear.source().type());
-        assertEquals(ContainerID.CONTAINER_ID_INVENTORY.getValue(), clear.source().containerId());
-        assertEquals(12, clear.slot());
-        assertSame(oldItem, clear.fromItem());
-        assertTrue(clear.toItem().isEmpty());
+        assertEquals(1, actions.size());
+        final ItemStackRequestAction.DestroyAction destroy = (ItemStackRequestAction.DestroyAction) actions.get(0);
+        assertEquals(12, destroy.count());
+        assertEquals(29, destroy.item().stackNetworkId());
+        assertEquals(inventory.getFullContainerName(12), destroy.item().container());
+        assertEquals(12, destroy.item().slot());
     }
 
     @Test
-    void creativeTransactionsAddressArmorAndOffhandContainers() {
-        for (int containerId : new int[]{ContainerID.CONTAINER_ID_ARMOR.getValue(), ContainerID.CONTAINER_ID_OFFHAND.getValue()}) {
-            final BedrockInventoryTransaction transaction = InventoryPackets.creativeSlotTransaction(
-                    containerId, 0, BedrockItem.empty(), new BedrockItem(1));
-            final InventoryActionData target = transaction.actions().get(transaction.actions().size() - 1);
-            assertEquals(InventorySourceType.Container_Inventory, target.source().type());
-            assertEquals(containerId, target.source().containerId());
-            assertEquals(0, target.slot());
+    void creativeRequestsUseArmorAndOffhandWireSlots() {
+        for (final Container container : List.of(new ArmorContainer(null), new OffhandContainer(null))) {
+            final BedrockItem selected = new BedrockItem(1);
+            selected.setAmount(1);
+            final List<ItemStackRequestAction> actions = InventoryPackets.creativeSlotActions(
+                    container, 0, BedrockItem.empty(), selected, 31, -5);
+
+            assertEquals(3, actions.size());
+            final ItemStackRequestAction.PlaceAction place = (ItemStackRequestAction.PlaceAction) actions.get(2);
+            assertEquals(container.getFullContainerName(0), place.destination().container());
+            assertEquals(container instanceof OffhandContainer ? 1 : 0, place.destination().slot());
+            assertEquals(1, place.count());
+            final BedrockItem previous = new BedrockItem(2);
+            previous.setAmount(4);
+            previous.setNetId(19);
+            final List<ItemStackRequestAction> replacement = InventoryPackets.creativeSlotActions(
+                    container, 0, previous, selected, 31, -7);
+            final ItemStackRequestAction.DestroyAction destroy =
+                    (ItemStackRequestAction.DestroyAction) replacement.get(2);
+            assertEquals(container.getFullContainerName(0), destroy.item().container());
+            assertEquals(container instanceof OffhandContainer ? 1 : 0, destroy.item().slot());
+            assertEquals(19, destroy.item().stackNetworkId());
+        }
+    }
+
+    private static final class CloseFixture {
+
+        private final Map<Class<?>, Object> storage = new HashMap<>();
+        private final UserConnection user = (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
+                (proxy, method, args) -> method.getName().equals("get") ? this.storage.get(args[0]) : null);
+        private final ClosingInventoryTracker inventory = new ClosingInventoryTracker(this.user);
+        private final RecordingCreativeRequests requests = new RecordingCreativeRequests(this.user);
+
+        private CloseFixture() {
+            this.storage.put(InventoryTracker.class, this.inventory);
+            this.storage.put(InventoryRequestTracker.class, this.requests);
+        }
+
+        private PacketWrapper closePacket(final ContainerType type, final boolean serverInitiated) {
+            final ByteBuf data = Unpooled.buffer();
+            data.writeByte(type.getValue());
+            data.writeBoolean(serverInitiated);
+            final PacketWrapper packet = new PacketWrapperImpl(0, data, this.user);
+            packet.write(Types.VAR_INT, 0);
+            return packet;
+        }
+    }
+
+    private static final class ClosingInventoryTracker extends InventoryTracker {
+
+        private boolean serverInitiated;
+
+        private ClosingInventoryTracker(final UserConnection user) {
+            super(user);
+        }
+
+        @Override
+        public void setCurrentContainerClosed(final boolean serverInitiated) {
+            this.serverInitiated = serverInitiated;
+            super.setCurrentContainerClosed(false);
+        }
+    }
+
+    private static final class RecordingCreativeRequests extends InventoryRequestTracker {
+
+        private final List<Integer> creativeSlots = new ArrayList<>();
+        private final List<Item> creativeItems = new ArrayList<>();
+
+        private RecordingCreativeRequests(final UserConnection user) {
+            super(user);
+        }
+
+        @Override
+        public boolean queueCreativeSlot(final InventoryContainer inventory, final int javaSlot, final Item item) {
+            this.creativeSlots.add(javaSlot);
+            this.creativeItems.add(item.copy());
+            return true;
         }
     }
 

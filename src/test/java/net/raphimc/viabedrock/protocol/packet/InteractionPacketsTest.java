@@ -9,11 +9,31 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUseTriggerType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUsePredictedResult;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.Set;
+import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class InteractionPacketsTest {
@@ -29,10 +49,132 @@ class InteractionPacketsTest {
     }
 
     @Test
-    void flightRocketRoutingRequiresGlidingAndAcceptsEitherHand() {
+    void flightRocketIdentificationRequiresGliding() {
         assertTrue(InteractionPackets.isFlightRocket("minecraft:firework_rocket", true));
         assertFalse(InteractionPackets.isFlightRocket("minecraft:firework_rocket", false));
         assertFalse(InteractionPackets.isFlightRocket("minecraft:firework_star", true));
+    }
+
+    @Test
+    void javaOffhandFallbackDoesNotStartConsumptionOrQueueFlightBoost() {
+        final ClientPlayerEntity player = player();
+        player.setGliding(true);
+        final BedrockItem item = new BedrockItem(1);
+        assertNull(InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.OFF_HAND,
+                2, item, "minecraft:firework_rocket", Set.of()));
+        assertTrue(player.pendingFlightItemUses().isEmpty());
+        assertTrue(player.authInputData().isEmpty());
+
+        assertNull(InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.OFF_HAND,
+                2, item, "minecraft:apple", Set.of("minecraft:is_food")));
+        assertTrue(player.authInputData().isEmpty());
+        assertFalse(player.isShieldBlocking());
+    }
+
+    @Test
+    void offhandShieldUseBlocksThroughSneakingWithoutAnInventoryTransaction() {
+        final ClientPlayerEntity player = player();
+        assertNull(InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.OFF_HAND,
+                2, new BedrockItem(1), "minecraft:shield", Set.of()));
+        assertEquals(InteractionHand.OFF_HAND, player.shieldBlockingHand());
+        player.updateBedrockSneakingInput();
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.StartSneaking));
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.Sneaking));
+        assertFalse(player.authInputData().contains(PlayerAuthInputData.StartUsingItem));
+        assertTrue(player.pendingFlightItemUses().isEmpty());
+    }
+
+    @Test
+    void mainhandConsumptionAndFlightBoostKeepTheirNativeRoutes() {
+        final ClientPlayerEntity player = player();
+        final BedrockItem item = new BedrockItem(1);
+        final var consumption = InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.MAIN_HAND,
+                2, item, "minecraft:apple", Set.of("minecraft:is_food"));
+        assertNotNull(consumption);
+        final var use = (InventoryTransactionData.UseItemTransactionData) consumption.transactionData();
+        assertEquals(HandSlot.Mainhand, use.handSlot());
+        assertEquals(2, use.hotbarSlot());
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.StartUsingItem));
+
+        player.authInputData().clear();
+        player.setGliding(true);
+        item.setAmount(3);
+        item.setNetId(27);
+        assertNull(InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.MAIN_HAND,
+                2, item, "minecraft:firework_rocket", Set.of()));
+        assertEquals(1, player.pendingFlightItemUses().size());
+        final var rocket = (InventoryTransactionData.UseItemTransactionData)
+                player.pendingFlightItemUses().getFirst().transactionData();
+        assertEquals(HandSlot.Mainhand, rocket.handSlot());
+        assertEquals(ItemUseTriggerType.Unknown, rocket.triggerType());
+        assertEquals(ItemUsePredictedResult.Failure, rocket.predictedResult());
+        final var actions = player.pendingFlightItemUses().getFirst().actions();
+        assertEquals(1, actions.size());
+        assertEquals(InventorySourceType.Container_Inventory, actions.get(0).source().type());
+        assertEquals(ContainerID.CONTAINER_ID_INVENTORY.getValue(), actions.get(0).source().containerId());
+        assertEquals(2, actions.get(0).slot());
+        assertEquals(3, actions.get(0).fromItem().amount());
+        assertEquals(2, actions.get(0).toItem().amount());
+        assertEquals(3, rocket.itemInHand().amount());
+        assertEquals(3, item.amount());
+        assertEquals(27, item.netId());
+        assertNull(actions.get(0).fromItem().netId());
+        assertNull(actions.get(0).toItem().netId());
+        assertNull(rocket.itemInHand().netId());
+        assertTrue(player.authInputData().isEmpty());
+    }
+
+    @Test
+    void finalFlightRocketPredictsAnEmptySlotWithoutConsumingTheHeldSnapshot() {
+        final ClientPlayerEntity player = player();
+        player.setGliding(true);
+        final BedrockItem item = new BedrockItem(1);
+        assertNull(InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.MAIN_HAND,
+                2, item, "minecraft:firework_rocket", Set.of()));
+        final var action = player.pendingFlightItemUses().getFirst().actions().get(0);
+        assertEquals(1, action.fromItem().amount());
+        assertTrue(action.toItem().isEmpty());
+        assertEquals(1, item.amount());
+    }
+
+    @Test
+    void glideRocketLegacyIdsStaySeparateFromStackRequestsAndOtherSessions() {
+        final ClientPlayerEntity player = player();
+        player.setGliding(true);
+        final InventoryRequestTracker requests = new InventoryRequestTracker(user());
+        final BedrockItem item = new BedrockItem(1);
+        item.setAmount(3);
+        assertEquals(-3, requests.nextRequestId());
+        assertNull(InteractionPackets.beginItemUse(player, requests, InteractionHand.MAIN_HAND,
+                2, item, "minecraft:firework_rocket", Set.of()));
+        final var first = player.pendingFlightItemUses().removeFirst();
+        assertEquals(-4, first.legacyRequestId());
+        assertEquals(1, first.legacySlots().size());
+        assertEquals(ContainerEnumName.InventoryContainer, first.legacySlots().get(0).container());
+        assertArrayEquals(new byte[]{2}, first.legacySlots().get(0).slots());
+        assertEquals(-5, requests.nextRequestId());
+
+        assertNull(InteractionPackets.beginItemUse(player, requests, InteractionHand.OFF_HAND,
+                2, item, "minecraft:firework_rocket", Set.of()));
+        assertTrue(player.pendingFlightItemUses().isEmpty());
+        assertNull(InteractionPackets.beginItemUse(player, requests, InteractionHand.MAIN_HAND,
+                2, item, "minecraft:firework_rocket", Set.of()));
+        assertEquals(-6, player.pendingFlightItemUses().removeFirst().legacyRequestId());
+        assertEquals(-7, requests.nextRequestId());
+        assertEquals(-4, new InventoryRequestTracker(user()).nextLegacyRequestId());
+        assertFalse(requests.hasPending());
+        assertEquals(3, item.amount());
+    }
+
+    private static UserConnection user() {
+        return (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
+                (proxy, method, args) -> null);
+    }
+
+    private static ClientPlayerEntity player() {
+        return new ClientPlayerEntity(user(), 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0));
     }
 
 }

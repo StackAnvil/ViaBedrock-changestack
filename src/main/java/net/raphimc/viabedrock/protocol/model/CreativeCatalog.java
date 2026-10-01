@@ -73,16 +73,14 @@ public final class CreativeCatalog {
         return this.byJavaItemId.containsKey(identifier);
     }
 
-    public BedrockItem creativeItem(final Item javaItem) {
+    public Entry creativeEntry(final Item javaItem) {
         final CompoundTag data = javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA);
         final int entryId = data != null && data.get(ENTRY_KEY) instanceof IntTag id ? id.asInt() : 0;
         final Entry entry = entryId != 0 ? this.byEntryId.get(entryId) : this.byJavaItemId.get(javaItem.identifier());
         if (entry == null || entry.javaItem().identifier() != javaItem.identifier()) {
             return null;
         }
-        final BedrockItem result = entry.bedrockItem().copy();
-        result.setAmount(javaItem.amount());
-        return result;
+        return entry;
     }
 
     public record Group(int category, String name, Item icon) {

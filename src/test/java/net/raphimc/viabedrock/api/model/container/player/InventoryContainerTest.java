@@ -55,12 +55,18 @@ class InventoryContainerTest {
         final ItemStackRequestAction.CraftRecipeAction craft = assertInstanceOf(
                 ItemStackRequestAction.CraftRecipeAction.class, actions.get(0));
         assertEquals(37, craft.recipeNetworkId());
+        final ItemStackRequestAction.CraftResultsDeprecatedAction results = assertInstanceOf(
+                ItemStackRequestAction.CraftResultsDeprecatedAction.class, actions.get(1));
+        assertEquals(1, results.timesCrafted());
+        assertEquals(1, results.resultItems().size());
+        assertEquals(2, results.resultItems().get(0).identifier());
+        assertEquals(1, results.resultItems().get(0).amount());
         final ItemStackRequestAction.ConsumeAction consume = assertInstanceOf(
-                ItemStackRequestAction.ConsumeAction.class, actions.get(1));
+                ItemStackRequestAction.ConsumeAction.class, actions.get(2));
         assertEquals(30, consume.item().slot());
         assertEquals(19, consume.item().stackNetworkId());
         final ItemStackRequestAction.PlaceAction place = assertInstanceOf(
-                ItemStackRequestAction.PlaceAction.class, actions.get(2));
+                ItemStackRequestAction.PlaceAction.class, actions.get(3));
         assertEquals(ContainerEnumName.CreatedOutputContainer, place.source().container().name());
         assertEquals(50, place.source().slot());
         assertEquals(-3, place.source().stackNetworkId());
@@ -92,11 +98,15 @@ class InventoryContainerTest {
         final ItemStackRequestAction.CraftRecipeAction craft = assertInstanceOf(
                 ItemStackRequestAction.CraftRecipeAction.class, actions.get(0));
         assertEquals(4, craft.numberOfRequestedCrafts());
+        final ItemStackRequestAction.CraftResultsDeprecatedAction results = assertInstanceOf(
+                ItemStackRequestAction.CraftResultsDeprecatedAction.class, actions.get(1));
+        assertEquals(4, results.timesCrafted());
+        assertEquals(1, results.resultItems().get(0).amount());
         final ItemStackRequestAction.ConsumeAction consume = assertInstanceOf(
-                ItemStackRequestAction.ConsumeAction.class, actions.get(1));
+                ItemStackRequestAction.ConsumeAction.class, actions.get(2));
         assertEquals(4, consume.count());
         final ItemStackRequestAction.PlaceAction place = assertInstanceOf(
-                ItemStackRequestAction.PlaceAction.class, actions.get(2));
+                ItemStackRequestAction.PlaceAction.class, actions.get(3));
         assertEquals(4, place.count());
         assertEquals(23, place.destination().stackNetworkId());
     }

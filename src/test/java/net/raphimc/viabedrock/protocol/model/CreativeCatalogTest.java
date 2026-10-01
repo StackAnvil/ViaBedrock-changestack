@@ -23,12 +23,14 @@ class CreativeCatalogTest {
                 new CreativeCatalog.Entry(11, 0, new BedrockItem(100), paper, true, false),
                 new CreativeCatalog.Entry(12, 0, new BedrockItem(101), paper, true, false)));
 
-        assertEquals(100, catalog.creativeItem(catalog.entries().get(0).javaItem()).identifier());
-        assertEquals(101, catalog.creativeItem(catalog.entries().get(1).javaItem()).identifier());
+        assertEquals(100, catalog.creativeEntry(catalog.entries().get(0).javaItem()).bedrockItem().identifier());
+        assertEquals(101, catalog.creativeEntry(catalog.entries().get(1).javaItem()).bedrockItem().identifier());
+        assertEquals(11, catalog.creativeEntry(catalog.entries().get(0).javaItem()).netId());
+        assertEquals(12, catalog.creativeEntry(catalog.entries().get(1).javaItem()).netId());
         assertEquals(11, catalog.entries().get(0).javaItem().dataContainer().get(StructuredDataKey.CUSTOM_DATA)
                 .getInt("viabedrock:creative_entry"));
-        assertEquals(100, catalog.creativeItem(paper).identifier());
-        assertNull(catalog.creativeItem(javaItem(2)));
+        assertEquals(100, catalog.creativeEntry(paper).bedrockItem().identifier());
+        assertNull(catalog.creativeEntry(javaItem(2)));
     }
 
     @Test
@@ -38,9 +40,10 @@ class CreativeCatalogTest {
                 new CreativeCatalog.Entry(21, 0, new BedrockItem(200), mapped, true, false),
                 new CreativeCatalog.Entry(22, 0, new BedrockItem(201), mapped, false, true)));
 
-        assertEquals(201, catalog.creativeItem(mapped).identifier());
-        assertEquals(200, catalog.creativeItem(catalog.entries().get(0).javaItem()).identifier());
-        assertEquals(201, catalog.creativeItem(catalog.entries().get(1).javaItem()).identifier());
+        assertEquals(201, catalog.creativeEntry(mapped).bedrockItem().identifier());
+        assertEquals(22, catalog.creativeEntry(mapped).netId());
+        assertEquals(200, catalog.creativeEntry(catalog.entries().get(0).javaItem()).bedrockItem().identifier());
+        assertEquals(201, catalog.creativeEntry(catalog.entries().get(1).javaItem()).bedrockItem().identifier());
     }
 
     private static Item javaItem(final int identifier) throws ReflectiveOperationException {

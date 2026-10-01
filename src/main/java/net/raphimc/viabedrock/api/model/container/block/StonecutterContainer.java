@@ -86,13 +86,8 @@ public final class StonecutterContainer extends Container {
     }
 
     @Override
-    public BedrockItem getItem(final int slot) {
-        return this.items[this.javaSlot(slot)];
-    }
-
-    @Override
-    public boolean setItem(final int slot, final BedrockItem item) {
-        return super.setItem(this.javaSlot(slot), item);
+    protected int itemIndex(final int slot) {
+        return this.javaSlot(slot);
     }
 
     @Override

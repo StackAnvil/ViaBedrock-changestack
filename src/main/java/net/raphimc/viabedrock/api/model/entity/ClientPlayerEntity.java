@@ -74,6 +74,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private final List<AuthInputBlockAction> authInputBlockActions = new ArrayList<>();
     private ItemStackRequestInfo authInputItemStackRequest;
     private BedrockInventoryTransaction authInputItemInteraction;
+    private final Deque<BedrockInventoryTransaction> pendingFlightItemUses = new ArrayDeque<>();
     private Set<InputFlag> inputFlags = EnumSet.noneOf(InputFlag.class);
     private Set<InputFlag> prevInputFlags = EnumSet.noneOf(InputFlag.class);
     private boolean horizontalCollision;
@@ -233,6 +234,10 @@ public class ClientPlayerEntity extends PlayerEntity {
                 this.waitingForPositionSync = false;
             }
         } else {
+            if (this.pendingTeleportId == teleportId) {
+                this.pendingTeleportId = 0;
+                this.waitingForPositionSync = false;
+            }
             this.serverSideTeleportConfirmed = true;
             if (!this.initiallySpawned) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received teleport confirm for teleport id " + teleportId + " but player is not spawned yet");
@@ -385,7 +390,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             return;
         }
 
-        final Position3f vehiclePosition = vehicle.position();
+        final Position3f vehiclePosition = vehicle.javaPosition();
         this.setPosition(vehiclePosition.add(0F, this.eyeOffset(), 0F));
         this.setMountEntityRuntimeId(-1);
         this.requestedDismount = false;
@@ -566,6 +571,10 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public BedrockInventoryTransaction authInputItemInteraction() {
         return this.authInputItemInteraction;
+    }
+
+    public Deque<BedrockInventoryTransaction> pendingFlightItemUses() {
+        return this.pendingFlightItemUses;
     }
 
     public void setAuthInputItemInteraction(final BedrockInventoryTransaction transaction) {

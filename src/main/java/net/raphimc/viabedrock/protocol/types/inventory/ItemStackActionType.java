@@ -71,6 +71,9 @@ public final class ItemStackActionType extends Type<ItemStackRequestAction> {
         } else if (value instanceof ItemStackRequestAction.CraftRecipeAction action) {
             BedrockTypes.UNSIGNED_VAR_INT.write(buffer, action.recipeNetworkId());
             buffer.writeByte(action.numberOfRequestedCrafts());
+        } else if (value instanceof ItemStackRequestAction.CraftCreativeAction action) {
+            BedrockTypes.UNSIGNED_VAR_INT.write(buffer, action.creativeItemNetworkId());
+            buffer.writeByte(action.numberOfRequestedCrafts());
         } else if (value instanceof ItemStackRequestAction.CraftRecipeOptionalAction action) {
             BedrockTypes.UNSIGNED_VAR_INT.write(buffer, action.recipeNetworkId());
             BedrockTypes.INT_LE.write(buffer, action.filteredStringIndex());

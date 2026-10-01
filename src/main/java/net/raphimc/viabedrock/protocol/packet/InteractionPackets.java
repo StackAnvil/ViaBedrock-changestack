@@ -34,6 +34,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransacti
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.model.inventory.LegacySetItemSlotData;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -52,6 +53,7 @@ import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.List;
@@ -106,45 +108,42 @@ public final class InteractionPackets {
             return true;
         }
 
-        final BedrockItem droppedItem = currentItem.copy();
-        if (action == PlayerActionAction.DROP_ITEM) {
-            droppedItem.setAmount(1);
-        }
-
-        BedrockItem remainingItem = currentItem.copy();
-        if (action == PlayerActionAction.DROP_ITEM && currentItem.amount() > 1) {
-            remainingItem.setAmount(currentItem.amount() - 1);
-        } else {
-            remainingItem = BedrockItem.empty();
-        }
-
-        final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
-                0,
-                null,
-                List.of(
-                        new InventoryActionData(
-                                new InventorySource(InventorySourceType.World_Interaction, ContainerID.CONTAINER_ID_NONE.getValue(), InventorySourceFlags.No_Flag),
-                                0,
-                                BedrockItem.empty(),
-                                droppedItem
-                        ),
-                        new InventoryActionData(
-                                new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
-                                inventory.getSelectedHotbarSlot(),
-                                currentItem,
-                                remainingItem
-                        )
-                ),
-                ComplexInventoryTransaction_Type.NormalTransaction,
-                new InventoryTransactionData.NormalTransactionData()
-        );
+        final BedrockInventoryTransaction transaction = dropTransaction(currentItem,
+                inventory.getSelectedHotbarSlot(), action == PlayerActionAction.DROP_ALL_ITEMS);
         final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
         transactionPacket.write(transactionRewriter.getInventoryTransactionType(), transaction);
         transactionPacket.sendToServer(BedrockProtocol.class);
         return true;
     }
 
-    public static void sendUseItemOnBlock(final UserConnection user, final InteractionHand hand, final BlockPosition position, final int faceInt,
+    static BedrockInventoryTransaction dropTransaction(
+            final BedrockItem currentItem, final int hotbarSlot, final boolean dropAll) {
+        final BedrockItem droppedItem = currentItem.copy();
+        if (!dropAll) {
+            droppedItem.setAmount(1);
+        }
+        final BedrockItem remainingItem;
+        if (!dropAll && currentItem.amount() > 1) {
+            remainingItem = currentItem.copy();
+            remainingItem.setAmount(currentItem.amount() - 1);
+        } else {
+            remainingItem = BedrockItem.empty();
+        }
+        return new BedrockInventoryTransaction(
+                0, null, List.of(
+                        new InventoryActionData(
+                                new InventorySource(InventorySourceType.Container_Inventory,
+                                        ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
+                                hotbarSlot, currentItem, remainingItem),
+                        new InventoryActionData(
+                                new InventorySource(InventorySourceType.World_Interaction,
+                                        ContainerID.CONTAINER_ID_NONE.getValue(), InventorySourceFlags.No_Flag),
+                                0, BedrockItem.empty(), droppedItem)),
+                ComplexInventoryTransaction_Type.NormalTransaction,
+                new InventoryTransactionData.NormalTransactionData());
+    }
+
+    public static void sendUseItemOnBlock(final UserConnection user, final BlockPosition position, final int faceInt,
                                           final Position3f clickPosition, final boolean insideBlock) {
         final Direction direction = Direction.getFromVerticalId(faceInt);
         if (direction == null) {
@@ -156,17 +155,8 @@ public final class InteractionPackets {
         final InventoryTracker inventoryTracker = user.get(InventoryTracker.class);
         final ChunkTracker chunkTracker = user.get(ChunkTracker.class);
         final InventoryTransactionRewriter inventoryTransactionRewriter = user.get(InventoryTransactionRewriter.class);
-        final HandSlot bedrockHand = hand == InteractionHand.OFF_HAND ? HandSlot.Offhand : HandSlot.Mainhand;
-        final int slot = hand == InteractionHand.OFF_HAND ? 0 : inventoryTracker.getInventoryContainer().getSelectedHotbarSlot();
-        final int containerId = hand == InteractionHand.OFF_HAND
-                ? ContainerID.CONTAINER_ID_OFFHAND.getValue()
-                : ContainerID.CONTAINER_ID_INVENTORY.getValue();
-        final BedrockItem usedItem = hand == InteractionHand.OFF_HAND
-                ? inventoryTracker.getOffhandContainer().getItem(0)
-                : inventoryTracker.getInventoryContainer().getSelectedHotbarItem();
-        if (hand == InteractionHand.OFF_HAND && usedItem.isEmpty()) {
-            return;
-        }
+        final int slot = inventoryTracker.getInventoryContainer().getSelectedHotbarSlot();
+        final BedrockItem usedItem = inventoryTracker.getInventoryContainer().getSelectedHotbarItem();
 
         // The bedrock client will send a start item use on action to the server first.
         PlayerActionPacketFactory.sendBedrockPlayerAction(
@@ -195,7 +185,7 @@ public final class InteractionPackets {
                 null,
                 List.of(
                         new InventoryActionData(
-                                new InventorySource(InventorySourceType.Container_Inventory, containerId, InventorySourceFlags.No_Flag),
+                                new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
                                 slot,
                                 usedItem,
                                 predictedToItem
@@ -208,7 +198,7 @@ public final class InteractionPackets {
                         position,
                         faceInt,
                         slot,
-                        bedrockHand,
+                        HandSlot.Mainhand,
                         usedItem,
                         clientPlayer.position(),
                         clickPosition,
@@ -249,58 +239,25 @@ public final class InteractionPackets {
                 return;
             }
             final InteractionHand hand = InteractionHand.values()[javaHand];
-            final HandSlot bedrockHand = hand == InteractionHand.OFF_HAND ? HandSlot.Offhand : HandSlot.Mainhand;
-            final int slot = hand == InteractionHand.OFF_HAND ? 0 : inventoryContainer.getSelectedHotbarSlot();
             final BedrockItem usedItem = hand == InteractionHand.OFF_HAND
                     ? inventoryTracker.getOffhandContainer().getItem(0)
                     : inventoryContainer.getSelectedHotbarItem();
-            if (usedItem.isEmpty()) {
-                wrapper.cancel();
-                return;
-            }
-
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
-            final int shieldId = itemRewriter.getItems().getOrDefault("minecraft:shield", -1);
-            if (usedItem.identifier() == shieldId) {
-                clientPlayer.setShieldBlockingHand(hand);
-            } else {
-                clientPlayer.setShieldBlockingHand(null);
-            }
             final String itemIdentifier = itemRewriter.getItems().inverse().get(usedItem.identifier());
-            final boolean flightRocket = isFlightRocket(itemIdentifier, clientPlayer.isGliding());
-            if (isContinuousUseItem(itemIdentifier, BedrockProtocol.MAPPINGS.getBedrockItemTags().getOrDefault(itemIdentifier, Set.of()))) {
-                clientPlayer.addAuthInputData(PlayerAuthInputData.StartUsingItem);
-            }
-
-            // Bedrock's authoritative inventory update supplies the consumed or replacement item.
-            // Native air-use transactions have no predicted slot actions, even when a rocket is consumed.
-            final BedrockInventoryTransaction inventoryTransaction = new BedrockInventoryTransaction(
-                    0, // legacy request id
-                    null,
-                    null,
-                    ComplexInventoryTransaction_Type.ItemUseTransaction,
-                    new InventoryTransactionData.UseItemTransactionData(
-                            ItemUseActionType.Use,
-                            flightRocket ? ItemUseTriggerType.Player_Input : ItemUseTriggerType.Unknown,
-                            new BlockPosition(0, 0, 0), // block position
-                            255, // block face
-                            slot,
-                            bedrockHand,
-                            usedItem,
-                            entityTracker.getClientPlayer().position(),
-                            Position3f.ZERO, // click position
-                            0, // block runtime id
-                            flightRocket ? ItemUsePredictedResult.Success : ItemUsePredictedResult.Failure,
-                            ItemUseClientCooldownState.Off
-                    )
-            );
-            if (flightRocket) {
-                clientPlayer.setAuthInputItemInteraction(inventoryTransaction);
+            final BedrockInventoryTransaction transaction = beginItemUse(clientPlayer,
+                    wrapper.user().get(InventoryRequestTracker.class), hand,
+                    inventoryContainer.getSelectedHotbarSlot(), usedItem, itemIdentifier,
+                    itemIdentifier == null ? Set.of()
+                            : BedrockProtocol.MAPPINGS.getBedrockItemTags().getOrDefault(itemIdentifier, Set.of()));
+            if (transaction == null) {
                 wrapper.cancel();
+                if (hand == InteractionHand.OFF_HAND && !"minecraft:shield".equals(itemIdentifier)) {
+                    PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryContainer);
+                }
                 return;
             }
-            wrapper.write(inventoryTransactionRewriter.getInventoryTransactionType(), inventoryTransaction);
+            wrapper.write(inventoryTransactionRewriter.getInventoryTransactionType(), transaction);
         });
 
         protocol.registerServerbound(ServerboundPackets26_3.USE_ITEM_ON, null, wrapper -> {
@@ -320,26 +277,31 @@ public final class InteractionPackets {
 
             final int sequence = wrapper.read(Types.VAR_INT);
             final Direction direction = Direction.getFromVerticalId(faceInt);
-            if (direction == null || (hand == InteractionHand.OFF_HAND
-                    && wrapper.user().get(InventoryTracker.class).getOffhandContainer().getItem(0).isEmpty())) {
+            if (direction == null) {
                 PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
                 return;
             }
             final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
-            if (hand == InteractionHand.MAIN_HAND) {
-                wrapper.user().get(BlockInteractionSoundTracker.class).recordInteraction(position,
-                        BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(chunkTracker.getJavaBlockState(position)));
-            }
             final BlockPosition placedPosition = insideBlock ? position : position.getRelative(direction.blockFace());
+            if (hand == InteractionHand.OFF_HAND) {
+                PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, chunkTracker.getJavaBlockState(position));
+                if (!placedPosition.equals(position)) {
+                    PacketFactory.sendJavaBlockUpdate(wrapper.user(), placedPosition, chunkTracker.getJavaBlockState(placedPosition));
+                }
+                PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
+                PacketFactory.sendJavaContainerSetContent(wrapper.user(),
+                        wrapper.user().get(InventoryTracker.class).getInventoryContainer());
+                return;
+            }
+            wrapper.user().get(BlockInteractionSoundTracker.class).recordInteraction(position,
+                    BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(chunkTracker.getJavaBlockState(position)));
             final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
-            final BedrockItem usedItem = hand == InteractionHand.MAIN_HAND
-                    ? inventoryTracker.getInventoryContainer().getSelectedHotbarItem()
-                    : inventoryTracker.getOffhandContainer().getItem(0);
+            final BedrockItem usedItem = inventoryTracker.getInventoryContainer().getSelectedHotbarItem();
             if (usedItem.blockRuntimeId() != 0) {
                 wrapper.user().get(BlockInteractionSoundTracker.class).recordPlacement(position, placedPosition);
             }
             chunkTracker.trackBlockPrediction(sequence, position, placedPosition);
-            sendUseItemOnBlock(wrapper.user(), hand, position, faceInt, clickPosition, insideBlock);
+            sendUseItemOnBlock(wrapper.user(), position, faceInt, clickPosition, insideBlock);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.INVENTORY_TRANSACTION, null, wrapper -> {
             final InventoryTransactionRewriter inventoryTransactionRewriter = wrapper.user().get(InventoryTransactionRewriter.class);
@@ -384,6 +346,58 @@ public final class InteractionPackets {
             sendPassengerUpdates(wrapper, entityTracker);
         });
 
+    }
+
+    static BedrockInventoryTransaction beginItemUse(final ClientPlayerEntity player,
+            final InventoryRequestTracker requests, final InteractionHand hand, final int hotbarSlot, final BedrockItem item,
+            final String identifier, final Set<String> tags) {
+        if (item.isEmpty()) {
+            return null;
+        }
+        if ("minecraft:shield".equals(identifier)) {
+            player.setShieldBlockingHand(hand);
+            return null;
+        }
+        if (hand == InteractionHand.OFF_HAND) {
+            return null;
+        }
+        player.setShieldBlockingHand(null);
+        if (isContinuousUseItem(identifier, tags)) {
+            player.addAuthInputData(PlayerAuthInputData.StartUsingItem);
+        }
+        final boolean flightRocket = isFlightRocket(identifier, player.isGliding());
+        int legacyRequestId = 0;
+        List<LegacySetItemSlotData> legacySlots = null;
+        List<InventoryActionData> actions = null;
+        final BedrockItem heldItem = item.copy();
+        if (flightRocket) {
+            heldItem.setNetId(null);
+        }
+        if (flightRocket && player.javaGameMode() != GameMode.CREATIVE) {
+            final BedrockItem remaining = heldItem.copy();
+            remaining.setAmount(remaining.amount() - 1);
+            legacyRequestId = requests.nextLegacyRequestId();
+            legacySlots = List.of(new LegacySetItemSlotData(
+                    ContainerEnumName.InventoryContainer, new byte[]{(byte) hotbarSlot}));
+            actions = List.of(new InventoryActionData(
+                    new InventorySource(InventorySourceType.Container_Inventory,
+                            ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
+                    hotbarSlot, heldItem.copy(), remaining.amount() > 0 ? remaining : BedrockItem.empty()));
+        }
+        final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
+                legacyRequestId, legacySlots, actions, ComplexInventoryTransaction_Type.ItemUseTransaction,
+                new InventoryTransactionData.UseItemTransactionData(
+                        ItemUseActionType.Use,
+                        ItemUseTriggerType.Unknown,
+                        new BlockPosition(0, 0, 0), 255, hotbarSlot, HandSlot.Mainhand, heldItem,
+                        player.position(), Position3f.ZERO, 0,
+                        ItemUsePredictedResult.Failure,
+                        ItemUseClientCooldownState.Off));
+        if (flightRocket) {
+            player.pendingFlightItemUses().addLast(transaction);
+            return null;
+        }
+        return transaction;
     }
 
     static boolean isContinuousUseItem(final String identifier, final Set<String> tags) {

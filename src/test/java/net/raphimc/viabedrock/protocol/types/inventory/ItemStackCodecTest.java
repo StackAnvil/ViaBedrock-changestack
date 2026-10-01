@@ -145,6 +145,19 @@ class ItemStackCodecTest {
     }
 
     @Test
+    void protocol2193CreativeCraftRetainsPaletteIdAndRequestedCount() {
+        final ItemStackActionType type = new ItemStackActionType(
+                new BedrockItemType(0, new Int2ObjectOpenHashMap<>(), false));
+        final ByteBuf buffer = Unpooled.buffer();
+        try {
+            type.write(buffer, new ItemStackRequestAction.CraftCreativeAction(300, 4));
+            assertArrayEquals(new byte[]{12, 14, (byte) 0xAC, 2, 4}, bytes(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void protocol2193OptionalCraftUsesLegacyActionByte() {
         final ItemStackActionType type = new ItemStackActionType(
                 new BedrockItemType(0, new Int2ObjectOpenHashMap<>(), false));

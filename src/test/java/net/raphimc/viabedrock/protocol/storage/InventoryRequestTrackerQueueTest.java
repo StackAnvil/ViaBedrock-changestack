@@ -59,6 +59,38 @@ class InventoryRequestTrackerQueueTest {
         assertFalse(fixture.requests.hasPending());
     }
 
+    @Test
+    void globalInventoryInteractionsWaitForOpenAcknowledgementAfterLocalScreenClose() {
+        final Fixture fixture = new Fixture();
+        final List<Integer> applied = new ArrayList<>();
+        assertTrue(fixture.requests.queueInteraction(new InventoryRequestTracker.QueuedInteraction() {
+            @Override
+            public Container container() {
+                return fixture.container;
+            }
+
+            @Override
+            public boolean isScreenInteraction() {
+                return false;
+            }
+
+            @Override
+            public boolean apply() {
+                applied.add(1);
+                return true;
+            }
+        }));
+        assertTrue(fixture.requests.beginInventoryOpen());
+        fixture.requests.clearQueuedScreenInteractions();
+        fixture.requests.drainQueuedInteractions();
+        assertTrue(applied.isEmpty());
+        assertTrue(fixture.requests.isWaitingForInventoryOpen());
+
+        fixture.requests.handleInventoryOpen(fixture.container);
+        assertEquals(List.of(1), applied);
+        assertFalse(fixture.requests.isWaitingForInventoryOpen());
+    }
+
     private static final class Fixture {
 
         private final Map<Class<?>, Object> storage = new HashMap<>();

@@ -95,7 +95,13 @@ public class InventoryContainer extends Container {
 
     @Override
     public boolean ownsBedrockSlot(final FullContainerName name, final int slot) {
-        return slot >= 0 && slot < this.size() && name.equals(this.getFullContainerName(slot));
+        if (slot < 0 || slot >= this.size() || name == null || name.dynamicId() != null) {
+            return false;
+        }
+        return switch (name.name()) {
+            case InventoryContainer, HotbarContainer, CombinedHotbarAndInventoryContainer -> true;
+            default -> false;
+        };
     }
 
     @Override
@@ -286,6 +292,8 @@ public class InventoryContainer extends Container {
             final int crafts, final int outputAmount, final int destinationNetId) {
         final List<ItemStackRequestAction> actions = new ArrayList<>();
         actions.add(new ItemStackRequestAction.CraftRecipeAction(match.data().networkId(), crafts));
+        actions.add(new ItemStackRequestAction.CraftResultsDeprecatedAction(
+                List.of(craftingResult(match.data()).copy()), crafts));
         for (int index = 0; index < match.amounts().length; index++) {
             final int amount = match.amounts()[index];
             if (amount == 0) {
@@ -346,7 +354,8 @@ public class InventoryContainer extends Container {
     protected void onSlotChanged(
             final int slot, final BedrockItem oldItem, final BedrockItem newItem) {
         super.onSlotChanged(slot, oldItem, newItem);
-        if (slot == this.selectedHotbarSlot) {
+        if (slot == this.selectedHotbarSlot
+                && !this.user.get(InventoryRequestTracker.class).isPredictingClick()) {
             final PacketWrapper mobEquipment =
                     PacketWrapper.create(ServerboundBedrockPackets.MOB_EQUIPMENT, this.user);
             this.onSelectedHotbarSlotChanged(oldItem, newItem, mobEquipment);

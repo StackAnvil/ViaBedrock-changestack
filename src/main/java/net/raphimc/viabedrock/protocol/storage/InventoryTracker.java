@@ -179,7 +179,7 @@ public class InventoryTracker extends StoredObject {
         if (this.pendingCloseContainer != null) {
             throw new IllegalStateException("There is already another container pending close");
         }
-        this.clearQueuedInteractions();
+        this.clearQueuedScreenInteractions();
         if (this.currentContainer == container) {
             this.currentContainer = null;
         }
@@ -187,13 +187,17 @@ public class InventoryTracker extends StoredObject {
     }
 
     public void setCurrentContainerClosed(final boolean serverInitiated) {
-        this.clearQueuedInteractions();
+        this.clearQueuedScreenInteractions();
         if (serverInitiated) {
             PacketFactory.sendBedrockContainerClose(
                     this.user(), this.currentContainer.containerId(), ContainerType.NONE);
         }
         this.currentContainer = null;
         this.pendingCloseContainer = null;
+        final InventoryRequestTracker requests = this.user().get(InventoryRequestTracker.class);
+        if (requests != null) {
+            requests.drainQueuedInteractions();
+        }
     }
 
     public void closeScreenForInventoryRecovery() {
@@ -210,11 +214,29 @@ public class InventoryTracker extends StoredObject {
         this.pendingCloseContainer = null;
     }
 
+    private void clearQueuedScreenInteractions() {
+        final InventoryRequestTracker requestTracker = this.user().get(InventoryRequestTracker.class);
+        if (requestTracker != null) {
+            requestTracker.clearQueuedScreenInteractions();
+            requestTracker.keepPlayerInventoryOpen();
+        }
+    }
+
     private void clearQueuedInteractions() {
         final InventoryRequestTracker requestTracker = this.user().get(InventoryRequestTracker.class);
         if (requestTracker != null) {
             requestTracker.clearQueuedInteractions();
+            requestTracker.keepPlayerInventoryOpen();
         }
+    }
+
+    public void closeTemporaryPlayerInventory() {
+        if (!(this.currentContainer instanceof InventoryContainer)) {
+            throw new IllegalStateException("A temporary player inventory is not open");
+        }
+        this.markPendingClose(this.currentContainer);
+        PacketFactory.sendBedrockContainerClose(
+                this.user(), this.pendingCloseContainer.containerId(), ContainerType.NONE);
     }
 
     public void closeCurrentForm() {

@@ -32,14 +32,20 @@ class InventoryTrackerTest {
                 UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
                 (proxy, method, args) -> null);
         final InventoryTracker tracker = new InventoryTracker(user);
-        final FullContainerName inventoryName =
-                new FullContainerName(ContainerEnumName.CombinedHotbarAndInventoryContainer, null);
-
-        assertSame(tracker.getInventoryContainer(), tracker.getContainerFromName(inventoryName, 8));
-        assertTrue(tracker.getInventoryContainer().ownsBedrockSlot(inventoryName, 0));
-        assertTrue(tracker.getInventoryContainer().ownsBedrockSlot(inventoryName, 8));
-        assertTrue(tracker.getInventoryContainer().ownsBedrockSlot(inventoryName, 35));
-        assertFalse(tracker.getInventoryContainer().ownsBedrockSlot(inventoryName, 36));
+        for (final ContainerEnumName name : new ContainerEnumName[] {
+            ContainerEnumName.CombinedHotbarAndInventoryContainer,
+            ContainerEnumName.HotbarContainer, ContainerEnumName.InventoryContainer}) {
+            final FullContainerName inventoryName = new FullContainerName(name, null);
+            assertSame(tracker.getInventoryContainer(), tracker.getContainerFromName(inventoryName, 8));
+            assertTrue(tracker.getInventoryContainer().ownsBedrockSlot(inventoryName, 0));
+            assertTrue(tracker.getInventoryContainer().ownsBedrockSlot(inventoryName, 8));
+            assertTrue(tracker.getInventoryContainer().ownsBedrockSlot(inventoryName, 35));
+            assertFalse(tracker.getInventoryContainer().ownsBedrockSlot(inventoryName, -1));
+            assertFalse(tracker.getInventoryContainer().ownsBedrockSlot(inventoryName, 36));
+            assertFalse(tracker.getInventoryContainer().ownsBedrockSlot(new FullContainerName(name, 1), 8));
+        }
+        assertFalse(tracker.getInventoryContainer().ownsBedrockSlot(
+                new FullContainerName(ContainerEnumName.ArmorContainer, null), 0));
     }
 
     @Test
@@ -57,8 +63,8 @@ class InventoryTrackerTest {
         }
         assertFalse(tracker.getArmorContainer().ownsBedrockSlot(armorName, 4));
         assertSame(tracker.getOffhandContainer(), tracker.getContainerFromName(offhandName, 0));
-        assertTrue(tracker.getOffhandContainer().ownsBedrockSlot(offhandName, 0));
-        assertFalse(tracker.getOffhandContainer().ownsBedrockSlot(offhandName, 1));
+        assertFalse(tracker.getOffhandContainer().ownsBedrockSlot(offhandName, 0));
+        assertTrue(tracker.getOffhandContainer().ownsBedrockSlot(offhandName, 1));
     }
 
     @Test

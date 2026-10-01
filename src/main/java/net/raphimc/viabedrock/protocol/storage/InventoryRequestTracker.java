@@ -17,11 +17,12 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 
@@ -62,8 +63,10 @@ public class InventoryRequestTracker extends StoredObject {
     private final PendingInventoryOpenClicks pendingInventoryOpenClicks =
             new PendingInventoryOpenClicks();
     private int requestIdCounter = -1;
-    private boolean predictingClick;
+    private int legacyRequestIdCounter = -2;
     private long pendingSinceNanos;
+    private boolean closeTemporaryInventory;
+    private boolean predictingClick;
     private MineBlockRequest mineBlockRequest;
     private PendingLegacyOffhand pendingLegacyOffhand;
     private PendingLegacyCursorPlacement pendingLegacyCursorPlacement;
@@ -76,6 +79,11 @@ public class InventoryRequestTracker extends StoredObject {
 
     public int nextRequestId() {
         return this.requestIdCounter -= 2;
+    }
+
+    public int nextLegacyRequestId() {
+        this.legacyRequestIdCounter = Math.min(this.legacyRequestIdCounter, -2) - 2;
+        return this.legacyRequestIdCounter;
     }
 
     public void addRequest(final InventoryRequestStorage info) {
@@ -188,13 +196,37 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public boolean isWaitingForInventoryOpen() {
-        return !this.pendingInventoryOpenClicks.isEmpty();
+        return this.pendingInventoryOpenClicks.isWaiting();
+    }
+
+    public boolean beginInventoryOpen() {
+        return this.pendingInventoryOpenClicks.begin(System.nanoTime());
     }
 
     public boolean queueInventoryOpenClick(final int revision, final short slot,
                                            final byte button, final ContainerInput action) {
         return this.pendingInventoryOpenClicks.add(
                 new InventoryOpenClick(revision, slot, button, action), System.nanoTime());
+    }
+
+    public void openPlayerInventoryTemporarily() {
+        this.closeTemporaryInventory = true;
+    }
+
+    public void keepPlayerInventoryOpen() {
+        this.closeTemporaryInventory = false;
+    }
+
+    private void closeTemporaryInventoryIfIdle() {
+        if (!this.closeTemporaryInventory || this.hasPending()
+                || this.isWaitingForInventoryOpen() || !this.queuedInteractions.isEmpty()) {
+            return;
+        }
+        final InventoryTracker tracker = this.user().get(InventoryTracker.class);
+        if (tracker.getCurrentContainer() instanceof InventoryContainer) {
+            this.closeTemporaryInventory = false;
+            tracker.closeTemporaryPlayerInventory();
+        }
     }
 
     public void handleInventoryOpen(final Container container) {
@@ -213,19 +245,34 @@ public class InventoryRequestTracker extends StoredObject {
                 PacketFactory.sendJavaContainerSetContent(this.user(), container);
             }
         }
+        this.drainQueuedInteractions();
+        this.closeTemporaryInventoryIfIdle();
     }
 
     public boolean queueButtonClick(final Container container, final int button) {
         return this.queueInteraction(new QueuedButtonClick(container, button));
     }
 
-    private boolean queueInteraction(final QueuedInteraction interaction) {
+    public boolean queueCreativeSlot(final InventoryContainer inventory, final int javaSlot, final Item item) {
+        return this.queueInteraction(new QueuedCreativeSlot(this.user(), inventory, javaSlot, item.copy()));
+    }
+
+    boolean queueInteraction(final QueuedInteraction interaction) {
         if (this.recovery.isActive() || this.queuedInteractions.size() >= MAX_QUEUED_INTERACTIONS) {
             this.queuedInteractions.clear();
             return false;
         }
         this.queuedInteractions.addLast(interaction);
         return true;
+    }
+
+    public void clearQueuedScreenInteractions() {
+        this.queuedInteractions.removeIf(QueuedInteraction::isScreenInteraction);
+        if (this.queuedInteractions.isEmpty()) {
+            this.pendingInventoryOpenClicks.clear();
+        } else {
+            this.pendingInventoryOpenClicks.discardClicks();
+        }
     }
 
     public void clearQueuedInteractions() {
@@ -268,6 +315,7 @@ public class InventoryRequestTracker extends StoredObject {
         }
         if (this.pendingInventoryOpenClicks.expire(
                 System.nanoTime(), RESPONSE_TIMEOUT_NANOS)) {
+            this.clearQueuedInteractions();
             PacketFactory.sendJavaContainerSetContent(this.user(),
                     this.user().get(InventoryTracker.class).getInventoryContainer());
         }
@@ -393,30 +441,7 @@ public class InventoryRequestTracker extends StoredObject {
                 }
             }
         } else {
-            for (ItemStackResponseContainerInfo containerInfo : response.containers()) {
-                for (ItemStackResponseSlotInfo slotInfo : containerInfo.slots()) {
-                    final int slot = Byte.toUnsignedInt(slotInfo.slot());
-                    final Container container =
-                            tracker.getContainerFromName(containerInfo.containerName(), slot);
-                    if (container == null
-                            || !container.ownsBedrockSlot(containerInfo.containerName(), slot)) {
-                        ViaBedrock.getPlatform()
-                                .getLogger()
-                                .warning(
-                                        "Inventory response refers to unknown slot: "
-                                                + containerInfo.containerName()
-                                                + "/"
-                                                + slot);
-                        continue;
-                    }
-                    if (updatedSinceRequest(container, request)) {
-                        continue;
-                    }
-                    container.setItem(slot,
-                            reconcileResponseItem(container.getItem(slot), slotInfo));
-                    changed.add(container);
-                }
-            }
+            changed.addAll(this.applySuccessfulResponse(response, request));
         }
 
         tracker.getInventoryContainer().updateCraftingOutput();
@@ -428,6 +453,42 @@ public class InventoryRequestTracker extends StoredObject {
             PacketFactory.sendJavaContainerSetContent(this.user(), container);
         }
         PacketFactory.sendJavaContainerSetContent(this.user(), tracker.getInventoryContainer());
+        this.closeTemporaryInventoryIfIdle();
+    }
+
+    Set<Container> applySuccessfulResponse(final ItemStackResponseInfo response,
+                                           final InventoryRequestStorage request) {
+        final InventoryTracker tracker = this.user().get(InventoryTracker.class);
+        final Set<Container> changed = new HashSet<>();
+        for (ItemStackResponseContainerInfo containerInfo : response.containers()) {
+            for (ItemStackResponseSlotInfo slotInfo : containerInfo.slots()) {
+                final int requestSlot = Byte.toUnsignedInt(slotInfo.slot());
+                final Container container =
+                        tracker.getContainerFromName(containerInfo.containerName(), requestSlot);
+                if (container == null
+                        || !container.ownsBedrockSlot(containerInfo.containerName(), requestSlot)) {
+                    ViaBedrock.getPlatform()
+                            .getLogger()
+                            .warning(
+                                    "Inventory response refers to unknown slot: "
+                                            + containerInfo.containerName()
+                                            + "/"
+                                            + requestSlot);
+                    continue;
+                }
+                final int slot = container.slotFromRequest(requestSlot);
+                final BedrockItem current = container.getItem(slot);
+                final BedrockItem predicted = request.predictedItem(container, slot);
+                // A full slot update with this network ID carries metadata absent from the response.
+                final boolean authoritativeIdentity = current.netId() != null
+                        && current.netId() == slotInfo.itemNetId();
+                final BedrockItem identity = authoritativeIdentity || predicted == null || predicted.isEmpty()
+                        ? current : predicted;
+                container.setItem(slot, reconcileResponseItem(identity, slotInfo));
+                changed.add(container);
+            }
+        }
+        return changed;
     }
 
     static BedrockItem reconcileResponseItem(final BedrockItem current,
@@ -508,32 +569,18 @@ public class InventoryRequestTracker extends StoredObject {
     void drainQueuedInteractions() {
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
         while (!this.hasPending() && !this.isWaitingForLegacyOffhand()
+                && tracker.getPendingCloseContainer() == null
+                && !this.isWaitingForInventoryOpen()
                 && !this.queuedInteractions.isEmpty()) {
             final QueuedInteraction interaction = this.queuedInteractions.removeFirst();
-            if (tracker.getPendingCloseContainer() != null
-                    || tracker.getContainerServerbound(interaction.container().javaContainerId()) != interaction.container()
-                    || !interaction.apply()) {
+            if (!interaction.isValid(tracker) || !interaction.apply()) {
                 this.clearQueuedInteractions();
                 final Container current = tracker.getCurrentContainer();
-                if (current != null) {
-                    PacketFactory.sendJavaContainerSetContent(this.user(), current);
-                }
+                PacketFactory.sendJavaContainerSetContent(this.user(),
+                        current != null ? current : tracker.getInventoryContainer());
                 return;
             }
         }
-    }
-
-    private static boolean updatedSinceRequest(
-            final Container container, final InventoryRequestStorage request) {
-        if (container.containerId() == request.prevCursorContainer().containerId()) {
-            return container.serverRevision() != request.prevCursorContainer().serverRevision();
-        }
-        for (final Container snapshot : request.prevContainers()) {
-            if (snapshot.containerId() == container.containerId()) {
-                return container.serverRevision() != snapshot.serverRevision();
-            }
-        }
-        return false;
     }
 
     private record MineBlockRequest(int requestId, int hotbarSlot, int stackNetworkId,
@@ -565,16 +612,28 @@ public class InventoryRequestTracker extends StoredObject {
     static final class PendingInventoryOpenClicks {
 
         private final ArrayDeque<InventoryOpenClick> clicks = new ArrayDeque<>();
-        private long firstClickAtNanos;
+        private long openedAtNanos;
+        private boolean waiting;
+
+        boolean begin(final long now) {
+            if (this.waiting) {
+                return false;
+            }
+            this.waiting = true;
+            this.openedAtNanos = now;
+            return true;
+        }
+
+        boolean isWaiting() {
+            return this.waiting;
+        }
 
         boolean add(final InventoryOpenClick click, final long now) {
             if (this.clicks.size() >= MAX_QUEUED_INTERACTIONS) {
                 this.clear();
                 return false;
             }
-            if (this.clicks.isEmpty()) {
-                this.firstClickAtNanos = now;
-            }
+            this.begin(now);
             this.clicks.addLast(click);
             return true;
         }
@@ -590,26 +649,58 @@ public class InventoryRequestTracker extends StoredObject {
         }
 
         boolean expire(final long now, final long timeoutNanos) {
-            if (this.clicks.isEmpty() || now - this.firstClickAtNanos < timeoutNanos) {
+            if (!this.waiting || now - this.openedAtNanos < timeoutNanos) {
                 return false;
             }
             this.clear();
             return true;
         }
 
-        void clear() {
+        void discardClicks() {
             this.clicks.clear();
-            this.firstClickAtNanos = 0;
+        }
+
+        void clear() {
+            this.discardClicks();
+            this.openedAtNanos = 0;
+            this.waiting = false;
         }
     }
 
     record InventoryOpenClick(int revision, short slot, byte button, ContainerInput action) { }
 
-    private sealed interface QueuedInteraction permits QueuedClick, QueuedButtonClick {
+    interface QueuedInteraction {
 
         Container container();
 
+        default boolean isScreenInteraction() {
+            return true;
+        }
+
+        default boolean isValid(final InventoryTracker tracker) {
+            return tracker.getContainerServerbound(this.container().javaContainerId()) == this.container();
+        }
+
         boolean apply();
+    }
+
+    private record QueuedCreativeSlot(UserConnection user, InventoryContainer container, int javaSlot,
+                                      Item item) implements QueuedInteraction {
+
+        @Override
+        public boolean isScreenInteraction() {
+            return false;
+        }
+
+        @Override
+        public boolean isValid(final InventoryTracker tracker) {
+            return tracker.getInventoryContainer() == this.container;
+        }
+
+        @Override
+        public boolean apply() {
+            return InventoryPackets.handleCreativeSlot(this.user, this.javaSlot, this.item);
+        }
     }
 
     private record QueuedClick(UserConnection user, Container container, int revision, short slot, byte button,

@@ -11,9 +11,13 @@ package net.raphimc.viabedrock.api.model.container;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import org.junit.jupiter.api.Test;
 
@@ -21,8 +25,45 @@ import java.lang.reflect.Proxy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 class ContainerTest {
+
+    @Test
+    void offhandSwapPreservesBothNetworkIdsAndUsesEquipmentSlot() {
+        final InventoryContainer inventory = new InventoryContainer(null);
+        final OffhandContainer offhand = new OffhandContainer(null);
+        final BedrockItem shield = new BedrockItem(1);
+        shield.setNetId(19);
+        final BedrockItem totem = new BedrockItem(2);
+        totem.setNetId(23);
+
+        final ItemStackRequestAction.SwapAction swap = assertInstanceOf(
+                ItemStackRequestAction.SwapAction.class,
+                Container.swapAction(inventory, 8, shield, offhand, 0, totem));
+        assertEquals(ContainerEnumName.OffhandContainer, swap.source().container().name());
+        assertEquals(1, swap.source().slot());
+        assertEquals(23, swap.source().stackNetworkId());
+        assertEquals(ContainerEnumName.CombinedHotbarAndInventoryContainer, swap.destination().container().name());
+        assertEquals(8, swap.destination().slot());
+        assertEquals(19, swap.destination().stackNetworkId());
+
+        final ItemStackRequestAction.PlaceAction equip = assertInstanceOf(
+                ItemStackRequestAction.PlaceAction.class,
+                Container.swapAction(inventory, 8, shield, offhand, 0, BedrockItem.empty()));
+        assertEquals(8, equip.source().slot());
+        assertEquals(19, equip.source().stackNetworkId());
+        assertEquals(1, equip.destination().slot());
+        assertEquals(0, equip.destination().stackNetworkId());
+
+        final ItemStackRequestAction.PlaceAction remove = assertInstanceOf(
+                ItemStackRequestAction.PlaceAction.class,
+                Container.swapAction(inventory, 8, BedrockItem.empty(), offhand, 0, totem));
+        assertEquals(1, remove.source().slot());
+        assertEquals(23, remove.source().stackNetworkId());
+        assertEquals(8, remove.destination().slot());
+        assertEquals(0, remove.destination().stackNetworkId());
+    }
 
     @Test
     void leftDragLeavesRemainderOnCursorWhileRightDragPlacesOnePerSlot() {

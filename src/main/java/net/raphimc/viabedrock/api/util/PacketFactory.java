@@ -41,6 +41,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.CustomChatCompl
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.array.ArrayType;
@@ -117,6 +118,11 @@ public final class PacketFactory {
 
     public static void sendBedrockInventoryRequest(
             final UserConnection user, final ItemStackRequestInfo[] requests) {
+        // Callers register requests before or during prediction; capture the final state before sending.
+        final InventoryRequestTracker tracker = user.get(InventoryRequestTracker.class);
+        for (final ItemStackRequestInfo request : requests) {
+            tracker.getRequest(request.requestId()).capturePrediction(user.get(InventoryTracker.class));
+        }
         final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.ITEM_STACK_REQUEST, user);
         packet.write(new ArrayType<>(new ItemStackRequestType(user.get(ItemRewriter.class).stackRequestResultType()), BedrockTypes.UNSIGNED_VAR_INT), requests);
         packet.sendToServer(BedrockProtocol.class);
@@ -151,7 +157,7 @@ public final class PacketFactory {
         final PacketWrapper rotateHead =
                 PacketWrapper.create(ClientboundPackets26_3.ROTATE_HEAD, user);
         rotateHead.write(Types.VAR_INT, entity.javaId()); // entity id
-        rotateHead.write(Types.BYTE, MathUtil.float2Byte(entity.rotation().z())); // head yaw
+        rotateHead.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().z())); // head yaw
         rotateHead.send(BedrockProtocol.class);
     }
 
