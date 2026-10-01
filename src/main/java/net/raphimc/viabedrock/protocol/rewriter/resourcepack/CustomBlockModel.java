@@ -125,8 +125,8 @@ public final class CustomBlockModel {
         return new CustomBlockVisual(state, javaState, textureBindings.values().iterator().next(), JsonUtil.sort(model, Comparator.naturalOrder()).toString(), renderMethod,
                 boxes(components.getCompoundTag("minecraft:collision_box"), false, transformation),
                 boxes(components.getCompoundTag("minecraft:selection_box"), true, transformation), occluding,
-                light(components, "minecraft:light_emission", "emission", light(components, "minecraft:block_light_emission", "value", 0)),
-                light(components, "minecraft:light_dampening", "value", 15), textureBindings, textureMethods);
+                light(components, "minecraft:light_emission", "emission", 0),
+                light(components, "minecraft:block_light_filter", "lightLevel", 15), textureBindings, textureMethods);
     }
 
     private static int light(final CompoundTag components, final String component, final String key, final int fallback) {

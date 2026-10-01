@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
+import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -14,6 +15,7 @@ import net.raphimc.viabedrock.api.resourcepack.definition.CustomBlockDefinition;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockModel;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import org.junit.jupiter.api.Test;
@@ -25,6 +27,63 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CustomBlockModelSelectionTest {
+
+    @Test
+    void preservesNetworkLightFilteringAndEmission() throws Exception {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        for (final int filter : new int[]{0, 2, 15}) {
+            for (final int emission : new int[]{0, 12, 15}) {
+                final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+                final CompoundTag filtering = new CompoundTag();
+                filtering.putByte("lightLevel", (byte) filter);
+                components.put("minecraft:block_light_filter", filtering);
+                final CompoundTag emitting = new CompoundTag();
+                emitting.putByte("emission", (byte) emission);
+                components.put("minecraft:light_emission", emitting);
+                final var buffer = Unpooled.buffer();
+                try {
+                    BedrockTypes.NETWORK_TAG.write(buffer, components);
+                    final CompoundTag decoded = (CompoundTag) BedrockTypes.NETWORK_TAG.read(buffer);
+                    final CustomBlockVisual visual = CustomBlockModel.compile(storage, "test:block", 1, decoded);
+                    assertNotNull(visual);
+                    assertEquals(filter, visual.lightDampening());
+                    assertEquals(emission, visual.lightEmission());
+                } finally {
+                    buffer.release();
+                }
+            }
+        }
+    }
+
+    @Test
+    void resolvesLightPermutationsAndDefaultsWithoutMutatingBaseComponents() throws Exception {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag base = components("minecraft:geometry.full_block", "ruby", "opaque");
+        final CustomBlockVisual defaultVisual = CustomBlockModel.compile(storage, "test:block", 1, base);
+        assertEquals(15, defaultVisual.lightDampening());
+        assertEquals(0, defaultVisual.lightEmission());
+        final CompoundTag overlay = new CompoundTag();
+        final CompoundTag filtering = new CompoundTag();
+        filtering.putByte("lightLevel", (byte) 0);
+        overlay.put("minecraft:block_light_filter", filtering);
+        final CompoundTag emitting = new CompoundTag();
+        emitting.putByte("emission", (byte) 12);
+        overlay.put("minecraft:light_emission", emitting);
+        final CompoundTag definition = new CompoundTag();
+        definition.put("components", base);
+        final ListTag<CompoundTag> permutations = new ListTag<>(CompoundTag.class);
+        permutations.add(permutation("q.block_state('lit') == true", overlay));
+        definition.put("permutations", permutations);
+        final CompoundTag states = new CompoundTag();
+        states.putByte("lit", (byte) 1);
+        final CustomBlockVisual lit = CustomBlockModel.compile(storage, "test:block[lit=true]", 2, CustomBlockDefinition.resolve(definition, states));
+        assertEquals(0, lit.lightDampening());
+        assertEquals(12, lit.lightEmission());
+        states.putByte("lit", (byte) 0);
+        final CustomBlockVisual unlit = CustomBlockModel.compile(storage, "test:block[lit=false]", 3, CustomBlockDefinition.resolve(definition, states));
+        assertEquals(defaultVisual.lightDampening(), unlit.lightDampening());
+        assertEquals(defaultVisual.lightEmission(), unlit.lightEmission());
+    }
 
     @Test
     void classifiesActualPixelsAndRespectsPackPrecedence() {
