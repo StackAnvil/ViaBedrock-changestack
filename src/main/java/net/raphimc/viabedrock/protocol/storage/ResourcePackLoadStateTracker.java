@@ -28,6 +28,7 @@ import net.raphimc.viabedrock.api.resourcepack.http.BedrockPackDownloader;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.packet.ResourcePackClientResponse;
+import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
 
 import java.net.URL;
@@ -49,6 +50,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         return thread;
     }, null, true);
     private final CompletableFuture<Void> loadFuture = new CompletableFuture<>();
+    private CompletableFuture<List<ResourcePack>> builtinFuture = CompletableFuture.completedFuture(List.of());
     private volatile boolean stackReceived;
 
     public ResourcePackLoadStateTracker(final UserConnection user, final ResourcePackLoadStateTracker.Info[] infos) {
@@ -86,9 +88,16 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }
 
     public CompletableFuture<Void> loadRequestedResourcePacks() {
+        this.builtinFuture = CompletableFuture.supplyAsync(() -> {
+            try {
+                return Via.getManager().getProviders().get(BuiltinResourcePackProvider.class).load(this.user());
+            } catch (final Exception e) {
+                throw new CompletionException("Failed to load built-in resource images", e);
+            }
+        }, this.executor);
         if (this.requests.isEmpty()) {
             this.loadFuture.complete(null);
-            return this.loadFuture;
+            return this.loadedFuture();
         }
         final List<Callable<Void>> asyncTasks = new ArrayList<>();
         final List<ResourcePack.Key> downloadList = Collections.synchronizedList(new ArrayList<>());
@@ -147,7 +156,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
             this.loadFuture.completeExceptionally(e);
             return null;
         });
-        return this.loadFuture;
+        return this.loadedFuture();
     }
 
     public void loadUnrequestedResourcePacks(final ResourcePack.Key[] keys) {
@@ -168,7 +177,11 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }
 
     public CompletableFuture<Void> loadedFuture() {
-        return this.loadFuture;
+        return CompletableFuture.allOf(this.loadFuture, this.builtinFuture);
+    }
+
+    public List<ResourcePack> getBuiltinResourcePacks() {
+        return this.builtinFuture.join();
     }
 
     public void markStackReceived() {

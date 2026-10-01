@@ -274,7 +274,7 @@ public final class ResourcePackPackets {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing resource pack: " + key);
             }
         }
-        final ResourcePackStorage storage = new ResourcePackStorage(resourcePacks);
+        final ResourcePackStorage storage = new ResourcePackStorage(resourcePacks, loadStateTracker.getBuiltinResourcePacks());
         user.put(storage);
 
         if (shouldTranslate(user)) {
