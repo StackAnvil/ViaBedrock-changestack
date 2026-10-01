@@ -62,6 +62,7 @@ public class Entity {
     protected Position3f rotation = Position3f.ZERO;
     protected boolean onGround;
     protected final Map<ActorDataIds, EntityData> entityData = new EnumMap<>(ActorDataIds.class);
+    private final Map<String, Object> entityProperties = new HashMap<>();
     protected String name;
     protected int age;
     protected boolean hasBossBar;
@@ -80,6 +81,20 @@ public class Entity {
         this.javaId = javaId;
         this.javaUuid = javaUuid;
         this.javaType = javaType;
+    }
+
+    public final Map<String, Object> entityProperties() {
+        return Map.copyOf(this.entityProperties);
+    }
+
+    public final void retainEntityProperties(final Map<String, Object> properties) {
+        boolean changed = false;
+        for (Map.Entry<String, Object> entry : properties.entrySet()) {
+            changed |= !Objects.equals(this.entityProperties.put(entry.getKey(), entry.getValue()), entry.getValue());
+        }
+        if (changed) {
+            this.onEntityDataChanged();
+        }
     }
 
     public void tick() {

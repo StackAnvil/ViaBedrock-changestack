@@ -13,8 +13,12 @@ import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,6 +54,25 @@ class ChunkTrackerTest {
 
         assertEquals(upper.withProperty("open", "true"), ChunkTracker.connectUpperDoor(upper, lower));
         assertEquals(upper, ChunkTracker.connectUpperDoor(upper, BlockState.fromString("minecraft:iron_door[half=lower,open=true]")));
+    }
+
+    @Test
+    void customCarrierLightingIsIsolatedFromVanillaAndOtherSessions() {
+        final byte[] vanillaEmission = {0, 0, 0, 0};
+        final byte[] vanillaOpacity = {0, 15, 15, 15};
+        final CustomBlockVisual lamp = new CustomBlockVisual("test:lamp", 1, "test_texture", "{}", "alpha_test", List.of(), List.of(), false, 12, 0, java.util.Map.of(), java.util.Map.of());
+        final CustomBlockVisual clipped = new CustomBlockVisual("test:invalid", 2, "test_texture", "{}", "opaque", List.of(), List.of(), true, 30, -1, java.util.Map.of(), java.util.Map.of());
+        final CustomBlockVisual outside = new CustomBlockVisual("test:outside", 99, "test_texture", "{}", "opaque", List.of(), List.of(), true, 15, 15, java.util.Map.of(), java.util.Map.of());
+        final List<CustomBlockVisual> visuals = List.of(lamp, clipped, outside);
+
+        final byte[] emission = ChunkTracker.customLightValues(vanillaEmission, visuals, CustomBlockVisual::lightEmission);
+        final byte[] opacity = ChunkTracker.customLightValues(vanillaOpacity, visuals, CustomBlockVisual::lightDampening);
+        assertArrayEquals(new byte[]{0, 12, 15, 0}, emission);
+        assertArrayEquals(new byte[]{0, 0, 0, 15}, opacity);
+        assertArrayEquals(new byte[]{0, 0, 0, 0}, vanillaEmission);
+        assertArrayEquals(new byte[]{0, 15, 15, 15}, vanillaOpacity);
+        assertTrue(ChunkTracker.changesLight(0, 1, emission, opacity));
+        assertFalse(ChunkTracker.changesLight(1, 2, vanillaEmission, vanillaOpacity));
     }
 
     private static BedrockChunkSectionImpl sectionWithBlock(final int blockId) {

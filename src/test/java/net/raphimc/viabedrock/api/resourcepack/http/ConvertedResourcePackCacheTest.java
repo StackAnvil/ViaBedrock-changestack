@@ -20,6 +20,8 @@ package net.raphimc.viabedrock.api.resourcepack.http;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.provider.impl.InMemoryResourcePackProvider;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -27,6 +29,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -92,6 +96,54 @@ class ConvertedResourcePackCacheTest {
         assertEquals(ConvertedResourcePackCache.describe(firstPath).sha1(), ConvertedResourcePackCache.describe(secondPath).sha1());
         assertEquals(ConvertedResourcePackCache.describe(firstPath).id(), ConvertedResourcePackCache.describe(secondPath).id());
         assertEquals(ConvertedResourcePackCache.describe(firstPath).id(), ConvertedResourcePackCache.describe(first.toZip()).id());
+    }
+
+    @Test
+    void restoresConverterMetadataAcrossMissesAndSharedMemoryAndDiskHits() {
+        final Map<String, Object> expected = Map.of("ce_example:actor_default_scale", 2.5D, "ca_example:armor_default", true,
+                "model_missing_entities/example:actor/default_unused", "missing texture textures/unused");
+        for (ViaBedrockConfig.PackCacheMode mode : List.of(ViaBedrockConfig.PackCacheMode.MEMORY, ViaBedrockConfig.PackCacheMode.DISK)) {
+            final AtomicInteger conversions = new AtomicInteger();
+            final Path cachePath = this.directory.resolve(mode.name());
+            final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(cachePath, mode, storage -> {
+                conversions.incrementAndGet();
+                storage.getConverterData().putAll(expected);
+                return new InMemoryContent();
+            });
+            try {
+                final ResourcePackStorage first = new ResourcePackStorage(List.of());
+                final var converted = cache.prepare(first).join();
+                final ResourcePackStorage second = new ResourcePackStorage(List.of());
+                final var cached = cache.prepare(second).join();
+                assertEquals(converted.sha1(), cached.sha1());
+                assertEquals(expected, first.getConverterData());
+                assertEquals(expected, second.getConverterData());
+                assertEquals(1, conversions.get());
+                assertThrows(UnsupportedOperationException.class, () -> cached.converterData().clear());
+            } finally {
+                cache.stop();
+            }
+            if (mode == ViaBedrockConfig.PackCacheMode.DISK) {
+                final ConvertedResourcePackCache reopened = new ConvertedResourcePackCache(cachePath, mode, ignored -> {
+                    fail("A disk hit must not invoke conversion");
+                    return new InMemoryContent();
+                });
+                try {
+                    final ResourcePackStorage fresh = new ResourcePackStorage(List.of());
+                    reopened.prepare(fresh).join();
+                    assertEquals(expected, fresh.getConverterData());
+                } finally {
+                    reopened.stop();
+                }
+            }
+        }
+    }
+
+    @Test
+    void rejectsUnsupportedObjectsAndInvalidScalesInConverterMetadata() {
+        assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("ce_example_scale", new Object())));
+        assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("ce_example_scale", Double.NaN)));
+        assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("arbitrary_key", true)));
     }
 
     private static ResourcePack pack(final UUID id, final byte[] data) {

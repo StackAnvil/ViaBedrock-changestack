@@ -41,6 +41,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomEntityResourceRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.ItemModelResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -110,6 +111,15 @@ public class CustomEntity extends Entity {
         this.entityScope.set("material", materialBinding);
 
         this.entityScope.readOnly(true);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (this.spawned && this.evaluateRenderControllerChange()) {
+            this.despawn();
+            this.spawn();
+        }
     }
 
     @Override
@@ -219,6 +229,9 @@ public class CustomEntity extends Entity {
     private boolean evaluateRenderControllerChange() {
         final Scope executionScope = this.entityScope.copy();
         final MutableObjectBinding queryBinding = new MutableObjectBinding();
+        MoLangEngine.bindPropertyQueries(queryBinding, this.entityProperties());
+        queryBinding.set("life_time", Value.of(this.age / 20F));
+        queryBinding.set("delta_time", Value.of(0.05F));
         if (this.entityData.containsKey(ActorDataIds.VARIANT)) {
             queryBinding.set("variant", Value.of(this.entityData.get(ActorDataIds.VARIANT).<Integer>value()));
         }
@@ -239,6 +252,13 @@ public class CustomEntity extends Entity {
         queryBinding.block();
         executionScope.set("query", queryBinding);
         executionScope.set("q", queryBinding);
+
+        try {
+            MoLangEngine.runPreAnimation(executionScope, this.entityDefinition.entityData().getScripts().pre_animation());
+        } catch (final Throwable e) {
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to evaluate entity pre_animation", e);
+            return replaceModels(this.models, List.of());
+        }
 
         final List<EvaluatedModel> newModels = new ArrayList<>();
         final ResourcePackStorage resourcePackStorage = user.get(ResourcePackStorage.class);
@@ -280,6 +300,14 @@ public class CustomEntity extends Entity {
             }
         }
 
+        if (!this.models.equals(newModels)) {
+            for (EvaluatedModel model : newModels) {
+                final String failure = ItemModelResourceRewriter.unresolvedModelAssets(resourcePackStorage, "entities", this.entityDefinition.identifier(), model.key());
+                if (failure != null) {
+                    ViaBedrock.getPlatform().getLogger().warning("Selected unresolved custom entity model " + this.entityDefinition.identifier() + '/' + model.key() + ": " + failure);
+                }
+            }
+        }
         return replaceModels(this.models, newModels);
     }
 

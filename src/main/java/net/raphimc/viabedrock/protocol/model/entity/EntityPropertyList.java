@@ -22,10 +22,13 @@ import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2IntMap;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
+import net.raphimc.viabedrock.protocol.model.EntityProperties;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.HashMap;
+import java.util.Map;
 
 public record EntityPropertyList(List<EntityProperty> intProperties, List<EntityProperty.FloatProperty> floatProperties) {
 
@@ -86,6 +89,27 @@ public record EntityPropertyList(List<EntityProperty> intProperties, List<Entity
             }
         }
         return resolved;
+    }
+
+    public Map<String, Object> resolveValues(final EntityProperties values) {
+        final Map<String, Object> resolved = new HashMap<>();
+        for (IntValue entry : this.resolveInts(values.intProperties())) {
+            if (entry.property() instanceof EntityProperty.BooleanProperty property) {
+                resolved.put(property.identifier(), entry.value() != 0);
+            } else if (entry.property() instanceof EntityProperty.IntProperty property) {
+                resolved.put(property.identifier(), entry.value());
+            } else if (entry.property() instanceof EntityProperty.EnumProperty property) {
+                if (entry.value() >= 0 && entry.value() < property.possibleValues().size()) {
+                    resolved.put(property.identifier(), property.possibleValues().get(entry.value()));
+                }
+            }
+        }
+        for (FloatValue entry : this.resolveFloats(values.floatProperties())) {
+            if (Float.isFinite(entry.value())) {
+                resolved.put(entry.property().identifier(), entry.value());
+            }
+        }
+        return Map.copyOf(resolved);
     }
 
     public record IntValue(EntityProperty property, int value) {

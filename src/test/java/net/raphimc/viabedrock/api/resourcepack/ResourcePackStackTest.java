@@ -18,9 +18,11 @@
 package net.raphimc.viabedrock.api.resourcepack;
 
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.UUID;
 
@@ -87,6 +89,18 @@ class ResourcePackStackTest {
         assertArrayEquals("root".getBytes(StandardCharsets.UTF_8), noSubpack.content().get("textures/root.png"));
         assertFalse(noSubpack.content().getFilesDeep("", "").stream().anyMatch(path -> path.startsWith("subpacks/")));
         assertThrows(IllegalArgumentException.class, () -> source.selectSubpack("unknown"));
+    }
+
+    @Test
+    void missingTextureInSubpackFallsThroughToLowerPack() {
+        final SubpackContent upper = new SubpackContent(new InMemoryContent(), "selected");
+        final InMemoryContent lower = new InMemoryContent();
+        lower.putPngImage("textures/shared.png", new BufferedImage(2, 3, BufferedImage.TYPE_INT_ARGB));
+
+        assertNull(upper.getShortnameImage("textures/shared"));
+        assertNull(upper.getShortnameImage("textures/missing.png"));
+        assertEquals(2, lower.getShortnameImage("textures/shared").getImage().getWidth());
+        assertEquals(3, lower.getShortnameImage("textures/shared").getImage().getHeight());
     }
 
     private static ResourcePack pack(final UUID id, final ResourcePack.Key dependency) {

@@ -21,7 +21,6 @@ import com.viaversion.viaversion.api.minecraft.item.data.ItemModel;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.definition.AttachableDefinitions;
 import net.raphimc.viabedrock.api.util.StringUtil;
@@ -31,6 +30,7 @@ import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.cube.converter.model.impl.java.JavaItemModel;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -55,25 +55,17 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
 
     private Content handleAttachableDefinition(final ResourcePackStorage resourcePackStorage, final AttachableDefinitions.AttachableDefinition attachableDefinition) {
         final ItemModelContent javaContent = new ItemModelContent(attachableDefinition.identifier());
-        for (String bedrockPath : attachableDefinition.attachableData().getTextures().values()) {
-            for (ResourcePack pack : resourcePackStorage.getPackStackTopToBottom()) {
-                final Content.LazyImage texture = pack.content().getShortnameImage(bedrockPath);
-                if (texture != null) {
-                    javaContent.putPngImage("assets/viabedrock/textures/" + this.getJavaTexturePath(bedrockPath) + ".png", texture);
-                    break;
-                }
-            }
-        }
+        final Set<String> textures = this.copyTextures(resourcePackStorage, attachableDefinition.attachableData().getTextures().values(), javaContent);
         for (Map.Entry<String, String> modelEntry : attachableDefinition.attachableData().getGeometries().entrySet()) {
             final BedrockGeometryModel bedrockGeometry = resourcePackStorage.getModels().entityModels().get(modelEntry.getValue());
-            if (bedrockGeometry == null) {
+            final String bedrockTexturePath = attachableDefinition.attachableData().getTextures().get(modelEntry.getKey());
+            final String modelKey = attachableDefinition.identifier() + "_" + modelEntry.getKey();
+            final boolean hasTexture = textures.contains(bedrockTexturePath);
+            this.recordMissingAssets(resourcePackStorage, attachableDefinition.identifier(), modelKey, modelEntry.getValue(), bedrockTexturePath, bedrockGeometry != null, hasTexture);
+            if (bedrockGeometry == null || !hasTexture) {
                 continue;
             }
-            if (!attachableDefinition.attachableData().getTextures().containsKey(modelEntry.getKey())) {
-                continue;
-            }
-
-            final String javaTexturePath = this.getJavaTexturePath(attachableDefinition.attachableData().getTextures().get(modelEntry.getKey()));
+            final String javaTexturePath = this.getJavaTexturePath(bedrockTexturePath);
             final JavaItemModel itemModelData = bedrockGeometry.toJavaItemModel("viabedrock:" + javaTexturePath, RotationType.POST_1_21_11);
             final JsonObject itemModel = itemModelData.compile();
 
@@ -97,7 +89,6 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
 
             itemModel.add("display", display);
 
-            final String modelKey = attachableDefinition.identifier() + "_" + modelEntry.getKey();
             javaContent.putModel(modelKey, itemModel);
             resourcePackStorage.getConverterData().put("ca_" + attachableDefinition.identifier() + '_' + modelKey, true);
         }

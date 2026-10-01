@@ -29,7 +29,8 @@ public class ZipContent extends InMemoryContent {
         ZipEntry zipEntry;
         while ((zipEntry = zipInputStream.getNextEntry()) != null) {
             if (!zipEntry.isDirectory()) {
-                this.content.put(zipEntry.getName(), zipInputStream.readAllBytes());
+                final String path = zipEntry.getName().replace('\\', '/').replaceAll("/{2,}", "/");
+                this.content.put(path, zipInputStream.readAllBytes());
             }
         }
     }

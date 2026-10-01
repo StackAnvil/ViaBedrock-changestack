@@ -31,6 +31,7 @@ import java.util.logging.Level;
 public class ModelDefinitions {
 
     private final Map<String, BedrockGeometryModel> entityModels = new HashMap<>();
+    private final Map<String, BedrockGeometryModel> blockModels = new HashMap<>();
 
     public ModelDefinitions(final ResourcePackStorage resourcePackStorage) {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
@@ -39,6 +40,8 @@ public class ModelDefinitions {
                     for (BedrockGeometryModel bedrockGeometry : BedrockGeometryParser.parse(pack.content().getString(modelPath))) {
                         if (modelPath.startsWith("models/entity/")) {
                             this.entityModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
+                        } else if (modelPath.startsWith("models/blocks/") || modelPath.startsWith("models/block/")) {
+                            this.blockModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
                         }
                     }
                 } catch (final Throwable e) {
@@ -54,6 +57,10 @@ public class ModelDefinitions {
 
     public Map<String, BedrockGeometryModel> entityModels() {
         return Collections.unmodifiableMap(this.entityModels);
+    }
+
+    public Map<String, BedrockGeometryModel> blockModels() {
+        return Collections.unmodifiableMap(this.blockModels);
     }
 
 }

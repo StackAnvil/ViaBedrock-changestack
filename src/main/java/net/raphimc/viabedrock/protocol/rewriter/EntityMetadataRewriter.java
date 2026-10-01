@@ -798,6 +798,7 @@ public final class EntityMetadataRewriter {
             //ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to find expected properties for entity " + entity.type());
             return;
         }
+        entity.retainEntityProperties(expectedProperties.resolveValues(properties));
 
         for (EntityPropertyList.IntValue propertyValue : expectedProperties.resolveInts(properties.intProperties())) {
             final int i = propertyValue.value();
@@ -825,7 +826,8 @@ public final class EntityMetadataRewriter {
                             ViaBedrock.getPlatform().getLogger().warning("Received has_nectar property for non-BEE entity " + entity.type());
                         }
                     }
-                    default -> ViaBedrock.getPlatform().getLogger().warning("Received boolean property " + booleanProperty.identifier() + " for entity " + entity.type() + " with value " + value);
+                    default -> {
+                    }
                 }
             } else if (property instanceof EntityProperty.IntProperty integerProperty) {
                 ViaBedrock.getPlatform().getLogger().fine("Ignoring int property " + integerProperty.identifier() + " for entity " + entity.type());

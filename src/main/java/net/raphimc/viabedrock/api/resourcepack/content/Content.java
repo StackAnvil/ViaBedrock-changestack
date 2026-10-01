@@ -118,7 +118,8 @@ public abstract class Content {
     }
 
     public LazyImage getShortnameImage(final String path) {
-        return this.getImage(this.getFullPath(path, "png", "jpg", "tga"));
+        final String fullPath = this.getFullPath(path, "png", "jpg", "tga");
+        return fullPath == null ? null : this.getImage(fullPath);
     }
 
     public LazyImage getImage(final String path) {

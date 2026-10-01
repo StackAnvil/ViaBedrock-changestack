@@ -30,7 +30,8 @@ public class ChunkTrackerTickTask implements Runnable {
             final ChunkTracker chunkTracker = info.get(ChunkTracker.class);
             if (chunkTracker != null) {
                 info.getChannel().eventLoop().submit(() -> {
-                    if (!info.getChannel().isActive()) {
+                    // A dimension change can replace this tracker while its tick is queued.
+                    if (!info.getChannel().isActive() || info.get(ChunkTracker.class) != chunkTracker) {
                         return;
                     }
 

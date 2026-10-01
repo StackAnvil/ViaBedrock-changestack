@@ -403,13 +403,17 @@ public final class JoinPackets {
                     updateEnabledFeatures.send(BedrockProtocol.class);
                 }
 
-                handleJavaClientGameJoin(wrapper.user());
-
-                final PacketWrapper requestChunkRadius = PacketWrapper.create(ServerboundBedrockPackets.REQUEST_CHUNK_RADIUS, wrapper.user());
-                requestChunkRadius.write(BedrockTypes.VAR_INT, wrapper.user().get(ClientSettingsStorage.class).viewDistance()); // radius
-                requestChunkRadius.write(Types.BYTE, ProtocolConstants.BEDROCK_REQUEST_CHUNK_RADIUS_MAX_RADIUS); // max radius
-                requestChunkRadius.sendToServer(BedrockProtocol.class);
-                PacketFactory.sendBedrockLoadingScreen(wrapper.user(), ServerboundLoadingScreenPacketType.StartLoadingScreen, null);
+                if (!resourcePackStorage.getCustomBlockVisuals().isEmpty()) {
+                    final UserConnection user = wrapper.user();
+                    ResourcePackPackets.loadCustomBlocks(user, loaded -> {
+                        if (!loaded) {
+                            user.get(BlockStateRewriter.class).disableCustomBlocks(user.get(ResourcePackStorage.class));
+                        }
+                        finishJoin(user);
+                    });
+                } else {
+                    finishJoin(wrapper.user());
+                }
             }, State.PLAY, (PacketHandler) PacketWrapper::cancel // Bedrock client ignores multiple start game packets
         );
         protocol.registerClientboundTransition(ClientboundBedrockPackets.BIOME_DEFINITION_LIST,
@@ -504,6 +508,15 @@ public final class JoinPackets {
             case PlayerSpawn, LoginSuccess -> wrapper.cancel();
             default -> throw new IllegalStateException("Unhandled PlayStatus: " + status);
         }
+    }
+
+    private static void finishJoin(final UserConnection user) {
+        handleJavaClientGameJoin(user);
+        final PacketWrapper requestChunkRadius = PacketWrapper.create(ServerboundBedrockPackets.REQUEST_CHUNK_RADIUS, user);
+        requestChunkRadius.write(BedrockTypes.VAR_INT, user.get(ClientSettingsStorage.class).viewDistance()); // radius
+        requestChunkRadius.write(Types.BYTE, ProtocolConstants.BEDROCK_REQUEST_CHUNK_RADIUS_MAX_RADIUS); // max radius
+        requestChunkRadius.sendToServer(BedrockProtocol.class);
+        PacketFactory.sendBedrockLoadingScreen(user, ServerboundLoadingScreenPacketType.StartLoadingScreen, null);
     }
 
     private static void handleJavaClientGameJoin(final UserConnection user) {

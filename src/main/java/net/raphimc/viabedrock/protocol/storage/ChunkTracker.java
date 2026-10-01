@@ -51,6 +51,7 @@ import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -68,6 +69,7 @@ import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 
 public class ChunkTracker extends StoredObject {
@@ -80,6 +82,8 @@ public class ChunkTracker extends StoredObject {
     private final int worldHeight;
     private final boolean skyLight;
     private final Type<Chunk> chunkType;
+    private final byte[] blockLightEmission;
+    private final byte[] blockOpacity;
 
     private final Long2ObjectMap<BedrockChunk> chunks = new Long2ObjectOpenHashMap<>();
     private final Set<Long> dirtyChunks = new LinkedHashSet<>();
@@ -110,6 +114,10 @@ public class ChunkTracker extends StoredObject {
     public ChunkTracker(final UserConnection user, final Dimension dimension) {
         super(user);
         this.dimension = dimension;
+
+        final Collection<CustomBlockVisual> customBlocks = user.get(ResourcePackStorage.class).getCustomBlockVisuals().values();
+        this.blockLightEmission = customLightValues(BedrockProtocol.MAPPINGS.getJavaBlockLightEmission(), customBlocks, CustomBlockVisual::lightEmission);
+        this.blockOpacity = customLightValues(BedrockProtocol.MAPPINGS.getJavaBlockOpacity(), customBlocks, CustomBlockVisual::lightDampening);
 
         final GameSessionStorage gameSession = user.get(GameSessionStorage.class);
         final CompoundTag registries = gameSession.getJavaRegistries();
@@ -291,7 +299,7 @@ public class ChunkTracker extends StoredObject {
             return false;
         }
         final Integer javaId = BedrockProtocol.MAPPINGS.getJavaBlockStates().get(state);
-        return javaId != null && BedrockProtocol.MAPPINGS.getJavaBlockOpacity()[javaId] == 15;
+        return javaId != null && this.blockOpacity[javaId] == 15;
     }
 
     public int getJavaBlockState(final BedrockChunkSection section, final int sectionX, final int sectionY, final int sectionZ) {
@@ -523,7 +531,7 @@ public class ChunkTracker extends StoredObject {
         if (stateChanged) {
             this.invalidateJavaBlockStates(blockPosition.x() >> 4, blockPosition.y() >> 4, blockPosition.z() >> 4);
             if (changesLight(previousJavaState, currentJavaState,
-                    BedrockProtocol.MAPPINGS.getJavaBlockLightEmission(), BedrockProtocol.MAPPINGS.getJavaBlockOpacity())) {
+                    this.blockLightEmission, this.blockOpacity)) {
                 this.updateLightAfterBlockChange(blockPosition, previousJavaState, currentJavaState);
             }
 
@@ -553,6 +561,19 @@ public class ChunkTracker extends StoredObject {
         return new IntObjectImmutablePair<>(remappedBlockState, null);
     }
 
+    static byte[] customLightValues(final byte[] vanilla, final Collection<CustomBlockVisual> visuals, final ToIntFunction<CustomBlockVisual> value) {
+        if (visuals.isEmpty()) {
+            return vanilla;
+        }
+        final byte[] result = vanilla.clone();
+        for (final CustomBlockVisual visual : visuals) {
+            if (visual.javaState() >= 0 && visual.javaState() < result.length) {
+                result[visual.javaState()] = (byte) Math.max(0, Math.min(15, value.applyAsInt(visual)));
+            }
+        }
+        return result;
+    }
+
     static boolean changesLight(final int previousState, final int currentState, final byte[] emission, final byte[] opacity) {
         return emission[previousState] != emission[currentState] || opacity[previousState] != opacity[currentState];
     }
@@ -560,8 +581,8 @@ public class ChunkTracker extends StoredObject {
     private void updateLightAfterBlockChange(final BlockPosition position, final int previousState, final int currentState) {
         final int chunkX = position.x() >> 4;
         final int chunkZ = position.z() >> 4;
-        final byte[] emission = BedrockProtocol.MAPPINGS.getJavaBlockLightEmission();
-        final byte[] opacity = BedrockProtocol.MAPPINGS.getJavaBlockOpacity();
+        final byte[] emission = this.blockLightEmission;
+        final byte[] opacity = this.blockOpacity;
         final int previousEmission = emission[previousState] & 0xFF;
         final int currentEmission = emission[currentState] & 0xFF;
         if (opacity[previousState] != opacity[currentState] || currentEmission <= previousEmission) {
@@ -853,7 +874,7 @@ public class ChunkTracker extends StoredObject {
         final int[][][] regionStates = new int[9][][];
         regionStates[4] = this.snapshotChunkStates(this.chunks.get(ChunkPosition.chunkKey(chunkX, chunkZ)));
         return LightEngine.computeCenterLight(regionStates, this.worldHeight >> 4, this.skyLight,
-            BedrockProtocol.MAPPINGS.getJavaBlockLightEmission(), BedrockProtocol.MAPPINGS.getJavaBlockOpacity());
+            this.blockLightEmission, this.blockOpacity);
     }
 
     /**
@@ -895,7 +916,7 @@ public class ChunkTracker extends StoredObject {
             Throwable failure = null;
             try {
                 light = LightEngine.computeCenterLight(regionStates, this.worldHeight >> 4, this.skyLight,
-                    BedrockProtocol.MAPPINGS.getJavaBlockLightEmission(), BedrockProtocol.MAPPINGS.getJavaBlockOpacity());
+                    this.blockLightEmission, this.blockOpacity);
             } catch (final Throwable e) {
                 failure = e;
             } finally {
@@ -906,7 +927,7 @@ public class ChunkTracker extends StoredObject {
             final Throwable error = failure;
             this.user().getChannel().eventLoop().execute(() -> {
                 this.pendingLightComputations.remove(chunkKey);
-                if (!this.user().getChannel().isActive()) {
+                if (!this.user().getChannel().isActive() || this.user().get(ChunkTracker.class) != this) {
                     return;
                 }
                 if (error != null) {

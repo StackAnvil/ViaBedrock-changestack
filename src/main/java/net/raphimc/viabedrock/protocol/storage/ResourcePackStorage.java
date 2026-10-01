@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackStack;
 import net.raphimc.viabedrock.api.resourcepack.definition.*;
@@ -33,6 +34,9 @@ public class ResourcePackStorage implements StorableObject {
     private final Set<ResourcePack> serverPacks = new HashSet<>();
 
     private boolean loadedOnJavaClient;
+    private volatile Map<Integer, CustomBlockVisual> customBlockVisuals = Map.of();
+    private volatile Map<String, Integer> customBlockStateMappings = Map.of();
+    private UUID customBlockPackId;
     private final Map<String, Object> converterData = new ConcurrentHashMap<>();
 
     private final TextDefinitions texts;
@@ -92,6 +96,30 @@ public class ResourcePackStorage implements StorableObject {
 
     public boolean isLoadedOnJavaClient() {
         return this.loadedOnJavaClient;
+    }
+
+    public Map<Integer, CustomBlockVisual> getCustomBlockVisuals() {
+        return this.customBlockVisuals;
+    }
+
+    public UUID getCustomBlockPackId() {
+        return this.customBlockPackId;
+    }
+
+    public void setCustomBlockPackId(final UUID id) {
+        this.customBlockPackId = id;
+    }
+
+    public void setCustomBlockVisuals(final Map<Integer, CustomBlockVisual> visuals) {
+        this.customBlockVisuals = Map.copyOf(visuals);
+    }
+
+    public Map<String, Integer> getCustomBlockStateMappings() {
+        return this.customBlockStateMappings;
+    }
+
+    public void setCustomBlockStateMappings(final Map<String, Integer> states) {
+        this.customBlockStateMappings = Map.copyOf(states);
     }
 
     public void setLoadedOnJavaClient() {

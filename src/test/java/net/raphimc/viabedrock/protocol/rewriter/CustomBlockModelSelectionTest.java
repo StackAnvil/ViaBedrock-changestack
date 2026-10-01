@@ -1,84 +1,251 @@
 /*
  * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
  * Copyright (C) 2026 RK_01/RaphiMC and contributors
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.resourcepack.definition.CustomBlockDefinition;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockModel;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResourceRewriter;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import java.awt.image.BufferedImage;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 class CustomBlockModelSelectionTest {
 
     @Test
-    void selectsOpaqueFullCubeTexture() {
-        assertEquals("ruby", BlockStateRewriter.fullCubeTexture(block("minecraft:geometry.full_block", "ruby")));
-
-        final CompoundTag currentProtocol = block("minecraft:geometry.full_block", "ruby");
-        final CompoundTag components = currentProtocol.getCompoundTag("components");
-        final CompoundTag materials = components.getCompoundTag("minecraft:material_instances");
-        final CompoundTag instances = new CompoundTag();
-        instances.put("materials", materials);
-        instances.put("mappings", new CompoundTag());
-        components.put("minecraft:material_instances", instances);
-        assertEquals("ruby", BlockStateRewriter.fullCubeTexture(currentProtocol));
+    void classifiesActualPixelsAndRespectsPackPrecedence() {
+        final BufferedImage pixels = new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 2; y++) {
+            for (int x = 0; x < 2; x++) {
+                pixels.setRGB(x, y, 0xFF123456);
+            }
+        }
+        final ResourcePack opaque = pack(pixels);
+        pixels.setRGB(1, 1, 0xFE123456);
+        final ResourcePack partial = pack(pixels);
+        final ResourcePackStorage overridden = new ResourcePackStorage(List.of(partial, opaque));
+        assertFalse(CustomBlockResourceRewriter.hasOpaquePixels(CustomBlockResourceRewriter.terrainTexture(overridden, "ruby")));
+        final ResourcePackStorage reverse = new ResourcePackStorage(List.of(opaque, partial));
+        assertTrue(CustomBlockResourceRewriter.hasOpaquePixels(CustomBlockResourceRewriter.terrainTexture(reverse, "ruby")));
+        assertFalse(CustomBlockResourceRewriter.hasOpaquePixels(null));
+        assertFalse(CustomBlockResourceRewriter.hasOpaquePixels(new net.raphimc.viabedrock.api.resourcepack.content.Content.LazyImage(new byte[]{1}, "png")));
     }
 
     @Test
-    void avoidsAssigningOneModelToPermutedOrNonCubeBlocks() {
-        final CompoundTag permuted = block("minecraft:geometry.full_block", "ruby");
+    void resolvesEveryMatchingPermutationWithoutMutatingBaseComponents() throws Exception {
+        final CompoundTag definition = new CompoundTag();
+        definition.put("components", components("geometry.test", "ruby", "alpha_test"));
+        final CompoundTag states = new CompoundTag();
+        states.putString("part", "middle");
+        states.putString("facing", "east");
+        states.putByte("enabled", (byte) 1);
         final ListTag<CompoundTag> permutations = new ListTag<>(CompoundTag.class);
-        permutations.add(new CompoundTag());
-        permuted.put("permutations", permutations);
-        assertNull(BlockStateRewriter.fullCubeTexture(permuted));
+        final CompoundTag geometry = new CompoundTag();
+        geometry.put("minecraft:geometry", geometry("geometry.middle"));
+        permutations.add(permutation("q.block_state('part') == 'middle'", geometry));
+        final CompoundTag transformation = new CompoundTag();
+        final CompoundTag rotation = new CompoundTag();
+        rotation.putInt("RY", 1);
+        transformation.put("minecraft:transformation", rotation);
+        permutations.add(permutation("query.block_property('facing') == 'east' && query.block_property('enabled') == true", transformation));
+        final CompoundTag wrong = new CompoundTag();
+        wrong.put("minecraft:geometry", geometry("geometry.wrong"));
+        permutations.add(permutation("query.block_property('part') == 'left'", wrong));
+        definition.put("permutations", permutations);
 
-        final CompoundTag shaped = block("geometry.ruby_column", "ruby");
-        assertNull(BlockStateRewriter.fullCubeTexture(shaped));
-
-        final CompoundTag blended = block("minecraft:geometry.full_block", "ruby");
-        ((CompoundTag) ((CompoundTag) blended.get("components")).get("minecraft:material_instances"))
-                .getCompoundTag("*").putString("render_method", "blend");
-        assertNull(BlockStateRewriter.fullCubeTexture(blended));
-
-        final CompoundTag multipleFaces = block("minecraft:geometry.full_block", "ruby");
-        final CompoundTag top = new CompoundTag();
-        top.putString("texture", "gold");
-        ((CompoundTag) ((CompoundTag) multipleFaces.get("components")).get("minecraft:material_instances"))
-                .put("up", top);
-        assertNull(BlockStateRewriter.fullCubeTexture(multipleFaces));
-
-        final CompoundTag mappedFaces = block("minecraft:geometry.full_block", "ruby");
-        final CompoundTag components = mappedFaces.getCompoundTag("components");
-        final CompoundTag instances = new CompoundTag();
-        instances.put("materials", components.getCompoundTag("minecraft:material_instances"));
-        final CompoundTag mappings = new CompoundTag();
-        mappings.putString("up", "gold");
-        instances.put("mappings", mappings);
-        components.put("minecraft:material_instances", instances);
-        assertNull(BlockStateRewriter.fullCubeTexture(mappedFaces));
+        final CompoundTag resolved = CustomBlockDefinition.resolve(definition, states);
+        assertEquals("geometry.middle", resolved.getCompoundTag("minecraft:geometry").getStringTag("identifier").getValue());
+        assertEquals(1, resolved.getCompoundTag("minecraft:transformation").getIntTag("RY").asInt());
+        assertEquals("geometry.test", definition.getCompoundTag("components").getCompoundTag("minecraft:geometry").getStringTag("identifier").getValue());
+        assertNull(definition.getCompoundTag("components").get("minecraft:transformation"));
     }
 
-    private static CompoundTag block(final String geometryName, final String textureName) {
+    @Test
+    void convertsBlockGeometryAndTransformsPhysicalBoundsInBlockUnits() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("geometry.test", "ruby", "alpha_test");
+        final CompoundTag collision = new CompoundTag();
+        final CompoundTag box = new CompoundTag();
+        box.putFloat("minX", 0);
+        box.putFloat("minY", 0);
+        box.putFloat("minZ", 0);
+        box.putFloat("maxX", 8);
+        box.putFloat("maxY", 8);
+        box.putFloat("maxZ", 16);
+        final ListTag<CompoundTag> boxes = new ListTag<>(CompoundTag.class);
+        boxes.add(box);
+        collision.put("boxes", boxes);
+        components.put("minecraft:collision_box", collision);
+        final CompoundTag transform = new CompoundTag();
+        transform.putInt("RY", 1);
+        components.put("minecraft:transformation", transform);
+        final CustomBlockVisual visual = CustomBlockModel.compile(storage, "test:bench[facing=east]", 123, components);
+        assertNotNull(visual);
+        final var model = JsonParser.parseString(visual.modelJson()).getAsJsonObject();
+        assertEquals(1, model.getAsJsonArray("elements").size());
+        assertEquals(123, visual.javaState());
+        assertEquals("ruby", visual.terrainTexture());
+        final var bounds = visual.collisionBoxes().get(0);
+        assertEquals(0, bounds.minX(), 1E-8);
+        assertEquals(1, bounds.maxX(), 1E-8);
+        assertEquals(0, bounds.minZ(), 1E-8);
+        assertEquals(0.5, bounds.maxZ(), 1E-8);
+        assertEquals(0.5, bounds.maxY(), 1E-8);
+        assertFalse(visual.occluding());
+        assertParticleTexture(model);
+        assertThrows(UnsupportedOperationException.class, () -> visual.collisionBoxes().clear());
+    }
+
+    @Test
+    void exportsBlendMaterialAndKeepsOpaqueFullCubeOcclusion() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final var opaque = CustomBlockModel.compile(storage, "test:block", 1, components("minecraft:geometry.full_block", "ruby", "alpha_test"));
+        assertTrue(opaque.occluding());
+        final var blend = CustomBlockModel.compile(storage, "test:block", 2, components("minecraft:geometry.full_block", "ruby", "blend"));
+        assertFalse(blend.occluding());
+        for (final var visual : List.of(opaque, blend)) {
+            assertParticleTexture(JsonParser.parseString(visual.modelJson()).getAsJsonObject());
+        }
+        final var binding = JsonParser.parseString(blend.modelJson()).getAsJsonObject().getAsJsonObject("textures").getAsJsonObject("down");
+        assertTrue(binding.get("force_translucent").getAsBoolean());
+        assertEquals("viabedrock:block/custom/slot_2/all", binding.get("sprite").getAsString());
+    }
+
+    @Test
+    void preservesPerFaceMaterialsAndLegacyBlockTextures() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+        final CompoundTag west = new CompoundTag();
+        west.putString("texture", "gold");
+        components.getCompoundTag("minecraft:material_instances").put("west", west);
+        final var visual = CustomBlockModel.compile(storage, "test:block", 12, components);
+        assertEquals("gold", visual.textures().get("west"));
+        assertEquals("ruby", visual.textures().get("all"));
+        final var model = JsonParser.parseString(visual.modelJson()).getAsJsonObject();
+        assertEquals("viabedrock:block/custom/slot_12/west", model.getAsJsonObject("textures").get("west").getAsString());
+        assertEquals("viabedrock:block/custom/slot_12/all", model.getAsJsonObject("textures").get("north").getAsString());
+
+        final var legacy = CustomBlockModel.compile(storage, "test:legacy[unused=1]", 13, new CompoundTag());
+        assertNotNull(legacy);
+        assertEquals("gold", legacy.textures().get("up"));
+        assertEquals("ruby", legacy.textures().get("side"));
+    }
+
+    @Test
+    void usesVanillaSpritesWhenServersOmitKnownVanillaAssets() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final var visual = CustomBlockModel.compile(storage, "test:vanilla", 14,
+                components("minecraft:geometry.full_block", "mushroom_block_skin_red", "opaque"));
+        assertNotNull(visual);
+        final var model = JsonParser.parseString(visual.modelJson()).getAsJsonObject();
+        assertEquals("minecraft:block/red_mushroom_block", model.getAsJsonObject("textures").get("west").getAsString());
+        assertTrue(visual.occluding());
+        assertNull(CustomBlockModel.compile(storage, "test:missing", 15,
+                components("minecraft:geometry.full_block", "missing_custom_texture", "opaque")));
+    }
+
+    @Test
+    void resolvesEveryBooleanFaceCombination() throws Exception {
+        final List<String> faces = List.of("up", "west", "east", "south", "down", "north");
+        final CompoundTag definition = new CompoundTag();
+        final ListTag<CompoundTag> permutations = new ListTag<>(CompoundTag.class);
+        for (int mask = 0; mask < 64; mask++) {
+            final StringBuilder condition = new StringBuilder();
+            final CompoundTag overlay = new CompoundTag();
+            overlay.putInt("face_mask", mask);
+            for (int bit = 0; bit < faces.size(); bit++) {
+                if (bit > 0) {
+                    condition.append("&&");
+                }
+                if ((mask & (1 << bit)) == 0) {
+                    condition.append('!');
+                }
+                condition.append("q.block_state('").append(faces.get(bit)).append("')");
+            }
+            permutations.add(permutation(condition.toString(), overlay));
+        }
+        definition.put("permutations", permutations);
+        for (int mask = 0; mask < 64; mask++) {
+            final CompoundTag states = new CompoundTag();
+            for (int bit = 0; bit < faces.size(); bit++) {
+                states.putByte(faces.get(bit), (byte) ((mask >>> bit) & 1));
+            }
+            assertEquals(mask, CustomBlockDefinition.resolve(definition, states).getIntTag("face_mask").asInt());
+        }
+    }
+
+    @Test
+    void convertsTextureAlphaAccordingToTheMaterialWithoutMutatingSource() {
+        final BufferedImage pixels = new BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB);
+        pixels.setRGB(0, 0, 0x7F123456);
+        pixels.setRGB(1, 0, 0x80123456);
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(pixels)));
+        final var texture = CustomBlockResourceRewriter.terrainTexture(storage, "ruby");
+        final var cutout = CustomBlockResourceRewriter.materialTexture(texture, "alpha_test");
+        assertEquals(0, cutout.getRGB(0, 0) >>> 24);
+        assertEquals(255, cutout.getRGB(1, 0) >>> 24);
+        assertEquals(255, CustomBlockResourceRewriter.materialTexture(texture, "opaque").getRGB(0, 0) >>> 24);
+        assertEquals(127, CustomBlockResourceRewriter.materialTexture(texture, "blend").getRGB(0, 0) >>> 24);
+        assertEquals(127, texture.getImage().getRGB(0, 0) >>> 24);
+    }
+
+    private static void assertParticleTexture(final JsonObject model) {
+        final var textures = model.getAsJsonObject("textures");
+        final var particle = textures.get("particle");
+        assertNotNull(particle);
+        assertTrue(textures.entrySet().stream().filter(entry -> !entry.getKey().equals("particle"))
+                .map(entry -> entry.getValue().isJsonObject() ? entry.getValue().getAsJsonObject().get("sprite") : entry.getValue())
+                .anyMatch(particle::equals));
+    }
+
+    private static CompoundTag permutation(final String condition, final CompoundTag components) {
+        final CompoundTag result = new CompoundTag();
+        result.putString("condition", condition);
+        result.put("components", components);
+        return result;
+    }
+
+    private static CompoundTag geometry(final String identifier) {
+        final CompoundTag result = new CompoundTag();
+        result.putString("identifier", identifier);
+        return result;
+    }
+
+    private static CompoundTag components(final String geometry, final String texture, final String method) {
         final CompoundTag material = new CompoundTag();
-        material.putString("texture", textureName);
+        material.putString("texture", texture);
+        material.putString("render_method", method);
         final CompoundTag materials = new CompoundTag();
         materials.put("*", material);
-        final CompoundTag geometry = new CompoundTag();
-        geometry.putString("identifier", geometryName);
-        final CompoundTag components = new CompoundTag();
-        components.put("minecraft:geometry", geometry);
-        components.put("minecraft:material_instances", materials);
-        final CompoundTag properties = new CompoundTag();
-        properties.put("components", components);
-        return properties;
+        final CompoundTag result = new CompoundTag();
+        result.put("minecraft:material_instances", materials);
+        result.put("minecraft:geometry", geometry(geometry));
+        return result;
+    }
+
+    private static ResourcePack pack(final BufferedImage pixels) {
+        final InMemoryContent content = new InMemoryContent();
+        content.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":\"1.0.0\",\"name\":\"test\"}}");
+        content.putString("textures/terrain_texture.json", "{\"texture_data\":{\"ruby\":{\"textures\":\"textures/blocks/ruby\"},\"gold\":{\"textures\":\"textures/blocks/gold\"}}}");
+        content.putPngImage("textures/blocks/ruby.png", pixels);
+        content.putPngImage("textures/blocks/gold.png", pixels);
+        content.putString("blocks.json", "{\"format_version\":\"1.1.0\",\"test:legacy\":{\"textures\":{\"side\":\"ruby\",\"up\":\"gold\",\"down\":\"ruby\"}}}");
+        content.putString("models/blocks/test.json", "{\"format_version\":\"1.12.0\",\"minecraft:geometry\":[{\"description\":{\"identifier\":\"geometry.test\",\"texture_width\":64,\"texture_height\":64},\"bones\":[{\"name\":\"root\",\"pivot\":[0,0,0],\"cubes\":[{\"origin\":[-8,0,-8],\"size\":[16,8,16],\"uv\":[0,0]}]}]}]}");
+        return new ResourcePack(content);
     }
 
 }

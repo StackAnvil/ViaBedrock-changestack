@@ -19,6 +19,8 @@ package net.raphimc.viabedrock.api.resourcepack.http;
 
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.api.util.FileSystemUtil;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
@@ -38,6 +40,9 @@ import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.zip.ZipFile;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -47,10 +52,11 @@ import java.util.logging.Level;
 
 public class ConvertedResourcePackCache {
 
-    private static final String CONVERSION_VERSION = "custom-full-block-models-1";
+    private static final String CONVERSION_VERSION = "resolved-model-textures-and-appearance-5";
 
     private final Path directory;
     private final ViaBedrockConfig.PackCacheMode mode;
+    private final Function<ResourcePackStorage, Content> converter;
     private final ExecutorService executor = Executors.newFixedThreadPool(Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors())), task -> {
         final Thread thread = new Thread(task, "ViaBedrock Resource Pack Converter");
         thread.setDaemon(true);
@@ -59,18 +65,35 @@ public class ConvertedResourcePackCache {
     private final ConcurrentHashMap<String, CompletableFuture<Pack>> pending = new ConcurrentHashMap<>();
 
     public ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode) {
+        this(directory, mode, storage -> {
+            try {
+                final long start = System.nanoTime();
+                final Content content = ResourcePackRewriter.bedrockToJava(storage);
+                ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Converted resource packs in " + ((System.nanoTime() - start) / 1_000_000L) + "ms");
+                return content;
+            } catch (final Exception e) {
+                throw new CompletionException("Failed to convert resource packs", e);
+            }
+        });
+    }
+
+    ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode, final Function<ResourcePackStorage, Content> converter) {
         this.directory = directory;
         this.mode = mode;
+        this.converter = converter;
     }
 
     public CompletableFuture<Pack> prepare(final ResourcePackStorage storage) {
         if (this.mode == ViaBedrockConfig.PackCacheMode.DISABLED) {
-            return CompletableFuture.supplyAsync(() -> convert(storage), this.executor);
+            return CompletableFuture.supplyAsync(() -> this.convert(storage), this.executor);
         }
-        return CompletableFuture.supplyAsync(() -> fingerprint(storage.getPackStackTopToBottom()), this.executor).thenCompose(key -> {
+        return CompletableFuture.supplyAsync(() -> fingerprint(storage), this.executor).thenCompose(key -> {
             final CompletableFuture<Pack> future = this.pending.computeIfAbsent(key, ignored -> CompletableFuture.supplyAsync(() ->
-                    this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage) : convert(storage), this.executor));
-            return future.whenComplete((pack, error) -> {
+                    this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage) : this.convert(storage), this.executor));
+            return future.thenApply(pack -> {
+                storage.getConverterData().putAll(pack.converterData());
+                return pack;
+            }).whenComplete((pack, error) -> {
                 if (error != null) {
                     this.pending.remove(key, future);
                 }
@@ -99,7 +122,7 @@ public class ConvertedResourcePackCache {
                 }
             }
 
-            final Pack converted = convert(storage);
+            final Pack converted = this.convert(storage);
             final Path path = this.directory.resolve(converted.sha1() + ".zip");
             FileSystemUtil.writeAtomically(path, converted.bytes());
             FileSystemUtil.writeAtomically(index, converted.sha1().getBytes(StandardCharsets.US_ASCII));
@@ -109,12 +132,11 @@ public class ConvertedResourcePackCache {
         }
     }
 
-    private static Pack convert(final ResourcePackStorage storage) {
+    private Pack convert(final ResourcePackStorage storage) {
         try {
-            final long start = System.nanoTime();
-            final byte[] bytes = ResourcePackRewriter.bedrockToJava(storage).toZip();
-            ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Converted resource packs in " + ((System.nanoTime() - start) / 1_000_000L) + "ms");
-            return describe(bytes);
+            final Content content = this.converter.apply(storage);
+            content.putJson(ConverterDataManifest.PATH, ConverterDataManifest.encode(storage.getConverterData()));
+            return describe(content.toZip());
         } catch (final Exception e) {
             throw new CompletionException("Failed to convert resource packs", e);
         }
@@ -131,13 +153,25 @@ public class ConvertedResourcePackCache {
         }
         final String sha1 = HexFormat.of().formatHex(digest.digest());
         final UUID id = UUID.nameUUIDFromBytes(("ViaBedrock:" + sha1).getBytes(StandardCharsets.UTF_8));
-        return new Pack(path, null, Files.size(path), sha1, id);
+        final Map<String, Object> converterData;
+        try (ZipFile zip = new ZipFile(path.toFile())) {
+            final var entry = zip.getEntry(ConverterDataManifest.PATH);
+            converterData = entry == null ? Map.of() : ConverterDataManifest.decode(new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8));
+        }
+        return new Pack(path, null, Files.size(path), sha1, id, converterData);
     }
 
     static Pack describe(final byte[] bytes) {
         final String sha1 = HexFormat.of().formatHex(digest("SHA-1").digest(bytes));
         final UUID id = UUID.nameUUIDFromBytes(("ViaBedrock:" + sha1).getBytes(StandardCharsets.UTF_8));
-        return new Pack(null, bytes, bytes.length, sha1, id);
+        try {
+            final Content content = new ZipContent(bytes);
+            final Map<String, Object> converterData = content.contains(ConverterDataManifest.PATH)
+                    ? ConverterDataManifest.decode(content.getString(ConverterDataManifest.PATH)) : Map.of();
+            return new Pack(null, bytes, bytes.length, sha1, id, converterData);
+        } catch (final IOException e) {
+            throw new CompletionException("Invalid converted resource pack", e);
+        }
     }
 
     static String fingerprint(final Collection<ResourcePack> packs) {
@@ -163,6 +197,15 @@ public class ConvertedResourcePackCache {
         return HexFormat.of().formatHex(digest.digest());
     }
 
+    static String fingerprint(final ResourcePackStorage storage) {
+        final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom()));
+        storage.getCustomBlockVisuals().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
+            final var visual = entry.getValue();
+            identity.append('\n').append(entry.getKey()).append(':').append(visual.bedrockState()).append(':').append(visual.modelJson());
+        });
+        return HexFormat.of().formatHex(digest("SHA-256").digest(identity.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
     private static void writeString(final DataOutputStream output, final String value) throws IOException {
         final byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
         output.writeInt(bytes.length);
@@ -177,7 +220,11 @@ public class ConvertedResourcePackCache {
         }
     }
 
-    public record Pack(Path path, byte[] bytes, long size, String sha1, UUID id) {
+    public record Pack(Path path, byte[] bytes, long size, String sha1, UUID id, Map<String, Object> converterData) {
+
+        public Pack {
+            converterData = Map.copyOf(converterData);
+        }
     }
 
 }

@@ -39,6 +39,7 @@ import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackDownloadTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackLoadStateTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.storage.CustomBlockPackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.net.MalformedURLException;
@@ -46,6 +47,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 
 public final class ResourcePackPackets {
@@ -208,8 +210,24 @@ public final class ResourcePackPackets {
         });
 
         protocol.registerServerboundTransition(ServerboundConfigurationPackets1_21_9.RESOURCE_PACK, ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, wrapper -> {
-            wrapper.read(Types.UUID); // id
+            final UUID id = wrapper.read(Types.UUID); // id
             final ResourcePackAction action = ResourcePackAction.values()[wrapper.read(Types.VAR_INT)]; // action
+            final CustomBlockPackStorage customBlocks = wrapper.user().get(CustomBlockPackStorage.class);
+            if (customBlocks != null) {
+                wrapper.cancel();
+                switch (action) {
+                    case SUCCESSFULLY_LOADED -> customBlocks.complete(id, true);
+                    case FAILED_DOWNLOAD, FAILED_RELOAD, DISCARDED, DECLINED, INVALID_URL -> customBlocks.complete(id, false);
+                    case ACCEPTED, DOWNLOADED -> { }
+                    default -> throw new IllegalStateException("Unhandled ResourcePackAction: " + action);
+                }
+                return;
+            }
+            final ResourcePackStorage packStorage = wrapper.user().get(ResourcePackStorage.class);
+            if (packStorage != null && id.equals(packStorage.getCustomBlockPackId())) {
+                wrapper.cancel();
+                return;
+            }
             switch (action) {
                 case SUCCESSFULLY_LOADED -> {
                     final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
@@ -280,6 +298,30 @@ public final class ResourcePackPackets {
         final PacketWrapper response = PacketWrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, user);
         ResourcePackClientResponse.write(response, ResourcePackResponse.ResourcePackStackFinished);
         response.scheduleSendToServer(BedrockProtocol.class);
+    }
+
+    public static void loadCustomBlocks(final UserConnection user, final Consumer<Boolean> joined) {
+        final CustomBlockPackStorage gate = new CustomBlockPackStorage(loaded -> {
+            final CustomBlockPackStorage finished = user.get(CustomBlockPackStorage.class);
+            user.remove(CustomBlockPackStorage.class);
+            joined.accept(loaded);
+            finished.drain(user);
+        });
+        user.put(gate);
+        ViaBedrock.getResourcePackServer().prepare(user.get(ResourcePackStorage.class)).thenAccept(pack ->
+                user.getChannel().eventLoop().execute(() -> {
+                    if (!user.getChannel().isActive() || user.get(CustomBlockPackStorage.class) != gate) {
+                        return;
+                    }
+                    gate.expect(pack.id());
+                    user.get(ResourcePackStorage.class).setCustomBlockPackId(pack.id());
+                    final UUID token = UUID.randomUUID();
+                    ViaBedrock.getResourcePackServer().addConnection(token, user, pack);
+                    sendJavaResourcePack(user, pack, token);
+                })).exceptionally(error -> {
+                    BedrockProtocol.kickForIllegalState(user, "Failed to prepare custom block models.", error);
+                    return null;
+                });
     }
 
     private static boolean shouldTranslate(final UserConnection user) {
