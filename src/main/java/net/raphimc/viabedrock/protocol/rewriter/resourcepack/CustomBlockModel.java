@@ -149,14 +149,15 @@ public final class CustomBlockModel {
         }
         final JavaItemModel converted = geometry.toJavaItemModel(textures, RotationType.POST_1_21_11);
         final JsonObject model = converted.compile();
+        final JsonArray groups = model.getAsJsonArray("groups");
         undoItemFit(model, converted.getScale());
         final JsonArray elements = model.getAsJsonArray("elements");
-        int offset = 0;
+        int groupIndex = 0;
         for (Parent parent : converted.getParents()) {
             final JsonObject part = new JsonObject();
             final JsonArray cubes = new JsonArray();
-            for (int i = 0; i < parent.getCubes().size(); i++) {
-                cubes.add(elements.get(offset++));
+            for (JsonElement index : groups.get(groupIndex++).getAsJsonObject().getAsJsonArray("children")) {
+                cubes.add(elements.get(index.getAsInt()));
             }
             part.add("elements", cubes);
             final var visited = new HashSet<String>();

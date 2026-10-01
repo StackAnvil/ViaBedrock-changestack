@@ -86,6 +86,41 @@ class CustomBlockBoneGeometryTest {
     }
 
     @Test
+    void appliesEachBoneToItsEmittedCubesAfterInvisibleCubesAreRemoved() {
+        final ResourcePackStorage storage = storage("""
+                {"name":"root","pivot":[0,0,0],"rotation":[0,90,0],
+                 "cubes":[{"origin":[0,0,0],"size":[2,2,2],"uv":{}}]},
+                {"name":"child","parent":"root","pivot":[0,0,0],"rotation":[90,0,0],
+                 "cubes":[{"origin":[0,0,0],"size":[2,4,6],"pivot":[1,2,3],"rotation":[0,0,90],
+                           "uv":{"north":{"uv":[0,0],"uv_size":[2,4]}}},
+                          {"origin":[0,0,0],"size":[1,1,1],"uv":{}}]},
+                {"name":"separate","pivot":[0,0,0],"rotation":[0,0,90],
+                 "cubes":[{"origin":[-4,0,-4],"size":[8,8,8],"uv":[0,0]}]}
+                """);
+        final JsonObject model = compile(storage);
+        final var elements = model.getAsJsonArray("elements");
+        assertEquals(2, elements.size());
+        final JsonObject child = elements.get(0).getAsJsonObject();
+        assertVector(child, "from", 9, 1, 4);
+        assertVector(child, "to", 11, 5, 10);
+        assertVector(child.getAsJsonObject("rotation"), "origin", 10, 3, 7);
+        assertArrayEquals(new double[]{0, 0, -1}, rotated(child.getAsJsonObject("rotation"), 0, 1, 0), 1E-8);
+        assertEquals(1, child.getAsJsonObject("faces").size());
+        assertEquals(0.5, child.getAsJsonObject("faces").getAsJsonObject("north").getAsJsonArray("uv").get(2).getAsDouble());
+        final JsonObject separate = elements.get(1).getAsJsonObject();
+        assertVector(separate, "from", 0, -4, 4);
+        assertVector(separate, "to", 8, 4, 12);
+        assertEquals(90, separate.getAsJsonObject("rotation").get("z").getAsDouble(), 1E-8);
+        assertEquals(6, separate.getAsJsonObject("faces").size());
+        assertEquals(model, compile(storage));
+        final var source = storage.getModels().blockModels().get("geometry.test").getParents();
+        assertEquals(1, source.get(0).getCubes().size());
+        assertEquals(2, source.get(1).getCubes().size());
+        assertTrue(source.get(0).getCubes().get(0).getUvMap().getUvMap().isEmpty());
+        assertEquals(0, source.get(1).getCubes().get(0).getPosition().getX());
+    }
+
+    @Test
     void rejectsInvalidBoneHierarchiesWithoutDroppingTransforms() {
         for (String parents : List.of("\"parent\":\"root\"", "\"parent\":\"missing\"")) {
             final ResourcePackStorage storage = storage("{\"name\":\"root\"," + parents

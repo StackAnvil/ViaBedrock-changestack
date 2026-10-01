@@ -52,7 +52,7 @@ import java.util.logging.Level;
 
 public class ConvertedResourcePackCache {
 
-    private static final String CONVERSION_VERSION = "resolved-model-textures-and-appearance-5";
+    private static final String CONVERSION_VERSION = "resolved-model-textures-and-appearance-6";
 
     private final Path directory;
     private final ViaBedrockConfig.PackCacheMode mode;
