@@ -74,6 +74,7 @@ public class CustomEntity extends Entity {
     private final List<EvaluatedModel> models = new ArrayList<>();
     private final List<ItemDisplayEntity> partEntities = new ArrayList<>();
     private boolean spawned;
+    private float renderedScale = 1F;
 
     public CustomEntity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final EntityDefinitions.EntityDefinition entityDefinition) {
         super(user, uniqueId, runtimeId, type, javaId, UUID.randomUUID(), EntityTypes26_3.INTERACTION);
@@ -192,7 +193,7 @@ public class CustomEntity extends Entity {
             final StructuredItem item = new StructuredItem(BedrockProtocol.MAPPINGS.getJavaItems().get("minecraft:paper"), 1, data);
             javaEntityData.add(new EntityData(partEntity.getJavaEntityDataIndex(EntityDataFields.ITEM_STACK), VersionedTypes.V26_3.entityDataTypes.itemType, item));
 
-            final float scale = (float) resourcePackStorage.getConverterData().get("ce_" + converterKey + "_scale");
+            final float scale = (float) resourcePackStorage.getConverterData().get("ce_" + converterKey + "_scale") * this.scale();
             javaEntityData.add(new EntityData(partEntity.getJavaEntityDataIndex(EntityDataFields.SCALE), VersionedTypes.V26_3.entityDataTypes.vector3FType, new Vector3f(scale, scale, scale)));
             javaEntityData.add(new EntityData(partEntity.getJavaEntityDataIndex(EntityDataFields.TRANSLATION), VersionedTypes.V26_3.entityDataTypes.vector3FType, new Vector3f(0F, scale * 0.5F, 0F)));
 
@@ -230,11 +231,15 @@ public class CustomEntity extends Entity {
     }
 
     private boolean evaluateRenderControllerChange() {
+        final float scale = this.scale();
+        final boolean scaleChanged = Float.compare(this.renderedScale, scale) != 0;
+        this.renderedScale = scale;
         final Scope executionScope = this.entityScope.copy();
         final MutableObjectBinding queryBinding = new MutableObjectBinding();
         MoLangEngine.bindPropertyQueries(queryBinding, this.entityProperties());
         queryBinding.set("life_time", Value.of(this.age / 20F));
         queryBinding.set("delta_time", Value.of(0.05F));
+        queryBinding.set("model_scale", Value.of(scale));
         if (this.entityData.containsKey(ActorDataIds.VARIANT)) {
             queryBinding.set("variant", Value.of(this.entityData.get(ActorDataIds.VARIANT).<Integer>value()));
         }
@@ -260,7 +265,7 @@ public class CustomEntity extends Entity {
             MoLangEngine.runPreAnimation(executionScope, this.entityDefinition.entityData().getScripts().pre_animation());
         } catch (final Throwable e) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to evaluate entity pre_animation", e);
-            return replaceModels(this.models, List.of());
+            return replaceModels(this.models, List.of()) || scaleChanged;
         }
 
         final List<EvaluatedModel> newModels = new ArrayList<>();
@@ -301,7 +306,7 @@ public class CustomEntity extends Entity {
                 }
             } catch (final Throwable e) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to evaluate render controller", e);
-                return replaceModels(this.models, List.of());
+                return replaceModels(this.models, List.of()) || scaleChanged;
             }
         }
 
@@ -313,7 +318,7 @@ public class CustomEntity extends Entity {
                 }
             }
         }
-        return replaceModels(this.models, newModels);
+        return replaceModels(this.models, newModels) || scaleChanged;
     }
 
     static boolean replaceModels(final List<EvaluatedModel> current, final List<EvaluatedModel> next) {

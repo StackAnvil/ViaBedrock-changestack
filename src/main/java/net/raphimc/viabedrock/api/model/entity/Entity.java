@@ -83,6 +83,12 @@ public class Entity {
         this.javaType = javaType;
     }
 
+    /** The retained native actor scale; metadata index 38 defaults to one. */
+    public final float scale() {
+        final EntityData scaleData = this.entityData.get(ActorDataIds.RESERVED_038);
+        return scaleData == null ? 1F : ((Number) scaleData.value()).floatValue();
+    }
+
     public final Map<String, Object> entityProperties() {
         return Map.copyOf(this.entityProperties);
     }
