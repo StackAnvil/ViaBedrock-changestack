@@ -57,6 +57,7 @@ import java.util.logging.Level;
 public final class ItemDataRewriter {
 
     public static final String BEDROCK_IDENTIFIER_TAG = "viabedrock:item_identifier";
+    public static final String BEDROCK_USE_DURATION_TAG = "viabedrock:item_use_duration";
 
     private static final Set<String> DYED_LEATHER_ARMOR_ITEMS = Set.of(
             "minecraft:leather_helmet", "minecraft:leather_chestplate",
@@ -284,9 +285,14 @@ public final class ItemDataRewriter {
     }
 
     /** Retain native identity across Java item mappings and proxy connections. */
-    static CompoundTag withBedrockIdentifier(final CompoundTag javaData, final String identifier) {
+    static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final Integer useDuration) {
         final CompoundTag data = javaData == null ? new CompoundTag() : javaData.copy();
         data.putString(BEDROCK_IDENTIFIER_TAG, identifier);
+        if (useDuration != null) {
+            data.putInt(BEDROCK_USE_DURATION_TAG, useDuration);
+        } else {
+            data.remove(BEDROCK_USE_DURATION_TAG);
+        }
         return data;
     }
 

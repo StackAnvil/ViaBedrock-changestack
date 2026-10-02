@@ -21,8 +21,12 @@ class ItemIdentityTest {
         original.putInt("viabedrock:creative_entry", 23);
         original.putString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, "old");
         final String identifier = "probe:custom_item";
-        final CompoundTag result = ItemDataRewriter.withBedrockIdentifier(original, identifier);
+        final CompoundTag result = ItemDataRewriter.withBedrockItemData(original, identifier, 1440000);
         assertEquals(identifier, result.getString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG));
+        assertEquals(1440000, result.getInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG));
+        assertFalse(original.contains(ItemDataRewriter.BEDROCK_USE_DURATION_TAG));
+        assertFalse(ItemDataRewriter.withBedrockItemData(result, identifier, null)
+                .contains(ItemDataRewriter.BEDROCK_USE_DURATION_TAG));
         assertEquals(original.getInt("viabedrock:creative_entry"), result.getInt("viabedrock:creative_entry"));
         assertEquals(nested, result.getCompoundTag("nested"));
         result.getCompoundTag("nested").putInt("value", 99);
@@ -34,11 +38,11 @@ class ItemIdentityTest {
     void keepsDifferentNativeAliasesDistinctDespiteTheirSharedJavaMapping() {
         final String first = "minecraft:apple";
         final String second = "probe:apple";
-        final CompoundTag a = ItemDataRewriter.withBedrockIdentifier(null, first);
-        final CompoundTag b = ItemDataRewriter.withBedrockIdentifier(null, second);
+        final CompoundTag a = ItemDataRewriter.withBedrockItemData(null, first, null);
+        final CompoundTag b = ItemDataRewriter.withBedrockItemData(null, second, null);
         assertNotEquals(a, b);
-        assertEquals(a, ItemDataRewriter.withBedrockIdentifier(a, first));
-        assertEquals(b, ItemDataRewriter.withBedrockIdentifier(a, second));
+        assertEquals(a, ItemDataRewriter.withBedrockItemData(a, first, null));
+        assertEquals(b, ItemDataRewriter.withBedrockItemData(a, second, null));
     }
 
 }
