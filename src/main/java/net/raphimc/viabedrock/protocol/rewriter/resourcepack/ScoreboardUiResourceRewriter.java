@@ -81,6 +81,28 @@ public final class ScoreboardUiResourceRewriter implements ResourcePackRewriter.
                 entry.addProperty("row_height", image.rowHeight());
                 entry.addProperty("offset_x", image.offsetX());
                 entry.addProperty("offset_y", image.offsetY());
+                if (image.background() != null) {
+                    final var background = image.background();
+                    final String backgroundTexture = image.texture().replace(".png", "_background.png");
+                    for (final ResourcePack backgroundPack : storage.getPackStackTopToBottom()) {
+                        if (backgroundPack.content().contains(background.sourcePath())) {
+                            output.putPngImage("assets/viabedrock/" + backgroundTexture.substring("viabedrock:".length()),
+                                    backgroundPack.content().getImage(background.sourcePath()).getImage());
+                            break;
+                        }
+                    }
+                    final JsonObject panel = new JsonObject();
+                    panel.addProperty("texture", backgroundTexture);
+                    panel.addProperty("alpha", background.alpha());
+                    panel.addProperty("base_width", background.baseWidth());
+                    panel.addProperty("base_height", background.baseHeight());
+                    panel.addProperty("slice", background.slice());
+                    panel.addProperty("padding_x", background.paddingX());
+                    panel.addProperty("padding_y", background.paddingY());
+                    panel.addProperty("row_offset_x", background.rowOffsetX());
+                    panel.addProperty("row_offset_y", background.rowOffsetY());
+                    entry.add("background", panel);
+                }
                 images.add(entry);
                 break;
             }

@@ -195,7 +195,7 @@ public final class ScoreboardUiDefinitions {
             final JsonObject control = entry.getValue().getAsJsonObject();
             final String title = visibility(control, entry.getKey(), false);
             if ("image".equals(string(control, "type")) && title != null && companion(controls, title)) {
-                final SidebarImage image = parseImage(storage, control, title, rowHeight);
+                final SidebarImage image = parseImage(storage, node, control, title, rowHeight);
                 if (image != null && found.putIfAbsent(title, image) != null) {
                     throw new IllegalArgumentException("Ambiguous scoreboard image binding");
                 }
@@ -300,7 +300,7 @@ public final class ScoreboardUiDefinitions {
         return global && views == 1 ? title : null;
     }
 
-    private static SidebarImage parseImage(final ResourcePackStorage storage, final JsonObject control, final String title, final int rowHeight) {
+    private static SidebarImage parseImage(final ResourcePackStorage storage, final JsonObject parent, final JsonObject control, final String title, final int rowHeight) {
         if (!"top_middle".equals(string(control, "anchor_from")) || !"top_middle".equals(string(control, "anchor_to"))
                 || control.has("visible") && !control.get("visible").getAsBoolean()
                 || control.has("alpha") && control.get("alpha").getAsDouble() != 1
@@ -312,6 +312,15 @@ public final class ScoreboardUiDefinitions {
         final String path = string(control, "texture");
         if (size == null || offset == null || !path.matches("textures/[A-Za-z0-9_./-]+") || path.contains("..")) {
             return null;
+        }
+        final PanelBackground background;
+        if ("image".equals(string(parent, "type"))) {
+            background = parseBackground(storage, parent);
+            if (background == null) {
+                return null;
+            }
+        } else {
+            background = null;
         }
         for (ResourcePack pack : storage.getPackStackTopToBottom()) {
             final String fullPath = pack.content().getFullPath(path, "png", "jpg", "tga");
@@ -326,10 +335,105 @@ public final class ScoreboardUiDefinitions {
             if (image == null || image.getImage().getWidth() > 4096 || image.getImage().getHeight() > 4096) {
                 return null;
             }
-            final String hash = hash(title + "\n" + path + "\n" + Arrays.toString(size) + Arrays.toString(offset) + rowHeight);
-            return new SidebarImage(title, "viabedrock:scoreboard/" + hash, "viabedrock:textures/scoreboard/" + hash + ".png", size[0], size[1], offset[0], offset[1], rowHeight, fullPath);
+            final String hash = hash(title + "\n" + path + "\n" + Arrays.toString(size) + Arrays.toString(offset) + rowHeight + background);
+            return new SidebarImage(title, "viabedrock:scoreboard/" + hash, "viabedrock:textures/scoreboard/" + hash + ".png", size[0], size[1], offset[0], offset[1], rowHeight, fullPath, background);
         }
         return null;
+    }
+
+    private static PanelBackground parseBackground(final ResourcePackStorage storage, final JsonObject control) {
+        if (!Set.of("type", "texture", "alpha", "size", "anchor_from", "anchor_to", "controls", "visible", "ignored").containsAll(control.keySet())
+                || !"center".equals(string(control, "anchor_from")) || !"center".equals(string(control, "anchor_to"))
+                || control.has("visible") && !control.get("visible").getAsBoolean()
+                || control.has("ignored") && control.get("ignored").getAsBoolean()) {
+            return null;
+        }
+        final JsonElement size = control.get("size");
+        if (size == null || !size.isJsonArray() || size.getAsJsonArray().size() != 2) {
+            return null;
+        }
+        final Integer paddingX = padding(size.getAsJsonArray().get(0), "100%cm");
+        final Integer paddingY = padding(size.getAsJsonArray().get(1), "100%c");
+        final double alpha = control.has("alpha") ? control.get("alpha").getAsDouble() : 1;
+        final String path = string(control, "texture");
+        if (paddingX == null || paddingY == null || !Double.isFinite(alpha) || alpha <= 0 || alpha > 1
+                || !path.matches("textures/[A-Za-z0-9_./-]+") || path.contains("..")) {
+            return null;
+        }
+        JsonObject list = null;
+        for (final JsonElement wrapped : control.getAsJsonArray("controls")) {
+            if (!wrapped.isJsonObject()) {
+                continue;
+            }
+            for (final JsonElement candidate : wrapped.getAsJsonObject().asMap().values()) {
+                if (candidate.isJsonObject() && !playerFactory(candidate.getAsJsonObject(), 0).isEmpty()) {
+                    if (list != null) {
+                        return null;
+                    }
+                    list = candidate.getAsJsonObject();
+                }
+            }
+        }
+        if (list == null || !Set.of("type", "anchor_from", "anchor_to", "offset", "size", "inherit_max_sibling_width", "controls").containsAll(list.keySet())
+                || !"panel".equals(string(list, "type"))
+                || !"bottom_left".equals(string(list, "anchor_from")) || !"bottom_left".equals(string(list, "anchor_to"))
+                || list.has("bindings") || list.has("ignored") && list.get("ignored").getAsBoolean()) {
+            return null;
+        }
+        final int[] rowOffset = list.has("offset") ? pair(list.get("offset"), -1024, 1024) : new int[]{0, 0};
+        if (rowOffset == null) {
+            return null;
+        }
+        JsonObject metadata = null;
+        for (final ResourcePack pack : storage.getPackStackTopToBottom()) {
+            if (pack.content().contains(path + ".json")) {
+                if (pack.content().get(path + ".json").length > 65536) {
+                    return null;
+                }
+                metadata = pack.content().getJson(path + ".json");
+                break;
+            }
+        }
+        if (metadata == null) {
+            return null;
+        }
+        final int[] baseSize = pair(metadata.get("base_size"), 1, 1024);
+        final JsonArray borderPair = new JsonArray();
+        if (metadata.has("nineslice_size")) {
+            borderPair.add(metadata.get("nineslice_size"));
+            borderPair.add(metadata.get("nineslice_size"));
+        }
+        final int[] border = pair(borderPair, 0, 512);
+        if (baseSize == null || border == null || border[0] * 2 > Math.min(baseSize[0], baseSize[1])) {
+            return null;
+        }
+        for (final ResourcePack pack : storage.getPackStackTopToBottom()) {
+            final String fullPath = pack.content().getFullPath(path, "png", "jpg", "tga");
+            if (fullPath == null) {
+                continue;
+            }
+            if (pack.content().get(fullPath).length > 8388608) {
+                return null;
+            }
+            final Content.LazyImage image = pack.content().getImage(fullPath);
+            if (image == null || image.getImage().getWidth() > 4096 || image.getImage().getHeight() > 4096) {
+                return null;
+            }
+            return new PanelBackground(fullPath, (float) alpha, baseSize[0], baseSize[1], border[0], paddingX, paddingY, rowOffset[0], rowOffset[1]);
+        }
+        return null;
+    }
+
+    private static Integer padding(final JsonElement value, final String size) {
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+            return null;
+        }
+        final var match = Pattern.compile(Pattern.quote(size) + "(?:\\+([0-9]{1,4})px)?").matcher(value.getAsString());
+        if (!match.matches()) {
+            return null;
+        }
+        final int padding = match.group(1) == null ? 0 : Integer.parseInt(match.group(1));
+        return padding <= 1024 ? padding : null;
     }
 
     public static int[] pair(final JsonElement value, final int min, final int max) {
@@ -364,7 +468,10 @@ public final class ScoreboardUiDefinitions {
         }
     }
 
-    public record SidebarImage(String match, String font, String texture, int width, int height, int offsetX, int offsetY, int rowHeight, String sourcePath) {
+    public record PanelBackground(String sourcePath, float alpha, int baseWidth, int baseHeight, int slice, int paddingX, int paddingY, int rowOffsetX, int rowOffsetY) {
+    }
+
+    public record SidebarImage(String match, String font, String texture, int width, int height, int offsetX, int offsetY, int rowHeight, String sourcePath, PanelBackground background) {
     }
 
 }

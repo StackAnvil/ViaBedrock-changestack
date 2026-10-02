@@ -152,6 +152,107 @@ class ScoreboardUiDefinitionsTest {
         assertNotNull(new ResourcePackStorage(List.of(unused)).getScoreboardUi().image("test"));
     }
 
+    @Test
+    void declaredPanelPreservesNineSlicePixelsPaddingOpacityAndRowOffsets() {
+        final var pack = backgroundPack();
+        final var storage = new ResourcePackStorage(List.of(pack));
+        final var image = storage.getScoreboardUi().image("panel.title");
+        assertNotNull(image);
+        final var background = image.background();
+        assertEquals(0.5F, background.alpha());
+        assertEquals(2, background.slice());
+        assertEquals(3, background.paddingX());
+        assertEquals(5, background.paddingY());
+        assertEquals(2, background.rowOffsetX());
+        assertEquals(-1, background.rowOffsetY());
+        final var converted = ScoreboardUiResourceRewriter.convert(storage);
+        final var metadata = converted.getJson("assets/viabedrock/scoreboard_ui.json").getAsJsonArray("images").get(0).getAsJsonObject().getAsJsonObject("background");
+        final var pixels = converted.getImage("assets/viabedrock/" + metadata.get("texture").getAsString().substring(11)).getImage();
+        assertEquals(0, pixels.getRGB(0, 0));
+        assertEquals(0xFF000000, pixels.getRGB(3, 3));
+        assertEquals(6, metadata.get("base_width").getAsInt());
+        assertEquals(-1, metadata.get("row_offset_y").getAsInt());
+    }
+
+    @Test
+    void unsupportedPanelTransformsAndNineSliceDimensionsKeepOrdinaryTitles() {
+        for (int invalid : new int[]{0, 1, 2}) {
+            final var pack = backgroundPack();
+            final var file = pack.content().getJson("ui/example.json");
+            final var background = file.getAsJsonObject("scoreboard_sidebar").getAsJsonArray("controls").get(0).getAsJsonObject().getAsJsonObject("background");
+            if (invalid == 0) {
+                background.getAsJsonArray("size").set(0, new JsonPrimitive("100%cm+$padding"));
+            }
+            if (invalid == 1) {
+                background.addProperty("anchor_to", "bottom_left");
+            }
+            if (invalid == 2) {
+                final var texture = pack.content().getJson("textures/ui/panel.json");
+                texture.addProperty("nineslice_size", 4);
+                pack.content().putJson("textures/ui/panel.json", texture);
+            }
+            pack.content().putJson("ui/example.json", file);
+            assertTrue(new ResourcePackStorage(List.of(pack)).getScoreboardUi().images().isEmpty());
+        }
+    }
+
+    private static ResourcePack backgroundPack() {
+        final var sidebar = panel("panel.title", "textures/ui/sample", 66, 21);
+        final var main = new JsonObject();
+        main.addProperty("type", "image");
+        main.addProperty("texture", "textures/ui/panel");
+        main.addProperty("anchor_from", "center");
+        main.addProperty("anchor_to", "center");
+        main.addProperty("alpha", 0.5);
+        final var size = new JsonArray();
+        size.add("100%cm+3px");
+        size.add("100%c+5px");
+        main.add("size", size);
+        main.add("controls", sidebar.getAsJsonArray("controls"));
+        final var lists = new JsonObject();
+        lists.addProperty("type", "panel");
+        lists.addProperty("anchor_from", "bottom_left");
+        lists.addProperty("anchor_to", "bottom_left");
+        final var offset = new JsonArray();
+        offset.add(2);
+        offset.add(-1);
+        lists.add("offset", offset);
+        final var players = new JsonObject();
+        players.addProperty("collection_name", "scoreboard_players");
+        final var factory = new JsonObject();
+        factory.addProperty("control_name", "scoreboard.rows");
+        players.add("factory", factory);
+        final var wrappedPlayers = new JsonObject();
+        wrappedPlayers.add("players", players);
+        final var listControls = new JsonArray();
+        listControls.add(wrappedPlayers);
+        lists.add("controls", listControls);
+        final var wrappedLists = new JsonObject();
+        wrappedLists.add("lists", lists);
+        main.getAsJsonArray("controls").add(wrappedLists);
+        final var wrappedBackground = new JsonObject();
+        wrappedBackground.add("background", main);
+        final var controls = new JsonArray();
+        controls.add(wrappedBackground);
+        sidebar.add("controls", controls);
+        final var pack = pack(sidebar, -1);
+        final var texture = new JsonObject();
+        texture.addProperty("nineslice_size", 2);
+        final var base = new JsonArray();
+        base.add(6);
+        base.add(6);
+        texture.add("base_size", base);
+        pack.content().putJson("textures/ui/panel.json", texture);
+        final var pixels = new BufferedImage(6, 6, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 6; y++) {
+            for (int x = 0; x < 6; x++) {
+                pixels.setRGB(x, y, x == 0 && y == 0 ? 0 : 0xFF000000);
+            }
+        }
+        pack.content().putPngImage("textures/ui/panel.png", pixels);
+        return pack;
+    }
+
     private static void assertEmpty(final JsonObject panel) {
         assertTrue(new ResourcePackStorage(List.of(pack(panel, -1))).getScoreboardUi().images().isEmpty());
     }
