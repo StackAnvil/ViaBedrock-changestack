@@ -448,10 +448,7 @@ public final class EntityMetadataRewriter {
                     break;
                 }
 
-                byte javaBitMask = 0;
-                javaBitMask |= 0x04; // Has arms
-
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CLIENT_FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, javaBitMask));
+                updateArmorStandFlags(entity, javaEntityData);
 
                 final int poseIndex = readNumber(entityData).intValue();
 
@@ -761,6 +758,10 @@ public final class EntityMetadataRewriter {
             }
             case RESERVED_053, RESERVED_054 -> { // Native collision-box base width and height
                 updateInteractionDimensions(entity, id == ActorDataIds.RESERVED_053, id == ActorDataIds.RESERVED_054, javaEntityData);
+                if (entity.javaType().is(EntityTypes26_3.ARMOR_STAND) && entity.type().equals("minecraft:armor_stand")
+                        && entity.entityData().containsKey(ActorDataIds.RESERVED_053) && entity.entityData().containsKey(ActorDataIds.RESERVED_054)) {
+                    updateArmorStandFlags(entity, javaEntityData);
+                }
             }
             case AGENT, BALLOON_ANCHOR -> {
             } // Education edition only, ignore
@@ -947,6 +948,24 @@ public final class EntityMetadataRewriter {
             index++;
         }
         return -1;
+    }
+
+    private static void updateArmorStandFlags(final Entity entity, final List<EntityData> javaEntityData) {
+        byte flags = (byte) (entity.entityData().containsKey(ActorDataIds.POSE_INDEX) ? 0x04 : 0); // Has arms
+        // Java marker dimensions represent an explicitly empty native armor-stand box.
+        // Actor scale alone cannot establish marker semantics.
+        if (entity.type().equals("minecraft:armor_stand")
+                && isZeroBaseDimension(entity, ActorDataIds.RESERVED_053) && isZeroBaseDimension(entity, ActorDataIds.RESERVED_054)) {
+            flags |= 0x10;
+        }
+        final int index = entity.getJavaEntityDataIndex(EntityDataFields.CLIENT_FLAGS);
+        javaEntityData.removeIf(data -> data.id() == index);
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().byteType, flags));
+    }
+
+    private static boolean isZeroBaseDimension(final Entity entity, final ActorDataIds id) {
+        final EntityData data = entity.entityData().get(id);
+        return data != null && data.value() instanceof Number number && number.doubleValue() == 0D;
     }
 
     private static void updateInteractionDimensions(final Entity entity, final boolean width, final boolean height, final List<EntityData> javaEntityData) {
