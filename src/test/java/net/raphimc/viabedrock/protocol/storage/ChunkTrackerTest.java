@@ -38,6 +38,25 @@ class ChunkTrackerTest {
     }
 
     @Test
+    void secondaryWaterSnapshotPreservesLayerCoordinatesAndEarlierSnapshots() {
+        final BedrockDataPalette palette = new BedrockDataPalette();
+        palette.addId(0);
+        palette.setIdAt(3, 7, 11, 1);
+        palette.setIdAt(12, 2, 4, 2);
+        final var before = ChunkTracker.secondaryWater(palette, id -> id == 1);
+        assertEquals(1, before.cardinality());
+        assertTrue(before.get((7 << 8) | (11 << 4) | 3));
+        assertFalse(before.get((2 << 8) | (4 << 4) | 12));
+        palette.setIdAt(3, 7, 11, 0);
+        palette.setIdAt(12, 2, 4, 1);
+        final var after = ChunkTracker.secondaryWater(palette, id -> id == 1);
+        assertTrue(before.get((7 << 8) | (11 << 4) | 3));
+        assertTrue(after.get((2 << 8) | (4 << 4) | 12));
+        assertEquals(0, palette.idAt(3, 7, 11));
+        assertEquals(1, palette.idAt(12, 2, 4));
+    }
+
+    @Test
     void onlyLightPropertiesRequireRecomputation() {
         final byte[] emission = {0, 0, 12, 0};
         final byte[] opacity = {0, 0, 0, 15};

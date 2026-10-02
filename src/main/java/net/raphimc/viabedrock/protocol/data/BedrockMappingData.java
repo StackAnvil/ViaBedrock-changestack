@@ -1376,7 +1376,7 @@ public class BedrockMappingData extends MappingDataBase {
         if (blockState.identifier().endsWith("_slab")) {
             return blockState.hasProperty("type", "double") ? 15 : 1;
         }
-        return defaultOpacity;
+        return blockState.hasProperty("waterlogged", "true") ? Math.max(defaultOpacity, 1) : defaultOpacity;
     }
 
     /**

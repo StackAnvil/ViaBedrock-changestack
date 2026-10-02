@@ -69,6 +69,7 @@ import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.function.IntPredicate;
 import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 
@@ -89,6 +90,7 @@ public class ChunkTracker extends StoredObject {
     private final Set<Long> dirtyChunks = new LinkedHashSet<>();
 
     private final Long2ObjectMap<int[][]> javaBlockStateCache = new Long2ObjectOpenHashMap<>(); // chunk key -> per section java block states
+    private final Long2ObjectMap<BitSet[]> secondaryWaterCache = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<ChunkLight> chunkLight = new Long2ObjectOpenHashMap<>(); // Only chunks sent to the client have cached light
     private final LongSet lightDirtyChunks = new LongOpenHashSet();
     private final LongSet pendingLightComputations = new LongOpenHashSet();
@@ -173,7 +175,10 @@ public class ChunkTracker extends StoredObject {
                 chunk.getSections()[i] = new BedrockChunkSectionImpl(true);
             }
         }
-        this.chunks.put(ChunkPosition.chunkKey(chunk.getX(), chunk.getZ()), chunk);
+        final long chunkKey = ChunkPosition.chunkKey(chunk.getX(), chunk.getZ());
+        this.chunks.put(chunkKey, chunk);
+        this.javaBlockStateCache.remove(chunkKey);
+        this.secondaryWaterCache.remove(chunkKey);
 
         return chunk;
     }
@@ -189,6 +194,7 @@ public class ChunkTracker extends StoredObject {
             && position.chunkZ == chunkPos.chunkZ());
         this.dirtyChunks.remove(chunkKey);
         this.javaBlockStateCache.remove(chunkKey);
+        this.secondaryWaterCache.remove(chunkKey);
         this.chunkLight.remove(chunkKey);
         this.lightDirtyChunks.remove(chunkKey);
         this.lightVersions.remove(chunkKey);
@@ -530,7 +536,11 @@ public class ChunkTracker extends StoredObject {
         final boolean stateChanged = prevBlockState != blockState;
         if (stateChanged) {
             this.invalidateJavaBlockStates(blockPosition.x() >> 4, blockPosition.y() >> 4, blockPosition.z() >> 4);
-            if (changesLight(previousJavaState, currentJavaState,
+            if (layer == 1 && CustomBlockTags.WATER.equals(prevTag) != CustomBlockTags.WATER.equals(tag)) {
+                // A custom carrier may have no Java waterlogged state. Its native fluid layer
+                // still changes filtering, and both adding and removing it require a relight.
+                this.invalidateLightRegion(blockPosition.x() >> 4, blockPosition.z() >> 4);
+            } else if (changesLight(previousJavaState, currentJavaState,
                     this.blockLightEmission, this.blockOpacity)) {
                 this.updateLightAfterBlockChange(blockPosition, previousJavaState, currentJavaState);
             }
@@ -626,7 +636,8 @@ public class ChunkTracker extends StoredObject {
             return;
         }
 
-        final ChunkLight[] updated = LightEngine.brightenBlockLight(this.snapshotRegionStates(chunkX, chunkZ),
+        final LightSnapshot snapshot = this.snapshotRegionStates(chunkX, chunkZ);
+        final ChunkLight[] updated = LightEngine.brightenBlockLight(snapshot.states(),
             this.worldHeight >> 4, position.x() & 15, position.y() - this.minY, position.z() & 15,
             currentEmission, opacity, cached);
         for (int i = 0; i < updated.length; i++) {
@@ -872,8 +883,11 @@ public class ChunkTracker extends StoredObject {
 
     private ChunkLight computeChunkLight(final int chunkX, final int chunkZ) {
         final int[][][] regionStates = new int[9][][];
-        regionStates[4] = this.snapshotChunkStates(this.chunks.get(ChunkPosition.chunkKey(chunkX, chunkZ)));
-        return LightEngine.computeCenterLight(regionStates, this.worldHeight >> 4, this.skyLight,
+        final BedrockChunk chunk = this.chunks.get(ChunkPosition.chunkKey(chunkX, chunkZ));
+        regionStates[4] = this.snapshotChunkStates(chunk);
+        final BitSet[][] secondaryWater = new BitSet[9][];
+        secondaryWater[4] = this.snapshotSecondaryWater(chunk);
+        return LightEngine.computeCenterLight(regionStates, secondaryWater, this.worldHeight >> 4, this.skyLight,
             this.blockLightEmission, this.blockOpacity);
     }
 
@@ -881,8 +895,9 @@ public class ChunkTracker extends StoredObject {
      * Copies the section references on the event loop. Each built section array is immutable, so
      * workers can read this snapshot while later subchunk merges replace cached sections.
      */
-    private int[][][] snapshotRegionStates(final int chunkX, final int chunkZ) {
+    private LightSnapshot snapshotRegionStates(final int chunkX, final int chunkZ) {
         final int[][][] regionStates = new int[9][][];
+        final BitSet[][] secondaryWater = new BitSet[9][];
         for (int dz = -1; dz <= 1; dz++) {
             for (int dx = -1; dx <= 1; dx++) {
                 final BedrockChunk neighbor = this.chunks.get(ChunkPosition.chunkKey(chunkX + dx, chunkZ + dz));
@@ -892,9 +907,10 @@ public class ChunkTracker extends StoredObject {
 
                 final int chunkIndex = (dz + 1) * 3 + (dx + 1);
                 regionStates[chunkIndex] = this.snapshotChunkStates(neighbor);
+                secondaryWater[chunkIndex] = this.snapshotSecondaryWater(neighbor);
             }
         }
-        return regionStates;
+        return new LightSnapshot(regionStates, secondaryWater);
     }
 
     private int[][] snapshotChunkStates(final BedrockChunk chunk) {
@@ -905,17 +921,55 @@ public class ChunkTracker extends StoredObject {
         return states.clone();
     }
 
+    private BitSet[] snapshotSecondaryWater(final BedrockChunk chunk) {
+        final BitSet[] sections = this.secondaryWaterCache.computeIfAbsent(ChunkPosition.chunkKey(chunk.getX(), chunk.getZ()),
+            key -> new BitSet[this.worldHeight >> 4]);
+        final BlockStateRewriter rewriter = this.user().get(BlockStateRewriter.class);
+        for (int i = 0; i < sections.length; i++) {
+            if (sections[i] == null) {
+                final List<DataPalette> palettes = chunk.getSections()[i].palettes(PaletteType.BLOCKS);
+                sections[i] = palettes.size() > 1
+                    ? secondaryWater(palettes.get(1), id -> CustomBlockTags.WATER.equals(rewriter.tag(id))) : new BitSet();
+            }
+        }
+        return sections.clone();
+    }
+
+    static BitSet secondaryWater(final DataPalette palette, final IntPredicate isWater) {
+        final BitSet water = new BitSet(ChunkSection.SIZE);
+        final boolean[] entries = new boolean[palette.size()];
+        for (int i = 0; i < entries.length; i++) {
+            entries[i] = isWater.test(palette.idByIndex(i));
+        }
+        if (entries.length == 1) {
+            if (entries[0]) {
+                water.set(0, ChunkSection.SIZE);
+            }
+            return water;
+        }
+        for (int y = 0; y < 16; y++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    if (entries[palette.paletteIndexAt(palette.index(x, y, z))]) {
+                        water.set((y << 8) | (z << 4) | x);
+                    }
+                }
+            }
+        }
+        return water;
+    }
+
     private void submitLightUpdate(final long chunkKey) {
         final ChunkPosition position = new ChunkPosition(chunkKey);
         final BedrockChunk chunk = this.chunks.get(chunkKey);
         final long version = this.lightVersions.getOrDefault(chunkKey, 0L);
-        final int[][][] regionStates = this.snapshotRegionStates(position.chunkX(), position.chunkZ());
+        final LightSnapshot snapshot = this.snapshotRegionStates(position.chunkX(), position.chunkZ());
         this.pendingLightComputations.add(chunkKey);
         LIGHT_EXECUTOR.execute(() -> {
             ChunkLight light = null;
             Throwable failure = null;
             try {
-                light = LightEngine.computeCenterLight(regionStates, this.worldHeight >> 4, this.skyLight,
+                light = LightEngine.computeCenterLight(snapshot.states(), snapshot.secondaryWater(), this.worldHeight >> 4, this.skyLight,
                     this.blockLightEmission, this.blockOpacity);
             } catch (final Throwable e) {
                 failure = e;
@@ -1035,6 +1089,10 @@ public class ChunkTracker extends StoredObject {
         final int sectionIndex = subChunkY + Math.abs(this.minY >> 4);
         if (sectionIndex >= 0 && sectionIndex < chunkStates.length) {
             chunkStates[sectionIndex] = null;
+            final BitSet[] water = this.secondaryWaterCache.get(ChunkPosition.chunkKey(chunkX, chunkZ));
+            if (water != null) {
+                water[sectionIndex] = null;
+            }
         }
     }
 
@@ -1429,6 +1487,9 @@ public class ChunkTracker extends StoredObject {
                 }
             }
         }
+    }
+
+    private record LightSnapshot(int[][][] states, BitSet[][] secondaryWater) {
     }
 
     private record SubChunkPosition(int chunkX, int subChunkY, int chunkZ) {

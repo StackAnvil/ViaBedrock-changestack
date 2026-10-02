@@ -18,13 +18,14 @@
 package net.raphimc.viabedrock.api.chunk.light;
 
 import java.util.Arrays;
+import java.util.BitSet;
 
 /**
  * Computes Minecraft style sky and block light for a chunk using the block data of the chunk and
  * its eight neighbors. The propagation algorithm is a breadth first flood fill, based on the light
  * engine of Minestom (https://github.com/Minestom/Minestom, Apache License 2.0).
  * <p>
- * Light behaves like on the Java Edition client: light entering a block loses a level of
+ * Light entering a block loses a level of
  * {@code max(1, opacity)} of that block. Sky light of level 15 travels downwards without losing
  * level as long as it does not enter a light filtering block. Blocks with an opacity of 15 or
  * above fully block light.
@@ -58,18 +59,33 @@ public final class LightEngine {
      * @return The light data of all loaded chunks of the region; {@code null} for unloaded chunks
      */
     public static ChunkLight[] computeRegionLight(final int[][][] regionStates, final int sectionCount, final boolean skyLight, final byte[] emissionTable, final byte[] opacityTable) {
-        return computeRegionLight(regionStates, sectionCount, skyLight, emissionTable, opacityTable, false);
+        return computeRegionLight(regionStates, null, sectionCount, skyLight, emissionTable, opacityTable);
     }
 
     /** Computes only the center chunk's output without packing the eight neighboring chunks. */
     public static ChunkLight computeCenterLight(final int[][][] regionStates, final int sectionCount, final boolean skyLight, final byte[] emissionTable, final byte[] opacityTable) {
-        return computeRegionLight(regionStates, sectionCount, skyLight, emissionTable, opacityTable, true)[4];
+        return computeCenterLight(regionStates, null, sectionCount, skyLight, emissionTable, opacityTable);
+    }
+
+    /** Computes light with position-specific water in Bedrock's secondary block layer. */
+    public static ChunkLight[] computeRegionLight(final int[][][] regionStates, final BitSet[][] secondaryWater,
+                                                  final int sectionCount, final boolean skyLight,
+                                                  final byte[] emissionTable, final byte[] opacityTable) {
+        return computeRegionLight(regionStates, secondaryWater, sectionCount, skyLight, emissionTable, opacityTable, false);
+    }
+
+    /** Computes only the center output with the same secondary-layer filtering. */
+    public static ChunkLight computeCenterLight(final int[][][] regionStates, final BitSet[][] secondaryWater,
+                                                final int sectionCount, final boolean skyLight,
+                                                final byte[] emissionTable, final byte[] opacityTable) {
+        return computeRegionLight(regionStates, secondaryWater, sectionCount, skyLight, emissionTable, opacityTable, true)[4];
     }
 
     /**
      * Adds the light contributed by a newly brighter block in the center chunk. The cached light
      * must represent the region before this one emission increase; opacity must be unchanged.
-     * Other edits, including removing a light source, require a full recomputation.
+     * Other edits, including removing a light source, require a full recomputation. Secondary
+     * water raises zero opacity to one, which is already the minimum loss for block light.
      */
     public static ChunkLight[] brightenBlockLight(final int[][][] regionStates, final int sectionCount,
                                                    final int sourceX, final int sourceY, final int sourceZ,
@@ -178,7 +194,7 @@ public final class LightEngine {
         return opacityTable[state] & 0xFF;
     }
 
-    private static ChunkLight[] computeRegionLight(final int[][][] regionStates, final int sectionCount, final boolean skyLight, final byte[] emissionTable, final byte[] opacityTable, final boolean centerOnly) {
+    private static ChunkLight[] computeRegionLight(final int[][][] regionStates, final BitSet[][] secondaryWater, final int sectionCount, final boolean skyLight, final byte[] emissionTable, final byte[] opacityTable, final boolean centerOnly) {
         if (regionStates.length != 9) {
             throw new IllegalArgumentException("Region must contain exactly 9 chunks");
         }
@@ -192,6 +208,9 @@ public final class LightEngine {
         final byte[] emission = new byte[opacity.length];
         Arrays.fill(opacity, (byte) 15); // Unloaded chunks are treated as fully opaque
         fillRegion(regionStates, opacity, emission, emissionTable, opacityTable, height);
+        if (secondaryWater != null) {
+            applySecondaryWater(opacity, secondaryWater);
+        }
 
         final byte[] skyLightData = skyLight ? new byte[opacity.length] : null;
         final byte[] blockLightData = new byte[opacity.length];
@@ -224,6 +243,30 @@ public final class LightEngine {
             }
         }
         return results;
+    }
+
+    private static void applySecondaryWater(final byte[] opacity, final BitSet[][] secondaryWater) {
+        for (int chunkIndex = 0; chunkIndex < 9; chunkIndex++) {
+            final BitSet[] sections = secondaryWater[chunkIndex];
+            if (sections == null) {
+                continue;
+            }
+            final int baseX = (chunkIndex % 3) << 4;
+            final int baseZ = (chunkIndex / 3) << 4;
+            for (int sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
+                final BitSet water = sections[sectionIndex];
+                if (water == null) {
+                    continue;
+                }
+                for (int block = water.nextSetBit(0); block >= 0; block = water.nextSetBit(block + 1)) {
+                    final int y = (sectionIndex << 4) + (block >> 8);
+                    final int z = baseZ + ((block >> 4) & 15);
+                    final int x = baseX + (block & 15);
+                    final int index = (y * REGION_SIZE + z) * REGION_SIZE + x;
+                    opacity[index] = (byte) Math.max(opacity[index] & 0xFF, 1);
+                }
+            }
+        }
     }
 
     /**

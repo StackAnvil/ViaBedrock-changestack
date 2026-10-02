@@ -20,9 +20,11 @@ package net.raphimc.viabedrock.api.chunk.light;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class LightEngineTest {
 
@@ -49,6 +51,46 @@ class LightEngineTest {
                 assertArrayEquals(expected.blockLight(section), actual.blockLight(section));
             }
         }
+    }
+
+    @Test
+    void secondaryWaterCombinesWithPrimaryFilteringAndDoesNotMutateStates() {
+        final byte[] emission = {0, 0, 0, 0};
+        final byte[] opacity = {0, 15, 8, 15};
+        for (int primary = 0; primary < opacity.length; primary++) {
+            final int[][][] region = new int[9][2][4096];
+            for (final int[][] chunk : region) {
+                for (final int[] section : chunk) {
+                    Arrays.fill(section, 1);
+                }
+            }
+            for (int y = 1; y < 32; y++) {
+                region[4][y >> 4][((y & 15) << 8) | (8 << 4) | 8] = 0;
+                region[4][y >> 4][((y & 15) << 8) | (11 << 4) | 8] = 0;
+            }
+            final int wetIndex = (4 << 8) | (8 << 4) | 8;
+            final int dryIndex = (4 << 8) | (11 << 4) | 8;
+            region[4][1][wetIndex] = primary;
+            region[4][1][dryIndex] = primary;
+            final BitSet[][] water = new BitSet[9][];
+            water[4] = new BitSet[]{null, new BitSet(4096)};
+            water[4][1].set(wetIndex);
+            final ChunkLight wet = LightEngine.computeCenterLight(region, water, 2, true, emission, opacity);
+            final ChunkLight dry = LightEngine.computeCenterLight(region, 2, true, emission, opacity);
+            assertEquals(Math.max(0, 15 - Math.max(opacity[primary], 1)), nibble(wet.skyLight(2), 8, 4, 8));
+            assertEquals(Math.max(0, 15 - opacity[primary]), nibble(wet.skyLight(2), 8, 4, 11));
+            assertEquals(primary, region[4][1][wetIndex]);
+            assertEquals(1, water[4][1].cardinality());
+            final ChunkLight restored = LightEngine.computeCenterLight(region, new BitSet[9][], 2, true, emission, opacity);
+            for (int section = 0; section < dry.skyLightLength(); section++) {
+                assertArrayEquals(dry.skyLight(section), restored.skyLight(section));
+                assertArrayEquals(dry.blockLight(section), wet.blockLight(section));
+            }
+        }
+    }
+
+    private static int nibble(final byte[] data, final int x, final int y, final int z) {
+        return data == null ? 0 : (data[(y << 7) | (z << 3) | (x >> 1)] >>> ((x & 1) << 2)) & 15;
     }
 
     @Test
