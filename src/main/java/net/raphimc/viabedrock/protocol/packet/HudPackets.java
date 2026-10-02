@@ -267,7 +267,7 @@ public final class HudPackets {
 
             final ResourcePackStorage resourcePacks = wrapper.user().get(ResourcePackStorage.class);
             scoreboardTracker.getObjective(objectiveName).setFormattingColors(wrapper.user(),
-                    displaySlot.equals("sidebar") ? resourcePacks.getScoreboardUi().formattingColors() : Map.of());
+                    displaySlot.equals("sidebar") ? resourcePacks.getTextFormatting().colors() : Map.of());
             final String translatedTitle = resourcePacks.getTexts().translate(displayName);
             final Tag title = displaySlot.equals("sidebar")
                     ? resourcePacks.getScoreboardUi().titleComponent(displayName, translatedTitle)

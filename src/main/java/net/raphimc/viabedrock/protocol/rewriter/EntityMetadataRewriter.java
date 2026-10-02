@@ -67,7 +67,7 @@ public final class EntityMetadataRewriter {
                     break;
                 }
                 final String name = entityData.value();
-                final Tag javaName = name.isEmpty() ? null : TextUtil.stringToNbt(name);
+                final Tag javaName = name.isEmpty() ? null : TextUtil.stringToNbt(name, user);
                 javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME), VersionedTypes.V26_3.entityDataTypes().optionalComponentType, javaName));
                 updateNameVisibility(entity, javaEntityData);
             }

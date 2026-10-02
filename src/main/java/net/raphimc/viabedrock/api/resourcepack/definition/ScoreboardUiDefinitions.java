@@ -55,57 +55,7 @@ public final class ScoreboardUiDefinitions {
             }
         }
         this.images = Collections.unmodifiableMap(found);
-        this.formattingColors = readFormattingColors(storage);
-    }
-
-    public Map<Character, Integer> formattingColors() {
-        return this.formattingColors;
-    }
-
-    private static Map<Character, Integer> readFormattingColors(final ResourcePackStorage storage) {
-        final Map<Character, Integer> colors = new HashMap<>();
-        final Set<Character> seen = new HashSet<>();
-        for (final ResourcePack pack : storage.getPackStackTopToBottom()) {
-            if (!storage.isServerPack(pack) || !pack.content().contains("ui/_global_variables.json")
-                    || pack.content().get("ui/_global_variables.json").length > 262144) {
-                continue;
-            }
-            try {
-                final JsonObject variables = pack.content().getJson("ui/_global_variables.json");
-                for (final char code : "0123456789abcdef".toCharArray()) {
-                    final String key = "$" + code + "_color_format";
-                    if (!variables.has(key) || !seen.add(code)) {
-                        continue;
-                    }
-                    final Integer color = rgb(variables.get(key));
-                    if (color != null) {
-                        colors.put(code, color);
-                    }
-                }
-            } catch (final RuntimeException ignored) {
-                // Dynamic variables and malformed files are outside this static subset.
-            }
-        }
-        return Map.copyOf(colors);
-    }
-
-    private static Integer rgb(final JsonElement value) {
-        if (!value.isJsonArray() || value.getAsJsonArray().size() < 3) {
-            return null;
-        }
-        int rgb = 0;
-        for (int i = 0; i < 3; i++) {
-            final JsonElement channel = value.getAsJsonArray().get(i);
-            if (!channel.isJsonPrimitive() || !channel.getAsJsonPrimitive().isNumber()) {
-                return null;
-            }
-            final float n = channel.getAsFloat();
-            if (!Float.isFinite(n) || n < 0F || n > 1F) {
-                return null;
-            }
-            rgb = rgb << 8 | Math.round(n * 255F);
-        }
-        return rgb;
+        this.formattingColors = storage.getTextFormatting().colors();
     }
 
     public Collection<SidebarImage> images() {

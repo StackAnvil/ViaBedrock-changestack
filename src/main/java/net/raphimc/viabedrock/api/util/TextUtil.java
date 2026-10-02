@@ -21,6 +21,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.mcstructs.text.Style;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
@@ -29,6 +30,7 @@ import com.viaversion.viaversion.libs.mcstructs.text.serializer.LegacyStringDese
 import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
 import net.lenni0451.mcstructs_bedrock.text.BedrockTextFormatting;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.EnumSet;
 import java.util.List;
@@ -40,25 +42,30 @@ import java.util.function.Function;
 
 public final class TextUtil {
 
-    private static final Function<Character, TextFormatting> BEDROCK_FORMATTING_RESOLVER = c -> Optional.ofNullable(BedrockTextFormatting.getByCode(c)).map(f -> {
-        if (f.isColor()) {
-            return new TextFormatting(switch (f) {
-                    case MINECOIN_GOLD -> 0xDED605;
-                    case MATERIAL_EMERALD -> 0x11A036;
-                    default -> f.getRgbValue();
-                });
-        } else if (f.equals(BedrockTextFormatting.OBFUSCATED)) {
-            return TextFormatting.OBFUSCATED;
-        } else if (f.equals(BedrockTextFormatting.BOLD)) {
-            return TextFormatting.BOLD;
-        } else if (f.equals(BedrockTextFormatting.ITALIC)) {
-            return TextFormatting.ITALIC;
-        } else if (f.equals(BedrockTextFormatting.RESET)) {
-            return TextFormatting.RESET;
-        } else {
-            throw new IllegalArgumentException("Unhandled BedrockTextFormatting: " + f);
+    private static final Function<Character, TextFormatting> BEDROCK_FORMATTING_RESOLVER = c -> {
+        if (Character.toLowerCase(c) == 'w') {
+            return new TextFormatting(0x8CB3FF);
         }
-    }).orElse(null);
+        return Optional.ofNullable(BedrockTextFormatting.getByCode(c)).map(f -> {
+            if (f.isColor()) {
+                return new TextFormatting(switch (f) {
+                        case MINECOIN_GOLD -> 0xDED605;
+                        case MATERIAL_EMERALD -> 0x11A036;
+                        default -> f.getRgbValue();
+                    });
+            } else if (f.equals(BedrockTextFormatting.OBFUSCATED)) {
+                return TextFormatting.OBFUSCATED;
+            } else if (f.equals(BedrockTextFormatting.BOLD)) {
+                return TextFormatting.BOLD;
+            } else if (f.equals(BedrockTextFormatting.ITALIC)) {
+                return TextFormatting.ITALIC;
+            } else if (f.equals(BedrockTextFormatting.RESET)) {
+                return TextFormatting.RESET;
+            } else {
+                throw new IllegalArgumentException("Unhandled BedrockTextFormatting: " + f);
+            }
+        }).orElse(null);
+    };
 
     public static String stringToJson(final String text) {
         return textComponentToJson(stringToTextComponent(text));
@@ -84,6 +91,11 @@ public final class TextUtil {
         return textComponentToNbt(stringToTextComponent(text, colors));
     }
 
+    public static Tag stringToNbt(final String text, final UserConnection user) {
+        final ResourcePackStorage packs = user.get(ResourcePackStorage.class);
+        return stringToNbt(text, packs == null ? Map.of() : packs.getTextFormatting().colors());
+    }
+
     public static Tag textComponentToNbt(final TextComponent textComponent) {
         return ProtocolConstants.JAVA_TEXT_COMPONENT_SERIALIZER.serializeNbtTree(textComponent);
     }
@@ -97,7 +109,7 @@ public final class TextUtil {
             final Integer color = colors.get(Character.toLowerCase(c));
             return color == null ? BEDROCK_FORMATTING_RESOLVER.apply(c) : new TextFormatting(color);
         };
-        final TextComponent textComponent = LegacyStringDeserializer.parse(appendFormattingCodesAfterColorCode(text), TextFormatting.COLOR_CHAR, ResetTrackingStyle::new, resolver);
+        final TextComponent textComponent = LegacyStringDeserializer.parse(appendFormattingCodesAfterColorCode(text, resolver), TextFormatting.COLOR_CHAR, ResetTrackingStyle::new, resolver);
         final AtomicBoolean wasReset = new AtomicBoolean(false);
         TextUtils.iterateAll(textComponent, c -> {
             final Style style = c.getStyle();
@@ -137,7 +149,7 @@ public final class TextUtil {
     /**
      * Preprocesses bedrock text to fix the java client resetting the formatting after a color code
      */
-    private static String appendFormattingCodesAfterColorCode(final String s) {
+    private static String appendFormattingCodesAfterColorCode(final String s, final Function<Character, TextFormatting> resolver) {
         final char[] chars = s.toCharArray();
         final Set<BedrockTextFormatting> styles = EnumSet.noneOf(BedrockTextFormatting.class);
         final StringBuilder out = new StringBuilder();
@@ -151,13 +163,15 @@ public final class TextUtil {
                     final char code = chars[i++];
                     out.append(code);
                     final BedrockTextFormatting formatting = BedrockTextFormatting.getByCode(code);
-                    if (formatting == null) {
+                    final TextFormatting resolved = resolver.apply(code);
+                    final boolean customColor = resolved != null && resolved.isColor();
+                    if (formatting == null && !customColor) {
                         continue;
                     }
 
                     if (BedrockTextFormatting.RESET.equals(formatting)) {
                         styles.clear();
-                    } else if (formatting.isColor()) {
+                    } else if (customColor || formatting.isColor()) {
                         for (BedrockTextFormatting style : styles) {
                             out.append(style.asString());
                         }

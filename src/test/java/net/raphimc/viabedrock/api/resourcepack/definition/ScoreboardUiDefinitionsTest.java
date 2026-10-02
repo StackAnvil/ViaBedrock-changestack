@@ -23,7 +23,6 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.ScoreboardUiResourceRewriter;
-import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
@@ -259,51 +258,6 @@ class ScoreboardUiDefinitionsTest {
 
     private static JsonObject image(final JsonObject panel) {
         return panel.getAsJsonArray("controls").get(1).getAsJsonObject().getAsJsonObject("image");
-    }
-
-    @Test
-    void serverUiFormattingUsesEffectiveRgbOverridesWithoutRecoloringWorldText() {
-        final var lower = pack(panel("lower", "textures/ui/sample", 40, 12), -1);
-        final var higher = pack(panel("higher", "textures/ui/sample", 40, 12), -1);
-        final var lowVariables = new JsonObject();
-        lowVariables.add("$9_color_format", rgb(1, 0, 0));
-        lowVariables.add("$a_color_format", rgb(0, 1, 0));
-        lowVariables.add("$b_color_format", rgb(0.5, 0.1, 1));
-        lower.content().putJson("ui/_global_variables.json", lowVariables);
-        final var highVariables = new JsonObject();
-        highVariables.add("$9_color_format", rgb(0.22745098, 0.662745098, 1));
-        higher.content().putJson("ui/_global_variables.json", highVariables);
-        final var colors = new ResourcePackStorage(List.of(higher, lower)).getScoreboardUi().formattingColors();
-        assertEquals(0x3AA9FF, colors.get('9'));
-        assertEquals(0x00FF00, colors.get('a'));
-        assertEquals(0x801AFF, colors.get('b'));
-        assertEquals(0x3AA9FF, TextUtil.stringToTextComponent("§9Blue", colors).getStyle().getColor().getRgbValue());
-        assertEquals(0x5555FF, TextUtil.stringToTextComponent("§9Blue").getStyle().getColor().getRgbValue());
-        assertTrue(TextUtil.stringToTextComponent("§l§9Blue", colors).getStyle().isBold());
-        assertThrows(UnsupportedOperationException.class, () -> colors.put('b', 0));
-    }
-
-    @Test
-    void unsupportedHigherUiColorsDoNotReviveLowerDefinitions() {
-        final var lower = pack(panel("lower", "textures/ui/sample", 40, 12), -1);
-        final var higher = pack(panel("higher", "textures/ui/sample", 40, 12), -1);
-        final var lowVariables = new JsonObject();
-        lowVariables.add("$9_color_format", rgb(1, 0, 0));
-        lower.content().putJson("ui/_global_variables.json", lowVariables);
-        for (final var invalid : List.of(new JsonPrimitive("$dynamic_color"), rgb(-1, 0, 0), rgb(0, 2, 0), rgb(0, 0, Double.POSITIVE_INFINITY))) {
-            final var highVariables = new JsonObject();
-            highVariables.add("$9_color_format", invalid);
-            higher.content().putJson("ui/_global_variables.json", highVariables);
-            assertFalse(new ResourcePackStorage(List.of(higher, lower)).getScoreboardUi().formattingColors().containsKey('9'));
-        }
-    }
-
-    private static JsonArray rgb(final double red, final double green, final double blue) {
-        final var rgb = new JsonArray();
-        rgb.add(red);
-        rgb.add(green);
-        rgb.add(blue);
-        return rgb;
     }
 
     private static JsonObject panel(final String title, final String texture, final int width, final int height) {
