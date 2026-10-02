@@ -38,13 +38,40 @@ class ModelResourceAssetsTest {
     }
 
     @Test
+    void resolvesEquippedAttachableVariantsToTheirConvertedModels() {
+        final String identifier = "example:wings";
+        final ResourcePack pack = pack(identifier, true);
+        pack.content().put("textures/omitted.png", pack.content().get("textures/present.png"));
+        final JsonObject definition = pack.content().getJson("attachables/test.json");
+        final JsonObject description = definition.getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+        description.getAsJsonObject("geometry").addProperty("folded", "geometry.test");
+        description.getAsJsonObject("textures").addProperty("folded", "textures/present");
+        pack.content().putJson("attachables/test.json", definition);
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack));
+        final Content result = convert(storage, new CustomAttachableResourceRewriter());
+        final var cases = result.getJson("assets/viabedrock/items/attachables/example/wings.json")
+                .getAsJsonObject("model").getAsJsonArray("cases");
+        assertEquals(2, cases.size());
+        for (String variant : List.of("default", "folded")) {
+            assertEquals(true, storage.getConverterData().get("ca_" + identifier + '_' + variant));
+            assertNull(ItemModelResourceRewriter.unresolvedModelAssets(storage, "attachables", identifier, variant));
+            final var selected = java.util.stream.StreamSupport.stream(cases.spliterator(), false)
+                    .map(element -> element.getAsJsonObject())
+                    .filter(model -> variant.equals(model.get("when").getAsString())).findFirst().orElseThrow();
+            final String modelPath = selected.getAsJsonObject("model").get("model").getAsString()
+                    .substring("viabedrock:".length());
+            assertNotNull(result.getJson("assets/viabedrock/models/" + modelPath + ".json"));
+        }
+    }
+
+    @Test
     void exportsAnEmptyVanillaAttachableWhenItsTextureIsOmitted() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack("minecraft:armor", true)));
         final Content result = convert(storage, new CustomAttachableResourceRewriter());
         final var model = result.getJson("assets/viabedrock/items/attachables/minecraft/armor.json").getAsJsonObject("model");
         assertEquals("minecraft:empty", model.get("type").getAsString());
         assertTrue(result.getFilesDeep("assets/viabedrock/models/", ".json").isEmpty());
-        assertNotNull(ItemModelResourceRewriter.unresolvedModelAssets(storage, "attachables", "minecraft:armor", "minecraft:armor_default"));
+        assertNotNull(ItemModelResourceRewriter.unresolvedModelAssets(storage, "attachables", "minecraft:armor", "default"));
     }
 
     @Test
@@ -54,7 +81,7 @@ class ModelResourceAssetsTest {
             final ResourcePackRewriter.Rewriter rewriter = attachable ? new CustomAttachableResourceRewriter() : new CustomEntityResourceRewriter();
             assertDoesNotThrow(() -> convert(storage, rewriter));
             final String folder = attachable ? "attachables" : "entities";
-            final String model = attachable ? "example:actor_default" : "default_default";
+            final String model = attachable ? "default" : "default_default";
             assertThrows(IllegalStateException.class, () -> ItemModelResourceRewriter.requireModelAssets(storage, folder, "example:actor", model));
             if (!attachable) {
                 assertDoesNotThrow(() -> ItemModelResourceRewriter.requireModelAssets(storage, folder, "example:actor", "default_resolved"));

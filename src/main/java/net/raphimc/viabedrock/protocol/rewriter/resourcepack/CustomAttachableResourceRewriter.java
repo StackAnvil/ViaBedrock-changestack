@@ -59,7 +59,7 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
         for (Map.Entry<String, String> modelEntry : attachableDefinition.attachableData().getGeometries().entrySet()) {
             final BedrockGeometryModel bedrockGeometry = resourcePackStorage.getModels().entityModels().get(modelEntry.getValue());
             final String bedrockTexturePath = attachableDefinition.attachableData().getTextures().get(modelEntry.getKey());
-            final String modelKey = attachableDefinition.identifier() + "_" + modelEntry.getKey();
+            final String modelKey = modelEntry.getKey();
             final boolean hasTexture = textures.contains(bedrockTexturePath);
             this.recordMissingAssets(resourcePackStorage, attachableDefinition.identifier(), modelKey, modelEntry.getValue(), bedrockTexturePath, bedrockGeometry != null, hasTexture);
             if (bedrockGeometry == null || !hasTexture) {

@@ -52,7 +52,7 @@ import java.util.logging.Level;
 
 public class ConvertedResourcePackCache {
 
-    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-8";
+    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-9";
 
     private final Path directory;
     private final String conversionVersion;
