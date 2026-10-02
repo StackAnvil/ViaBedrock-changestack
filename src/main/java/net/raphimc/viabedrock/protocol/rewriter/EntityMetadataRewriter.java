@@ -79,30 +79,7 @@ public final class EntityMetadataRewriter {
             }
             case RESERVED_0, RESERVED_092 -> { // Entity flags mask
                 final Set<ActorFlags> bedrockFlags = entity.entityFlags();
-                byte javaBitMask = 0; // https://minecraft.wiki/w/Java_Edition_protocol/Entity_metadata#Entity
-                if (bedrockFlags.contains(ActorFlags.ONFIRE)) {
-                    javaBitMask |= (1 << 0);
-                }
-                if (bedrockFlags.contains(ActorFlags.SNEAKING)) {
-                    javaBitMask |= (1 << 1);
-                }
-                if (bedrockFlags.contains(ActorFlags.RIDING)) {
-                    javaBitMask |= (1 << 2);
-                }
-                if (bedrockFlags.contains(ActorFlags.SPRINTING)) {
-                    javaBitMask |= (1 << 3);
-                }
-                if (bedrockFlags.contains(ActorFlags.SWIMMING)) {
-                    javaBitMask |= (1 << 4);
-                }
-                if (bedrockFlags.contains(ActorFlags.INVISIBLE)) {
-                    javaBitMask |= (1 << 5);
-                }
-                if (bedrockFlags.contains(ActorFlags.GLIDING)) {
-                    javaBitMask |= (byte) (1 << 7);
-                }
-
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SHARED_FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, javaBitMask));
+                updateSharedFlags(entity, javaEntityData);
 
                 if (entity.javaType().isOrHasParent(EntityTypes26_3.LIVING_ENTITY)) {
                     javaEntityData.add(livingUseMetadata(entity));
@@ -778,6 +755,7 @@ public final class EntityMetadataRewriter {
             }
             case RESERVED_038 -> { // SCALE
                 final float scale = readNumber(entityData).floatValue();
+                updateSharedFlags(entity, javaEntityData);
                 updateScale(entity, scale, javaEntityData);
             }
             case AGENT, BALLOON_ANCHOR -> {
@@ -965,6 +943,41 @@ public final class EntityMetadataRewriter {
             index++;
         }
         return -1;
+    }
+
+    private static void updateSharedFlags(final Entity entity, final List<EntityData> javaEntityData) {
+        final int index = entity.getJavaEntityDataIndex(EntityDataFields.SHARED_FLAGS);
+        javaEntityData.removeIf(data -> data.id() == index);
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().byteType, sharedFlags(entity)));
+    }
+
+    static byte sharedFlags(final Entity entity) {
+        final Set<ActorFlags> bedrockFlags = entity.entityFlags();
+        byte javaBitMask = 0; // https://minecraft.wiki/w/Java_Edition_protocol/Entity_metadata#Entity
+        if (bedrockFlags.contains(ActorFlags.ONFIRE)) {
+            javaBitMask |= (1 << 0);
+        }
+        if (bedrockFlags.contains(ActorFlags.SNEAKING)) {
+            javaBitMask |= (1 << 1);
+        }
+        if (bedrockFlags.contains(ActorFlags.RIDING)) {
+            javaBitMask |= (1 << 2);
+        }
+        if (bedrockFlags.contains(ActorFlags.SPRINTING)) {
+            javaBitMask |= (1 << 3);
+        }
+        if (bedrockFlags.contains(ActorFlags.SWIMMING)) {
+            javaBitMask |= (1 << 4);
+        }
+        // Native zero scale collapses the actor body; Java living scale clamps above zero.
+        if (bedrockFlags.contains(ActorFlags.INVISIBLE) || entity.scale() == 0F) {
+            javaBitMask |= (1 << 5);
+        }
+        if (bedrockFlags.contains(ActorFlags.GLIDING)) {
+            javaBitMask |= (byte) (1 << 7);
+        }
+
+        return javaBitMask;
     }
 
     static boolean shouldTranslateName(final Entity entity) {
