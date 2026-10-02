@@ -50,6 +50,7 @@ import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomItemTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.rewriter.item.BundleItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureResourceRewriter;
@@ -69,6 +70,11 @@ import java.util.Set;
 import java.util.logging.Level;
 
 public class ItemRewriter extends StoredObject {
+
+    private final Map<String, ItemCooldown> cooldowns = new HashMap<>(Map.of(
+            "minecraft:ender_pearl", new ItemCooldown("ender_pearl", 1F),
+            "minecraft:goat_horn", new ItemCooldown("goat_horn", 7F),
+            "minecraft:shield", new ItemCooldown("shield", 5F)));
 
     private static final Map<String, NbtRewriter> ITEM_NBT_REWRITERS = new HashMap<>();
 
@@ -97,6 +103,13 @@ public class ItemRewriter extends StoredObject {
         for (ItemEntry itemEntry : itemEntries) {
             this.items.inverse().remove(itemEntry.id());
             this.items.put(itemEntry.identifier(), itemEntry.id());
+            if (itemEntry.componentData() != null
+                    && itemEntry.componentData().get("components") instanceof CompoundTag components) {
+                final ItemCooldown cooldown = ItemCooldown.fromNetworkComponents(components);
+                if (cooldown != null) {
+                    this.cooldowns.put(itemEntry.identifier(), cooldown);
+                }
+            }
             if (itemEntry.version() == ItemVersion.DataDriven
                     || (itemEntry.version() == ItemVersion.None && itemEntry.componentBased())) {
                 this.componentItems.add(itemEntry.identifier());
@@ -318,6 +331,17 @@ public class ItemRewriter extends StoredObject {
                             BedrockProtocol.MAPPINGS.getJavaItems().get("minecraft:paper"),
                             bedrockItem.amount(),
                             data);
+        }
+
+        ItemCooldown cooldown = this.cooldowns.get(identifier);
+        if (cooldown == null) {
+            final ItemDefinitions.ItemDefinition definition = this.user().get(ResourcePackStorage.class).getItems().get(identifier);
+            if (definition != null) {
+                cooldown = definition.cooldown();
+            }
+        }
+        if (cooldown != null) {
+            javaItem.dataContainer().set(StructuredDataKey.USE_COOLDOWN, cooldown.javaComponent());
         }
 
         final CompoundTag bedrockTag = bedrockItem.tag();

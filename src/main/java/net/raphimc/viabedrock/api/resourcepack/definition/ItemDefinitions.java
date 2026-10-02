@@ -24,6 +24,7 @@ import com.viaversion.viaversion.util.Key;
 
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.HashMap;
@@ -49,6 +50,11 @@ public class ItemDefinitions {
                     final ItemDefinition itemDefinition = new ItemDefinition(identifier);
                     if (item.has("components")) {
                         final JsonObject components = item.getAsJsonObject("components");
+                        if (components.has("minecraft:cooldown")) {
+                            final JsonObject cooldown = components.getAsJsonObject("minecraft:cooldown");
+                            itemDefinition.cooldown = new ItemCooldown(cooldown.get("category").getAsString(),
+                                    cooldown.get("duration").getAsFloat());
+                        }
                         if (components.has("minecraft:icon")) {
                             itemDefinition.iconComponent =
                                     components.get("minecraft:icon").getAsString();
@@ -81,6 +87,7 @@ public class ItemDefinitions {
     public void addFromNetworkTag(final String identifier, final CompoundTag tag) {
         final ItemDefinition itemDefinition = new ItemDefinition(identifier);
         if (tag.get("components") instanceof CompoundTag components) {
+            itemDefinition.cooldown = ItemCooldown.fromNetworkComponents(components);
             if (components.get("item_properties") instanceof CompoundTag itemProperties) {
                 if (itemProperties.get("minecraft:icon") instanceof CompoundTag icon) {
                     if (icon.get("textures") instanceof CompoundTag texture) {
@@ -116,6 +123,7 @@ public class ItemDefinitions {
         private String iconComponent;
         private String displayNameComponent;
         private Integer maxStackSize;
+        private ItemCooldown cooldown;
 
         public ItemDefinition(final String identifier) {
             this.identifier = identifier;
@@ -131,6 +139,10 @@ public class ItemDefinitions {
 
         public String displayNameComponent() {
             return this.displayNameComponent;
+        }
+
+        public ItemCooldown cooldown() {
+            return this.cooldown;
         }
 
         public Integer maxStackSize() {
