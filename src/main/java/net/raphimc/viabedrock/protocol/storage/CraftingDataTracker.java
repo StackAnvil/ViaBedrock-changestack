@@ -296,12 +296,8 @@ public final class CraftingDataTracker extends StoredObject {
         packet.write(Types.VAR_INT, 0); // property sets
         packet.write(Types.VAR_INT, entries.size());
         for (final StonecutterEntry entry : entries) {
-            packet.write(Types.VAR_INT, 2); // one input item
-            packet.write(Types.VAR_INT, entry.inputId());
-            packet.write(
-                    Types.VAR_INT,
-                    BedrockProtocol.MAPPINGS.getJavaSlotDisplayId("minecraft:item_stack"));
-            packet.write(VersionedTypes.V26_3.itemTemplate, entry.output());
+            writeStonecutterRecipe(packet, entry.inputId(),
+                    BedrockProtocol.MAPPINGS.getJavaSlotDisplayId("minecraft:item_stack"), entry.output());
         }
         packet.send(BedrockProtocol.class);
         this.sendJavaRecipeBook(user, rewriter);
@@ -463,6 +459,13 @@ public final class CraftingDataTracker extends StoredObject {
                     BedrockProtocol.MAPPINGS.getJavaSlotDisplayId("minecraft:tag"));
             packet.write(Types.HOLDER_SET, ingredient);
         }
+    }
+
+    static void writeStonecutterRecipe(final PacketWrapper packet, final int inputId,
+            final int outputDisplayId, final Item output) {
+        packet.write(Types.HOLDER_SET, HolderSet.of(new int[]{inputId}));
+        packet.write(Types.VAR_INT, outputDisplayId);
+        packet.write(VersionedTypes.V26_3.itemTemplate, output);
     }
 
     private record StonecutterEntry(int inputId, Item output) { }
