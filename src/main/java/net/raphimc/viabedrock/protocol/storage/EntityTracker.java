@@ -137,6 +137,9 @@ public class EntityTracker extends StoredObject {
                 || key.passengerId() == entity.uniqueId());
         this.passengerUpdates.remove(entity.uniqueId());
         for (Entity trackedEntity : this.entities.values()) {
+            if (trackedEntity != this.clientPlayerEntity && trackedEntity.mountEntityRuntimeId() == entity.runtimeId()) {
+                trackedEntity.setMountEntityRuntimeId(-1);
+            }
             if (trackedEntity.passengers().contains(entity.uniqueId())) {
                 trackedEntity.removePassenger(entity.uniqueId());
                 this.passengerUpdates.add(trackedEntity.uniqueId());
@@ -156,6 +159,11 @@ public class EntityTracker extends StoredObject {
             if (vehicle != null && vehicle.passengers().contains(link.toEntityUniqueId())) {
                 vehicle.removePassenger(link.toEntityUniqueId());
                 this.passengerUpdates.add(vehicle.uniqueId());
+            }
+            final Entity passenger = this.getEntityByUid(link.toEntityUniqueId());
+            if (vehicle != null && passenger != null && passenger != this.clientPlayerEntity
+                    && passenger.mountEntityRuntimeId() == vehicle.runtimeId()) {
+                passenger.setMountEntityRuntimeId(-1);
             }
             if (vehicle != null && this.clientPlayerEntity != null
                     && link.toEntityUniqueId() == this.clientPlayerEntity.uniqueId()) {
@@ -201,6 +209,11 @@ public class EntityTracker extends StoredObject {
 
     private void applyResolvedEntityLink(final Entity vehicle, final Entity passenger,
                                          final ActorLinkType type) {
+        final Entity previousVehicle = this.getEntityByRid(passenger.mountEntityRuntimeId());
+        if (previousVehicle != null && previousVehicle != vehicle) {
+            previousVehicle.removePassenger(passenger.uniqueId());
+            this.passengerUpdates.add(previousVehicle.uniqueId());
+        }
         final List<Long> previousPassengers = List.copyOf(vehicle.passengers());
         if (type == ActorLinkType.Riding) {
             vehicle.addPrimaryPassenger(passenger.uniqueId());
@@ -210,9 +223,7 @@ public class EntityTracker extends StoredObject {
         if (!vehicle.passengers().equals(previousPassengers)) {
             this.passengerUpdates.add(vehicle.uniqueId());
         }
-        if (passenger == this.clientPlayerEntity) {
-            this.clientPlayerEntity.setMountEntityRuntimeId(vehicle.runtimeId());
-        }
+        passenger.setMountEntityRuntimeId(vehicle.runtimeId());
     }
 
     public List<Entity> getTrackedPassengers(final Entity vehicle) {

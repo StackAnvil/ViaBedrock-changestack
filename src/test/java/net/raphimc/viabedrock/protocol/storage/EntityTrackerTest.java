@@ -95,11 +95,28 @@ class EntityTrackerTest {
         final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
 
         tracker.applyEntityLink(link(10, 11, ActorLinkType.Riding));
-        tracker.addEntity(11, 101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity passenger = tracker.addEntity(11, 101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
 
+        assertEquals(vehicle.runtimeId(), passenger.mountEntityRuntimeId());
         assertEquals(List.of(11L), vehicle.passengers());
         tracker.applyEntityLink(link(10, 11, ActorLinkType.None));
         assertEquals(List.of(), vehicle.passengers());
+        assertEquals(-1, passenger.mountEntityRuntimeId());
+    }
+
+    @Test
+    void movingRemotePassengerClearsPreviousVehicleAndDespawnedMount() {
+        final EntityTracker tracker = new EntityTracker(user());
+        final Entity first = tracker.addEntity(10, 100, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity second = tracker.addEntity(20, 200, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity passenger = tracker.addEntity(11, 101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        tracker.applyEntityLink(link(10, 11, ActorLinkType.Riding));
+        tracker.applyEntityLink(link(20, 11, ActorLinkType.Riding));
+        tracker.applyEntityLink(link(10, 11, ActorLinkType.None));
+        assertEquals(List.of(), first.passengers());
+        assertEquals(second.runtimeId(), passenger.mountEntityRuntimeId());
+        tracker.removeEntity(second);
+        assertEquals(-1, passenger.mountEntityRuntimeId());
     }
 
     private static EntityLink link(final long vehicle, final long passenger, final ActorLinkType type) {

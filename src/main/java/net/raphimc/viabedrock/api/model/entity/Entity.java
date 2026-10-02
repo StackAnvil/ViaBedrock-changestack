@@ -176,6 +176,16 @@ public class Entity {
         levelSoundEvent.send(BedrockProtocol.class, false);
     }
 
+    /** The native passenger anchor, in vehicle-local coordinates and native actor-origin units. */
+    public final Optional<Position3f> riderSeatPosition() {
+        final EntityData data = this.entityData.get(ActorDataIds.RESERVED_056);
+        if (data == null || !(data.value() instanceof Position3f seatPosition)
+                || !Float.isFinite(seatPosition.x()) || !Float.isFinite(seatPosition.y()) || !Float.isFinite(seatPosition.z())) {
+            return Optional.empty();
+        }
+        return Optional.of(seatPosition);
+    }
+
     public float eyeOffset() {
         return 0F;
     }
