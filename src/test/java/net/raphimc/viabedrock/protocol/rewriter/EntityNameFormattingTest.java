@@ -6,19 +6,29 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.Tag;
+import com.viaversion.viaversion.api.Via;
+import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import com.viaversion.viaversion.api.protocol.ProtocolManager;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamVisibility;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -29,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -42,6 +53,8 @@ class EntityNameFormattingTest {
 
     private static final List<String> FIELDS = List.of(EntityDataFields.CUSTOM_NAME, EntityDataFields.CUSTOM_NAME_VISIBLE);
     private final Map<Field, Object> oldMappings = new HashMap<>();
+    private final List<PacketWrapper> teamPackets = new ArrayList<>();
+    private Object oldManager;
 
     @BeforeAll
     static void initializeTypes() throws Exception {
@@ -50,12 +63,35 @@ class EntityNameFormattingTest {
 
     @BeforeEach
     void installMappings() throws Exception {
+        final Field managerField = Via.class.getDeclaredField("manager");
+        managerField.setAccessible(true);
+        this.oldManager = managerField.get(null);
+        final ProtocolManager protocols = proxy(ProtocolManager.class, (instance, method, args) -> {
+            if (!method.getName().equals("createPacketWrapper")) {
+                return null;
+            }
+            final PacketWrapper packet = new PacketWrapperImpl((PacketType) args[0], (ByteBuf) args[1], (UserConnection) args[2]);
+            return proxy(PacketWrapper.class, (wrapper, operation, values) -> {
+                if (operation.getName().equals("send")) {
+                    if (packet.getPacketType() == ClientboundPackets26_3.SET_PLAYER_TEAM) {
+                        this.teamPackets.add(packet);
+                    }
+                    return null;
+                }
+                return operation.invoke(packet, values);
+            });
+        });
+        managerField.set(null, proxy(ViaManager.class, (instance, method, args) ->
+                method.getName().equals("getProtocolManager") ? protocols : null));
         this.replaceMapping("bedrockEntityDataTypes", Map.of());
         this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_3.PLAYER, FIELDS, EntityTypes26_3.INTERACTION, FIELDS));
     }
 
     @AfterEach
     void restoreMappings() throws Exception {
+        final Field managerField = Via.class.getDeclaredField("manager");
+        managerField.setAccessible(true);
+        managerField.set(null, this.oldManager);
         for (var entry : this.oldMappings.entrySet()) {
             entry.getKey().set(BedrockProtocol.MAPPINGS, entry.getValue());
         }
@@ -92,6 +128,80 @@ class EntityNameFormattingTest {
         assertEquals(0x8AD22C, component(first).getStyle().getColor().getRgbValue());
         assertNull(updateName(green, ""));
         assertEquals(0xDEB12D, component(updateName(actor(false, null), "§pA")).getStyle().getColor().getRgbValue());
+    }
+
+    @Test
+    void usesAuthoritativePlayerMetadataWithoutChangingProfileIdentity() throws Exception {
+        final PlayerEntity player = (PlayerEntity) actor(true, palette(0.541, 0.824, 0.173));
+        final String profile = "Profile";
+        player.createTeam();
+        player.updateName(profile);
+        assertEquals(profile, player.name());
+        assertEquals(profile, this.teamPrefix().asUnformattedString());
+        assertEquals(TeamVisibility.ALWAYS.ordinal(), this.teamPackets.get(this.teamPackets.size() - 1).get(Types.VAR_INT, 0));
+
+        final String label = "§l§aTitle\n§p490" + Character.toString(0xE102) + "§r\n§7Action";
+        final Tag customName = updateName(player, label);
+        final TextComponent prefix = this.teamPrefix();
+        assertEquals(component(customName).asUnformattedString(), prefix.asUnformattedString());
+        assertEquals(profile, player.name());
+        final List<TextComponent> styled = parts(prefix);
+        assertEquals(0x55FF55, styled.get(0).getStyle().getColor().getRgbValue());
+        assertEquals(0x8AD22C, styled.get(1).getStyle().getColor().getRgbValue());
+        assertTrue(styled.get(0).getStyle().isBold());
+        assertTrue(styled.get(1).getStyle().isBold());
+        assertFalse(styled.get(styled.size() - 1).getStyle().isBold());
+        assertEquals(2, prefix.asUnformattedString().codePoints().filter(c -> c == '\n').count());
+        assertEquals(1, prefix.asUnformattedString().codePoints().filter(c -> c == 0xE102).count());
+
+        player.updateName("RenamedProfile");
+        assertEquals("RenamedProfile", player.name());
+        assertEquals(prefix.asUnformattedString(), this.teamPrefix().asUnformattedString());
+        final int sent = this.teamPackets.size();
+        player.updateEntityData(new EntityData[]{new EntityData(81, EntityDataTypesBedrock.BYTE, (byte) 1)}, new ArrayList<>());
+        assertEquals(sent, this.teamPackets.size());
+        updateName(player, "§pReplacement");
+        assertEquals("Replacement", this.teamPrefix().asUnformattedString());
+        assertEquals(0x8AD22C, this.teamPrefix().getStyle().getColor().getRgbValue());
+        assertEquals("RenamedProfile", player.name());
+
+        assertNull(updateName(player, ""));
+        assertEquals("", this.teamPrefix().asUnformattedString());
+        assertEquals(TeamVisibility.NEVER.ordinal(), this.teamPackets.get(this.teamPackets.size() - 1).get(Types.VAR_INT, 0));
+        player.updateName("ProfileAfterClear");
+        assertEquals("ProfileAfterClear", player.name());
+        assertEquals("", this.teamPrefix().asUnformattedString());
+        assertEquals(TeamVisibility.NEVER.ordinal(), this.teamPackets.get(this.teamPackets.size() - 1).get(Types.VAR_INT, 0));
+        updateName(player, "§pRestored");
+        assertEquals("Restored", this.teamPrefix().asUnformattedString());
+        assertEquals(TeamVisibility.ALWAYS.ordinal(), this.teamPackets.get(this.teamPackets.size() - 1).get(Types.VAR_INT, 0));
+        assertEquals("ProfileAfterClear", player.name());
+    }
+
+    @Test
+    void keepsMetadataNameWhenProfileInitializationArrivesLater() throws Exception {
+        final PlayerEntity player = (PlayerEntity) actor(true, null);
+        final String originalProfile = player.name();
+        player.createTeam();
+        final String label = "§aVisible";
+        updateName(player, label);
+        final TextComponent prefix = this.teamPrefix();
+        assertEquals(originalProfile, player.name());
+        player.updateName("InitializedProfile");
+        assertEquals("InitializedProfile", player.name());
+        assertEquals(prefix.asUnformattedString(), this.teamPrefix().asUnformattedString());
+        assertEquals(0x55FF55, this.teamPrefix().getStyle().getColor().getRgbValue());
+        assertEquals(TeamVisibility.ALWAYS.ordinal(), this.teamPackets.get(this.teamPackets.size() - 1).get(Types.VAR_INT, 0));
+    }
+
+    private TextComponent teamPrefix() throws Exception {
+        final PacketWrapper team = this.teamPackets.get(this.teamPackets.size() - 1);
+        assertEquals(ClientboundPackets26_3.SET_PLAYER_TEAM, team.getPacketType());
+        return component(team.get(Types.TAG, 1));
+    }
+
+    private static <T> T proxy(final Class<T> type, final InvocationHandler handler) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, handler));
     }
 
     private static ResourcePackStorage palette(final double r, final double g, final double b) {

@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.Map;
 import java.util.LinkedHashMap;
 import java.util.HashSet;
+import java.util.Set;
 import org.cube.converter.util.element.Direction;
 import org.cube.converter.model.element.Parent;
 
@@ -123,7 +124,7 @@ public final class CustomBlockModel {
         model.addProperty("ambientocclusion", ao);
         final Transform transformation = new Transform(components.getCompoundTag("minecraft:transformation"));
         transformModel(model, transformation);
-        applyFaceDimming(model, faceDimming);
+        applyFaceMaterials(model, faceDimming, directionMethods);
         final boolean occluding = fullCube && opaque && transformation.identity();
         return new CustomBlockVisual(state, javaState, textureBindings.values().iterator().next(), JsonUtil.sort(model, Comparator.naturalOrder()).toString(), renderMethod,
                 boxes(components.getCompoundTag("minecraft:collision_box"), false, transformation),
@@ -132,10 +133,51 @@ public final class CustomBlockModel {
                 light(components, "minecraft:block_light_filter", "lightLevel", 15), textureBindings, textureMethods);
     }
 
-    private static void applyFaceDimming(final JsonObject model, final Map<String, Boolean> faceDimming) {
+    private static void addPlaneBackFaces(final JsonObject element, final Map<Direction, String> methods, final Set<String> authoredFaces) {
+        final double[] from = point(element.getAsJsonArray("from"));
+        final double[] to = point(element.getAsJsonArray("to"));
+        final JsonObject faces = element.getAsJsonObject("faces");
+        for (String name : List.copyOf(faces.keySet())) {
+            final Direction direction = Direction.valueOf(name.toUpperCase(java.util.Locale.ROOT));
+            final int axis = switch (direction) {
+                case EAST, WEST -> 0;
+                case UP, DOWN -> 1;
+                case NORTH, SOUTH -> 2;
+            };
+            if (from[axis] != to[axis] || !methods.get(direction).equals("alpha_test")) {
+                continue;
+            }
+            final String opposite = switch (direction) {
+                case EAST -> "west";
+                case WEST -> "east";
+                case UP -> "down";
+                case DOWN -> "up";
+                case NORTH -> "south";
+                case SOUTH -> "north";
+            };
+            if (authoredFaces.contains(opposite)) {
+                continue;
+            }
+            final JsonObject back = faces.getAsJsonObject(name).deepCopy();
+            final JsonArray uv = back.getAsJsonArray("uv");
+            // Opposite Java faces traverse a plane in reverse. Keep the same
+            // texel at each point instead of mirroring the authored image.
+            final int coordinate = axis == 1 ? 1 : 0;
+            final JsonElement start = uv.get(coordinate);
+            uv.set(coordinate, uv.get(coordinate + 2));
+            uv.set(coordinate + 2, start);
+            if (back.has("rotation")) {
+                back.addProperty("rotation", (360 - back.get("rotation").getAsInt()) % 360);
+            }
+            faces.add(opposite, back);
+        }
+    }
+
+    private static void applyFaceMaterials(final JsonObject model, final Map<String, Boolean> faceDimming, final Map<Direction, String> methods) {
         final JsonArray elements = new JsonArray();
         for (JsonElement value : model.getAsJsonArray("elements")) {
             final JsonObject element = value.getAsJsonObject();
+            final var authoredFaces = Set.copyOf(element.getAsJsonObject("faces").keySet());
             final JsonObject shadedFaces = new JsonObject();
             final JsonObject unshadedFaces = new JsonObject();
             for (Map.Entry<String, JsonElement> face : element.getAsJsonObject("faces").entrySet()) {
@@ -143,6 +185,7 @@ public final class CustomBlockModel {
             }
             if (!shadedFaces.isEmpty()) {
                 element.add("faces", shadedFaces);
+                addPlaneBackFaces(element, methods, authoredFaces);
                 elements.add(element);
             }
             if (!unshadedFaces.isEmpty()) {
@@ -151,6 +194,7 @@ public final class CustomBlockModel {
                 // Java 26.3 replaces the old shade flag with a direction override.
                 // Upward faces have no directional attenuation, without making them emissive.
                 unshaded.addProperty("shade_direction_override", "up");
+                addPlaneBackFaces(unshaded, methods, authoredFaces);
                 elements.add(unshaded);
             }
         }

@@ -27,6 +27,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.java.PlayerTeamMethod;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamCollisionRule;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamVisibility;
@@ -67,14 +68,19 @@ public class PlayerEntity extends LivingEntity {
 
     public final void updateName(final String name) {
         this.setName(name);
+        this.updateNameTag();
+    }
 
+    private void updateNameTag() {
+        final EntityData metadata = this.entityData.get(ActorDataIds.NAME);
+        final String displayName = metadata == null ? this.name : metadata.value();
         final PacketWrapper setPlayerTeam = PacketWrapper.create(ClientboundPackets26_3.SET_PLAYER_TEAM, this.user);
         setPlayerTeam.write(Types.STRING, "vb_" + this.javaId); // team name
         setPlayerTeam.write(Types.BYTE, (byte) PlayerTeamMethod.CHANGE.ordinal()); // mode
         setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt("vb_" + this.javaId)); // display name
-        setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt(name, this.user)); // prefix
+        setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt(displayName, this.user)); // prefix
         setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt("")); // suffix
-        setPlayerTeam.write(Types.VAR_INT, TeamVisibility.ALWAYS.ordinal()); // name tag visibility
+        setPlayerTeam.write(Types.VAR_INT, (displayName.isEmpty() ? TeamVisibility.NEVER : TeamVisibility.ALWAYS).ordinal()); // name tag visibility
         setPlayerTeam.write(Types.VAR_INT, TeamCollisionRule.NEVER.ordinal()); // collision rule
         setPlayerTeam.write(Types.BOOL_OPTIONAL_VAR_INT, null); // color
         setPlayerTeam.write(Types.BYTE, (byte) 3); // flags
@@ -112,6 +118,15 @@ public class PlayerEntity extends LivingEntity {
 
     public void setAbilities(final PlayerAbilities abilities) {
         this.abilities = abilities;
+    }
+
+    @Override
+    protected boolean translateEntityData(final ActorDataIds id, final EntityData entityData, final List<EntityData> javaEntityData) {
+        final boolean translated = super.translateEntityData(id, entityData, javaEntityData);
+        if (id == ActorDataIds.NAME) {
+            this.updateNameTag();
+        }
+        return translated;
     }
 
     @Override
