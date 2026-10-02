@@ -338,20 +338,19 @@ public final class EntityPackets {
             wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_MOTION, ClientboundPackets26_3.SET_ENTITY_MOTION, wrapper -> {
-            final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
             final Position3f motion = wrapper.read(BedrockTypes.POSITION_3F); // motion
             wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
-
-            final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
-            if (entity == null) {
-                wrapper.cancel();
-                return;
+            writeEntityMotion(wrapper, entityRuntimeId, motion);
+        });
+        protocol.registerClientbound(ClientboundBedrockPackets.MOTION_PREDICTION_HINTS, ClientboundPackets26_3.SET_ENTITY_MOTION, wrapper -> {
+            final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
+            final Position3f motion = wrapper.read(BedrockTypes.POSITION_3F); // motion
+            final boolean onGround = wrapper.read(Types.BOOLEAN); // on ground
+            final Entity entity = writeEntityMotion(wrapper, entityRuntimeId, motion);
+            if (entity != null) {
+                entity.setOnGround(onGround);
             }
-
-            wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
-            wrapper.write(Types.LOW_PRECISION_VECTOR, new Vector3d(motion.x(), motion.y(), motion.z())); // velocity
         });
         protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_ENTITY, ClientboundPackets26_3.REMOVE_ENTITIES, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
@@ -681,6 +680,17 @@ public final class EntityPackets {
             State.CONFIGURATION, SYNC_ENTITY_PROPERTY_HANDLER,
             State.PLAY, SYNC_ENTITY_PROPERTY_HANDLER
         );
+    }
+
+    private static Entity writeEntityMotion(final PacketWrapper wrapper, final long runtimeId, final Position3f motion) {
+        final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(runtimeId);
+        if (entity == null) {
+            wrapper.cancel();
+            return null;
+        }
+        wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
+        wrapper.write(Types.LOW_PRECISION_VECTOR, new Vector3d(motion.x(), motion.y(), motion.z())); // velocity
+        return entity;
     }
 
     static EntityEvent javaEntityEvent(final ActorEvent event, final EntityTypes26_3 javaEntityType) {
