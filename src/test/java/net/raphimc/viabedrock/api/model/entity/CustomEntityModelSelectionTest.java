@@ -17,7 +17,7 @@ final class CustomEntityModelSelectionTest {
 
     @Test
     void removesPreviouslySelectedModelWhenNoControllerMatches() {
-        final CustomEntity.EvaluatedModel model = new CustomEntity.EvaluatedModel("default", "body", "skin", java.util.Map.of(), false, 1F);
+        final CustomEntity.EvaluatedModel model = new CustomEntity.EvaluatedModel("default", "body", "skin", java.util.Map.of(), false, 1F, org.cube.converter.data.bedrock.controller.BedrockRenderController.UvAnimation.IDENTITY);
         final List<CustomEntity.EvaluatedModel> current = new ArrayList<>(List.of(model));
 
         assertTrue(CustomEntity.replaceModels(current, List.of()));

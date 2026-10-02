@@ -1,5 +1,6 @@
 package net.raphimc.viabedrock.api.model.entity;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
 import org.junit.jupiter.api.Test;
@@ -32,10 +33,33 @@ class CustomEntityMaterialSelectionTest {
         assertEquals("entity_alphatest", selected.get("*"));
         assertEquals("entity_emissive_alpha", selected.get("Light*"));
         assertThrows(UnsupportedOperationException.class, () -> selected.put("other", "entity"));
-        final var model = new CustomEntity.EvaluatedModel("actor", "geometry", "texture", selected, true, 0.7F);
+        final var model = new CustomEntity.EvaluatedModel("actor", "geometry", "texture", selected, true, 0.7F, controller.uvAnimation());
         assertTrue(model.ignoreLighting());
         assertEquals(0.7F, model.lightColorMultiplier());
-        assertNotEquals(model, new CustomEntity.EvaluatedModel("actor", "geometry", "texture", selected, false, 0.7F));
+        assertNotEquals(model, new CustomEntity.EvaluatedModel("actor", "geometry", "texture", selected, false, 0.7F, controller.uvAnimation()));
+    }
+
+    @Test
+    void uvExpressionsRemainImmutableAndParticipateInModelChanges() throws Exception {
+        final var controller = BedrockControllerParser.parse("""
+            {"render_controllers":{"controller.render.actor":{
+                "uv_anim":{"offset":["query.life_time * 0.125",-0.2],"scale":[2,1]}
+            }}}
+            """).get(0);
+        final var initial = new CustomEntity.EvaluatedModel("actor", "geometry", "texture", java.util.Map.of(),
+            false, 1F, controller.uvAnimation());
+        final var identity = new CustomEntity.EvaluatedModel("actor", "geometry", "texture", java.util.Map.of(),
+            false, 1F, org.cube.converter.data.bedrock.controller.BedrockRenderController.UvAnimation.IDENTITY);
+        final var scope = Scope.create();
+        final var query = new MutableObjectBinding();
+        query.set("life_time", Value.of(8));
+        scope.set("query", query);
+        assertEquals(1D, net.raphimc.viabedrock.api.util.MoLangEngine.eval(scope, initial.uvAnimation().offsetU()).getAsNumber());
+        assertEquals(-0.2D, net.raphimc.viabedrock.api.util.MoLangEngine.eval(scope, initial.uvAnimation().offsetV()).getAsNumber());
+        final var current = new ArrayList<>(List.of(initial));
+        assertTrue(CustomEntity.replaceModels(current, List.of(identity)));
+        assertFalse(CustomEntity.replaceModels(current, List.of(identity)));
+        assertEquals(2D, net.raphimc.viabedrock.api.util.MoLangEngine.eval(scope, initial.uvAnimation().scaleU()).getAsNumber());
     }
 
 }

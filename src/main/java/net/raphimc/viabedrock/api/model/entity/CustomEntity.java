@@ -301,7 +301,7 @@ public class CustomEntity extends Entity {
                     final String textureValue = MoLangEngine.eval(renderControllerTextureScope, textureExpression).getAsString();
                     final String textureName = this.inverseTextureMap.get(textureValue);
                     if (geometryName != null && textureName != null) {
-                        newModels.add(new EvaluatedModel(geometryName + "_" + textureName, geometryValue, textureValue, materials, renderController.ignoreLighting(), lightColorMultiplier));
+                        newModels.add(new EvaluatedModel(geometryName + "_" + textureName, geometryValue, textureValue, materials, renderController.ignoreLighting(), lightColorMultiplier, renderController.uvAnimation()));
                     }
                 }
             } catch (final Throwable e) {
@@ -356,7 +356,8 @@ public class CustomEntity extends Entity {
     }
 
     public record EvaluatedModel(String key, String geometryValue, String textureValue,
-                                 Map<String, String> materials, boolean ignoreLighting, float lightColorMultiplier) {
+                                 Map<String, String> materials, boolean ignoreLighting, float lightColorMultiplier,
+                                 BedrockRenderController.UvAnimation uvAnimation) {
         public EvaluatedModel {
             materials = Collections.unmodifiableMap(new LinkedHashMap<>(materials));
         }
