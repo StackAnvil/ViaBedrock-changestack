@@ -371,6 +371,8 @@ public class ItemRewriter extends StoredObject {
             ITEM_NBT_REWRITERS.get(tag).toJava(this.user(), bedrockItem, javaItem);
         }
 
+        javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,
+                ItemDataRewriter.withBedrockIdentifier(javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA), identifier));
         return javaItem;
     }
 
