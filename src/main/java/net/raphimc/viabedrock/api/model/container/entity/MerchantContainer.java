@@ -9,10 +9,10 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.raphimc.viabedrock.api.model.container.Container;
-import net.raphimc.viabedrock.api.model.container.MerchantPlacement;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
+import net.raphimc.viabedrock.api.model.container.InventoryPlacement;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
@@ -33,7 +33,7 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class MerchantContainer extends Container {
+public final class MerchantContainer extends InputContainer {
 
     private final long traderId;
     private final boolean newTradeUi;
@@ -44,9 +44,6 @@ public final class MerchantContainer extends Container {
     private int selected;
     private long offerRevision;
     private PendingTrade pendingTrade;
-    private boolean closing;
-    private boolean closeQueued;
-    private Integer closingRequestId;
 
     public MerchantContainer(final UserConnection user, final byte containerId, final TextComponent title,
                              final long traderId, final boolean newTradeUi, final boolean economy,
@@ -56,6 +53,11 @@ public final class MerchantContainer extends Container {
         this.newTradeUi = newTradeUi;
         this.economy = economy;
         this.replaceOffers(tier, offers);
+    }
+
+    @Override
+    protected int[] inputSlots() {
+        return new int[]{4, 5};
     }
 
     @Override
@@ -137,7 +139,7 @@ public final class MerchantContainer extends Container {
 
     @Override
     public boolean handleClick(final int revision, final short slot, final byte button, final ContainerInput action) {
-        if (this.closing) {
+        if (this.isClosing()) {
             return false;
         }
         if (slot == 2) {
@@ -174,7 +176,7 @@ public final class MerchantContainer extends Container {
 
     @Override
     public boolean handleButtonClick(final int button) {
-        if (this.closing || button < 0 || button >= this.offers.size()) {
+        if (this.isClosing() || button < 0 || button >= this.offers.size()) {
             return false;
         }
         this.selected = button;
@@ -186,7 +188,7 @@ public final class MerchantContainer extends Container {
         }
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         final Container player = inventory.getInventoryContainer();
-        final MerchantPlacement.Plan plan = MerchantPlacement.plan(offer,
+        final InventoryPlacement.Plan plan = InventoryPlacement.plan(offer,
                 new BedrockItem[]{this.items[0], this.items[1]}, player.getItems(),
                 this.user.get(ItemRewriter.class)::maxStackSize);
         if (plan == null) {
@@ -195,7 +197,7 @@ public final class MerchantContainer extends Container {
         }
         if (!plan.transfers().isEmpty()) {
             final List<ItemStackRequestAction> actions = new ArrayList<>();
-            for (final MerchantPlacement.Transfer transfer : plan.transfers()) {
+            for (final InventoryPlacement.Transfer transfer : plan.transfers()) {
                 final Container from = transfer.fromInventory() ? player : this;
                 final Container to = transfer.fromInventory() ? this : player;
                 final int source = transfer.fromInventory() ? transfer.source() : this.bedrockSlot(transfer.source());
@@ -291,19 +293,7 @@ public final class MerchantContainer extends Container {
     }
 
     public boolean handleResponse(final int requestId, final boolean success) {
-        if (this.closingRequestId != null && this.closingRequestId == requestId) {
-            this.closingRequestId = null;
-            if (success) {
-                this.queueClose();
-            } else {
-                BedrockProtocol.kickForIllegalState(this.user, "Trade items could not be returned. Reconnect to synchronize your inventory.");
-            }
-            return false;
-        }
-        if (this.closing && !success) {
-            this.closeQueued = false; // A rejected request clears the interaction queue.
-            this.queueClose();
-        }
+        super.handleResponse(requestId, success);
         final PendingTrade pending = this.pendingTrade;
         if (pending == null || pending.requestId() != requestId) {
             return false;
@@ -315,7 +305,7 @@ public final class MerchantContainer extends Container {
                     ? offer.used(pending.crafts()) : offer).toList();
         }
         this.refreshOutput();
-        if (success && pending.quickMove() && !this.closing) {
+        if (success && pending.quickMove() && !this.isClosing()) {
             this.user.get(InventoryRequestTracker.class).queueMerchantResult(this, pending.networkId(), pending.javaRevision());
         }
         return changed;
@@ -329,70 +319,6 @@ public final class MerchantContainer extends Container {
         // Exhausted stock, full inventory, or a changed selection ends the
         // continuation without discarding subsequent user interactions.
         return true;
-    }
-
-    public void beginClose() {
-        if (this.closing) {
-            return;
-        }
-        this.closing = true;
-        final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
-        requests.clearQueuedScreenInteractions();
-        if (requests.hasPending() || requests.isWaitingForLegacyOffhand()) {
-            this.queueClose();
-        } else {
-            this.handleClose();
-        }
-    }
-
-    private void queueClose() {
-        if (!this.closeQueued) {
-            this.closeQueued = this.user.get(InventoryRequestTracker.class).queueMerchantClose(this);
-        }
-    }
-
-    public boolean handleClose() {
-        this.closeQueued = false;
-        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
-        final Container player = inventory.getInventoryContainer();
-        for (int index = 0; index < 3; index++) {
-            final Container source = index == 2 ? inventory.getHudContainer() : this;
-            final int slot = index == 2 ? 0 : this.bedrockSlot(index);
-            final BedrockItem item = source.getItem(slot);
-            if (item.isEmpty()) {
-                continue;
-            }
-            final MerchantPlacement.ReturnedInput returned = MerchantPlacement.returnInput(item, player.getItems(),
-                    this.user.get(ItemRewriter.class)::maxStackSize, true);
-            if (returned == null) {
-                BedrockProtocol.kickForIllegalState(this.user, "Trade items could not be synchronized. Reconnect to refresh your inventory.");
-                return true;
-            }
-            final List<ItemStackRequestAction> actions = new ArrayList<>();
-            for (final MerchantPlacement.ReturnTransfer transfer : returned.transfers()) {
-                final BedrockItem destination = player.getItem(transfer.destination());
-                actions.add(new ItemStackRequestAction.PlaceAction(transfer.amount(), source.requestSlotInfo(slot, item.netId()),
-                        player.requestSlotInfo(transfer.destination(), destination.isEmpty() ? 0 : destination.netId())));
-            }
-            if (returned.dropped() > 0) {
-                actions.add(new ItemStackRequestAction.DropAction(returned.dropped(), source.requestSlotInfo(slot, item.netId()), false));
-            }
-            final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
-            final ItemStackRequestInfo request = new ItemStackRequestInfo(requests.nextRequestId(), actions, List.of(), TextProcessingEventOrigin.unknown);
-            requests.addRequest(new InventoryRequestStorage(request, 0, inventory.getHudContainer().copy(), List.of(this.copy(), player.copy())));
-            this.closingRequestId = request.requestId();
-            player.setItems(returned.inventory());
-            source.setItem(slot, BedrockItem.empty());
-            PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{request});
-            return true;
-        }
-        inventory.markPendingClose(this);
-        PacketFactory.sendBedrockContainerClose(this.user, this.containerId, ContainerType.NONE);
-        return true;
-    }
-
-    public boolean isClosing() {
-        return this.closing;
     }
 
     private int resultDestination(final Container inventory, final BedrockItem result, final int maximum) {

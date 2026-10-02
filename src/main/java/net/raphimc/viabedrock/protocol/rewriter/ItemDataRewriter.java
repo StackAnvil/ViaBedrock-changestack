@@ -25,6 +25,9 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
+import com.viaversion.viaversion.api.minecraft.item.data.BannerPatternLayer;
+import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
+import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import com.viaversion.viaversion.api.minecraft.item.data.DyedColor;
 import com.viaversion.viaversion.api.minecraft.item.data.Enchantments;
 import com.viaversion.viaversion.api.minecraft.item.data.EnumTypes;
@@ -178,10 +181,33 @@ public final class ItemDataRewriter {
         return new WrittenBook(title, bedrockTag.getString("author", ""), generation, javaPages, true);
     }
 
+    public static BannerPatternLayer[] bannerPatterns(final CompoundTag tag, final CompoundTag registry,
+                                                     final Map<String, String> mappings) {
+        final ListTag<CompoundTag> patterns = tag.getListTag("Patterns", CompoundTag.class);
+        if (patterns == null) {
+            return new BannerPatternLayer[0];
+        }
+        final List<BannerPatternLayer> result = new ArrayList<>();
+        for (final CompoundTag layer : patterns) {
+            final String name = mappings.get(layer.getString("Pattern", ""));
+            final DyeColor color = DyeColor.getByBedrockId(layer.getInt("Color", DyeColor.BLACK.bedrockId()));
+            final int id = name == null ? -1 : registryIndex(registry, name);
+            if (id >= 0 && color != null) {
+                result.add(new BannerPatternLayer(Holder.of(id), color.javaId()));
+            }
+        }
+        return result.toArray(BannerPatternLayer[]::new);
+    }
+
     // BedrockTag can be null
     public static void handleItem(final UserConnection user, final String identifier, final BedrockItem bedrockItem, final CompoundTag bedrockTag, final Item javaItem) {
 
         if (bedrockTag != null) {
+            if (identifier.equals("minecraft:banner")) {
+                javaItem.dataContainer().set(StructuredDataKey.BANNER_PATTERNS,
+                        bannerPatterns(bedrockTag, BedrockProtocol.MAPPINGS.getJavaRegistries().getCompoundTag(RegistryKeys.BANNER_PATTERN),
+                                BedrockProtocol.MAPPINGS.getBedrockToJavaBannerPatterns()));
+            }
 
             if (DYED_LEATHER_ARMOR_ITEMS.contains(identifier)
                     && bedrockTag.get("customColor") instanceof IntTag color) {

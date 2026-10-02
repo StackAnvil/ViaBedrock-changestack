@@ -66,7 +66,7 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
-import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.HorseContainer;
 import net.raphimc.viabedrock.api.model.container.block.*;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -339,6 +339,7 @@ public final class InventoryPackets {
                         container =
                                         new SmithingContainer(
                                                 wrapper.user(), containerId, title, position);
+                        case LOOM -> container = new LoomContainer(wrapper.user(), containerId, title, position);
                         case STONECUTTER ->
                         container =
                                         new StonecutterContainer(
@@ -1329,9 +1330,9 @@ public final class InventoryPackets {
                                         inventoryTracker.setCurrentContainerClosed(false);
                                         return;
                                     }
-                                    if (container instanceof MerchantContainer merchant) {
+                                    if (container instanceof InputContainer temporary) {
                                         wrapper.cancel();
-                                        merchant.beginClose();
+                                        temporary.beginClose();
                                         return;
                                     }
                                     inventoryTracker.markPendingClose(container);

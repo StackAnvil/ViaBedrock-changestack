@@ -27,6 +27,7 @@ import net.lenni0451.mcstructs_bedrock.forms.Form;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.container.player.ArmorContainer;
 import net.raphimc.viabedrock.api.model.container.player.HudContainer;
@@ -257,10 +258,10 @@ public class InventoryTracker extends StoredObject {
 
     public void tick() {
         this.user().get(InventoryRequestTracker.class).tick();
+        if (this.currentContainer instanceof InputContainer temporary && temporary.isClosing()) {
+            return;
+        }
         if (this.currentContainer instanceof MerchantContainer merchant) {
-            if (merchant.isClosing()) {
-                return;
-            }
             final EntityTracker entities = this.user().get(EntityTracker.class);
             final var actor = entities.getEntityByUid(merchant.traderId());
             if (actor == null || actor.position().distanceTo(entities.getClientPlayer().position()) > 6) {
@@ -363,9 +364,9 @@ public class InventoryTracker extends StoredObject {
     }
 
     private void forceCloseCurrentContainer() {
-        if (this.currentContainer instanceof MerchantContainer merchant) {
-            PacketFactory.sendJavaContainerClose(this.user(), merchant.javaContainerId());
-            merchant.beginClose();
+        if (this.currentContainer instanceof InputContainer temporary) {
+            PacketFactory.sendJavaContainerClose(this.user(), temporary.javaContainerId());
+            temporary.beginClose();
             return;
         }
         this.markPendingClose(this.currentContainer);

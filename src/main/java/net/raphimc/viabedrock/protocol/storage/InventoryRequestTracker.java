@@ -29,6 +29,7 @@ import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -251,8 +252,8 @@ public class InventoryRequestTracker extends StoredObject {
         this.closeTemporaryInventoryIfIdle();
     }
 
-    public boolean queueMerchantClose(final MerchantContainer container) {
-        return this.queueInteraction(new QueuedMerchantClose(container));
+    public boolean queueContainerClose(final InputContainer container) {
+        return this.queueInteraction(new QueuedContainerClose(container));
     }
 
     public boolean queueMerchantResult(final MerchantContainer container, final int networkId, final int revision) {
@@ -454,14 +455,14 @@ public class InventoryRequestTracker extends StoredObject {
             changed.addAll(this.applySuccessfulResponse(response, request));
         }
 
-        if (tracker.getCurrentContainer() instanceof MerchantContainer merchant) {
-            if (merchant.handleResponse(response.requestId(), response.result() == ItemStackNetResult.Success)) {
-                TradePackets.sendOffers(this.user(), merchant);
+        if (tracker.getCurrentContainer() instanceof InputContainer temporary) {
+            if (temporary.handleResponse(response.requestId(), response.result() == ItemStackNetResult.Success)) {
+                TradePackets.sendOffers(this.user(), (MerchantContainer) temporary);
             }
-            if (merchant.isClosing()) {
-                changed.remove(merchant);
+            if (temporary.isClosing()) {
+                changed.remove(temporary);
             } else {
-                changed.add(merchant);
+                changed.add(temporary);
             }
         }
         tracker.getInventoryContainer().updateCraftingOutput();
@@ -734,7 +735,7 @@ public class InventoryRequestTracker extends StoredObject {
         }
     }
 
-    private record QueuedMerchantClose(MerchantContainer container) implements QueuedInteraction {
+    private record QueuedContainerClose(InputContainer container) implements QueuedInteraction {
 
         @Override
         public boolean apply() {

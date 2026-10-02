@@ -14,7 +14,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 
 import java.util.List;
 
-public sealed interface ItemStackRequestAction permits ItemStackRequestAction.TakeAction, ItemStackRequestAction.PlaceAction, ItemStackRequestAction.SwapAction, ItemStackRequestAction.DropAction, ItemStackRequestAction.DestroyAction, ItemStackRequestAction.ConsumeAction, ItemStackRequestAction.BeaconPaymentAction, ItemStackRequestAction.MineBlockAction, ItemStackRequestAction.CraftRecipeAction, ItemStackRequestAction.CraftCreativeAction, ItemStackRequestAction.CraftRecipeOptionalAction, ItemStackRequestAction.CraftResultsDeprecatedAction {
+public sealed interface ItemStackRequestAction permits ItemStackRequestAction.TakeAction, ItemStackRequestAction.PlaceAction, ItemStackRequestAction.SwapAction, ItemStackRequestAction.DropAction, ItemStackRequestAction.DestroyAction, ItemStackRequestAction.ConsumeAction, ItemStackRequestAction.BeaconPaymentAction, ItemStackRequestAction.MineBlockAction, ItemStackRequestAction.CraftRecipeAction, ItemStackRequestAction.CraftCreativeAction, ItemStackRequestAction.CraftRecipeOptionalAction, ItemStackRequestAction.CraftResultsDeprecatedAction, ItemStackRequestAction.CraftLoomAction {
 
     ItemStackRequestActionType getType();
 
@@ -105,6 +105,19 @@ public sealed interface ItemStackRequestAction permits ItemStackRequestAction.Ta
         @Override
         public ItemStackRequestActionType getType() {
             return ItemStackRequestActionType.CraftRecipeOptional;
+        }
+    }
+
+    record CraftLoomAction(String pattern, int timesCrafted) implements ItemStackRequestAction {
+        public CraftLoomAction {
+            if (pattern == null || pattern.isEmpty() || timesCrafted < 1 || timesCrafted > 255) {
+                throw new IllegalArgumentException("Invalid loom craft action");
+            }
+        }
+
+        @Override
+        public ItemStackRequestActionType getType() {
+            return ItemStackRequestActionType.CraftLoom;
         }
     }
 

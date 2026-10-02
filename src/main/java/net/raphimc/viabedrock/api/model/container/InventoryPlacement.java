@@ -13,9 +13,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.ToIntFunction;
 
-public final class MerchantPlacement {
+public final class InventoryPlacement {
 
-    private MerchantPlacement() {
+    private InventoryPlacement() {
     }
 
     public static Plan plan(final TradeOffer offer, final BedrockItem[] inputs,
