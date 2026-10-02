@@ -529,8 +529,7 @@ public final class InventoryPackets {
                     final int id = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // id
                     final String data = wrapper.read(BedrockTypes.STRING); // data
 
-                    if (inventoryTracker.getCurrentContainer() != null
-                            || inventoryTracker.getCurrentForm() != null) {
+                    if (inventoryTracker.isAnyScreenOpen()) {
                         final PacketWrapper modalFormResponse =
                                 PacketWrapper.create(
                                         ServerboundBedrockPackets.MODAL_FORM_RESPONSE,
@@ -1224,6 +1223,9 @@ public final class InventoryPackets {
                     final String id = wrapper.read(Types.STRING); // id
                     final CompoundTag payload =
                             (CompoundTag) wrapper.read(Types.CUSTOM_CLICK_ACTION_TAG); // payload
+                    if (NpcDialoguePackets.handleResponse(wrapper, id, payload)) {
+                        return;
+                    }
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
                     if (inventoryTracker.getCurrentForm() == null) {
