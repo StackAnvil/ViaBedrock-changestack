@@ -757,6 +757,10 @@ public final class EntityMetadataRewriter {
                 final float scale = readNumber(entityData).floatValue();
                 updateSharedFlags(entity, javaEntityData);
                 updateScale(entity, scale, javaEntityData);
+                updateInteractionDimensions(entity, true, true, javaEntityData);
+            }
+            case RESERVED_053, RESERVED_054 -> { // Native collision-box base width and height
+                updateInteractionDimensions(entity, id == ActorDataIds.RESERVED_053, id == ActorDataIds.RESERVED_054, javaEntityData);
             }
             case AGENT, BALLOON_ANCHOR -> {
             } // Education edition only, ignore
@@ -943,6 +947,25 @@ public final class EntityMetadataRewriter {
             index++;
         }
         return -1;
+    }
+
+    private static void updateInteractionDimensions(final Entity entity, final boolean width, final boolean height, final List<EntityData> javaEntityData) {
+        if (!entity.javaType().is(EntityTypes26_3.INTERACTION)) {
+            return;
+        }
+        final var dimensions = entity.boundingBoxDimensions();
+        if (width) {
+            dimensions.width().ifPresent(value -> updateInteractionDimension(entity, EntityDataFields.WIDTH, value, javaEntityData));
+        }
+        if (height) {
+            dimensions.height().ifPresent(value -> updateInteractionDimension(entity, EntityDataFields.HEIGHT, value, javaEntityData));
+        }
+    }
+
+    private static void updateInteractionDimension(final Entity entity, final String field, final float value, final List<EntityData> javaEntityData) {
+        final int index = entity.getJavaEntityDataIndex(field);
+        javaEntityData.removeIf(data -> data.id() == index);
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().floatType, value));
     }
 
     private static void updateNameVisibility(final Entity entity, final List<EntityData> javaEntityData) {

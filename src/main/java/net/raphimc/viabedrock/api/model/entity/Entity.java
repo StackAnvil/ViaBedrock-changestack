@@ -44,6 +44,8 @@ import java.util.logging.Level;
 
 public class Entity {
 
+    private static final BigInteger UNSIGNED_LONG_MASK = BigInteger.ONE.shiftLeft(Long.SIZE).subtract(BigInteger.ONE);
+
     protected final UserConnection user;
     protected final long uniqueId;
     protected final long runtimeId;
@@ -87,6 +89,24 @@ public class Entity {
     public final float scale() {
         final EntityData scaleData = this.entityData.get(ActorDataIds.RESERVED_038);
         return scaleData == null ? 1F : ((Number) scaleData.value()).floatValue();
+    }
+
+    /** Native collision-box metadata stores base dimensions; the AABB applies actor scale. */
+    public final BoundingBoxDimensions boundingBoxDimensions() {
+        return new BoundingBoxDimensions(this.boundingBoxDimension(ActorDataIds.RESERVED_053), this.boundingBoxDimension(ActorDataIds.RESERVED_054));
+    }
+
+    private Optional<Float> boundingBoxDimension(final ActorDataIds id) {
+        final EntityData data = this.entityData.get(id);
+        if (data == null || !(data.value() instanceof Number number)) {
+            return Optional.empty();
+        }
+        final float baseValue = number.floatValue();
+        final float scale = this.scale();
+        final float value = baseValue * scale;
+        // The native AABB producer clamps collapsed dimensions to .005 blocks.
+        return Float.isFinite(baseValue) && baseValue >= 0F && Float.isFinite(scale) && scale >= 0F
+                && Float.isFinite(value) && value < 1E9F ? Optional.of(Math.max(0.005F, value)) : Optional.empty();
     }
 
     public final Map<String, Object> entityProperties() {
@@ -269,10 +289,10 @@ public class Entity {
     public Set<ActorFlags> entityFlags() {
         BigInteger combinedFlags = BigInteger.ZERO;
         if (this.entityData.containsKey(ActorDataIds.RESERVED_0)) {
-            combinedFlags = combinedFlags.add(BigInteger.valueOf(this.entityData.get(ActorDataIds.RESERVED_0).<Long>value().longValue()));
+            combinedFlags = combinedFlags.or(BigInteger.valueOf(this.entityData.get(ActorDataIds.RESERVED_0).<Long>value()).and(UNSIGNED_LONG_MASK));
         }
         if (this.entityData.containsKey(ActorDataIds.RESERVED_092)) {
-            combinedFlags = combinedFlags.add(BigInteger.valueOf(this.entityData.get(ActorDataIds.RESERVED_092).<Long>value().longValue()).shiftLeft(64));
+            combinedFlags = combinedFlags.or(BigInteger.valueOf(this.entityData.get(ActorDataIds.RESERVED_092).<Long>value()).and(UNSIGNED_LONG_MASK).shiftLeft(Long.SIZE));
         }
         return EnumUtil.getEnumSetFromBitmask(ActorFlags.class, combinedFlags, ActorFlags::getValue);
     }
@@ -345,6 +365,9 @@ public class Entity {
     }
 
     protected void onEntityDataChanged() {
+    }
+
+    public record BoundingBoxDimensions(Optional<Float> width, Optional<Float> height) {
     }
 
 }

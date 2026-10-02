@@ -40,6 +40,7 @@ public class ResourcePackStorage implements StorableObject {
     private final Map<String, Object> converterData = new ConcurrentHashMap<>();
 
     private final TextDefinitions texts;
+    private final ScoreboardUiDefinitions scoreboardUi;
     private final BlockDefinitions blocks;
     private final ItemDefinitions items;
     private final AttachableDefinitions attachables;
@@ -86,6 +87,7 @@ public class ResourcePackStorage implements StorableObject {
         }
 
         this.texts = new TextDefinitions(this);
+        this.scoreboardUi = new ScoreboardUiDefinitions(this);
         this.blocks = new BlockDefinitions(this);
         this.items = new ItemDefinitions(this);
         this.attachables = new AttachableDefinitions(this);
@@ -145,6 +147,10 @@ public class ResourcePackStorage implements StorableObject {
 
     public Map<String, Object> getConverterData() {
         return this.converterData;
+    }
+
+    public ScoreboardUiDefinitions getScoreboardUi() {
+        return this.scoreboardUi;
     }
 
     public TextDefinitions getTexts() {

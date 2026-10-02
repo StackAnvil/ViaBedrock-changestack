@@ -52,9 +52,10 @@ import java.util.logging.Level;
 
 public class ConvertedResourcePackCache {
 
-    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-7";
+    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-8";
 
     private final Path directory;
+    private final String conversionVersion;
     private final ViaBedrockConfig.PackCacheMode mode;
     private final Function<ResourcePackStorage, Content> converter;
     private final ExecutorService executor = Executors.newFixedThreadPool(Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors())), task -> {
@@ -78,6 +79,11 @@ public class ConvertedResourcePackCache {
     }
 
     ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode, final Function<ResourcePackStorage, Content> converter) {
+        this(directory, mode, converter, CONVERSION_VERSION);
+    }
+
+    ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode, final Function<ResourcePackStorage, Content> converter, final String conversionVersion) {
+        this.conversionVersion = conversionVersion;
         this.directory = directory;
         this.mode = mode;
         this.converter = converter;
@@ -87,7 +93,7 @@ public class ConvertedResourcePackCache {
         if (this.mode == ViaBedrockConfig.PackCacheMode.DISABLED) {
             return CompletableFuture.supplyAsync(() -> this.convert(storage), this.executor);
         }
-        return CompletableFuture.supplyAsync(() -> fingerprint(storage), this.executor).thenCompose(key -> {
+        return CompletableFuture.supplyAsync(() -> fingerprint(storage, this.conversionVersion), this.executor).thenCompose(key -> {
             final CompletableFuture<Pack> future = this.pending.computeIfAbsent(key, ignored -> CompletableFuture.supplyAsync(() ->
                     this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage) : this.convert(storage), this.executor));
             return future.thenApply(pack -> {
@@ -175,10 +181,14 @@ public class ConvertedResourcePackCache {
     }
 
     static String fingerprint(final Collection<ResourcePack> packs) {
+        return fingerprint(packs, CONVERSION_VERSION);
+    }
+
+    private static String fingerprint(final Collection<ResourcePack> packs, final String conversionVersion) {
         final MessageDigest digest = digest("SHA-256");
         try (var output = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
             writeString(output, ViaBedrock.IMPL_VERSION);
-            writeString(output, CONVERSION_VERSION);
+            writeString(output, conversionVersion);
             for (ResourcePack pack : packs) {
                 writeString(output, pack.key().toString());
                 final List<String> paths = new ArrayList<>(pack.content().getFilesDeep("", ""));
@@ -198,7 +208,11 @@ public class ConvertedResourcePackCache {
     }
 
     static String fingerprint(final ResourcePackStorage storage) {
-        final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom()));
+        return fingerprint(storage, CONVERSION_VERSION);
+    }
+
+    private static String fingerprint(final ResourcePackStorage storage, final String conversionVersion) {
+        final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom(), conversionVersion));
         storage.getCustomBlockVisuals().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
             final var visual = entry.getValue();
             identity.append('\n').append(entry.getKey()).append(':').append(visual.bedrockState()).append(':').append(visual.modelJson());

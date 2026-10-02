@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -41,7 +42,11 @@ public final class TextUtil {
 
     private static final Function<Character, TextFormatting> BEDROCK_FORMATTING_RESOLVER = c -> Optional.ofNullable(BedrockTextFormatting.getByCode(c)).map(f -> {
         if (f.isColor()) {
-            return new TextFormatting(f.getRgbValue());
+            return new TextFormatting(switch (f) {
+                    case MINECOIN_GOLD -> 0xDED605;
+                    case MATERIAL_EMERALD -> 0x11A036;
+                    default -> f.getRgbValue();
+                });
         } else if (f.equals(BedrockTextFormatting.OBFUSCATED)) {
             return TextFormatting.OBFUSCATED;
         } else if (f.equals(BedrockTextFormatting.BOLD)) {
@@ -75,12 +80,24 @@ public final class TextUtil {
         return textComponentToNbt(stringToTextComponent(text));
     }
 
+    public static Tag stringToNbt(final String text, final Map<Character, Integer> colors) {
+        return textComponentToNbt(stringToTextComponent(text, colors));
+    }
+
     public static Tag textComponentToNbt(final TextComponent textComponent) {
         return ProtocolConstants.JAVA_TEXT_COMPONENT_SERIALIZER.serializeNbtTree(textComponent);
     }
 
     public static TextComponent stringToTextComponent(final String text) {
-        final TextComponent textComponent = LegacyStringDeserializer.parse(appendFormattingCodesAfterColorCode(text), TextFormatting.COLOR_CHAR, ResetTrackingStyle::new, BEDROCK_FORMATTING_RESOLVER);
+        return stringToTextComponent(text, Map.of());
+    }
+
+    public static TextComponent stringToTextComponent(final String text, final Map<Character, Integer> colors) {
+        final Function<Character, TextFormatting> resolver = c -> {
+            final Integer color = colors.get(Character.toLowerCase(c));
+            return color == null ? BEDROCK_FORMATTING_RESOLVER.apply(c) : new TextFormatting(color);
+        };
+        final TextComponent textComponent = LegacyStringDeserializer.parse(appendFormattingCodesAfterColorCode(text), TextFormatting.COLOR_CHAR, ResetTrackingStyle::new, resolver);
         final AtomicBoolean wasReset = new AtomicBoolean(false);
         TextUtils.iterateAll(textComponent, c -> {
             final Style style = c.getStyle();

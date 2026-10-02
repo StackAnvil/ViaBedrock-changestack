@@ -33,7 +33,7 @@ class EntityBodyVisibilityTest {
     private final Map<Field, Object> previousMappings = new HashMap<>();
     private static final List<String> FIELDS = List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT,
             EntityDataFields.NO_GRAVITY, EntityDataFields.LIVING_ENTITY_FLAGS,
-            EntityDataFields.CUSTOM_NAME, EntityDataFields.CUSTOM_NAME_VISIBLE);
+            EntityDataFields.CUSTOM_NAME, EntityDataFields.CUSTOM_NAME_VISIBLE, EntityDataFields.WIDTH, EntityDataFields.HEIGHT);
 
     @BeforeAll
     static void initializeStructuredDataKeys() throws Exception {
@@ -163,6 +163,58 @@ class EntityBodyVisibilityTest {
         field.setAccessible(true);
         this.previousMappings.put(field, field.get(BedrockProtocol.MAPPINGS));
         field.set(BedrockProtocol.MAPPINGS, replacement);
+    }
+
+    @Test
+    void retainsIndependentSparseBoundingBoxDimensionsAndPublishesInteractionMetadata() {
+        final Entity actor = actor(EntityTypes26_3.INTERACTION);
+        final List<EntityData> initial = update(actor, dimension(ActorDataIds.RESERVED_053, 0F), dimension(ActorDataIds.RESERVED_054, 2F));
+        final var before = actor.boundingBoxDimensions();
+        assertEquals(0.005F, before.width().orElseThrow());
+        assertEquals(2F, before.height().orElseThrow());
+        assertEquals(0.005F, value(initial, EntityDataFields.WIDTH));
+        assertEquals(2F, value(initial, EntityDataFields.HEIGHT));
+        final List<EntityData> sparse = update(actor, scale(1.9F), dimension(ActorDataIds.RESERVED_054, 2.9F));
+        assertEquals(0.005F, actor.boundingBoxDimensions().width().orElseThrow());
+        assertEquals(2.9F * 1.9F, actor.boundingBoxDimensions().height().orElseThrow());
+        assertEquals(2F, before.height().orElseThrow());
+        assertEquals(2.9F * 1.9F, value(sparse, EntityDataFields.HEIGHT));
+        assertEquals(0.005F, value(sparse, EntityDataFields.WIDTH));
+    }
+
+    @Test
+    void recomputesScaledBoundsOncePerFieldRegardlessOfMetadataOrder() {
+        for (boolean scaleFirst : new boolean[]{false, true}) {
+            final Entity actor = actor(EntityTypes26_3.INTERACTION);
+            final EntityData[] metadata = scaleFirst
+                    ? new EntityData[]{scale(1.75F), dimension(ActorDataIds.RESERVED_053, 0.6F), dimension(ActorDataIds.RESERVED_054, 2F)}
+                    : new EntityData[]{dimension(ActorDataIds.RESERVED_053, 0.6F), dimension(ActorDataIds.RESERVED_054, 2F), scale(1.75F)};
+            final List<EntityData> initial = update(actor, metadata);
+            assertEquals(1.05F, ((Number) value(initial, EntityDataFields.WIDTH)).floatValue(), 0.000001F);
+            assertEquals(3.5F, value(initial, EntityDataFields.HEIGHT));
+            assertEquals(1, initial.stream().filter(entry -> entry.id() == FIELDS.indexOf(EntityDataFields.HEIGHT)).count());
+            final List<EntityData> sparse = update(actor, scale(0F));
+            assertEquals(0.005F, value(sparse, EntityDataFields.WIDTH));
+            assertEquals(0.005F, value(sparse, EntityDataFields.HEIGHT));
+            assertEquals(2F, ((Number) actor.entityData().get(ActorDataIds.RESERVED_054).value()).floatValue());
+        }
+    }
+
+    @Test
+    void keepsMissingAndInvalidDimensionsDistinctFromZeroAndPreservesOtherEntityTypes() {
+        final Entity actor = actor(EntityTypes26_3.PLAYER);
+        assertTrue(actor.boundingBoxDimensions().height().isEmpty());
+        final List<EntityData> result = update(actor, dimension(ActorDataIds.RESERVED_054, 0F));
+        assertEquals(0.005F, actor.boundingBoxDimensions().height().orElseThrow());
+        assertTrue(result.stream().noneMatch(entry -> entry.id() == FIELDS.indexOf(EntityDataFields.HEIGHT)));
+        update(actor, dimension(ActorDataIds.RESERVED_054, Float.NaN));
+        assertTrue(actor.boundingBoxDimensions().height().isEmpty());
+        update(actor, dimension(ActorDataIds.RESERVED_053, -1F));
+        assertTrue(actor.boundingBoxDimensions().width().isEmpty());
+    }
+
+    private static EntityData dimension(final ActorDataIds id, final float value) {
+        return new EntityData(id.getValue(), EntityDataTypesBedrock.FLOAT, value);
     }
 
     private static Entity actor(final EntityTypes26_3 type) {
