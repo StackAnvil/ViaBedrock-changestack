@@ -96,4 +96,21 @@ class ContainerTest {
         assertEquals(15, ((Container) enchantment).resolveJavaSlot(tracker, (short) 1).bedrockSlot());
     }
 
+    @Test
+    void inventoryCellsInSmallScreensUseInventorySlotsInsteadOfPlayerCraftingSlots() {
+        final InventoryTracker tracker = new InventoryTracker(null);
+        for (final int size : new int[]{2, 3}) {
+            final Container screen = new Container(null, (byte) 2, ContainerType.CONTAINER, null, null, size) { };
+            for (short cell = 0; cell < 36; cell++) {
+                final Container.SlotRef slot = screen.resolveJavaSlot(tracker, (short) (size + cell));
+                assertSame(tracker.getInventoryContainer(), slot.container());
+                assertEquals(cell < 27 ? cell + 9 : cell - 27, slot.bedrockSlot());
+            }
+        }
+        final InventoryContainer player = tracker.getInventoryContainer();
+        assertSame(tracker.getHudContainer(), ((Container) player).resolveJavaSlot(tracker, (short) 1).container());
+        assertSame(tracker.getArmorContainer(), ((Container) player).resolveJavaSlot(tracker, (short) 5).container());
+        assertSame(tracker.getOffhandContainer(), ((Container) player).resolveJavaSlot(tracker, (short) 45).container());
+    }
+
 }

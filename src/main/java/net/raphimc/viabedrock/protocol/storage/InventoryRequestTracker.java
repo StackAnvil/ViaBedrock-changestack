@@ -28,6 +28,7 @@ import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -41,6 +42,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContaine
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
 import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
+import net.raphimc.viabedrock.protocol.packet.TradePackets;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayDeque;
@@ -249,6 +251,14 @@ public class InventoryRequestTracker extends StoredObject {
         this.closeTemporaryInventoryIfIdle();
     }
 
+    public boolean queueMerchantClose(final MerchantContainer container) {
+        return this.queueInteraction(new QueuedMerchantClose(container));
+    }
+
+    public boolean queueMerchantResult(final MerchantContainer container, final int networkId, final int revision) {
+        return this.queueInteraction(new QueuedMerchantResult(container, networkId, revision));
+    }
+
     public boolean queueButtonClick(final Container container, final int button) {
         return this.queueInteraction(new QueuedButtonClick(container, button));
     }
@@ -444,6 +454,16 @@ public class InventoryRequestTracker extends StoredObject {
             changed.addAll(this.applySuccessfulResponse(response, request));
         }
 
+        if (tracker.getCurrentContainer() instanceof MerchantContainer merchant) {
+            if (merchant.handleResponse(response.requestId(), response.result() == ItemStackNetResult.Success)) {
+                TradePackets.sendOffers(this.user(), merchant);
+            }
+            if (merchant.isClosing()) {
+                changed.remove(merchant);
+            } else {
+                changed.add(merchant);
+            }
+        }
         tracker.getInventoryContainer().updateCraftingOutput();
         if (response.result() == ItemStackNetResult.Success) {
             this.drainQueuedInteractions();
@@ -711,6 +731,22 @@ public class InventoryRequestTracker extends StoredObject {
             return InventoryPackets.handleLegacyOffhandClick(
                     this.user, this.container, this.slot, this.button, this.action)
                     || this.container.handleClick(this.revision, this.slot, this.button, this.action);
+        }
+    }
+
+    private record QueuedMerchantClose(MerchantContainer container) implements QueuedInteraction {
+
+        @Override
+        public boolean apply() {
+            return this.container.handleClose();
+        }
+    }
+
+    private record QueuedMerchantResult(MerchantContainer container, int networkId, int revision) implements QueuedInteraction {
+
+        @Override
+        public boolean apply() {
+            return this.container.continueQuickMove(this.networkId, this.revision);
         }
     }
 

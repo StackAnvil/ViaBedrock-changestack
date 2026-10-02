@@ -156,6 +156,12 @@ public final class BedrockDataEnumGenerator {
                         value = binaryValues.get(i).getAsString();
                     }
                 }
+                if (enumName.equals("TextProcessingEventOrigin") && value == null
+                    && jsonObject.has("x-protocol-version") && jsonObject.get("x-protocol-version").getAsInt() == 2193) {
+                    // Native 1.26.51 requests use unknown=-1. The beta schema lists
+                    // names without the sentinel's numeric starting value.
+                    value = Integer.toString(i - 1);
+                }
                 if (enumName.equals("ContainerEnumName") && value == null) {
                     value = Integer.toString(i);
                 }

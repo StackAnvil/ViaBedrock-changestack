@@ -66,6 +66,7 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.container.HorseContainer;
 import net.raphimc.viabedrock.api.model.container.block.*;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -218,6 +219,11 @@ public final class InventoryPackets {
                     final BlockPosition containerPosition =
                             screenType != type ? null : position;
 
+                    if (screenType == ContainerType.TRADE) {
+                        // Offers and the merchant window arrive together in UPDATE_TRADE.
+                        wrapper.cancel();
+                        return;
+                    }
                     if (inventoryTracker.isAnyScreenOpen()) {
                         ViaBedrock.getPlatform()
                                 .getLogger()
@@ -1321,6 +1327,11 @@ public final class InventoryPackets {
                                         wrapper.cancel();
                                         lectern.sendPageUpdate();
                                         inventoryTracker.setCurrentContainerClosed(false);
+                                        return;
+                                    }
+                                    if (container instanceof MerchantContainer merchant) {
+                                        wrapper.cancel();
+                                        merchant.beginClose();
                                         return;
                                     }
                                     inventoryTracker.markPendingClose(container);

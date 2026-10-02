@@ -115,6 +115,7 @@ public class BedrockProtocol
         EntityPackets.register(this);
         HudPackets.register(this);
         InventoryPackets.register(this);
+        TradePackets.register(this);
         NpcDialoguePackets.register(this);
         WorldEffectPackets.register(this);
         UnhandledPackets.register(this);

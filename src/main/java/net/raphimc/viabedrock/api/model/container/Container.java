@@ -173,74 +173,19 @@ public abstract class Container {
 
     private ItemStackRequestAction handlePickupClick(
             final ClickContext clickContext, final short javaSlot, final byte button) {
-        Container container = clickContext.container;
-        int bedrockSlot = clickContext.bedrockSlot;
         final BedrockItem cursorItem = clickContext.inventoryTracker.getHudContainer().getItem(0);
-
         if (javaSlot == -999) {
             return this.dropCursorItem(clickContext.inventoryTracker, button);
         }
-
-        if (!(container instanceof InventoryContainer)
-                && (javaSlot < 0 || javaSlot >= container.getItems().length)) {
-            final Container inventoryContainer = clickContext.inventoryTracker.getInventoryContainer();
-            final int invSlot =
-                    inventoryContainer.bedrockSlot(
-                            javaSlot - container.getItems().length + 9); // Map to inventory slot
-            if (invSlot < 0 || invSlot >= inventoryContainer.getItems().length) {
-                ViaBedrock.getPlatform()
-                        .getLogger()
-                        .log(
-                                Level.WARNING,
-                                "Tried to handle click for "
-                                        + container.type()
-                                        + ", but slot was out of bounds ("
-                                        + javaSlot
-                                        + ")");
-                return null;
-            }
-
-            bedrockSlot = invSlot;
-            container = inventoryContainer;
-            clickContext.container = container;
-            clickContext.bedrockSlot = bedrockSlot;
-            clickContext.snapshot(container);
+        final SlotRef destination = this.resolveJavaSlot(clickContext.inventoryTracker, javaSlot);
+        if (destination == null) {
+            return null;
         }
-
-        if (container instanceof InventoryContainer) {
-            if (javaSlot >= 0 && javaSlot < 5) {
-                final Container hudContainer = clickContext.inventoryTracker.getHudContainer();
-                final int hudSlot = hudContainer.bedrockSlot(javaSlot);
-
-                bedrockSlot = hudSlot;
-                container = hudContainer;
-                clickContext.container = container;
-                clickContext.bedrockSlot = hudSlot;
-                clickContext.snapshot(container);
-
-                // TODO: Crafting
-            } else if (javaSlot >= 5 && javaSlot < 9) {
-                // Armor slots
-                final Container armorContainer = clickContext.inventoryTracker.getArmorContainer();
-                final int armorSlot = armorContainer.bedrockSlot(javaSlot);
-
-                bedrockSlot = armorSlot;
-                container = armorContainer;
-                clickContext.container = armorContainer;
-                clickContext.bedrockSlot = armorSlot;
-                clickContext.snapshot(armorContainer);
-            } else if (javaSlot == 45) {
-                // Offhand
-                final Container offhandContainer = clickContext.inventoryTracker.getOffhandContainer();
-                final int offhandSlot = offhandContainer.bedrockSlot(javaSlot);
-
-                bedrockSlot = offhandSlot;
-                container = offhandContainer;
-                clickContext.container = offhandContainer;
-                clickContext.bedrockSlot = offhandSlot;
-                clickContext.snapshot(offhandContainer);
-            }
-        }
+        final Container container = destination.container();
+        final int bedrockSlot = destination.bedrockSlot();
+        clickContext.container = container;
+        clickContext.bedrockSlot = bedrockSlot;
+        clickContext.snapshot(container);
 
         final BedrockItem item = container.getItem(bedrockSlot);
         if (item.isEmpty() && cursorItem.isEmpty()) {
@@ -717,8 +662,7 @@ public abstract class Container {
         return action == null ? List.of() : List.of(action);
     }
 
-    // TODO: Move this to per-class override?
-    private List<QuickMoveRange> quickMoveRanges(final short javaSlot, final SlotRef source) {
+    protected List<QuickMoveRange> quickMoveRanges(final short javaSlot, final SlotRef source) {
         final InventoryTracker inventoryTracker = this.user.get(InventoryTracker.class);
         final InventoryContainer inventory = inventoryTracker.getInventoryContainer();
         if (this instanceof InventoryContainer) {
@@ -1109,10 +1053,12 @@ public abstract class Container {
         }
     }
 
-    record SlotRef(Container container, int bedrockSlot) { }
+    protected record SlotRef(Container container, int bedrockSlot) { }
 
-    private record QuickMoveRange(
-            Container container, int startJavaSlot, int endJavaSlot, boolean backwards) { }
+    protected record QuickMoveRange(
+            Container container, int startJavaSlot, int endJavaSlot, boolean backwards) {
+        public QuickMoveRange { }
+    }
 
     private static final class QuickCraftState {
         private final int mode;

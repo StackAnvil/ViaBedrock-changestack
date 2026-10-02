@@ -141,7 +141,7 @@ class ItemStackCodecTest {
                 List.of(new ItemStackRequestAction.CraftRecipeAction(42, 1)), List.of(),
                 TextProcessingEventOrigin.AnvilText));
 
-        assertArrayEquals(new byte[]{1, 1, 10, 12, 42, 1, 0, 4, 0, 0, 0}, bytes(buffer));
+        assertArrayEquals(new byte[]{1, 1, 10, 12, 42, 1, 0, 3, 0, 0, 0}, bytes(buffer));
     }
 
     @Test
@@ -195,7 +195,7 @@ class ItemStackCodecTest {
             5, 1, 0, 0, 2,
             12, 0, 5, 0x2C, 1, 0, 0,
             59, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0
+            0, -1, -1, -1, -1
         }, bytes(buffer));
     }
 

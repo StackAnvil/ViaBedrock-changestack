@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -248,11 +249,13 @@ class InventoryRequestTrackerTest {
         storage.put(InventoryTracker.class, inventory);
         final Container[] containers = {
             new CraftingTableContainer(user, (byte) 5, null, null),
-            new EnchantmentContainer(user, (byte) 6, null, null)
+            new EnchantmentContainer(user, (byte) 6, null, null),
+            new MerchantContainer(user, (byte) 8, null, -42, true, true, 0, List.of())
         };
         for (final Container container : containers) {
             inventory.setCurrentContainer(container);
-            final int slot = container instanceof CraftingTableContainer ? 32 : 14;
+            final int slot = container instanceof CraftingTableContainer ? 32
+                    : container instanceof MerchantContainer ? 4 : 14;
             final InventoryRequestStorage request = new InventoryRequestStorage(
                     new ItemStackRequestInfo(-3, List.of(), List.of(), TextProcessingEventOrigin.unknown),
                     0, inventory.getHudContainer().copy(), List.of(container.copy()));
