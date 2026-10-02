@@ -13,12 +13,14 @@ import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.exception.InformativeException;
+import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 public class WorldClockTracker implements StorableObject {
 
@@ -27,6 +29,21 @@ public class WorldClockTracker implements StorableObject {
     private static final int MAX_CLOCKS = 256;
 
     private final Map<Long, String> clockNames = new HashMap<>();
+    private LegacyClock legacyOverworld;
+
+    public void setLegacyTime(final long gameTime, final long time, final boolean running) {
+        this.legacyOverworld = new LegacyClock(gameTime, time, running);
+    }
+
+    public Optional<ClockUpdate> updateLegacyDayCycle(final long gameTime, final boolean running) {
+        if (this.legacyOverworld == null || this.legacyOverworld.running() == running) {
+            return Optional.empty();
+        }
+        final long time = this.legacyOverworld.time() + (this.legacyOverworld.running()
+            ? Math.max(0L, gameTime - this.legacyOverworld.gameTime()) : 0L);
+        this.setLegacyTime(gameTime, time, running);
+        return Optional.of(new ClockUpdate("minecraft:overworld", time, !running));
+    }
 
     public List<ClockUpdate> readUpdates(final PacketWrapper wrapper) throws InformativeException {
         final int type = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
@@ -64,6 +81,9 @@ public class WorldClockTracker implements StorableObject {
                 }
             }
         }
+        if (updates.stream().anyMatch(update -> Key.namespaced(update.name()).equals("minecraft:overworld"))) {
+            this.legacyOverworld = null;
+        }
         return updates;
     }
 
@@ -76,6 +96,9 @@ public class WorldClockTracker implements StorableObject {
     }
 
     public record ClockUpdate(String name, long time, boolean paused) {
+    }
+
+    private record LegacyClock(long gameTime, long time, boolean running) {
     }
 
 }

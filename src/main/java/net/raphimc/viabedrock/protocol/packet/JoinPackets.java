@@ -642,9 +642,9 @@ public final class JoinPackets {
         }
 
         final PacketWrapper setTime = PacketWrapper.create(ClientboundPackets26_3.SET_TIME, user);
-        WorldPackets.writeJavaTime(setTime, gameSession.getLevelTime(),
+        WorldPackets.writeLegacyTime(setTime, WorldPackets.currentJavaGameTime(user),
             initialDayTime(joinGameStorage.dayCycleStopTime(), gameSession.getLevelTime()),
-            gameRulesStorage.getGameRule("doDayLightCycle"));
+            user.get(GameRulesStorage.class).getGameRule("doDayLightCycle"));
         setTime.send(BedrockProtocol.class);
     }
 

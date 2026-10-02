@@ -10,6 +10,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
@@ -19,9 +20,11 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandBlockMode;
+import net.raphimc.viabedrock.protocol.storage.WorldClockTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -71,9 +74,17 @@ class WorldPacketsTest {
     }
 
     @Test
-    void keepsCompleteBedrockTimeInJavaClockUpdate() throws Exception {
-        final PacketWrapper wrapper = new PacketWrapperImpl(ClientboundPackets26_3.SET_TIME, null, null);
-        WorldPackets.writeJavaTime(wrapper, WorldPackets.javaGameTime(100L, 20), 48_001L, true);
+    void writesCompleteLegacyTimeWithTheDaylightRuleRate() throws Exception {
+        final WorldClockTracker tracker = new WorldClockTracker();
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("get") && args[0] == WorldClockTracker.class) {
+                        return tracker;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final PacketWrapper wrapper = new PacketWrapperImpl(ClientboundPackets26_3.SET_TIME, null, user);
+        WorldPackets.writeLegacyTime(wrapper, WorldPackets.javaGameTime(100L, 20), 48_001L, true);
 
         final ByteBuf buffer = Unpooled.buffer();
         try {

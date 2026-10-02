@@ -107,6 +107,9 @@ public class CustomEntity extends Entity {
         this.entityScope.set("texture", textureBinding);
 
         final MutableObjectBinding materialBinding = new MutableObjectBinding();
+        for (Map.Entry<String, String> entry : entityDefinition.entityData().getMaterials().entrySet()) {
+            materialBinding.set(entry.getKey(), Value.of(entry.getValue()));
+        }
         materialBinding.block();
         this.entityScope.set("material", materialBinding);
 
@@ -281,9 +284,11 @@ public class CustomEntity extends Entity {
 
             try {
                 final Scope renderControllerGeometryScope = executionScope.copy();
-                renderControllerGeometryScope.set("array", this.getArrayBinding(executionScope, renderController.geometries()));
+                renderControllerGeometryScope.set("array", getArrayBinding(executionScope, renderController.geometries()));
                 final Scope renderControllerTextureScope = executionScope.copy();
-                renderControllerTextureScope.set("array", this.getArrayBinding(executionScope, renderController.textures()));
+                renderControllerTextureScope.set("array", getArrayBinding(executionScope, renderController.textures()));
+                final Map<String, String> materials = evaluateMaterials(executionScope, renderController);
+                final float lightColorMultiplier = (float) MoLangEngine.eval(executionScope, renderController.lightColorMultiplierExpression()).getAsNumber();
 
                 final String geometryValue = MoLangEngine.eval(renderControllerGeometryScope, renderController.geometryExpression()).getAsString();
                 final String geometryName = this.inverseGeometryMap.get(geometryValue);
@@ -291,7 +296,7 @@ public class CustomEntity extends Entity {
                     final String textureValue = MoLangEngine.eval(renderControllerTextureScope, textureExpression).getAsString();
                     final String textureName = this.inverseTextureMap.get(textureValue);
                     if (geometryName != null && textureName != null) {
-                        newModels.add(new EvaluatedModel(geometryName + "_" + textureName, geometryValue, textureValue));
+                        newModels.add(new EvaluatedModel(geometryName + "_" + textureName, geometryValue, textureValue, materials, renderController.ignoreLighting(), lightColorMultiplier));
                     }
                 }
             } catch (final Throwable e) {
@@ -320,7 +325,7 @@ public class CustomEntity extends Entity {
         return true;
     }
 
-    private MutableObjectBinding getArrayBinding(final Scope executionScope, final List<BedrockRenderController.Array> arrays) throws IOException {
+    private static MutableObjectBinding getArrayBinding(final Scope executionScope, final List<BedrockRenderController.Array> arrays) throws IOException {
         final MutableObjectBinding arrayBinding = new MutableObjectBinding();
         for (BedrockRenderController.Array array : arrays) {
             if (array.name().toLowerCase(Locale.ROOT).startsWith("array.")) {
@@ -335,7 +340,21 @@ public class CustomEntity extends Entity {
         return arrayBinding;
     }
 
-    public record EvaluatedModel(String key, String geometryValue, String textureValue) {
+    static Map<String, String> evaluateMaterials(final Scope executionScope, final BedrockRenderController controller) throws IOException {
+        final Scope materialScope = executionScope.copy();
+        materialScope.set("array", getArrayBinding(executionScope, controller.materials()));
+        final Map<String, String> materials = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : controller.materialsMap().entrySet()) {
+            materials.put(entry.getKey(), MoLangEngine.eval(materialScope, entry.getValue()).getAsString());
+        }
+        return Collections.unmodifiableMap(materials);
+    }
+
+    public record EvaluatedModel(String key, String geometryValue, String textureValue,
+                                 Map<String, String> materials, boolean ignoreLighting, float lightColorMultiplier) {
+        public EvaluatedModel {
+            materials = Collections.unmodifiableMap(new LinkedHashMap<>(materials));
+        }
     }
 
     private class ItemDisplayEntity extends Entity {

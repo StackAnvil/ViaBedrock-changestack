@@ -69,6 +69,10 @@ public final class ResourcePackRewriter {
             javaContent.putAll(task.getNow(null));
         }
         javaContent.putJson("pack.mcmeta", createPackManifest());
+        final JsonObject rendering = new JsonObject();
+        rendering.addProperty("format", 1);
+        rendering.addProperty("bedrock_protocol", ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
+        javaContent.putJson("assets/viabedrock/client_rendering.json", rendering);
         return javaContent;
     }
 

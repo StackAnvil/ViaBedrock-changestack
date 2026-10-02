@@ -22,6 +22,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.*;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
 import com.viaversion.viaversion.api.minecraft.chunks.ChunkSection;
@@ -565,7 +566,7 @@ public final class WorldPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_TIME, ClientboundPackets26_3.SET_TIME, wrapper -> {
             final long bedrockTime = wrapper.read(BedrockTypes.VAR_INT); // time
-            writeJavaTime(wrapper, currentJavaGameTime(wrapper), bedrockTime,
+            writeLegacyTime(wrapper, currentJavaGameTime(wrapper.user()), bedrockTime,
                 wrapper.user().get(GameRulesStorage.class).getGameRule("doDayLightCycle"));
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, ClientboundPackets26_3.SET_TIME, wrapper -> {
@@ -582,7 +583,7 @@ public final class WorldPackets {
                 wrapper.cancel();
                 return;
             }
-            writeJavaTime(wrapper, currentJavaGameTime(wrapper), javaUpdates);
+            writeJavaTime(wrapper, currentJavaGameTime(wrapper.user()), javaUpdates);
         });
 
         protocol.registerServerbound(ServerboundPackets26_3.SIGN_UPDATE, ServerboundBedrockPackets.BLOCK_ENTITY_DATA, wrapper -> {
@@ -667,13 +668,23 @@ public final class WorldPackets {
         return state != null && Key.stripMinecraftNamespace(state.identifier()).equals("jukebox");
     }
 
-    static void writeJavaTime(final PacketWrapper wrapper, final long gameTime, final long bedrockTime, final boolean dayCycleEnabled) {
-        writeJavaTime(wrapper, gameTime, List.of(new JavaClockUpdate(0, bedrockTime, dayCycleEnabled)));
+    static void writeLegacyTime(final PacketWrapper wrapper, final long gameTime, final long bedrockTime, final boolean running) {
+        wrapper.user().get(WorldClockTracker.class).setLegacyTime(gameTime, bedrockTime, running);
+        writeJavaTime(wrapper, gameTime, List.of(new JavaClockUpdate(0, bedrockTime, running)));
     }
 
-    private static long currentJavaGameTime(final PacketWrapper wrapper) {
-        final long levelTime = wrapper.user().get(GameSessionStorage.class).getLevelTime();
-        final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
+    public static void updateLegacyDayCycle(final UserConnection user, final boolean running) {
+        final long gameTime = currentJavaGameTime(user);
+        user.get(WorldClockTracker.class).updateLegacyDayCycle(gameTime, running).ifPresent(update -> {
+            final PacketWrapper setTime = PacketWrapper.create(ClientboundPackets26_3.SET_TIME, user);
+            writeJavaTime(setTime, gameTime, List.of(new JavaClockUpdate(0, update.time(), !update.paused())));
+            setTime.send(BedrockProtocol.class);
+        });
+    }
+
+    static long currentJavaGameTime(final UserConnection user) {
+        final long levelTime = user.get(GameSessionStorage.class).getLevelTime();
+        final ClientPlayerEntity player = user.get(EntityTracker.class).getClientPlayer();
         return javaGameTime(levelTime, player != null ? player.age() : 0);
     }
 

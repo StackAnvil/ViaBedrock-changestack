@@ -17,7 +17,7 @@ final class CustomEntityModelSelectionTest {
 
     @Test
     void removesPreviouslySelectedModelWhenNoControllerMatches() {
-        final CustomEntity.EvaluatedModel model = new CustomEntity.EvaluatedModel("default", "body", "skin");
+        final CustomEntity.EvaluatedModel model = new CustomEntity.EvaluatedModel("default", "body", "skin", java.util.Map.of(), false, 1F);
         final List<CustomEntity.EvaluatedModel> current = new ArrayList<>(List.of(model));
 
         assertTrue(CustomEntity.replaceModels(current, List.of()));
