@@ -146,4 +146,5 @@ class EntityBodyVisibilityTest {
     private static Object value(final List<EntityData> data, final String field) {
         return data.stream().filter(entry -> entry.id() == FIELDS.indexOf(field)).findFirst().orElseThrow().getValue();
     }
+
 }
