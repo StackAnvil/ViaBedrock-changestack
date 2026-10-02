@@ -44,7 +44,7 @@ class EntityBodyVisibilityTest {
     @BeforeEach
     void installMetadataMappings() throws Exception {
         this.replaceMapping("bedrockEntityDataTypes", Map.of());
-        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_3.INTERACTION, FIELDS, EntityTypes26_3.ARMOR_STAND, FIELDS));
+        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_3.INTERACTION, FIELDS, EntityTypes26_3.ARMOR_STAND, FIELDS, EntityTypes26_3.PLAYER, FIELDS));
     }
 
     @AfterEach
@@ -105,6 +105,57 @@ class EntityBodyVisibilityTest {
         for (final float scale : new float[]{1, 0.5F, -2}) {
             assertEquals((byte) 0, sharedFlags(update(actor, scale(scale))));
         }
+    }
+
+    @Test
+    void keepsBlankNamesHiddenForBothMetadataOrders() {
+        for (final boolean nameFirst : new boolean[]{true, false}) {
+            final Entity actor = actor(EntityTypes26_3.ARMOR_STAND);
+            final List<EntityData> result = nameFirst ? update(actor, name(""), alwaysShow(true))
+                    : update(actor, alwaysShow(true), name(""));
+            assertNull(value(result, EntityDataFields.CUSTOM_NAME));
+            assertEquals(false, value(result, EntityDataFields.CUSTOM_NAME_VISIBLE));
+            assertEquals(1, result.stream().filter(data -> data.id() == FIELDS.indexOf(EntityDataFields.CUSTOM_NAME_VISIBLE)).count());
+
+            final List<EntityData> named = nameFirst ? update(actor, name("Label"), alwaysShow(true))
+                    : update(actor, alwaysShow(true), name("Label"));
+            assertNotNull(value(named, EntityDataFields.CUSTOM_NAME));
+            assertEquals(true, value(named, EntityDataFields.CUSTOM_NAME_VISIBLE));
+            assertEquals(1, named.stream().filter(data -> data.id() == FIELDS.indexOf(EntityDataFields.CUSTOM_NAME_VISIBLE)).count());
+        }
+    }
+
+    @Test
+    void recomputesVisibilityForSparseNameAndAlwaysShowUpdates() {
+        final Entity actor = actor(EntityTypes26_3.ARMOR_STAND);
+        assertEquals(false, value(update(actor, alwaysShow(true)), EntityDataFields.CUSTOM_NAME_VISIBLE));
+        assertEquals(true, value(update(actor, name("Label")), EntityDataFields.CUSTOM_NAME_VISIBLE));
+        final List<EntityData> cleared = update(actor, name(""));
+        assertNull(value(cleared, EntityDataFields.CUSTOM_NAME));
+        assertEquals(false, value(cleared, EntityDataFields.CUSTOM_NAME_VISIBLE));
+        assertEquals(false, value(update(actor, alwaysShow(true)), EntityDataFields.CUSTOM_NAME_VISIBLE));
+        assertEquals(true, value(update(actor, name("Restored")), EntityDataFields.CUSTOM_NAME_VISIBLE));
+        assertEquals(false, value(update(actor, alwaysShow(false)), EntityDataFields.CUSTOM_NAME_VISIBLE));
+        assertEquals(false, value(update(actor, name("Replacement")), EntityDataFields.CUSTOM_NAME_VISIBLE));
+        assertEquals(true, value(update(actor, alwaysShow(true)), EntityDataFields.CUSTOM_NAME_VISIBLE));
+    }
+
+    @Test
+    void preservesPlayerProfileNameVisibilityWithoutCustomMetadata() {
+        final Entity player = actor(EntityTypes26_3.PLAYER);
+        assertEquals(true, value(update(player, alwaysShow(true)), EntityDataFields.CUSTOM_NAME_VISIBLE));
+        final List<EntityData> cleared = update(player, name(""));
+        assertNull(value(cleared, EntityDataFields.CUSTOM_NAME));
+        assertEquals(true, value(cleared, EntityDataFields.CUSTOM_NAME_VISIBLE));
+        assertEquals(false, value(update(player, alwaysShow(false)), EntityDataFields.CUSTOM_NAME_VISIBLE));
+    }
+
+    private static EntityData name(final String name) {
+        return new EntityData(ActorDataIds.NAME.getValue(), EntityDataTypesBedrock.STRING, name);
+    }
+
+    private static EntityData alwaysShow(final boolean show) {
+        return new EntityData(ActorDataIds.NAMETAG_ALWAYS_SHOW.getValue(), EntityDataTypesBedrock.BYTE, (byte) (show ? 1 : 0));
     }
 
     private void replaceMapping(final String name, final Object replacement) throws Exception {

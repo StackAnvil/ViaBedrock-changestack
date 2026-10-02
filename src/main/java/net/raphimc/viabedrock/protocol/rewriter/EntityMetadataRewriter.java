@@ -69,13 +69,13 @@ public final class EntityMetadataRewriter {
                 final String name = entityData.value();
                 final Tag javaName = name.isEmpty() ? null : TextUtil.stringToNbt(name);
                 javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME), VersionedTypes.V26_3.entityDataTypes().optionalComponentType, javaName));
+                updateNameVisibility(entity, javaEntityData);
             }
             case NAMETAG_ALWAYS_SHOW -> {
                 if (!shouldTranslateName(entity)) {
                     break;
                 }
-                final boolean alwaysShow = readNumber(entityData).intValue() != 0;
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME_VISIBLE), VersionedTypes.V26_3.entityDataTypes().booleanType, alwaysShow));
+                updateNameVisibility(entity, javaEntityData);
             }
             case RESERVED_0, RESERVED_092 -> { // Entity flags mask
                 final Set<ActorFlags> bedrockFlags = entity.entityFlags();
@@ -943,6 +943,19 @@ public final class EntityMetadataRewriter {
             index++;
         }
         return -1;
+    }
+
+    private static void updateNameVisibility(final Entity entity, final List<EntityData> javaEntityData) {
+        final EntityData name = entity.entityData().get(ActorDataIds.NAME);
+        final EntityData alwaysShow = entity.entityData().get(ActorDataIds.NAMETAG_ALWAYS_SHOW);
+        // Players have a profile/team name even without custom NAME metadata.
+        // Other Java actors fall back to their translated type label when NAME is empty.
+        final boolean hasName = entity.javaType().is(EntityTypes26_3.PLAYER)
+                || name != null && !((String) name.value()).isEmpty();
+        final boolean visible = hasName && alwaysShow != null && readNumber(alwaysShow).intValue() != 0;
+        final int index = entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME_VISIBLE);
+        javaEntityData.removeIf(data -> data.id() == index);
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().booleanType, visible));
     }
 
     private static void updateSharedFlags(final Entity entity, final List<EntityData> javaEntityData) {
