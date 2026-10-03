@@ -114,6 +114,7 @@ public class BedrockProtocol
         InputPermissionPackets.register(this);
         OtherPlayerPackets.register(this);
         WorldPackets.register(this);
+        JigsawPackets.register(this);
         VoxelShapePackets.register(this);
         MapPackets.register(this);
         EntityPackets.register(this);
