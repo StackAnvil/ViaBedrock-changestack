@@ -22,6 +22,7 @@ import com.viaversion.viaversion.libs.mcstructs.converter.impl.v1_21_5.NbtConver
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.core.Identifier;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import net.raphimc.viabedrock.api.model.CartographyState;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -54,6 +55,8 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class CartographyContainer extends InputContainer {
 
     public static final String NAME_RESPONSE_PREFIX = "viabedrock:cartography_name/";
+    private CartographyState sentState;
+    private int editAcknowledgements;
     private boolean updatingContent;
     private String renameText = "";
     private String nameResponseId;
@@ -151,6 +154,19 @@ public final class CartographyContainer extends InputContainer {
             }
             this.items[2].tag().putLong("map_uuid", this.lockedPreviewId);
         }
+        this.sendState();
+    }
+
+    public void sendState() {
+        final String operation = this.selection == null ? "empty" : this.selection.operation().name().toLowerCase(java.util.Locale.ROOT);
+        final CartographyState state = new CartographyState(this.javaContainerId(), this.editAcknowledgements, operation, this.renameText);
+        if (!state.equals(this.sentState)) {
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            packet.write(Types.STRING, CartographyState.CHANNEL);
+            packet.write(CartographyState.TYPE, state);
+            packet.send(BedrockProtocol.class);
+            this.sentState = state;
+        }
     }
 
     public void refresh() {
@@ -166,6 +182,7 @@ public final class CartographyContainer extends InputContainer {
             return;
         }
         this.renameText = text;
+        this.editAcknowledgements++;
         this.refreshOutput();
         PacketFactory.sendJavaContainerSetContent(this.user, this);
     }

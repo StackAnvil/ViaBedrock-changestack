@@ -63,6 +63,7 @@ import net.lenni0451.mcstructs_bedrock.forms.types.CustomForm;
 import net.lenni0451.mcstructs_bedrock.forms.types.ModalForm;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTextUtils;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.CartographyState;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
@@ -399,9 +400,12 @@ public final class InventoryPackets {
                         }
                     }
                     inventoryTracker.setCurrentContainer(container);
-                    if (container instanceof CartographyContainer) {
-                        PacketFactory.sendJavaSystemChat(wrapper.user(), TextUtil.textComponentToNbt(
-                                TextUtil.stringToTextComponent("Shift-right-click the cartography output slot to edit the map name.")));
+                    if (container instanceof CartographyContainer cartography) {
+                        cartography.sendState();
+                        if (!wrapper.user().get(ChannelStorage.class).hasChannel(CartographyState.CHANNEL)) {
+                            PacketFactory.sendJavaSystemChat(wrapper.user(), TextUtil.textComponentToNbt(
+                                    TextUtil.stringToTextComponent("Shift-right-click the cartography output slot to edit the map name.")));
+                        }
                     }
 
                     if (screenType == ContainerType.HORSE) {
