@@ -411,6 +411,10 @@ public final class CustomBlockModel {
         }
         final List<CustomBlockVisual.Box> result = new ArrayList<>();
         for (double[] box : bounds) {
+            // An empty native shape stays empty even if rotation expands its enclosing bounds.
+            if (box[0] == box[3] || box[1] == box[4] || box[2] == box[5]) {
+                continue;
+            }
             final double[] min = new double[]{Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
             final double[] max = new double[]{Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
             for (int corner = 0; corner < 8; corner++) {
@@ -419,6 +423,9 @@ public final class CustomBlockModel {
                     min[i] = Math.min(min[i], point[i]);
                     max[i] = Math.max(max[i], point[i]);
                 }
+            }
+            if (min[0] == max[0] || min[1] == max[1] || min[2] == max[2]) {
+                continue;
             }
             result.add(new CustomBlockVisual.Box(min[0] / 16, min[1] / 16, min[2] / 16, max[0] / 16, max[1] / 16, max[2] / 16));
         }

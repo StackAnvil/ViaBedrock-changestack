@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.FloatTag;
 import com.viaversion.nbt.tag.ListTag;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
@@ -27,6 +28,30 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CustomBlockModelSelectionTest {
+
+    @Test
+    void emptyBoxesRemainEmptyBeforeAndAfterTransformation() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        for (int axis = 0; axis < 3; axis++) {
+            for (boolean rotated : new boolean[]{false, true}) {
+                final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+                final CompoundTag shape = new CompoundTag();
+                shape.put("origin", new ListTag<>(List.of(new FloatTag(-8), new FloatTag(0), new FloatTag(-8))));
+                shape.put("size", new ListTag<>(List.of(new FloatTag(axis == 0 ? 0 : 16), new FloatTag(axis == 1 ? 0 : 16), new FloatTag(axis == 2 ? 0 : 16))));
+                components.put("minecraft:collision_box", shape);
+                components.put("minecraft:selection_box", shape.copy());
+                if (rotated) {
+                    final CompoundTag transform = new CompoundTag();
+                    transform.put("rotation", new ListTag<>(List.of(new FloatTag(45), new FloatTag(45), new FloatTag(0))));
+                    components.put("minecraft:transformation", transform);
+                }
+                final var visual = CustomBlockModel.compile(storage, "test:block", 42, components);
+                assertTrue(visual.collisionBoxes().isEmpty());
+                assertTrue(visual.selectionBoxes().isEmpty());
+                assertFalse(JsonParser.parseString(visual.modelJson()).getAsJsonObject().getAsJsonArray("elements").isEmpty());
+            }
+        }
+    }
 
     @Test
     void preservesLegacyFullCubeBottomOrientationAndPhysicalProperties() {

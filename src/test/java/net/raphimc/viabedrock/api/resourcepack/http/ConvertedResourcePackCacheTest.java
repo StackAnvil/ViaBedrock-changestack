@@ -42,6 +42,18 @@ class ConvertedResourcePackCacheTest {
     Path directory;
 
     @Test
+    void emptyBoxesUseTheSameCacheIdentityAsDisabledShapes() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of());
+        final var empty = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                List.of(new CustomBlockVisual.Box(0, 0, 0, 0, 1, 1)), List.of(), false, 0, 15, Map.of(), Map.of());
+        storage.setCustomBlockVisuals(Map.of(42, empty));
+        final String fingerprint = ConvertedResourcePackCache.fingerprint(storage);
+        storage.setCustomBlockVisuals(Map.of(42, new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                List.of(), List.of(), false, 0, 15, Map.of(), Map.of())));
+        assertEquals(fingerprint, ConvertedResourcePackCache.fingerprint(storage));
+    }
+
+    @Test
     void physicalPropertiesInvalidateAnOtherwiseIdenticalCustomModel() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of());
         final var full = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",

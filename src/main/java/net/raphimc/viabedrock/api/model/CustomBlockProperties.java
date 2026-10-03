@@ -10,6 +10,7 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -92,14 +93,18 @@ public record CustomBlockProperties(String bedrockState, int javaState, List<Cus
         if (boxes == null || boxes.size() > MAX_BOXES) {
             throw new IllegalArgumentException("Too many custom block boxes");
         }
+        final List<CustomBlockVisual.Box> nonempty = new ArrayList<>();
         for (CustomBlockVisual.Box box : boxes) {
-            if (!Double.isFinite(box.minX()) || !Double.isFinite(box.minY()) || !Double.isFinite(box.minZ())
+            if (box == null || !Double.isFinite(box.minX()) || !Double.isFinite(box.minY()) || !Double.isFinite(box.minZ())
                     || !Double.isFinite(box.maxX()) || !Double.isFinite(box.maxY()) || !Double.isFinite(box.maxZ())
-                    || box.minX() >= box.maxX() || box.minY() >= box.maxY() || box.minZ() >= box.maxZ()) {
+                    || box.minX() > box.maxX() || box.minY() > box.maxY() || box.minZ() > box.maxZ()) {
                 throw new IllegalArgumentException("Invalid custom block box");
             }
+            if (box.minX() < box.maxX() && box.minY() < box.maxY() && box.minZ() < box.maxZ()) {
+                nonempty.add(box);
+            }
         }
-        return List.copyOf(boxes);
+        return List.copyOf(nonempty);
     }
 
 }

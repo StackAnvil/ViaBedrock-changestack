@@ -29,6 +29,22 @@ class CustomBlockPropertiesTest {
     }
 
     @Test
+    void canonicalizesEmptyPhysicalBoxesWithoutRejectingThePack() {
+        final var volume = new CustomBlockVisual.Box(0, 0, 0, 1, 1, 1);
+        final List<CustomBlockVisual.Box> boxes = List.of(volume,
+                new CustomBlockVisual.Box(0, 0, 0, 0, 1, 1),
+                new CustomBlockVisual.Box(0, 0, 0, 1, 0, 1),
+                new CustomBlockVisual.Box(0, 0, 0, 1, 1, 0));
+        final var visual = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                boxes, boxes.subList(1, 4), false, 0, 15, Map.of(), Map.of());
+        final var properties = CustomBlockProperties.of(visual);
+        assertEquals(List.of(volume), properties.collisionBoxes());
+        assertTrue(properties.selectionBoxes().isEmpty());
+        assertEquals(properties, CustomBlockProperties.decode(CustomBlockProperties.encode(List.of(visual))).get(42));
+        assertEquals(4, visual.collisionBoxes().size());
+    }
+
+    @Test
     void rejectsAmbiguousVersionsDuplicateStatesAndInvalidBounds() {
         final CustomBlockVisual visual = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
                 List.of(), List.of(), true, 0, 15, Map.of(), Map.of());
