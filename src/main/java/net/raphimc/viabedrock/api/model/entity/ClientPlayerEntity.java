@@ -432,11 +432,10 @@ public class ClientPlayerEntity extends PlayerEntity {
         final boolean shouldSneak = this.sneaking || this.isShieldBlocking();
         if (shouldSneak) {
             this.addAuthInputData(PlayerAuthInputData.SneakDown, PlayerAuthInputData.Sneaking,
-                    PlayerAuthInputData.WantDown, PlayerAuthInputData.SneakCurrentRaw);
+                    PlayerAuthInputData.WantDown);
         }
         if (shouldSneak != this.bedrockSneaking) {
-            this.addAuthInputData(shouldSneak ? PlayerAuthInputData.SneakPressedRaw : PlayerAuthInputData.SneakReleasedRaw,
-                    shouldSneak ? PlayerAuthInputData.StartSneaking : PlayerAuthInputData.StopSneaking);
+            this.addAuthInputData(shouldSneak ? PlayerAuthInputData.StartSneaking : PlayerAuthInputData.StopSneaking);
             this.bedrockSneaking = shouldSneak;
         }
     }

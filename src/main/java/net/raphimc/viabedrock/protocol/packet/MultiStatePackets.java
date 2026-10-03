@@ -29,6 +29,8 @@ import com.viaversion.viaversion.util.Key;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
+import net.raphimc.viabedrock.api.model.PlayerInput;
+import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -130,6 +132,17 @@ public final class MultiStatePackets {
     public static final PacketHandler CUSTOM_PAYLOAD_HANDLER = wrapper -> {
         wrapper.cancel();
         final String channel = Key.namespaced(wrapper.read(Types.STRING)); // channel
+        if (channel.equals(PlayerInput.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final PlayerInput input = wrapper.read(PlayerInput.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected raw input fields");
+                }
+                wrapper.user().get(PlayerInputStorage.class).recordRawInput(input);
+            }
+            return;
+        }
         if (channel.equals("minecraft:register")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).addChannels(channels);
