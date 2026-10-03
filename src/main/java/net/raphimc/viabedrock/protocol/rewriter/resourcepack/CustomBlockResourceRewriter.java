@@ -106,6 +106,29 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
         return path == null ? null : findImage(storage, path);
     }
 
+    public static boolean hasVisiblePixels(final Content.LazyImage texture, final String method) {
+        if (texture == null || method.equals("opaque")) {
+            return true;
+        }
+        final BufferedImage image;
+        try {
+            image = texture.getImage();
+        } catch (final RuntimeException e) {
+            return true;
+        }
+        if (image == null) {
+            return true;
+        }
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if (materialAlpha(image.getRGB(x, y), method) != 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Vanilla terrain assets are available in the Java client even when omitted from the server pack. */
     public static String vanillaTexture(final String texture) {
         final String renamed = switch (texture) {
@@ -158,11 +181,15 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
         for (int y = 0; y < source.getHeight(); y++) {
             for (int x = 0; x < source.getWidth(); x++) {
                 final int pixel = source.getRGB(x, y);
-                final int alpha = method.equals("opaque") ? 255 : method.startsWith("alpha_test") ? (pixel >>> 24 >= 128 ? 255 : 0) : pixel >>> 24;
+                final int alpha = materialAlpha(pixel, method);
                 result.setRGB(x, y, (pixel & 0xFFFFFF) | alpha << 24);
             }
         }
         return result;
+    }
+
+    private static int materialAlpha(final int pixel, final String method) {
+        return method.equals("opaque") ? 255 : method.startsWith("alpha_test") ? (pixel >>> 24 >= 128 ? 255 : 0) : pixel >>> 24;
     }
 
     private static Content convert(final ResourcePackStorage storage, final Map<String, Integer> assignments) {

@@ -65,6 +65,7 @@ public final class CustomBlockModel {
         final Map<String, String> textureMethods = new LinkedHashMap<>();
         final Map<Direction, String> directionMethods = new LinkedHashMap<>();
         final Map<String, Boolean> faceDimming = new LinkedHashMap<>();
+        final Map<String, Boolean> visibleSprites = new LinkedHashMap<>();
         boolean opaque = true;
         boolean ao = true;
         String renderMethod = "opaque";
@@ -91,6 +92,7 @@ public final class CustomBlockModel {
             textureBindings.put(binding, texture.getValue());
             textureMethods.put(binding, method);
             textureIds.put(direction, image == null ? vanillaTexture : "viabedrock:block/custom/slot_" + javaState + '/' + binding);
+            visibleSprites.put(textureIds.get(direction), CustomBlockResourceRewriter.hasVisiblePixels(image, method));
             directionMethods.put(direction, method);
             faceDimming.put(face, !(material.get("face_dimming") instanceof NumberTag value) || value.asInt() != 0);
             opaque &= method.equals("opaque") || !method.equals("blend") && CustomBlockResourceRewriter.hasOpaquePixels(image);
@@ -128,6 +130,7 @@ public final class CustomBlockModel {
         CustomBlockCullingCompiler.apply(storage, state, geometryTag, fullCube, model, transformation);
         transformModel(model, transformation);
         applyFaceMaterials(model, faceDimming, directionMethods);
+        omitInvisibleFaces(model, visibleSprites);
         final boolean occluding = fullCube && opaque && transformation.identity();
         return new CustomBlockVisual(state, javaState, textureBindings.values().iterator().next(), JsonUtil.sort(model, Comparator.naturalOrder()).toString(), renderMethod,
                 boxes(components.getCompoundTag("minecraft:collision_box"), false, transformation),
@@ -135,6 +138,29 @@ public final class CustomBlockModel {
                 light(components, "minecraft:light_emission", "emission", 0),
                 light(components, "minecraft:block_light_filter", "lightLevel",
                         light(components, "minecraft:light_dampening", "lightLevel", 15)), textureBindings, textureMethods);
+    }
+
+    private static void omitInvisibleFaces(final JsonObject model, final Map<String, Boolean> visibleSprites) {
+        final JsonObject textures = model.getAsJsonObject("textures");
+        final JsonArray elements = new JsonArray();
+        for (JsonElement value : model.getAsJsonArray("elements")) {
+            final JsonObject element = value.getAsJsonObject();
+            final JsonObject faces = element.getAsJsonObject("faces");
+            for (String direction : List.copyOf(faces.keySet())) {
+                final String binding = faces.getAsJsonObject(direction).get("texture").getAsString();
+                final JsonElement material = binding.startsWith("#") ? textures.get(binding.substring(1)) : new JsonPrimitive(binding);
+                final String sprite = material instanceof JsonObject reference ? reference.get("sprite").getAsString() : material.getAsString();
+                if (!visibleSprites.getOrDefault(sprite, true)) {
+                    faces.remove(direction);
+                }
+            }
+            if (!faces.isEmpty()) {
+                elements.add(element);
+            }
+        }
+        // Culling participation was compiled from the authored geometry before this pass.
+        // Invisible materials still contribute their native voxel slices and physical boxes.
+        model.add("elements", elements);
     }
 
     private static void addPlaneBackFaces(final JsonObject element, final Map<Direction, String> methods, final Set<String> authoredFaces) {
