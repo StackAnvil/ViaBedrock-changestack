@@ -39,8 +39,9 @@ public final class CraftingDataReader {
         readShaped(packet, items, recipes, RecipeType.SHAPED);
         readShapeless(packet, items, recipes, RecipeType.SHAPELESS);
         for (int i = 0, size = packet.read(BedrockTypes.UNSIGNED_VAR_INT); i < size; i++) {
-            packet.read(BedrockTypes.UUID);
-            packet.read(BedrockTypes.UNSIGNED_VAR_INT);
+            final UUID uuid = packet.read(BedrockTypes.UUID);
+            final int netId = packet.read(BedrockTypes.UNSIGNED_VAR_INT);
+            recipes.add(new CraftingDataStorage(RecipeType.MULTI, netId, new MultiRecipe(uuid), true));
         }
         readShapeless(packet, items, recipes, RecipeType.USER_DATA_SHAPELESS);
         readShapeless(packet, items, recipes, RecipeType.SHAPELESS_CHEMISTRY);
