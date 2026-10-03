@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.api.resourcepack.http;
 
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.provider.impl.InMemoryResourcePackProvider;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -39,6 +40,21 @@ class ConvertedResourcePackCacheTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    void physicalPropertiesInvalidateAnOtherwiseIdenticalCustomModel() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of());
+        final var full = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 1, 1)), List.of(), true, 0, 15, Map.of(), Map.of());
+        final var half = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 0.5, 1)), List.of(), true, 0, 15, Map.of(), Map.of());
+        storage.setCustomBlockVisuals(Map.of(42, full));
+        final String original = ConvertedResourcePackCache.fingerprint(storage);
+        storage.setCustomBlockVisuals(Map.of(42, half));
+        assertNotEquals(original, ConvertedResourcePackCache.fingerprint(storage));
+        storage.setCustomBlockVisuals(Map.of(42, full));
+        assertEquals(original, ConvertedResourcePackCache.fingerprint(storage));
+    }
 
     @Test
     void changedConversionFormatRebuildsDiskOutputWithoutReusingThePreviousArchive() {

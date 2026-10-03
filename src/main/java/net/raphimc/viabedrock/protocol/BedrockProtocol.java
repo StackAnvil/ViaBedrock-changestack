@@ -86,6 +86,7 @@ public class BedrockProtocol
                     ClientboundBedrockPackets.AVAILABLE_COMMANDS,
                     ClientboundBedrockPackets.SYNC_ENTITY_PROPERTY,
                     ClientboundBedrockPackets.SYNC_WORLD_CLOCKS,
+                    ClientboundBedrockPackets.VOXEL_SHAPES,
                     ClientboundBedrockPackets.START_GAME);
 
     static {
@@ -112,6 +113,7 @@ public class BedrockProtocol
         ClientPlayerPackets.register(this);
         OtherPlayerPackets.register(this);
         WorldPackets.register(this);
+        VoxelShapePackets.register(this);
         MapPackets.register(this);
         EntityPackets.register(this);
         HudPackets.register(this);
@@ -169,6 +171,7 @@ public class BedrockProtocol
         user.put(new ClientSettingsStorage("en_us", 12, 0, true, (short) 127, 1, false, true, 0));
         user.put(new GameSessionStorage(user));
         user.put(new WorldClockTracker());
+        user.put(new VoxelShapeRegistry());
         user.put(new BlockInteractionSoundTracker());
         user.put(new ResourcePackDownloadTracker());
         user.put(new BlobCache(user));

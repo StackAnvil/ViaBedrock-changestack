@@ -1,0 +1,50 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2026 RK_01/RaphiMC and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.api.model;
+
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class CustomBlockPropertiesTest {
+
+    @Test
+    void roundTripsIndependentPhysicalPropertiesWithoutRenderingGraphs() {
+        final CustomBlockVisual visual = new CustomBlockVisual("test:block", 42, "texture", "{}", "alpha_test",
+                List.of(new CustomBlockVisual.Box(-0.25, 0, 0, 0.75, 0.5, 1)),
+                List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 1.5, 1)), false, 12, 3, Map.of(), Map.of());
+        final var metadata = CustomBlockProperties.encode(List.of(visual));
+        final var decoded = CustomBlockProperties.decode(JsonParser.parseString(metadata.toString()));
+        assertEquals(Map.of(42, CustomBlockProperties.of(visual)), decoded);
+        assertNotEquals(decoded.get(42).collisionBoxes(), decoded.get(42).selectionBoxes());
+        assertThrows(UnsupportedOperationException.class, () -> decoded.clear());
+        assertThrows(UnsupportedOperationException.class, () -> decoded.get(42).collisionBoxes().clear());
+    }
+
+    @Test
+    void rejectsAmbiguousVersionsDuplicateStatesAndInvalidBounds() {
+        final CustomBlockVisual visual = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                List.of(), List.of(), true, 0, 15, Map.of(), Map.of());
+        final var metadata = CustomBlockProperties.encode(List.of(visual));
+        final var wrongProtocol = metadata.deepCopy();
+        wrongProtocol.addProperty("java_protocol", -1);
+        assertThrows(IllegalArgumentException.class, () -> CustomBlockProperties.decode(wrongProtocol));
+        final var fractional = metadata.deepCopy();
+        fractional.getAsJsonArray("states").get(0).getAsJsonObject().addProperty("javaState", 42.5);
+        assertThrows(ArithmeticException.class, () -> CustomBlockProperties.decode(fractional));
+        metadata.getAsJsonArray("states").add(metadata.getAsJsonArray("states").get(0).deepCopy());
+        assertThrows(IllegalArgumentException.class, () -> CustomBlockProperties.decode(metadata));
+        assertThrows(IllegalArgumentException.class, () -> new CustomBlockProperties("test:block", 42,
+                List.of(new CustomBlockVisual.Box(0, 0, 0, Double.POSITIVE_INFINITY, 1, 1)), List.of(), true, 0, 15));
+        assertThrows(IllegalArgumentException.class, () -> new CustomBlockProperties("test:block", 42,
+                List.of(new CustomBlockVisual.Box(1, 0, 0, 0, 1, 1)), List.of(), true, 0, 15));
+    }
+
+}

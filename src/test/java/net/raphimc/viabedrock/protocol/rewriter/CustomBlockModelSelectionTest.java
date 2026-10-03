@@ -56,25 +56,27 @@ class CustomBlockModelSelectionTest {
     @Test
     void preservesNetworkLightFilteringAndEmission() throws Exception {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
-        for (final int filter : new int[]{0, 2, 15}) {
-            for (final int emission : new int[]{0, 12, 15}) {
-                final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
-                final CompoundTag filtering = new CompoundTag();
-                filtering.putByte("lightLevel", (byte) filter);
-                components.put("minecraft:block_light_filter", filtering);
-                final CompoundTag emitting = new CompoundTag();
-                emitting.putByte("emission", (byte) emission);
-                components.put("minecraft:light_emission", emitting);
-                final var buffer = Unpooled.buffer();
-                try {
-                    BedrockTypes.NETWORK_TAG.write(buffer, components);
-                    final CompoundTag decoded = (CompoundTag) BedrockTypes.NETWORK_TAG.read(buffer);
-                    final CustomBlockVisual visual = CustomBlockModel.compile(storage, "test:block", 1, decoded);
-                    assertNotNull(visual);
-                    assertEquals(filter, visual.lightDampening());
-                    assertEquals(emission, visual.lightEmission());
-                } finally {
-                    buffer.release();
+        for (final String component : new String[]{"minecraft:block_light_filter", "minecraft:light_dampening"}) {
+            for (final int filter : new int[]{0, 2, 15}) {
+                for (final int emission : new int[]{0, 12, 15}) {
+                    final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+                    final CompoundTag filtering = new CompoundTag();
+                    filtering.putByte("lightLevel", (byte) filter);
+                    components.put(component, filtering);
+                    final CompoundTag emitting = new CompoundTag();
+                    emitting.putByte("emission", (byte) emission);
+                    components.put("minecraft:light_emission", emitting);
+                    final var buffer = Unpooled.buffer();
+                    try {
+                        BedrockTypes.NETWORK_TAG.write(buffer, components);
+                        final CompoundTag decoded = (CompoundTag) BedrockTypes.NETWORK_TAG.read(buffer);
+                        final CustomBlockVisual visual = CustomBlockModel.compile(storage, "test:block", 1, decoded);
+                        assertNotNull(visual);
+                        assertEquals(filter, visual.lightDampening());
+                        assertEquals(emission, visual.lightEmission());
+                    } finally {
+                        buffer.release();
+                    }
                 }
             }
         }

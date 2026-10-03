@@ -131,7 +131,8 @@ public final class CustomBlockModel {
                 boxes(components.getCompoundTag("minecraft:collision_box"), false, transformation),
                 boxes(components.getCompoundTag("minecraft:selection_box"), true, transformation), occluding,
                 light(components, "minecraft:light_emission", "emission", 0),
-                light(components, "minecraft:block_light_filter", "lightLevel", 15), textureBindings, textureMethods);
+                light(components, "minecraft:block_light_filter", "lightLevel",
+                        light(components, "minecraft:light_dampening", "lightLevel", 15)), textureBindings, textureMethods);
     }
 
     private static void addPlaneBackFaces(final JsonObject element, final Map<Direction, String> methods, final Set<String> authoredFaces) {

@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -131,6 +132,7 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
 
     private static Content convertVisuals(final ResourcePackStorage storage) {
         final Content result = new InMemoryContent();
+        result.putJson(CustomBlockProperties.RESOURCE_PATH, CustomBlockProperties.encode(storage.getCustomBlockVisuals().values()));
         for (CustomBlockVisual visual : storage.getCustomBlockVisuals().values()) {
             result.putString("assets/viabedrock/models/block/custom/slot_" + visual.javaState() + ".json", visual.modelJson());
             for (Map.Entry<String, String> texture : visual.textures().entrySet()) {
