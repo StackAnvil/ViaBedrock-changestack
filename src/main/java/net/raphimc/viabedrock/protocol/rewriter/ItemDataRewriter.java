@@ -46,6 +46,7 @@ import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,6 +58,7 @@ import java.util.logging.Level;
 public final class ItemDataRewriter {
 
     public static final String BEDROCK_IDENTIFIER_TAG = "viabedrock:item_identifier";
+    public static final String BEDROCK_ANIMATION_TAG = "viabedrock:item_animation";
     public static final String BEDROCK_USE_DURATION_TAG = "viabedrock:item_use_duration";
 
     private static final Set<String> DYED_LEATHER_ARMOR_ITEMS = Set.of(
@@ -284,14 +286,20 @@ public final class ItemDataRewriter {
         }
     }
 
-    /** Retain native identity across Java item mappings and proxy connections. */
-    static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final Integer useDuration) {
+    /** Retain native identity and animation context across Java mappings and proxy connections. */
+    static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final ItemAnimationData animation) {
         final CompoundTag data = javaData == null ? new CompoundTag() : javaData.copy();
         data.putString(BEDROCK_IDENTIFIER_TAG, identifier);
-        if (useDuration != null) {
-            data.putInt(BEDROCK_USE_DURATION_TAG, useDuration);
+        if (animation.useDurationTicks() != null) {
+            data.putInt(BEDROCK_USE_DURATION_TAG, animation.useDurationTicks());
         } else {
             data.remove(BEDROCK_USE_DURATION_TAG);
+        }
+        final CompoundTag renderData = animation.renderTag();
+        if (!renderData.isEmpty()) {
+            data.put(BEDROCK_ANIMATION_TAG, renderData);
+        } else {
+            data.remove(BEDROCK_ANIMATION_TAG);
         }
         return data;
     }

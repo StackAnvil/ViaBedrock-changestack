@@ -51,7 +51,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
-import net.raphimc.viabedrock.protocol.model.ItemUseDuration;
+import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.raphimc.viabedrock.protocol.rewriter.item.BundleItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureResourceRewriter;
@@ -72,7 +72,7 @@ import java.util.logging.Level;
 
 public class ItemRewriter extends StoredObject {
 
-    private final Map<String, Integer> useDurations = new HashMap<>();
+    private final Map<String, ItemAnimationData> animationData = new HashMap<>();
 
     private final Map<String, ItemCooldown> cooldowns = new HashMap<>(Map.of(
             "minecraft:ender_pearl", new ItemCooldown("ender_pearl", 1F),
@@ -108,10 +108,7 @@ public class ItemRewriter extends StoredObject {
             this.items.put(itemEntry.identifier(), itemEntry.id());
             if (itemEntry.componentData() != null
                     && itemEntry.componentData().get("components") instanceof CompoundTag components) {
-                final Integer useDuration = ItemUseDuration.fromNetworkComponents(components);
-                if (useDuration != null) {
-                    this.useDurations.put(itemEntry.identifier(), useDuration);
-                }
+                this.animationData.put(itemEntry.identifier(), ItemAnimationData.fromNetworkComponents(components));
                 final ItemCooldown cooldown = ItemCooldown.fromNetworkComponents(components);
                 if (cooldown != null) {
                     this.cooldowns.put(itemEntry.identifier(), cooldown);
@@ -380,7 +377,7 @@ public class ItemRewriter extends StoredObject {
 
         javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,
                 ItemDataRewriter.withBedrockItemData(javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA),
-                        identifier, this.useDurations.get(identifier)));
+                        identifier, this.animationData.getOrDefault(identifier, ItemAnimationData.EMPTY)));
         return javaItem;
     }
 

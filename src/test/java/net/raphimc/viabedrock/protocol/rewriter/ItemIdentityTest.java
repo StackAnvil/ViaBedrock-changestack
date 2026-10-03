@@ -7,6 +7,8 @@ package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import org.junit.jupiter.api.Test;
+import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -21,11 +23,15 @@ class ItemIdentityTest {
         original.putInt("viabedrock:creative_entry", 23);
         original.putString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, "old");
         final String identifier = "probe:custom_item";
-        final CompoundTag result = ItemDataRewriter.withBedrockItemData(original, identifier, 1440000);
+        final CompoundTag result = ItemDataRewriter.withBedrockItemData(original, identifier, new ItemAnimationData(1440000, List.of("probe:tag"), 13, null));
         assertEquals(identifier, result.getString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG));
         assertEquals(1440000, result.getInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG));
         assertFalse(original.contains(ItemDataRewriter.BEDROCK_USE_DURATION_TAG));
-        assertFalse(ItemDataRewriter.withBedrockItemData(result, identifier, null)
+        assertFalse(original.contains(ItemDataRewriter.BEDROCK_ANIMATION_TAG));
+        assertEquals(13, result.getCompoundTag(ItemDataRewriter.BEDROCK_ANIMATION_TAG).getInt("swing_duration_ticks"));
+        assertFalse(ItemDataRewriter.withBedrockItemData(result, identifier, ItemAnimationData.EMPTY)
+                .contains(ItemDataRewriter.BEDROCK_ANIMATION_TAG));
+        assertFalse(ItemDataRewriter.withBedrockItemData(result, identifier, ItemAnimationData.EMPTY)
                 .contains(ItemDataRewriter.BEDROCK_USE_DURATION_TAG));
         assertEquals(original.getInt("viabedrock:creative_entry"), result.getInt("viabedrock:creative_entry"));
         assertEquals(nested, result.getCompoundTag("nested"));
@@ -38,11 +44,11 @@ class ItemIdentityTest {
     void keepsDifferentNativeAliasesDistinctDespiteTheirSharedJavaMapping() {
         final String first = "minecraft:apple";
         final String second = "probe:apple";
-        final CompoundTag a = ItemDataRewriter.withBedrockItemData(null, first, null);
-        final CompoundTag b = ItemDataRewriter.withBedrockItemData(null, second, null);
+        final CompoundTag a = ItemDataRewriter.withBedrockItemData(null, first, ItemAnimationData.EMPTY);
+        final CompoundTag b = ItemDataRewriter.withBedrockItemData(null, second, ItemAnimationData.EMPTY);
         assertNotEquals(a, b);
-        assertEquals(a, ItemDataRewriter.withBedrockItemData(a, first, null));
-        assertEquals(b, ItemDataRewriter.withBedrockItemData(a, second, null));
+        assertEquals(a, ItemDataRewriter.withBedrockItemData(a, first, ItemAnimationData.EMPTY));
+        assertEquals(b, ItemDataRewriter.withBedrockItemData(a, second, ItemAnimationData.EMPTY));
     }
 
 }
