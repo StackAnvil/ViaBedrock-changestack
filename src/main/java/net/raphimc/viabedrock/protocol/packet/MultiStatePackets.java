@@ -45,6 +45,7 @@ import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.PacketSyncStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
+import net.raphimc.viabedrock.protocol.storage.HudVisibilityStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.nio.charset.StandardCharsets;
@@ -147,6 +148,7 @@ public final class MultiStatePackets {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).addChannels(channels);
             wrapper.user().get(PlayerInputStorage.class).sendSnapshot();
+            wrapper.user().get(HudVisibilityStorage.class).sendSnapshot();
 
             if (channels.contains(ViaBedrockUtilityInterface.CONFIRM_CHANNEL)) {
                 ViaBedrockUtilityInterface.confirmPresence(wrapper.user());

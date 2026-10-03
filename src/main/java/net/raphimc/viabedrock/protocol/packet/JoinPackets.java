@@ -586,6 +586,8 @@ public final class JoinPackets {
         joinGame.send(BedrockProtocol.class);
         user.get(PlayerInputStorage.class).markJoined();
         user.get(PlayerInputStorage.class).sendSnapshot();
+        user.get(HudVisibilityStorage.class).markJoined();
+        user.get(HudVisibilityStorage.class).sendSnapshot();
 
         clientPlayer.createTeam();
         clientPlayer.sendInitialEntityData();

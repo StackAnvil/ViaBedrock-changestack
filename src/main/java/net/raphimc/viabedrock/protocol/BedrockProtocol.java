@@ -118,6 +118,7 @@ public class BedrockProtocol
         MapPackets.register(this);
         EntityPackets.register(this);
         HudPackets.register(this);
+        HudVisibilityPackets.register(this);
         InventoryPackets.register(this);
         TradePackets.register(this);
         NpcDialoguePackets.register(this);
@@ -179,6 +180,7 @@ public class BedrockProtocol
         user.put(new PacketSyncStorage(user));
         user.put(new ChannelStorage());
         user.put(new PlayerInputStorage(user));
+        user.put(new HudVisibilityStorage(user));
         user.put(new PlayerListStorage());
         user.put(new PlayerWaypointTracker(user));
         user.put(new ScoreboardTracker());
