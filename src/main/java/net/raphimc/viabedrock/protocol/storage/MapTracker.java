@@ -53,6 +53,19 @@ public class MapTracker extends StoredObject {
         return this.maps.get(bedrockId);
     }
 
+    public List<Long> creationMapIds(final long bedrockId) {
+        final MapData current = this.maps.get(bedrockId);
+        if (current != null && current.creationMapIds().contains(bedrockId)) {
+            return current.creationMapIds();
+        }
+        for (final MapData data : this.maps.values()) {
+            if (data.creationMapIds().contains(bedrockId)) {
+                return data.creationMapIds();
+            }
+        }
+        return List.of();
+    }
+
     public int javaId(final long bedrockId) {
         final Integer existingId = this.javaIds.get(bedrockId);
         if (existingId != null) {

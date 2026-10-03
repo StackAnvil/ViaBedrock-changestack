@@ -56,4 +56,20 @@ final class MapTrackerTest {
         assertNull(tracker.mapData(2L));
     }
 
+    @Test
+    void mapFamilyCanBeResolvedFromAnotherMemberWithoutInventingMetadata() {
+        final MapTracker tracker = new MapTracker(null);
+        final BlockPosition origin = new BlockPosition(0, 0, 0);
+        final List<Long> family = List.of(300L, 17L, -44L, 8L, 700L);
+        tracker.updateData(300L, (byte) 0, false, origin, (byte) 0, family);
+        tracker.updateData(-44L, (byte) 0, false, origin, (byte) 2, null);
+        assertEquals(family, tracker.creationMapIds(-44L));
+        assertEquals(family, tracker.creationMapIds(8L));
+        assertTrue(tracker.creationMapIds(999L).isEmpty());
+        assertNull(tracker.mapData(8L));
+        assertThrows(UnsupportedOperationException.class, () -> tracker.creationMapIds(8L).clear());
+        tracker.updateData(300L, (byte) 0, false, origin, null, List.of());
+        assertTrue(tracker.creationMapIds(-44L).isEmpty());
+    }
+
 }

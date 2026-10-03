@@ -143,6 +143,9 @@ public final class InventoryPackets {
             wrapper.cancel();
             return;
         }
+        if (container instanceof CartographyContainer cartography) {
+            cartography.closeNameDialog();
+        }
         inventoryTracker.setCurrentContainerClosed(serverInitiated);
         if (!serverInitiated && container instanceof InventoryContainer) {
             wrapper.cancel();
@@ -339,6 +342,7 @@ public final class InventoryPackets {
                         container =
                                         new SmithingContainer(
                                                 wrapper.user(), containerId, title, position);
+                        case CARTOGRAPHY -> container = new CartographyContainer(wrapper.user(), containerId, title, position);
                         case LOOM -> container = new LoomContainer(wrapper.user(), containerId, title, position);
                         case STONECUTTER ->
                         container =
@@ -395,6 +399,10 @@ public final class InventoryPackets {
                         }
                     }
                     inventoryTracker.setCurrentContainer(container);
+                    if (container instanceof CartographyContainer) {
+                        PacketFactory.sendJavaSystemChat(wrapper.user(), TextUtil.textComponentToNbt(
+                                TextUtil.stringToTextComponent("Shift-right-click the cartography output slot to edit the map name.")));
+                    }
 
                     if (screenType == ContainerType.HORSE) {
                         ((HorseContainer) container).writeJavaOpen(wrapper);
@@ -445,6 +453,13 @@ public final class InventoryPackets {
                                     (byte) containerId, containerName, storageItem);
                     if (container != null && container.setItems(items)) {
                         container.markServerUpdate();
+                        if (container == inventoryTracker.getHudContainer()
+                                && inventoryTracker.getCurrentContainer() instanceof CartographyContainer cartography
+                                && items.length > 13) {
+                            cartography.setItems(new BedrockItem[]{items[12], items[13], BedrockItem.empty()});
+                            cartography.markServerUpdate();
+                            PacketFactory.sendJavaContainerSetContent(wrapper.user(), cartography);
+                        }
                         wrapper.user().get(InventoryRequestTracker.class)
                                 .handleAuthoritativeContent(container);
                         wrapper.user().get(InventoryRequestTracker.class)
@@ -895,6 +910,9 @@ public final class InventoryPackets {
                     wrapper.user().get(InventoryTracker.class).getInventoryContainer()
                             .refreshCraftingOutput();
                     tracker.sendJavaUpdateRecipes(wrapper.user());
+                    if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {
+                        cartography.refresh();
+                    }
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.UNLOCKED_RECIPES,
@@ -1196,6 +1214,9 @@ public final class InventoryPackets {
                     if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
                             instanceof AnvilContainer anvil) {
                         anvil.setRenameText(name);
+                    } else if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
+                            instanceof CartographyContainer cartography) {
+                        cartography.setRenameText(name);
                     }
                 });
         protocol.registerServerbound(
@@ -1230,6 +1251,13 @@ public final class InventoryPackets {
                     final String id = wrapper.read(Types.STRING); // id
                     final CompoundTag payload =
                             (CompoundTag) wrapper.read(Types.CUSTOM_CLICK_ACTION_TAG); // payload
+                    if (id.startsWith(CartographyContainer.NAME_RESPONSE_PREFIX)) {
+                        wrapper.cancel();
+                        if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {
+                            cartography.handleNameResponse(id, payload);
+                        }
+                        return;
+                    }
                     if (NpcDialoguePackets.handleResponse(wrapper, id, payload)) {
                         return;
                     }

@@ -25,6 +25,8 @@ import net.raphimc.viabedrock.protocol.util.map.JavaMapPaletteUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.storage.MapTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.api.model.container.block.CartographyContainer;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
@@ -119,6 +121,9 @@ public final class MapPackets {
 
             final MapTracker maps = wrapper.user().get(MapTracker.class);
             final MapTracker.MapData mapData = maps.updateData(bedrockId, dimension, locked, origin, scale, creationMapIds);
+            if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {
+                cartography.refresh();
+            }
             wrapper.write(Types.VAR_INT, maps.javaId(bedrockId));
             wrapper.write(Types.BYTE, mapData.javaScale());
             wrapper.write(Types.BOOLEAN, locked);
