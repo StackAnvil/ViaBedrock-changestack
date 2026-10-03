@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.util.map.JavaMapPaletteUtil;
@@ -37,18 +38,22 @@ public final class MapPackets {
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.MAP_ITEM_DATA, ClientboundPackets26_3.MAP_ITEM_DATA, wrapper -> {
             final long bedrockId = wrapper.read(BedrockTypes.VAR_LONG);
-            wrapper.read(Types.BYTE); // dimension
+            final byte dimension = wrapper.read(Types.BYTE); // dimension
             final boolean locked = wrapper.read(Types.BOOLEAN);
-            wrapper.read(BedrockTypes.BLOCK_POSITION); // origin
+            final BlockPosition origin = wrapper.read(BedrockTypes.BLOCK_POSITION); // origin
 
+            final List<Long> creationMapIds;
             if (wrapper.read(Types.BOOLEAN)) { // creation map ids present
                 final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                creationMapIds = new ArrayList<>(count);
                 for (int i = 0; i < count; i++) {
-                    wrapper.read(BedrockTypes.VAR_LONG); // related map id
+                    creationMapIds.add(wrapper.read(BedrockTypes.VAR_LONG));
                 }
+            } else {
+                creationMapIds = null;
             }
 
-            final byte scale = wrapper.read(Types.BOOLEAN) ? wrapper.read(Types.BYTE) : 0;
+            final Byte scale = wrapper.read(Types.BOOLEAN) ? wrapper.read(Types.BYTE) : null;
             if (wrapper.read(Types.BOOLEAN)) { // tracked actor ids present
                 final int trackedCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                 for (int i = 0; i < trackedCount; i++) {
@@ -112,8 +117,10 @@ public final class MapPackets {
                 colors = JavaMapPaletteUtil.convertToJavaPalette(bedrockColors);
             }
 
-            wrapper.write(Types.VAR_INT, wrapper.user().get(MapTracker.class).javaId(bedrockId));
-            wrapper.write(Types.BYTE, scale);
+            final MapTracker maps = wrapper.user().get(MapTracker.class);
+            final MapTracker.MapData mapData = maps.updateData(bedrockId, dimension, locked, origin, scale, creationMapIds);
+            wrapper.write(Types.VAR_INT, maps.javaId(bedrockId));
+            wrapper.write(Types.BYTE, mapData.javaScale());
             wrapper.write(Types.BOOLEAN, locked);
             wrapper.write(Types.BOOLEAN, hasDecorations);
             if (hasDecorations) {

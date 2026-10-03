@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -26,14 +27,30 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
 
 public class MapTracker extends StoredObject {
 
     private final Map<Long, Integer> javaIds = new HashMap<>();
+    private final Map<Long, MapData> maps = new HashMap<>();
     private int nextJavaId;
 
     public MapTracker(final UserConnection user) {
         super(user);
+    }
+
+    public MapData updateData(final long bedrockId, final byte dimension, final boolean locked,
+                              final BlockPosition origin, final Byte scale, final List<Long> creationMapIds) {
+        final MapData previous = this.maps.get(bedrockId);
+        final MapData data = new MapData(dimension, locked, origin,
+                scale != null ? scale : previous != null ? previous.scale() : null,
+                creationMapIds != null ? creationMapIds : previous != null ? previous.creationMapIds() : List.of());
+        this.maps.put(bedrockId, data);
+        return data;
+    }
+
+    public MapData mapData(final long bedrockId) {
+        return this.maps.get(bedrockId);
     }
 
     public int javaId(final long bedrockId) {
@@ -59,6 +76,18 @@ public class MapTracker extends StoredObject {
         request.write(BedrockTypes.UNSIGNED_INT_LE, 0L); // client pixel count
         request.sendToServer(BedrockProtocol.class);
         return javaId;
+    }
+
+    public record MapData(byte dimension, boolean locked, BlockPosition origin, Byte scale, List<Long> creationMapIds) {
+
+        public MapData {
+            creationMapIds = List.copyOf(creationMapIds);
+        }
+
+        public byte javaScale() {
+            return this.scale != null ? this.scale : 0;
+        }
+
     }
 
 }
