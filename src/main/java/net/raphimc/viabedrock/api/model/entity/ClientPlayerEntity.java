@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
@@ -45,6 +46,7 @@ import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.CommandsStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
@@ -116,7 +118,8 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.prevOnGround = this.onGround;
         this.prevInputFlags = this.inputFlags;
 
-        if (this.mountRuntimeId != -1 && this.sneaking && !this.requestedDismount) {
+        if (this.mountRuntimeId != -1 && this.sneaking && !this.requestedDismount
+                && this.user.get(PlayerInputStorage.class).permissions().allows(PlayerInputPermissions.Control.DISMOUNT)) {
             PlayerActionPacketFactory.sendBedrockDismount(this.user, this.mountRuntimeId);
             this.requestedDismount = true;
         }
@@ -362,7 +365,14 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void setInputFlags(final Set<InputFlag> inputFlags) {
-        this.inputFlags = inputFlags;
+        final int input = inputFlags.stream().mapToInt(InputFlag::getBit).reduce(0, (left, right) -> left | right);
+        final int filtered = this.user.get(PlayerInputStorage.class).permissions().filterInput(input, this.mountEntityRuntimeId() != -1);
+        this.inputFlags = EnumSet.noneOf(InputFlag.class);
+        for (InputFlag flag : InputFlag.values()) {
+            if ((filtered & flag.getBit()) != 0) {
+                this.inputFlags.add(flag);
+            }
+        }
     }
 
     public Set<InputFlag> prevInputFlags() {
