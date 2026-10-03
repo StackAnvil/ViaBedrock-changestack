@@ -114,7 +114,6 @@ public class BedrockProtocol
         InputPermissionPackets.register(this);
         OtherPlayerPackets.register(this);
         WorldPackets.register(this);
-        JigsawPackets.register(this);
         VoxelShapePackets.register(this);
         MapPackets.register(this);
         EntityPackets.register(this);
@@ -127,6 +126,7 @@ public class BedrockProtocol
         UnhandledPackets.register(this);
 
         InteractionPackets.register(this);
+        JigsawPackets.register(this);
 
         // Fallback for unhandled packets (Temporary)
         for (ClientboundBedrockPackets packet : this.unmappedClientboundPacketType.getEnumConstants()) {
