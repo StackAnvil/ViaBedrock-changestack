@@ -384,6 +384,7 @@ public final class JoinPackets {
 
                 wrapper.user().put(new JoinGameStorage(levelName, difficulty, rainLevel, lightningLevel, dayCycleStopTime, chunkTickRange));
                 wrapper.user().put(new GameRulesStorage(wrapper.user(), gameRules));
+                resourcePackStorage.setVoxelShapes(wrapper.user().get(VoxelShapeRegistry.class).snapshot());
                 wrapper.user().put(new BlockStateRewriter(blockProperties, hashedRuntimeBlockIds, resourcePackStorage));
                 wrapper.user().put(new ItemRewriter(wrapper.user(), new ItemEntry[0]));
                 wrapper.user().put(new ChunkTracker(wrapper.user(), dimension));

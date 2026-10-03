@@ -43,6 +43,8 @@ public class ResourcePackStorage implements StorableObject {
     private final TextFormattingDefinitions textFormatting;
     private final ScoreboardUiDefinitions scoreboardUi;
     private final BlockDefinitions blocks;
+    private final BlockCullingDefinitions blockCulling;
+    private VoxelShapeRegistry.Snapshot voxelShapes = new VoxelShapeRegistry.Snapshot(List.of(), Map.of(), 0);
     private final ItemDefinitions items;
     private final AttachableDefinitions attachables;
     private final TextureDefinitions textures;
@@ -91,6 +93,7 @@ public class ResourcePackStorage implements StorableObject {
         this.textFormatting = new TextFormattingDefinitions(this);
         this.scoreboardUi = new ScoreboardUiDefinitions(this);
         this.blocks = new BlockDefinitions(this);
+        this.blockCulling = new BlockCullingDefinitions(this);
         this.items = new ItemDefinitions(this);
         this.attachables = new AttachableDefinitions(this);
         this.textures = new TextureDefinitions(this);
@@ -161,6 +164,18 @@ public class ResourcePackStorage implements StorableObject {
 
     public TextDefinitions getTexts() {
         return this.texts;
+    }
+
+    public BlockCullingDefinitions getBlockCulling() {
+        return this.blockCulling;
+    }
+
+    public VoxelShapeRegistry.Snapshot getVoxelShapes() {
+        return this.voxelShapes;
+    }
+
+    public void setVoxelShapes(final VoxelShapeRegistry.Snapshot shapes) {
+        this.voxelShapes = shapes;
     }
 
     public BlockDefinitions getBlocks() {

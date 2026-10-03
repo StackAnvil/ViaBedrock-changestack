@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 import com.viaversion.nbt.tag.*;
 import com.viaversion.viaversion.libs.gson.*;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.model.CustomBlockCulling;
 import net.raphimc.viabedrock.api.util.JsonUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.converter.enums.RotationType;
@@ -124,6 +125,7 @@ public final class CustomBlockModel {
         modelTextures.addProperty("particle", textureIds.get(Direction.NORTH));
         model.addProperty("ambientocclusion", ao);
         final Transform transformation = new Transform(components.getCompoundTag("minecraft:transformation"));
+        CustomBlockCullingCompiler.apply(storage, state, geometryTag, fullCube, model, transformation);
         transformModel(model, transformation);
         applyFaceMaterials(model, faceDimming, directionMethods);
         final boolean occluding = fullCube && opaque && transformation.identity();
@@ -230,8 +232,16 @@ public final class CustomBlockModel {
         for (Parent parent : converted.getParents()) {
             final JsonObject part = new JsonObject();
             final JsonArray cubes = new JsonArray();
-            for (JsonElement index : groups.get(groupIndex++).getAsJsonObject().getAsJsonArray("children")) {
-                cubes.add(elements.get(index.getAsInt()));
+            final JsonArray children = groups.get(groupIndex++).getAsJsonObject().getAsJsonArray("children");
+            int emitted = 0;
+            for (var entry : parent.getCubes().entrySet()) {
+                if (entry.getValue().getUvMap().getUvMap().values().stream().noneMatch(java.util.Objects::nonNull)) {
+                    continue;
+                }
+                final JsonObject element = elements.get(children.get(emitted++).getAsInt()).getAsJsonObject();
+                element.addProperty("viabedrock_bone", parent.getName());
+                element.addProperty("viabedrock_cube", entry.getKey());
+                cubes.add(element);
             }
             part.add("elements", cubes);
             final var visited = new HashSet<String>();
@@ -478,6 +488,18 @@ public final class CustomBlockModel {
                 rotated[i] += this.rotationPivot[i] + this.translation[i];
             }
             return rotated;
+        }
+
+        CustomBlockCulling.Direction direction(final CustomBlockCulling.Direction direction) {
+            final double[] normal = new double[3];
+            normal[direction.axis()] = direction.positive() ? 1 : -1;
+            final double[] transformed = apply(this.rotation, normal);
+            for (var candidate : CustomBlockCulling.Direction.values()) {
+                if (Math.abs(transformed[candidate.axis()] - (candidate.positive() ? 1 : -1)) < 1E-8) {
+                    return candidate;
+                }
+            }
+            throw new IllegalArgumentException("Culling direction does not remain axis aligned");
         }
 
         boolean uniformScale() {
