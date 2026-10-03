@@ -18,14 +18,23 @@
 package net.raphimc.viabedrock.netty;
 
 import io.netty.channel.ChannelHandlerContext;
-import io.netty.channel.ChannelOutboundHandlerAdapter;
+import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelPromise;
+import org.cloudburstmc.netty.channel.raknet.RakDisconnectReason;
 
-public class DisconnectHandler extends ChannelOutboundHandlerAdapter {
+public class DisconnectHandler extends ChannelDuplexHandler {
 
     public static final String NAME = "viabedrock-disconnect-handler";
 
     private boolean calledDisconnect = false;
+
+    @Override
+    public void userEventTriggered(final ChannelHandlerContext ctx, final Object event) throws Exception {
+        if (event instanceof RakDisconnectReason) {
+            this.calledDisconnect = true;
+        }
+        super.userEventTriggered(ctx, event);
+    }
 
     @Override
     public void close(final ChannelHandlerContext ctx, final ChannelPromise promise) throws Exception {
