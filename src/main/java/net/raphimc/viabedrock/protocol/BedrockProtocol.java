@@ -85,6 +85,7 @@ public class BedrockProtocol
                     ClientboundBedrockPackets.DIMENSION_DATA,
                     ClientboundBedrockPackets.AVAILABLE_COMMANDS,
                     ClientboundBedrockPackets.SYNC_ENTITY_PROPERTY,
+                    ClientboundBedrockPackets.SYNC_WORLD_CLOCKS,
                     ClientboundBedrockPackets.START_GAME);
 
     static {

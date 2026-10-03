@@ -18,6 +18,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,9 +30,11 @@ public class WorldClockTracker implements StorableObject {
     private static final int MAX_CLOCKS = 256;
 
     private final Map<Long, String> clockNames = new HashMap<>();
+    private final Map<Long, ClockSample> clocks = new LinkedHashMap<>();
     private LegacyClock legacyOverworld;
 
     public void setLegacyTime(final long gameTime, final long time, final boolean running) {
+        this.clocks.values().removeIf(clock -> Key.namespaced(clock.update().name()).equals("minecraft:overworld"));
         this.legacyOverworld = new LegacyClock(gameTime, time, running);
     }
 
@@ -46,18 +49,25 @@ public class WorldClockTracker implements StorableObject {
     }
 
     public List<ClockUpdate> readUpdates(final PacketWrapper wrapper) throws InformativeException {
+        return this.readUpdates(wrapper, 0);
+    }
+
+    public List<ClockUpdate> readUpdates(final PacketWrapper wrapper, final int clientTick) throws InformativeException {
         final int type = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
         final List<ClockUpdate> updates = new ArrayList<>();
         if (type == INITIALIZE_REGISTRY) {
             this.clockNames.clear();
+            this.clocks.clear();
             final int count = readCount(wrapper);
             for (int i = 0; i < count; i++) {
                 final long id = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
                 final String name = wrapper.read(BedrockTypes.STRING);
                 final int time = wrapper.read(BedrockTypes.VAR_INT);
                 final boolean paused = wrapper.read(Types.BOOLEAN);
+                final ClockUpdate update = new ClockUpdate(name, time, paused);
                 this.clockNames.put(id, name);
-                updates.add(new ClockUpdate(name, time, paused));
+                this.clocks.put(id, new ClockSample(update, clientTick));
+                updates.add(update);
 
                 final int markerCount = readCount(wrapper);
                 for (int j = 0; j < markerCount; j++) {
@@ -77,7 +87,9 @@ public class WorldClockTracker implements StorableObject {
                 final boolean paused = wrapper.read(Types.BOOLEAN);
                 final String name = this.clockNames.get(id);
                 if (name != null) {
-                    updates.add(new ClockUpdate(name, time, paused));
+                    final ClockUpdate update = new ClockUpdate(name, time, paused);
+                    this.clocks.put(id, new ClockSample(update, clientTick));
+                    updates.add(update);
                 }
             }
         }
@@ -85,6 +97,16 @@ public class WorldClockTracker implements StorableObject {
             this.legacyOverworld = null;
         }
         return updates;
+    }
+
+    public List<ClockUpdate> currentClocks(final int clientTick) {
+        final List<ClockUpdate> updates = new ArrayList<>(this.clocks.size());
+        for (ClockSample sample : this.clocks.values()) {
+            final ClockUpdate update = sample.update();
+            final long elapsed = update.paused() ? 0L : Math.max(0L, (long) clientTick - sample.clientTick());
+            updates.add(new ClockUpdate(update.name(), update.time() + elapsed, update.paused()));
+        }
+        return List.copyOf(updates);
     }
 
     private static int readCount(final PacketWrapper wrapper) throws InformativeException {
@@ -96,6 +118,9 @@ public class WorldClockTracker implements StorableObject {
     }
 
     public record ClockUpdate(String name, long time, boolean paused) {
+    }
+
+    private record ClockSample(ClockUpdate update, int clientTick) {
     }
 
     private record LegacyClock(long gameTime, long time, boolean running) {

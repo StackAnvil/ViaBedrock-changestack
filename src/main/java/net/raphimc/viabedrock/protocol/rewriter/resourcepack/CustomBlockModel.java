@@ -98,10 +98,11 @@ public final class CustomBlockModel {
                 renderMethod = method;
             }
         }
-        final boolean fullCube = geometry.equals("minecraft:geometry.full_block") || geometry.equals("geometry.full_block");
+        final boolean legacyFullCube = geometry.equals("minecraft:geometry.full_block_v1") || geometry.equals("geometry.full_block_v1");
+        final boolean fullCube = legacyFullCube || geometry.equals("minecraft:geometry.full_block") || geometry.equals("geometry.full_block");
         final JsonObject model;
         if (fullCube) {
-            model = fullCube(textureIds);
+            model = fullCube(textureIds, legacyFullCube);
         } else {
             final BedrockGeometryModel bedrockModel = storage.getModels().blockModels().get(geometry);
             if (bedrockModel == null) {
@@ -255,7 +256,7 @@ public final class CustomBlockModel {
         return model;
     }
 
-    private static JsonObject fullCube(final Map<Direction, String> textureIds) {
+    private static JsonObject fullCube(final Map<Direction, String> textureIds, final boolean legacyOrientation) {
         final JsonObject model = new JsonObject();
         final JsonObject textures = new JsonObject();
         for (Map.Entry<Direction, String> entry : textureIds.entrySet()) {
@@ -269,6 +270,9 @@ public final class CustomBlockModel {
         for (String direction : List.of("down", "up", "north", "south", "west", "east")) {
             final JsonObject face = new JsonObject();
             face.addProperty("texture", "#" + direction);
+            if (legacyOrientation && direction.equals("down")) {
+                face.addProperty("rotation", 180);
+            }
             faces.add(direction, face);
         }
         element.add("faces", faces);

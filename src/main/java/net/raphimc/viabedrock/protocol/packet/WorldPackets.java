@@ -28,6 +28,7 @@ import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
 import com.viaversion.viaversion.api.minecraft.chunks.ChunkSection;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
@@ -569,22 +570,28 @@ public final class WorldPackets {
             writeLegacyTime(wrapper, currentJavaGameTime(wrapper.user()), bedrockTime,
                 wrapper.user().get(GameRulesStorage.class).getGameRule("doDayLightCycle"));
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, ClientboundPackets26_3.SET_TIME, wrapper -> {
-            final List<WorldClockTracker.ClockUpdate> bedrockUpdates = wrapper.user().get(WorldClockTracker.class).readUpdates(wrapper);
-            final CompoundTag javaClocks = wrapper.user().get(GameSessionStorage.class).getJavaRegistries().getCompoundTag(RegistryKeys.WORLD_CLOCK);
-            final List<JavaClockUpdate> javaUpdates = new ArrayList<>();
-            for (WorldClockTracker.ClockUpdate update : bedrockUpdates) {
-                final int registryId = javaWorldClockId(javaClocks, update.name());
-                if (registryId >= 0) {
-                    javaUpdates.add(new JavaClockUpdate(registryId, update.time(), !update.paused()));
-                }
-            }
-            if (javaUpdates.isEmpty()) {
+        protocol.registerClientboundTransition(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS,
+            State.CONFIGURATION, (PacketHandler) wrapper -> {
                 wrapper.cancel();
-                return;
+                wrapper.user().get(WorldClockTracker.class).readUpdates(wrapper, currentClientTick(wrapper.user()));
+            }, State.PLAY, (PacketHandler) wrapper -> {
+                wrapper.setPacketType(ClientboundPackets26_3.SET_TIME);
+                final List<WorldClockTracker.ClockUpdate> bedrockUpdates = wrapper.user().get(WorldClockTracker.class).readUpdates(wrapper, currentClientTick(wrapper.user()));
+                final CompoundTag javaClocks = wrapper.user().get(GameSessionStorage.class).getJavaRegistries().getCompoundTag(RegistryKeys.WORLD_CLOCK);
+                final List<JavaClockUpdate> javaUpdates = new ArrayList<>();
+                for (WorldClockTracker.ClockUpdate update : bedrockUpdates) {
+                    final int registryId = javaWorldClockId(javaClocks, update.name());
+                    if (registryId >= 0) {
+                        javaUpdates.add(new JavaClockUpdate(registryId, update.time(), !update.paused()));
+                    }
+                }
+                if (javaUpdates.isEmpty()) {
+                    wrapper.cancel();
+                    return;
+                }
+                writeJavaTime(wrapper, currentJavaGameTime(wrapper.user()), javaUpdates);
             }
-            writeJavaTime(wrapper, currentJavaGameTime(wrapper.user()), javaUpdates);
-        });
+        );
 
         protocol.registerServerbound(ServerboundPackets26_3.SIGN_UPDATE, ServerboundBedrockPackets.BLOCK_ENTITY_DATA, wrapper -> {
             final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
@@ -671,6 +678,36 @@ public final class WorldPackets {
     static void writeLegacyTime(final PacketWrapper wrapper, final long gameTime, final long bedrockTime, final boolean running) {
         wrapper.user().get(WorldClockTracker.class).setLegacyTime(gameTime, bedrockTime, running);
         writeJavaTime(wrapper, gameTime, List.of(new JavaClockUpdate(0, bedrockTime, running)));
+    }
+
+    static void writeInitialTime(final PacketWrapper wrapper, final long gameTime, final long legacyTime, final boolean legacyRunning) {
+        final UserConnection user = wrapper.user();
+        final WorldClockTracker tracker = user.get(WorldClockTracker.class);
+        final CompoundTag registry = user.get(GameSessionStorage.class).getJavaRegistries().getCompoundTag(RegistryKeys.WORLD_CLOCK);
+        writeJavaTime(wrapper, gameTime, initialClockUpdates(tracker, registry, currentClientTick(user), gameTime, legacyTime, legacyRunning));
+    }
+
+    static List<JavaClockUpdate> initialClockUpdates(final WorldClockTracker tracker, final CompoundTag registry,
+                                                    final int clientTick, final long gameTime, final long legacyTime, final boolean legacyRunning) {
+        final List<JavaClockUpdate> updates = new ArrayList<>();
+        for (WorldClockTracker.ClockUpdate update : tracker.currentClocks(clientTick)) {
+            final int id = javaWorldClockId(registry, update.name());
+            if (id >= 0) {
+                updates.add(new JavaClockUpdate(id, update.time(), !update.paused()));
+            }
+        }
+        final int overworldId = javaWorldClockId(registry, "minecraft:overworld");
+        if (overworldId >= 0 && updates.stream().noneMatch(update -> update.registryId() == overworldId)) {
+            tracker.setLegacyTime(gameTime, legacyTime, legacyRunning);
+            updates.add(0, new JavaClockUpdate(overworldId, legacyTime, legacyRunning));
+        }
+        return updates;
+    }
+
+    static int currentClientTick(final UserConnection user) {
+        final EntityTracker tracker = user.get(EntityTracker.class);
+        final ClientPlayerEntity player = tracker != null ? tracker.getClientPlayer() : null;
+        return player != null ? player.age() : 0;
     }
 
     public static void updateLegacyDayCycle(final UserConnection user, final boolean running) {

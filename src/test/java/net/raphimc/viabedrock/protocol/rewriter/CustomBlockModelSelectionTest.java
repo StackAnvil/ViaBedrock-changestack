@@ -29,6 +29,31 @@ import static org.junit.jupiter.api.Assertions.*;
 class CustomBlockModelSelectionTest {
 
     @Test
+    void preservesLegacyFullCubeBottomOrientationAndPhysicalProperties() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CustomBlockVisual modern = CustomBlockModel.compile(storage, "test:block", 1,
+                components("minecraft:geometry.full_block", "ruby", "opaque"));
+        for (String identifier : List.of("minecraft:geometry.full_block_v1", "geometry.full_block_v1")) {
+            final CompoundTag components = components(identifier, "ruby", "opaque");
+            for (boolean simple : new boolean[]{false, true}) {
+                if (simple) {
+                    components.putString("minecraft:geometry", identifier);
+                }
+                final CustomBlockVisual legacy = CustomBlockModel.compile(storage, "test:block", 1, components);
+                assertNotNull(legacy);
+                assertEquals(modern.collisionBoxes(), legacy.collisionBoxes());
+                assertEquals(modern.selectionBoxes(), legacy.selectionBoxes());
+                assertEquals(modern.occluding(), legacy.occluding());
+                final JsonObject legacyModel = JsonParser.parseString(legacy.modelJson()).getAsJsonObject();
+                final JsonObject modernModel = JsonParser.parseString(modern.modelJson()).getAsJsonObject();
+                final JsonObject legacyFaces = legacyModel.getAsJsonArray("elements").get(0).getAsJsonObject().getAsJsonObject("faces");
+                assertEquals(180, legacyFaces.getAsJsonObject("down").remove("rotation").getAsInt());
+                assertEquals(modernModel, legacyModel);
+            }
+        }
+    }
+
+    @Test
     void preservesNetworkLightFilteringAndEmission() throws Exception {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
         for (final int filter : new int[]{0, 2, 15}) {
