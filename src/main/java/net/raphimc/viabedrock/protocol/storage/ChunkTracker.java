@@ -70,6 +70,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.function.IntPredicate;
+import java.util.function.LongPredicate;
 import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 
@@ -1179,12 +1180,12 @@ public class ChunkTracker extends StoredObject {
         }
 
         while (!this.lightDirtyChunks.isEmpty() && System.nanoTime() < deadline && LIGHT_SLOTS.tryAcquire()) {
-            final long chunkKey = this.lightDirtyChunks.iterator().nextLong();
-            this.lightDirtyChunks.remove(chunkKey);
-            if (!this.chunkLight.containsKey(chunkKey) || this.pendingLightComputations.contains(chunkKey)) {
+            final OptionalLong update = takeLightUpdate(this.lightDirtyChunks, this.pendingLightComputations, this.chunkLight::containsKey);
+            if (update.isEmpty()) {
                 LIGHT_SLOTS.release();
-                continue;
+                break;
             }
+            final long chunkKey = update.getAsLong();
             try {
                 this.submitLightUpdate(chunkKey);
             } catch (final RuntimeException e) {
@@ -1193,6 +1194,25 @@ public class ChunkTracker extends StoredObject {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Could not submit chunk light update", e);
             }
         }
+    }
+
+    static OptionalLong takeLightUpdate(final LongSet dirty, final LongSet pending, final LongPredicate loaded) {
+        final var iterator = dirty.iterator();
+        while (iterator.hasNext()) {
+            final long key = iterator.nextLong();
+            if (!loaded.test(key)) {
+                iterator.remove();
+                continue;
+            }
+            // An older job can finish after column replacement and discard its snapshot.
+            // Keep the newer column's refresh queued until that worker releases this key.
+            if (pending.contains(key)) {
+                continue;
+            }
+            iterator.remove();
+            return OptionalLong.of(key);
+        }
+        return OptionalLong.empty();
     }
 
     private long distanceToCenterSquared(final int chunkX, final int chunkZ) {

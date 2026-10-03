@@ -10,6 +10,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
+import com.viaversion.viaversion.libs.fastutil.longs.LongLinkedOpenHashSet;
 import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BlockState;
@@ -24,6 +25,21 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChunkTrackerTest {
+
+    @Test
+    void retainsReplacementLightingWhileAnOlderJobIsStillPending() {
+        final var dirty = new LongLinkedOpenHashSet(new long[]{77L, -1L, 42L});
+        final var pending = new LongLinkedOpenHashSet(new long[]{-1L});
+        final var loaded = new LongLinkedOpenHashSet(new long[]{-1L, 42L});
+        assertEquals(42L, ChunkTracker.takeLightUpdate(dirty, pending, loaded::contains).orElseThrow());
+        assertFalse(dirty.contains(77L)); // An unloaded column has no light to refresh.
+        assertTrue(dirty.contains(-1L)); // A replacement awaits the older column's worker.
+        assertTrue(ChunkTracker.takeLightUpdate(dirty, pending, loaded::contains).isEmpty());
+        assertTrue(dirty.contains(-1L));
+        pending.remove(-1L); // Completion discards the old snapshot after column replacement.
+        assertEquals(-1L, ChunkTracker.takeLightUpdate(dirty, pending, loaded::contains).orElseThrow());
+        assertTrue(dirty.isEmpty());
+    }
 
     @Test
     void ignoresRepeatedSubChunkAfterApplyingPendingUpdates() {
