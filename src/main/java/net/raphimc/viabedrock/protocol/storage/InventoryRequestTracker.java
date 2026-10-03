@@ -34,6 +34,10 @@ import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
@@ -70,6 +74,7 @@ public class InventoryRequestTracker extends StoredObject {
     private long pendingSinceNanos;
     private boolean closeTemporaryInventory;
     private boolean predictingClick;
+    private CraftedItemSynchronization craftedItemSynchronization;
     private MineBlockRequest mineBlockRequest;
     private PendingLegacyOffhand pendingLegacyOffhand;
     private PendingLegacyCursorPlacement pendingLegacyCursorPlacement;
@@ -99,7 +104,7 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public boolean hasPending() {
-        return !this.requests.isEmpty();
+        return !this.requests.isEmpty() || this.craftedItemSynchronization != null;
     }
 
     public boolean isPredictingClick() {
@@ -358,10 +363,11 @@ public class InventoryRequestTracker extends StoredObject {
         ViaBedrock.getPlatform().getLogger().log(Level.WARNING,
                 "Inventory request timed out; reopening player inventory for authoritative state");
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
-        final InventoryRequestStorage request = this.requests.values().iterator().next();
-        final boolean armorTouched = request.prevContainers().stream()
+        final InventoryRequestStorage request = this.requests.isEmpty() ? null
+                : this.requests.values().iterator().next();
+        final boolean armorTouched = request == null || request.prevContainers().stream()
                 .anyMatch(container -> container.containerId() == tracker.getArmorContainer().containerId());
-        final boolean offhandTouched = request.prevContainers().stream()
+        final boolean offhandTouched = request == null || request.prevContainers().stream()
                 .anyMatch(container -> container.containerId() == tracker.getOffhandContainer().containerId());
         this.recovery.begin(now, armorTouched, offhandTouched);
         this.clearQueuedInteractions();
@@ -385,12 +391,22 @@ public class InventoryRequestTracker extends StoredObject {
 
     private void noteAuthoritativeUpdate(
             final Container container, final boolean fullContent, final int slot) {
+        if (!this.recovery.isActive() && this.craftedItemSynchronization != null) {
+            this.craftedItemSynchronization.observe(container, fullContent, slot);
+            if (this.craftedItemSynchronization.isComplete()) {
+                this.craftedItemSynchronization = null;
+                this.resetRecovery();
+                this.drainQueuedInteractions();
+                this.closeTemporaryInventoryIfIdle();
+            }
+        }
         if (!this.recovery.isActive() || (!this.hasPending() && !this.recoveringLegacyOffhand)) {
             return;
         }
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
         if (this.recovery.observe(container, tracker.getHudContainer(), fullContent, slot)) {
             this.requests.clear();
+            this.craftedItemSynchronization = null;
             this.recoveringLegacyOffhand = false;
             this.legacyOffhandCursor = null;
             this.resetRecovery();
@@ -453,6 +469,15 @@ public class InventoryRequestTracker extends StoredObject {
             }
         } else {
             changed.addAll(this.applySuccessfulResponse(response, request));
+            if (this.synchronizeCraftedItems(request, response)) {
+                final PacketWrapper refresh = PacketWrapper.create(
+                        ServerboundBedrockPackets.INVENTORY_TRANSACTION, this.user());
+                refresh.write(this.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType(),
+                        new BedrockInventoryTransaction(0, List.of(), List.of(),
+                                ComplexInventoryTransaction_Type.InventoryMismatch,
+                                new InventoryTransactionData.MismatchTransactionData()));
+                refresh.sendToServer(BedrockProtocol.class);
+            }
         }
 
         if (tracker.getCurrentContainer() instanceof InputContainer temporary) {
@@ -475,6 +500,17 @@ public class InventoryRequestTracker extends StoredObject {
         }
         PacketFactory.sendJavaContainerSetContent(this.user(), tracker.getInventoryContainer());
         this.closeTemporaryInventoryIfIdle();
+    }
+
+    boolean synchronizeCraftedItems(final InventoryRequestStorage request,
+                                     final ItemStackResponseInfo response) {
+        this.craftedItemSynchronization = CraftedItemSynchronization.from(
+                request, response, this.user().get(InventoryTracker.class));
+        if (this.craftedItemSynchronization == null) {
+            return false;
+        }
+        this.pendingSinceNanos = System.nanoTime();
+        return true;
     }
 
     Set<Container> applySuccessfulResponse(final ItemStackResponseInfo response,
