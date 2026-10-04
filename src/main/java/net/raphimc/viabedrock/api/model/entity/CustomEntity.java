@@ -26,11 +26,13 @@ import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
+import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
 import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.MoLangEngine;
@@ -150,6 +152,9 @@ public class CustomEntity extends Entity {
     @Override
     public void remove() {
         super.remove();
+        if (this.nativeRendererAvailable()) {
+            this.sendNativeState(new NativeCustomEntityMessage.Remove(this.javaUuid()));
+        }
         this.despawn();
     }
 
@@ -163,8 +168,31 @@ public class CustomEntity extends Entity {
         }
     }
 
+    public void refreshNativeRenderer() {
+        if (this.spawned && this.nativeRendererAvailable()) {
+            this.despawn();
+            this.spawn();
+        }
+    }
+
+    private boolean nativeRendererAvailable() {
+        return this.user.getProtocolInfo().getServerState() == State.PLAY
+                && this.user.get(ChannelStorage.class).hasChannel(NativeCustomEntityMessage.CHANNEL);
+    }
+
+    private void sendNativeState(final NativeCustomEntityMessage message) {
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        payload.write(Types.STRING, NativeCustomEntityMessage.CHANNEL);
+        payload.write(NativeCustomEntityMessage.TYPE, message);
+        payload.send(BedrockProtocol.class);
+    }
+
     private void spawn() {
         this.spawned = true;
+        if (this.nativeRendererAvailable()) {
+            this.sendNativeState(new NativeCustomEntityMessage.Snapshot(this.javaUuid(), this.entityDefinition.identifier(), this.scale(), this.models));
+            return;
+        }
         if (this.models.isEmpty()) {
             return;
         }
@@ -225,6 +253,9 @@ public class CustomEntity extends Entity {
             entityIds[i] = this.partEntities.get(i).javaId();
         }
         this.partEntities.clear();
+        if (entityIds.length == 0) {
+            return;
+        }
         final PacketWrapper removeEntities = PacketWrapper.create(ClientboundPackets26_3.REMOVE_ENTITIES, this.user);
         removeEntities.write(Types.VAR_INT_ARRAY_PRIMITIVE, entityIds); // entity ids
         removeEntities.send(BedrockProtocol.class);

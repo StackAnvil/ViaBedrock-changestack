@@ -314,6 +314,14 @@ public class EntityTracker extends StoredObject {
         }
     }
 
+    public void sendNativeCustomEntitySnapshot() {
+        for (Entity entity : this.entities.values()) {
+            if (entity instanceof CustomEntity customEntity) {
+                customEntity.refreshNativeRenderer();
+            }
+        }
+    }
+
     public void tick() {
         for (Entity entity : this.entities.values()) {
             if (entity != this.clientPlayerEntity) {
