@@ -24,7 +24,9 @@ public final class NativeSoundResourceRewriter implements ResourcePackRewriter.R
         submitter.accept(() -> {
             final Content result = new InMemoryContent();
             try {
-                result.put(NativeSoundLibrary.PATH, NativeSoundLibrary.encode(storage.getPackStackBottomToTop().stream().map(ResourcePack::content).toList()));
+                final var packs = storage.getPackStackBottomToTop().stream().map(ResourcePack::content).toList();
+                result.put(NativeSoundLibrary.PATH, NativeSoundLibrary.encode(packs));
+                result.put(NativeSoundLibrary.TRANSLATIONS_PATH, NativeSoundLibrary.encodeTranslations(packs));
             } catch (final IOException invalid) {
                 throw new UncheckedIOException(invalid);
             }

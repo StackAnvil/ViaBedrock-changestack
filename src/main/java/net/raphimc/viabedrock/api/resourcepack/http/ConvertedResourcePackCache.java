@@ -53,6 +53,8 @@ import java.util.logging.Level;
 public class ConvertedResourcePackCache {
 
     private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-11";
+    // Advance when the set or format of emitted resources changes independently of converter profiles.
+    private static final int RESOURCE_FORMAT_VERSION = 2;
 
     private final Path directory;
     private final String conversionVersion;
@@ -188,6 +190,7 @@ public class ConvertedResourcePackCache {
         final MessageDigest digest = digest("SHA-256");
         try (var output = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
             writeString(output, ViaBedrock.IMPL_VERSION);
+            output.writeInt(RESOURCE_FORMAT_VERSION);
             writeString(output, conversionVersion);
             for (ResourcePack pack : packs) {
                 writeString(output, pack.key().toString());

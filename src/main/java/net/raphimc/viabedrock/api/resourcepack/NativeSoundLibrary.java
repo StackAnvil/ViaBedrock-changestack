@@ -27,12 +27,21 @@ import java.util.zip.ZipOutputStream;
 public final class NativeSoundLibrary {
 
     public static final String PATH = "assets/viabedrock/sound_library.zip";
+    public static final String TRANSLATIONS_PATH = "assets/viabedrock/sound_translations.zip";
     private static final int MAX_PACKS = 4096;
     private static final int MAX_FILES = 32768;
     private static final int MAX_FILE_BYTES = 32 * 1024 * 1024;
     private static final int MAX_TOTAL_BYTES = 256 * 1024 * 1024;
 
     public static byte[] encode(final List<Content> packs) throws IOException {
+        return encode(packs, false);
+    }
+
+    public static byte[] encodeTranslations(final List<Content> packs) throws IOException {
+        return encode(packs, true);
+    }
+
+    private static byte[] encode(final List<Content> packs, final boolean translations) throws IOException {
         if (packs.size() > MAX_PACKS) {
             throw new IOException("Too many native sound packs");
         }
@@ -45,14 +54,18 @@ public final class NativeSoundLibrary {
             for (int index = 0; index < packs.size(); index++) {
                 final Content pack = packs.get(index);
                 final TreeSet<String> paths = new TreeSet<>();
-                if (pack.contains("sounds.json")) {
+                if (translations) {
+                    paths.addAll(pack.getFilesDeep("texts/", ".lang"));
+                } else if (pack.contains("sounds.json")) {
                     paths.add("sounds.json");
                 }
-                for (final String extension : List.of(".json", ".ogg", ".fsb", ".wav")) {
-                    paths.addAll(pack.getFilesDeep("sounds/", extension));
+                if (!translations) {
+                    for (final String extension : List.of(".json", ".ogg", ".fsb", ".wav")) {
+                        paths.addAll(pack.getFilesDeep("sounds/", extension));
+                    }
                 }
                 for (final String path : paths) {
-                    validatePath(path);
+                    validatePath(path, translations);
                     final byte[] file = pack.get(path);
                     total += file.length;
                     if (++count > MAX_FILES || file.length > MAX_FILE_BYTES || total > MAX_TOTAL_BYTES) {
@@ -66,6 +79,14 @@ public final class NativeSoundLibrary {
     }
 
     public static List<Map<String, byte[]>> decode(final InputStream input) throws IOException {
+        return decode(input, false);
+    }
+
+    public static List<Map<String, byte[]>> decodeTranslations(final InputStream input) throws IOException {
+        return decode(input, true);
+    }
+
+    private static List<Map<String, byte[]>> decode(final InputStream input, final boolean translations) throws IOException {
         final List<Map<String, byte[]>> packs = new ArrayList<>();
         long total = 0;
         int count = 0;
@@ -96,7 +117,7 @@ public final class NativeSoundLibrary {
                     throw new IOException("Invalid native sound pack index", invalid);
                 }
                 final String path = name.substring(separator + 1);
-                validatePath(path);
+                validatePath(path, translations);
                 if (entry.isDirectory() || index < 0 || index >= packCount || ++count > MAX_FILES) {
                     throw new IOException("Invalid native sound entry");
                 }
@@ -111,8 +132,10 @@ public final class NativeSoundLibrary {
         return packs.stream().map(Map::copyOf).toList();
     }
 
-    private static void validatePath(final String path) throws IOException {
-        if ((!path.equals("sounds.json") && !path.startsWith("sounds/"))
+    private static void validatePath(final String path, final boolean translations) throws IOException {
+        final boolean permitted = translations ? path.startsWith("texts/") && path.endsWith(".lang")
+                : path.equals("sounds.json") || path.startsWith("sounds/");
+        if (!permitted
                 || path.length() > 512 || path.indexOf('\\') >= 0 || path.indexOf('\0') >= 0) {
             throw new IOException("Invalid native sound path");
         }
