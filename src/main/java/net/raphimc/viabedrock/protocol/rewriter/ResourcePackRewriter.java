@@ -29,6 +29,7 @@ import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureRe
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.GlyphSheetResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.ScoreboardUiResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.NativeSoundResourceRewriter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +49,7 @@ public final class ResourcePackRewriter {
         REWRITERS.add(new CustomBlockResourceRewriter());
         REWRITERS.add(new CustomAttachableResourceRewriter());
         REWRITERS.add(new CustomEntityResourceRewriter());
+        REWRITERS.add(new NativeSoundResourceRewriter());
     }
 
     public static Content bedrockToJava(final ResourcePackStorage resourcePackStorage) throws InterruptedException {

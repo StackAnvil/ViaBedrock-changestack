@@ -225,6 +225,7 @@ public enum MinecraftPacketIds {
     RecordStarted(352),
     ClientboundMatchmakingState(353),
     ServerboundStonecutterSetRecipePacket(354),
+    ClientboundUpdateSoundDataPacket(348),
     ClientboundStonecutterSetRecipePacket(355),
     ServerboundMatchmakingCancel(356),
     ;
