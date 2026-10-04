@@ -233,15 +233,12 @@ public final class WorldPackets {
             int requestSectionCount = 0;
             if (requestSubChunks) {
                 final int subChunkLimit = wrapper.read(BedrockTypes.VAR_INT); // client request limit
-                requestSectionCount = subChunkLimit < 0 ? endY - startY : subChunkLimit + 1;
+                requestSectionCount = requestSectionCount(subChunkLimit, endY - startY);
             }
 
             final BedrockChunk previousChunk = chunkTracker.getChunk(chunkX, chunkZ);
             if (previousChunk != null) {
                 chunkTracker.unloadChunk(new ChunkPosition(chunkX, chunkZ));
-                if (previousChunk.isRequestSubChunks()) {
-                    requestSectionCount = endY - startY;
-                }
             }
 
             final BedrockChunk chunk = chunkTracker.createChunk(chunkX, chunkZ,
@@ -755,6 +752,10 @@ public final class WorldPackets {
 
     static long packSectionPosition(final BlockPosition section) {
         return (section.x() & 0x3FFFFFL) << 42 | (section.z() & 0x3FFFFFL) << 20 | (section.y() & 0xFFFFFL);
+    }
+
+    static int requestSectionCount(final int limit, final int dimensionSections) {
+        return limit < 0 ? dimensionSections : Math.min(limit, dimensionSections);
     }
 
     private WorldPackets() {
