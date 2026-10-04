@@ -122,9 +122,13 @@ public class ConvertedResourcePackCache {
                 if (expectedSha1.matches("[0-9a-f]{40}")) {
                     final Path cachedPath = this.directory.resolve(expectedSha1 + ".zip");
                     if (Files.isRegularFile(cachedPath)) {
-                        final Pack cached = describe(cachedPath);
-                        if (cached.sha1().equals(expectedSha1)) {
-                            return cached;
+                        try {
+                            final Pack cached = describe(cachedPath);
+                            if (cached.sha1().equals(expectedSha1)) {
+                                return cached;
+                            }
+                        } catch (final IOException | RuntimeException invalid) {
+                            // Rebuild incomplete ZIPs and obsolete or malformed converter metadata.
                         }
                     }
                 }
@@ -134,7 +138,7 @@ public class ConvertedResourcePackCache {
             final Path path = this.directory.resolve(converted.sha1() + ".zip");
             FileSystemUtil.writeAtomically(path, converted.bytes());
             FileSystemUtil.writeAtomically(index, converted.sha1().getBytes(StandardCharsets.US_ASCII));
-            return describe(path);
+            return new Pack(path, null, converted.size(), converted.sha1(), converted.id(), converted.converterData());
         } catch (final Exception e) {
             throw new CompletionException("Failed to prepare converted resource pack", e);
         }
@@ -144,7 +148,7 @@ public class ConvertedResourcePackCache {
         try {
             final Content content = this.converter.apply(storage);
             content.putJson(ConverterDataManifest.PATH, ConverterDataManifest.encode(storage.getConverterData()));
-            return describe(content.toZip());
+            return describe(content.toZip(), ConverterDataManifest.decode(content.getString(ConverterDataManifest.PATH)));
         } catch (final Exception e) {
             throw new CompletionException("Failed to convert resource packs", e);
         }
@@ -167,6 +171,12 @@ public class ConvertedResourcePackCache {
             converterData = entry == null ? Map.of() : ConverterDataManifest.decode(new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8));
         }
         return new Pack(path, null, Files.size(path), sha1, id, converterData);
+    }
+
+    private static Pack describe(final byte[] bytes, final Map<String, Object> converterData) {
+        final String sha1 = HexFormat.of().formatHex(digest("SHA-1").digest(bytes));
+        final UUID id = UUID.nameUUIDFromBytes(("ViaBedrock:" + sha1).getBytes(StandardCharsets.UTF_8));
+        return new Pack(null, bytes, bytes.length, sha1, id, converterData);
     }
 
     static Pack describe(final byte[] bytes) {

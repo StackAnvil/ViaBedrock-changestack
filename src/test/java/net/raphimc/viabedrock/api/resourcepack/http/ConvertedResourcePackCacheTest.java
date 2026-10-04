@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.resourcepack.http;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.protocol.provider.impl.InMemoryResourcePackProvider;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
@@ -32,6 +33,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.Map;
+import java.util.Arrays;
+import java.util.function.Function;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,6 +43,42 @@ class ConvertedResourcePackCacheTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    void damagedDiskArchivesRebuildAndRestoreTheSameMetadata() throws Exception {
+        final AtomicInteger conversions = new AtomicInteger();
+        final Map<String, Object> metadata = Map.of("ce_example_scale", 2.5D);
+        final Function<ResourcePackStorage, Content> converter = storage -> {
+            conversions.incrementAndGet();
+            storage.getConverterData().putAll(metadata);
+            final InMemoryContent content = new InMemoryContent();
+            content.put("assets/example/texture", new byte[]{1, 2, 3});
+            return content;
+        };
+        final ConvertedResourcePackCache first = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, converter);
+        final ConvertedResourcePackCache.Pack original;
+        try {
+            original = first.prepare(new ResourcePackStorage(List.of())).join();
+        } finally {
+            first.stop();
+        }
+        final byte[] complete = Files.readAllBytes(original.path());
+        Files.write(original.path(), Arrays.copyOf(complete, complete.length / 2));
+        final ConvertedResourcePackCache replacement = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, converter);
+        try {
+            final ResourcePackStorage connection = new ResourcePackStorage(List.of());
+            final var repaired = replacement.prepare(connection).join();
+            assertEquals(2, conversions.get());
+            assertEquals(original.sha1(), repaired.sha1());
+            assertEquals(original.id(), repaired.id());
+            assertEquals(metadata, connection.getConverterData());
+            assertEquals(metadata, repaired.converterData());
+            assertArrayEquals(complete, Files.readAllBytes(repaired.path()));
+            assertEquals(repaired.sha1(), ConvertedResourcePackCache.describe(repaired.path()).sha1());
+        } finally {
+            replacement.stop();
+        }
+    }
 
     @Test
     void emptyBoxesUseTheSameCacheIdentityAsDisabledShapes() {
