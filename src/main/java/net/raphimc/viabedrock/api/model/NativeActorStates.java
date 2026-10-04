@@ -14,6 +14,7 @@ public final class NativeActorStates {
 
     private final Map<UUID, NativeActorMessage.Snapshot> actors = new HashMap<>();
     private final Map<Long, UUID> runtimeIds = new HashMap<>();
+    private final Map<UUID, NativeAnimationControllers> animations = new HashMap<>();
 
     public void apply(final NativeActorMessage message, final UUID localPlayer) {
         final UUID uuid = message.localPlayer() ? java.util.Objects.requireNonNull(localPlayer) : message.uuid();
@@ -21,15 +22,20 @@ public final class NativeActorStates {
             final var previous = this.actors.put(uuid, snapshot);
             if (previous != null) {
                 this.runtimeIds.remove(previous.runtimeId(), uuid);
+                if (!previous.lifetime().equals(snapshot.lifetime())) {
+                    this.animations.remove(uuid);
+                }
             }
             final UUID previousUuid = this.runtimeIds.put(snapshot.runtimeId(), uuid);
             if (previousUuid != null && !previousUuid.equals(uuid)) {
                 this.actors.remove(previousUuid);
+                this.animations.remove(previousUuid);
             }
         } else if (message instanceof NativeActorMessage.Remove remove) {
             final var current = this.actors.get(uuid);
             if (current != null && current.lifetime().equals(remove.lifetime())) {
                 this.actors.remove(uuid);
+                this.animations.remove(uuid);
                 this.runtimeIds.remove(current.runtimeId(), uuid);
             }
         }
@@ -39,6 +45,20 @@ public final class NativeActorStates {
         return this.actors.get(uuid);
     }
 
+    public void apply(final NativeAnimationMessage message, final UUID localPlayer) {
+        for (final var target : message.targets()) {
+            final UUID uuid = target.localPlayer() ? java.util.Objects.requireNonNull(localPlayer) : target.uuid();
+            final var actor = this.actors.get(uuid);
+            if (actor != null && actor.lifetime().equals(target.lifetime())) {
+                this.animations.computeIfAbsent(uuid, _ -> new NativeAnimationControllers()).apply(message.command());
+            }
+        }
+    }
+
+    public NativeAnimationControllers animations(final UUID uuid) {
+        return this.animations.get(uuid);
+    }
+
     public NativeActorMessage.Snapshot getByRuntimeId(final long runtimeId) {
         return this.actors.get(this.runtimeIds.get(runtimeId));
     }
@@ -46,6 +66,7 @@ public final class NativeActorStates {
     public void clear() {
         this.actors.clear();
         this.runtimeIds.clear();
+        this.animations.clear();
     }
 
 }
