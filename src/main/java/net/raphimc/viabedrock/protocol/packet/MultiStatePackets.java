@@ -28,6 +28,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 import com.viaversion.viaversion.util.Key;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
@@ -42,6 +43,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MinecraftPac
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationSeverity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationType;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.PacketSyncStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
@@ -147,6 +149,10 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:register")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).addChannels(channels);
+            if (channels.contains(NativeBlockIdentifiers.CHANNEL)
+                    && wrapper.user().has(ChunkTracker.class)) {
+                wrapper.user().get(ChunkTracker.class).sendNativeBlockSnapshot();
+            }
             wrapper.user().get(PlayerInputStorage.class).sendSnapshot();
             wrapper.user().get(HudVisibilityStorage.class).sendSnapshot();
 
