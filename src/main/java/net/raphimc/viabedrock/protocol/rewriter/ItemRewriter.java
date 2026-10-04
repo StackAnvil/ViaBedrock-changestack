@@ -304,26 +304,9 @@ public class ItemRewriter extends StoredObject {
                                                             + ".name")));
                 }
 
-                if (resourcePackStorage.getAttachables().attachables().containsKey(identifier)
-                        && resourcePackStorage.isLoadedOnJavaClient()
-                        && resourcePackStorage
-                                .getConverterData()
-                                .containsKey("ca_" + identifier + "_default")) {
-                    data.set(
-                            StructuredDataKey.ITEM_MODEL,
-                            CustomAttachableResourceRewriter.getItemModel(identifier));
-                    data.set(
-                            StructuredDataKey.CUSTOM_MODEL_DATA1_21_4,
-                            CustomAttachableResourceRewriter.getCustomModelData("default"));
-                } else if (itemDefinition.iconComponent() != null
-                        && resourcePackStorage.isLoadedOnJavaClient()) {
-                    data.set(
-                            StructuredDataKey.ITEM_MODEL,
-                            CustomItemTextureResourceRewriter.getItemModel(
-                                    itemDefinition.iconComponent()));
-                    data.set(
-                            StructuredDataKey.CUSTOM_MODEL_DATA1_21_4,
-                            CustomItemTextureResourceRewriter.getCustomModelData("0"));
+                if (itemDefinition.iconComponent() != null && resourcePackStorage.isLoadedOnJavaClient()) {
+                    data.set(StructuredDataKey.ITEM_MODEL, CustomItemTextureResourceRewriter.getItemModel(itemDefinition.iconComponent()));
+                    data.set(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4, CustomItemTextureResourceRewriter.getCustomModelData("0"));
                 } else {
                     data.set(
                             StructuredDataKey.LORE,
@@ -386,6 +369,7 @@ public class ItemRewriter extends StoredObject {
             ITEM_NBT_REWRITERS.get(tag).toJava(this.user(), bedrockItem, javaItem);
         }
 
+        CustomAttachableResourceRewriter.applyItemModel(this.user().get(ResourcePackStorage.class), identifier, javaItem);
         javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,
                 ItemDataRewriter.withBedrockItemData(javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA),
                         identifier, this.animationData.getOrDefault(identifier, ItemAnimationData.EMPTY)));

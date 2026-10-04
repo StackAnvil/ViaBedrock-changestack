@@ -17,7 +17,9 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.data.ItemModel;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
@@ -40,6 +42,16 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
 
     public static ItemModel getItemModel(final String attachableIdentifier) {
         return new ItemModel(Key.of("viabedrock", SUB_FOLDER + '/' + StringUtil.makeIdentifierValueSafe(attachableIdentifier)));
+    }
+
+    /** Resolved pack models override both mapped vanilla items and custom items after their gameplay data is translated. */
+    public static void applyItemModel(final ResourcePackStorage packs, final String identifier, final Item item) {
+        if (!packs.isLoadedOnJavaClient() || !packs.getAttachables().attachables().containsKey(identifier)
+                || !Boolean.TRUE.equals(packs.getConverterData().get("ca_" + identifier + "_default"))) {
+            return;
+        }
+        item.dataContainer().set(StructuredDataKey.ITEM_MODEL, getItemModel(identifier));
+        item.dataContainer().set(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4, getCustomModelData("default"));
     }
 
     public CustomAttachableResourceRewriter() {

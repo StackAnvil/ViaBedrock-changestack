@@ -11,11 +11,16 @@ import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.UUID;
+import java.io.IOException;
+import java.io.ByteArrayInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -65,6 +70,62 @@ class ModelResourceAssetsTest {
     }
 
     @Test
+    void appliesResolvedPackModelsAfterVanillaOrCustomItemMappingWithoutReplacingGameplayComponents() throws ReflectiveOperationException {
+        for (String identifier : List.of("minecraft:iron_chestplate", "example:wings")) {
+            final ResourcePack pack = pack(identifier, true);
+            pack.content().put("textures/omitted.png", pack.content().get("textures/present.png"));
+            final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack));
+            convert(storage, new CustomAttachableResourceRewriter());
+            final var components = components();
+            components.set(StructuredDataKey.DAMAGE, 17);
+            final var item = new StructuredItem(312, 1, components);
+            CustomAttachableResourceRewriter.applyItemModel(storage, identifier, item);
+            assertNull(components.get(StructuredDataKey.ITEM_MODEL));
+            storage.setLoadedOnJavaClient();
+            CustomAttachableResourceRewriter.applyItemModel(storage, "example:other", item);
+            assertNull(components.get(StructuredDataKey.ITEM_MODEL));
+            CustomAttachableResourceRewriter.applyItemModel(storage, identifier, item);
+            assertEquals(CustomAttachableResourceRewriter.getItemModel(identifier), components.get(StructuredDataKey.ITEM_MODEL));
+            assertArrayEquals(CustomAttachableResourceRewriter.getCustomModelData("default").strings(),
+                    components.get(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4).strings());
+            assertEquals(312, item.identifier());
+            assertEquals(17, components.get(StructuredDataKey.DAMAGE));
+        }
+        final String identifier = "minecraft:iron_chestplate";
+        final ResourcePackStorage missing = new ResourcePackStorage(List.of(pack(identifier, true)));
+        missing.setLoadedOnJavaClient();
+        final var item = new StructuredItem(312, 1, components());
+        CustomAttachableResourceRewriter.applyItemModel(missing, identifier, item);
+        assertNull(item.dataContainer().get(StructuredDataKey.ITEM_MODEL));
+    }
+
+    @Test
+    void retainsOwnerSpecificItemBindingsAcrossResolvedPackLayers() throws IOException {
+        final String item = "minecraft:iron_chestplate";
+        final String alias = item + ".player";
+        final ResourcePack generic = pack(item, true);
+        final ResourcePack player = pack(alias, true);
+        final var document = player.content().getJson("attachables/test.json");
+        final JsonObject bindings = new JsonObject();
+        bindings.addProperty(item, "query.owner_identifier == 'minecraft:player'");
+        document.getAsJsonObject("minecraft:attachable").getAsJsonObject("description").add("item", bindings);
+        player.content().putJson("attachables/test.json", document);
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(player, generic));
+        final var definitions = storage.getAttachables().attachables();
+        assertTrue(definitions.get(item).itemBindings().isEmpty());
+        assertSame(definitions.get(alias), storage.getAttachables().selectItem(item, expression -> true));
+        assertSame(definitions.get(item), storage.getAttachables().selectItem(item, expression -> false));
+        assertNull(storage.getAttachables().selectItem("minecraft:apple", expression -> true));
+        assertEquals(bindings.get(item).getAsString(), definitions.get(alias).itemCondition(item));
+        assertNull(definitions.get(alias).itemCondition("minecraft:apple"));
+        assertThrows(UnsupportedOperationException.class, () -> definitions.get(alias).itemBindings().clear());
+        final var restored = ResourcePackStorage.nativeActors(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.decode(
+                new ByteArrayInputStream(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.encode(
+                        storage.getPackStackBottomToTop(), storage::isServerPack))));
+        assertEquals(definitions.get(alias).itemBindings(), restored.getAttachables().attachables().get(alias).itemBindings());
+    }
+
+    @Test
     void exportsAnEmptyVanillaAttachableWhenItsTextureIsOmitted() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack("minecraft:armor", true)));
         final Content result = convert(storage, new CustomAttachableResourceRewriter());
@@ -87,6 +148,17 @@ class ModelResourceAssetsTest {
                 assertDoesNotThrow(() -> ItemModelResourceRewriter.requireModelAssets(storage, folder, "example:actor", "default_resolved"));
             }
         }
+    }
+
+    private static StructuredDataContainer components() throws ReflectiveOperationException {
+        final StructuredDataContainer data = new StructuredDataContainer();
+        final var lookup = StructuredDataContainer.class.getDeclaredField("lookup");
+        lookup.setAccessible(true);
+        final var mappings = java.lang.reflect.Proxy.newProxyInstance(
+                com.viaversion.viaversion.api.data.FullMappings.class.getClassLoader(),
+                new Class<?>[]{com.viaversion.viaversion.api.data.FullMappings.class}, (proxy, method, arguments) -> 0);
+        lookup.set(data, mappings);
+        return data;
     }
 
     @Test

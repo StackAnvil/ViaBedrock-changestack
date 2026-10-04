@@ -20,6 +20,9 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import java.io.IOException;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackStack;
 import net.raphimc.viabedrock.api.resourcepack.definition.*;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -61,6 +64,11 @@ public class ResourcePackStorage implements StorableObject {
     }
 
     public ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom, final List<ResourcePack> builtinImagesBottomToTop) {
+        this(resourcePacksTopToBottom, builtinImagesBottomToTop, null);
+    }
+
+    private ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom, final List<ResourcePack> builtinImagesBottomToTop,
+                                final Set<ResourcePack> sourceServers) {
         for (ResourcePack builtinImages : builtinImagesBottomToTop) {
             for (String path : builtinImages.content().getFilesDeep("", "")) {
                 if (!path.equals("manifest.json") && !(path.startsWith("textures/")
@@ -70,16 +78,16 @@ public class ResourcePackStorage implements StorableObject {
             }
             this.packStackBottomToTop.add(builtinImages);
         }
-        final List<ResourcePack> orderedPacks = ResourcePackStack.orderTopToBottom(resourcePacksTopToBottom);
-        this.serverPacks.addAll(orderedPacks);
-        if (BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null) { // null if ran from ResourcePackConverterTest
+        final List<ResourcePack> orderedPacks = sourceServers == null ? ResourcePackStack.orderTopToBottom(resourcePacksTopToBottom) : resourcePacksTopToBottom;
+        this.serverPacks.addAll(sourceServers == null ? orderedPacks : sourceServers);
+        if (sourceServers == null && BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null) { // null if ran from ResourcePackConverterTest
             this.packStackBottomToTop.addAll(BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks());
         }
         for (int i = orderedPacks.size() - 1; i >= 0; i--) {
             this.packStackBottomToTop.add(orderedPacks.get(i));
         }
         this.packStackTopToBottom.addAll(orderedPacks);
-        if (BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null) { // null if ran from ResourcePackConverterTest
+        if (sourceServers == null && BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null) { // null if ran from ResourcePackConverterTest
             for (int i = BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks().size() - 1; i >= 0; i--) {
                 this.packStackTopToBottom.add(BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks().get(i));
             }
@@ -106,16 +114,39 @@ public class ResourcePackStorage implements StorableObject {
         this.renderControllers = new RenderControllerDefinitions(this);
     }
 
+    /** Uses the converter's resolved order and provenance without adding local vanilla definitions again. */
+    public static ResourcePackStorage nativeActors(final List<NativeActorLibrary.Layer> layers) throws IOException {
+        final List<ResourcePack> topToBottom = new ArrayList<>();
+        final Set<ResourcePack> servers = new HashSet<>();
+        try {
+            for (int index = layers.size() - 1; index >= 0; index--) {
+                final NativeActorLibrary.Layer layer = layers.get(index);
+                final InMemoryContent content = new InMemoryContent();
+                layer.resources().forEach((path, bytes) -> content.put(path, bytes.clone()));
+                final ResourcePack pack = new ResourcePack(content);
+                topToBottom.add(pack);
+                if (layer.server()) {
+                    servers.add(pack);
+                }
+            }
+            final ResourcePackStorage storage = new ResourcePackStorage(topToBottom, List.of(), servers);
+            storage.setLoadedOnJavaClient();
+            return storage;
+        } catch (final RuntimeException invalid) {
+            throw new IOException("Invalid native actor resource pack", invalid);
+        }
+    }
+
+    public boolean isServerPack(final ResourcePack pack) {
+        return this.serverPacks.contains(pack);
+    }
+
     public Collection<ResourcePack> getPackStackBottomToTop() {
         return this.packStackBottomToTop;
     }
 
     public Collection<ResourcePack> getPackStackTopToBottom() {
         return this.packStackTopToBottom;
-    }
-
-    public boolean isServerPack(final ResourcePack pack) {
-        return this.serverPacks.contains(pack);
     }
 
     public boolean isLoadedOnJavaClient() {

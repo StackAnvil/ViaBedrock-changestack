@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
 import net.raphimc.viabedrock.api.resourcepack.NativeSoundLibrary;
+import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.NativeParticleLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
@@ -29,6 +30,7 @@ public final class NativeEffectsResourceRewriter implements ResourcePackRewriter
                 result.put(NativeSoundLibrary.PATH, NativeSoundLibrary.encode(packs));
                 result.put(NativeSoundLibrary.TRANSLATIONS_PATH, NativeSoundLibrary.encodeTranslations(packs));
                 result.put(NativeParticleLibrary.PATH, NativeParticleLibrary.encode(packs));
+                result.put(NativeActorLibrary.PATH, NativeActorLibrary.encode(storage.getPackStackBottomToTop(), storage::isServerPack));
             } catch (final IOException invalid) {
                 throw new UncheckedIOException(invalid);
             }
