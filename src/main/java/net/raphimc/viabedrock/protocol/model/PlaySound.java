@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.protocol.model;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.type.Type;
 import io.netty.buffer.ByteBuf;
+import net.raphimc.viabedrock.api.model.SoundListenerRange;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 /** PlaySound positions are signed fixed-point coordinates in eighths of a block. */
@@ -49,15 +50,9 @@ public record PlaySound(String name, BlockPosition positionEighths, float volume
 
     /** Bedrock 1.26.51.1 admits a request strictly inside its supplied-volume listener radius. */
     public boolean passesListenerRange(final float listenerX, final float listenerY, final float listenerZ) {
-        if (this.bypassListenerRange) {
-            return true;
-        }
-        final float x = this.positionEighths.x() / 8F - listenerX;
-        final float y = this.positionEighths.y() / 8F - listenerY;
-        final float z = this.positionEighths.z() / 8F - listenerZ;
-        // Match the native float operations, including unordered volume and distance comparisons.
-        final float radius = 16F * (this.volume > 1F ? this.volume : 1F);
-        return radius * radius > z * z + (y * y + x * x);
+        return this.bypassListenerRange || SoundListenerRange.passes(
+                new Position3f(this.positionEighths.x() / 8F, this.positionEighths.y() / 8F, this.positionEighths.z() / 8F),
+                new Position3f(listenerX, listenerY, listenerZ), this.volume);
     }
 
 }
