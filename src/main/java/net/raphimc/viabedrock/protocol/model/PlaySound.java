@@ -47,4 +47,17 @@ public record PlaySound(String name, BlockPosition positionEighths, float volume
         }
     };
 
+    /** Bedrock 1.26.51.1 admits a request strictly inside its supplied-volume listener radius. */
+    public boolean passesListenerRange(final float listenerX, final float listenerY, final float listenerZ) {
+        if (this.bypassListenerRange) {
+            return true;
+        }
+        final float x = this.positionEighths.x() / 8F - listenerX;
+        final float y = this.positionEighths.y() / 8F - listenerY;
+        final float z = this.positionEighths.z() / 8F - listenerZ;
+        // Match the native float operations, including unordered volume and distance comparisons.
+        final float radius = 16F * (this.volume > 1F ? this.volume : 1F);
+        return radius * radius > z * z + (y * y + x * x);
+    }
+
 }
