@@ -29,7 +29,7 @@ class NativeSoundLibraryTest {
         final var lower = new InMemoryContent();
         final var upper = new InMemoryContent();
         lower.put("sounds/test.ogg", new byte[]{1});
-        upper.put("sounds/test.ogg", new byte[]{2});
+        upper.put("sounds/test.wav", new byte[]{2});
         upper.put("textures/test.png", new byte[]{3});
         final byte[] archive = NativeSoundLibrary.encode(List.of(lower, upper));
         final var packs = NativeSoundLibrary.decode(new ByteArrayInputStream(archive));
@@ -37,7 +37,7 @@ class NativeSoundLibraryTest {
         assertEquals(1, packs.get(0).size());
         assertEquals(1, packs.get(1).size());
         assertArrayEquals(new byte[]{1}, packs.get(0).get("sounds/test.ogg"));
-        assertArrayEquals(new byte[]{2}, packs.get(1).get("sounds/test.ogg"));
+        assertArrayEquals(new byte[]{2}, packs.get(1).get("sounds/test.wav"));
         assertArrayEquals(archive, NativeSoundLibrary.encode(List.of(lower, upper)));
     }
 

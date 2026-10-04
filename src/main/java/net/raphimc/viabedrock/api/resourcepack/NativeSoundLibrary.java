@@ -48,7 +48,7 @@ public final class NativeSoundLibrary {
                 if (pack.contains("sounds.json")) {
                     paths.add("sounds.json");
                 }
-                for (final String extension : List.of(".json", ".ogg", ".fsb")) {
+                for (final String extension : List.of(".json", ".ogg", ".fsb", ".wav")) {
                     paths.addAll(pack.getFilesDeep("sounds/", extension));
                 }
                 for (final String path : paths) {
