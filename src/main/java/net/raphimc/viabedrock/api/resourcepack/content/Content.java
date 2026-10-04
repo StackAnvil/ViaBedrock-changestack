@@ -31,9 +31,6 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.Collectors;
-import java.util.zip.Deflater;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 public abstract class Content {
 
@@ -171,16 +168,7 @@ public abstract class Content {
 
     /** Writes the deterministic archive and closes the supplied output. */
     public void writeZip(final OutputStream output) throws IOException {
-        try (ZipOutputStream zip = new ZipOutputStream(output)) {
-            zip.setLevel(Deflater.BEST_SPEED);
-            for (String path : this.getFilesDeep("", "").stream().sorted().toList()) {
-                final ZipEntry entry = new ZipEntry(path);
-                entry.setTime(0L);
-                zip.putNextEntry(entry);
-                zip.write(this.get(path));
-                zip.closeEntry();
-            }
-        }
+        ResourcePackZipWriter.write(this, output);
     }
 
     public static class LazyImage {
