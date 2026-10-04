@@ -26,6 +26,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -163,18 +164,23 @@ public abstract class Content {
     }
 
     public byte[] toZip() throws IOException {
-        final ByteArrayOutputStream baos = new ByteArrayOutputStream(4 * 1024 * 1024);
-        final ZipOutputStream zipOutputStream = new ZipOutputStream(baos);
-        zipOutputStream.setLevel(Deflater.BEST_SPEED);
-        for (String path : this.getFilesDeep("", "").stream().sorted().toList()) {
-            final ZipEntry entry = new ZipEntry(path);
-            entry.setTime(0L);
-            zipOutputStream.putNextEntry(entry);
-            zipOutputStream.write(this.get(path));
-            zipOutputStream.closeEntry();
+        final ByteArrayOutputStream output = new ByteArrayOutputStream(4 * 1024 * 1024);
+        this.writeZip(output);
+        return output.toByteArray();
+    }
+
+    /** Writes the deterministic archive and closes the supplied output. */
+    public void writeZip(final OutputStream output) throws IOException {
+        try (ZipOutputStream zip = new ZipOutputStream(output)) {
+            zip.setLevel(Deflater.BEST_SPEED);
+            for (String path : this.getFilesDeep("", "").stream().sorted().toList()) {
+                final ZipEntry entry = new ZipEntry(path);
+                entry.setTime(0L);
+                zip.putNextEntry(entry);
+                zip.write(this.get(path));
+                zip.closeEntry();
+            }
         }
-        zipOutputStream.close();
-        return baos.toByteArray();
     }
 
     public static class LazyImage {

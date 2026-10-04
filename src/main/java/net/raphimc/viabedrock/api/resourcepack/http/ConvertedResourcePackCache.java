@@ -26,6 +26,7 @@ import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
+import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -134,11 +135,24 @@ public class ConvertedResourcePackCache {
                 }
             }
 
-            final Pack converted = this.convert(storage);
-            final Path path = this.directory.resolve(converted.sha1() + ".zip");
-            FileSystemUtil.writeAtomically(path, converted.bytes());
-            FileSystemUtil.writeAtomically(index, converted.sha1().getBytes(StandardCharsets.US_ASCII));
-            return new Pack(path, null, converted.size(), converted.sha1(), converted.id(), converted.converterData());
+            final Content content = this.convertContent(storage);
+            final Map<String, Object> metadata = ConverterDataManifest.decode(content.getString(ConverterDataManifest.PATH));
+            final Path temporary = Files.createTempFile(this.directory, "conversion-", ".tmp");
+            try {
+                final MessageDigest digest = digest("SHA-1");
+                try (var output = new BufferedOutputStream(new DigestOutputStream(Files.newOutputStream(temporary), digest), 64 * 1024)) {
+                    content.writeZip(output);
+                }
+                final String sha1 = HexFormat.of().formatHex(digest.digest());
+                final UUID id = UUID.nameUUIDFromBytes(("ViaBedrock:" + sha1).getBytes(StandardCharsets.UTF_8));
+                final long size = Files.size(temporary);
+                final Path path = this.directory.resolve(sha1 + ".zip");
+                FileSystemUtil.moveAtomically(temporary, path);
+                FileSystemUtil.writeAtomically(index, sha1.getBytes(StandardCharsets.US_ASCII));
+                return new Pack(path, null, size, sha1, id, metadata);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
         } catch (final Exception e) {
             throw new CompletionException("Failed to prepare converted resource pack", e);
         }
@@ -146,12 +160,17 @@ public class ConvertedResourcePackCache {
 
     private Pack convert(final ResourcePackStorage storage) {
         try {
-            final Content content = this.converter.apply(storage);
-            content.putJson(ConverterDataManifest.PATH, ConverterDataManifest.encode(storage.getConverterData()));
+            final Content content = this.convertContent(storage);
             return describe(content.toZip(), ConverterDataManifest.decode(content.getString(ConverterDataManifest.PATH)));
         } catch (final Exception e) {
             throw new CompletionException("Failed to convert resource packs", e);
         }
+    }
+
+    private Content convertContent(final ResourcePackStorage storage) {
+        final Content content = this.converter.apply(storage);
+        content.putJson(ConverterDataManifest.PATH, ConverterDataManifest.encode(storage.getConverterData()));
+        return content;
     }
 
     static Pack describe(final Path path) throws IOException {

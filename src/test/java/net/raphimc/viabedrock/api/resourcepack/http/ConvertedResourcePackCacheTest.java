@@ -21,6 +21,7 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.provider.impl.InMemoryResourcePackProvider;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
@@ -28,11 +29,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.Map;
+import java.util.Random;
+import java.util.concurrent.CompletionException;
 import java.util.Arrays;
 import java.util.function.Function;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -45,9 +50,71 @@ class ConvertedResourcePackCacheTest {
     Path directory;
 
     @Test
+    void streamedDiskOutputMatchesMemoryArchiveAndMetadata() throws Exception {
+        final byte[] payload = new byte[2 * 1024 * 1024];
+        new Random(2193).nextBytes(payload);
+        final Map<String, Object> metadata = Map.of("ce_example_scale", 2.5F);
+        final Function<ResourcePackStorage, Content> converter = storage -> {
+            storage.getConverterData().putAll(metadata);
+            final InMemoryContent content = new InMemoryContent();
+            content.put("assets/example/payload", payload);
+            return content;
+        };
+        final ConvertedResourcePackCache memory = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.MEMORY, converter);
+        final ConvertedResourcePackCache disk = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, converter);
+        try {
+            final var expected = memory.prepare(new ResourcePackStorage(List.of())).join();
+            final var streamed = disk.prepare(new ResourcePackStorage(List.of())).join();
+            assertArrayEquals(expected.bytes(), Files.readAllBytes(streamed.path()));
+            assertEquals(expected.sha1(), streamed.sha1());
+            assertEquals(expected.id(), streamed.id());
+            assertEquals(expected.size(), streamed.size());
+            assertEquals(expected.converterData(), streamed.converterData());
+            assertNull(streamed.bytes());
+            assertEquals(streamed.sha1(), ConvertedResourcePackCache.describe(streamed.path()).sha1());
+        } finally {
+            memory.stop();
+            disk.stop();
+        }
+    }
+
+    @Test
+    void failedStreamingRemovesTemporaryFilesAndAllowsRetry() throws Exception {
+        final AtomicInteger conversions = new AtomicInteger();
+        final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, storage -> {
+            if (conversions.getAndIncrement() == 0) {
+                return new InMemoryContent() {
+                    @Override
+                    public void writeZip(final OutputStream output) throws IOException {
+                        output.write(new byte[]{1, 2, 3});
+                        throw new IOException("Interrupted archive write");
+                    }
+                };
+            }
+            final InMemoryContent content = new InMemoryContent();
+            content.put("assets/example/payload", new byte[]{4, 5, 6});
+            return content;
+        });
+        try {
+            assertThrows(CompletionException.class, () -> cache.prepare(new ResourcePackStorage(List.of())).join());
+            try (var files = Files.list(this.directory)) {
+                assertEquals(0, files.count());
+            }
+            final var complete = cache.prepare(new ResourcePackStorage(List.of())).join();
+            assertEquals(2, conversions.get());
+            assertArrayEquals(new byte[]{4, 5, 6}, new ZipContent(Files.readAllBytes(complete.path())).get("assets/example/payload"));
+            try (var files = Files.list(this.directory)) {
+                assertEquals(2, files.count());
+            }
+        } finally {
+            cache.stop();
+        }
+    }
+
+    @Test
     void damagedDiskArchivesRebuildAndRestoreTheSameMetadata() throws Exception {
         final AtomicInteger conversions = new AtomicInteger();
-        final Map<String, Object> metadata = Map.of("ce_example_scale", 2.5D);
+        final Map<String, Object> metadata = Map.of("ce_example_scale", 2.5F);
         final Function<ResourcePackStorage, Content> converter = storage -> {
             conversions.incrementAndGet();
             storage.getConverterData().putAll(metadata);
@@ -221,7 +288,7 @@ class ConvertedResourcePackCacheTest {
 
     @Test
     void restoresConverterMetadataAcrossMissesAndSharedMemoryAndDiskHits() {
-        final Map<String, Object> expected = Map.of("ce_example:actor_default_scale", 2.5D, "ca_example:armor_default", true,
+        final Map<String, Object> expected = Map.of("ce_example:actor_default_scale", 2.5F, "ca_example:armor_default", true,
                 "model_missing_entities/example:actor/default_unused", "missing texture textures/unused");
         for (ViaBedrockConfig.PackCacheMode mode : List.of(ViaBedrockConfig.PackCacheMode.MEMORY, ViaBedrockConfig.PackCacheMode.DISK)) {
             final AtomicInteger conversions = new AtomicInteger();
@@ -264,6 +331,10 @@ class ConvertedResourcePackCacheTest {
     void rejectsUnsupportedObjectsAndInvalidScalesInConverterMetadata() {
         assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("ce_example_scale", new Object())));
         assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("ce_example_scale", Double.NaN)));
+        assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("ce_example_scale", Double.MAX_VALUE)));
+        final var manifest = ConverterDataManifest.encode(Map.of("ce_example_scale", 1F));
+        manifest.getAsJsonObject("entity_scales").addProperty("ce_example_scale", Double.MAX_VALUE);
+        assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.decode(manifest.toString()));
         assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("arbitrary_key", true)));
     }
 

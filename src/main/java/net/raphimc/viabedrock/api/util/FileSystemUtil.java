@@ -35,13 +35,17 @@ public final class FileSystemUtil {
         final Path temporary = Files.createTempFile(path.getParent(), path.getFileName().toString(), ".tmp");
         try {
             Files.write(temporary, bytes);
-            try {
-                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (final AtomicMoveNotSupportedException ignored) {
-                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
-            }
+            moveAtomically(temporary, path);
         } finally {
             Files.deleteIfExists(temporary);
+        }
+    }
+
+    public static void moveAtomically(final Path source, final Path destination) throws IOException {
+        try {
+            Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (final AtomicMoveNotSupportedException ignored) {
+            Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

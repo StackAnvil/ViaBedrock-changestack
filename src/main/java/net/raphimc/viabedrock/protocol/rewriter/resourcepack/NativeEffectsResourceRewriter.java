@@ -23,19 +23,26 @@ public final class NativeEffectsResourceRewriter implements ResourcePackRewriter
 
     @Override
     public void submitTasks(final ResourcePackStorage storage, final Consumer<Supplier<Content>> submitter) {
-        submitter.accept(() -> {
-            final Content result = new InMemoryContent();
-            try {
-                final var packs = storage.getPackStackBottomToTop().stream().map(ResourcePack::content).toList();
-                result.put(NativeSoundLibrary.PATH, NativeSoundLibrary.encode(packs));
-                result.put(NativeSoundLibrary.TRANSLATIONS_PATH, NativeSoundLibrary.encodeTranslations(packs));
-                result.put(NativeParticleLibrary.PATH, NativeParticleLibrary.encode(packs));
-                result.put(NativeActorLibrary.PATH, NativeActorLibrary.encode(storage.getPackStackBottomToTop(), storage::isServerPack));
-            } catch (final IOException invalid) {
-                throw new UncheckedIOException(invalid);
-            }
-            return result;
-        });
+        final var packs = storage.getPackStackBottomToTop().stream().map(ResourcePack::content).toList();
+        submitter.accept(() -> archive(NativeSoundLibrary.PATH, () -> NativeSoundLibrary.encode(packs)));
+        submitter.accept(() -> archive(NativeSoundLibrary.TRANSLATIONS_PATH, () -> NativeSoundLibrary.encodeTranslations(packs)));
+        submitter.accept(() -> archive(NativeParticleLibrary.PATH, () -> NativeParticleLibrary.encode(packs)));
+        submitter.accept(() -> archive(NativeActorLibrary.PATH, () -> NativeActorLibrary.encode(storage.getPackStackBottomToTop(), storage::isServerPack)));
+    }
+
+    private static Content archive(final String path, final Encoder encoder) {
+        final Content result = new InMemoryContent();
+        try {
+            result.put(path, encoder.encode());
+        } catch (final IOException invalid) {
+            throw new UncheckedIOException(invalid);
+        }
+        return result;
+    }
+
+    @FunctionalInterface
+    private interface Encoder {
+        byte[] encode() throws IOException;
     }
 
 }

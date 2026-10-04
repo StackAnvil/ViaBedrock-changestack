@@ -27,7 +27,7 @@ final class ConverterDataManifest {
         final JsonObject attachables = new JsonObject();
         final JsonObject missing = new JsonObject();
         data.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
-            if (entry.getKey().startsWith("ce_") && entry.getKey().endsWith("_scale") && entry.getValue() instanceof Number scale && Double.isFinite(scale.doubleValue())) {
+            if (entry.getKey().startsWith("ce_") && entry.getKey().endsWith("_scale") && entry.getValue() instanceof Number scale && Float.isFinite(scale.floatValue())) {
                 scales.addProperty(entry.getKey(), scale.doubleValue());
             } else if (entry.getKey().startsWith("ca_") && entry.getValue() instanceof Boolean ready) {
                 attachables.addProperty(entry.getKey(), ready);
@@ -50,8 +50,8 @@ final class ConverterDataManifest {
         }
         final Map<String, Object> data = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> entry : manifest.getAsJsonObject("entity_scales").entrySet()) {
-            final double scale = entry.getValue().getAsDouble();
-            if (!entry.getKey().startsWith("ce_") || !entry.getKey().endsWith("_scale") || !Double.isFinite(scale)) {
+            final float scale = entry.getValue().getAsFloat();
+            if (!entry.getKey().startsWith("ce_") || !entry.getKey().endsWith("_scale") || !Float.isFinite(scale)) {
                 throw new IllegalArgumentException("Invalid converted entity scale");
             }
             data.put(entry.getKey(), scale);
