@@ -33,6 +33,7 @@ import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.NumberValue;
 import org.redlance.mocha.runtime.value.Value;
 import org.redlance.mocha.runtime.value.Function;
+import org.redlance.mocha.runtime.value.ObjectValue;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -61,6 +62,9 @@ public final class MoLangEngine {
 
     public static Value eval(final Scope scope, final List<Expression> expressions) {
         final Scope localScope = scope.copy();
+        if (localScope.get("math") instanceof ObjectValue math) {
+            localScope.set("math", MoLangMath.extend(math));
+        }
         final MutableObjectBinding tempBinding = new MutableObjectBinding();
         localScope.set("temp", tempBinding);
         localScope.set("t", tempBinding);
