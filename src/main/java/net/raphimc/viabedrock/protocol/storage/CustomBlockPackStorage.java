@@ -8,12 +8,10 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
-import com.viaversion.viaversion.api.protocol.packet.Direction;
-import com.viaversion.viaversion.exception.CancelException;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBuf;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 
 import java.util.ArrayDeque;
 import java.util.Queue;
@@ -62,7 +60,7 @@ public final class CustomBlockPackStorage implements StorableObject {
         this.drain((type, payload) -> {
             final ByteBuf input = Unpooled.wrappedBuffer(payload);
             try {
-                dispatch(PacketWrapper.create(type, input, user));
+                PacketFactory.replayClientbound(PacketWrapper.create(type, input, user));
             } finally {
                 input.release();
             }
@@ -74,22 +72,6 @@ public final class CustomBlockPackStorage implements StorableObject {
         while ((packet = this.packets.poll()) != null) {
             this.bytes -= packet.payload.length;
             receiver.accept(packet.type, packet.payload);
-        }
-    }
-
-    static void dispatch(final PacketWrapper wrapper) {
-        // Base protocols already processed this packet before it reached the block-pack gate.
-        // PacketWrapper.send would prepend them again and reinterpret the Bedrock packet id.
-        final var protocols = wrapper.user().getProtocolInfo().getPipeline()
-                .pipes(BedrockProtocol.class, false, Direction.CLIENTBOUND).stream()
-                .filter(protocol -> !protocol.isBaseProtocol()).toList();
-        try {
-            wrapper.apply(Direction.CLIENTBOUND, wrapper.getPacketType().state(), protocols);
-            if (!wrapper.isCancelled()) {
-                wrapper.sendRaw();
-            }
-        } catch (final CancelException ignored) {
-            // A Bedrock handler can consume the packet and emit its own Java packets.
         }
     }
 

@@ -180,6 +180,7 @@ public class BedrockProtocol
         user.put(new BlobCache(user));
         user.put(new PacketSyncStorage(user));
         user.put(new ChannelStorage());
+        user.put(new NativeSkinStorage(user));
         user.put(new PlayerInputStorage(user));
         user.put(new HudVisibilityStorage(user));
         user.put(new PlayerListStorage());
@@ -231,6 +232,10 @@ public class BedrockProtocol
                 final byte[] payload = new byte[input.readableBytes()];
                 input.getBytes(input.readerIndex(), payload);
                 customBlocks.queue(packet, payload);
+                throw CancelException.generate();
+            }
+            if (serverState != State.PLAY && (packet == ClientboundBedrockPackets.PLAYER_LIST || packet == ClientboundBedrockPackets.PLAYER_SKIN)) {
+                wrapper.user().get(NativeSkinStorage.class).deferBeforeJoin(packet, ((PacketWrapperImpl) wrapper).getInputBuffer());
                 throw CancelException.generate();
             }
             if (serverState == State.LOGIN

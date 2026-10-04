@@ -584,6 +584,7 @@ public final class JoinPackets {
         joinGame.write(Types.BOOLEAN, false); // online mode
         joinGame.write(Types.BOOLEAN, false); // enforces secure chat
         joinGame.send(BedrockProtocol.class);
+        user.get(NativeSkinStorage.class).markJoined();
         user.get(PlayerInputStorage.class).markJoined();
         user.get(PlayerInputStorage.class).sendSnapshot();
         user.get(HudVisibilityStorage.class).markJoined();

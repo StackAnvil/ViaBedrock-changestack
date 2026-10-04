@@ -42,6 +42,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.DisconnectFa
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MinecraftPacketIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationSeverity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationType;
+import net.raphimc.viabedrock.protocol.storage.NativeSkinStorage;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
@@ -149,6 +150,7 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:register")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).addChannels(channels);
+            wrapper.user().get(NativeSkinStorage.class).flush();
             if (channels.contains(NativeBlockIdentifiers.CHANNEL)
                     && wrapper.user().has(ChunkTracker.class)) {
                 wrapper.user().get(ChunkTracker.class).sendNativeBlockSnapshot();

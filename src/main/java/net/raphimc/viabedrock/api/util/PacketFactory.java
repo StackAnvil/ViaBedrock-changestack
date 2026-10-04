@@ -23,6 +23,8 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.Direction;
+import com.viaversion.viaversion.exception.CancelException;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.libs.gson.JsonNull;
@@ -263,6 +265,22 @@ public final class PacketFactory {
         wrapper.write(Types.VAR_INT, 0); // Default randomization type
     }
 
-    private PacketFactory() { }
+    /** Replays an already received Bedrock packet without applying base protocols a second time. */
+    public static void replayClientbound(final PacketWrapper wrapper) {
+        final var protocols = wrapper.user().getProtocolInfo().getPipeline()
+                .pipes(BedrockProtocol.class, false, Direction.CLIENTBOUND).stream()
+                .filter(protocol -> !protocol.isBaseProtocol()).toList();
+        try {
+            wrapper.apply(Direction.CLIENTBOUND, wrapper.getPacketType().state(), protocols);
+            if (!wrapper.isCancelled()) {
+                wrapper.sendRaw();
+            }
+        } catch (final CancelException ignored) {
+            // The Bedrock handler consumed the packet and can send translated packets itself.
+        }
+    }
+
+    private PacketFactory() {
+    }
 
 }

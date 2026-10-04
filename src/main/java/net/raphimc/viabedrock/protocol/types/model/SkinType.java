@@ -43,7 +43,7 @@ public class SkinType extends Type<SkinData> {
         final String skinResourcePatch = BedrockTypes.STRING.read(buffer);
         final BufferedImage skinData = BedrockTypes.IMAGE.read(buffer);
 
-        final int animationCount = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        final int animationCount = readCount(buffer, 15);
         final List<SkinData.AnimationData> animations = new ArrayList<>(animationCount);
         for (int i = 0; i < animationCount; i++) {
             final BufferedImage image = BedrockTypes.IMAGE.read(buffer);
@@ -63,7 +63,7 @@ public class SkinType extends Type<SkinData> {
         final String armSize = persona_ArmSize_Type.getByValue(buffer.readUnsignedByte()).name();
         final String skinColor = color(buffer.readIntLE());
 
-        final int piecesLength = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        final int piecesLength = readCount(buffer, 23);
         final List<SkinData.PersonaPieceData> personaPieces = new ArrayList<>(piecesLength);
         for (int i = 0; i < piecesLength; i++) {
             final String id = BedrockTypes.STRING.read(buffer);
@@ -74,7 +74,7 @@ public class SkinType extends Type<SkinData> {
             personaPieces.add(new SkinData.PersonaPieceData(id, type, packId, defaultPiece, productId));
         }
 
-        final int tintsLength = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        final int tintsLength = readCount(buffer, 17);
         final List<SkinData.PersonaPieceTintData> tintColors = new ArrayList<>(tintsLength);
         for (int i = 0; i < tintsLength; i++) {
             final String type = persona_PieceType.getByName(BedrockTypes.STRING.read(buffer)).name();
@@ -148,6 +148,14 @@ public class SkinType extends Type<SkinData> {
         buffer.writeBoolean(value.overridingPlayerAppearance());
         BedrockTypes.STRING.write(buffer, value.trustedSkinFlag());
         BedrockTypes.STRING.write(buffer, value.profileHash());
+    }
+
+    private static int readCount(final ByteBuf buffer, final int minimumEntryBytes) {
+        final int count = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        if (count < 0 || count > buffer.readableBytes() / minimumEntryBytes) {
+            throw new IllegalArgumentException("Skin entry count exceeds remaining data");
+        }
+        return count;
     }
 
     private static String color(final int value) {

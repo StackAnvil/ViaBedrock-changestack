@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import org.junit.jupiter.api.Test;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.Protocol;
@@ -134,7 +135,7 @@ class CustomBlockPackStorageTest {
         gate.drain((type, bytes) -> {
             final ByteBuf payload = Unpooled.wrappedBuffer(bytes);
             try {
-                CustomBlockPackStorage.dispatch(new PacketWrapperImpl(type, payload, user));
+                PacketFactory.replayClientbound(new PacketWrapperImpl(type, payload, user));
             } finally {
                 payload.release();
             }
