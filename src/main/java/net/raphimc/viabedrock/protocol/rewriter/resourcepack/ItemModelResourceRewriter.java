@@ -27,6 +27,9 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 
+import org.cube.converter.converter.enums.RotationType;
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Collection;
@@ -89,6 +92,25 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
             }
         }
         return resolved;
+    }
+
+    /** Geometry is immutable after compilation; each variant owns its texture bindings and model root. */
+    protected record CompiledGeometry(JsonObject model, float scale) {
+
+        protected static CompiledGeometry compile(final BedrockGeometryModel geometry) {
+            final var converted = geometry.toJavaItemModel("", RotationType.POST_1_21_11);
+            return new CompiledGeometry(converted.compile(), converted.getScale());
+        }
+
+        protected JsonObject withTexture(final String texture) {
+            final JsonObject variant = new JsonObject();
+            this.model.entrySet().forEach(entry -> variant.add(entry.getKey(), entry.getValue()));
+            final JsonObject textures = new JsonObject();
+            this.model.getAsJsonObject("textures").keySet().forEach(direction -> textures.addProperty(direction, texture));
+            variant.add("textures", textures);
+            return variant;
+        }
+
     }
 
     protected class ItemModelContent extends InMemoryContent {

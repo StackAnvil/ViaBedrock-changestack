@@ -27,12 +27,11 @@ import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.definition.AttachableDefinitions;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.converter.enums.RotationType;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.model.impl.java.JavaItemModel;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -60,12 +59,14 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
 
     @Override
     public void submitTasks(final ResourcePackStorage resourcePackStorage, final Consumer<Supplier<Content>> submitter) {
+        final Map<BedrockGeometryModel, CompiledGeometry> geometries = new ConcurrentHashMap<>();
         for (AttachableDefinitions.AttachableDefinition attachableDefinition : resourcePackStorage.getAttachables().attachables().values()) {
-            submitter.accept(() -> this.handleAttachableDefinition(resourcePackStorage, attachableDefinition));
+            submitter.accept(() -> this.handleAttachableDefinition(resourcePackStorage, attachableDefinition, geometries));
         }
     }
 
-    private Content handleAttachableDefinition(final ResourcePackStorage resourcePackStorage, final AttachableDefinitions.AttachableDefinition attachableDefinition) {
+    private Content handleAttachableDefinition(final ResourcePackStorage resourcePackStorage, final AttachableDefinitions.AttachableDefinition attachableDefinition,
+                                              final Map<BedrockGeometryModel, CompiledGeometry> geometries) {
         final ItemModelContent javaContent = new ItemModelContent(attachableDefinition.identifier());
         final Set<String> textures = this.copyTextures(resourcePackStorage, attachableDefinition.attachableData().getTextures().values(), javaContent);
         for (Map.Entry<String, String> modelEntry : attachableDefinition.attachableData().getGeometries().entrySet()) {
@@ -78,14 +79,14 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
                 continue;
             }
             final String javaTexturePath = this.getJavaTexturePath(bedrockTexturePath);
-            final JavaItemModel itemModelData = bedrockGeometry.toJavaItemModel("viabedrock:" + javaTexturePath, RotationType.POST_1_21_11);
-            final JsonObject itemModel = itemModelData.compile();
+            final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
+            final JsonObject itemModel = geometry.withTexture("viabedrock:" + javaTexturePath);
 
             final JsonObject display = new JsonObject();
             final JsonArray scaling = new JsonArray();
-            scaling.add(itemModelData.getScale());
-            scaling.add(itemModelData.getScale());
-            scaling.add(itemModelData.getScale());
+            scaling.add(geometry.scale());
+            scaling.add(geometry.scale());
+            scaling.add(geometry.scale());
 
             final JsonObject value = new JsonObject();
             value.add("scale", scaling);

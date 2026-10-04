@@ -8,9 +8,16 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import org.cube.converter.util.element.Direction;
+import org.cube.converter.util.element.Position2V;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -45,6 +52,33 @@ class ItemModelResourceRewriterTest {
             final String path = selected.getAsJsonObject("model").get("model").getAsString().substring("viabedrock:".length());
             assertEquals(geometries.get(key), content.getJson("assets/viabedrock/models/" + path + ".json"));
         }
+    }
+
+    @Test
+    void keepsConcurrentVariantBindingsSeparateFromTheSharedGeometry() throws Exception {
+        final var geometry = new BedrockGeometryModel(
+                "geometry.test", new Position2V(64, 64));
+        final var compiled = ItemModelResourceRewriter.CompiledGeometry.compile(geometry);
+        final JsonObject original = compiled.model().deepCopy();
+        final List<Future<JsonObject>> variants = new ArrayList<>();
+        try (var executor = Executors.newFixedThreadPool(4)) {
+            for (int index = 0; index < 32; index++) {
+                final String texture = "viabedrock:variant/" + index;
+                variants.add(executor.submit(() -> {
+                    final JsonObject model = compiled.withTexture(texture);
+                    new TestRewriter().convert(Map.of(texture, model));
+                    return model;
+                }));
+            }
+            for (int index = 0; index < variants.size(); index++) {
+                final var textures = variants.get(index).get().getAsJsonObject("textures");
+                for (var direction : Direction.values()) {
+                    assertEquals("viabedrock:variant/" + index, textures.get(direction.name()).getAsString());
+                }
+                assertTrue(textures.has(textures.get("particle").getAsString().substring(1)));
+            }
+        }
+        assertEquals(original, compiled.model());
     }
 
     private static final class TestRewriter extends ItemModelResourceRewriter {

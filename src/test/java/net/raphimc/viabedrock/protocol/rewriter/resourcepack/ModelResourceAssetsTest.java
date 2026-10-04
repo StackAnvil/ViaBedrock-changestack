@@ -5,22 +5,24 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
-import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
-import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import org.cube.converter.converter.enums.RotationType;
+import org.cube.converter.util.element.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
-import java.io.IOException;
-import java.io.ByteArrayInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -40,6 +42,49 @@ class ModelResourceAssetsTest {
         assertNotNull(result.getImage("assets/viabedrock/textures/" + sprite.substring("viabedrock:".length()) + ".png"));
         assertNull(ItemModelResourceRewriter.unresolvedModelAssets(storage, "entities", "minecraft:player", "default_resolved"));
         assertNotNull(ItemModelResourceRewriter.unresolvedModelAssets(storage, "entities", "minecraft:player", "default_default"));
+    }
+
+    @Test
+    void preservesGeometryAndScaleAcrossTextureVariantsAndRepeatedConversions() {
+        final ResourcePack pack = pack("example:actor", false);
+        pack.content().put("textures/omitted.png", pack.content().get("textures/present.png"));
+        final var document = pack.content().getJson("entity/test.json");
+        document.getAsJsonObject("minecraft:client_entity").getAsJsonObject("description")
+                .getAsJsonObject("geometry").addProperty("alias", "geometry.test");
+        pack.content().putJson("entity/test.json", document);
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack));
+        final var geometry = storage.getModels().entityModels().get("geometry.test");
+        final var sourcePosition = geometry.getParents().getFirst().getCubes().values().iterator().next().getPosition().clone();
+        final var converted = geometry.toJavaItemModel("", RotationType.POST_1_21_11);
+        final JsonObject expected = converted.compile();
+        expected.getAsJsonArray("elements").forEach(element -> element.getAsJsonObject().remove("name"));
+
+        for (int iteration = 0; iteration < 2; iteration++) {
+            final Content content = convert(storage, new CustomEntityResourceRewriter());
+            final var cases = content.getJson("assets/viabedrock/items/entities/example/actor.json")
+                    .getAsJsonObject("model").getAsJsonArray("cases");
+            assertEquals(4, cases.size());
+            for (var entry : cases) {
+                final var selected = entry.getAsJsonObject();
+                final String key = selected.get("when").getAsString();
+                final String path = selected.getAsJsonObject("model").get("model").getAsString().substring("viabedrock:".length());
+                final JsonObject model = content.getJson("assets/viabedrock/models/" + path + ".json");
+                model.getAsJsonArray("elements").forEach(element -> element.getAsJsonObject().remove("name"));
+                assertEquals(expected.get("elements"), model.get("elements"));
+                assertEquals(expected.get("groups"), model.get("groups"));
+                assertEquals(converted.getScale(), storage.getConverterData().get("ce_example:actor_" + key + "_scale"));
+                final String texture = key.endsWith("_resolved") ? "present" : "omitted";
+                final JsonObject bindings = model.getAsJsonObject("textures");
+                for (var direction : Direction.values()) {
+                    assertEquals("viabedrock:item/entities/" + texture, bindings.get(direction.name()).getAsString());
+                }
+                assertTrue(bindings.has(bindings.get("particle").getAsString().substring(1)));
+            }
+        }
+        final var position = geometry.getParents().getFirst().getCubes().values().iterator().next().getPosition();
+        assertEquals(sourcePosition.getX(), position.getX());
+        assertEquals(sourcePosition.getY(), position.getY());
+        assertEquals(sourcePosition.getZ(), position.getZ());
     }
 
     @Test
