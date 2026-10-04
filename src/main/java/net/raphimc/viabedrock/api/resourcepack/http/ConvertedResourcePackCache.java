@@ -54,7 +54,7 @@ public class ConvertedResourcePackCache {
 
     private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-11";
     // Advance when the set or format of emitted resources changes independently of converter profiles.
-    private static final int RESOURCE_FORMAT_VERSION = 2;
+    private static final int RESOURCE_FORMAT_VERSION = 3;
 
     private final Path directory;
     private final String conversionVersion;
