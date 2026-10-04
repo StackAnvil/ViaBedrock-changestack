@@ -10,10 +10,10 @@ import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
 import net.raphimc.viabedrock.api.util.MoLangEngine;
-import team.unnamed.mocha.runtime.Scope;
-import team.unnamed.mocha.runtime.value.Function;
-import team.unnamed.mocha.runtime.value.MutableObjectBinding;
-import team.unnamed.mocha.runtime.value.Value;
+import org.redlance.mocha.runtime.Scope;
+import org.redlance.mocha.runtime.value.Function;
+import org.redlance.mocha.runtime.value.MutableObjectBinding;
+import org.redlance.mocha.runtime.value.Value;
 
 import java.io.IOException;
 import java.util.Map;

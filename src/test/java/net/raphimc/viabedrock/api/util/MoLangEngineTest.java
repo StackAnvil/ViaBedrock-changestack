@@ -6,10 +6,10 @@
 package net.raphimc.viabedrock.api.util;
 
 import org.junit.jupiter.api.Test;
-import team.unnamed.mocha.runtime.Scope;
-import team.unnamed.mocha.runtime.value.MutableObjectBinding;
-import team.unnamed.mocha.runtime.value.Function;
-import team.unnamed.mocha.runtime.value.Value;
+import org.redlance.mocha.runtime.Scope;
+import org.redlance.mocha.runtime.value.MutableObjectBinding;
+import org.redlance.mocha.runtime.value.Function;
+import org.redlance.mocha.runtime.value.Value;
 
 import java.util.Map;
 
@@ -68,6 +68,19 @@ class MoLangEngineTest {
         assertEquals(-3D, MoLangEngine.eval(scope, "-q.property('example:amount')").getAsNumber());
         assertFalse(MoLangEngine.eval(scope, "!-q.property('example:amount')").getAsBoolean());
         assertTrue(MoLangEngine.eval(scope, "!array.values[1]").getAsBoolean());
+    }
+
+    @Test
+    void roundsEachArithmeticOperationAndAssignedValueToFloat() throws Exception {
+        final Scope scope = scope();
+        assertEquals(0F, MoLangEngine.eval(scope, "16777216 + 1 - 16777216").getAsNumber());
+        assertTrue(MoLangEngine.eval(scope, "(0.1 + 0.2) == 0.3").getAsBoolean());
+        assertTrue(MoLangEngine.eval(scope, "16777217 == 16777216").getAsBoolean());
+        assertEquals(0F, MoLangEngine.eval(scope, "v.number = 16777216; v.number = v.number + 1; v.number - 16777216").getAsNumber());
+        final MutableObjectBinding queries = new MutableObjectBinding();
+        MoLangEngine.bindPropertyQueries(queries, Map.of("example:amount", 16777217));
+        scope.set("q", queries);
+        assertEquals(0F, MoLangEngine.eval(scope, "q.property('example:amount') - 16777216").getAsNumber());
     }
 
     private static Scope scope() {

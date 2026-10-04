@@ -4,9 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
 import org.junit.jupiter.api.Test;
-import team.unnamed.mocha.runtime.Scope;
-import team.unnamed.mocha.runtime.value.MutableObjectBinding;
-import team.unnamed.mocha.runtime.value.Value;
+import org.redlance.mocha.runtime.Scope;
+import org.redlance.mocha.runtime.value.MutableObjectBinding;
+import org.redlance.mocha.runtime.value.Value;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -55,7 +55,7 @@ class CustomEntityMaterialSelectionTest {
         query.set("life_time", Value.of(8));
         scope.set("query", query);
         assertEquals(1D, net.raphimc.viabedrock.api.util.MoLangEngine.eval(scope, initial.uvAnimation().offsetU()).getAsNumber());
-        assertEquals(-0.2D, net.raphimc.viabedrock.api.util.MoLangEngine.eval(scope, initial.uvAnimation().offsetV()).getAsNumber());
+        assertEquals(-0.2F, net.raphimc.viabedrock.api.util.MoLangEngine.eval(scope, initial.uvAnimation().offsetV()).getAsNumber());
         final var current = new ArrayList<>(List.of(initial));
         assertTrue(CustomEntity.replaceModels(current, List.of(identity)));
         assertFalse(CustomEntity.replaceModels(current, List.of(identity)));

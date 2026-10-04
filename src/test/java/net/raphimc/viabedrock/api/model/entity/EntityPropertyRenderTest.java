@@ -13,8 +13,8 @@ import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.model.entity.EntityProperty;
 import net.raphimc.viabedrock.protocol.model.entity.EntityPropertyList;
 import org.junit.jupiter.api.Test;
-import team.unnamed.mocha.runtime.Scope;
-import team.unnamed.mocha.runtime.value.MutableObjectBinding;
+import org.redlance.mocha.runtime.Scope;
+import org.redlance.mocha.runtime.value.MutableObjectBinding;
 
 import java.util.List;
 import java.util.Map;
