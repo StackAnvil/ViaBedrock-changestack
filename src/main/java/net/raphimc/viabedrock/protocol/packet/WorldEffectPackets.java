@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.api.util.MathUtil;
+import net.raphimc.viabedrock.protocol.model.SpawnParticleEffect;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -123,17 +124,20 @@ public final class WorldEffectPackets {
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SPAWN_PARTICLE_EFFECT, ClientboundPackets26_3.LEVEL_PARTICLES, wrapper -> {
-            final Dimension dimension = Dimension.getByValue(wrapper.read(Types.BYTE)); // dimension
+            final SpawnParticleEffect effect = wrapper.read(SpawnParticleEffect.TYPE);
+            final Dimension dimension = Dimension.getByValue(effect.dimension());
             if (dimension != wrapper.user().get(ChunkTracker.class).getDimension()) {
                 wrapper.cancel();
                 return;
             }
-            wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
-            final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
-            final String effectIdentifier = wrapper.read(BedrockTypes.STRING); // effect name
-            if (wrapper.read(Types.BOOLEAN)) { // has molang variables
-                wrapper.read(BedrockTypes.STRING); // molang variables json
+            final Entity actor = effect.actorUniqueId() == SpawnParticleEffect.WORLD ? null
+                    : wrapper.user().get(EntityTracker.class).getEntityByUid(effect.actorUniqueId());
+            final Position3f position = effect.resolvePosition(actor == null ? null : actor.position().subtract(0F, actor.eyeOffset(), 0F));
+            if (position == null) {
+                wrapper.cancel();
+                return;
             }
+            final String effectIdentifier = effect.identifier();
 
             final BedrockMappingData.JavaParticle javaParticle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(effectIdentifier);
             if (javaParticle == null) {
