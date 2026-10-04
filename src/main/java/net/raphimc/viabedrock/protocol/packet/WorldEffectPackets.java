@@ -52,6 +52,7 @@ import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.model.PlaySound;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
@@ -118,34 +119,15 @@ public final class WorldEffectPackets {
          *     // TODO: Server handle based sound manager
          * });*/
         protocol.registerClientbound(ClientboundBedrockPackets.PLAY_SOUND, ClientboundPackets26_3.SOUND, wrapper -> {
-            final String name = wrapper.read(BedrockTypes.STRING); // sound name
-            final BlockPosition position = wrapper.read(BedrockTypes.BLOCK_POSITION); // position
-            final float volume = wrapper.read(BedrockTypes.FLOAT_LE); // volume
-            final float pitch = wrapper.read(BedrockTypes.FLOAT_LE); // pitch
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // loop count
-            wrapper.read(Types.BOOLEAN); // bypass listener range check
-            if (wrapper.read(Types.BOOLEAN)) { // has server sound handle
-                wrapper.read(BedrockTypes.LONG_LE); // server sound handle
-            }
-            if (wrapper.read(Types.BOOLEAN)) { // has playback position
-                wrapper.read(BedrockTypes.FLOAT_LE); // playback position
-            }
-
-            final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getBedrockToJavaSounds().get(name);
+            final PlaySound sound = wrapper.read(PlaySound.TYPE);
+            final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getBedrockToJavaSounds().get(sound.name());
             if (javaSound == null) {
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + name);
+                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + sound.name());
                 wrapper.cancel();
                 return;
             }
 
-            wrapper.write(Types.SOUND_EVENT, Holder.of(javaSound.id())); // sound id
-            wrapper.write(Types.VAR_INT, javaSound.category().ordinal()); // category
-            wrapper.write(Types.INT, position.x() * 8); // x
-            wrapper.write(Types.INT, position.y() * 8); // y
-            wrapper.write(Types.INT, position.z() * 8); // z
-            wrapper.write(Types.FLOAT, volume); // volume
-            wrapper.write(Types.FLOAT, pitch); // pitch
-            wrapper.write(Types.LONG, ThreadLocalRandom.current().nextLong()); // seed
+            writePlaySound(wrapper, sound, javaSound.id(), javaSound.category().ordinal(), ThreadLocalRandom.current().nextLong());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.STOP_SOUND, ClientboundPackets26_3.STOP_SOUND, wrapper -> {
             final String name = wrapper.read(BedrockTypes.STRING); // sound name
@@ -801,6 +783,18 @@ public final class WorldEffectPackets {
             configuredSound = soundEvents.get(null); // generic sound
         }
         return configuredSound;
+    }
+
+    static void writePlaySound(final PacketWrapper wrapper, final PlaySound sound, final int soundId, final int category, final long seed) {
+        wrapper.write(Types.SOUND_EVENT, Holder.of(soundId));
+        wrapper.write(Types.VAR_INT, category);
+        // Both protocols encode these fields in eighths of a block. Preserve the integers exactly.
+        wrapper.write(Types.INT, sound.positionEighths().x());
+        wrapper.write(Types.INT, sound.positionEighths().y());
+        wrapper.write(Types.INT, sound.positionEighths().z());
+        wrapper.write(Types.FLOAT, sound.volume());
+        wrapper.write(Types.FLOAT, sound.pitch());
+        wrapper.write(Types.LONG, seed);
     }
 
     private static SoundDefinitions.ConfiguredSound babyMobSound(final String soundEvent, final String entityIdentifier, final SoundDefinitions.ConfiguredSound sound) {

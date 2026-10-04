@@ -172,3 +172,9 @@ registerToolTask("sortJson", "net.raphimc.viabedrock.tool.JsonSorter",
     "Sorts data asset json files in place. Options: --file (required), --deep")
 registerToolTask("convertResourcePack", "net.raphimc.viabedrock.test.ResourcePackConverterTest",
     "Converts a bedrock .mcpack to a java resource pack. Options: --input (required), --output")
+
+configurations.testImplementation.extendsFrom configurations.compileOnly
+
+testing.suites.test {
+    useJUnitJupiter("6.1.3")
+}
