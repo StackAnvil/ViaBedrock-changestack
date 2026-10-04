@@ -30,6 +30,8 @@ class NativeActorEntityTest {
         actor.entityData().put(ActorDataIds.VARIANT, new EntityData(ActorDataIds.VARIANT.getValue(), EntityDataTypesBedrock.INT, 17));
         actor.entityData().put(ActorDataIds.DATA_SPELL_CASTING_COLOR,
                 new EntityData(ActorDataIds.DATA_SPELL_CASTING_COLOR.getValue(), EntityDataTypesBedrock.INT, 0x89123456));
+        actor.entityData().put(ActorDataIds.NAME,
+                new EntityData(ActorDataIds.NAME.getValue(), EntityDataTypesBedrock.STRING, "§aDinnerbone"));
         final var before = actor.nativeActorSnapshot();
         actor.retainEntityProperties(Map.of("fixture:mode", "b"));
         final var after = actor.nativeActorSnapshot();
@@ -46,6 +48,13 @@ class NativeActorEntityTest {
                 new EntityData(ActorDataIds.DATA_SPELL_CASTING_COLOR.getValue(), EntityDataTypesBedrock.FLOAT, 42F));
         assertNull(actor.nativeActorSnapshot().spellColor());
         assertEquals(1F, after.scale());
+        assertEquals("§aDinnerbone", after.name());
+        actor.entityData().put(ActorDataIds.NAME,
+                new EntityData(ActorDataIds.NAME.getValue(), EntityDataTypesBedrock.STRING, ""));
+        assertEquals("", actor.nativeActorSnapshot().name());
+        actor.entityData().put(ActorDataIds.NAME,
+                new EntityData(ActorDataIds.NAME.getValue(), EntityDataTypesBedrock.INT, 17));
+        assertEquals("", actor.nativeActorSnapshot().name());
     }
 
 }

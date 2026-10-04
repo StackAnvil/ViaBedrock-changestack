@@ -66,7 +66,7 @@ class NativeActorStatesTest {
     }
 
     private static NativeActorMessage.Snapshot snapshot(final UUID uuid, final UUID lifetime, final boolean local, final long runtimeId) {
-        return new NativeActorMessage.Snapshot(uuid, lifetime, local, runtimeId, "minecraft:player", 1F,
+        return new NativeActorMessage.Snapshot(uuid, lifetime, local, runtimeId, "minecraft:player", "", 1F,
                 Set.of(ActorFlags.CHARGING), 1, 2, 0x89ABCDEF, Map.of("fixture:enabled", true));
     }
 

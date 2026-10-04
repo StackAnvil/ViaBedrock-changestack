@@ -25,7 +25,7 @@ class NativeActorMessageTest {
                 "enum", "MixedCase", "bool", true, "int", Integer.MIN_VALUE, "long", Long.MIN_VALUE,
                 "float", -0F, "double", .125D));
         final var snapshot = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), true,
-                Long.MIN_VALUE, "fixture:player", -2F, Set.of(ActorFlags.CHARGING, ActorFlags.USINGITEM),
+                Long.MIN_VALUE, "fixture:player", "§aDinnerbone", -2F, Set.of(ActorFlags.CHARGING, ActorFlags.USINGITEM),
                 -17, 43, 0x89ABCDEF, properties);
         properties.clear();
         final var decoded = (NativeActorMessage.Snapshot) roundTrip(snapshot);
@@ -35,7 +35,7 @@ class NativeActorMessageTest {
         assertThrows(UnsupportedOperationException.class, () -> decoded.properties().clear());
         assertThrows(UnsupportedOperationException.class, () -> decoded.flags().clear());
         final var absent = new NativeActorMessage.Snapshot(snapshot.uuid(), snapshot.lifetime(), false, 2,
-                "fixture:actor", 0F, Set.of(), 0, 0, null, Map.of());
+                "fixture:actor", "", 0F, Set.of(), 0, 0, null, Map.of());
         assertEquals(absent, roundTrip(absent));
         assertEquals(new NativeActorMessage.Remove(snapshot.uuid(), snapshot.lifetime(), true),
                 roundTrip(new NativeActorMessage.Remove(snapshot.uuid(), snapshot.lifetime(), true)));
@@ -48,7 +48,7 @@ class NativeActorMessageTest {
             NativeActorMessage.TYPE.write(buffer, new NativeActorMessage.Remove(UUID.randomUUID(), UUID.randomUUID(), false));
             final byte[] valid = new byte[buffer.readableBytes()];
             buffer.getBytes(0, valid);
-            buffer.setByte(0, 2);
+            buffer.setByte(0, 3);
             assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.TYPE.read(buffer));
             buffer.clear().writeBytes(valid).setByte(1, 0);
             assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.TYPE.read(buffer));
@@ -68,7 +68,7 @@ class NativeActorMessageTest {
         final var buffer = Unpooled.buffer();
         try {
             final var snapshot = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
-                    "fixture:actor", 1F, Set.of(), 0, 0, null, Map.of());
+                    "fixture:actor", "", 1F, Set.of(), 0, 0, null, Map.of());
             for (int tag : new int[]{2, 99}) {
                 buffer.clear();
                 NativeActorMessage.TYPE.write(buffer, snapshot);
@@ -94,20 +94,20 @@ class NativeActorMessageTest {
                 properties.put("key" + i, 1);
             }
             final var tooMany = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
-                    "fixture:actor", 1F, Set.of(), 0, 0, null, properties);
+                    "fixture:actor", "", 1F, Set.of(), 0, 0, null, properties);
             assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.TYPE.write(buffer, tooMany));
             properties.clear();
             for (int i = 0; i < 300; i++) {
                 properties.put("key" + i, "x".repeat(4096));
             }
             final var tooLarge = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
-                    "fixture:actor", 1F, Set.of(), 0, 0, null, properties);
+                    "fixture:actor", "", 1F, Set.of(), 0, 0, null, properties);
             buffer.clear();
             assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.TYPE.write(buffer, tooLarge));
             buffer.clear().writeZero(NativeActorMessage.MAX_PAYLOAD_BYTES + 1);
             assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.TYPE.read(buffer));
             assertThrows(IllegalArgumentException.class, () -> new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
-                    "fixture:actor", 1F, Set.of(), 0, 0, null, Map.of("mutable", new int[]{1})));
+                    "fixture:actor", "", 1F, Set.of(), 0, 0, null, Map.of("mutable", new int[]{1})));
         } finally {
             buffer.release();
         }

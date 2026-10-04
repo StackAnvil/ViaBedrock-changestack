@@ -379,11 +379,14 @@ public class Entity {
     }
 
     public final NativeActorMessage.Snapshot nativeActorSnapshot() {
+        final var name = this.entityData.get(ActorDataIds.NAME);
+        final String nativeName = name != null && name.dataType() == EntityDataTypesBedrock.STRING
+                && name.value() instanceof String text ? text : "";
         final var spell = this.entityData.get(ActorDataIds.DATA_SPELL_CASTING_COLOR);
         final Integer spellColor = spell != null && spell.dataType() == EntityDataTypesBedrock.INT
                 && spell.value() instanceof Integer color ? color : null;
         return new NativeActorMessage.Snapshot(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity,
-                this.runtimeId(), this.type == null ? "" : this.type, this.scale(), this.entityFlags(),
+                this.runtimeId(), this.type == null ? "" : this.type, nativeName, this.scale(), this.entityFlags(),
                 this.nativeMetadataInt(ActorDataIds.VARIANT), this.nativeMetadataInt(ActorDataIds.MARK_VARIANT), spellColor, this.entityProperties());
     }
 

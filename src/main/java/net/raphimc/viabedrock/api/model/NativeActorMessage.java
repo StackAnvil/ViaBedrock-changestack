@@ -22,7 +22,7 @@ import java.util.TreeMap;
 /** Immutable native inputs, independent of frontend translation objects. */
 public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, NativeActorMessage.Remove {
 
-    String CHANNEL = "viabedrock:actor_state";
+    String CHANNEL = "viabedrock:actor_state_v2";
     int MAX_PAYLOAD_BYTES = 1 << 20;
     int MAX_PROPERTIES = 4096;
     StringType STRING = new StringType(4096);
@@ -30,7 +30,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
         @Override
         public NativeActorMessage read(final ByteBuf buffer) {
             if (buffer.readableBytes() > MAX_PAYLOAD_BYTES
-                    || Types.VAR_INT.readPrimitive(buffer) != 1
+                    || Types.VAR_INT.readPrimitive(buffer) != 2
                     || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                 throw new IllegalArgumentException("Unsupported native actor state");
             }
@@ -42,6 +42,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
             if (kind == 0) {
                 final long runtimeId = buffer.readLong();
                 final String identifier = STRING.read(buffer);
+                final String actorName = STRING.read(buffer);
                 final float scale = buffer.readFloat();
                 final int variant = buffer.readInt();
                 final int markVariant = buffer.readInt();
@@ -71,7 +72,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                         throw new IllegalArgumentException("Duplicate native actor property");
                     }
                 }
-                message = new Snapshot(uuid, lifetime, local, runtimeId, identifier, scale, flags, variant, markVariant, spellColor, properties);
+                message = new Snapshot(uuid, lifetime, local, runtimeId, identifier, actorName, scale, flags, variant, markVariant, spellColor, properties);
             } else if (kind == 1) {
                 message = new Remove(uuid, lifetime, local);
             } else {
@@ -86,7 +87,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
         @Override
         public void write(final ByteBuf buffer, final NativeActorMessage message) {
             final int start = buffer.writerIndex();
-            Types.VAR_INT.writePrimitive(buffer, 1);
+            Types.VAR_INT.writePrimitive(buffer, 2);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             buffer.writeByte(message instanceof Snapshot ? 0 : 1);
             Types.UUID.write(buffer, message.uuid());
@@ -95,6 +96,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
             if (message instanceof Snapshot snapshot) {
                 buffer.writeLong(snapshot.runtimeId);
                 STRING.write(buffer, snapshot.identifier);
+                STRING.write(buffer, snapshot.name);
                 buffer.writeFloat(snapshot.scale).writeInt(snapshot.variant).writeInt(snapshot.markVariant);
                 buffer.writeBoolean(snapshot.spellColor != null);
                 if (snapshot.spellColor != null) {
@@ -149,7 +151,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
 
     boolean localPlayer();
 
-    record Snapshot(UUID uuid, UUID lifetime, boolean localPlayer, long runtimeId, String identifier,
+    record Snapshot(UUID uuid, UUID lifetime, boolean localPlayer, long runtimeId, String identifier, String name,
                     float scale, Set<ActorFlags> flags, int variant, int markVariant, Integer spellColor,
                     Map<String, Object> properties) implements NativeActorMessage {
         public Snapshot {

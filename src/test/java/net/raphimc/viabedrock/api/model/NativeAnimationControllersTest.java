@@ -63,7 +63,7 @@ class NativeAnimationControllersTest {
         final var actors = new NativeActorStates();
         final UUID local = UUID.randomUUID();
         final var actor = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), true, 17,
-                "minecraft:player", 1F, Set.of(), 0, 0, null, Map.of());
+                "minecraft:player", "", 1F, Set.of(), 0, 0, null, Map.of());
         actors.apply(actor, local);
         final var command = new ActorAnimationCommand("raise", "default", "0", 1, "slot", 0);
         final var target = new NativeAnimationMessage.Target(actor.uuid(), actor.lifetime(), true);
@@ -77,7 +77,7 @@ class NativeAnimationControllersTest {
         actors.apply(new NativeAnimationMessage(command, List.of(new NativeAnimationMessage.Target(actor.uuid(), UUID.randomUUID(), true))), local);
         assertEquals(1, state.snapshot().revision());
         final var replacement = new NativeActorMessage.Snapshot(actor.uuid(), UUID.randomUUID(), true, actor.runtimeId(),
-                actor.identifier(), actor.scale(), actor.flags(), 0, 0, null, Map.of());
+                actor.identifier(), actor.name(), actor.scale(), actor.flags(), 0, 0, null, Map.of());
         actors.apply(replacement, local);
         assertNull(actors.animations(local));
         actors.apply(new NativeAnimationMessage(command, List.of(target)), local);
