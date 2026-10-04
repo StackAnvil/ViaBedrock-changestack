@@ -30,11 +30,10 @@ import java.util.Optional;
 import java.util.HashMap;
 import java.util.Map;
 
-public record EntityPropertyList(List<EntityProperty> intProperties, List<EntityProperty.FloatProperty> floatProperties) {
+public record EntityPropertyList(List<EntityProperty> properties) {
 
     public EntityPropertyList {
-        intProperties = List.copyOf(intProperties);
-        floatProperties = List.copyOf(floatProperties);
+        properties = List.copyOf(properties);
     }
 
     public static Optional<EntityPropertyList> fromTag(final CompoundTag tag) {
@@ -43,38 +42,37 @@ public record EntityPropertyList(List<EntityProperty> intProperties, List<Entity
             return Optional.empty();
         }
 
-        final List<EntityProperty> integers = new ArrayList<>();
-        final List<EntityProperty.FloatProperty> floats = new ArrayList<>();
+        final List<EntityProperty> properties = new ArrayList<>(definitions.size());
         for (CompoundTag definition : definitions) {
             final String name = definition.getString("name");
             if (name == null || name.isBlank() || !definition.contains("type")) {
                 return Optional.empty();
             }
             switch (definition.getInt("type")) {
-                case 0 -> integers.add(new EntityProperty.IntProperty(name, definition.getInt("min"), definition.getInt("max")));
-                case 1 -> floats.add(new EntityProperty.FloatProperty(name, definition.getFloat("min"), definition.getFloat("max")));
-                case 2 -> integers.add(new EntityProperty.BooleanProperty(name));
+                case 0 -> properties.add(new EntityProperty.IntProperty(name, definition.getInt("min"), definition.getInt("max")));
+                case 1 -> properties.add(new EntityProperty.FloatProperty(name, definition.getFloat("min"), definition.getFloat("max")));
+                case 2 -> properties.add(new EntityProperty.BooleanProperty(name));
                 case 3 -> {
                     final ListTag<StringTag> values = definition.getListTag("enum", StringTag.class);
                     if (values == null || values.isEmpty()) {
                         return Optional.empty();
                     }
-                    integers.add(new EntityProperty.EnumProperty(name, values.stream().map(StringTag::getValue).toList()));
+                    properties.add(new EntityProperty.EnumProperty(name, values.stream().map(StringTag::getValue).toList()));
                 }
                 default -> {
                     return Optional.empty();
                 }
             }
         }
-        return Optional.of(new EntityPropertyList(integers, floats));
+        return Optional.of(new EntityPropertyList(properties));
     }
 
     public List<IntValue> resolveInts(final Int2IntMap values) {
         final List<IntValue> resolved = new ArrayList<>(values.size());
         for (Int2IntMap.Entry entry : values.int2IntEntrySet()) {
             final int index = entry.getIntKey();
-            if (index >= 0 && index < this.intProperties.size()) {
-                resolved.add(new IntValue(this.intProperties.get(index), entry.getIntValue()));
+            if (index >= 0 && index < this.properties.size() && !(this.properties.get(index) instanceof EntityProperty.FloatProperty)) {
+                resolved.add(new IntValue(this.properties.get(index), entry.getIntValue()));
             }
         }
         return resolved;
@@ -84,8 +82,8 @@ public record EntityPropertyList(List<EntityProperty> intProperties, List<Entity
         final List<FloatValue> resolved = new ArrayList<>(values.size());
         for (Int2ObjectMap.Entry<Float> entry : values.int2ObjectEntrySet()) {
             final int index = entry.getIntKey();
-            if (index >= 0 && index < this.floatProperties.size()) {
-                resolved.add(new FloatValue(this.floatProperties.get(index), entry.getValue()));
+            if (index >= 0 && index < this.properties.size() && this.properties.get(index) instanceof EntityProperty.FloatProperty property) {
+                resolved.add(new FloatValue(property, entry.getValue()));
             }
         }
         return resolved;

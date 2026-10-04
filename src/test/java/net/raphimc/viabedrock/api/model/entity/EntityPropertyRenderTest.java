@@ -27,13 +27,14 @@ class EntityPropertyRenderTest {
     private static final EntityPropertyList DEFINITIONS = new EntityPropertyList(List.of(
         new EntityProperty.BooleanProperty("example:show_hat"),
         new EntityProperty.IntProperty("example:hat", 0, 10),
-        new EntityProperty.EnumProperty("example:color", List.of("red", "blue"))
-    ), List.of(new EntityProperty.FloatProperty("example:size", 0, 2)));
+        new EntityProperty.EnumProperty("example:color", List.of("red", "blue")),
+        new EntityProperty.FloatProperty("example:size", 0, 2)
+    ));
 
     @Test
     void retainsTypedSparseUpdatesAndImmutableSnapshots() {
         final Entity actor = new Entity(null, 1, 2, "example:actor", 3, UUID.randomUUID(), EntityTypes26_3.INTERACTION);
-        actor.retainEntityProperties(DEFINITIONS.resolveValues(values(Map.of(0, 1, 1, 2, 2, 1), Map.of(0, 1.5F))));
+        actor.retainEntityProperties(DEFINITIONS.resolveValues(values(Map.of(0, 1, 1, 2, 2, 1), Map.of(3, 1.5F))));
         final Map<String, Object> snapshot = actor.entityProperties();
         assertEquals(Map.of("example:show_hat", true, "example:hat", 2, "example:color", "blue", "example:size", 1.5F), snapshot);
         assertThrows(UnsupportedOperationException.class, () -> snapshot.put("example:hat", 5));
@@ -43,7 +44,7 @@ class EntityPropertyRenderTest {
         assertEquals(2, actor.entityProperties().get("example:hat"));
         assertEquals(true, snapshot.get("example:show_hat"));
 
-        actor.retainEntityProperties(DEFINITIONS.resolveValues(values(Map.of(2, 9, 99, 7), Map.of(0, Float.NaN, 99, 1F))));
+        actor.retainEntityProperties(DEFINITIONS.resolveValues(values(Map.of(2, 9, 99, 7), Map.of(3, Float.NaN, 99, 1F))));
         assertEquals("blue", actor.entityProperties().get("example:color"));
         assertEquals(1.5F, actor.entityProperties().get("example:size"));
         assertEquals(4, actor.entityProperties().size());

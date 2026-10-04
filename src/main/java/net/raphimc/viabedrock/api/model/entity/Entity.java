@@ -21,6 +21,10 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
@@ -64,6 +68,8 @@ public class Entity {
     protected Position3f rotation = Position3f.ZERO;
     protected boolean onGround;
     protected final Map<ActorDataIds, EntityData> entityData = new EnumMap<>(ActorDataIds.class);
+    private final UUID nativeLifetime = UUID.randomUUID();
+    private NativeActorMessage.Snapshot publishedNativeState;
     private final Map<String, Object> entityProperties = new HashMap<>();
     protected String name;
     protected int age;
@@ -128,6 +134,10 @@ public class Entity {
     }
 
     public void remove() {
+        if (this.publishedNativeState != null && this.nativeStateAvailable()) {
+            this.sendNativeActorMessage(new NativeActorMessage.Remove(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity));
+            this.publishedNativeState = null;
+        }
         if (this.hasBossBar) {
             this.hasBossBar = false;
             final PacketWrapper bossEvent = PacketWrapper.create(ClientboundPackets26_3.BOSS_EVENT, this.user);
@@ -365,6 +375,47 @@ public class Entity {
     }
 
     protected void onEntityDataChanged() {
+        this.sendNativeActorSnapshot();
+    }
+
+    public final NativeActorMessage.Snapshot nativeActorSnapshot() {
+        final var spell = this.entityData.get(ActorDataIds.DATA_SPELL_CASTING_COLOR);
+        final Integer spellColor = spell != null && spell.dataType() == EntityDataTypesBedrock.INT
+                && spell.value() instanceof Integer color ? color : null;
+        return new NativeActorMessage.Snapshot(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity,
+                this.runtimeId(), this.type == null ? "" : this.type, this.scale(), this.entityFlags(),
+                this.nativeMetadataInt(ActorDataIds.VARIANT), this.nativeMetadataInt(ActorDataIds.MARK_VARIANT), spellColor, this.entityProperties());
+    }
+
+    public final void sendNativeActorSnapshot() {
+        if (!this.nativeStateAvailable() || this.user.get(EntityTracker.class).getEntityByUid(this.uniqueId()) != this) {
+            return;
+        }
+        final var snapshot = this.nativeActorSnapshot();
+        if (!snapshot.equals(this.publishedNativeState)) {
+            this.sendNativeActorMessage(snapshot);
+            this.publishedNativeState = snapshot;
+        }
+    }
+
+    private boolean nativeStateAvailable() {
+        return this.user != null && this.user.get(EntityTracker.class) != null
+                && this.user.get(ChannelStorage.class) != null
+                && this.user.getProtocolInfo().getServerState() == State.PLAY
+                && this.user.get(ChannelStorage.class).hasChannel(NativeActorMessage.CHANNEL)
+                && this.user.get(EntityTracker.class).nativeActorsJoined();
+    }
+
+    private int nativeMetadataInt(final ActorDataIds id) {
+        final var value = this.entityData.get(id);
+        return value != null && value.value() instanceof Number number ? number.intValue() : 0;
+    }
+
+    private void sendNativeActorMessage(final NativeActorMessage message) {
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        payload.write(Types.STRING, NativeActorMessage.CHANNEL);
+        payload.write(NativeActorMessage.TYPE, message);
+        payload.send(BedrockProtocol.class);
     }
 
     public record BoundingBoxDimensions(Optional<Float> width, Optional<Float> height) {
