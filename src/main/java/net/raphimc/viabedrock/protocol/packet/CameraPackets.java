@@ -14,12 +14,30 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CameraShakeAction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CameraShakeType;
 import net.raphimc.viabedrock.protocol.model.CameraInstruction;
+import net.raphimc.viabedrock.protocol.model.CameraPreset;
+import net.raphimc.viabedrock.protocol.model.CameraPresetRegistry;
 import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 public final class CameraPackets {
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.CAMERA_PRESETS, null, wrapper -> {
+            wrapper.cancel();
+            final var presets = wrapper.read(CameraPreset.LIST_TYPE);
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                throw new IllegalArgumentException("Unexpected camera preset fields");
+            }
+            try {
+                final CameraPresetRegistry registry = new CameraPresetRegistry(presets);
+                wrapper.user().get(CameraEffectsStorage.class).setPresets(registry);
+                if (!registry.unresolved().isEmpty()) {
+                    ViaBedrock.getPlatform().getLogger().warning("Unresolved camera presets: " + registry.unresolved());
+                }
+            } catch (final IllegalArgumentException exception) {
+                ViaBedrock.getPlatform().getLogger().warning("Ignoring invalid camera presets: " + exception.getMessage());
+            }
+        });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CAMERA_SHAKE,
                 null,

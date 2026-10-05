@@ -21,6 +21,7 @@ import net.raphimc.viabedrock.api.model.CameraShakeState;
 import net.raphimc.viabedrock.api.model.CameraShakeTimeline;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.CameraInstruction;
+import net.raphimc.viabedrock.protocol.model.CameraPresetRegistry;
 
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -36,6 +37,7 @@ public final class CameraEffectsStorage extends StoredObject {
     private long shakeSequence;
     private boolean joined;
     private CameraInstruction lastInstruction;
+    private CameraPresetRegistry presets = CameraPresetRegistry.EMPTY;
 
     public CameraEffectsStorage(final UserConnection user) {
         super(user);
@@ -43,6 +45,14 @@ public final class CameraEffectsStorage extends StoredObject {
 
     public CameraInstruction lastInstruction() {
         return this.lastInstruction;
+    }
+
+    public CameraPresetRegistry presets() {
+        return this.presets;
+    }
+
+    public void setPresets(final CameraPresetRegistry presets) {
+        this.presets = presets;
     }
 
     public void apply(final CameraInstruction instruction) {
