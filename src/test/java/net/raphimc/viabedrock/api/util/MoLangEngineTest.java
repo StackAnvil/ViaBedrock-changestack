@@ -6,12 +6,20 @@
 package net.raphimc.viabedrock.api.util;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.redlance.mocha.parser.ParseException;
+import com.google.gson.JsonParser;
 import org.redlance.mocha.runtime.Scope;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.Function;
 import org.redlance.mocha.runtime.value.Value;
 
 import java.util.Map;
+import java.util.List;
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -35,22 +43,22 @@ class MoLangEngineTest {
     @Test
     void assignsConditionalResultsAfterLogicalExpressions() throws Exception {
         final Scope scope = scope();
-        assertEquals(2D, MoLangEngine.eval(scope, "v.frames = 1 && 1 ? 2 : 1; v.frames").getAsNumber());
-        assertEquals(1D, MoLangEngine.eval(scope, "v.frames = 1 && 0 ? 2 : 1; v.frames").getAsNumber());
-        assertEquals(2D, MoLangEngine.eval(scope, "v.animated = 1 && 1; v.frames = v.animated ? 2 : 1; v.frames").getAsNumber());
-        assertEquals(3D, MoLangEngine.eval(scope, "v.a = v.b = 0 ? 2 : 3; v.a + v.b - 3").getAsNumber());
-        assertEquals(4D, MoLangEngine.eval(scope, "v.a = 0 ? 2 : 0 ? 3 : 4; v.a").getAsNumber());
+        assertEquals(2D, MoLangEngine.eval(scope, "v.frames = 1 && 1 ? 2 : 1; return v.frames;").getAsNumber());
+        assertEquals(1D, MoLangEngine.eval(scope, "v.frames = 1 && 0 ? 2 : 1; return v.frames;").getAsNumber());
+        assertEquals(2D, MoLangEngine.eval(scope, "v.animated = 1 && 1; v.frames = v.animated ? 2 : 1; return v.frames;").getAsNumber());
+        assertEquals(3D, MoLangEngine.eval(scope, "v.a = v.b = 0 ? 2 : 3; return v.a + v.b - 3;").getAsNumber());
+        assertEquals(4D, MoLangEngine.eval(scope, "v.a = 0 ? 2 : 0 ? 3 : 4; return v.a;").getAsNumber());
     }
 
     @Test
     void preservesExplicitAssignmentConditionsAndNestedBoundaries() throws Exception {
         final Scope scope = scope();
         scope.set("first", (Function<Object>) (context, arguments) -> arguments.next().eval());
-        assertEquals(2D, MoLangEngine.eval(scope, "(v.a = 1) ? 2 : 3").getAsNumber());
+        assertEquals(2D, MoLangEngine.eval(scope, "return (v.a = 1) ? 2 : 3;").getAsNumber());
         assertEquals(1D, MoLangEngine.eval(scope, "v.a").getAsNumber());
-        assertEquals(3D, MoLangEngine.eval(scope, "v.a = first((v.b = 0 ? 2 : 3), 1); v.a").getAsNumber());
-        assertEquals(2D, MoLangEngine.eval(scope, "1 ? v.a = 2 : v.a = 3; v.a").getAsNumber());
-        assertEquals("a=b?:c", MoLangEngine.eval(scope, "v.text = 'a=b?:c'; v.text").getAsString());
+        assertEquals(3D, MoLangEngine.eval(scope, "v.a = first((v.b = 0 ? 2 : 3), 1); return v.a;").getAsNumber());
+        assertEquals(2D, MoLangEngine.eval(scope, "1 ? v.a = 2 : v.a = 3; return v.a;").getAsNumber());
+        assertEquals("a=b?:c", MoLangEngine.eval(scope, "v.text = 'a=b?:c'; return v.text;").getAsString());
     }
 
     @Test
@@ -76,11 +84,77 @@ class MoLangEngineTest {
         assertEquals(0F, MoLangEngine.eval(scope, "16777216 + 1 - 16777216").getAsNumber());
         assertTrue(MoLangEngine.eval(scope, "(0.1 + 0.2) == 0.3").getAsBoolean());
         assertTrue(MoLangEngine.eval(scope, "16777217 == 16777216").getAsBoolean());
-        assertEquals(0F, MoLangEngine.eval(scope, "v.number = 16777216; v.number = v.number + 1; v.number - 16777216").getAsNumber());
+        assertEquals(0F, MoLangEngine.eval(scope, "v.number = 16777216; v.number = v.number + 1; return v.number - 16777216;").getAsNumber());
         final MutableObjectBinding queries = new MutableObjectBinding();
         MoLangEngine.bindPropertyQueries(queries, Map.of("example:amount", 16777217));
         scope.set("q", queries);
         assertEquals(0F, MoLangEngine.eval(scope, "q.property('example:amount') - 16777216").getAsNumber());
+    }
+
+    @Test
+    void sharesStatementAdmissionDecimalFractionsAndReaderParsing() throws Exception {
+        final Scope scope = scope();
+        MoLangEngine.eval(scope, "v.a=7;");
+        for (final String expression : List.of(";", " ;2", "1;2", "v.a=2", "(v.a=2)?1:0")) {
+            assertThrows(ParseException.class, () -> MoLangEngine.eval(scope, expression));
+        }
+        assertEquals(7F, MoLangEngine.eval(scope, "v.a").getAsNumber());
+        assertEquals(.75F, MoLangEngine.eval(scope, ".5+.25F").getAsNumber());
+        assertEquals(-.5F, MoLangEngine.eval(scope, "-.5").getAsNumber());
+        assertEquals(1F, MoLangEngine.eval(scope, "1.").getAsNumber());
+        assertEquals("a=b;c", MoLangEngine.eval(scope, "'a=b;c'").getAsString());
+        assertEquals(2F, MoLangEngine.eval(scope, MoLangEngine.parse(new StringReader("v.a=2;return v.a; \n\t"))).getAsNumber());
+        assertThrows(IOException.class, () -> MoLangParser.parse("(".repeat(70) + "1" + ")".repeat(70)));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_MOLANG_STATEMENT_REFERENCE", matches = ".+")
+    void matchesNativeStatementAdmissionAndQuotedTokens() throws Exception {
+        final var fixture = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_MOLANG_STATEMENT_REFERENCE")))).getAsJsonObject();
+        for (final var element : fixture.getAsJsonArray("cases")) {
+            final var row = element.getAsJsonObject();
+            final String expression = row.getAsJsonObject("input").getAsJsonObject("direction").getAsJsonArray("custom_direction").get(1).getAsString();
+            final boolean rejected = row.getAsJsonArray("rejected").get(0).getAsInt() != 0;
+            if (rejected) {
+                assertThrows(ParseException.class, () -> MoLangEngine.parse(expression), expression);
+            } else {
+                assertDoesNotThrow(() -> MoLangEngine.parse(expression), expression);
+            }
+        }
+        assertFalse(fixture.getAsJsonArray("cases").isEmpty());
+    }
+
+    @Test
+    void returnsZeroForStatementsAndPreservesExplicitScopeReturns() throws Exception {
+        final Scope scope = scope();
+        assertEquals(0F, MoLangEngine.eval(scope, "v.a=7;v.a+1;").getAsNumber());
+        assertEquals(7F, MoLangEngine.eval(scope, "v.a").getAsNumber());
+        assertEquals(0F, MoLangEngine.eval(scope, "1?2:3;").getAsNumber());
+        assertEquals(2F, MoLangEngine.eval(scope, "1?2:3").getAsNumber());
+        assertEquals(0F, MoLangEngine.eval(scope, "return 2").getAsNumber());
+        assertEquals(2F, MoLangEngine.eval(scope, "1?{return 2;};").getAsNumber());
+        assertEquals(0F, MoLangEngine.eval(scope, "0?{return 2;};").getAsNumber());
+        assertThrows(ParseException.class, () -> MoLangEngine.parse("return 2;3;"));
+        assertThrows(ParseException.class, () -> MoLangEngine.parse("1?return 2:3;"));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_MOLANG_EVALUATION_REFERENCE", matches = ".+")
+    void matchesNativeConstantStatementResults() throws Exception {
+        final var fixture = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_MOLANG_EVALUATION_REFERENCE")))).getAsJsonObject();
+        for (final var element : fixture.getAsJsonArray("cases")) {
+            final var row = element.getAsJsonObject();
+            final String expression = row.getAsJsonObject("input").getAsJsonObject("direction").getAsJsonArray("custom_direction").get(1).getAsString();
+            if (row.getAsJsonArray("rejected").get(0).getAsInt() != 0) {
+                assertThrows(ParseException.class, () -> MoLangEngine.parse(expression), expression);
+            } else {
+                for (final var sample : row.getAsJsonArray("samples")) {
+                    final float expected = sample.getAsJsonObject().getAsJsonArray("direction").get(1).getAsFloat();
+                    assertEquals(expected, MoLangEngine.eval(scope(), expression).getAsNumber(), expression);
+                }
+            }
+        }
+        assertFalse(fixture.getAsJsonArray("cases").isEmpty());
     }
 
     private static Scope scope() {

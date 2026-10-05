@@ -52,7 +52,7 @@ class MoLangMathTest {
         final MutableObjectBinding variables = new MutableObjectBinding();
         scope.set("v", variables);
         assertEquals(1.25F, MoLangEngine.eval(scope,
-                "v.n=0; return math.lerprotate(v.n=v.n+1,v.n=v.n+1,(v.n=v.n+1)/12)").getAsNumber());
+                "v.n=0; return math.lerprotate(v.n=v.n+1,v.n=v.n+1,(v.n=v.n+1)/12);").getAsNumber());
         assertEquals(3F, variables.get("n").getAsNumber());
         assertEquals(-180F, MoLangEngine.eval(scope, "math.min_angle(180)").getAsNumber());
         assertEquals(.25F, MoLangEngine.eval(scope, "math.ease_in_quad(0,1,0.5)").getAsNumber());
