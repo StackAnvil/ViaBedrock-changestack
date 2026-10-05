@@ -52,6 +52,7 @@ import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.PacketSyncStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.protocol.storage.HudVisibilityStorage;
+import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.nio.charset.StandardCharsets;
@@ -167,6 +168,7 @@ public final class MultiStatePackets {
             }
             wrapper.user().get(PlayerInputStorage.class).sendSnapshot();
             wrapper.user().get(HudVisibilityStorage.class).sendSnapshot();
+            wrapper.user().get(CameraEffectsStorage.class).sendSnapshot();
 
             if (channels.contains(ViaBedrockUtilityInterface.CONFIRM_CHANNEL)) {
                 ViaBedrockUtilityInterface.confirmPresence(wrapper.user());

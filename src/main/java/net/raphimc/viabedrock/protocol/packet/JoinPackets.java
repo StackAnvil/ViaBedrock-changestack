@@ -591,6 +591,8 @@ public final class JoinPackets {
         user.get(PlayerInputStorage.class).sendSnapshot();
         user.get(HudVisibilityStorage.class).markJoined();
         user.get(HudVisibilityStorage.class).sendSnapshot();
+        user.get(CameraEffectsStorage.class).markJoined();
+        user.get(CameraEffectsStorage.class).sendSnapshot();
 
         clientPlayer.createTeam();
         clientPlayer.sendInitialEntityData();
