@@ -24,7 +24,7 @@ public final class CameraPackets {
             try {
                 wrapper.user().get(CameraEffectsStorage.class).apply(instruction);
             } catch (final IllegalArgumentException exception) {
-                ViaBedrock.getPlatform().getLogger().warning("Ignoring invalid camera fade: " + exception.getMessage());
+                ViaBedrock.getPlatform().getLogger().warning("Ignoring invalid camera effect: " + exception.getMessage());
             }
         });
     }

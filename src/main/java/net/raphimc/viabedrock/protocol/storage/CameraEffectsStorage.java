@@ -13,6 +13,9 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.api.model.CameraFadeState;
 import net.raphimc.viabedrock.api.model.CameraFadeTimeline;
+import net.raphimc.viabedrock.api.model.CameraEase;
+import net.raphimc.viabedrock.api.model.CameraFovState;
+import net.raphimc.viabedrock.api.model.CameraFovTimeline;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.CameraInstruction;
 
@@ -20,6 +23,9 @@ public final class CameraEffectsStorage extends StoredObject {
 
     private final CameraFadeTimeline fade = new CameraFadeTimeline();
     private long updatedAt;
+    private final CameraFovTimeline fov = new CameraFovTimeline();
+    private long fovUpdatedAt;
+    private long fovSequence;
     private boolean joined;
     private CameraInstruction lastInstruction;
 
@@ -33,11 +39,29 @@ public final class CameraEffectsStorage extends StoredObject {
 
     public void apply(final CameraInstruction instruction) {
         this.lastInstruction = instruction;
+        final CameraFovState.Command fovCommand;
+        if (instruction.fieldOfView() != null) {
+            fovCommand = new CameraFovState.Command(instruction.fieldOfView().value(), instruction.fieldOfView().easeTime(),
+                    CameraEase.fromName(instruction.fieldOfView().easeType()), instruction.fieldOfView().clear());
+        } else if (Boolean.TRUE.equals(instruction.clear())) {
+            fovCommand = new CameraFovState.Command(0, 0, CameraEase.LINEAR, true);
+        } else {
+            fovCommand = null;
+        }
         if (instruction.fade() != null) {
             final long now = System.nanoTime();
             this.fade.apply(instruction.fade(), this.elapsed(now));
             this.updatedAt = now;
-            this.sendSnapshot();
+            this.sendFade();
+        }
+        if (fovCommand != null) {
+            final long now = System.nanoTime();
+            this.fov.advance(elapsed(this.fovUpdatedAt, now));
+            final var rendered = this.fov.state().active() ? this.fov.state().current() : CameraFovState.Value.LOCAL;
+            this.fov.apply(fovCommand, rendered, CameraFovState.Value.LOCAL);
+            this.fovUpdatedAt = now;
+            this.fovSequence++;
+            this.sendFov(fovCommand);
         }
     }
 
@@ -46,18 +70,41 @@ public final class CameraEffectsStorage extends StoredObject {
     }
 
     public void sendSnapshot() {
-        if (!this.joined || this.user().getProtocolInfo().getServerState() != State.PLAY
-                || !this.user().get(ChannelStorage.class).hasChannel(CameraFadeState.CHANNEL)) {
+        this.sendFade();
+        this.sendFov(null);
+    }
+
+    private void sendFade() {
+        if (this.canSend(CameraFadeState.CHANNEL)) {
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+            packet.write(Types.STRING, CameraFadeState.CHANNEL);
+            packet.write(CameraFadeState.TYPE, this.fade.snapshot(this.elapsed(System.nanoTime())));
+            packet.send(BedrockProtocol.class);
+        }
+    }
+
+    private void sendFov(final CameraFovState.Command command) {
+        if (!this.canSend(CameraFovState.CHANNEL)) {
             return;
         }
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
-        packet.write(Types.STRING, CameraFadeState.CHANNEL);
-        packet.write(CameraFadeState.TYPE, this.fade.snapshot(this.elapsed(System.nanoTime())));
+        packet.write(Types.STRING, CameraFovState.CHANNEL);
+        packet.write(CameraFovState.TYPE, new CameraFovState(this.fovSequence,
+                elapsed(this.fovUpdatedAt, System.nanoTime()), this.fov.state(), command));
         packet.send(BedrockProtocol.class);
     }
 
+    private boolean canSend(final String channel) {
+        return this.joined && this.user().getProtocolInfo().getServerState() == State.PLAY
+                && this.user().get(ChannelStorage.class).hasChannel(channel);
+    }
+
     private float elapsed(final long now) {
-        return this.updatedAt == 0 ? 0 : Math.max(0, (now - this.updatedAt) / 1_000_000_000F);
+        return elapsed(this.updatedAt, now);
+    }
+
+    private static float elapsed(final long updatedAt, final long now) {
+        return updatedAt == 0 ? 0 : Math.max(0, (now - updatedAt) / 1_000_000_000F);
     }
 
 }
