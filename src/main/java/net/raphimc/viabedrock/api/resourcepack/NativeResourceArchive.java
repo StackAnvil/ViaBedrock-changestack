@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.api.resourcepack;
 
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.ResourcePackZipWriter;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 import java.io.ByteArrayOutputStream;
@@ -20,10 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.function.Predicate;
-import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
-import java.util.zip.ZipOutputStream;
 
 /** Bounded deterministic archives retain every source pack index, including empty packs. */
 final class NativeResourceArchive {
@@ -36,16 +35,15 @@ final class NativeResourceArchive {
     static byte[] encode(final List<Content> packs, final Predicate<String> permitted,
                          final List<String> paths, final List<String> extensions) throws IOException {
         final List<Map<String, byte[]>> selected = select(packs, permitted, paths, extensions);
-        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
-            zip.setLevel(Deflater.BEST_SPEED);
-            put(zip, "header", ByteBuffer.allocate(12).putInt(1).putInt(ProtocolConstants.BEDROCK_PROTOCOL_VERSION).putInt(selected.size()).array());
-            for (int index = 0; index < selected.size(); index++) {
-                for (final var file : selected.get(index).entrySet()) {
-                    put(zip, index + "/" + file.getKey(), file.getValue());
-                }
+        final List<ResourcePackZipWriter.Entry> entries = new ArrayList<>();
+        entries.add(new ResourcePackZipWriter.Entry("header", ByteBuffer.allocate(12).putInt(1).putInt(ProtocolConstants.BEDROCK_PROTOCOL_VERSION).putInt(selected.size()).array()));
+        for (int index = 0; index < selected.size(); index++) {
+            for (final var file : selected.get(index).entrySet()) {
+                entries.add(new ResourcePackZipWriter.Entry(index + "/" + file.getKey(), file.getValue()));
             }
         }
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ResourcePackZipWriter.write(entries, bytes);
         return bytes.toByteArray();
     }
 
@@ -141,14 +139,6 @@ final class NativeResourceArchive {
                 throw new IOException("Invalid native resource path");
             }
         }
-    }
-
-    private static void put(final ZipOutputStream zip, final String path, final byte[] bytes) throws IOException {
-        final ZipEntry entry = new ZipEntry(path);
-        entry.setTime(0);
-        zip.putNextEntry(entry);
-        zip.write(bytes);
-        zip.closeEntry();
     }
 
     private NativeResourceArchive() {

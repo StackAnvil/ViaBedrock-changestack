@@ -20,15 +20,18 @@ package net.raphimc.viabedrock.api.resourcepack.content;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -68,6 +71,22 @@ class ResourcePackZipWriterTest {
                     assertArrayEquals(entries.get(i).data(), input.readAllBytes());
                 }
             }
+        }
+    }
+
+    @Test
+    void orderedArchivesKeepTheHeaderBeforeIndexedEntries() throws Exception {
+        final var entries = new ArrayList<ResourcePackZipWriter.Entry>();
+        entries.add(new ResourcePackZipWriter.Entry("header", new byte[]{1}));
+        entries.addAll(entries());
+        final ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ResourcePackZipWriter.write(entries, output);
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(output.toByteArray()))) {
+            for (final var entry : entries) {
+                assertEquals(entry.path(), zip.getNextEntry().getName());
+                assertArrayEquals(entry.data(), zip.readAllBytes());
+            }
+            assertNull(zip.getNextEntry());
         }
     }
 

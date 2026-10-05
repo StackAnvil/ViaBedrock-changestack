@@ -39,7 +39,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /** Compresses large archives in parallel while preserving entry order and bounded working storage. */
-final class ResourcePackZipWriter {
+public final class ResourcePackZipWriter {
 
     private static final long PARALLEL_THRESHOLD = 8 * 1024 * 1024;
 
@@ -49,12 +49,17 @@ final class ResourcePackZipWriter {
     static void write(final Content content, final OutputStream output) throws IOException {
         try (output) {
             final List<Entry> entries = new ArrayList<>();
-            long bytes = 0;
             for (final String path : content.getFilesDeep("", "").stream().sorted().toList()) {
-                final byte[] data = content.get(path);
-                entries.add(new Entry(path, data));
-                bytes += data.length;
+                entries.add(new Entry(path, content.get(path)));
             }
+            write(entries, output);
+        }
+    }
+
+    /** Writes entries in caller order, bounds compression workers and closes the supplied output. */
+    public static void write(final List<Entry> entries, final OutputStream output) throws IOException {
+        try (output) {
+            final long bytes = entries.stream().mapToLong(entry -> entry.data().length).sum();
             final int workers = Math.min(4, Runtime.getRuntime().availableProcessors());
             if (workers > 1 && entries.size() > 1 && bytes >= PARALLEL_THRESHOLD) {
                 writeParallel(entries, output, Path.of(System.getProperty("java.io.tmpdir")), workers);
@@ -116,7 +121,8 @@ final class ResourcePackZipWriter {
         }
     }
 
-    record Entry(String path, byte[] data) {
+    /** Entry bytes remain owned by the caller and must not change during the write. */
+    public record Entry(String path, byte[] data) {
     }
 
     /** Removes late-created worker files after the executor has terminated, including on failed writes. */
