@@ -41,13 +41,6 @@ repositories {
             url = uri(stackAnvilMavenRepo.get())
         }
     }
-    maven {
-        name = "MochaFloats"
-        url = "https://repo.redlance.org/public"
-        content {
-            includeGroup "org.redlance.mochafloats"
-        }
-    }
     //mavenLocal() // Uncomment when updating
     maven {
         name = "ViaVersion"
@@ -132,7 +125,7 @@ dependencies {
     api(cubeConverterDependency) {
         transitive = false
     }
-    api("org.redlance.mochafloats:runtime:6.0.2") {
+    api("org.redlance.mochafloats:runtime:6.1.0") {
         exclude group: "io.netty"
     }
 

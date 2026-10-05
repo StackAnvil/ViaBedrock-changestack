@@ -1,4 +1,4 @@
-MochaFloats 6.0.2 (lexer, parser, runtime)
+MochaFloats 6.1.0 (lexer, parser, runtime)
 https://github.com/PlayerAnimationLibrary/mochafloats
 
 MIT License
