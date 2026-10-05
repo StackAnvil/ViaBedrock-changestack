@@ -99,6 +99,7 @@ class MoLangEngineTest {
             assertThrows(ParseException.class, () -> MoLangEngine.eval(scope, expression));
         }
         assertEquals(7F, MoLangEngine.eval(scope, "v.a").getAsNumber());
+        assertThrows(ParseException.class, () -> MoLangEngine.parse("\0viabedrock_loop(1,2)"));
         assertEquals(.75F, MoLangEngine.eval(scope, ".5+.25F").getAsNumber());
         assertEquals(-.5F, MoLangEngine.eval(scope, "-.5").getAsNumber());
         assertEquals(1F, MoLangEngine.eval(scope, "1.").getAsNumber());
@@ -155,6 +156,46 @@ class MoLangEngineTest {
             }
         }
         assertFalse(fixture.getAsJsonArray("cases").isEmpty());
+    }
+
+    @Test
+    void unwindsNestedReturnsBeforeLaterMutations() throws Exception {
+        final Scope scope = scope();
+        assertEquals(2F, MoLangEngine.eval(scope, "v.a=0;1?{1?{return 2;};v.a=1;};v.a=2;return 3;").getAsNumber());
+        assertEquals(0F, MoLangEngine.eval(scope, "v.a").getAsNumber());
+        assertEquals(4F, MoLangEngine.eval(scope, "loop(3,{1?{return 4;};v.a=1;});v.a=2;return 3;").getAsNumber());
+        assertEquals(0F, MoLangEngine.eval(scope, "v.a").getAsNumber());
+    }
+
+    @Test
+    void countsFloatLoopRemaindersAndTargetsTheNearestLoop() throws Exception {
+        final Scope scope = scope();
+        assertEquals(1F, MoLangEngine.eval(scope, "v.n=0;loop(.5,{v.n=v.n+1;});return v.n;").getAsNumber());
+        assertEquals(2F, MoLangEngine.eval(scope, "v.n=0;loop(1.5,{v.n=v.n+1;});return v.n;").getAsNumber());
+        assertEquals(1025F, MoLangEngine.eval(scope, "v.n=0;loop(1025,{v.n=v.n+1;});return v.n;").getAsNumber());
+        assertEquals(3F, MoLangEngine.eval(scope, "v.n=0;loop(3,{loop(3,{v.n=v.n+1;break;});});return v.n;").getAsNumber());
+        assertEquals(3F, MoLangEngine.eval(scope, "v.n=0;loop(3,{v.n=v.n+1;1?{continue;};v.n=v.n+100;});return v.n;").getAsNumber());
+    }
+
+    @Test
+    void sharesTheHostBudgetAcrossLoopsAndPreservesCompletedMutations() throws Exception {
+        final Scope scope = scope();
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () -> {
+            assertEquals(0F, MoLangEngine.eval(scope, "v.n=0;loop(10000,{v.n=v.n+1;});loop(10000,{v.n=v.n+1;});return v.n;").getAsNumber());
+            assertEquals(16384F, MoLangEngine.eval(scope, "v.n").getAsNumber());
+            assertEquals(0F, MoLangEngine.eval(scope, "loop(1000000,{continue;});return 3;").getAsNumber());
+        });
+    }
+
+    @Test
+    void iteratesArraysWithNestedReturnsAndJumps() throws Exception {
+        final Scope scope = scope();
+        final MutableObjectBinding arrays = new MutableObjectBinding();
+        arrays.set("values", Value.of(new double[]{1, 2, 3}));
+        scope.set("array", arrays);
+        assertEquals(6F, MoLangEngine.eval(scope, "v.sum=0;for_each(v.item,array.values,{v.sum=v.sum+v.item;});return v.sum;").getAsNumber());
+        assertEquals(2F, MoLangEngine.eval(scope, "for_each(v.item,array.values,{v.item==2?{return v.item;};});return 4;").getAsNumber());
+        assertEquals(4F, MoLangEngine.eval(scope, "v.sum=0;for_each(v.item,array.values,{v.item==2?{continue;};v.sum=v.sum+v.item;v.item==3?{break;};});return v.sum;").getAsNumber());
     }
 
     private static Scope scope() {

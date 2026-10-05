@@ -62,9 +62,9 @@ public final class MoLangParser {
             if (parser.complex) {
                 final List<Expression> body = new ArrayList<>(expressions);
                 body.add(FloatExpression.ZERO);
-                return List.copyOf(body);
+                return MoLangControlFlow.lower(body);
             }
-            return expressions;
+            return MoLangControlFlow.lower(expressions);
         }
     }
 
@@ -144,7 +144,7 @@ public final class MoLangParser {
                         } while (true);
                     }
                     this.expect(TokenKind.RPAREN);
-                    left = new CallExpression(left, List.copyOf(arguments));
+                    left = this.call(left, List.copyOf(arguments));
                 } else if (this.kind() == TokenKind.LBRACKET) {
                     this.next();
                     final Expression index = this.expression(0);
@@ -221,6 +221,9 @@ public final class MoLangParser {
                 yield value;
             }
             case LBRACE -> {
+                if (this.kind() == TokenKind.SEMICOLON || this.kind() == TokenKind.RBRACE) {
+                    throw this.error("A scope must begin with an expression");
+                }
                 final List<Expression> body = this.statements(TokenKind.RBRACE);
                 this.expect(TokenKind.RBRACE);
                 yield new ExecutionScopeExpression(body);
@@ -237,6 +240,22 @@ public final class MoLangParser {
                 throw new ParseException(
                         "Expected an expression, found " + token.kind(), this.lexer.cursor());
         };
+    }
+
+    private Expression call(final Expression function, final List<Expression> arguments) throws IOException {
+        if (function instanceof IdentifierExpression identifier) {
+            if (identifier.name().equalsIgnoreCase("loop")) {
+                if (arguments.size() != 2 || !(arguments.get(1) instanceof ExecutionScopeExpression)) {
+                    throw this.error("A loop requires a count and a scope");
+                }
+            } else if (identifier.name().equalsIgnoreCase("for_each")) {
+                if (arguments.size() != 3 || !(arguments.getFirst() instanceof AccessExpression)
+                        || !(arguments.get(2) instanceof ExecutionScopeExpression)) {
+                    throw this.error("A for_each requires a variable, an array and a scope");
+                }
+            }
+        }
+        return new CallExpression(function, arguments);
     }
 
     private static BinaryExpression.Op operation(final TokenKind kind) {

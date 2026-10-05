@@ -18,19 +18,10 @@
 package net.raphimc.viabedrock.api.util;
 
 import org.redlance.mocha.parser.ast.Expression;
-import org.redlance.mocha.parser.ast.BinaryExpression;
-import org.redlance.mocha.parser.ast.CallExpression;
-import org.redlance.mocha.parser.ast.IdentifierExpression;
-import org.redlance.mocha.parser.ast.UnaryExpression;
-import org.redlance.mocha.parser.ast.AccessExpression;
-import org.redlance.mocha.parser.ast.ArrayAccessExpression;
-import org.redlance.mocha.parser.ast.ExecutionScopeExpression;
-import org.redlance.mocha.parser.ast.TernaryConditionalExpression;
-import org.redlance.mocha.runtime.ExpressionInterpreter;
 import org.redlance.mocha.runtime.Scope;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
-import org.redlance.mocha.runtime.value.NumberValue;
 import org.redlance.mocha.runtime.value.Value;
+import org.redlance.mocha.runtime.value.NumberValue;
 import org.redlance.mocha.runtime.value.Function;
 import org.redlance.mocha.runtime.value.ObjectValue;
 
@@ -65,7 +56,7 @@ public final class MoLangEngine {
         final MutableObjectBinding tempBinding = new MutableObjectBinding();
         localScope.set("temp", tempBinding);
         localScope.set("t", tempBinding);
-        localScope.set("viabedrock_equal", (Function<Object>) (context, arguments) -> {
+        localScope.set(MoLangControlFlow.EQUAL, (Function<Object>) (context, arguments) -> {
             final Value left = arguments.next().eval();
             final Value right = arguments.next().eval();
             final boolean equal = left != null && right != null && (left.isString() || right.isString()
@@ -73,26 +64,11 @@ public final class MoLangEngine {
                 : left.getAsNumber() == right.getAsNumber());
             return Value.of(equal);
         });
-        localScope.readOnly(true);
-
-        final ExpressionInterpreter<Void> evaluator = new ExpressionInterpreter<>(null, localScope);
-        evaluator.warnOnReflectiveFunctionUsage(false);
-
-        Value lastResult = NumberValue.zero();
-        for (Expression expression : expressions) {
-            lastResult = expression.visit(evaluator);
-            final Value returnValue = evaluator.popReturnValue();
-            if (returnValue != null) {
-                lastResult = returnValue;
-                break;
-            }
-        }
-
-        return lastResult;
+        return MoLangControlFlow.evaluate(localScope, expressions);
     }
 
     public static List<Expression> parse(final String expression) throws IOException {
-        return MoLangParser.parse(expression).stream().map(MoLangEngine::bindComparisons).toList();
+        return MoLangParser.parse(expression);
     }
 
     public static List<Expression> parse(final Reader reader) throws IOException {
@@ -103,31 +79,6 @@ public final class MoLangEngine {
             source.append(buffer, 0, length);
         }
         return parse(source.toString());
-    }
-
-    private static Expression bindComparisons(final Expression expression) {
-        if (expression instanceof BinaryExpression binary) {
-            final Expression left = bindComparisons(binary.left());
-            final Expression right = bindComparisons(binary.right());
-            if (binary.op() == BinaryExpression.Op.EQ || binary.op() == BinaryExpression.Op.NEQ) {
-                final Expression equality = new CallExpression(new IdentifierExpression("viabedrock_equal"), List.of(left, right));
-                return binary.op() == BinaryExpression.Op.EQ ? equality : new UnaryExpression(UnaryExpression.Op.LOGICAL_NEGATION, equality);
-            }
-            return new BinaryExpression(binary.op(), left, right);
-        } else if (expression instanceof UnaryExpression unary) {
-            return new UnaryExpression(unary.op(), bindComparisons(unary.expression()));
-        } else if (expression instanceof TernaryConditionalExpression ternary) {
-            return new TernaryConditionalExpression(bindComparisons(ternary.condition()), bindComparisons(ternary.trueExpression()), bindComparisons(ternary.falseExpression()));
-        } else if (expression instanceof ExecutionScopeExpression scope) {
-            return new ExecutionScopeExpression(scope.expressions().stream().map(child -> bindComparisons(child)).toList());
-        } else if (expression instanceof CallExpression call) {
-            return new CallExpression(bindComparisons(call.function()), call.arguments().stream().map(child -> bindComparisons(child)).toList());
-        } else if (expression instanceof AccessExpression access) {
-            return new AccessExpression(bindComparisons(access.object()), access.property());
-        } else if (expression instanceof ArrayAccessExpression array) {
-            return new ArrayAccessExpression(bindComparisons(array.array()), bindComparisons(array.index()));
-        }
-        return expression;
     }
 
     private MoLangEngine() {
