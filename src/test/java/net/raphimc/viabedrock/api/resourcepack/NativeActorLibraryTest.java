@@ -59,6 +59,36 @@ class NativeActorLibraryTest {
     }
 
     @Test
+    void sharesEveryEffectKindWithoutShiftingEmptyAndTextureOnlyLayers() throws Exception {
+        final InMemoryContent empty = content(1);
+        final InMemoryContent definitions = content(2);
+        final InMemoryContent textures = content(3);
+        final List<String> paths = List.of("sounds.json", "sounds/sound_definitions.json", "sounds/a.ogg", "sounds/b.fsb", "sounds/c.wav",
+                "texts/en_US.lang", "particles/a.json", "render_controllers/a.json", "textures/a.png", "textures/b.tga", "other/c.png");
+        for (int index = 0; index < paths.size(); index++) {
+            definitions.put(paths.get(index), new byte[]{(byte) index, (byte) (index + 1)});
+        }
+        definitions.put("models/entity/a.json", new byte[]{42});
+        definitions.put("textures/actor.jpg", new byte[]{43});
+        definitions.put("animations/a.json", new byte[]{44});
+        textures.put("textures/a.png", new byte[]{45});
+        final List<ResourcePack> packs = List.of(new ResourcePack(empty), new ResourcePack(definitions), new ResourcePack(textures));
+        final var local = NativeActorLibrary.effects(NativeActorLibrary.resources(packs, pack -> pack != packs.get(0)));
+        final var decoded = NativeActorLibrary.effects(NativeActorLibrary.decode(new ByteArrayInputStream(
+                NativeActorLibrary.encode(packs, pack -> pack != packs.get(0)))));
+        assertEquals(3, decoded.size());
+        assertTrue(decoded.get(0).isEmpty());
+        assertEquals(paths.size(), decoded.get(1).size());
+        for (final String path : paths) {
+            assertArrayEquals(definitions.get(path), decoded.get(1).get(path));
+            assertArrayEquals(local.get(1).get(path), decoded.get(1).get(path));
+        }
+        assertEquals(1, decoded.get(2).size());
+        assertArrayEquals(new byte[]{45}, decoded.get(2).get("textures/a.png"));
+        assertThrows(UnsupportedOperationException.class, () -> decoded.get(1).clear());
+    }
+
+    @Test
     void largeFramedArchivesPreserveProvenanceAndBytesAcrossBufferGrowth() throws Exception {
         final InMemoryContent lower = content(1);
         final InMemoryContent empty = content(2);

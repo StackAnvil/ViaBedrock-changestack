@@ -5,10 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
-import net.raphimc.viabedrock.api.resourcepack.NativeSoundLibrary;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
-import net.raphimc.viabedrock.api.resourcepack.NativeParticleLibrary;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
@@ -23,10 +20,6 @@ public final class NativeEffectsResourceRewriter implements ResourcePackRewriter
 
     @Override
     public void submitTasks(final ResourcePackStorage storage, final Consumer<Supplier<Content>> submitter) {
-        final var packs = storage.getPackStackBottomToTop().stream().map(ResourcePack::content).toList();
-        submitter.accept(() -> archive(NativeSoundLibrary.PATH, () -> NativeSoundLibrary.encode(packs)));
-        submitter.accept(() -> archive(NativeSoundLibrary.TRANSLATIONS_PATH, () -> NativeSoundLibrary.encodeTranslations(packs)));
-        submitter.accept(() -> archive(NativeParticleLibrary.PATH, () -> NativeParticleLibrary.encode(packs)));
         submitter.accept(() -> archive(NativeActorLibrary.PATH, () -> NativeActorLibrary.encode(storage.getPackStackBottomToTop(), storage::isServerPack)));
     }
 

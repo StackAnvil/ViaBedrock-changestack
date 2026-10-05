@@ -9,7 +9,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
+import java.util.UUID;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class SoundTranslationsTest {
 
     @Test
-    void carriesOnlyTranslationsAndPreservesLocaleOverridesAndFallbacks() throws Exception {
+    void resolvesLocaleOverridesAndFallbacksFromTheSharedArchive() throws Exception {
         final var lower = new InMemoryContent();
         final var upper = new InMemoryContent();
         lower.putString("texts/en_US.lang", "first=base\nsecond=fallback\nempty=base\n");
@@ -26,10 +26,13 @@ class SoundTranslationsTest {
         upper.putString("texts/en_US.lang", "second=upper\nmissing=english\n");
         upper.putString("texts/de_DE.lang", "## comment\nfirst=old\r\nfirst=selected=a ## note\nempty=\r\n");
         upper.put("textures/test.png", new byte[]{2});
-        final byte[] archive = NativeSoundLibrary.encodeTranslations(List.of(lower, upper));
-        final var packs = NativeSoundLibrary.decodeTranslations(new ByteArrayInputStream(archive));
-        assertEquals(2, packs.get(0).size());
-        assertEquals(2, packs.get(1).size());
+        final List<ResourcePack> sources = List.of(lower, upper).stream().map(content -> {
+            content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\""
+                    + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
+            return new ResourcePack(content);
+        }).toList();
+        final byte[] archive = NativeActorLibrary.encode(sources, ignored -> true);
+        final var packs = NativeActorLibrary.effects(NativeActorLibrary.decode(new ByteArrayInputStream(archive)));
         final var translations = new SoundTranslations(packs);
         assertEquals("selected=a", translations.translate("first", "de_de"));
         assertEquals("upper", translations.translate("second", "de_DE"));
@@ -37,10 +40,7 @@ class SoundTranslationsTest {
         assertEquals("", translations.translate("empty", "de_de"));
         assertEquals("base", translations.translate("first", "unknown"));
         assertEquals("absent", translations.translate("absent", "de_de"));
-        assertArrayEquals(archive, NativeSoundLibrary.encodeTranslations(List.of(lower, upper)));
-        assertThrows(IOException.class, () -> NativeSoundLibrary.decode(new ByteArrayInputStream(archive)));
-        final byte[] audio = NativeSoundLibrary.encode(List.of(lower, upper));
-        assertThrows(IOException.class, () -> NativeSoundLibrary.decodeTranslations(new ByteArrayInputStream(audio)));
+        assertArrayEquals(archive, NativeActorLibrary.encode(sources, ignored -> true));
     }
 
 }

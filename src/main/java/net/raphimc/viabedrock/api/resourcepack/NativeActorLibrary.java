@@ -5,6 +5,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
@@ -23,6 +25,8 @@ public final class NativeActorLibrary {
 
     public static final String PATH = "assets/viabedrock/actor_library.bin";
     private static final int MAX_PACKS = 4096;
+    private static final List<String> ROOT_PATHS = List.of("manifest.json", "pack_manifest.json", "sounds.json");
+    private static final List<String> EXTENSIONS = List.of(".json", ".material", ".png", ".tga", ".jpg", ".ogg", ".fsb", ".wav", ".lang");
 
     public static byte[] encode(final Collection<ResourcePack> bottomToTop, final Predicate<ResourcePack> server) throws IOException {
         final List<ResourcePack> packs = List.copyOf(bottomToTop);
@@ -38,10 +42,41 @@ public final class NativeActorLibrary {
                 fields.writeByte(server.test(pack) ? 1 : 0);
             }
             NativeResourceArchive.write(packs.stream().map(ResourcePack::content).toList(),
-                    NativeActorLibrary::resource, List.of("manifest.json", "pack_manifest.json", "sounds.json"),
-                    List.of(".json", ".material", ".png", ".tga", ".jpg", ".ogg", ".fsb", ".wav", ".lang"), fields);
+                    NativeActorLibrary::resource, ROOT_PATHS, EXTENSIONS, fields);
         }
         return bytes.toByteArray();
+    }
+
+    /** Selects the same bounded resources as encoding, without compressing them for local consumers. */
+    public static List<Layer> resources(final Collection<ResourcePack> bottomToTop, final Predicate<ResourcePack> server) throws IOException {
+        final List<ResourcePack> packs = List.copyOf(bottomToTop);
+        final List<Map<String, byte[]>> selected = NativeResourceArchive.select(packs.stream().map(ResourcePack::content).toList(),
+                NativeActorLibrary::resource, ROOT_PATHS, EXTENSIONS);
+        final List<Layer> layers = new ArrayList<>(packs.size());
+        for (int index = 0; index < packs.size(); index++) {
+            layers.add(new Layer(server.test(packs.get(index)), selected.get(index)));
+        }
+        return List.copyOf(layers);
+    }
+
+    /** Shares effect dependencies while preserving empty layers and excluding actor-only definitions. */
+    public static List<Map<String, byte[]>> effects(final List<Layer> layers) throws IOException {
+        final List<Content> packs = new ArrayList<>(layers.size());
+        for (final Layer layer : layers) {
+            final InMemoryContent content = new InMemoryContent();
+            layer.resources().forEach(content::put);
+            packs.add(content);
+        }
+        return NativeResourceArchive.select(packs, NativeActorLibrary::effectResource, List.of("sounds.json"),
+                List.of(".json", ".png", ".tga", ".ogg", ".fsb", ".wav", ".lang"));
+    }
+
+    private static boolean effectResource(final String path) {
+        return path.equals("sounds.json")
+                || path.startsWith("sounds/") && (path.endsWith(".json") || path.endsWith(".ogg") || path.endsWith(".fsb") || path.endsWith(".wav"))
+                || path.startsWith("texts/") && path.endsWith(".lang")
+                || path.endsWith(".json") && (path.startsWith("particles/") || path.startsWith("render_controllers/"))
+                || path.endsWith(".png") || path.endsWith(".tga");
     }
 
     public static List<Layer> decode(final InputStream input) throws IOException {
