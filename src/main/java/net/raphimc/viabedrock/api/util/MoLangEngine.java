@@ -28,6 +28,7 @@ import org.redlance.mocha.runtime.value.ObjectValue;
 import java.io.IOException;
 import java.io.Reader;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 
 @SuppressWarnings("UnstableApiUsage")
@@ -77,6 +78,28 @@ public final class MoLangEngine {
     }
 
     private MoLangEngine() {
+    }
+
+    /** Caller-owned compiled source. Evaluation state always belongs to the supplied scope. */
+    public static final class CompiledExpressions {
+
+        private final Map<String, List<Expression>> expressions = new HashMap<>();
+
+        public Value eval(final Scope scope, final String source) throws IOException {
+            List<Expression> compiled = this.expressions.get(source);
+            if (compiled == null) {
+                compiled = List.copyOf(parse(source));
+                this.expressions.put(source, compiled);
+            }
+            return MoLangEngine.eval(scope, compiled);
+        }
+
+        public void runPreAnimation(final Scope scope, final List<String> sources) throws IOException {
+            for (String source : sources) {
+                this.eval(scope, source);
+            }
+        }
+
     }
 
     public static final class Evaluation {

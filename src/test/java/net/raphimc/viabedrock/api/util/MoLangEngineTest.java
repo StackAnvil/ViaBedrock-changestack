@@ -314,6 +314,19 @@ class MoLangEngineTest {
         assertEquals(4F, MoLangEngine.eval(scope, "v.sum=0;for_each(v.item,array.values,{v.item==2?{continue;};v.sum=v.sum+v.item;v.item==3?{break;};});return v.sum;").getAsNumber());
     }
 
+    @Test
+    void reusedProgramsKeepVariablesInTheirCallerAndResetTemporaryState() throws Exception {
+        final var expressions = new MoLangEngine.CompiledExpressions();
+        final Scope first = scope();
+        final Scope second = scope();
+        final String source = "v.n=(v.n??0)+1;t.n=(t.n??0)+1;return v.n+t.n;";
+        assertEquals(2F, expressions.eval(first, source).getAsNumber());
+        assertEquals(3F, expressions.eval(first, source).getAsNumber());
+        assertEquals(2F, expressions.eval(second, source).getAsNumber());
+        assertEquals(4F, expressions.eval(first, source).getAsNumber());
+        assertEquals(0F, expressions.eval(first, "t.n??0").getAsNumber());
+    }
+
     private static Scope scope() {
         final Scope scope = Scope.create();
         final MutableObjectBinding variables = new MutableObjectBinding();

@@ -73,6 +73,7 @@ public class CustomEntity extends Entity {
     private final Map<String, String> inverseGeometryMap = new HashMap<>();
     private final Map<String, String> inverseTextureMap = new HashMap<>();
     private final Scope entityScope = BASE_SCOPE.copy();
+    private final MoLangEngine.CompiledExpressions expressions = new MoLangEngine.CompiledExpressions();
     private final List<EvaluatedModel> models = new ArrayList<>();
     private final List<ItemDisplayEntity> partEntities = new ArrayList<>();
     private boolean spawned;
@@ -87,7 +88,7 @@ public class CustomEntity extends Entity {
         this.entityScope.set("v", variableBinding);
         try {
             for (String initExpression : this.entityDefinition.entityData().getScripts().initialize()) {
-                MoLangEngine.eval(this.entityScope, initExpression);
+                this.expressions.eval(this.entityScope, initExpression);
             }
         } catch (final Throwable e) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to initialize custom entity variables", e);
@@ -293,7 +294,7 @@ public class CustomEntity extends Entity {
         executionScope.set("q", queryBinding);
 
         try {
-            MoLangEngine.runPreAnimation(executionScope, this.entityDefinition.entityData().getScripts().pre_animation());
+            this.expressions.runPreAnimation(executionScope, this.entityDefinition.entityData().getScripts().pre_animation());
         } catch (final Throwable e) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to evaluate entity pre_animation", e);
             return replaceModels(this.models, List.of()) || scaleChanged;
@@ -308,7 +309,7 @@ public class CustomEntity extends Entity {
             }
             if (!entityRenderController.condition().isBlank()) {
                 try {
-                    final Value conditionResult = MoLangEngine.eval(executionScope, entityRenderController.condition());
+                    final Value conditionResult = this.expressions.eval(executionScope, entityRenderController.condition());
                     if (!conditionResult.getAsBoolean()) {
                         continue;
                     }
@@ -320,16 +321,16 @@ public class CustomEntity extends Entity {
 
             try {
                 final Scope renderControllerGeometryScope = executionScope.copy();
-                renderControllerGeometryScope.set("array", getArrayBinding(executionScope, renderController.geometries()));
+                renderControllerGeometryScope.set("array", getArrayBinding(this.expressions, executionScope, renderController.geometries()));
                 final Scope renderControllerTextureScope = executionScope.copy();
-                renderControllerTextureScope.set("array", getArrayBinding(executionScope, renderController.textures()));
-                final Map<String, String> materials = evaluateMaterials(executionScope, renderController);
-                final float lightColorMultiplier = (float) MoLangEngine.eval(executionScope, renderController.lightColorMultiplierExpression()).getAsNumber();
+                renderControllerTextureScope.set("array", getArrayBinding(this.expressions, executionScope, renderController.textures()));
+                final Map<String, String> materials = evaluateMaterials(this.expressions, executionScope, renderController);
+                final float lightColorMultiplier = (float) this.expressions.eval(executionScope, renderController.lightColorMultiplierExpression()).getAsNumber();
 
-                final String geometryValue = MoLangEngine.eval(renderControllerGeometryScope, renderController.geometryExpression()).getAsString();
+                final String geometryValue = this.expressions.eval(renderControllerGeometryScope, renderController.geometryExpression()).getAsString();
                 final String geometryName = this.inverseGeometryMap.get(geometryValue);
                 for (String textureExpression : renderController.textureExpressions()) {
-                    final String textureValue = MoLangEngine.eval(renderControllerTextureScope, textureExpression).getAsString();
+                    final String textureValue = this.expressions.eval(renderControllerTextureScope, textureExpression).getAsString();
                     final String textureName = this.inverseTextureMap.get(textureValue);
                     if (geometryName != null && textureName != null) {
                         newModels.add(new EvaluatedModel(geometryName + "_" + textureName, geometryValue, textureValue, materials, renderController.ignoreLighting(), lightColorMultiplier, renderController.uvAnimation()));
@@ -361,13 +362,13 @@ public class CustomEntity extends Entity {
         return true;
     }
 
-    private static MutableObjectBinding getArrayBinding(final Scope executionScope, final List<BedrockRenderController.Array> arrays) throws IOException {
+    private static MutableObjectBinding getArrayBinding(final MoLangEngine.CompiledExpressions expressions, final Scope executionScope, final List<BedrockRenderController.Array> arrays) throws IOException {
         final MutableObjectBinding arrayBinding = new MutableObjectBinding();
         for (BedrockRenderController.Array array : arrays) {
             if (array.name().toLowerCase(Locale.ROOT).startsWith("array.")) {
                 final String[] resolvedExpressions = new String[array.values().size()];
                 for (int i = 0; i < array.values().size(); i++) {
-                    resolvedExpressions[i] = MoLangEngine.eval(executionScope, array.values().get(i)).getAsString();
+                    resolvedExpressions[i] = expressions.eval(executionScope, array.values().get(i)).getAsString();
                 }
                 arrayBinding.set(array.name().substring(6), Value.of(resolvedExpressions));
             }
@@ -376,12 +377,12 @@ public class CustomEntity extends Entity {
         return arrayBinding;
     }
 
-    static Map<String, String> evaluateMaterials(final Scope executionScope, final BedrockRenderController controller) throws IOException {
+    static Map<String, String> evaluateMaterials(final MoLangEngine.CompiledExpressions expressions, final Scope executionScope, final BedrockRenderController controller) throws IOException {
         final Scope materialScope = executionScope.copy();
-        materialScope.set("array", getArrayBinding(executionScope, controller.materials()));
+        materialScope.set("array", getArrayBinding(expressions, executionScope, controller.materials()));
         final Map<String, String> materials = new LinkedHashMap<>();
         for (Map.Entry<String, String> entry : controller.materialsMap().entrySet()) {
-            materials.put(entry.getKey(), MoLangEngine.eval(materialScope, entry.getValue()).getAsString());
+            materials.put(entry.getKey(), expressions.eval(materialScope, entry.getValue()).getAsString());
         }
         return Collections.unmodifiableMap(materials);
     }

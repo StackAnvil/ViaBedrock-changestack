@@ -28,10 +28,15 @@ class CustomEntityMaterialSelectionTest {
                 "arrays":{"materials":{"Array.materials":["Material.base","Material.glow"]}}
             }}}
             """).get(0);
-        final var selected = CustomEntity.evaluateMaterials(scope, controller);
+        final var expressions = new net.raphimc.viabedrock.api.util.MoLangEngine.CompiledExpressions();
+        final var selected = CustomEntity.evaluateMaterials(expressions, scope, controller);
         assertEquals(List.of("*", "Light*"), List.copyOf(selected.keySet()));
         assertEquals("entity_alphatest", selected.get("*"));
         assertEquals("entity_emissive_alpha", selected.get("Light*"));
+        query.set("variant", Value.of(0));
+        final var updated = CustomEntity.evaluateMaterials(expressions, scope, controller);
+        assertEquals(selected.get("*"), updated.get("Light*"));
+        assertNotEquals(selected.get("Light*"), updated.get("Light*"));
         assertThrows(UnsupportedOperationException.class, () -> selected.put("other", "entity"));
         final var model = new CustomEntity.EvaluatedModel("actor", "geometry", "texture", selected, true, 0.7F, controller.uvAnimation());
         assertTrue(model.ignoreLighting());
