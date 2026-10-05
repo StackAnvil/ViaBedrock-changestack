@@ -12,12 +12,15 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 
+import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CameraEase;
 import net.raphimc.viabedrock.api.model.CameraFadeState;
 import net.raphimc.viabedrock.api.model.CameraFadeTimeline;
 import net.raphimc.viabedrock.api.model.CameraFovState;
 import net.raphimc.viabedrock.api.model.CameraFovTimeline;
 import net.raphimc.viabedrock.api.model.CameraShakeState;
+import net.raphimc.viabedrock.api.model.CameraPositionState;
+import net.raphimc.viabedrock.protocol.model.CameraPositionController;
 import net.raphimc.viabedrock.api.model.CameraShakeTimeline;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.CameraInstruction;
@@ -37,6 +40,8 @@ public final class CameraEffectsStorage extends StoredObject {
     private long shakeSequence;
     private boolean joined;
     private CameraInstruction lastInstruction;
+    private final CameraPositionController position = new CameraPositionController();
+    private long positionUpdatedAt;
     private CameraPresetRegistry presets = CameraPresetRegistry.EMPTY;
 
     public CameraEffectsStorage(final UserConnection user) {
@@ -53,6 +58,11 @@ public final class CameraEffectsStorage extends StoredObject {
 
     public void setPresets(final CameraPresetRegistry presets) {
         this.presets = presets;
+        this.position.resetPresets();
+    }
+
+    public CameraPositionState position() {
+        return this.position.state();
     }
 
     public void apply(final CameraInstruction instruction) {
@@ -88,6 +98,18 @@ public final class CameraEffectsStorage extends StoredObject {
             this.fovSequence++;
             this.sendFov(fovCommand);
         }
+        this.applyPosition(instruction);
+    }
+
+    private void applyPosition(final CameraInstruction instruction) {
+        try {
+            if (this.position.apply(instruction, this.presets)) {
+                this.positionUpdatedAt = System.nanoTime();
+                this.sendPosition(true);
+            }
+        } catch (final IllegalArgumentException exception) {
+            ViaBedrock.getPlatform().getLogger().warning("Ignoring camera position: " + exception.getMessage());
+        }
     }
 
     public void markJoined() {
@@ -95,6 +117,7 @@ public final class CameraEffectsStorage extends StoredObject {
     }
 
     public void sendSnapshot() {
+        this.sendPosition(false);
         this.sendFade();
         this.sendFov(null);
         this.tickShake();
@@ -159,6 +182,18 @@ public final class CameraEffectsStorage extends StoredObject {
                         elapsed(this.fovUpdatedAt, System.nanoTime()),
                         this.fov.state(),
                         command));
+        packet.send(BedrockProtocol.class);
+    }
+
+    private void sendPosition(final boolean live) {
+        if (!this.canSend(CameraPositionState.CHANNEL)) {
+            return;
+        }
+        final CameraPositionState state = this.position.state();
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        packet.write(Types.STRING, CameraPositionState.CHANNEL);
+        packet.write(CameraPositionState.TYPE, new CameraPositionState(state.sequence(), elapsed(this.positionUpdatedAt, System.nanoTime()),
+                live, state.mode(), state.position(), state.pitch(), state.yaw(), state.duration(), state.ease(), state.playerEffects(), state.playerAudio()));
         packet.send(BedrockProtocol.class);
     }
 
