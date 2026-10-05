@@ -58,7 +58,12 @@ public final class MoLangEngine {
     }
 
     public static List<Expression> parse(final String expression) throws IOException {
-        return MoLangParser.parse(expression);
+        return compile(MoLangParser.parse(expression));
+    }
+
+    /** Compiles parsed source after consumer-specific validation and query binding. */
+    public static List<Expression> compile(final List<Expression> expressions) throws IOException {
+        return MoLangControlFlow.lower(expressions);
     }
 
     public static List<Expression> parse(final Reader reader) throws IOException {

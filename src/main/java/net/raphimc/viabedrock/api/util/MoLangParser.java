@@ -62,9 +62,9 @@ public final class MoLangParser {
             if (parser.complex) {
                 final List<Expression> body = new ArrayList<>(expressions);
                 body.add(FloatExpression.ZERO);
-                return MoLangControlFlow.lower(body);
+                return List.copyOf(body);
             }
-            return MoLangControlFlow.lower(expressions);
+            return expressions;
         }
     }
 
@@ -181,15 +181,11 @@ public final class MoLangParser {
                     if (minimum >= precedence) {
                         return left;
                     }
+                    if (operation == BinaryExpression.Op.ASSIGN && !(left instanceof AccessExpression)) {
+                        throw this.error("An assignment requires a variable member on its left side");
+                    }
                     this.next();
-                    left =
-                            new BinaryExpression(
-                                    operation,
-                                    left,
-                                    this.expression(
-                                            operation == BinaryExpression.Op.ASSIGN
-                                                    ? precedence - 1
-                                                    : precedence));
+                    left = new BinaryExpression(operation, left, this.expression(precedence));
                 }
             }
         } finally {
