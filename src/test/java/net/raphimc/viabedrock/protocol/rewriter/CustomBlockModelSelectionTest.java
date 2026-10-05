@@ -126,15 +126,21 @@ class CustomBlockModelSelectionTest {
         final ListTag<CompoundTag> permutations = new ListTag<>(CompoundTag.class);
         permutations.add(permutation("q.block_state('lit') == true", overlay));
         definition.put("permutations", permutations);
+        final CustomBlockDefinition compiled = new CustomBlockDefinition(definition);
         final CompoundTag states = new CompoundTag();
         states.putByte("lit", (byte) 1);
-        final CustomBlockVisual lit = CustomBlockModel.compile(storage, "test:block[lit=true]", 2, CustomBlockDefinition.resolve(definition, states));
+        final CustomBlockVisual lit = CustomBlockModel.compile(storage, "test:block[lit=true]", 2, compiled.resolve(states));
         assertEquals(0, lit.lightDampening());
         assertEquals(12, lit.lightEmission());
         states.putByte("lit", (byte) 0);
-        final CustomBlockVisual unlit = CustomBlockModel.compile(storage, "test:block[lit=false]", 3, CustomBlockDefinition.resolve(definition, states));
+        final CustomBlockVisual unlit = CustomBlockModel.compile(storage, "test:block[lit=false]", 3, compiled.resolve(states));
         assertEquals(defaultVisual.lightDampening(), unlit.lightDampening());
         assertEquals(defaultVisual.lightEmission(), unlit.lightEmission());
+        states.putByte("lit", (byte) 1);
+        final CompoundTag repeated = compiled.resolve(states);
+        assertEquals(12, repeated.getCompoundTag("minecraft:light_emission").getNumberTag("emission").asInt());
+        repeated.getCompoundTag("minecraft:light_emission").putInt("emission", 0);
+        assertEquals(12, compiled.resolve(states).getCompoundTag("minecraft:light_emission").getNumberTag("emission").asInt());
     }
 
     @Test
@@ -178,7 +184,7 @@ class CustomBlockModelSelectionTest {
         permutations.add(permutation("query.block_property('part') == 'left'", wrong));
         definition.put("permutations", permutations);
 
-        final CompoundTag resolved = CustomBlockDefinition.resolve(definition, states);
+        final CompoundTag resolved = new CustomBlockDefinition(definition).resolve(states);
         assertEquals("geometry.middle", resolved.getCompoundTag("minecraft:geometry").getStringTag("identifier").getValue());
         assertEquals(1, resolved.getCompoundTag("minecraft:transformation").getIntTag("RY").asInt());
         assertEquals("geometry.test", definition.getCompoundTag("components").getCompoundTag("minecraft:geometry").getStringTag("identifier").getValue());
@@ -321,12 +327,13 @@ class CustomBlockModelSelectionTest {
             permutations.add(permutation(condition.toString(), overlay));
         }
         definition.put("permutations", permutations);
+        final CustomBlockDefinition compiled = new CustomBlockDefinition(definition);
         for (int mask = 0; mask < 64; mask++) {
             final CompoundTag states = new CompoundTag();
             for (int bit = 0; bit < faces.size(); bit++) {
                 states.putByte(faces.get(bit), (byte) ((mask >>> bit) & 1));
             }
-            assertEquals(mask, CustomBlockDefinition.resolve(definition, states).getIntTag("face_mask").asInt());
+            assertEquals(mask, compiled.resolve(states).getIntTag("face_mask").asInt());
         }
     }
 

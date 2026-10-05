@@ -165,13 +165,24 @@ public class BlockStateRewriter implements StorableObject {
             final Map<VisualKey, Integer> sharedVisuals = new HashMap<>();
             final List<BedrockBlockState> orderedCustomStates = customBlockStates.stream()
                     .sorted(Comparator.comparing(BlockState::toBlockStateString)).toList();
+            final Map<String, CustomBlockDefinition> compiledDefinitions = new HashMap<>();
+            for (Map.Entry<String, CompoundTag> entry : effectiveBlockProperties.entrySet()) {
+                try {
+                    compiledDefinitions.put(entry.getKey(), new CustomBlockDefinition(entry.getValue()));
+                } catch (final Exception e) {
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to compile custom block " + entry.getKey(), e);
+                }
+            }
             for (BedrockBlockState customState : orderedCustomStates) {
                 if (visuals.size() == carriers.size()) {
                     break;
                 }
                 try {
-                    final CompoundTag components = CustomBlockDefinition.resolve(effectiveBlockProperties.get(customState.namespacedIdentifier()),
-                            customState.blockStateTag().getCompoundTag("states"));
+                    final CustomBlockDefinition definition = compiledDefinitions.get(customState.namespacedIdentifier());
+                    if (definition == null) {
+                        continue;
+                    }
+                    final CompoundTag components = definition.resolve(customState.blockStateTag().getCompoundTag("states"));
                     final int carrier = carriers.get(visuals.size());
                     final CustomBlockVisual visual = CustomBlockModel.compile(resourcePackStorage, customState.toBlockStateString(), carrier, components);
                     if (visual != null) {
