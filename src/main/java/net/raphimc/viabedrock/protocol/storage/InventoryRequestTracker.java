@@ -328,6 +328,7 @@ public class InventoryRequestTracker extends StoredObject {
                     this.user().get(EntityTracker.class).getClientPlayer().runtimeId());
             interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
             interact.sendToServer(BedrockProtocol.class);
+            this.requestInventoryRefresh();
         }
         if (this.pendingInventoryOpenClicks.expire(
                 System.nanoTime(), RESPONSE_TIMEOUT_NANOS)) {
@@ -379,6 +380,7 @@ public class InventoryRequestTracker extends StoredObject {
                 this.user().get(EntityTracker.class).getClientPlayer().runtimeId());
         interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
         interact.sendToServer(BedrockProtocol.class);
+        this.requestInventoryRefresh();
     }
 
     public void handleAuthoritativeContent(final Container container) {
@@ -470,13 +472,7 @@ public class InventoryRequestTracker extends StoredObject {
         } else {
             changed.addAll(this.applySuccessfulResponse(response, request));
             if (this.synchronizeCraftedItems(request, response)) {
-                final PacketWrapper refresh = PacketWrapper.create(
-                        ServerboundBedrockPackets.INVENTORY_TRANSACTION, this.user());
-                refresh.write(this.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType(),
-                        new BedrockInventoryTransaction(0, List.of(), List.of(),
-                                ComplexInventoryTransaction_Type.InventoryMismatch,
-                                new InventoryTransactionData.MismatchTransactionData()));
-                refresh.sendToServer(BedrockProtocol.class);
+                this.requestInventoryRefresh();
             }
         }
 
@@ -500,6 +496,16 @@ public class InventoryRequestTracker extends StoredObject {
         }
         PacketFactory.sendJavaContainerSetContent(this.user(), tracker.getInventoryContainer());
         this.closeTemporaryInventoryIfIdle();
+    }
+
+    private void requestInventoryRefresh() {
+        final PacketWrapper refresh = PacketWrapper.create(
+                ServerboundBedrockPackets.INVENTORY_TRANSACTION, this.user());
+        refresh.write(this.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType(),
+                new BedrockInventoryTransaction(0, List.of(), List.of(),
+                        ComplexInventoryTransaction_Type.InventoryMismatch,
+                        new InventoryTransactionData.MismatchTransactionData()));
+        refresh.sendToServer(BedrockProtocol.class);
     }
 
     boolean synchronizeCraftedItems(final InventoryRequestStorage request,
