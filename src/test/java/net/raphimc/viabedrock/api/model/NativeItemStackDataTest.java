@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.api.model;
 import com.viaversion.nbt.tag.ByteArrayTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
+import com.viaversion.nbt.tag.FloatTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.type.Types;
@@ -87,7 +88,7 @@ class NativeItemStackDataTest {
         final var source = NativeItemStackData.fromItem(new BedrockItem(1));
         assertNull(NativeItemStackData.fromTag(null));
         final var unknown = source.toTag();
-        unknown.putInt("version", 2);
+        unknown.putInt("version", 3);
         assertNull(NativeItemStackData.fromTag(unknown));
         final var wrongWidth = source.toTag();
         wrongWidth.putInt("auxiliary_value", 0);
@@ -101,6 +102,63 @@ class NativeItemStackDataTest {
         final var missing = source.toTag();
         missing.remove("blocking_ticks");
         assertNull(NativeItemStackData.fromTag(missing));
+    }
+
+    @Test
+    void preservesEmptyListTypesThroughSerializationAtEveryNestedPosition() {
+        final CompoundTag nested = new CompoundTag();
+        nested.put("0", new ListTag<>(FloatTag.class));
+        nested.put("empty/key~", new ListTag<>(StringTag.class));
+        final CompoundTag data = new CompoundTag();
+        data.put("nested", nested);
+        data.put("lists", new ListTag<>(List.of(new ListTag<>(IntTag.class), new ListTag<>(CompoundTag.class))));
+        data.put("compounds", new ListTag<>(List.of(nested.copy())));
+        data.put("unspecified", new ListTag<>());
+        final var source = new NativeItemStackData(1, (short) 0, 0, 0, List.of(), List.of(), data);
+        final var buffer = Unpooled.buffer();
+        try {
+            Types.TAG.write(buffer, source.toTag());
+            final var transported = (CompoundTag) Types.TAG.read(buffer);
+            assertNull(transported.getCompoundTag("user_data").getCompoundTag("nested").getListTag("0").getElementType());
+            final var restored = NativeItemStackData.fromTag(transported);
+            assertEquals(source, restored);
+            assertNull(transported.getCompoundTag("user_data").getCompoundTag("nested").getListTag("0").getElementType());
+            assertEquals(FloatTag.class, restored.userData().getCompoundTag("nested").getListTag("0").getElementType());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void rejectsListTypeMetadataThatCannotDescribeTheOriginalTree() {
+        final CompoundTag data = new CompoundTag();
+        data.put("empty", new ListTag<>(FloatTag.class));
+        data.put("full", new ListTag<>(List.of(new FloatTag(1))));
+        data.put("nested", new ListTag<>(List.of(new ListTag<>(FloatTag.class))));
+        final var source = new NativeItemStackData(1, (short) 0, 0, 0, List.of(), List.of(), data);
+        final var previousVersion = source.toTag();
+        previousVersion.putInt("version", 1);
+        assertNull(NativeItemStackData.fromTag(previousVersion));
+        final var absent = new NativeItemStackData(1, (short) 0, 0, 0, List.of(), List.of(), null).toTag();
+        absent.put("user_data_list_types", source.toTag().get("user_data_list_types"));
+        assertNull(NativeItemStackData.fromTag(absent));
+        for (final int type : List.of(0, -1, 127, IntTag.ID)) {
+            final var invalid = source.toTag();
+            invalid.getListTag("user_data_list_types", CompoundTag.class).get(0).putByte("type", (byte) type);
+            assertNull(NativeItemStackData.fromTag(invalid));
+        }
+        for (final List<String> path : List.of(List.<String>of(), List.of("missing"), List.of("full"),
+                List.of("empty", "child"), List.of("nested", "-1"), List.of("nested", "00"), List.of("nested", "1"))) {
+            final var invalid = source.toTag();
+            invalid.getListTag("user_data_list_types", CompoundTag.class).get(0)
+                    .put("path", new ListTag<>(path.stream().map(StringTag::new).toList()));
+            assertNull(NativeItemStackData.fromTag(invalid));
+        }
+        final var duplicate = source.toTag();
+        final var types = duplicate.getListTag("user_data_list_types", CompoundTag.class);
+        types.add(types.get(0).copy());
+        assertNull(NativeItemStackData.fromTag(duplicate));
+        assertEquals(source, NativeItemStackData.fromTag(source.toTag()));
     }
 
 }

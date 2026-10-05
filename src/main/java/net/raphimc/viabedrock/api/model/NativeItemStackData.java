@@ -39,7 +39,7 @@ public record NativeItemStackData(int itemId, short auxiliaryValue, int blockRun
 
     public CompoundTag toTag() {
         final CompoundTag tag = new CompoundTag();
-        tag.putInt("version", 1);
+        tag.putInt("version", 2);
         tag.putInt("item_id", this.itemId);
         tag.putShort("auxiliary_value", this.auxiliaryValue);
         tag.putInt("block_runtime_id", this.blockRuntimeId);
@@ -48,13 +48,17 @@ public record NativeItemStackData(int itemId, short auxiliaryValue, int blockRun
         tag.put("can_break", strings(this.canBreak));
         if (this.userData != null) {
             tag.put("user_data", this.userData.copy());
+            final var listTypes = NativeItemListTypes.capture(this.userData);
+            if (!listTypes.isEmpty()) {
+                tag.put("user_data_list_types", listTypes);
+            }
         }
         return tag;
     }
 
     /** Unknown versions and malformed snapshots have no native comparison context. */
     public static NativeItemStackData fromTag(final CompoundTag tag) {
-        if (tag == null || !(tag.get("version") instanceof IntTag version) || version.asInt() != 1
+        if (tag == null || !(tag.get("version") instanceof IntTag version) || version.asInt() != 2
                 || !(tag.get("item_id") instanceof IntTag itemId)
                 || !(tag.get("auxiliary_value") instanceof ShortTag auxiliary)
                 || !(tag.get("block_runtime_id") instanceof IntTag blockRuntime)
@@ -67,8 +71,13 @@ public record NativeItemStackData(int itemId, short auxiliaryValue, int blockRun
         if (canPlace == null || canBreak == null) {
             return null;
         }
-        return new NativeItemStackData(itemId.asInt(), auxiliary.asShort(), blockRuntime.asInt(), blockingTicks.asLong(),
-                canPlace, canBreak, tag.getCompoundTag("user_data"));
+        try {
+            final CompoundTag userData = NativeItemListTypes.restore(tag.getCompoundTag("user_data"), tag.get("user_data_list_types"));
+            return new NativeItemStackData(itemId.asInt(), auxiliary.asShort(), blockRuntime.asInt(), blockingTicks.asLong(),
+                    canPlace, canBreak, userData);
+        } catch (final IllegalArgumentException | IndexOutOfBoundsException invalid) {
+            return null;
+        }
     }
 
     private static ListTag<StringTag> strings(final List<String> values) {
