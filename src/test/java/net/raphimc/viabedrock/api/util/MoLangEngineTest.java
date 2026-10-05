@@ -26,6 +26,38 @@ import static org.junit.jupiter.api.Assertions.*;
 class MoLangEngineTest {
 
     @Test
+    void sharesTemporaryValuesAcrossAnExplicitEvaluationGroup() throws Exception {
+        final Scope scope = scope();
+        final var evaluation = MoLangEngine.createEvaluation(scope);
+        assertEquals(2, evaluation.eval("t.a=2;return t.a;").getAsNumber());
+        assertEquals(3, evaluation.eval("temp.a=temp.a+1;return t.a;").getAsNumber());
+        assertEquals("Top", evaluation.eval("t.label='Top';return t.label;").getAsString());
+        assertTrue(evaluation.eval("temp.label=='Top'").getAsBoolean());
+        assertEquals(3, evaluation.eval("1?{return t.a;};temp.a=99;return temp.a;").getAsNumber());
+        assertEquals(3, evaluation.eval("t.a").getAsNumber());
+        assertEquals(6, evaluation.eval(MoLangEngine.parse("this+t.a"), 3).getAsNumber());
+        assertEquals(7, evaluation.eval(MoLangEngine.parse("this+t.a"), 4).getAsNumber());
+        assertEquals(0, MoLangEngine.eval(scope, "t.a??0").getAsNumber());
+        assertEquals(0, MoLangEngine.createEvaluation(scope).eval("temp.a??0").getAsNumber());
+        assertNull(scope.getProperty("temp"));
+        assertNull(scope.getProperty("this"));
+    }
+
+    @Test
+    void keepsPersistentBindingsWhileIsolatingEvaluationGroups() throws Exception {
+        final Scope scope = scope();
+        final var first = MoLangEngine.createEvaluation(scope);
+        final var second = MoLangEngine.createEvaluation(scope);
+        first.eval("v.count=4;t.count=2;");
+        assertEquals(4, second.eval("v.count").getAsNumber());
+        assertEquals(0, second.eval("t.count??0").getAsNumber());
+        second.eval("v.count=5;t.count=9;");
+        assertEquals(5, first.eval("v.count").getAsNumber());
+        assertEquals(2, first.eval("t.count").getAsNumber());
+        assertEquals(9, second.eval("t.count").getAsNumber());
+    }
+
+    @Test
     void comparesEnumPropertiesWithoutNumericCoercion() throws Exception {
         final Scope scope = scope();
         final MutableObjectBinding queries = new MutableObjectBinding();

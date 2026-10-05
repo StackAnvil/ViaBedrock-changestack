@@ -49,22 +49,12 @@ public final class MoLangEngine {
     }
 
     public static Value eval(final Scope scope, final List<Expression> expressions) {
-        final Scope localScope = scope.copy();
-        if (localScope.get("math") instanceof ObjectValue math) {
-            localScope.set("math", MoLangMath.extend(math));
-        }
-        final MutableObjectBinding tempBinding = new MutableObjectBinding();
-        localScope.set("temp", tempBinding);
-        localScope.set("t", tempBinding);
-        localScope.set(MoLangControlFlow.EQUAL, (Function<Object>) (context, arguments) -> {
-            final Value left = arguments.next().eval();
-            final Value right = arguments.next().eval();
-            final boolean equal = left != null && right != null && (left.isString() || right.isString()
-                ? left.isString() && right.isString() && left.getAsString().equals(right.getAsString())
-                : left.getAsNumber() == right.getAsNumber());
-            return Value.of(equal);
-        });
-        return MoLangControlFlow.evaluate(localScope, expressions);
+        return createEvaluation(scope).eval(expressions);
+    }
+
+    /** Creates a caller-owned evaluation group whose expressions share temporary variables. */
+    public static Evaluation createEvaluation(final Scope scope) {
+        return new Evaluation(scope);
     }
 
     public static List<Expression> parse(final String expression) throws IOException {
@@ -82,6 +72,43 @@ public final class MoLangEngine {
     }
 
     private MoLangEngine() {
+    }
+
+    public static final class Evaluation {
+
+        private final Scope scope;
+
+        private Evaluation(final Scope scope) {
+            this.scope = scope.copy();
+            if (this.scope.get("math") instanceof ObjectValue math) {
+                this.scope.set("math", MoLangMath.extend(math));
+            }
+            final MutableObjectBinding tempBinding = new MutableObjectBinding();
+            this.scope.set("temp", tempBinding);
+            this.scope.set("t", tempBinding);
+            this.scope.set(MoLangControlFlow.EQUAL, (Function<Object>) (context, arguments) -> {
+                final Value left = arguments.next().eval();
+                final Value right = arguments.next().eval();
+                final boolean equal = left != null && right != null && (left.isString() || right.isString()
+                    ? left.isString() && right.isString() && left.getAsString().equals(right.getAsString())
+                    : left.getAsNumber() == right.getAsNumber());
+                return Value.of(equal);
+            });
+        }
+
+        public Value eval(final String expression) throws IOException {
+            return this.eval(parse(expression));
+        }
+
+        public Value eval(final List<Expression> expressions) {
+            return MoLangControlFlow.evaluate(this.scope.copy(), expressions);
+        }
+
+        public Value eval(final List<Expression> expressions, final float current) {
+            this.scope.set("this", NumberValue.of(current));
+            return this.eval(expressions);
+        }
+
     }
 
 }
