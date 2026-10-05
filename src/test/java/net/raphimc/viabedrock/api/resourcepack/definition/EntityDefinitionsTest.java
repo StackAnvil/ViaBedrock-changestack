@@ -83,6 +83,27 @@ class EntityDefinitionsTest {
         assertEquals(.5, scripts.get("scale").getAsDouble());
     }
 
+    @Test
+    void sharedMergerReturnsIndependentNestedObjectsAndLists() {
+        final JsonObject lower = description();
+        final JsonObject inherited = new JsonObject();
+        final JsonArray roots = new JsonArray();
+        roots.add("pose");
+        inherited.add("animate", roots);
+        lower.add("scripts", inherited);
+        final JsonObject higher = description();
+        final JsonObject override = new JsonObject();
+        override.addProperty("scale", .875);
+        higher.add("scripts", override);
+        final JsonObject merged = EntityDefinitions.mergeDescriptions(lower, higher);
+        merged.getAsJsonObject("scripts").getAsJsonArray("animate").add("another");
+        merged.getAsJsonObject("scripts").addProperty("scale", 0);
+        assertEquals(1, roots.size());
+        assertEquals(.875, override.get("scale").getAsDouble());
+        assertFalse(inherited.has("scale"));
+        assertFalse(override.has("animate"));
+    }
+
     private static JsonObject description() {
         final JsonObject description = new JsonObject();
         description.addProperty("identifier", "test:actor");

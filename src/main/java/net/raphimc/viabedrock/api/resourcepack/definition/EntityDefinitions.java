@@ -48,7 +48,7 @@ public class EntityDefinitions {
                     }
                     final JsonObject description = entity.getAsJsonObject("description");
                     final String identifier = Key.namespaced(description.get("identifier").getAsString());
-                    final JsonObject merged = merge(this.descriptions.get(identifier), description);
+                    final JsonObject merged = mergeDescriptions(this.descriptions.get(identifier), description);
                     entity.add("description", merged);
                     final BedrockEntityData entityData = BedrockEntityParser.parse(document.toString());
                     this.entities.put(identifier, new EntityDefinition(identifier, entityData));
@@ -70,14 +70,15 @@ public class EntityDefinitions {
         return description == null ? null : description.deepCopy();
     }
 
-    private static JsonObject merge(final JsonObject lower, final JsonObject higher) {
+    /** Combines descriptions without modifying either input; a null lower value starts a new stack. */
+    public static JsonObject mergeDescriptions(final JsonObject lower, final JsonObject higher) {
         final JsonObject merged = lower == null ? new JsonObject() : lower.deepCopy();
         for (final var entry : higher.entrySet()) {
             final var inherited = merged.get(entry.getKey());
             final var replacement = entry.getValue();
             // Aliases and script fields inherit by key. Authored lists and scalar values replace the lower value.
             merged.add(entry.getKey(), inherited != null && inherited.isJsonObject() && replacement.isJsonObject()
-                    ? merge(inherited.getAsJsonObject(), replacement.getAsJsonObject()) : replacement.deepCopy());
+                    ? mergeDescriptions(inherited.getAsJsonObject(), replacement.getAsJsonObject()) : replacement.deepCopy());
         }
         return merged;
     }
