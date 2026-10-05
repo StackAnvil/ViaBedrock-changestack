@@ -26,7 +26,7 @@ public final class NativeEffectsResourceRewriter implements ResourcePackRewriter
     private static Content archive(final String path, final Encoder encoder) {
         final Content result = new InMemoryContent();
         try {
-            result.put(path, encoder.encode());
+            result.putStored(path, encoder.encode());
         } catch (final IOException invalid) {
             throw new UncheckedIOException(invalid);
         }

@@ -31,6 +31,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipEntry;
+import java.util.zip.CRC32;
 import java.util.zip.ZipInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -43,7 +45,7 @@ class ResourcePackZipWriterTest {
     private static List<ResourcePackZipWriter.Entry> entries() {
         final byte[] random = new byte[3 * 1024 * 1024];
         new Random(2193).nextBytes(random);
-        return List.of(new ResourcePackZipWriter.Entry("assets/pack/a", random),
+        return List.of(new ResourcePackZipWriter.Entry("assets/pack/a", random, true),
                 new ResourcePackZipWriter.Entry("assets/pack/b", new byte[random.length]),
                 new ResourcePackZipWriter.Entry("assets/pack/c", Arrays.copyOf(random, random.length)),
                 new ResourcePackZipWriter.Entry("assets/pack/é", new byte[0]));
@@ -100,6 +102,79 @@ class ResourcePackZipWriterTest {
         content.writeZip(streamed);
         assertTrue(streamed.size() > 4 * 1024 * 1024);
         assertArrayEquals(streamed.toByteArray(), content.toZip());
+    }
+
+    @Test
+    void mixedStoredAndDeflatedEntriesWorkInBothBackends() throws Exception {
+        final var payloads = entries();
+        final var mixed = List.of(new ResourcePackZipWriter.Entry(payloads.get(0).path(), payloads.get(0).data(), true),
+                payloads.get(1), new ResourcePackZipWriter.Entry(payloads.get(3).path(), payloads.get(3).data(), true));
+        final ByteArrayOutputStream sequential = new ByteArrayOutputStream();
+        final ByteArrayOutputStream parallel = new ByteArrayOutputStream();
+        // A single entry forces the ordinary writer regardless of processor count or payload size.
+        ResourcePackZipWriter.write(List.of(mixed.get(0)), sequential);
+        ResourcePackZipWriter.writeParallel(mixed, parallel, this.directory, 4);
+        for (final var result : List.of(java.util.Map.entry(sequential.toByteArray(), 1), java.util.Map.entry(parallel.toByteArray(), mixed.size()))) {
+            try (var zip = new ZipInputStream(new ByteArrayInputStream(result.getKey()))) {
+                for (int index = 0; index < result.getValue(); index++) {
+                    final var entry = zip.getNextEntry();
+                    assertNotNull(entry);
+                    final var expected = mixed.get(index);
+                    assertEquals(expected.path(), entry.getName());
+                    assertEquals(expected.stored() ? ZipEntry.STORED : ZipEntry.DEFLATED, entry.getMethod());
+                    assertArrayEquals(expected.data(), zip.readAllBytes());
+                    final CRC32 crc = new CRC32();
+                    crc.update(expected.data());
+                    assertEquals(crc.getValue(), entry.getCrc());
+                    if (expected.stored()) {
+                        assertEquals(expected.data().length, entry.getSize());
+                        assertEquals(entry.getSize(), entry.getCompressedSize());
+                    }
+                }
+                assertNull(zip.getNextEntry());
+            }
+        }
+    }
+
+    @Test
+    void storedOutputHintsSurviveMergingAndResetAfterReplacement() throws Exception {
+        final String path = entries().get(0).path();
+        final byte[] data = entries().get(0).data();
+        Files.createDirectories(this.directory.resolve(path).getParent());
+        for (final Content source : List.of(new InMemoryContent(), new DirectoryContent(this.directory))) {
+            source.putStored(path, data);
+            final Content merged = new InMemoryContent();
+            merged.putAll(source);
+            assertTrue(merged.isStored(path));
+            try (var zip = new ZipInputStream(new ByteArrayInputStream(merged.toZip()))) {
+                assertEquals(ZipEntry.STORED, zip.getNextEntry().getMethod());
+                assertArrayEquals(data, zip.readAllBytes());
+            }
+            merged.put(path, new byte[data.length]);
+            assertFalse(merged.isStored(path));
+            try (var zip = new ZipInputStream(new ByteArrayInputStream(merged.toZip()))) {
+                assertEquals(ZipEntry.DEFLATED, zip.getNextEntry().getMethod());
+                assertArrayEquals(new byte[data.length], zip.readAllBytes());
+            }
+        }
+    }
+
+    @Test
+    void failedReplacementRetainsTheExistingCompressionHint() {
+        final String path = entries().get(0).path();
+        final InMemoryContent content = new InMemoryContent() {
+            @Override
+            protected boolean putBytes(final String entryPath, final byte[] data) {
+                if (data.length == 0) {
+                    throw new IllegalStateException();
+                }
+                return super.putBytes(entryPath, data);
+            }
+        };
+        content.putStored(path, new byte[1]);
+        assertThrows(IllegalStateException.class, () -> content.put(path, new byte[0]));
+        assertTrue(content.isStored(path));
+        assertArrayEquals(new byte[1], content.get(path));
     }
 
     @Test

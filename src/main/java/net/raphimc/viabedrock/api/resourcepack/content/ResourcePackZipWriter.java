@@ -35,6 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.Deflater;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -50,7 +51,7 @@ public final class ResourcePackZipWriter {
         try (output) {
             final List<Entry> entries = new ArrayList<>();
             for (final String path : content.getFilesDeep("", "").stream().sorted().toList()) {
-                entries.add(new Entry(path, content.get(path)));
+                entries.add(new Entry(path, content.get(path), content.isStored(path)));
             }
             write(entries, output);
         }
@@ -69,6 +70,14 @@ public final class ResourcePackZipWriter {
                     for (final Entry file : entries) {
                         final ZipEntry entry = new ZipEntry(file.path());
                         entry.setTime(0L);
+                        if (file.stored()) {
+                            final CRC32 crc = new CRC32();
+                            crc.update(file.data());
+                            entry.setMethod(ZipEntry.STORED);
+                            entry.setSize(file.data().length);
+                            entry.setCompressedSize(file.data().length);
+                            entry.setCrc(crc.getValue());
+                        }
                         zip.putNextEntry(entry);
                         zip.write(file.data());
                         zip.closeEntry();
@@ -95,7 +104,7 @@ public final class ResourcePackZipWriter {
                 for (final Entry file : entries) {
                     final ZipArchiveEntry entry = new ZipArchiveEntry(file.path());
                     entry.setTime(0L);
-                    entry.setMethod(ZipEntry.DEFLATED);
+                    entry.setMethod(file.stored() ? ZipEntry.STORED : ZipEntry.DEFLATED);
                     scatter.addArchiveEntry(entry, () -> new ByteArrayInputStream(file.data()));
                 }
                 scatter.writeTo(zip);
@@ -122,7 +131,10 @@ public final class ResourcePackZipWriter {
     }
 
     /** Entry bytes remain owned by the caller and must not change during the write. */
-    public record Entry(String path, byte[] data) {
+    public record Entry(String path, byte[] data, boolean stored) {
+        public Entry(final String path, final byte[] data) {
+            this(path, data, false);
+        }
     }
 
     /** Removes late-created worker files after the executor has terminated, including on failed writes. */

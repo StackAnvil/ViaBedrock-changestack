@@ -92,7 +92,7 @@ public final class SubpackContent extends Content {
     }
 
     @Override
-    public boolean put(final String path, final byte[] data) {
+    protected boolean putBytes(final String path, final byte[] data) {
         if (path.startsWith(SUBPACKS_PATH)) {
             throw new IllegalArgumentException("Cannot write to a subpack path through the selected pack view: " + path);
         }

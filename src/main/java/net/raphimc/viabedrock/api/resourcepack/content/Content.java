@@ -37,6 +37,8 @@ import java.util.stream.Collectors;
 
 public abstract class Content {
 
+    private final Set<String> storedZipEntries = new HashSet<>();
+
     private final Map<String, Map<String, String>> langCache = new ConcurrentHashMap<>();
 
     public abstract List<String> getFilesShallow(final String path, final String extension);
@@ -60,7 +62,24 @@ public abstract class Content {
 
     public abstract byte[] get(final String path);
 
-    public abstract boolean put(final String path, final byte[] data);
+    public final boolean put(final String path, final byte[] data) {
+        final boolean replaced = this.putBytes(path, data);
+        this.storedZipEntries.remove(path);
+        return replaced;
+    }
+
+    /** Stores an already compressed payload without another deflation pass when exporting the ZIP. */
+    public final boolean putStored(final String path, final byte[] data) {
+        final boolean replaced = this.putBytes(path, data);
+        this.storedZipEntries.add(path);
+        return replaced;
+    }
+
+    public final boolean isStored(final String path) {
+        return this.storedZipEntries.contains(path);
+    }
+
+    protected abstract boolean putBytes(final String path, final byte[] data);
 
     public String getString(final String path) {
         final byte[] bytes = this.get(path);
@@ -160,7 +179,11 @@ public abstract class Content {
     }
 
     public void copyFrom(final Content content, final String sourcePath, final String targetPath) {
-        this.put(targetPath, content.get(sourcePath));
+        if (content.isStored(sourcePath)) {
+            this.putStored(targetPath, content.get(sourcePath));
+        } else {
+            this.put(targetPath, content.get(sourcePath));
+        }
     }
 
     public byte[] toZip() throws IOException {
