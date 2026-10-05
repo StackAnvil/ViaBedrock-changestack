@@ -17,6 +17,43 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeActorStatesTest {
 
     @Test
+    void samplesBlockingOnSimulationTicksAndDiscardsReplacedPlayerTimers() {
+        final var registry = new NativeActorStates();
+        final UUID player = UUID.randomUUID();
+        final UUID remote = UUID.randomUUID();
+        final UUID lifetime = UUID.randomUUID();
+        final var flags = Set.of(ActorFlags.BLOCKING, ActorFlags.TRANSITION_BLOCKING);
+        registry.apply(blockingSnapshot(player, lifetime, true, 1, flags), player);
+        registry.apply(blockingSnapshot(remote, UUID.randomUUID(), false, 2, flags), player);
+        assertEquals(0F, registry.shieldBlockingBob(player, 0.5F));
+        registry.tick();
+        assertEquals(3F, registry.shieldBlockingBob(player, 0.5F));
+        assertEquals(0F, registry.shieldBlockingBob(remote, 0.5F));
+        registry.apply(blockingSnapshot(player, lifetime, true, 1, Set.of(ActorFlags.BLOCKING, ActorFlags.BLOCKED_USING_DAMAGED_SHIELD)), player);
+        registry.tick();
+        assertEquals(1F, registry.shieldBlockingBob(player, 0.5F));
+        registry.tick();
+        assertEquals(3F, registry.shieldBlockingBob(player, 0.5F));
+        final UUID replacement = UUID.randomUUID();
+        registry.apply(blockingSnapshot(player, replacement, true, 1, Set.of(ActorFlags.BLOCKING)), player);
+        registry.apply(new NativeActorMessage.Remove(player, lifetime, true), player);
+        registry.tick();
+        assertEquals(0F, registry.shieldBlockingBob(player, 0.5F));
+        registry.apply(blockingSnapshot(player, replacement, true, 1, flags), player);
+        registry.tick();
+        assertEquals(4F, registry.shieldBlockingBob(player, 0.5F));
+        registry.apply(new NativeActorMessage.Remove(player, replacement, true), player);
+        assertEquals(0F, registry.shieldBlockingBob(player, 0.5F));
+        registry.clear();
+        assertEquals(0F, registry.shieldBlockingBob(remote, 0.5F));
+    }
+
+    private static NativeActorMessage.Snapshot blockingSnapshot(final UUID uuid, final UUID lifetime, final boolean local,
+                                                               final long runtimeId, final Set<ActorFlags> flags) {
+        return new NativeActorMessage.Snapshot(uuid, lifetime, local, runtimeId, "minecraft:player", "", 1F, flags, 0, 0, null, Map.of());
+    }
+
+    @Test
     void resolvesTheLocalJavaIdentityAndRetainsItsNativeRuntimeIdentity() {
         final var registry = new NativeActorStates();
         final UUID javaPlayer = UUID.randomUUID();
