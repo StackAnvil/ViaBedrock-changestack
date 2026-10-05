@@ -102,9 +102,7 @@ public final class CameraPositionController {
                             preset.playerEffects() != null
                                     ? preset.playerEffects()
                                     : mode != Mode.FREE,
-                            preset.audioListener() != null
-                                    ? preset.audioListener() == 1
-                                    : mode != Mode.FREE);
+                            Integer.valueOf(1).equals(preset.audioListener()));
             this.overrides.put(set.preset(), values);
             this.state = next;
             return true;
@@ -122,7 +120,7 @@ public final class CameraPositionController {
                             0,
                             CameraEase.LINEAR,
                             true,
-                            true);
+                            false);
             return true;
         }
         return false;

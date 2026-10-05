@@ -22,6 +22,28 @@ import java.util.List;
 class CameraPositionControllerTest {
 
     @Test
+    void listenerChoiceFollowsInheritedMarkerWithoutWaitingForTheBlend() {
+        final var registry = new CameraPresetRegistry(List.of(
+                preset("minecraft:free", "", 0),
+                preset("minecraft:third_person", "", 0),
+                listenerPreset("example:player", "minecraft:free", 1),
+                listenerPreset("example:inherited", "example:player", null),
+                listenerPreset("example:camera", "example:player", 0)));
+        final var controller = new CameraPositionController();
+        controller.apply(set(1, null, null, null), registry);
+        assertFalse(controller.state().playerAudio());
+        controller.apply(new CameraInstruction(new CameraInstruction.SetCamera(3,
+                new CameraInstruction.Ease(0, 4), null, null, null, null, null, null, false),
+                null, null, null, null, null, null, null, null), registry);
+        assertTrue(controller.state().playerAudio());
+        assertEquals(4, controller.state().duration());
+        controller.apply(set(4, null, null, null), registry);
+        assertFalse(controller.state().playerAudio());
+        controller.apply(new CameraInstruction(null, true, null, null, null, null, null, null, null), registry);
+        assertFalse(controller.state().playerAudio());
+    }
+
+    @Test
     void overridesPersistPerPresetAndDefaultClearsThem() {
         final var root = preset("minecraft:free", "", 0);
         final var child = preset("example:child", root.name(), 10);
@@ -147,6 +169,11 @@ class CameraPositionControllerTest {
         return new CameraPreset(
                 name, parent, x, 0F, 0F, 0F, 0F, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, false, null);
+    }
+
+    private static CameraPreset listenerPreset(final String name, final String parent, final Integer listener) {
+        return new CameraPreset(name, parent, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, listener, null, null, null, false, null);
     }
 
 }

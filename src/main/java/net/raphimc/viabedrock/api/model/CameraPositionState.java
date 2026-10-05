@@ -37,7 +37,7 @@ public record CameraPositionState(
                     0,
                     CameraEase.LINEAR,
                     true,
-                    true);
+                    false);
     public static final Type<CameraPositionState> TYPE =
             new Type<>(CameraPositionState.class) {
 
