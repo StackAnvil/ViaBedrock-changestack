@@ -47,6 +47,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
+import net.raphimc.viabedrock.api.model.NativeItemStackData;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,6 +58,7 @@ import java.util.logging.Level;
 
 public final class ItemDataRewriter {
 
+    public static final String BEDROCK_STACK_TAG = "viabedrock:item_stack";
     public static final String BEDROCK_IDENTIFIER_TAG = "viabedrock:item_identifier";
     public static final String BEDROCK_ANIMATION_TAG = "viabedrock:item_animation";
     public static final String BEDROCK_USE_DURATION_TAG = "viabedrock:item_use_duration";
@@ -287,9 +289,10 @@ public final class ItemDataRewriter {
     }
 
     /** Retain native identity and animation context across Java mappings and proxy connections. */
-    static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final ItemAnimationData animation) {
+    static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final ItemAnimationData animation, final NativeItemStackData nativeStack) {
         final CompoundTag data = javaData == null ? new CompoundTag() : javaData.copy();
         data.putString(BEDROCK_IDENTIFIER_TAG, identifier);
+        data.put(BEDROCK_STACK_TAG, nativeStack.toTag());
         if (animation.useDurationTicks() != null) {
             data.putInt(BEDROCK_USE_DURATION_TAG, animation.useDurationTicks());
         } else {

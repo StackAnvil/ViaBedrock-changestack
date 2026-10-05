@@ -40,6 +40,7 @@ import com.viaversion.viaversion.util.Key;
 
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.api.resourcepack.definition.ItemDefinitions;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -189,6 +190,7 @@ public class ItemRewriter extends StoredObject {
             return StructuredItem.empty();
         }
 
+        final NativeItemStackData nativeStack = NativeItemStackData.fromItem(bedrockItem);
         final BedrockMappingData.JavaItemMapping javaItemMapping;
         final Map<BlockState, BedrockMappingData.JavaItemMapping> blockItemMappings =
                 BedrockProtocol.MAPPINGS.getBedrockToJavaBlockItems().get(identifier);
@@ -372,7 +374,7 @@ public class ItemRewriter extends StoredObject {
         CustomAttachableResourceRewriter.applyItemModel(this.user().get(ResourcePackStorage.class), identifier, javaItem);
         javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,
                 ItemDataRewriter.withBedrockItemData(javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA),
-                        identifier, this.animationData.getOrDefault(identifier, ItemAnimationData.EMPTY)));
+                        identifier, this.animationData.getOrDefault(identifier, ItemAnimationData.EMPTY), nativeStack));
         return javaItem;
     }
 
