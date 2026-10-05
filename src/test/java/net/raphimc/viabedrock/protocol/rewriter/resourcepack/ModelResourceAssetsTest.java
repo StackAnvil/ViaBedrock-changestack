@@ -9,6 +9,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -64,14 +65,22 @@ class ModelResourceAssetsTest {
             final var cases = content.getJson("assets/viabedrock/items/entities/example/actor.json")
                     .getAsJsonObject("model").getAsJsonArray("cases");
             assertEquals(4, cases.size());
+            final var parents = content.getFilesDeep("assets/viabedrock/models/geometry/", ".json");
+            assertEquals(1, parents.size());
+            final JsonObject parent = content.getJson(parents.getFirst());
+            parent.getAsJsonArray("elements").forEach(element -> element.getAsJsonObject().remove("name"));
+            assertEquals(expected.get("elements"), parent.get("elements"));
+            assertEquals(expected.get("groups"), parent.get("groups"));
+            assertFalse(parent.has("textures"));
             for (var entry : cases) {
                 final var selected = entry.getAsJsonObject();
                 final String key = selected.get("when").getAsString();
                 final String path = selected.getAsJsonObject("model").get("model").getAsString().substring("viabedrock:".length());
                 final JsonObject model = content.getJson("assets/viabedrock/models/" + path + ".json");
-                model.getAsJsonArray("elements").forEach(element -> element.getAsJsonObject().remove("name"));
-                assertEquals(expected.get("elements"), model.get("elements"));
-                assertEquals(expected.get("groups"), model.get("groups"));
+                assertFalse(model.has("elements"));
+                assertFalse(model.has("groups"));
+                assertEquals(parents.getFirst(), "assets/viabedrock/models/"
+                        + model.get("parent").getAsString().substring("viabedrock:".length()) + ".json");
                 assertEquals(converted.getScale(), storage.getConverterData().get("ce_example:actor_" + key + "_scale"));
                 final String texture = key.endsWith("_resolved") ? "present" : "omitted";
                 final JsonObject bindings = model.getAsJsonObject("textures");
@@ -85,6 +94,34 @@ class ModelResourceAssetsTest {
         assertEquals(sourcePosition.getX(), position.getX());
         assertEquals(sourcePosition.getY(), position.getY());
         assertEquals(sourcePosition.getZ(), position.getZ());
+    }
+
+    @Test
+    void givesDistinctGeometriesSeparateParents() {
+        final ResourcePack pack = pack("example:actor", false);
+        final JsonObject source = pack.content().getJson("models/entity/test.json");
+        final var geometries = source.getAsJsonArray("minecraft:geometry");
+        final JsonObject alternate = geometries.get(0).getAsJsonObject().deepCopy();
+        alternate.getAsJsonObject("description").addProperty("identifier", "geometry.alternate");
+        alternate.getAsJsonArray("bones").get(0).getAsJsonObject().getAsJsonArray("cubes")
+                .get(0).getAsJsonObject().getAsJsonArray("size").set(0,
+                        new JsonPrimitive(8));
+        geometries.add(alternate);
+        pack.content().putJson("models/entity/test.json", source);
+        final JsonObject actor = pack.content().getJson("entity/test.json");
+        actor.getAsJsonObject("minecraft:client_entity").getAsJsonObject("description")
+                .getAsJsonObject("geometry").addProperty("alternate", "geometry.alternate");
+        pack.content().putJson("entity/test.json", actor);
+
+        final Content result = convert(new ResourcePackStorage(List.of(pack)), new CustomEntityResourceRewriter());
+        final var parents = result.getFilesDeep("assets/viabedrock/models/geometry/", ".json");
+        assertEquals(2, parents.size());
+        parents.forEach(path -> {
+            final JsonObject model = result.getJson(path);
+            model.getAsJsonArray("elements").forEach(element -> element.getAsJsonObject().remove("name"));
+            result.putJson(path, model);
+        });
+        assertNotEquals(result.getJson(parents.get(0)).get("elements"), result.getJson(parents.get(1)).get("elements"));
     }
 
     @Test
@@ -110,7 +147,20 @@ class ModelResourceAssetsTest {
                     .filter(model -> variant.equals(model.get("when").getAsString())).findFirst().orElseThrow();
             final String modelPath = selected.getAsJsonObject("model").get("model").getAsString()
                     .substring("viabedrock:".length());
-            assertNotNull(result.getJson("assets/viabedrock/models/" + modelPath + ".json"));
+            final JsonObject model = result.getJson("assets/viabedrock/models/" + modelPath + ".json");
+            final JsonObject parent = result.getJson("assets/viabedrock/models/"
+                    + model.get("parent").getAsString().substring("viabedrock:".length()) + ".json");
+            assertFalse(model.has("elements"));
+            assertEquals(1, parent.getAsJsonArray("elements").size());
+            final float scale = storage.getModels().entityModels().get("geometry.test")
+                    .toJavaItemModel("", RotationType.POST_1_21_11).getScale();
+            final JsonObject display = model.getAsJsonObject("display");
+            assertEquals(8, display.size());
+            display.entrySet().forEach(entry -> {
+                final var scaling = entry.getValue().getAsJsonObject().getAsJsonArray("scale");
+                assertEquals(3, scaling.size());
+                scaling.forEach(value -> assertEquals(scale, value.getAsFloat()));
+            });
         }
     }
 

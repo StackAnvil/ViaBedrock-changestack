@@ -80,6 +80,7 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
             }
             final String javaTexturePath = this.getJavaTexturePath(bedrockTexturePath);
             final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
+            javaContent.putGeometry(geometry);
             final JsonObject itemModel = geometry.withTexture("viabedrock:" + javaTexturePath);
 
             final JsonObject display = new JsonObject();

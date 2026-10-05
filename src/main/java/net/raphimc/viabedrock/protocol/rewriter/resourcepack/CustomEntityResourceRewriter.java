@@ -65,6 +65,7 @@ public class CustomEntityResourceRewriter extends ItemModelResourceRewriter {
                     continue;
                 }
                 final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
+                javaContent.putGeometry(geometry);
                 javaContent.putModel(modelKey, geometry.withTexture("viabedrock:" + this.getJavaTexturePath(textureEntry.getValue())));
                 resourcePackStorage.getConverterData().put("ce_" + entityDefinition.identifier() + '_' + modelKey + "_scale", geometry.scale());
             }

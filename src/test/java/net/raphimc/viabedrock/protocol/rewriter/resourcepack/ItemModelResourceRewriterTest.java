@@ -59,7 +59,7 @@ class ItemModelResourceRewriterTest {
         final var geometry = new BedrockGeometryModel(
                 "geometry.test", new Position2V(64, 64));
         final var compiled = ItemModelResourceRewriter.CompiledGeometry.compile(geometry);
-        final JsonObject original = compiled.model().deepCopy();
+        final byte[] original = compiled.data().clone();
         final List<Future<JsonObject>> variants = new ArrayList<>();
         try (var executor = Executors.newFixedThreadPool(4)) {
             for (int index = 0; index < 32; index++) {
@@ -78,7 +78,7 @@ class ItemModelResourceRewriterTest {
                 assertTrue(textures.has(textures.get("particle").getAsString().substring(1)));
             }
         }
-        assertEquals(original, compiled.model());
+        assertArrayEquals(original, compiled.data());
     }
 
     private static final class TestRewriter extends ItemModelResourceRewriter {

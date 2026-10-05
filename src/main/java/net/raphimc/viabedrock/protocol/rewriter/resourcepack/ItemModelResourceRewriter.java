@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 import com.viaversion.viaversion.api.minecraft.item.data.CustomModelData1_21_4;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.util.GsonUtil;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -30,6 +31,11 @@ import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import org.cube.converter.converter.enums.RotationType;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Collection;
@@ -94,19 +100,28 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
         return resolved;
     }
 
-    /** Geometry is immutable after compilation; each variant owns its texture bindings and model root. */
-    protected record CompiledGeometry(JsonObject model, float scale) {
+    /** A serialized parent is shared; each child owns its texture bindings and display transforms. */
+    protected record CompiledGeometry(String path, byte[] data, List<String> textureKeys, float scale) {
 
         protected static CompiledGeometry compile(final BedrockGeometryModel geometry) {
             final var converted = geometry.toJavaItemModel("", RotationType.POST_1_21_11);
-            return new CompiledGeometry(converted.compile(), converted.getScale());
+            final JsonObject model = converted.compile();
+            final List<String> textureKeys = model.getAsJsonObject("textures").keySet().stream().sorted().toList();
+            model.remove("textures");
+            final byte[] data = GsonUtil.getGson().toJson(model).getBytes(StandardCharsets.UTF_8);
+            try {
+                final String path = "geometry/" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+                return new CompiledGeometry(path, data, textureKeys, converted.getScale());
+            } catch (final NoSuchAlgorithmException impossible) {
+                throw new IllegalStateException(impossible);
+            }
         }
 
         protected JsonObject withTexture(final String texture) {
             final JsonObject variant = new JsonObject();
-            this.model.entrySet().forEach(entry -> variant.add(entry.getKey(), entry.getValue()));
+            variant.addProperty("parent", "viabedrock:" + this.path);
             final JsonObject textures = new JsonObject();
-            this.model.getAsJsonObject("textures").keySet().forEach(direction -> textures.addProperty(direction, texture));
+            this.textureKeys.forEach(direction -> textures.addProperty(direction, texture));
             variant.add("textures", textures);
             return variant;
         }
@@ -120,6 +135,10 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
 
         protected ItemModelContent(final String itemName) {
             this.itemPath = ItemModelResourceRewriter.this.subFolder + '/' + StringUtil.makeIdentifierValueSafe(itemName);
+        }
+
+        protected void putGeometry(final CompiledGeometry geometry) {
+            this.put("assets/viabedrock/models/" + geometry.path() + ".json", geometry.data());
         }
 
         protected void putModel(final String name, final JsonObject json) {
