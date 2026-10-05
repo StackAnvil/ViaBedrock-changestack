@@ -7,7 +7,7 @@ package net.raphimc.viabedrock.api.resourcepack;
 
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
-import java.io.ByteArrayOutputStream;
+import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -29,10 +29,7 @@ public final class NativeActorLibrary {
         if (packs.size() > MAX_PACKS) {
             throw new IOException("Too many native actor packs");
         }
-        final byte[] archive = NativeResourceArchive.encode(packs.stream().map(ResourcePack::content).toList(),
-                NativeActorLibrary::resource, List.of("manifest.json", "pack_manifest.json", "sounds.json"),
-                List.of(".json", ".material", ".png", ".tga", ".jpg", ".ogg", ".fsb", ".wav", ".lang"));
-        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        final var bytes = UnsynchronizedByteArrayOutputStream.builder().get();
         try (DataOutputStream fields = new DataOutputStream(bytes)) {
             fields.writeInt(1);
             fields.writeInt(ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
@@ -40,7 +37,9 @@ public final class NativeActorLibrary {
             for (final ResourcePack pack : packs) {
                 fields.writeByte(server.test(pack) ? 1 : 0);
             }
-            fields.write(archive);
+            NativeResourceArchive.write(packs.stream().map(ResourcePack::content).toList(),
+                    NativeActorLibrary::resource, List.of("manifest.json", "pack_manifest.json", "sounds.json"),
+                    List.of(".json", ".material", ".png", ".tga", ".jpg", ".ogg", ".fsb", ".wav", ".lang"), fields);
         }
         return bytes.toByteArray();
     }

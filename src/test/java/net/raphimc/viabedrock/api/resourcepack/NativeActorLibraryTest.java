@@ -18,6 +18,7 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -55,6 +56,31 @@ class NativeActorLibraryTest {
         assertFalse(layers.get(1).resources().containsKey("scripts/private.js"));
         assertArrayEquals(encoded, NativeActorLibrary.encode(List.of(lower, actor, upper), pack -> pack != lower));
         assertThrows(UnsupportedOperationException.class, () -> layers.get(1).resources().clear());
+    }
+
+    @Test
+    void largeFramedArchivesPreserveProvenanceAndBytesAcrossBufferGrowth() throws Exception {
+        final InMemoryContent lower = content(1);
+        final InMemoryContent empty = content(2);
+        final InMemoryContent upper = content(3);
+        final byte[] data = new byte[3 * 1024 * 1024];
+        new Random(2193).nextBytes(data);
+        lower.put("textures/a.png", data);
+        lower.put("textures/b.png", new byte[data.length]);
+        upper.put("textures/a.png", data.clone());
+        final List<ResourcePack> packs = List.of(new ResourcePack(lower), new ResourcePack(empty), new ResourcePack(upper));
+        final byte[] archive = NativeActorLibrary.encode(packs, pack -> pack == packs.get(2));
+        assertTrue(archive.length > 4 * 1024 * 1024);
+        final var layers = NativeActorLibrary.decode(new ByteArrayInputStream(archive));
+        assertEquals(List.of(false, false, true), layers.stream().map(NativeActorLibrary.Layer::server).toList());
+        for (int index = 0; index < packs.size(); index++) {
+            final var expected = packs.get(index).content();
+            assertEquals(expected.getFilesDeep("", "").size(), layers.get(index).resources().size());
+            for (final String path : expected.getFilesDeep("", "")) {
+                assertArrayEquals(expected.get(path), layers.get(index).resources().get(path));
+            }
+        }
+        assertArrayEquals(archive, NativeActorLibrary.encode(packs, pack -> pack == packs.get(2)));
     }
 
     @Test

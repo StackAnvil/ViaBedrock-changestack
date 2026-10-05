@@ -21,6 +21,8 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.GsonUtil;
 import net.raphimc.viabedrock.api.util.JsonUtil;
 
+import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
+
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -162,7 +164,7 @@ public abstract class Content {
     }
 
     public byte[] toZip() throws IOException {
-        final ByteArrayOutputStream output = new ByteArrayOutputStream(4 * 1024 * 1024);
+        final var output = UnsynchronizedByteArrayOutputStream.builder().setBufferSize(4 * 1024 * 1024).get();
         this.writeZip(output);
         return output.toByteArray();
     }

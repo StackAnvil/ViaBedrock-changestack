@@ -91,6 +91,18 @@ class ResourcePackZipWriterTest {
     }
 
     @Test
+    void memoryAndStreamedArchivesRemainIdenticalAcrossBufferGrowth() throws Exception {
+        final Content content = new InMemoryContent();
+        for (final var entry : entries()) {
+            content.put(entry.path(), entry.data());
+        }
+        final ByteArrayOutputStream streamed = new ByteArrayOutputStream();
+        content.writeZip(streamed);
+        assertTrue(streamed.size() > 4 * 1024 * 1024);
+        assertArrayEquals(streamed.toByteArray(), content.toZip());
+    }
+
+    @Test
     void outputFailureRemovesAllWorkerFilesAndAllowsRetry() throws Exception {
         final var entries = entries();
         final OutputStream failing = new OutputStream() {

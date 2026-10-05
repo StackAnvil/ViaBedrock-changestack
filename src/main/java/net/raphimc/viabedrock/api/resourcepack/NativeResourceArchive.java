@@ -9,10 +9,11 @@ import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.ResourcePackZipWriter;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
-import java.io.ByteArrayOutputStream;
+import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,6 +35,13 @@ final class NativeResourceArchive {
 
     static byte[] encode(final List<Content> packs, final Predicate<String> permitted,
                          final List<String> paths, final List<String> extensions) throws IOException {
+        final var bytes = UnsynchronizedByteArrayOutputStream.builder().get();
+        write(packs, permitted, paths, extensions, bytes);
+        return bytes.toByteArray();
+    }
+
+    static void write(final List<Content> packs, final Predicate<String> permitted,
+                      final List<String> paths, final List<String> extensions, final OutputStream output) throws IOException {
         final List<Map<String, byte[]>> selected = select(packs, permitted, paths, extensions);
         final List<ResourcePackZipWriter.Entry> entries = new ArrayList<>();
         entries.add(new ResourcePackZipWriter.Entry("header", ByteBuffer.allocate(12).putInt(1).putInt(ProtocolConstants.BEDROCK_PROTOCOL_VERSION).putInt(selected.size()).array()));
@@ -42,9 +50,7 @@ final class NativeResourceArchive {
                 entries.add(new ResourcePackZipWriter.Entry(index + "/" + file.getKey(), file.getValue()));
             }
         }
-        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        ResourcePackZipWriter.write(entries, bytes);
-        return bytes.toByteArray();
+        ResourcePackZipWriter.write(entries, output);
     }
 
     static List<Map<String, byte[]>> select(final List<Content> packs, final Predicate<String> permitted,
