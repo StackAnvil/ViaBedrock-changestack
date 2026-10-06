@@ -326,6 +326,7 @@ public class EntityTracker extends StoredObject {
         this.nativeActorsJoined = true;
         this.sendNativeActorSnapshots();
         this.sendMovementEffectSnapshots();
+        this.sendUnderwaterMovementSnapshots();
     }
 
     public void sendNativeActorSnapshots() {
@@ -335,6 +336,16 @@ public class EntityTracker extends StoredObject {
     public void sendMovementEffectSnapshots() {
         if (this.nativeActorsJoined) {
             this.entities.values().forEach(Entity::sendMovementEffectSnapshot);
+        }
+    }
+
+    public void sendUnderwaterMovementSnapshots() {
+        if (this.nativeActorsJoined) {
+            for (Entity entity : this.entities.values()) {
+                if (entity instanceof LivingEntity livingEntity) {
+                    livingEntity.sendUnderwaterMovementSnapshot();
+                }
+            }
         }
     }
 

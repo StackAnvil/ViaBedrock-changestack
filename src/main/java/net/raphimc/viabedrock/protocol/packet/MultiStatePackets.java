@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.MovementEffect;
+import net.raphimc.viabedrock.api.model.UnderwaterMovementAttribute;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -183,6 +184,9 @@ public final class MultiStatePackets {
             }
             if (channels.contains(MovementEffect.CHANNEL) && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendMovementEffectSnapshots();
+            }
+            if (channels.contains(UnderwaterMovementAttribute.CHANNEL) && wrapper.user().has(EntityTracker.class)) {
+                wrapper.user().get(EntityTracker.class).sendUnderwaterMovementSnapshots();
             }
             wrapper.user().get(PlayerInputStorage.class).sendSnapshot();
             wrapper.user().get(HudVisibilityStorage.class).sendSnapshot();
