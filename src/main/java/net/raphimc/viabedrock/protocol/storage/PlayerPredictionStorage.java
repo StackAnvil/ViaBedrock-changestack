@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
+import net.raphimc.viabedrock.api.model.SneakingInputState;
 
 import java.util.EnumSet;
 import java.util.Set;
@@ -18,6 +19,11 @@ public final class PlayerPredictionStorage implements StorableObject {
 
     private PlayerPrediction pending;
     private PlayerPosture posture = PlayerPosture.STANDING;
+    private final SneakingInputState sneakingInput = new SneakingInputState();
+
+    public SneakingInputState sneakingInput() {
+        return this.sneakingInput;
+    }
 
     public void record(final PlayerPrediction prediction) {
         this.pending = prediction;

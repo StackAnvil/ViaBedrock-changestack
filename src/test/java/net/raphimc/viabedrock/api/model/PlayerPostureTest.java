@@ -6,6 +6,10 @@
 package net.raphimc.viabedrock.api.model;
 
 import org.junit.jupiter.api.Test;
+import net.raphimc.viabedrock.api.util.MathUtil;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
+
+import java.util.EnumSet;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -15,6 +19,29 @@ class PlayerPostureTest {
     private static final PlayerPosture.Space CROUCH = new PlayerPosture.Space(false, true, true);
     private static final PlayerPosture.Space CRAWL = new PlayerPosture.Space(false, false, true);
     private static final PlayerPosture.Space BLOCKED = new PlayerPosture.Space(false, false, false);
+
+    @Test
+    void scalesDiagonalSneakInputWithNativeFloatArithmeticAndEnchantmentCap() {
+        final float[] expected = {0.3F, 0.45000002F, 0.6F, 0.75F, 0.90000004F, 1F};
+        final var sneaking = new PlayerPosture(false, false, true);
+        final var forward = EnumSet.of(PlayerAuthInputData.Up);
+        final var diagonal = EnumSet.of(PlayerAuthInputData.Up, PlayerAuthInputData.Left);
+        for (int level = 0; level < expected.length; level++) {
+            final float scale = sneaking.sneakingInputScale(level);
+            assertEquals(expected[level], scale);
+            final var cardinal = MathUtil.calculateMovementDirections(forward, scale);
+            assertEquals(0F, cardinal.x());
+            assertEquals(scale, cardinal.y());
+            final var scaledDiagonal = MathUtil.calculateMovementDirections(diagonal, scale);
+            assertEquals(-(float) (1D / Math.sqrt(2)) * scale, scaledDiagonal.x());
+            assertEquals(-scaledDiagonal.x(), scaledDiagonal.y());
+        }
+        assertEquals(0.3F, sneaking.sneakingInputScale(-1));
+        assertEquals(1F, sneaking.sneakingInputScale(Short.MAX_VALUE));
+        assertEquals(0.3F, PlayerPosture.STANDING.sneakingInputScale(3));
+        assertEquals(0.75F, new PlayerPosture(false, true, false).sneakingInputScale(3));
+        assertEquals(1F, MathUtil.calculateMovementDirections(forward, 1F).y());
+    }
 
     @Test
     void swapsSwimmingAndCrawlingBeforeServerMetadataArrives() {

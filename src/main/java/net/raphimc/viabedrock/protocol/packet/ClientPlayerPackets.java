@@ -44,6 +44,9 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.PlayerPosture;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SharedTypes_Legacy_ArmorSlot;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
@@ -782,6 +785,12 @@ public final class ClientPlayerPackets {
                             clientPlayer.isSneaking() || clientPlayer.isShieldBlocking() || clientPlayer.isBedrockSneaking(),
                             clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying), prediction.inWater())
                     : clientPlayer.isSneaking() || clientPlayer.isShieldBlocking();
+            final PlayerPosture inputPosture = completedPrediction ? predictionStorage.posture()
+                    : new PlayerPosture(false, clientPlayer.entityFlags().contains(ActorFlags.CRAWLING), clientPlayer.isBedrockSneaking());
+            final float sneakingScale = predictionStorage.sneakingInput().advance(inputPosture,
+                    wrapper.user().get(InventoryTracker.class).getArmorContainer()
+                            .getItem(SharedTypes_Legacy_ArmorSlot.Legs.getValue()).enchantmentLevel(Enchant_Type.SwiftSneak));
+            final float inputScale = slowMovement ? sneakingScale : 1F;
             clientPlayer.updateBedrockSneakingInput(completedPrediction ? prediction.posture().sneaking() : clientPlayer.isSneaking());
 
             final Position3f inputPosition;
@@ -825,7 +834,7 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().x()); // pitch
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().y()); // yaw
             wrapper.write(BedrockTypes.POSITION_3F, inputPosition); // predicted player or vehicle position
-            wrapper.write(BedrockTypes.POSITION_2F, MathUtil.calculateMovementDirections(clientPlayer.authInputData(), slowMovement)); // move vector
+            wrapper.write(BedrockTypes.POSITION_2F, MathUtil.calculateMovementDirections(clientPlayer.authInputData(), inputScale)); // move vector
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().z()); // head yaw
             if (Via.getManager().getProviders().get(EmoteProvider.class).isEmoting(wrapper.user())) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.Emoting);
@@ -879,7 +888,7 @@ public final class ClientPlayerPackets {
                 wrapper.write(BedrockTypes.VAR_LONG, vehicle.uniqueId());
             }
             wrapper.write(BedrockTypes.POSITION_2F, vehicle != null
-                    ? MathUtil.calculateMovementDirections(clientPlayer.authInputData(), false)
+                    ? MathUtil.calculateMovementDirections(clientPlayer.authInputData(), 1F)
                     : new Position2f(0F, 0F)); // analog move vector
             wrapper.write(BedrockTypes.POSITION_3F, MathUtil.calculateCameraOrientation(clientPlayer.rotation().y(), clientPlayer.rotation().x())); // camera orientation
             wrapper.write(BedrockTypes.POSITION_2F, playerInput.rawInput().movement()); // raw move vector

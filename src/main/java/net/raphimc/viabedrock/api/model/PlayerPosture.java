@@ -11,6 +11,11 @@ public record PlayerPosture(boolean swimming, boolean crawling, boolean sneaking
     public static final PlayerPosture STANDING = new PlayerPosture(false, false, false);
     private static final float SWIMMING_MOVEMENT_THRESHOLD = 0.49999997F;
 
+    /** SneakingComponent uses separate float multiply/add operations and caps the equipped enchantment bonus at one. */
+    public float sneakingInputScale(final int swiftSneakLevel) {
+        return this.sneaking || this.crawling ? Math.min(1F, 0.3F + Math.max(0, swiftSneakLevel) * 0.15F) : 0.3F;
+    }
+
     /** Input scaling precedes the posture trigger and bypasses slowdown during flight, swimming or water contact. */
     public boolean slowsMovementInput(final boolean sneakHeld, final boolean flying, final boolean inWater) {
         return !flying && !inWater && !this.swimming && (sneakHeld || this.sneaking || this.crawling);
