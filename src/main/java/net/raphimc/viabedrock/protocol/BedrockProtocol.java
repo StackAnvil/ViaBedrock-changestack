@@ -184,6 +184,7 @@ public class BedrockProtocol
         user.put(new ChannelStorage());
         user.put(new NativeSkinStorage(user));
         user.put(new PlayerInputStorage(user));
+        user.put(new PlayerPredictionStorage());
         user.put(new HudVisibilityStorage(user));
         user.put(new CameraEffectsStorage(user));
         user.put(new PlayerListStorage());

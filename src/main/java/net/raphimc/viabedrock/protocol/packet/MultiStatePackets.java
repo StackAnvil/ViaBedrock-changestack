@@ -33,6 +33,7 @@ import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.PlayerInput;
+import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -52,6 +53,7 @@ import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkRadiusNegotiation;
 import net.raphimc.viabedrock.protocol.storage.PacketSyncStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.HudVisibilityStorage;
 import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -141,6 +143,17 @@ public final class MultiStatePackets {
     public static final PacketHandler CUSTOM_PAYLOAD_HANDLER = wrapper -> {
         wrapper.cancel();
         final String channel = Key.namespaced(wrapper.read(Types.STRING)); // channel
+        if (channel.equals(PlayerPrediction.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final PlayerPrediction prediction = wrapper.read(PlayerPrediction.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected player prediction fields");
+                }
+                wrapper.user().get(PlayerPredictionStorage.class).record(prediction);
+            }
+            return;
+        }
         if (channel.equals(PlayerInput.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
                     && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {

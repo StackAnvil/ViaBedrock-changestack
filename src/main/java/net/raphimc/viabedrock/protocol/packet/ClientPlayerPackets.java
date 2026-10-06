@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.api.model.PlayerInput;
+import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
@@ -708,6 +709,8 @@ public final class ClientPlayerPackets {
         protocol.registerServerbound(ServerboundPackets26_3.CLIENT_TICK_END, ServerboundBedrockPackets.PLAYER_AUTH_INPUT, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
+            final PlayerPredictionStorage predictionStorage = wrapper.user().get(PlayerPredictionStorage.class);
+            final PlayerPrediction prediction = predictionStorage.take(clientPlayer.javaPosition());
             final Position3f prevPosition = clientPlayer.prevPosition();
             final boolean prevOnGround = clientPlayer.prevOnGround();
             final Set<InputFlag> prevInputFlags = clientPlayer.prevInputFlags();
@@ -795,8 +798,16 @@ public final class ClientPlayerPackets {
                 inputPosition = clientPlayer.position();
                 positionDelta = inputPosition.subtract(prevPosition);
             }
+            if (prediction != null && vehicle == null) {
+                final PlayerAuthInputData transition = predictionStorage.swimmingTransition(prediction.swimming());
+                if (transition != null) {
+                    clientPlayer.addAuthInputData(transition);
+                }
+            }
             final Position3f velocity;
-            if (vehicle != null || clientPlayer.isGliding() || !clientPlayer.isInitiallySpawned() || clientPlayer.dimensionChangeInfo() != null || clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying)) {
+            if (prediction != null && vehicle == null && clientPlayer.dimensionChangeInfo() == null) {
+                velocity = prediction.motion();
+            } else if (vehicle != null || clientPlayer.isGliding() || !clientPlayer.isInitiallySpawned() || clientPlayer.dimensionChangeInfo() != null || clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying)) {
                 velocity = positionDelta;
             } else {
                 float dx = positionDelta.x() * 0.98F;
