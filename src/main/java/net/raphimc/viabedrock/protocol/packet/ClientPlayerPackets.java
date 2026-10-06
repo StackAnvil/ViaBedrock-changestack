@@ -743,10 +743,12 @@ public final class ClientPlayerPackets {
             final PlayerInputStorage playerInput = wrapper.user().get(PlayerInputStorage.class);
             clientPlayer.authInputData().addAll(playerInput.takeButtonEvents());
             clientPlayer.addAuthInputData(PlayerAuthInputData.BlockBreakingDelayEnabled);
-            if (clientPlayer.isOnGround()) {
+            final Entity vehicle = predictedVehicle(entityTracker, clientPlayer);
+            final boolean completedPrediction = prediction != null && vehicle == null && clientPlayer.dimensionChangeInfo() == null;
+            if (completedPrediction ? prediction.verticalCollision() : clientPlayer.isOnGround()) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.VerticalCollision);
             }
-            if (clientPlayer.horizontalCollision()) {
+            if (completedPrediction ? prediction.horizontalCollision() : clientPlayer.horizontalCollision()) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.HorizontalCollision);
             }
             if (clientPlayer.inputFlags().contains(InputFlag.FORWARD)) {
@@ -785,7 +787,6 @@ public final class ClientPlayerPackets {
             }
             clientPlayer.updateBedrockSneakingInput();
 
-            final Entity vehicle = predictedVehicle(entityTracker, clientPlayer);
             final Position3f inputPosition;
             final Position3f positionDelta;
             if (vehicle != null) {
@@ -805,7 +806,7 @@ public final class ClientPlayerPackets {
                 }
             }
             final Position3f velocity;
-            if (prediction != null && vehicle == null && clientPlayer.dimensionChangeInfo() == null) {
+            if (completedPrediction) {
                 velocity = prediction.motion();
             } else if (vehicle != null || clientPlayer.isGliding() || !clientPlayer.isInitiallySpawned() || clientPlayer.dimensionChangeInfo() != null || clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying)) {
                 velocity = positionDelta;

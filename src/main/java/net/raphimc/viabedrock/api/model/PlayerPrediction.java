@@ -12,32 +12,32 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
 /** Completed local physics for one Java movement frame, never an authoritative position update. */
-public record PlayerPrediction(Position3f position, Position3f motion, boolean swimming) {
+public record PlayerPrediction(Position3f position, Position3f motion, boolean swimming, boolean horizontalCollision, boolean verticalCollision) {
 
     public static final String CHANNEL = "viabedrock:player_prediction";
     public static final Type<PlayerPrediction> TYPE = new Type<>(PlayerPrediction.class) {
         @Override
         public PlayerPrediction read(final ByteBuf buffer) {
-            if (Types.VAR_INT.readPrimitive(buffer) != 1
+            if (Types.VAR_INT.readPrimitive(buffer) != 2
                     || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                 throw new IllegalArgumentException("Unsupported player prediction");
             }
             final Position3f position = readVector(buffer);
             final Position3f motion = readVector(buffer);
             final int flags = buffer.readUnsignedByte();
-            if ((flags & ~1) != 0) {
+            if ((flags & ~7) != 0) {
                 throw new IllegalArgumentException("Invalid player prediction flags");
             }
-            return new PlayerPrediction(position, motion, (flags & 1) != 0);
+            return new PlayerPrediction(position, motion, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);
         }
 
         @Override
         public void write(final ByteBuf buffer, final PlayerPrediction value) {
-            Types.VAR_INT.writePrimitive(buffer, 1);
+            Types.VAR_INT.writePrimitive(buffer, 2);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             writeVector(buffer, value.position());
             writeVector(buffer, value.motion());
-            buffer.writeByte(value.swimming() ? 1 : 0);
+            buffer.writeByte((value.swimming() ? 1 : 0) | (value.horizontalCollision() ? 2 : 0) | (value.verticalCollision() ? 4 : 0));
         }
     };
 
