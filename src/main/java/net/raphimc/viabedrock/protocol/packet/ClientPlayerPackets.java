@@ -776,7 +776,13 @@ public final class ClientPlayerPackets {
                     clientPlayer.setShieldBlockingHand(null);
                 }
             }
-            clientPlayer.updateBedrockSneakingInput();
+            // Native MoveInput uses held sneak and the previous posture before SneakTriggerIntent.
+            final boolean slowMovement = completedPrediction
+                    ? !clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying)
+                            && (clientPlayer.isSneaking() || clientPlayer.isShieldBlocking() || clientPlayer.isBedrockSneaking()
+                                    || predictionStorage.posture().crawling())
+                    : clientPlayer.isSneaking() || clientPlayer.isShieldBlocking();
+            clientPlayer.updateBedrockSneakingInput(completedPrediction ? prediction.posture().sneaking() : clientPlayer.isSneaking());
 
             final Position3f inputPosition;
             final Position3f positionDelta;
@@ -790,11 +796,8 @@ public final class ClientPlayerPackets {
                 inputPosition = clientPlayer.position();
                 positionDelta = inputPosition.subtract(prevPosition);
             }
-            if (prediction != null && vehicle == null) {
-                final PlayerAuthInputData transition = predictionStorage.swimmingTransition(prediction.swimming());
-                if (transition != null) {
-                    clientPlayer.addAuthInputData(transition);
-                }
+            if (completedPrediction) {
+                clientPlayer.authInputData().addAll(predictionStorage.postureTransitions(prediction.posture()));
             }
             final Position3f velocity;
             if (completedPrediction) {
@@ -822,7 +825,7 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().x()); // pitch
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().y()); // yaw
             wrapper.write(BedrockTypes.POSITION_3F, inputPosition); // predicted player or vehicle position
-            wrapper.write(BedrockTypes.POSITION_2F, MathUtil.calculateMovementDirections(clientPlayer.authInputData(), clientPlayer.isBedrockSneaking())); // move vector
+            wrapper.write(BedrockTypes.POSITION_2F, MathUtil.calculateMovementDirections(clientPlayer.authInputData(), slowMovement)); // move vector
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().z()); // head yaw
             if (Via.getManager().getProviders().get(EmoteProvider.class).isEmoting(wrapper.user())) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.Emoting);

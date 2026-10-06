@@ -77,7 +77,7 @@ class InteractionPacketsTest {
         assertNull(InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.OFF_HAND,
                 2, new BedrockItem(1), "minecraft:shield", Set.of()));
         assertEquals(InteractionHand.OFF_HAND, player.shieldBlockingHand());
-        player.updateBedrockSneakingInput();
+        player.updateBedrockSneakingInput(player.isSneaking());
         assertTrue(player.authInputData().contains(PlayerAuthInputData.StartSneaking));
         assertTrue(player.authInputData().contains(PlayerAuthInputData.Sneaking));
         assertFalse(player.authInputData().contains(PlayerAuthInputData.StartUsingItem));

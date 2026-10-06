@@ -7,13 +7,17 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.PlayerPosture;
+
+import java.util.EnumSet;
+import java.util.Set;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
 public final class PlayerPredictionStorage implements StorableObject {
 
     private PlayerPrediction pending;
-    private boolean swimming;
+    private PlayerPosture posture = PlayerPosture.STANDING;
 
     public void record(final PlayerPrediction prediction) {
         this.pending = prediction;
@@ -25,12 +29,20 @@ public final class PlayerPredictionStorage implements StorableObject {
         return prediction != null && prediction.matches(position) ? prediction : null;
     }
 
-    public PlayerAuthInputData swimmingTransition(final boolean swimming) {
-        if (this.swimming == swimming) {
-            return null;
+    public PlayerPosture posture() {
+        return this.posture;
+    }
+
+    public Set<PlayerAuthInputData> postureTransitions(final PlayerPosture posture) {
+        final Set<PlayerAuthInputData> transitions = EnumSet.noneOf(PlayerAuthInputData.class);
+        if (this.posture.swimming() != posture.swimming()) {
+            transitions.add(posture.swimming() ? PlayerAuthInputData.StartSwimming : PlayerAuthInputData.StopSwimming);
         }
-        this.swimming = swimming;
-        return swimming ? PlayerAuthInputData.StartSwimming : PlayerAuthInputData.StopSwimming;
+        if (this.posture.crawling() != posture.crawling()) {
+            transitions.add(posture.crawling() ? PlayerAuthInputData.StartCrawling : PlayerAuthInputData.StopCrawling);
+        }
+        this.posture = posture;
+        return transitions;
     }
 
 }
