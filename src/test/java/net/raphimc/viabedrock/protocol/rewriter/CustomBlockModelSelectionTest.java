@@ -30,6 +30,30 @@ import static org.junit.jupiter.api.Assertions.*;
 class CustomBlockModelSelectionTest {
 
     @Test
+    void carriesServerPixelOffsetRangesWithoutApplyingThemToCullingOrModelVertices() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("geometry.test", "ruby", "opaque");
+        final var baseline = CustomBlockModel.compile(storage, "test:block", 1, components);
+        final CompoundTag offset = new CompoundTag();
+        final CompoundTag axis = new CompoundTag();
+        final CompoundTag range = new CompoundTag();
+        range.putFloat("min", -3);
+        range.putFloat("max", 3);
+        axis.put("range", range);
+        axis.putInt("steps", 5);
+        offset.put("x", axis);
+        components.put("minecraft:random_offset", offset);
+        final var shifted = CustomBlockModel.compile(storage, "test:block", 1, components);
+        assertEquals(new net.raphimc.viabedrock.api.model.CustomBlockOffset.Axis(-0.1875F, 0.1875F, 5), shifted.randomOffset().x());
+        assertEquals(baseline.modelJson(), shifted.modelJson());
+        assertEquals(baseline.collisionBoxes(), shifted.collisionBoxes());
+        assertEquals(baseline.occluding(), shifted.occluding());
+        final var metadata = net.raphimc.viabedrock.api.model.CustomBlockProperties.decode(
+                net.raphimc.viabedrock.api.model.CustomBlockProperties.encode(List.of(shifted)));
+        assertEquals(shifted.randomOffset(), metadata.get(1).randomOffset());
+    }
+
+    @Test
     void emptyBoxesRemainEmptyBeforeAndAfterTransformation() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
         for (int axis = 0; axis < 3; axis++) {

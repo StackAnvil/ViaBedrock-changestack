@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
+import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import com.google.common.collect.BiMap;
 import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.*;
@@ -188,7 +189,7 @@ public class BlockStateRewriter implements StorableObject {
                     if (visual != null) {
                         final VisualKey key = new VisualKey(visual.textures(),
                                 visual.modelJson().replace("viabedrock:block/custom/slot_" + carrier, "viabedrock:block/custom/slot"),
-                                visual.renderMethod(), visual.collisionBoxes(), visual.selectionBoxes(), visual.occluding(), visual.lightEmission(), visual.lightDampening());
+                                visual.renderMethod(), visual.collisionBoxes(), visual.selectionBoxes(), visual.occluding(), visual.lightEmission(), visual.lightDampening(), visual.randomOffset());
                         final Integer sharedCarrier = sharedVisuals.get(key);
                         if (sharedCarrier != null) {
                             customJavaStates.put(customState, sharedCarrier);
@@ -304,7 +305,7 @@ public class BlockStateRewriter implements StorableObject {
     }
 
     private record VisualKey(Map<String, String> textures, String model, String renderMethod, List<CustomBlockVisual.Box> collision,
-                             List<CustomBlockVisual.Box> selection, boolean occluding, int emission, int dampening) {
+                             List<CustomBlockVisual.Box> selection, boolean occluding, int emission, int dampening, CustomBlockOffset randomOffset) {
     }
 
 }

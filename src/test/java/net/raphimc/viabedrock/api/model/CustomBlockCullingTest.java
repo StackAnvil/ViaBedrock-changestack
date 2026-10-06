@@ -41,7 +41,7 @@ class CustomBlockCullingTest {
             Map.of(Direction.NORTH, List.of(new Rectangle(0, 0, 1, 0.5))), Set.of(Direction.NORTH));
         final JsonObject model = new JsonObject();
         model.add(KEY, json(definition));
-        final var visual = new CustomBlockVisual("test:block", 42, "texture", model.toString(), "opaque", List.of(), List.of(), false, 0, 0, Map.of(), Map.of());
+        final var visual = new CustomBlockVisual("test:block", 42, "texture", model.toString(), "opaque", List.of(), List.of(), false, 0, 0, Map.of(), Map.of(), CustomBlockOffset.NONE);
         final JsonObject metadata = encode(Map.of(42, visual));
         assertEquals(Map.of(42, definition), decode(metadata));
         assertThrows(UnsupportedOperationException.class, () -> decode(metadata).get(42).slice(Direction.NORTH).clear());

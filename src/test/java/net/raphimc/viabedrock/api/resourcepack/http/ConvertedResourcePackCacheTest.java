@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.http;
 
+import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -151,11 +152,11 @@ class ConvertedResourcePackCacheTest {
     void emptyBoxesUseTheSameCacheIdentityAsDisabledShapes() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of());
         final var empty = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
-                List.of(new CustomBlockVisual.Box(0, 0, 0, 0, 1, 1)), List.of(), false, 0, 15, Map.of(), Map.of());
+                List.of(new CustomBlockVisual.Box(0, 0, 0, 0, 1, 1)), List.of(), false, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
         storage.setCustomBlockVisuals(Map.of(42, empty));
         final String fingerprint = ConvertedResourcePackCache.fingerprint(storage);
         storage.setCustomBlockVisuals(Map.of(42, new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
-                List.of(), List.of(), false, 0, 15, Map.of(), Map.of())));
+                List.of(), List.of(), false, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE)));
         assertEquals(fingerprint, ConvertedResourcePackCache.fingerprint(storage));
     }
 
@@ -163,9 +164,9 @@ class ConvertedResourcePackCacheTest {
     void physicalPropertiesInvalidateAnOtherwiseIdenticalCustomModel() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of());
         final var full = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
-                List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 1, 1)), List.of(), true, 0, 15, Map.of(), Map.of());
+                List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 1, 1)), List.of(), true, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
         final var half = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
-                List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 0.5, 1)), List.of(), true, 0, 15, Map.of(), Map.of());
+                List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 0.5, 1)), List.of(), true, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
         storage.setCustomBlockVisuals(Map.of(42, full));
         final String original = ConvertedResourcePackCache.fingerprint(storage);
         storage.setCustomBlockVisuals(Map.of(42, half));

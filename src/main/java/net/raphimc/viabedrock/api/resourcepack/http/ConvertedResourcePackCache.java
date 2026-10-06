@@ -53,7 +53,7 @@ import java.util.logging.Level;
 
 public class ConvertedResourcePackCache {
 
-    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-11";
+    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-and-offsets-12";
     // Advance when the set or format of emitted resources changes independently of converter profiles.
     private static final int RESOURCE_FORMAT_VERSION = 5;
 

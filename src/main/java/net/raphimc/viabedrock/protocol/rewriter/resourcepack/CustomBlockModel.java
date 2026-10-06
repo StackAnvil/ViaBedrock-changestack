@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
+import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import com.viaversion.nbt.tag.*;
 import com.viaversion.viaversion.libs.gson.*;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
@@ -137,7 +138,7 @@ public final class CustomBlockModel {
                 boxes(components.getCompoundTag("minecraft:selection_box"), true, transformation), occluding,
                 light(components, "minecraft:light_emission", "emission", 0),
                 light(components, "minecraft:block_light_filter", "lightLevel",
-                        light(components, "minecraft:light_dampening", "lightLevel", 15)), textureBindings, textureMethods);
+                        light(components, "minecraft:light_dampening", "lightLevel", 15)), textureBindings, textureMethods, CustomBlockOffset.fromComponent(components.getCompoundTag("minecraft:random_offset")));
     }
 
     private static void omitInvisibleFaces(final JsonObject model, final Map<String, Boolean> visibleSprites) {
