@@ -42,6 +42,7 @@ import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
@@ -343,13 +344,19 @@ public final class ClientPlayerPackets {
                 wrapper.read(BedrockTypes.FLOAT_LE); // vehicle angular velocity
             }
             final boolean onGround = wrapper.read(Types.BOOLEAN);
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // correction tick
+            final long correctionTick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
             final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
             switch (rewindType) {
                 case Player -> {
                     clientPlayer.setPosition(position);
                     clientPlayer.setOnGround(onGround);
                     clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.ROTATION, true, correctedVelocity);
+                    if (wrapper.user().get(ChannelStorage.class).hasChannel(PlayerCorrection.CHANNEL)) {
+                        final PacketWrapper state = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                        state.write(Types.STRING, PlayerCorrection.CHANNEL);
+                        state.write(PlayerCorrection.TYPE, new PlayerCorrection(clientPlayer.javaId(), wrapper.get(Types.VAR_INT, 0), correctionTick, onGround));
+                        state.send(BedrockProtocol.class);
+                    }
                 }
                 case Vehicle -> {
                     final Entity vehicle = predictedVehicle(wrapper.user().get(EntityTracker.class), clientPlayer);
