@@ -81,6 +81,9 @@ final class ConnectedBlockShapes {
             final Direction gateFacing = Direction.from(adjacent.properties().get("facing"));
             return gateFacing != null && gateFacing.axis() != direction.axis();
         }
+        if (isStairs(adjacent)) {
+            return Direction.from(adjacent.properties().get("facing")) == direction.opposite();
+        }
         if (adjacent.identifier().endsWith("_slab")) {
             return "double".equals(adjacent.properties().get("type"));
         }

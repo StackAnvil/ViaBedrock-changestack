@@ -79,6 +79,28 @@ class ConnectedBlockShapesTest {
     }
 
     @Test
+    void stairRotationsRefreshOnlyTheConnectingFenceFace() {
+        final Map<String, BlockPosition> neighbors = Map.of(
+                "north", new BlockPosition(0, 64, -1), "east", new BlockPosition(1, 64, 0),
+                "south", new BlockPosition(0, 64, 1), "west", new BlockPosition(-1, 64, 0));
+        for (final String identifier : new String[]{"oak_fence", "nether_brick_fence"}) {
+            BlockState fence = BlockState.fromString(identifier);
+            for (final String half : new String[]{"bottom", "top"}) {
+                for (final var rotation : List.of(Map.entry("east", "west"), Map.entry("south", "north"),
+                        Map.entry("west", "east"), Map.entry("north", "south"))) {
+                    final BlockState stairs = BlockState.fromString("minecraft:oak_stairs")
+                            .withProperty("facing", rotation.getKey()).withProperty("half", half);
+                    neighbors.values().forEach(position -> this.blocks.put(position, stairs));
+                    fence = this.shape(fence);
+                    for (final String direction : neighbors.keySet()) {
+                        assertEquals(Boolean.toString(direction.equals(rotation.getValue())), fence.properties().get(direction));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void stairCornersUseNeighborFacingAndHalf() {
         final BlockState stair = BlockState.fromString("minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]");
         this.blocks.put(new BlockPosition(0, 64, -1), BlockState.fromString("minecraft:oak_stairs[facing=west,half=bottom]"));
