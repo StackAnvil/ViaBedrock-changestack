@@ -425,7 +425,11 @@ public final class EntityMetadataRewriter {
             case OWNER -> {
                 final long ownerId = readNumber(entityData).longValue();
                 if (ownerId == -1) {
-                    break; // No owner
+                    if (entity.javaType().isOrHasParent(EntityTypes26_3.TAMABLE_ANIMAL)) {
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.OWNERUUID),
+                                VersionedTypes.V26_3.entityDataTypes().optionalUUIDType, null));
+                    }
+                    break;
                 }
                 final Entity ownerEntity = entityTracker.getEntityByUid(ownerId);
                 if (ownerEntity == null) {
@@ -685,66 +689,23 @@ public final class EntityMetadataRewriter {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received INV for non-WITHER entity " + entity.type());
                 }
             }
-            case TARGET_A -> {
+            case TARGET_A, TARGET_B, TARGET_C -> {
                 if (entity.javaType().is(EntityTypes26_3.WITHER)) {
-                    final long targetFirstId = readNumber(entityData).longValue();
-                    if (targetFirstId == -1) {
-                        break; // No target
-                    }
-                    final Entity targetFirstEntity = entityTracker.getEntityByUid(targetFirstId);
-                    if (targetFirstEntity == null) {
-                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to find TARGET_A entity with id " + targetFirstId + " for entity " + entity.type());
-                        break;
-                    }
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TARGET_A), VersionedTypes.V26_3.entityDataTypes().varIntType, targetFirstEntity.javaId()));
+                    final String field = switch (id) {
+                        case TARGET_A -> EntityDataFields.TARGET_A;
+                        case TARGET_B -> EntityDataFields.TARGET_B;
+                        case TARGET_C -> EntityDataFields.TARGET_C;
+                        default -> throw new IllegalArgumentException("Not a wither head: " + id);
+                    };
+                    rewriteTarget(entity, field, readNumber(entityData).longValue(), -1L, entityTracker, javaEntityData);
                 } else {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received TARGET_A for non-WITHER entity " + entity.type());
-                }
-            }
-            case TARGET_B -> {
-                if (entity.javaType().is(EntityTypes26_3.WITHER)) {
-                    final long targetSecondId = readNumber(entityData).longValue();
-                    if (targetSecondId == -1) {
-                        break; // No target
-                    }
-                    final Entity targetSecondEntity = entityTracker.getEntityByUid(targetSecondId);
-                    if (targetSecondEntity == null) {
-                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to find TARGET_B entity with id " + targetSecondId + " for entity " + entity.type());
-                        break;
-                    }
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TARGET_B), VersionedTypes.V26_3.entityDataTypes().varIntType, targetSecondEntity.javaId()));
-                } else {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received TARGET_B for non-WITHER entity " + entity.type());
-                }
-            }
-            case TARGET_C -> {
-                if (entity.javaType().is(EntityTypes26_3.WITHER)) {
-                    final long targetThirdId = readNumber(entityData).longValue();
-                    if (targetThirdId == -1) {
-                        break; // No target
-                    }
-                    final Entity targetThirdEntity = entityTracker.getEntityByUid(targetThirdId);
-                    if (targetThirdEntity == null) {
-                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to find TARGET_C entity with id " + targetThirdId + " for entity " + entity.type());
-                        break;
-                    }
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TARGET_C), VersionedTypes.V26_3.entityDataTypes().varIntType, targetThirdEntity.javaId()));
-                } else {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received TARGET_C for non-WITHER entity " + entity.type());
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received " + id + " for non-WITHER entity " + entity.type());
                 }
             }
             case TARGET -> {
                 final long targetId = readNumber(entityData).longValue();
-                if (entity.javaType().is(EntityTypes26_3.GUARDIAN)) {
-                    if (targetId == 0) {
-                        break; // No target
-                    }
-                    final Entity targetEntity = entityTracker.getEntityByUid(targetId);
-                    if (targetEntity == null) {
-                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to find TARGET entity with id " + targetId + " for entity " + entity.type());
-                        break;
-                    }
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.ATTACK_TARGET), VersionedTypes.V26_3.entityDataTypes().varIntType, targetEntity.javaId()));
+                if (entity.javaType().isOrHasParent(EntityTypes26_3.GUARDIAN)) {
+                    rewriteTarget(entity, EntityDataFields.ATTACK_TARGET, targetId, 0L, entityTracker, javaEntityData);
                 } else if (targetId != 0) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received TARGET for non-GUARDIAN entity " + entity.type() + " with non-zero value " + targetId);
                 }
@@ -1174,6 +1135,20 @@ public final class EntityMetadataRewriter {
             return 2; // LARGE
         }
         return 1; // MEDIUM, including custom scales
+    }
+
+    private static void rewriteTarget(final Entity entity, final String field, final long targetId, final long emptyId,
+                                      final EntityTracker tracker, final List<EntityData> javaEntityData) {
+        int javaTarget = 0;
+        if (targetId != emptyId) {
+            final Entity target = tracker.getEntityByUid(targetId);
+            if (target == null) {
+                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to find " + field + " entity with id " + targetId + " for entity " + entity.type());
+                return;
+            }
+            javaTarget = target.javaId();
+        }
+        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(field), VersionedTypes.V26_3.entityDataTypes().varIntType, javaTarget));
     }
 
     private static Number readNumber(final EntityData data) {
