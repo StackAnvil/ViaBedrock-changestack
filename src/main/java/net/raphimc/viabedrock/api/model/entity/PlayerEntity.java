@@ -28,6 +28,7 @@ import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.java.PlayerTeamMethod;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamCollisionRule;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamVisibility;
@@ -44,6 +45,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class PlayerEntity extends LivingEntity {
 
     protected PlayerAbilities abilities;
+
+    private boolean crawling;
 
     public PlayerEntity(final UserConnection user, final long runtimeId, final int javaId, final UUID javaUuid, final PlayerAbilities abilities) {
         super(user, abilities.entityUniqueId(), runtimeId, "minecraft:player", javaId, javaUuid, EntityTypes26_3.PLAYER);
@@ -127,6 +130,24 @@ public class PlayerEntity extends LivingEntity {
             this.updateNameTag();
         }
         return translated;
+    }
+
+    @Override
+    protected void finishEntityDataUpdate(final List<EntityData> javaEntityData) {
+        final var flags = this.entityFlags();
+        final boolean crawling = flags.contains(ActorFlags.CRAWLING);
+        if (crawling || this.crawling) {
+            // Java uses pose 3 for the short crawling body. Its swimming flag still
+            // comes only from native SWIMMING, which controls different physics.
+            final int pose = crawling || flags.contains(ActorFlags.SWIMMING) ? 3
+                    : flags.contains(ActorFlags.GLIDING) ? 1
+                    : flags.contains(ActorFlags.SLEEPING) ? 2
+                    : flags.contains(ActorFlags.SNEAKING) ? 5 : 0;
+            final int index = this.getJavaEntityDataIndex(EntityDataFields.POSE);
+            javaEntityData.removeIf(data -> data.id() == index);
+            javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().poseType, pose));
+        }
+        this.crawling = crawling;
     }
 
     @Override

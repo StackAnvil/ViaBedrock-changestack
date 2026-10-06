@@ -186,6 +186,7 @@ public class Entity {
                 // ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unknown entity data: " + dataId + " for entity type: " + this.type);
             }
         }
+        this.finishEntityDataUpdate(javaEntityData);
         this.onEntityDataChanged();
     }
 
@@ -372,6 +373,10 @@ public class Entity {
 
     protected boolean translateEntityData(final ActorDataIds id, final EntityData entityData, final List<EntityData> javaEntityData) {
         return EntityMetadataRewriter.rewrite(this.user, this, id, entityData, javaEntityData);
+    }
+
+    /** Append metadata that depends on the final state of a sparse native update. */
+    protected void finishEntityDataUpdate(final List<EntityData> javaEntityData) {
     }
 
     protected void onEntityDataChanged() {
