@@ -90,6 +90,34 @@ class PlayerPostureTest {
         }
     }
 
+    @Test
+    void waterSwimmingAndFlightBypassPostureInputScaling() {
+        for (boolean crawling : new boolean[]{false, true}) {
+            for (boolean sneaking : new boolean[]{false, true}) {
+                for (boolean held : new boolean[]{false, true}) {
+                    assertFalse(new PlayerPosture(true, crawling, sneaking).slowsMovementInput(held, false, false));
+                    assertFalse(new PlayerPosture(false, crawling, sneaking).slowsMovementInput(held, true, false));
+                    assertFalse(new PlayerPosture(false, crawling, sneaking).slowsMovementInput(held, false, true));
+                }
+            }
+        }
+        assertFalse(PlayerPosture.STANDING.slowsMovementInput(false, false, false));
+        assertTrue(PlayerPosture.STANDING.slowsMovementInput(true, false, false));
+        assertTrue(new PlayerPosture(false, true, false).slowsMovementInput(false, false, false));
+        assertTrue(new PlayerPosture(false, false, true).slowsMovementInput(false, false, false));
+    }
+
+    @Test
+    void inputScalingChangesAfterSwimCrawlTransitions() {
+        final var swimming = new PlayerPosture(true, false, false);
+        assertFalse(swimming.slowsMovementInput(false, false, false));
+        final var crawling = swimming.next(CRAWL, input(false, false, 1F));
+        assertTrue(crawling.slowsMovementInput(false, false, false));
+        assertFalse(crawling.slowsMovementInput(false, false, true));
+        final var reentered = crawling.next(CRAWL, input(false, true, 1F));
+        assertFalse(reentered.slowsMovementInput(false, false, false));
+    }
+
     private static PlayerPosture.Input input(final boolean sneak, final boolean water, final float movement) {
         return new PlayerPosture.Input(sneak, false, false, water, movement, true);
     }

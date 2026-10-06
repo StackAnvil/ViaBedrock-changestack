@@ -22,18 +22,18 @@ class PlayerPredictionTest {
         final var buffer = Unpooled.buffer();
         try {
             final var frame = new PlayerPrediction(new Position3f(-6.5F, 101.86157F, 1.5F),
-                    new Position3f(0.125F, -0.022315647F, -0.25F), new PlayerPosture(true, true, true), true, false, true);
+                    new Position3f(0.125F, -0.022315647F, -0.25F), new PlayerPosture(true, true, true), true, false, true, true);
             PlayerPrediction.TYPE.write(buffer, frame);
             assertEquals(frame, PlayerPrediction.TYPE.read(buffer));
             assertFalse(buffer.isReadable());
-            for (final int revision : new int[]{1, 2, 3, 5}) {
+            for (final int revision : new int[]{1, 2, 3, 4, 6}) {
                 buffer.clear();
                 Types.VAR_INT.writePrimitive(buffer, revision);
                 Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
                 assertThrows(IllegalArgumentException.class, () -> PlayerPrediction.TYPE.read(buffer));
             }
             buffer.clear();
-            Types.VAR_INT.writePrimitive(buffer, 4);
+            Types.VAR_INT.writePrimitive(buffer, 5);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION + 1);
             assertThrows(IllegalArgumentException.class, () -> PlayerPrediction.TYPE.read(buffer));
         } finally {
@@ -45,14 +45,14 @@ class PlayerPredictionTest {
     void rejectsNonFiniteMotionAndUnknownPoseFlags() {
         for (float invalid : new float[]{Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
             assertThrows(IllegalArgumentException.class, () -> new PlayerPrediction(Position3f.ZERO,
-                    new Position3f(0F, invalid, 0F), PlayerPosture.STANDING, false, false, false));
+                    new Position3f(0F, invalid, 0F), PlayerPosture.STANDING, false, false, false, false));
             assertThrows(IllegalArgumentException.class, () -> new PlayerPrediction(
-                    new Position3f(invalid, 0F, 0F), Position3f.ZERO, PlayerPosture.STANDING, false, false, false));
+                    new Position3f(invalid, 0F, 0F), Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false));
         }
         final var buffer = Unpooled.buffer();
         try {
             PlayerPrediction.TYPE.write(buffer, frame(Position3f.ZERO, false));
-            buffer.setByte(buffer.writerIndex() - 1, 64);
+            buffer.setByte(buffer.writerIndex() - 1, 128);
             assertThrows(IllegalArgumentException.class, () -> PlayerPrediction.TYPE.read(buffer));
         } finally {
             buffer.release();
@@ -63,9 +63,9 @@ class PlayerPredictionTest {
     void preservesIndependentPoseCollisionAndJumpEventsInStationaryFrames() {
         final var buffer = Unpooled.buffer();
         try {
-            for (int flags = 0; flags < 64; flags++) {
+            for (int flags = 0; flags < 128; flags++) {
                 final var frame = new PlayerPrediction(Position3f.ZERO, Position3f.ZERO,
-                        new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0);
+                        new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 64) != 0);
                 PlayerPrediction.TYPE.write(buffer, frame);
                 assertEquals(frame, PlayerPrediction.TYPE.read(buffer));
                 buffer.clear();
@@ -79,7 +79,7 @@ class PlayerPredictionTest {
     void consumesOnlyOneMatchingFrameAndDiscardsTeleportStaleness() {
         final var storage = new PlayerPredictionStorage();
         final var frame = new PlayerPrediction(new Position3f(0.5F, 101F, 0.5F), Position3f.ZERO,
-                PlayerPosture.STANDING, false, false, true);
+                PlayerPosture.STANDING, false, false, true, false);
         storage.record(frame);
         assertEquals(frame, storage.take(frame.position().add(0F, 0.00001F, 0F)));
         assertNull(storage.take(frame.position()));
@@ -109,7 +109,7 @@ class PlayerPredictionTest {
     }
 
     private static PlayerPrediction frame(final Position3f position, final boolean swimming) {
-        return new PlayerPrediction(position, new Position3f(0F, -0.022315647F, 0F), new PlayerPosture(swimming, false, false), false, false, false);
+        return new PlayerPrediction(position, new Position3f(0F, -0.022315647F, 0F), new PlayerPosture(swimming, false, false), false, false, false, false);
     }
 
 }

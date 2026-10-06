@@ -14,33 +14,33 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import java.util.Objects;
 
 /** Completed local physics for one Java movement frame, never an authoritative position update. */
-public record PlayerPrediction(Position3f position, Position3f motion, PlayerPosture posture, boolean horizontalCollision, boolean verticalCollision, boolean groundJump) {
+public record PlayerPrediction(Position3f position, Position3f motion, PlayerPosture posture, boolean horizontalCollision, boolean verticalCollision, boolean groundJump, boolean inWater) {
 
-    public static final String CHANNEL = "viabedrock:player_prediction_v4";
+    public static final String CHANNEL = "viabedrock:player_prediction_v5";
     public static final Type<PlayerPrediction> TYPE = new Type<>(PlayerPrediction.class) {
         @Override
         public PlayerPrediction read(final ByteBuf buffer) {
-            if (Types.VAR_INT.readPrimitive(buffer) != 4
+            if (Types.VAR_INT.readPrimitive(buffer) != 5
                     || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                 throw new IllegalArgumentException("Unsupported player prediction");
             }
             final Position3f position = readVector(buffer);
             final Position3f motion = readVector(buffer);
             final int flags = buffer.readUnsignedByte();
-            if ((flags & ~63) != 0) {
+            if ((flags & ~127) != 0) {
                 throw new IllegalArgumentException("Invalid player prediction flags");
             }
-            return new PlayerPrediction(position, motion, new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0);
+            return new PlayerPrediction(position, motion, new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 64) != 0);
         }
 
         @Override
         public void write(final ByteBuf buffer, final PlayerPrediction value) {
-            Types.VAR_INT.writePrimitive(buffer, 4);
+            Types.VAR_INT.writePrimitive(buffer, 5);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             writeVector(buffer, value.position());
             writeVector(buffer, value.motion());
             buffer.writeByte((value.posture().swimming() ? 1 : 0) | (value.horizontalCollision() ? 2 : 0) | (value.verticalCollision() ? 4 : 0) | (value.groundJump() ? 8 : 0)
-                    | (value.posture().crawling() ? 16 : 0) | (value.posture().sneaking() ? 32 : 0));
+                    | (value.posture().crawling() ? 16 : 0) | (value.posture().sneaking() ? 32 : 0) | (value.inWater() ? 64 : 0));
         }
     };
 

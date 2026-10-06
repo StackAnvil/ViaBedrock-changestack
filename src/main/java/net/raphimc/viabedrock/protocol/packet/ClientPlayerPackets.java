@@ -778,9 +778,9 @@ public final class ClientPlayerPackets {
             }
             // Native MoveInput uses held sneak and the previous posture before SneakTriggerIntent.
             final boolean slowMovement = completedPrediction
-                    ? !clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying)
-                            && (clientPlayer.isSneaking() || clientPlayer.isShieldBlocking() || clientPlayer.isBedrockSneaking()
-                                    || predictionStorage.posture().crawling())
+                    ? predictionStorage.posture().slowsMovementInput(
+                            clientPlayer.isSneaking() || clientPlayer.isShieldBlocking() || clientPlayer.isBedrockSneaking(),
+                            clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying), prediction.inWater())
                     : clientPlayer.isSneaking() || clientPlayer.isShieldBlocking();
             clientPlayer.updateBedrockSneakingInput(completedPrediction ? prediction.posture().sneaking() : clientPlayer.isSneaking());
 
