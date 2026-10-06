@@ -22,12 +22,60 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 class ContainerTest {
+
+    @Test
+    void repeatedSnapshotRetainsNetworkIdsWithoutRepeatedSlotEvents() {
+        final SnapshotContainer container = new SnapshotContainer();
+        final BedrockItem held = new BedrockItem(258);
+        held.setAmount(32);
+        held.setNetId(85);
+        container.setItems(new BedrockItem[]{held, BedrockItem.empty()});
+        container.changedSlots.clear();
+
+        final BedrockItem repeated = held.copy();
+        container.setItems(new BedrockItem[]{repeated, BedrockItem.empty()});
+        assertEquals(List.of(), container.changedSlots);
+        assertSame(repeated, container.getItem(0));
+
+        final BedrockItem consumed = repeated.copy();
+        consumed.setAmount(31);
+        consumed.setNetId(86);
+        container.setItems(new BedrockItem[]{consumed, BedrockItem.empty()});
+        assertEquals(List.of(0), container.changedSlots);
+        assertEquals(31, container.getItem(0).amount());
+        assertEquals(86, container.getItem(0).netId());
+
+        container.changedSlots.clear();
+        final BedrockItem renewedId = consumed.copy();
+        renewedId.setNetId(87);
+        container.setItems(new BedrockItem[]{renewedId, BedrockItem.empty()});
+        assertEquals(List.of(0), container.changedSlots);
+        assertEquals(87, container.getItem(0).netId());
+    }
+
+    @Test
+    void snapshotCallbacksObserveTheCompleteReplacement() {
+        final SnapshotContainer container = new SnapshotContainer();
+        final BedrockItem first = new BedrockItem(1);
+        final BedrockItem second = new BedrockItem(2);
+        final BedrockItem[] incoming = {first, second};
+        container.setItems(incoming);
+        assertEquals(List.of(0, 1), container.changedSlots);
+        for (BedrockItem[] observed : container.observedSnapshots) {
+            assertSame(first, observed[0]);
+            assertSame(second, observed[1]);
+        }
+        incoming[0] = BedrockItem.empty();
+        assertSame(first, container.getItem(0));
+    }
 
     @Test
     void offhandSwapPreservesBothNetworkIdsAndUsesEquipmentSlot() {
@@ -111,6 +159,21 @@ class ContainerTest {
         assertSame(tracker.getHudContainer(), ((Container) player).resolveJavaSlot(tracker, (short) 1).container());
         assertSame(tracker.getArmorContainer(), ((Container) player).resolveJavaSlot(tracker, (short) 5).container());
         assertSame(tracker.getOffhandContainer(), ((Container) player).resolveJavaSlot(tracker, (short) 45).container());
+    }
+
+    private static final class SnapshotContainer extends Container {
+        private final List<Integer> changedSlots = new ArrayList<>();
+        private final List<BedrockItem[]> observedSnapshots = new ArrayList<>();
+
+        private SnapshotContainer() {
+            super(null, (byte) 0, ContainerType.CONTAINER, null, null, 2);
+        }
+
+        @Override
+        protected void onSlotChanged(final int slot, final BedrockItem previous, final BedrockItem item) {
+            this.changedSlots.add(slot);
+            this.observedSnapshots.add(this.getItems());
+        }
     }
 
 }

@@ -907,10 +907,12 @@ public abstract class Container {
             return false;
         }
 
+        final BedrockItem[] previous = this.getItems();
+        System.arraycopy(items, 0, this.items, 0, items.length);
         for (int i = 0; i < items.length; i++) {
-            final BedrockItem previous = this.items[i];
-            this.items[i] = items[i];
-            this.onSlotChanged(i, previous, items[i]);
+            if (!previous[i].equals(items[i])) {
+                this.onSlotChanged(i, previous[i], items[i]);
+            }
         }
         return true;
     }
