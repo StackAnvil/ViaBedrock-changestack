@@ -25,6 +25,7 @@ import com.viaversion.viaversion.api.minecraft.EulerAngle;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -48,6 +49,7 @@ import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 import java.util.logging.Level;
 
@@ -406,6 +408,12 @@ public final class EntityMetadataRewriter {
                     final int blockState = minecartDisplayBlockState(entity, user.get(BlockStateRewriter.class)::javaId);
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_DISPLAY_BLOCK),
                             VersionedTypes.V26_3.entityDataTypes().optionalBlockStateType, blockState));
+                } else if (id == ActorDataIds.DISPLAY_TILE_RUNTIME_ID && entity.javaType().is(EntityTypes26_3.FIREWORK_ROCKET)) {
+                    final Item rocket = fireworkDisplayItem(entityData, user.get(ItemRewriter.class)::javaItemStack);
+                    if (rocket != null) {
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FIREWORKS_ITEM),
+                                VersionedTypes.V26_3.entityDataTypes().itemType, rocket));
+                    }
                 }
             }
             case DISPLAY_OFFSET -> {
@@ -1180,6 +1188,20 @@ public final class EntityMetadataRewriter {
             case LONG -> (long) data.getValue();
             default -> throw new IllegalArgumentException("Unsupported number type: " + data.dataType());
         };
+    }
+
+    static Item fireworkDisplayItem(final EntityData data, final Function<CompoundTag, Item> convert) {
+        if (data.dataType() != EntityDataTypesBedrock.TAG || !(data.value() instanceof CompoundTag tag)) {
+            return null;
+        }
+        // Rocket metadata contains item user data, rather than a saved item stack.
+        // Convert the complete tag through the ordinary item path, including empty
+        // metadata updates that clear the previous explosions and flight value.
+        final CompoundTag stack = new CompoundTag();
+        stack.putString("Name", "minecraft:firework_rocket");
+        stack.putByte("Count", (byte) 1);
+        stack.put("tag", tag.copy());
+        return convert.apply(stack);
     }
 
     private EntityMetadataRewriter() {

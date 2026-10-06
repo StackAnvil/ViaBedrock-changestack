@@ -41,13 +41,23 @@ class EntityPacketsTest {
     }
 
     @Test
+    void targetRocketAndCrossbowWireEventsRetainTheirSparseIds() {
+        assertEquals(EntityEvent.FIREWORKS_EXPLODE,
+                EntityPackets.javaEntityEvent(ActorEvent.getByValue(25), EntityTypes26_3.FIREWORK_ROCKET));
+        assertEquals(ActorEvent.WITCH_HAT_MAGIC, ActorEvent.getByValue(24));
+        assertEquals(ActorEvent.FINISHED_CHARGING_ITEM, ActorEvent.getByValue(74));
+        assertEquals(ActorEvent.FEED, ActorEvent.getByValue(57));
+        assertEquals(ActorEvent.TALISMAN_ACTIVATE, ActorEvent.getByValue(65));
+    }
+
+    @Test
     void protocol2193ActorEventIdsTranslateToJavaStatuses() {
         assertEquals(EntityEvent.EAT_GRASS,
-                EntityPackets.javaEntityEvent(ActorEvent.getByValue(9), EntityTypes26_3.SHEEP));
+                EntityPackets.javaEntityEvent(ActorEvent.getByValue(10), EntityTypes26_3.SHEEP));
         assertEquals(EntityEvent.POOF,
-                EntityPackets.javaEntityEvent(ActorEvent.getByValue(41), EntityTypes26_3.PIG));
+                EntityPackets.javaEntityEvent(ActorEvent.getByValue(61), EntityTypes26_3.PIG));
         assertEquals(EntityEvent.TENDRILS_SHIVER,
-                EntityPackets.javaEntityEvent(ActorEvent.getByValue(56), EntityTypes26_3.PIG));
+                EntityPackets.javaEntityEvent(ActorEvent.getByValue(77), EntityTypes26_3.PIG));
     }
 
 }

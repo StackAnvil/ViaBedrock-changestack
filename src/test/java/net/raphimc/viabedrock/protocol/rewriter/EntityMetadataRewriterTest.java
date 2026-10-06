@@ -1,20 +1,91 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
+import com.viaversion.nbt.tag.ByteArrayTag;
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.viaversion.api.minecraft.data.StructuredData;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.model.FireworkData;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 class EntityMetadataRewriterTest {
+
+    @Test
+    void convertsRocketUserDataThroughTheSharedItemPathWithoutMutatingMetadata() {
+        final CompoundTag explosion = new CompoundTag();
+        explosion.putByte("FireworkType", (byte) 3);
+        explosion.put("FireworkColor", new ByteArrayTag(new byte[]{1}));
+        explosion.put("FireworkFade", new ByteArrayTag(new byte[]{4}));
+        explosion.putByte("FireworkTrail", (byte) 1);
+        final ListTag<CompoundTag> explosions = new ListTag<>(CompoundTag.class);
+        explosions.add(explosion);
+        final CompoundTag fireworks = new CompoundTag();
+        fireworks.putByte("Flight", (byte) 3);
+        fireworks.put("Explosions", explosions);
+        final CompoundTag metadata = new CompoundTag();
+        metadata.put("Fireworks", fireworks);
+        final CompoundTag before = metadata.copy();
+        final Item result = EntityMetadataRewriter.fireworkDisplayItem(
+                new EntityData(16, EntityDataTypesBedrock.TAG, metadata), stack -> {
+                    assertEquals("minecraft:firework_rocket", stack.getString("Name"));
+                    assertEquals(1, stack.getByte("Count"));
+                    assertEquals(metadata, stack.getCompoundTag("tag"));
+                    final Item item = convertedRocket(stack);
+                    stack.getCompoundTag("tag").clear();
+                    return item;
+                });
+        final Fireworks component = result.dataContainer().getData(StructuredDataKey.FIREWORKS).value();
+        assertEquals(3, component.flightDuration());
+        assertEquals(1, component.explosions().length);
+        assertEquals(3, component.explosions()[0].shape());
+        assertArrayEquals(new int[]{11546150}, component.explosions()[0].colors());
+        assertArrayEquals(new int[]{3949738}, component.explosions()[0].fadeColors());
+        assertTrue(component.explosions()[0].hasTrail());
+        assertEquals(before, metadata);
+    }
+
+    @Test
+    void emptyRocketMetadataClearsFlightAndExplosions() {
+        final Item result = EntityMetadataRewriter.fireworkDisplayItem(
+                new EntityData(16, EntityDataTypesBedrock.TAG, new CompoundTag()), EntityMetadataRewriterTest::convertedRocket);
+        final Fireworks component = result.dataContainer().getData(StructuredDataKey.FIREWORKS).value();
+        assertEquals(0, component.flightDuration());
+        assertEquals(0, component.explosions().length);
+    }
+
+    @Test
+    void numericMinecartDisplayDataDoesNotReachRocketItemConversion() {
+        assertNull(EntityMetadataRewriter.fireworkDisplayItem(new EntityData(16, EntityDataTypesBedrock.INT, 42), stack -> {
+            fail("The overloaded field must retain its native type");
+            return null;
+        }));
+    }
+
+    private static Item convertedRocket(final CompoundTag stack) {
+        final Fireworks fireworks = FireworkData.fireworks(stack.getCompoundTag("tag").getCompoundTag("Fireworks"));
+        return new StructuredItem(1, 1, new StructuredDataContainer(new StructuredData<?>[]{
+            StructuredData.of(StructuredDataKey.FIREWORKS, fireworks, 1)
+        }));
+    }
 
     @Test
     void omitsBedrockItemProjectileAndExperienceOrbLabelsFromJavaCustomNames() {
