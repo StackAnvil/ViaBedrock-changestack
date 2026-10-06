@@ -47,6 +47,7 @@ import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FireworkData;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 
@@ -225,6 +226,14 @@ public final class ItemDataRewriter {
 
     // BedrockTag can be null
     public static void handleItem(final UserConnection user, final String identifier, final BedrockItem bedrockItem, final CompoundTag bedrockTag, final Item javaItem) {
+
+        if (identifier.equals("minecraft:firework_rocket")) {
+            javaItem.dataContainer().set(StructuredDataKey.FIREWORKS,
+                    FireworkData.fireworks(bedrockTag == null ? null : bedrockTag.getCompoundTag("Fireworks")));
+        } else if (identifier.equals("minecraft:firework_star") && bedrockTag != null
+                && bedrockTag.get("FireworksItem") instanceof CompoundTag explosion) {
+            javaItem.dataContainer().set(StructuredDataKey.FIREWORK_EXPLOSION, FireworkData.explosion(explosion));
+        }
 
         if (identifier.equals("minecraft:crossbow")) {
             javaItem.dataContainer().set(VersionedTypes.V26_3.structuredDataKeys().chargedProjectiles,
