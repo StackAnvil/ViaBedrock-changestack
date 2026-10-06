@@ -342,7 +342,12 @@ public final class InteractionPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.COMPLETED_USING_ITEM, ClientboundPackets26_3.ENTITY_EVENT, wrapper -> {
             final short usedItemId = wrapper.read(BedrockTypes.SHORT_LE);
-            wrapper.read(BedrockTypes.INT_LE); // use method; Java completion is independent of the native method
+            final int useMethod = wrapper.read(BedrockTypes.INT_LE);
+            // The matching native handler accepts only use methods 0 through 16.
+            if (useMethod < 0 || useMethod > 16) {
+                wrapper.cancel();
+                return;
+            }
             final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
             final BedrockItem heldItem = inventory.getInventoryContainer().getSelectedHotbarItem();
             if (heldItem.isEmpty() || heldItem.identifier() != usedItemId) {

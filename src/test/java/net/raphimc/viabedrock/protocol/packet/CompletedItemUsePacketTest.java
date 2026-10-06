@@ -34,8 +34,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class CompletedItemUsePacketTest {
 
     @ParameterizedTest
-    @ValueSource(ints = {-1, 0, 1, 3, 5, 15, 16})
-    void completesTheMatchingHeldItemWithoutChangingAuthoritativeInventory(final int useMethod) throws Exception {
+    @ValueSource(ints = {Integer.MIN_VALUE, -1, 0, 1, 3, 5, 15, 16, 17, Integer.MAX_VALUE})
+    void completesOnlyValidMatchingUsesWithoutChangingAuthoritativeInventory(final int useMethod) throws Exception {
         for (short itemId : new short[]{258, -1234}) {
             for (boolean matching : new boolean[]{false, true}) {
                 final Map<Class<?>, Object> stores = new HashMap<>();
@@ -64,10 +64,11 @@ class CompletedItemUsePacketTest {
                     input.writeIntLE(useMethod);
                     final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.COMPLETED_USING_ITEM, input, user);
                     new TestProtocol().translate(packet);
-                    assertEquals(!matching, packet.isCancelled());
+                    final boolean completes = matching && useMethod >= 0 && useMethod <= 16;
+                    assertEquals(!completes, packet.isCancelled());
                     assertEquals(8, inventory.getInventoryContainer().getSelectedHotbarItem().amount());
                     assertFalse(input.isReadable());
-                    if (matching) {
+                    if (completes) {
                         packet.writeToBuffer(output);
                         assertEquals(ClientboundPackets26_3.ENTITY_EVENT.getId(), Types.VAR_INT.readPrimitive(output));
                         assertEquals(player.javaId(), output.readInt());
