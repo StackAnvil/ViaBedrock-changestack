@@ -114,6 +114,18 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.gameSession = user.get(GameSessionStorage.class);
     }
 
+    public void sendStepHeight() {
+        // Native 1.26.51 player initialization sets MaxAutoStepComponent to 9/16.
+        // This is client simulation state, not a Bedrock network attribute.
+        final PacketWrapper attributes = PacketWrapper.create(ClientboundPackets26_3.UPDATE_ATTRIBUTES, this.user);
+        attributes.write(Types.VAR_INT, this.javaId); // entity id
+        attributes.write(Types.VAR_INT, 1); // attribute count
+        attributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.STEP_HEIGHT)); // attribute id
+        attributes.write(Types.DOUBLE, 0.5625D); // base value
+        attributes.write(Types.VAR_INT, 0); // modifier count
+        attributes.send(BedrockProtocol.class);
+    }
+
     @Override
     public void tick() {
         super.tick();
