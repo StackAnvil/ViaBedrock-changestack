@@ -22,6 +22,26 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 class ItemRewriterBlockEntityItemTest {
 
     @Test
+    void storedItemAuxiliaryDataSurvivesContainerAndProjectileDecoding() {
+        final CompoundTag stored = new CompoundTag();
+        stored.putString("Name", "minecraft:arrow");
+        stored.putByte("Count", (byte) 1);
+        final CompoundTag nested = new CompoundTag();
+        nested.putInt("customColor", 0x123456);
+        stored.put("tag", nested);
+        for (short data : new short[]{0, 15, 42, Short.MAX_VALUE}) {
+            stored.putShort("Damage", data);
+            final BedrockItem decoded = ItemRewriter.itemFromTag(stored, Map.of("minecraft:arrow", 357));
+            assertEquals(data, decoded.data());
+            assertEquals(1, decoded.amount());
+            assertSame(nested, decoded.tag());
+            assertEquals(data, stored.getShort("Damage"));
+        }
+        stored.remove("Damage");
+        assertEquals(0, ItemRewriter.itemFromTag(stored, Map.of("minecraft:arrow", 357)).data());
+    }
+
+    @Test
     void lecternBookKeepsItsPagesWhenReadFromBlockEntity() {
         final CompoundTag bookData = new CompoundTag();
         final ListTag<CompoundTag> pages = new ListTag<>(CompoundTag.class);

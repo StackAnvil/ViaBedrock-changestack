@@ -2,17 +2,87 @@ package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.data.StructuredData;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
+import com.viaversion.viaversion.api.minecraft.item.data.FireworkExplosion;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
+import com.viaversion.viaversion.api.minecraft.item.data.PotionEffect;
 import com.viaversion.viaversion.api.minecraft.item.data.WritableBook;
 import com.viaversion.viaversion.api.minecraft.item.data.WrittenBook;
 import org.junit.jupiter.api.Test;
 
+import java.util.function.Function;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.fail;
 
 class ItemDataRewriterTest {
+
+    @Test
+    void loadedAmmunitionPassesItsCompleteStackThroughTheItemConverter() {
+        for (String ammunition : new String[]{"minecraft:arrow", "minecraft:firework_rocket"}) {
+            final CompoundTag charged = new CompoundTag();
+            charged.putString("Name", ammunition);
+            charged.putByte("Count", (byte) 1);
+            charged.putShort("Damage", (short) 15);
+            final CompoundTag nested = new CompoundTag();
+            nested.putByte("Flight", (byte) 3);
+            charged.put("tag", nested);
+            final CompoundTag tag = new CompoundTag();
+            tag.put("chargedItem", charged);
+            final CompoundTag before = tag.copy();
+            final StructuredData<?> component = ammunition.equals("minecraft:arrow")
+                    ? StructuredData.of(StructuredDataKey.POTION_CONTENTS1_21_2,
+                            new PotionContents(14, null, new PotionEffect[0]), 1)
+                    : StructuredData.of(StructuredDataKey.FIREWORKS, new Fireworks(3, new FireworkExplosion[0]), 2);
+            final StructuredDataContainer data = new StructuredDataContainer(new StructuredData<?>[]{component});
+            final Item converted = new StructuredItem(17, 1, data);
+            final Item[] projectiles = ItemDataRewriter.chargedProjectiles(tag, input -> {
+                assertSame(charged, input);
+                assertEquals(15, input.getShort("Damage"));
+                assertSame(nested, input.getCompoundTag("tag"));
+                return converted;
+            });
+            assertEquals(1, projectiles.length);
+            assertSame(converted, projectiles[0]);
+            assertSame(data, projectiles[0].dataContainer());
+            assertEquals(before, tag);
+            tag.remove("chargedItem");
+            assertEquals(0, ItemDataRewriter.chargedProjectiles(tag, input -> converted).length);
+        }
+    }
+
+    @Test
+    void invalidChargesAndMissingMappingsProduceNoProjectiles() {
+        final Function<CompoundTag, Item> unexpected = input -> {
+            fail("An invalid charge must not reach the nested item converter");
+            return null;
+        };
+        assertEquals(0, ItemDataRewriter.chargedProjectiles(null, unexpected).length);
+        final CompoundTag tag = new CompoundTag();
+        assertEquals(0, ItemDataRewriter.chargedProjectiles(tag, unexpected).length);
+        tag.putString("chargedItem", "invalid");
+        assertEquals(0, ItemDataRewriter.chargedProjectiles(tag, unexpected).length);
+        final CompoundTag charged = new CompoundTag();
+        tag.put("chargedItem", charged);
+        charged.putString("Name", "minecraft:arrow");
+        assertEquals(0, ItemDataRewriter.chargedProjectiles(tag, unexpected).length);
+        charged.putByte("Count", (byte) 1);
+        charged.putString("Name", "minecraft:crossbow");
+        charged.put("tag", tag.copy());
+        assertEquals(0, ItemDataRewriter.chargedProjectiles(tag, unexpected).length);
+        charged.putString("Name", "minecraft:arrow");
+        assertEquals(0, ItemDataRewriter.chargedProjectiles(tag, input -> null).length);
+        assertEquals(0, ItemDataRewriter.chargedProjectiles(tag, input -> StructuredItem.empty()).length);
+    }
 
     @Test
     void convertsMappedPotionAndCustomEffectsToJavaComponents() {

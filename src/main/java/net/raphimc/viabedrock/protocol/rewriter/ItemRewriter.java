@@ -438,13 +438,11 @@ public class ItemRewriter extends StoredObject {
             return BedrockItem.empty();
         }
 
-        final BedrockItem item =
-                new BedrockItem(
-                        id,
-                        (short) 0,
-                        bedrockTag.getByte("Count"),
-                        bedrockTag.getCompoundTag("tag"));
-        return item;
+        return new BedrockItem(
+                id,
+                bedrockTag.getShort("Damage"),
+                bedrockTag.getByte("Count"),
+                bedrockTag.getCompoundTag("tag"));
     }
 
     public Item[] javaItems(final BedrockItem[] bedrockItems) {

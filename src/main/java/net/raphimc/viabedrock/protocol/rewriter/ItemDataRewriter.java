@@ -24,6 +24,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredData;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
 import com.viaversion.viaversion.api.minecraft.item.data.BannerPatternLayer;
 import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
@@ -54,6 +55,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.logging.Level;
 
 public final class ItemDataRewriter {
@@ -188,6 +190,21 @@ public final class ItemDataRewriter {
         return new WrittenBook(title, bedrockTag.getString("author", ""), generation, javaPages, true);
     }
 
+    static Item[] chargedProjectiles(final CompoundTag bedrockTag, final Function<CompoundTag, Item> convert) {
+        final CompoundTag charged = bedrockTag == null ? null : bedrockTag.getCompoundTag("chargedItem");
+        if (charged == null || charged.getByte("Count") == 0) {
+            return new Item[0];
+        }
+        // Native stores one arrow or offhand rocket. Only these ammunition types
+        // reach the nested item converter; charged crossbows cannot recurse.
+        final String identifier = charged.getString("Name", "");
+        if (!identifier.equals("minecraft:arrow") && !identifier.equals("minecraft:firework_rocket")) {
+            return new Item[0];
+        }
+        final Item projectile = convert.apply(charged);
+        return projectile == null || projectile.isEmpty() ? new Item[0] : new Item[]{projectile};
+    }
+
     public static BannerPatternLayer[] bannerPatterns(final CompoundTag tag, final CompoundTag registry,
                                                      final Map<String, String> mappings) {
         final ListTag<CompoundTag> patterns = tag.getListTag("Patterns", CompoundTag.class);
@@ -208,6 +225,11 @@ public final class ItemDataRewriter {
 
     // BedrockTag can be null
     public static void handleItem(final UserConnection user, final String identifier, final BedrockItem bedrockItem, final CompoundTag bedrockTag, final Item javaItem) {
+
+        if (identifier.equals("minecraft:crossbow")) {
+            javaItem.dataContainer().set(VersionedTypes.V26_3.structuredDataKeys().chargedProjectiles,
+                    chargedProjectiles(bedrockTag, user.get(ItemRewriter.class)::javaItemStack));
+        }
 
         if (bedrockTag != null) {
             if (identifier.equals("minecraft:banner")) {
