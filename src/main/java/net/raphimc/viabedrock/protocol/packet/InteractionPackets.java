@@ -44,6 +44,7 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
+import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerActionAction;
@@ -338,6 +339,19 @@ public final class InteractionPackets {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unsupported inventory transaction type: " + inventoryTransaction.transactionType());
                 }
             }
+        });
+        protocol.registerClientbound(ClientboundBedrockPackets.COMPLETED_USING_ITEM, ClientboundPackets26_3.ENTITY_EVENT, wrapper -> {
+            final short usedItemId = wrapper.read(BedrockTypes.SHORT_LE);
+            wrapper.read(BedrockTypes.INT_LE); // use method; Java completion is independent of the native method
+            final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
+            final BedrockItem heldItem = inventory.getInventoryContainer().getSelectedHotbarItem();
+            if (heldItem.isEmpty() || heldItem.identifier() != usedItemId) {
+                // A completion for a previous selected item must not consume its replacement.
+                wrapper.cancel();
+                return;
+            }
+            wrapper.write(Types.INT, wrapper.user().get(EntityTracker.class).getClientPlayer().javaId());
+            wrapper.write(Types.BYTE, EntityEvent.USE_ITEM_COMPLETE.getValue());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_LINK, null, wrapper -> {
             wrapper.cancel();

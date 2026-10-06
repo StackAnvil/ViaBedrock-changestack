@@ -58,6 +58,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.*;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ItemUseModifiers;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
@@ -791,6 +792,10 @@ public final class ClientPlayerPackets {
                     wrapper.user().get(InventoryTracker.class).getArmorContainer()
                             .getItem(SharedTypes_Legacy_ArmorSlot.Legs.getValue()).enchantmentLevel(Enchant_Type.SwiftSneak));
             final float inputScale = slowMovement ? sneakingScale : 1F;
+            final float itemUseScale = completedPrediction ? prediction.itemUseScale()
+                    : vehicle == null && clientPlayer.entityFlags().contains(ActorFlags.USINGITEM)
+                    ? wrapper.user().get(ItemRewriter.class).useModifiers(wrapper.user().get(InventoryTracker.class)
+                            .getInventoryContainer().getSelectedHotbarItem()).movementScale() : 1F;
             clientPlayer.updateBedrockSneakingInput(completedPrediction ? prediction.posture().sneaking() : clientPlayer.isSneaking());
 
             final Position3f inputPosition;
@@ -834,7 +839,7 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().x()); // pitch
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().y()); // yaw
             wrapper.write(BedrockTypes.POSITION_3F, inputPosition); // predicted player or vehicle position
-            wrapper.write(BedrockTypes.POSITION_2F, MathUtil.calculateMovementDirections(clientPlayer.authInputData(), inputScale)); // move vector
+            wrapper.write(BedrockTypes.POSITION_2F, ItemUseModifiers.apply(MathUtil.calculateMovementDirections(clientPlayer.authInputData(), inputScale), itemUseScale)); // move vector
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().z()); // head yaw
             if (Via.getManager().getProviders().get(EmoteProvider.class).isEmoting(wrapper.user())) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.Emoting);

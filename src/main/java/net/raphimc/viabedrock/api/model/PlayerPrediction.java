@@ -14,13 +14,13 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import java.util.Objects;
 
 /** Completed local physics for one Java movement frame, never an authoritative position update. */
-public record PlayerPrediction(Position3f position, Position3f motion, PlayerPosture posture, boolean horizontalCollision, boolean verticalCollision, boolean groundJump, boolean inWater) {
+public record PlayerPrediction(Position3f position, Position3f motion, PlayerPosture posture, boolean horizontalCollision, boolean verticalCollision, boolean groundJump, boolean inWater, float itemUseScale) {
 
-    public static final String CHANNEL = "viabedrock:player_prediction_v5";
+    public static final String CHANNEL = "viabedrock:player_prediction_v6";
     public static final Type<PlayerPrediction> TYPE = new Type<>(PlayerPrediction.class) {
         @Override
         public PlayerPrediction read(final ByteBuf buffer) {
-            if (Types.VAR_INT.readPrimitive(buffer) != 5
+            if (Types.VAR_INT.readPrimitive(buffer) != 6
                     || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                 throw new IllegalArgumentException("Unsupported player prediction");
             }
@@ -30,17 +30,18 @@ public record PlayerPrediction(Position3f position, Position3f motion, PlayerPos
             if ((flags & ~127) != 0) {
                 throw new IllegalArgumentException("Invalid player prediction flags");
             }
-            return new PlayerPrediction(position, motion, new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 64) != 0);
+            return new PlayerPrediction(position, motion, new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 64) != 0, buffer.readFloat());
         }
 
         @Override
         public void write(final ByteBuf buffer, final PlayerPrediction value) {
-            Types.VAR_INT.writePrimitive(buffer, 5);
+            Types.VAR_INT.writePrimitive(buffer, 6);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             writeVector(buffer, value.position());
             writeVector(buffer, value.motion());
             buffer.writeByte((value.posture().swimming() ? 1 : 0) | (value.horizontalCollision() ? 2 : 0) | (value.verticalCollision() ? 4 : 0) | (value.groundJump() ? 8 : 0)
                     | (value.posture().crawling() ? 16 : 0) | (value.posture().sneaking() ? 32 : 0) | (value.inWater() ? 64 : 0));
+            buffer.writeFloat(value.itemUseScale());
         }
     };
 
@@ -48,6 +49,9 @@ public record PlayerPrediction(Position3f position, Position3f motion, PlayerPos
         Objects.requireNonNull(posture, "posture");
         requireFinite(position);
         requireFinite(motion);
+        if (!Float.isFinite(itemUseScale) || itemUseScale < 0F) {
+            throw new IllegalArgumentException("Invalid item-use movement scale");
+        }
     }
 
     public boolean matches(final Position3f position) {
