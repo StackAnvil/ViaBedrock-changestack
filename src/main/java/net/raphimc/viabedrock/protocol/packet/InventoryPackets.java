@@ -863,10 +863,9 @@ public final class InventoryPackets {
                     final byte containerId = wrapper.read(Types.BYTE); // container id
                     final boolean shouldSelectSlot =
                             wrapper.read(Types.BOOLEAN); // should select slot
-                    if (slot >= 0
-                            && slot < 9
-                            && containerId == inventoryContainer.containerId()
-                            && shouldSelectSlot) {
+                    if (containerId == inventoryContainer.containerId()
+                            && shouldSelectSlot
+                            && inventoryContainer.setSelectedHotbarSlot(slot)) {
                         wrapper.write(Types.VAR_INT, slot); // slot
                     } else {
                         wrapper.cancel();
@@ -1424,7 +1423,7 @@ public final class InventoryPackets {
                     wrapper.user()
                             .get(InventoryTracker.class)
                             .getInventoryContainer()
-                            .setSelectedHotbarSlot((byte) slot, wrapper); // slot
+                            .setSelectedHotbarSlot(slot, wrapper); // slot
                 });
         protocol.registerServerbound(
                 ServerboundPackets26_3.PICK_ITEM_FROM_BLOCK,

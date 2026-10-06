@@ -343,10 +343,21 @@ public class InventoryContainer extends Container {
         setHeldSlot.send(BedrockProtocol.class);
     }
 
-    public void setSelectedHotbarSlot(final byte slot, final PacketWrapper mobEquipment) {
+    public boolean setSelectedHotbarSlot(final int slot) {
+        if (slot < 0 || slot >= 9) {
+            return false;
+        }
+        this.selectedHotbarSlot = (byte) slot;
+        return true;
+    }
+
+    public void setSelectedHotbarSlot(final int slot, final PacketWrapper mobEquipment) {
         final BedrockItem oldItem = this.getItem(this.selectedHotbarSlot);
+        if (!this.setSelectedHotbarSlot(slot)) {
+            mobEquipment.cancel();
+            return;
+        }
         final BedrockItem newItem = this.getItem(slot);
-        this.selectedHotbarSlot = slot;
         this.onSelectedHotbarSlotChanged(oldItem, newItem, mobEquipment);
     }
 
