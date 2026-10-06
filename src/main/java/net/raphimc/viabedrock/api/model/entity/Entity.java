@@ -22,23 +22,25 @@ import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
-import net.raphimc.viabedrock.api.model.NativeActorMessage;
-import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
-import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.MovementEffect;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.DataItemType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MovementEffectType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.BossEventOperationType;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.EntityMetadataRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 
@@ -53,6 +55,7 @@ public class Entity {
     protected final UserConnection user;
     protected final long uniqueId;
     protected final long runtimeId;
+    private final Map<MovementEffectType, MovementEffect> movementEffects = new EnumMap<>(MovementEffectType.class);
     protected final String type;
     protected final int javaId;
     protected final UUID javaUuid;
@@ -223,6 +226,32 @@ public class Entity {
 
     public long uniqueId() {
         return this.uniqueId;
+    }
+
+    public void setMovementEffect(final MovementEffect effect) {
+        final MovementEffectType type = MovementEffectType.getByValue(effect.type());
+        if (type != null) {
+            final MovementEffect previous = this.movementEffects.get(type);
+            if (previous == null || Long.compareUnsigned(effect.serverTick(), previous.serverTick()) >= 0) {
+                this.movementEffects.put(type, effect);
+            }
+        }
+    }
+
+    public void sendMovementEffectSnapshot() {
+        if (!this.user.get(ChannelStorage.class).hasChannel(MovementEffect.CHANNEL)) {
+            return;
+        }
+        for (final MovementEffect effect : this.movementEffects.values()) {
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            packet.write(Types.STRING, MovementEffect.CHANNEL);
+            packet.write(MovementEffect.TYPE, effect);
+            packet.send(BedrockProtocol.class);
+        }
+    }
+
+    public MovementEffect movementEffect(final MovementEffectType type) {
+        return this.movementEffects.get(type);
     }
 
     public long runtimeId() {

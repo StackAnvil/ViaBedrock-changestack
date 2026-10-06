@@ -10,13 +10,19 @@ import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.model.SneakingInputState;
 
-import java.util.EnumSet;
-import java.util.Set;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 public final class PlayerPredictionStorage implements StorableObject {
 
+    private static final int HISTORY_SIZE = 512;
+    private final long[] inputTicks = new long[HISTORY_SIZE];
+    private final long[] clientFrames = new long[HISTORY_SIZE];
+    private int historyIndex;
+    private int historyCount;
     private PlayerPrediction pending;
     private PlayerPosture posture = PlayerPosture.STANDING;
     private final SneakingInputState sneakingInput = new SneakingInputState();
@@ -33,6 +39,24 @@ public final class PlayerPredictionStorage implements StorableObject {
         final PlayerPrediction prediction = this.pending;
         this.pending = null;
         return prediction != null && prediction.matches(position) ? prediction : null;
+    }
+
+    /** Bind the accepted Java frame to the exact tick sent in PlayerAuthInput. */
+    public void remember(final long inputTick, final PlayerPrediction prediction) {
+        this.inputTicks[this.historyIndex] = inputTick;
+        this.clientFrames[this.historyIndex] = prediction.frameId();
+        this.historyIndex = (this.historyIndex + 1) % HISTORY_SIZE;
+        this.historyCount = Math.min(this.historyCount + 1, HISTORY_SIZE);
+    }
+
+    public long clientFrame(final long inputTick) {
+        for (int offset = 1; offset <= this.historyCount; offset++) {
+            final int index = (this.historyIndex - offset + HISTORY_SIZE) % HISTORY_SIZE;
+            if (this.inputTicks[index] == inputTick) {
+                return this.clientFrames[index];
+            }
+        }
+        return -1;
     }
 
     public PlayerPosture posture() {

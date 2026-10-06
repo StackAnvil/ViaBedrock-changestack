@@ -112,6 +112,7 @@ public class BedrockProtocol
         ChatPackets.register(this);
         ClientPlayerPackets.register(this);
         InputPermissionPackets.register(this);
+        MovementEffectPackets.register(this);
         OtherPlayerPackets.register(this);
         WorldPackets.register(this);
         VoxelShapePackets.register(this);

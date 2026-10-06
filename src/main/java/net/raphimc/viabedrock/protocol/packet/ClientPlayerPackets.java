@@ -712,6 +712,9 @@ public final class ClientPlayerPackets {
             clientPlayer.tick();
             final Entity vehicle = predictedVehicle(entityTracker, clientPlayer);
             final boolean completedPrediction = prediction != null && vehicle == null && clientPlayer.dimensionChangeInfo() == null;
+            if (prediction != null) {
+                predictionStorage.remember(clientPlayer.age(), prediction);
+            }
 
             if (completedPrediction ? prediction.groundJump() : prevOnGround && clientPlayer.inputFlags().contains(InputFlag.JUMP)) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.StartJumping);

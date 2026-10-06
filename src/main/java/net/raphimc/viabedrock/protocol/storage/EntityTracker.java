@@ -325,10 +325,17 @@ public class EntityTracker extends StoredObject {
     public void markNativeActorsJoined() {
         this.nativeActorsJoined = true;
         this.sendNativeActorSnapshots();
+        this.sendMovementEffectSnapshots();
     }
 
     public void sendNativeActorSnapshots() {
         this.entities.values().forEach(Entity::sendNativeActorSnapshot);
+    }
+
+    public void sendMovementEffectSnapshots() {
+        if (this.nativeActorsJoined) {
+            this.entities.values().forEach(Entity::sendMovementEffectSnapshot);
+        }
     }
 
     public void sendNativeCustomEntitySnapshot() {
