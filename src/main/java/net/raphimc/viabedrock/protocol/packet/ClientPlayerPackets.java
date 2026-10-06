@@ -324,36 +324,27 @@ public final class ClientPlayerPackets {
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.CORRECT_PLAYER_MOVE_PREDICTION, ClientboundPackets26_3.PLAYER_POSITION, wrapper -> {
-            final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
-
             final byte rawRewindType = wrapper.read(Types.BYTE); // rewind type
             final RewindType rewindType = RewindType.getByValue(rawRewindType);
             if (rewindType == null) {
+                wrapper.cancel();
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown RewindType: " + rawRewindType);
                 return;
             }
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
-            final Position3f positionDelta = wrapper.read(BedrockTypes.POSITION_3F); // corrected velocity
+            final Position3f correctedVelocity = wrapper.read(BedrockTypes.POSITION_3F); // corrected velocity
             final Position2f vehicleRotation = wrapper.read(BedrockTypes.POSITION_2F);
             if (wrapper.read(Types.BOOLEAN)) {
                 wrapper.read(BedrockTypes.FLOAT_LE); // vehicle angular velocity
             }
             final boolean onGround = wrapper.read(Types.BOOLEAN);
-            final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // correction tick
             final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
-            if (tick > clientPlayer.age() || tick < clientPlayer.age() - gameSession.getMovementRewindHistorySize()) {
-                wrapper.cancel();
-                return;
-            }
             switch (rewindType) {
                 case Player -> {
                     clientPlayer.setPosition(position);
                     clientPlayer.setOnGround(onGround);
-                    if (clientPlayer.isGliding()) {
-                        clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.ROTATION, true, positionDelta);
-                    } else {
-                        clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
-                    }
+                    clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.ROTATION, true, correctedVelocity);
                 }
                 case Vehicle -> {
                     final Entity vehicle = predictedVehicle(wrapper.user().get(EntityTracker.class), clientPlayer);
