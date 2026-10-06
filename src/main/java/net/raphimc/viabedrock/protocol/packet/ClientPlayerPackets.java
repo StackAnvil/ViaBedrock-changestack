@@ -706,8 +706,10 @@ public final class ClientPlayerPackets {
             final boolean prevOnGround = clientPlayer.prevOnGround();
             final Set<InputFlag> prevInputFlags = clientPlayer.prevInputFlags();
             clientPlayer.tick();
+            final Entity vehicle = predictedVehicle(entityTracker, clientPlayer);
+            final boolean completedPrediction = prediction != null && vehicle == null && clientPlayer.dimensionChangeInfo() == null;
 
-            if (prevOnGround && clientPlayer.inputFlags().contains(InputFlag.JUMP)) {
+            if (completedPrediction ? prediction.groundJump() : prevOnGround && clientPlayer.inputFlags().contains(InputFlag.JUMP)) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.StartJumping);
             }
 
@@ -734,8 +736,6 @@ public final class ClientPlayerPackets {
             final PlayerInputStorage playerInput = wrapper.user().get(PlayerInputStorage.class);
             clientPlayer.authInputData().addAll(playerInput.takeButtonEvents());
             clientPlayer.addAuthInputData(PlayerAuthInputData.BlockBreakingDelayEnabled);
-            final Entity vehicle = predictedVehicle(entityTracker, clientPlayer);
-            final boolean completedPrediction = prediction != null && vehicle == null && clientPlayer.dimensionChangeInfo() == null;
             if (completedPrediction ? prediction.verticalCollision() : clientPlayer.isOnGround()) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.VerticalCollision);
             }
