@@ -235,6 +235,9 @@ public abstract class Container {
             final byte button,
             final BedrockItem cursorItem,
             final BedrockItem item) {
+        if (!container.canPlaceItem(bedrockSlot, cursorItem)) {
+            return null;
+        }
         final int amt = button == 0 ? cursorItem.amount() : 1;
         final int amountToPlace =
                 item.isDifferent(cursorItem)
@@ -273,6 +276,9 @@ public abstract class Container {
             final int bedrockSlot,
             final BedrockItem cursorItem,
             final BedrockItem item) {
+        if (!container.canPlaceItem(bedrockSlot, cursorItem)) {
+            return null;
+        }
         final BedrockItem cursorCopy = cursorItem.copy();
         final BedrockItem itemCopy = item.copy();
 
@@ -312,6 +318,10 @@ public abstract class Container {
             return null;
         }
 
+        if (!container.canPlaceItem(sourceSlot, targetItem)
+                || !targetContainer.canPlaceItem(targetSlot, item)) {
+            return null;
+        }
         container.setItem(sourceSlot, targetItem);
         targetContainer.setItem(targetSlot, item);
 
@@ -368,6 +378,11 @@ public abstract class Container {
                     final int bedrockDestSlot = range.container().bedrockSlot(javaDestSlot);
                     if (source.container() == range.container()
                             && source.bedrockSlot() == bedrockDestSlot) {
+                        continue;
+                    }
+                    if (range.container().itemIndex(bedrockDestSlot) < 0
+                            || range.container().itemIndex(bedrockDestSlot) >= range.container().size()
+                            || !range.container().canPlaceItem(bedrockDestSlot, sourceItem)) {
                         continue;
                     }
                     final BedrockItem destinationItem = range.container().getItem(bedrockDestSlot);
@@ -546,7 +561,7 @@ public abstract class Container {
         }
 
         final List<ItemStackRequestAction> actions = new ArrayList<>();
-        final int visibleSlots = this instanceof InventoryContainer ? 46 : this.size() + 36;
+        final int visibleSlots = this instanceof InventoryContainer ? 46 : this.javaSize() + 36;
         for (int offset = 0; offset < visibleSlots; offset++) {
             final short candidateSlot = (short) ((javaSlot + offset) % visibleSlots);
             final SlotRef source = this.resolveJavaSlot(clickContext.inventoryTracker, candidateSlot);
@@ -589,7 +604,8 @@ public abstract class Container {
         if (!item.isEmpty() && item.netId() == null) {
             return false;
         }
-        return (item.isEmpty() || !item.isDifferent(cursor))
+        return container.canPlaceItem(destination.bedrockSlot(), cursor)
+                && (item.isEmpty() || !item.isDifferent(cursor))
                 && item.amount() < this.user.get(ItemRewriter.class).maxStackSize(cursor);
     }
 
@@ -611,7 +627,9 @@ public abstract class Container {
         }
         try {
             final String name = container.getFullContainerName(slot.bedrockSlot()).name().name();
-            return !name.contains("Output") && !name.contains("Result");
+            return !name.contains("Output") && !name.contains("Result")
+                    && container.getFullContainerName(slot.bedrockSlot()).name()
+                            != ContainerEnumName.HorseEquipContainer;
         } catch (final IllegalArgumentException exception) {
             return false;
         }
@@ -717,7 +735,7 @@ public abstract class Container {
             case WORKBENCH -> List.of(new QuickMoveRange(this, 1, 10, false));
             case GRINDSTONE -> List.of(new QuickMoveRange(this, 0, 2, false));
             case CRAFTER -> List.of(new QuickMoveRange(this, 0, 9, false));
-            default -> List.of(new QuickMoveRange(this, 0, this.size(), false));
+            default -> List.of(new QuickMoveRange(this, 0, this.javaSize(), false));
         };
     }
 
@@ -797,10 +815,10 @@ public abstract class Container {
         final Container container = this;
 
         if (!(container instanceof InventoryContainer)
-                && (javaSlot < 0 || javaSlot >= container.getItems().length)) {
+                && javaSlot >= container.javaSize()) {
             final Container inventoryContainer = inventoryTracker.getInventoryContainer();
             final int invSlot =
-                    inventoryContainer.bedrockSlot(javaSlot - container.getItems().length + 9);
+                    inventoryContainer.bedrockSlot(javaSlot - container.javaSize() + 9);
             if (invSlot < 0 || invSlot >= inventoryContainer.getItems().length) {
                 return null;
             }
@@ -820,7 +838,10 @@ public abstract class Container {
             }
         }
 
-        return new SlotRef(container, container.bedrockSlot(javaSlot));
+        final int bedrockSlot = container.bedrockSlot(javaSlot);
+        final int itemIndex = container.itemIndex(bedrockSlot);
+        return itemIndex >= 0 && itemIndex < container.size()
+                ? new SlotRef(container, bedrockSlot) : null;
     }
 
     private BedrockItem copyStackWithAmount(final BedrockItem item, final int amount) {
@@ -855,7 +876,15 @@ public abstract class Container {
     }
 
     public Item[] getJavaItems() {
-        return this.user.get(ItemRewriter.class).javaItems(this.items);
+        return this.user.get(ItemRewriter.class).javaItems(this.itemsInJavaOrder(this.items));
+    }
+
+    protected BedrockItem[] itemsInJavaOrder(final BedrockItem[] items) {
+        return items;
+    }
+
+    protected boolean canPlaceItem(final int slot, final BedrockItem item) {
+        return true;
     }
 
     public BedrockItem getItem(final int slot) {
@@ -938,7 +967,7 @@ public abstract class Container {
         try {
             return name.equals(this.getFullContainerName(slot))
                     && this.javaSlot(slot) >= 0
-                    && this.javaSlot(slot) < this.size();
+                    && this.javaSlot(slot) < this.javaSize();
         } catch (final IllegalArgumentException exception) {
             return false;
         }
@@ -963,6 +992,36 @@ public abstract class Container {
                     @Override
                     protected int itemIndex(final int slot) {
                         return Container.this.itemIndex(slot);
+                    }
+
+                    @Override
+                    public int javaSize() {
+                        return Container.this.javaSize();
+                    }
+
+                    @Override
+                    public int javaSlot(final int slot) {
+                        return Container.this.javaSlot(slot);
+                    }
+
+                    @Override
+                    public int bedrockSlot(final int slot) {
+                        return Container.this.bedrockSlot(slot);
+                    }
+
+                    @Override
+                    public int requestSlot(final int slot) {
+                        return Container.this.requestSlot(slot);
+                    }
+
+                    @Override
+                    public int slotFromRequest(final int slot) {
+                        return Container.this.slotFromRequest(slot);
+                    }
+
+                    @Override
+                    protected BedrockItem[] itemsInJavaOrder(final BedrockItem[] items) {
+                        return Container.this.itemsInJavaOrder(items);
                     }
 
                     @Override
@@ -996,6 +1055,10 @@ public abstract class Container {
 
     public int size() {
         return this.items.length;
+    }
+
+    public int javaSize() {
+        return this.size();
     }
 
     public byte containerId() {

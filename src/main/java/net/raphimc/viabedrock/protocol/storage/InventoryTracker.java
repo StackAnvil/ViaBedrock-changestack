@@ -130,7 +130,7 @@ public class InventoryTracker extends StoredObject {
                     && currentSlotName.name() != ContainerEnumName.CreatedOutputContainer
                     && (containerName == null || currentSlotName.equals(containerName))
                     && this.currentContainer.javaSlot(slot) >= 0
-                    && this.currentContainer.javaSlot(slot) < this.currentContainer.size()) {
+                    && this.currentContainer.javaSlot(slot) < this.currentContainer.javaSize()) {
                 return this.currentContainer;
             }
         }

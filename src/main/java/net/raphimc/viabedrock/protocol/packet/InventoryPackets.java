@@ -223,6 +223,11 @@ public final class InventoryPackets {
                     final BlockPosition containerPosition =
                             screenType != type ? null : position;
 
+                    if (screenType == ContainerType.HORSE) {
+                        openHorseContainer(wrapper, containerId, containerEntity, null);
+                        return;
+                    }
+
                     if (screenType == ContainerType.TRADE) {
                         // Offers and the merchant window arrive together in UPDATE_TRADE.
                         wrapper.cancel();
@@ -300,17 +305,6 @@ public final class InventoryPackets {
                                         new HopperContainer(
                                                 wrapper.user(), containerId, type,
                                                 new TranslationComponent("container.hopper"), null);
-                        case HORSE -> {
-                            if (containerEntity == null
-                                    || !"minecraft:horse".equals(containerEntity.type())) {
-                                PacketFactory.sendBedrockContainerClose(
-                                        wrapper.user(), containerId, ContainerType.NONE);
-                                wrapper.cancel();
-                                return;
-                            }
-                            container = new HorseContainer(
-                                    wrapper.user(), containerId, containerEntity.javaId());
-                        }
                         case FURNACE ->
                         container =
                                         new FurnaceContainer(
@@ -408,11 +402,6 @@ public final class InventoryPackets {
                         }
                     }
 
-                    if (screenType == ContainerType.HORSE) {
-                        ((HorseContainer) container).writeJavaOpen(wrapper);
-                        return;
-                    }
-
                     wrapper.write(Types.VAR_INT, (int) containerId); // container id
                     wrapper.write(
                             Types.VAR_INT,
@@ -437,6 +426,8 @@ public final class InventoryPackets {
                         handler(InventoryPackets::handleContainerClose);
                     }
                 });
+        protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_EQUIP,
+                ClientboundPackets26_3.MOUNT_SCREEN_OPEN, InventoryPackets::handleUpdateEquip);
         protocol.registerClientbound(
                 ClientboundBedrockPackets.INVENTORY_CONTENT,
                 ClientboundPackets26_3.CONTAINER_SET_CONTENT,
@@ -534,6 +525,10 @@ public final class InventoryPackets {
                         if (container.type() == ContainerType.HUD && slot == 0) { // cursor item
                             wrapper.setPacketType(ClientboundPackets26_3.SET_CURSOR_ITEM);
                         } else {
+                            if (container.javaSlot(slot) < 0) {
+                                wrapper.cancel();
+                                return;
+                            }
                             wrapper.write(
                                     Types.VAR_INT,
                                     (int) container.javaContainerId()); // container id
@@ -1498,6 +1493,44 @@ public final class InventoryPackets {
             finish.write(BedrockTypes.STRING, user.get(AuthData.class).getXuid());
             finish.sendToServer(BedrockProtocol.class);
         }
+    }
+
+    static void handleUpdateEquip(final PacketWrapper wrapper) throws InformativeException {
+        final byte containerId = wrapper.read(Types.BYTE);
+        final ContainerType type = ContainerType.getByValue(wrapper.read(Types.BYTE));
+        wrapper.read(BedrockTypes.VAR_INT); // Actor metadata supplies the supported inventory layout
+        final long uniqueId = wrapper.read(BedrockTypes.VAR_LONG);
+        final var tag = wrapper.read(BedrockTypes.NETWORK_TAG);
+        if (type != ContainerType.HORSE || !(tag instanceof CompoundTag equipment)) {
+            wrapper.cancel();
+            return;
+        }
+        final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByUid(uniqueId);
+        openHorseContainer(wrapper, containerId, entity, equipment);
+    }
+
+    private static void openHorseContainer(final PacketWrapper wrapper, final byte containerId,
+                                          final Entity entity, final CompoundTag equipment) {
+        final InventoryTracker tracker = wrapper.user().get(InventoryTracker.class);
+        if (tracker.getCurrentContainer() instanceof HorseContainer horse
+                && entity != null && horse.matches(containerId, entity.uniqueId())) {
+            if (equipment != null) {
+                horse.updateEquipment(equipment);
+            }
+            wrapper.cancel();
+            return;
+        }
+        final HorseContainer horse = HorseContainer.create(wrapper.user(), containerId, entity);
+        if (horse == null || tracker.isAnyScreenOpen()) {
+            PacketFactory.sendBedrockContainerClose(wrapper.user(), containerId, ContainerType.NONE);
+            wrapper.cancel();
+            return;
+        }
+        if (equipment != null) {
+            horse.updateEquipment(equipment);
+        }
+        tracker.setCurrentContainer(horse);
+        horse.writeJavaOpen(wrapper);
     }
 
     static ContainerType vehicleScreenType(final ContainerType type, final Entity entity) {

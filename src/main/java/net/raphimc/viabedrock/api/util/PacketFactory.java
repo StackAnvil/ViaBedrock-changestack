@@ -237,8 +237,9 @@ public final class PacketFactory {
                 && container.type() != ContainerType.INVENTORY
                 && container.type() != ContainerType.LECTERN) {
             final Item[] playerItems = tracker.getInventoryContainer().getJavaItems();
-            items = Arrays.copyOf(items, items.length + 36);
-            System.arraycopy(playerItems, 9, items, container.size(), 36);
+            final int containerSlots = items.length;
+            items = Arrays.copyOf(items, containerSlots + 36);
+            System.arraycopy(playerItems, 9, items, containerSlots, 36);
         }
         wrapper.write(VersionedTypes.V26_3.itemArray, items); // items
         wrapper.write(
