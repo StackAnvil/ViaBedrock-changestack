@@ -81,6 +81,12 @@ final class ConnectedBlockShapes {
             final Direction gateFacing = Direction.from(adjacent.properties().get("facing"));
             return gateFacing != null && gateFacing.axis() != direction.axis();
         }
+        if (adjacent.identifier().endsWith("_slab")) {
+            return "double".equals(adjacent.properties().get("type"));
+        }
+        if ("snow".equals(adjacent.identifier())) {
+            return "8".equals(adjacent.properties().get("layers"));
+        }
         return fullBlock.test(adjacent);
     }
 

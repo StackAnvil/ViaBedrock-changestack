@@ -5,6 +5,7 @@ import net.raphimc.viabedrock.api.model.BlockState;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,6 +50,32 @@ class ConnectedBlockShapesTest {
 
         this.blocks.put(new BlockPosition(1, 64, 0), nether);
         assertEquals("true", this.shape(nether).properties().get("east"));
+    }
+
+    @Test
+    void slabMergesAndSplitsRefreshBothFenceFamilies() {
+        for (final String identifier : new String[]{"oak_fence", "nether_brick_fence"}) {
+            BlockState fence = BlockState.fromString(identifier);
+            final BlockState slab = BlockState.fromString("minecraft:oak_slab");
+            for (final var transition : List.of(Map.entry("bottom", false), Map.entry("double", true), Map.entry("top", false))) {
+                this.blocks.put(new BlockPosition(1, 64, 0), slab.withProperty("type", transition.getKey()));
+                fence = this.shape(fence);
+                assertEquals(Boolean.toString(transition.getValue()), fence.properties().get("east"));
+            }
+        }
+    }
+
+    @Test
+    void snowConnectsOnlyAfterItsEighthLayerAndRefreshesAfterRemoval() {
+        for (final String identifier : new String[]{"oak_fence", "nether_brick_fence"}) {
+            BlockState fence = BlockState.fromString(identifier);
+            final BlockState snow = BlockState.fromString("minecraft:snow");
+            for (final var transition : List.of(Map.entry(1, false), Map.entry(7, false), Map.entry(8, true), Map.entry(7, false))) {
+                this.blocks.put(new BlockPosition(1, 64, 0), snow.withProperty("layers", Integer.toString(transition.getKey())));
+                fence = this.shape(fence);
+                assertEquals(Boolean.toString(transition.getValue()), fence.properties().get("east"));
+            }
+        }
     }
 
     @Test
