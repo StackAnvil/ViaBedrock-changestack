@@ -30,6 +30,34 @@ class CustomBlockLightingTest {
     }
 
     @Test
+    void interpolationKeepsNativeFloatGroupingAndCornerEndpoints() {
+        assertEquals(0.2F, CustomBlockLighting.interpolate(0.2F, 0.4F, 0.6F, 0.8F, 0F, 0F));
+        assertEquals(0.4F, CustomBlockLighting.interpolate(0.2F, 0.4F, 0.6F, 0.8F, 1F, 0F));
+        assertEquals(0.6F, CustomBlockLighting.interpolate(0.2F, 0.4F, 0.6F, 0.8F, 0F, 1F));
+        assertEquals(0.8F, CustomBlockLighting.interpolate(0.2F, 0.4F, 0.6F, 0.8F, 1F, 1F));
+        // A four-term weighted sum packs this native 0.6 corner blend one color level darker.
+        assertEquals(153, (int) (CustomBlockLighting.interpolate(0.6F, 0.8F, 0.4F, 0.6F, 0.875F, 0.875F) * 255F));
+        assertEquals(101, (int) (CustomBlockLighting.interpolate(0.4F, 0.3F, 0.5F, 0.4F, 0.125F, 0.125F) * 255F));
+        // Authored bounds can extend outside a unit block. Interpolation precedes color clamping.
+        assertEquals(1.5F, CustomBlockLighting.interpolate(0F, 1F, 0F, 1F, 1.5F, 0.5F));
+    }
+
+    @Test
+    void nativeFaceSubmissionsMatchInterpolation() throws Exception {
+        final String fixture = System.getProperty("stackanvil.test.nativeFaceColors");
+        Assumptions.assumeTrue(fixture != null);
+        final var cases = JsonParser.parseString(Files.readString(Path.of(fixture))).getAsJsonObject().getAsJsonArray("cases");
+        assertFalse(cases.isEmpty());
+        for (final var value : cases) {
+            final var sample = value.getAsJsonObject();
+            final var corners = sample.getAsJsonArray("corners");
+            final float actual = CustomBlockLighting.interpolate(corners.get(0).getAsFloat(), corners.get(1).getAsFloat(),
+                    corners.get(2).getAsFloat(), corners.get(3).getAsFloat(), sample.get("inner").getAsFloat(), sample.get("outer").getAsFloat());
+            assertEquals(sample.get("nativeColor").getAsInt() & 0xFF, Math.clamp((int) (actual * 255F), 0, 255));
+        }
+    }
+
+    @Test
     void nativeCornerNeighborhoodsMatchMaximumLight() throws Exception {
         final String fixture = System.getProperty("stackanvil.test.nativeCornerLight");
         Assumptions.assumeTrue(fixture != null);

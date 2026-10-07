@@ -41,6 +41,16 @@ public record CustomBlockLighting(float ambientOcclusion, boolean faceDimming) {
         return block | (sky << 16);
     }
 
+    /** Interpolate shaded corners along the inner axis first, preserving native float operation order. */
+    public static float interpolate(final float lowerLower, final float upperLower,
+                                    final float lowerUpper, final float upperUpper,
+                                    final float inner, final float outer) {
+        final float inverseInner = 1F - inner;
+        final float lower = lowerLower * inverseInner + upperLower * inner;
+        final float upper = lowerUpper * inverseInner + upperUpper * inner;
+        return lower * (1F - outer) + upper * outer;
+    }
+
     /** Native terrain applies the exponent after corner averaging and directional attenuation, before tint and world light. */
     public float shade(final float ambient, final float directional) {
         return (float) Math.pow(ambient * (this.faceDimming ? directional : 1F), this.ambientOcclusion);
