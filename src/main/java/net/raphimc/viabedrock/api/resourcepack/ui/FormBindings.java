@@ -46,13 +46,13 @@ final class FormBindings implements UiBindings {
             types.add(type);
             this.buttonIndices[index] = type.equals("button") ? buttonIndex++ : -1;
         }
-        this.initial.put("#form_button_contents", types);
+        this.initial.put("#form_button_contents", this.custom ? new JsonArray() : types);
         this.initial.put("#title_text", form.has("title") ? form.get("title") : new JsonPrimitive(""));
         this.initial.put("#form_text", form.has("content") ? form.get("content") : new JsonPrimitive(""));
         this.initial.put("#form_content_text", this.initial.get("#form_text"));
-        this.initial.put("#form_button_length", new JsonPrimitive(elements.size()));
+        this.initial.put("#form_button_length", new JsonPrimitive(this.custom ? 0 : elements.size()));
+        this.initial.put("#custom_form_length", this.custom ? types : new JsonArray());
         if (this.custom) {
-            this.initial.put("#custom_form_length", types);
             this.initial.put("#submit_text", new JsonPrimitive(this.translator.apply("gui.submit")));
             this.initial.put("#submit_button_visible", new JsonPrimitive(true));
         }
@@ -95,6 +95,11 @@ final class FormBindings implements UiBindings {
 
     @Override
     public Collection collection(final String name, final Scope parent) {
+        // Both native form controllers are declared in the shared screen definition.
+        // Only the current controller supplies rows; its counterpart remains empty.
+        if (name.equals(this.custom ? "form_buttons" : "custom_form")) {
+            return new Collection(List.of(), Map.of());
+        }
         if (Set.of("custom_dropdown", "custom_multiselect").contains(name)) {
             final int index = this.elementIndex(parent);
             if (!this.custom || index < 0) {
