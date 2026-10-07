@@ -147,6 +147,46 @@ class ContainerUiTest {
     }
 
     @Test
+    void partialPackLabelsRetainCountSourcesAndTitlesForBothChestFamilies() {
+        final String lower = """
+                {"namespace":"chest","small_chest_screen":{"$screen_content":"chest.panel"},
+                 "large_chest_screen":{"$screen_content":"chest.panel"},
+                 "small_chest_panel@chest.panel":{},"large_chest_panel@chest.panel":{},
+                 "panel":{"type":"panel","controls":[{"title@chest.title":{}},
+                   {"external":{"type":"grid","collection_name":"container_items","grid_item_template":"chest.cell"}},
+                   {"storage":{"type":"grid","collection_name":"inventory_items","grid_item_template":"chest.cell"}},
+                   {"hotbar":{"type":"grid","collection_name":"hotbar_items","grid_item_template":"chest.cell"}}]},
+                 "title":{"type":"label","text":"$container_title","color":[1,1,1]},
+                 "cell":{"type":"panel","controls":[{"count@chest.count_label":{}}]},
+                 "count_label":{"type":"label","$source|default":"#inventory_stack_count","text":"$source",
+                   "bindings":[{"binding_name":"$source","binding_type":"collection","binding_collection_name":"$item_collection_name"}]}}
+                """;
+        final String upper = """
+                {"namespace":"chest","title":{"text":"$container_title"},
+                 "count_label":{"$font|default":"small","font_size":"$font","offset":[2,3]}}
+                """;
+        final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", lower.getBytes(StandardCharsets.UTF_8)),
+                Map.of("ui/chest_screen.json", upper.getBytes(StandardCharsets.UTF_8)))));
+        for (final ContainerUi.Kind kind : ContainerUi.Kind.values()) {
+            final var view = menu(kind, "Actual title", 16);
+            final var scene = ui.resolve(view);
+            assertNotNull(scene);
+            final var labels = nodes(scene.getAsJsonObject("root")).stream()
+                    .filter(node -> "label".equals(JsonUiProgram.string(node, "type"))).toList();
+            final var counts = labels.stream().filter(node -> node.has("inventory_count")).toList();
+            assertEquals(view.slots().size(), counts.size());
+            assertEquals(16, counts.getFirst().get("text").getAsInt());
+            assertTrue(counts.stream().allMatch(node -> "slot".equals(node.get("inventory_count").getAsString())));
+            assertTrue(counts.stream().allMatch(node -> "small".equals(node.get("font_size").getAsString())));
+            assertEquals(2, counts.getFirst().getAsJsonArray("offset").get(0).getAsInt());
+            final var titles = labels.stream().filter(node -> "title".equals(JsonUiProgram.string(node, "name"))).toList();
+            assertEquals(1, titles.size());
+            assertEquals("Actual title", titles.getFirst().get("text").getAsString());
+            assertEquals(scene, ContainerUi.fromProgram(ui.exportProgram(kind, view.title())).resolve(view));
+        }
+    }
+
+    @Test
     void invalidAndIncompleteMenusCannotInventSlotAssociations() {
         final var complete = menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 1);
         final var slots = new ArrayList<>(complete.slots());

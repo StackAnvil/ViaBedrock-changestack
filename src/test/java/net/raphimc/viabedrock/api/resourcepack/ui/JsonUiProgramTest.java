@@ -98,6 +98,78 @@ class JsonUiProgramTest {
         assertEquals("Global caption", result.root().getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
     }
 
+    @Test
+    void partialDefinitionsRetainLabelBindingsAndImageTypesAcrossLayers() {
+        final String lower = """
+                {"namespace":"example","root":{"type":"panel","collection_name":"first","collection_index":0,"controls":[
+                  {"caption@example.caption":{}},{"icon@example.icon":{}}]},
+                 "caption":{"type":"label","text":"#caption","offset":[0,1]},
+                 "icon":{"type":"image","texture":"textures/ui/lower","size":[16,16]}}
+                """;
+        final String upper = """
+                {"namespace":"example","caption":{"font_size":"small","offset":[2,3]},
+                 "icon":{"texture":"textures/ui/upper"}}
+                """;
+        final var ui = new JsonUiProgram(List.of(Map.of("ui/example.json", lower.getBytes(StandardCharsets.UTF_8)),
+                Map.of("ui/example.json", upper.getBytes(StandardCharsets.UTF_8))));
+        final var scene = ui.resolve("example.root", new Bindings());
+        final var children = scene.root().getAsJsonArray("children");
+        final var caption = children.get(0).getAsJsonObject();
+        assertEquals("label", caption.get("type").getAsString());
+        assertEquals("first-0", caption.get("text").getAsString());
+        assertEquals("small", caption.get("font_size").getAsString());
+        assertEquals(2, caption.getAsJsonArray("offset").get(0).getAsInt());
+        final var icon = children.get(1).getAsJsonObject();
+        assertEquals("image", icon.get("type").getAsString());
+        assertTrue(icon.get("texture").getAsString().contains("upper"));
+        assertEquals(16, icon.getAsJsonArray("size").get(0).getAsInt());
+        assertEquals(scene.root(), JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()))
+                .resolve("example.root", new Bindings()).root());
+    }
+
+    @Test
+    void partialDefinitionsPreserveTheirParentUntilAnExplicitParentChangesIt() {
+        final String lower = """
+                {"namespace":"example","first":{"type":"label","text":"First","size":[10,10]},
+                 "second":{"type":"image","texture":"textures/ui/second","size":[20,20]},
+                 "root@first":{"offset":[1,2]}}
+                """;
+        final Map<String, byte[]> base = Map.of("ui/example.json", lower.getBytes(StandardCharsets.UTF_8));
+        final Map<String, byte[]> partial = Map.of("ui/example.json", """
+                {"namespace":"example","root":{"offset":[3,4]}}
+                """.getBytes(StandardCharsets.UTF_8));
+        final var inherited = new JsonUiProgram(List.of(base, partial)).resolve("example.root", new Bindings()).root();
+        assertEquals("label", inherited.get("type").getAsString());
+        assertEquals("First", inherited.get("text").getAsString());
+        assertEquals(3, inherited.getAsJsonArray("offset").get(0).getAsInt());
+        final Map<String, byte[]> replacementParent = Map.of("ui/example.json", """
+                {"namespace":"example","root@second":{"alpha":0.5}}
+                """.getBytes(StandardCharsets.UTF_8));
+        final var replaced = new JsonUiProgram(List.of(base, partial, replacementParent))
+                .resolve("example.root", new Bindings()).root();
+        assertEquals("image", replaced.get("type").getAsString());
+        assertFalse(replaced.has("text"));
+        assertEquals(20, replaced.getAsJsonArray("size").get(0).getAsInt());
+        assertEquals(3, replaced.getAsJsonArray("offset").get(0).getAsInt());
+        assertEquals(0.5, replaced.get("alpha").getAsDouble());
+    }
+
+    @Test
+    void upperControlsArraysReplaceLowerArraysWithoutMergingTheirChildren() {
+        final var ui = new JsonUiProgram(List.of(Map.of("ui/example.json", """
+                {"namespace":"example","root":{"type":"panel","size":[90,40],"controls":[
+                  {"old":{"type":"label","text":"Old"}}]}}
+                """.getBytes(StandardCharsets.UTF_8)), Map.of("ui/example.json", """
+                {"namespace":"example","root":{"type":"panel","controls":[
+                  {"new":{"type":"label","text":"New"}}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var root = ui.resolve("example.root", new Bindings()).root();
+        assertEquals(90, root.getAsJsonArray("size").get(0).getAsInt());
+        final var children = root.getAsJsonArray("children");
+        assertEquals(1, children.size());
+        assertEquals("New", children.get(0).getAsJsonObject().get("text").getAsString());
+    }
+
     private static final class Bindings implements UiBindings {
 
         private final Map<String, Integer> collectionReads = new HashMap<>();

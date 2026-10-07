@@ -281,11 +281,16 @@ public final class JsonUiProgram {
                         continue;
                     }
                     final String[] name = entry.getKey().split("@", 2);
-                    if (this.definitions.size() >= 8192) {
+                    final String identity = namespace + "." + name[0];
+                    final Definition lower = this.definitions.get(identity);
+                    if (lower == null && this.definitions.size() >= MAX_NODES) {
                         throw new IllegalArgumentException("Too many UI definitions");
                     }
-                    this.definitions.put(namespace + "." + name[0],
-                            new Definition(entry.getValue().getAsJsonObject(), name.length == 2 ? (name[1].contains(".") ? name[1] : namespace + "." + name[1]) : ""));
+                    final JsonObject value = lower == null ? new JsonObject() : lower.value.deepCopy();
+                    merge(value, entry.getValue().getAsJsonObject());
+                    final String parent = name.length == 2 ? (name[1].contains(".") ? name[1] : namespace + "." + name[1])
+                            : lower == null ? "" : lower.parent;
+                    this.definitions.put(identity, new Definition(value, parent));
                 }
                 if (server) {
                     this.customizedFiles.add(file.getKey());
