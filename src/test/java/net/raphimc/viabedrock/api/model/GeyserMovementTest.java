@@ -20,6 +20,31 @@ class GeyserMovementTest {
     private static final GeyserMovement.Cell WATER = new GeyserMovement.Cell(false, false, true, false, true);
 
     @Test
+    void admitsActorOverlapWithinEachNativeProfileWithoutRequiringItsCenterInside() {
+        for (int depth = 1; depth <= 4; depth++) {
+            final var column = column(depth);
+            final GeyserMovement.BlockAccess blocks = (x, y, z) -> column.getOrDefault(y, AIR);
+            final float top = depth * 6F;
+            assertTrue(GeyserMovement.admits(new Position3f(-0.5F, Math.nextDown(top), -0.5F),
+                    new Position3f(0.1F, top + 1.8F, 0.1F), 0, 0, 0, blocks));
+            assertFalse(GeyserMovement.admits(new Position3f(0F, top, 0F),
+                    new Position3f(0.6F, top + 1.8F, 0.6F), 0, 0, 0, blocks));
+            for (final Position3f minimum : new Position3f[]{new Position3f(1F, 1F, 0F), new Position3f(0F, 1F, 1F)}) {
+                assertFalse(GeyserMovement.admits(minimum, new Position3f(minimum.x() + 0.6F, 2.8F, minimum.z() + 0.6F),
+                        0, 0, 0, blocks));
+            }
+            column.put(depth + 1, WATER);
+            if (depth == 4) {
+                assertFalse(GeyserMovement.admits(new Position3f(0F, 1F, 0F),
+                        new Position3f(0.6F, 2.8F, 0.6F), 0, 0, 0, blocks));
+            }
+            column.put(0, AIR);
+            assertFalse(GeyserMovement.admits(new Position3f(0F, 1F, 0F),
+                    new Position3f(0.6F, 2.8F, 0.6F), 0, 0, 0, blocks));
+        }
+    }
+
+    @Test
     void selectsEveryProfileAndChecksTheCapBeforeAddingLift() {
         final float[] caps = {0.4F, 0.5F, 0.6F, 0.7F};
         for (int depth = 1; depth <= 4; depth++) {

@@ -12,6 +12,51 @@ import static org.junit.jupiter.api.Assertions.*;
 class MovementEffectTimelineTest {
 
     @Test
+    void refreshesLocallyAdmittedGeysersAndExpiresAfterTheLastAdmission() {
+        final MovementEffectTimeline timeline = new MovementEffectTimeline();
+        timeline.accept(new MovementEffect(1, 2, 100, 0, -1));
+        assertFalse(timeline.hasGeyserBoost(1));
+        timeline.predictGeyserBoost(1);
+        for (int frame = 0; frame < 17; frame++) {
+            assertTrue(timeline.hasGeyserBoost(1));
+            timeline.completeFrame();
+        }
+        timeline.predictGeyserBoost(1);
+        for (int frame = 0; frame < 100; frame++) {
+            assertTrue(timeline.hasGeyserBoost(1));
+            assertFalse(timeline.hasGeyserBoost(2));
+            timeline.completeFrame();
+        }
+        assertFalse(timeline.hasGeyserBoost(1));
+        timeline.accept(new MovementEffect(1, 2, 100, 0, -1));
+        assertFalse(timeline.hasGeyserBoost(1));
+    }
+
+    @Test
+    void localAdmissionPreservesLongerEffectsAndConfirmationOrdering() {
+        final MovementEffectTimeline timeline = new MovementEffectTimeline();
+        timeline.accept(new MovementEffect(1, 2, 150, 81, 0));
+        timeline.predictGeyserBoost(1);
+        for (int i = 0; i < 100; i++) {
+            timeline.completeFrame();
+        }
+        assertTrue(timeline.hasGeyserBoost(1));
+        timeline.predictGeyserBoost(1);
+        timeline.accept(new MovementEffect(1, 2, 0, 80, 100));
+        assertTrue(timeline.hasGeyserBoost(1));
+        timeline.accept(new MovementEffect(1, 2, 0, 82, 100));
+        assertFalse(timeline.hasGeyserBoost(1));
+        timeline.accept(new MovementEffect(1, 2, -1, 83, 100));
+        timeline.predictGeyserBoost(1);
+        for (int i = 0; i < 101; i++) {
+            timeline.completeFrame();
+        }
+        assertTrue(timeline.hasGeyserBoost(1));
+        timeline.clear();
+        assertFalse(timeline.hasGeyserBoost(1));
+    }
+
+    @Test
     void boundsLateBoostsToConfirmedFramesAndRejectsOlderConfirmations() {
         final MovementEffectTimeline timeline = new MovementEffectTimeline();
         for (int frame = 0; frame < 10; frame++) {

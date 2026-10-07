@@ -12,6 +12,18 @@ public final class GeyserMovement {
 
     private static final float[] SPEED_LIMITS = {0.4F, 0.5F, 0.6F, 0.7F};
 
+    /** Native sulfur ticker admission uses actor overlap, independently of the body-center lift query. */
+    public static boolean admits(final Position3f minimum, final Position3f maximum, final int x, final int y,
+                                 final int z, final BlockAccess blocks) {
+        if (!blocks.cell(x, y, z).erupting()) {
+            return false;
+        }
+        final int depth = waterDepth(x, y, z, blocks);
+        return depth != 0 && maximum.x() > (float) x && minimum.x() < (float) (x + 1)
+                && maximum.y() > (float) y && minimum.y() < (float) (y + depth * 6)
+                && maximum.z() > (float) z && minimum.z() < (float) (z + 1);
+    }
+
     public static float calculate(final Position3f minimum, final Position3f maximum, final float verticalMotion,
                                   final boolean boosted, final boolean flying, final BlockAccess blocks) {
         if (!boosted || flying) {
@@ -30,6 +42,15 @@ public final class GeyserMovement {
         if (!blocks.cell(x, y, z).erupting()) {
             return verticalMotion;
         }
+        final int depth = waterDepth(x, y, z, blocks);
+        if (depth != 0 && minimum.y() < (float) (y + depth * 6 + 1) && verticalMotion < SPEED_LIMITS[depth - 1]) {
+            // The cap is checked before addition; native can overshoot it by this increment.
+            return verticalMotion + 0.2F;
+        }
+        return verticalMotion;
+    }
+
+    private static int waterDepth(final int x, final int y, final int z, final BlockAccess blocks) {
         int depth = 0;
         for (int offset = 1; offset <= 4; offset++) {
             final Cell cell = blocks.cell(x, y + offset, z);
@@ -41,13 +62,9 @@ public final class GeyserMovement {
         final Cell top = blocks.cell(x, y + depth + 1, z);
         // Any source liquid rejects the cap, including lava. Flowing liquid does not.
         if (depth == 0 || top.sourceLiquid() || top.colliding()) {
-            return verticalMotion;
+            return 0;
         }
-        if (minimum.y() < (float) (y + depth * 6 + 1) && verticalMotion < SPEED_LIMITS[depth - 1]) {
-            // The cap is checked before addition; native can overshoot it by this increment.
-            return verticalMotion + 0.2F;
-        }
-        return verticalMotion;
+        return depth;
     }
 
     private static int coordinate(final float value) {

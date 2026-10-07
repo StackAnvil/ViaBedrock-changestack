@@ -12,7 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.IntPredicate;
 
-/** Client frame clock and confirmed per-actor effects; no receipt-time duration estimates. */
+/** Client frame clock, local effect prediction and server confirmations. */
 public final class MovementEffectTimeline {
 
     private long completedFrame = -1;
@@ -44,6 +44,21 @@ public final class MovementEffectTimeline {
 
     public boolean hasGeyserBoost(final int entityId) {
         return this.hasEffect(entityId, MovementEffectType.GEYSER_BOOST);
+    }
+
+    /** The native sulfur ticker refreshes a 100-tick effect without shortening a longer active effect. */
+    public void predictGeyserBoost(final int entityId) {
+        final MovementEffectType type = MovementEffectType.GEYSER_BOOST;
+        final Map<MovementEffectType, MovementEffect> actorEffects = this.effects.computeIfAbsent(entityId, ignored -> new EnumMap<>(MovementEffectType.class));
+        final MovementEffect previous = actorEffects.get(type);
+        final long frame = this.completedFrame + 1;
+        if (previous != null && previous.activeAt(frame)
+                && (previous.duration() == -1 || previous.duration() - (frame - previous.clientFrame()) > 100)) {
+            return;
+        }
+        // Local prediction preserves the ordering identity of the last confirmation.
+        actorEffects.put(type, new MovementEffect(entityId, type.getValue(), 100,
+                previous == null ? 0 : previous.serverTick(), frame));
     }
 
     private boolean hasEffect(final int entityId, final MovementEffectType type) {
