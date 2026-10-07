@@ -63,10 +63,7 @@ public final class InventoryRequestStorage {
         }
         final List<Container> containers = new ArrayList<>(this.prevContainers.size());
         for (final Container previous : this.prevContainers) {
-            Container current = tracker.getContainerClientbound(previous.containerId(), null, null);
-            if (current == null) {
-                current = tracker.getContainerFromName(previous.getFullContainerName(0), 0);
-            }
+            Container current = resolveSnapshotContainer(tracker, previous);
             if (current == null) {
                 throw new IllegalStateException("Inventory request container is no longer available");
             }
@@ -93,6 +90,14 @@ public final class InventoryRequestStorage {
             }
         }
         return null;
+    }
+
+    static Container resolveSnapshotContainer(final InventoryTracker tracker, final Container snapshot) {
+        Container current = tracker.getContainerClientbound(snapshot.containerId(), null, null);
+        if (current == null) {
+            current = tracker.getContainerFromName(snapshot.getFullContainerName(0), 0);
+        }
+        return current;
     }
 
     private record Prediction(Container cursor, List<Container> containers) { }

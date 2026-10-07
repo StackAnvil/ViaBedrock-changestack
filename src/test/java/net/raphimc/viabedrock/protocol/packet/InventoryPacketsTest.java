@@ -16,6 +16,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
@@ -44,6 +45,7 @@ import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -59,6 +61,11 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class InventoryPacketsTest {
+
+    @BeforeAll
+    static void initializeStructuredDataKeys() throws ClassNotFoundException {
+        Class.forName(StructuredDataKey.class.getName());
+    }
 
     @Test
     void rapidCreativePacketsDuringNativeCloseRetainTheirSlotsAndQuantities() {

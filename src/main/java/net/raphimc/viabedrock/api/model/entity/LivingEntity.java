@@ -88,6 +88,7 @@ public class LivingEntity extends Entity {
         final AtomicInteger attributeCount = new AtomicInteger(0);
         final List<EntityData> javaEntityData = new ArrayList<>();
         boolean underwaterChanged = false;
+        boolean flightChanged = false;
         for (EntityAttribute attribute : attributes) {
             if (attribute.name().equals("minecraft:health") && this instanceof PlayerEntity player && player.abilities().getBooleanValue(AbilitiesIndex.Invulnerable)) {
                 final EntityAttribute oldAttribute = this.attributes.get(attribute.name());
@@ -97,6 +98,7 @@ public class LivingEntity extends Entity {
             }
             this.attributes.put(attribute.name(), attribute);
             underwaterChanged |= attribute.name().equals("minecraft:underwater_movement");
+            flightChanged |= attribute.name().equals("minecraft:air_drag_modifier") || attribute.name().equals("minecraft:friction_modifier");
             if (!this.translateAttribute(attribute, javaAttributes, attributeCount, javaEntityData)) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unknown entity attribute: " + attribute.name() + " for entity type: " + this.javaType());
             }
@@ -109,6 +111,9 @@ public class LivingEntity extends Entity {
             setEntityData.write(Types.VAR_INT, this.javaId); // entity id
             setEntityData.write(VersionedTypes.V26_3.entityDataList, javaEntityData); // entity data
             setEntityData.send(BedrockProtocol.class);
+        }
+        if (flightChanged && this instanceof ClientPlayerEntity player) {
+            player.sendFlightMovementSnapshot();
         }
         if (underwaterChanged) {
             this.sendUnderwaterMovementSnapshot();

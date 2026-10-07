@@ -1063,6 +1063,29 @@ public final class InventoryPackets {
                 });
 
         protocol.registerServerbound(
+                ServerboundPackets26_3.BUNDLE_ITEM_SELECTED,
+                null,
+                wrapper -> {
+                    wrapper.cancel();
+                    final int slot = wrapper.read(Types.VAR_INT);
+                    final int selectedItem = wrapper.read(Types.VAR_INT);
+                    final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
+                    final Container screen = inventory.getCurrentContainer() != null
+                            ? inventory.getCurrentContainer() : inventory.getInventoryContainer();
+                    if (inventory.getPendingCloseContainer() != null
+                            || slot < 0 || slot > Short.MAX_VALUE || selectedItem < -1) {
+                        return;
+                    }
+                    final InventoryRequestTracker requests = wrapper.user().get(InventoryRequestTracker.class);
+                    if (requests.hasPending()) {
+                        if (!requests.queueBundleSelection(screen, (short) slot, selectedItem)) {
+                            PacketFactory.sendJavaContainerSetContent(wrapper.user(), screen);
+                        }
+                    } else {
+                        screen.selectBundleItem((short) slot, selectedItem);
+                    }
+                });
+        protocol.registerServerbound(
                 ServerboundPackets26_3.CONTAINER_CLICK,
                 null,
                 wrapper -> {

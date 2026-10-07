@@ -21,6 +21,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.util.Pair;
@@ -33,6 +34,7 @@ import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
@@ -40,6 +42,9 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
+import net.raphimc.viabedrock.api.model.FlightMovementContext;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
@@ -101,6 +106,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private GameType gameType;
     private GameMode javaGameMode;
     private boolean cancelNextSwingPacket;
+    private boolean flightLegacyFriction;
     private BlockBreakingInfo blockBreakingInfo;
 
     public ClientPlayerEntity(final UserConnection user, final long runtimeId, final UUID javaUuid, final PlayerAbilities abilities) {
@@ -363,6 +369,36 @@ public class ClientPlayerEntity extends PlayerEntity {
         javaAbilities.write(Types.BYTE, flags); // flags
         javaAbilities.write(Types.FLOAT, abilities.getFloatValue(AbilitiesIndex.FlySpeed)); // fly speed
         javaAbilities.write(Types.FLOAT, abilities.getFloatValue(AbilitiesIndex.WalkSpeed)); // walk speed
+        this.sendFlightMovementSnapshot();
+    }
+
+    public void sendFlightMovementSnapshot() {
+        if (this.user.getProtocolInfo().getServerState() != State.PLAY
+                || !this.user.get(EntityTracker.class).nativeActorsJoined()
+                || !this.user.get(ChannelStorage.class).hasChannel(FlightMovementContext.CHANNEL)) {
+            return;
+        }
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        packet.write(Types.STRING, FlightMovementContext.CHANNEL);
+        packet.write(FlightMovementContext.TYPE, new FlightMovementContext(this.javaId, this.gameType.getValue(),
+                this.gameSession.getLevelGameType().getValue(), this.abilities.getFloatValue(AbilitiesIndex.VerticalFlySpeed), this.entityFlags().contains(ActorFlags.USES_LEGACY_FRICTION),
+                this.flightModifier("minecraft:friction_modifier"), this.flightModifier("minecraft:air_drag_modifier")));
+        packet.send(BedrockProtocol.class);
+    }
+
+    private float flightModifier(final String name) {
+        final EntityAttribute attribute = this.attributes.get(name);
+        return attribute != null ? attribute.computeClampedValue() : 1F;
+    }
+
+    @Override
+    protected void finishEntityDataUpdate(final List<EntityData> javaEntityData) {
+        super.finishEntityDataUpdate(javaEntityData);
+        final boolean legacy = this.entityFlags().contains(ActorFlags.USES_LEGACY_FRICTION);
+        if (legacy != this.flightLegacyFriction) {
+            this.flightLegacyFriction = legacy;
+            this.sendFlightMovementSnapshot();
+        }
     }
 
     public boolean isInitiallySpawned() {
@@ -568,6 +604,7 @@ public class ClientPlayerEntity extends PlayerEntity {
                 abilitiesLayer.setAbility(AbilitiesIndex.NoClip, false);
             }
         }
+        this.sendFlightMovementSnapshot();
     }
 
     public boolean checkCancelSwingPacket() {

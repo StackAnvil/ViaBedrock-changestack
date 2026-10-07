@@ -479,6 +479,11 @@ public class ItemRewriter extends StoredObject {
         return this.items;
     }
 
+    public boolean isBundle(final BedrockItem item) {
+        return item != null && !item.isEmpty() && CustomItemTags.BUNDLE.equals(
+                BedrockProtocol.MAPPINGS.getBedrockCustomItemTags().get(this.items.inverse().get(item.identifier())));
+    }
+
     public int maxStackSize(final BedrockItem item) {
         if (item == null || item.isEmpty()) {
             return 64;

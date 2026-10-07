@@ -329,6 +329,13 @@ public class EntityTracker extends StoredObject {
         this.sendNativeActorSnapshots();
         this.sendMovementEffectSnapshots();
         this.sendUnderwaterMovementSnapshots();
+        this.sendFlightMovementSnapshot();
+    }
+
+    public void sendFlightMovementSnapshot() {
+        if (this.clientPlayerEntity != null) {
+            this.clientPlayerEntity.sendFlightMovementSnapshot();
+        }
     }
 
     public void sendNativeActorSnapshots() {

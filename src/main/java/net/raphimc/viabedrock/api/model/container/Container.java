@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -131,9 +132,7 @@ public abstract class Container {
         inventoryRequestTracker.setPredictingClick(true);
         try {
             itemActions = switch (action) {
-                case PICKUP ->
-                    this.singletonAction(
-                                    this.handlePickupClick(clickContext, javaSlot, button));
+                case PICKUP -> this.handlePickupClick(clickContext, javaSlot, button);
                 case SWAP ->
                     this.singletonAction(
                                     this.handleSwapClick(clickContext, javaSlot, button));
@@ -171,15 +170,15 @@ public abstract class Container {
         return true;
     }
 
-    private ItemStackRequestAction handlePickupClick(
+    private List<ItemStackRequestAction> handlePickupClick(
             final ClickContext clickContext, final short javaSlot, final byte button) {
         final BedrockItem cursorItem = clickContext.inventoryTracker.getHudContainer().getItem(0);
         if (javaSlot == -999) {
-            return this.dropCursorItem(clickContext.inventoryTracker, button);
+            return this.singletonAction(this.dropCursorItem(clickContext.inventoryTracker, button));
         }
         final SlotRef destination = this.resolveJavaSlot(clickContext.inventoryTracker, javaSlot);
         if (destination == null) {
-            return null;
+            return List.of();
         }
         final Container container = destination.container();
         final int bedrockSlot = destination.bedrockSlot();
@@ -188,12 +187,34 @@ public abstract class Container {
         clickContext.snapshot(container);
 
         final BedrockItem item = container.getItem(bedrockSlot);
+        final BundleContainer cursorBundle = BundleContainer.fromItem(this.user, cursorItem);
+        if (cursorBundle != null && ((button == 0 && !item.isEmpty()) || (button == 1 && item.isEmpty()))) {
+            clickContext.snapshot(cursorBundle);
+            if (button == 0) {
+                return cursorBundle.insert(container, bedrockSlot);
+            }
+            final BedrockItem extracted = cursorBundle.selectedItem(false);
+            return container.canPlaceItem(bedrockSlot, extracted)
+                    ? cursorBundle.extract(container, bedrockSlot, false) : List.of();
+        }
+        final BundleContainer slotBundle = BundleContainer.fromItem(this.user, item);
+        if (slotBundle != null) {
+            if (button == 0 && !cursorItem.isEmpty()) {
+                clickContext.snapshot(slotBundle);
+                return slotBundle.insert(clickContext.inventoryTracker.getHudContainer(), 0);
+            }
+            if (button == 1 && cursorItem.isEmpty()) {
+                clickContext.snapshot(slotBundle);
+                return slotBundle.extract(clickContext.inventoryTracker.getHudContainer(), 0, true);
+            }
+            slotBundle.toggleSelectedItem(-1);
+        }
         if (item.isEmpty() && cursorItem.isEmpty()) {
-            return null;
+            return List.of();
         }
 
         if (cursorItem.isEmpty()) {
-            return this.handlePickupTake(clickContext, container, bedrockSlot, button, item);
+            return this.singletonAction(this.handlePickupTake(clickContext, container, bedrockSlot, button, item));
         }
 
         final ItemRewriter itemRewriter = this.user.get(ItemRewriter.class);
@@ -201,11 +222,11 @@ public abstract class Container {
         if (item.isEmpty()
                 || (!item.isDifferent(cursorItem)
                         && item.amount() < itemRewriter.maxStackSize(item))) {
-            return this.handlePickupPlace(
-                    clickContext, container, bedrockSlot, button, cursorItem, item);
+            return this.singletonAction(this.handlePickupPlace(
+                    clickContext, container, bedrockSlot, button, cursorItem, item));
         }
 
-        return this.handlePickupSwap(clickContext, container, bedrockSlot, cursorItem, item);
+        return this.singletonAction(this.handlePickupSwap(clickContext, container, bedrockSlot, cursorItem, item));
     }
 
     private ItemStackRequestAction handlePickupTake(
@@ -861,6 +882,16 @@ public abstract class Container {
         return copy;
     }
 
+    public void selectBundleItem(final short javaSlot, final int selectedItem) {
+        final SlotRef slot = this.resolveJavaSlot(this.user.get(InventoryTracker.class), javaSlot);
+        if (slot != null) {
+            final BundleContainer bundle = BundleContainer.fromItem(this.user, slot.container().getItem(slot.bedrockSlot()));
+            if (bundle != null) {
+                bundle.toggleSelectedItem(selectedItem);
+            }
+        }
+    }
+
     public boolean handleButtonClick(final int button) {
         return false;
     }
@@ -1110,7 +1141,8 @@ public abstract class Container {
 
         private void snapshot(final Container container) {
             for (Container previous : this.prevContainers) {
-                if (previous.containerId() == container.containerId()) {
+                if (previous.containerId() == container.containerId()
+                        && previous.getFullContainerName(0).equals(container.getFullContainerName(0))) {
                     return;
                 }
             }

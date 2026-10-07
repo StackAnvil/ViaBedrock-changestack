@@ -23,19 +23,26 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.util.Pair;
 
 import net.raphimc.viabedrock.api.model.container.Container;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
-import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomItemTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import org.apache.commons.lang3.math.Fraction;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
 public class BundleContainer extends Container {
 
     private final FullContainerName containerName;
+    private int selectedItem = -1;
 
     public BundleContainer(final UserConnection user, final FullContainerName containerName) {
         super(
@@ -112,6 +119,161 @@ public class BundleContainer extends Container {
         return super.getJavaItems();
     }
 
+    @Override
+    public boolean ownsBedrockSlot(final FullContainerName name, final int slot) {
+        return this.containerName.equals(name) && slot >= 0 && slot < this.size();
+    }
+
+    public static BundleContainer fromItem(final UserConnection user, final BedrockItem item) {
+        if (item.isEmpty()) {
+            return null;
+        }
+        // The mapped bundle tag contains the target's vanilla bundle variants.
+        if (!user.get(ItemRewriter.class).isBundle(item)) {
+            return null;
+        }
+        final FullContainerName name = storageContainerName(item);
+        return name == null ? null : user.get(InventoryTracker.class).getDynamicContainer(name);
+    }
+
+    public void toggleSelectedItem(final int index) {
+        this.selectedItem = index == this.selectedItem || index < 0 || index >= this.contentsSize() ? -1 : index;
+    }
+
+    public BedrockItem selectedItem(final boolean useSelection) {
+        final int size = this.contentsSize();
+        if (size == 0) {
+            return BedrockItem.empty();
+        }
+        final int index = useSelection && this.selectedItem >= 0 && this.selectedItem < size ? this.selectedItem : 0;
+        return this.getItem(size - index - 1);
+    }
+
+    public List<ItemStackRequestAction> insert(final Container source, final int sourceSlot) {
+        final BedrockItem item = source.getItem(sourceSlot);
+        if (item.isEmpty() || item.netId() == null) {
+            return List.of();
+        }
+        final ItemRewriter rewriter = this.user.get(ItemRewriter.class);
+        final String identifier = rewriter.getItems().inverse().get(item.identifier());
+        if (identifier == null || identifier.equals("minecraft:shulker_box") || identifier.endsWith("_shulker_box")) {
+            return List.of();
+        }
+        final Set<FullContainerName> visited = new HashSet<>();
+        visited.add(this.containerName);
+        final Fraction itemWeight = this.itemWeight(item, visited);
+        final Fraction weight = this.weight(new HashSet<>());
+        if (itemWeight == null || weight == null || itemWeight.compareTo(Fraction.ZERO) <= 0) {
+            return List.of();
+        }
+        final int amount = Math.min(item.amount(), Math.max(0,
+                Fraction.ONE.subtract(weight).divideBy(itemWeight).intValue()));
+        if (amount == 0) {
+            return List.of();
+        }
+        final int size = this.contentsSize();
+        int destinationSlot = size;
+        for (int slot = size - 1; slot >= 0; slot--) {
+            if (!this.getItem(slot).isDifferent(item)) {
+                destinationSlot = slot;
+                break;
+            }
+        }
+        if (destinationSlot == this.size()) {
+            return List.of();
+        }
+        final List<ItemStackRequestAction> actions = new ArrayList<>();
+        // Java moves a merged stack to the front of its reversed bundle contents.
+        if (destinationSlot < size) {
+            for (int slot = destinationSlot; slot < size - 1; slot++) {
+                final BedrockItem moving = this.getItem(slot);
+                final BedrockItem next = this.getItem(slot + 1);
+                actions.add(new ItemStackRequestAction.SwapAction(this.requestSlotInfo(slot, moving.netId()),
+                        this.requestSlotInfo(slot + 1, next.netId())));
+                this.setItem(slot, next.copy());
+                this.setItem(slot + 1, moving.copy());
+            }
+            destinationSlot = size - 1;
+        }
+        final BedrockItem previous = this.getItem(destinationSlot);
+        final BedrockItem inserted = previous.isEmpty() ? item.copy() : previous.copy();
+        inserted.setAmount(previous.amount() + amount);
+        actions.add(new ItemStackRequestAction.PlaceAction(amount,
+                source.requestSlotInfo(sourceSlot, item.netId()),
+                this.requestSlotInfo(destinationSlot, previous.netId() == null ? 0 : previous.netId())));
+        this.setItem(destinationSlot, inserted);
+        final BedrockItem remainder = item.copy();
+        remainder.setAmount(item.amount() - amount);
+        source.setItem(sourceSlot, remainder.amount() == 0 ? BedrockItem.empty() : remainder);
+        this.selectedItem = -1;
+        return actions;
+    }
+
+    public List<ItemStackRequestAction> extract(final Container destination, final int destinationSlot,
+                                                final boolean useSelection) {
+        final BedrockItem extracted = this.selectedItem(useSelection);
+        if (extracted.isEmpty() || extracted.netId() == null || !destination.getItem(destinationSlot).isEmpty()) {
+            return List.of();
+        }
+        final int size = this.contentsSize();
+        final int index = useSelection && this.selectedItem >= 0 && this.selectedItem < size ? this.selectedItem : 0;
+        final int slot = size - index - 1;
+        final List<ItemStackRequestAction> actions = new ArrayList<>();
+        actions.add(new ItemStackRequestAction.TakeAction(extracted.amount(), this.requestSlotInfo(slot, extracted.netId()),
+                destination.requestSlotInfo(destinationSlot, 0)));
+        destination.setItem(destinationSlot, extracted.copy());
+        this.setItem(slot, BedrockItem.empty());
+        for (int next = slot + 1; next < size; next++) {
+            final BedrockItem moving = this.getItem(next);
+            actions.add(new ItemStackRequestAction.PlaceAction(moving.amount(), this.requestSlotInfo(next, moving.netId()),
+                    this.requestSlotInfo(next - 1, 0)));
+            this.setItem(next - 1, moving.copy());
+            this.setItem(next, BedrockItem.empty());
+        }
+        this.selectedItem = -1;
+        return actions;
+    }
+
+    private int contentsSize() {
+        int size = 0;
+        while (size < this.size() && !this.getItem(size).isEmpty()) {
+            size++;
+        }
+        return size;
+    }
+
+    private Fraction weight(final Set<FullContainerName> visited) {
+        if (!visited.add(this.containerName)) {
+            return null;
+        }
+        Fraction weight = Fraction.ZERO;
+        for (final BedrockItem item : this.items) {
+            if (!item.isEmpty()) {
+                final Fraction itemWeight = this.itemWeight(item, visited);
+                if (itemWeight == null) {
+                    return null;
+                }
+                weight = weight.add(itemWeight.multiplyBy(Fraction.getFraction(item.amount(), 1)));
+            }
+        }
+        visited.remove(this.containerName);
+        return weight;
+    }
+
+    private Fraction itemWeight(final BedrockItem item, final Set<FullContainerName> visited) {
+        final FullContainerName name = storageContainerName(item);
+        if (this.user.get(ItemRewriter.class).isBundle(item) && name == null) {
+            return null;
+        }
+        if (name != null) {
+            final BundleContainer nested = fromItem(this.user, item);
+            final Fraction weight = nested == null ? null : nested.weight(visited);
+            return weight == null ? null : Fraction.getFraction(1, 16).add(weight);
+        }
+        final int stackSize = this.user.get(ItemRewriter.class).maxStackSize(item);
+        return stackSize <= 64 && 64 % stackSize == 0 ? Fraction.getFraction(1, stackSize) : null;
+    }
+
     public static FullContainerName storageContainerName(final BedrockItem item) {
         if (item.tag() == null) {
             return null;
@@ -166,11 +328,7 @@ public class BundleContainer extends Container {
                 continue;
             }
 
-            final String itemTag =
-                    BedrockProtocol.MAPPINGS
-                            .getBedrockCustomItemTags()
-                            .get(itemRewriter.getItems().inverse().get(item.identifier()));
-            if (!CustomItemTags.BUNDLE.equals(itemTag)) {
+            if (!itemRewriter.isBundle(item)) {
                 continue;
             }
 

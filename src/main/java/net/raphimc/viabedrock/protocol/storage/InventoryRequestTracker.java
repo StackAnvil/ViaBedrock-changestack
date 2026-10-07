@@ -257,6 +257,21 @@ public class InventoryRequestTracker extends StoredObject {
         this.closeTemporaryInventoryIfIdle();
     }
 
+    public boolean queueBundleSelection(final Container screen, final short slot, final int selectedItem) {
+        return this.queueInteraction(new QueuedInteraction() {
+            @Override
+            public Container container() {
+                return screen;
+            }
+
+            @Override
+            public boolean apply() {
+                screen.selectBundleItem(slot, selectedItem);
+                return true;
+            }
+        });
+    }
+
     public boolean queueContainerClose(final InputContainer container) {
         return this.queueInteraction(new QueuedContainerClose(container));
     }
@@ -456,19 +471,7 @@ public class InventoryRequestTracker extends StoredObject {
                                     + response.requestId()
                                     + " failed: "
                                     + response.result());
-            if (tracker.getHudContainer().serverRevision()
-                    == request.prevCursorContainer().serverRevision()) {
-                tracker.getHudContainer().setItems(request.prevCursorContainer().getItems());
-            }
-            changed.add(tracker.getInventoryContainer());
-            for (Container snapshot : request.prevContainers()) {
-                final Container container =
-                        tracker.getContainerClientbound(snapshot.containerId(), null, null);
-                if (container != null && container.serverRevision() == snapshot.serverRevision()) {
-                    container.setItems(snapshot.getItems());
-                    changed.add(container);
-                }
-            }
+            changed.addAll(this.restoreRejectedRequest(request));
         } else {
             changed.addAll(this.applySuccessfulResponse(response, request));
             if (this.synchronizeCraftedItems(request, response)) {
@@ -517,6 +520,23 @@ public class InventoryRequestTracker extends StoredObject {
         }
         this.pendingSinceNanos = System.nanoTime();
         return true;
+    }
+
+    Set<Container> restoreRejectedRequest(final InventoryRequestStorage request) {
+        final InventoryTracker tracker = this.user().get(InventoryTracker.class);
+        final Set<Container> changed = new HashSet<>();
+        if (tracker.getHudContainer().serverRevision() == request.prevCursorContainer().serverRevision()) {
+            tracker.getHudContainer().setItems(request.prevCursorContainer().getItems());
+        }
+        changed.add(tracker.getInventoryContainer());
+        for (final Container snapshot : request.prevContainers()) {
+            final Container container = InventoryRequestStorage.resolveSnapshotContainer(tracker, snapshot);
+            if (container != null && container.serverRevision() == snapshot.serverRevision()) {
+                container.setItems(snapshot.getItems());
+                changed.add(container);
+            }
+        }
+        return changed;
     }
 
     Set<Container> applySuccessfulResponse(final ItemStackResponseInfo response,
