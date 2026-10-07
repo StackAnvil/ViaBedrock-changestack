@@ -492,12 +492,14 @@ public final class EntityPackets {
             switch (event) {
                 case FISHHOOK_HOOKTIME -> {
                     wrapper.cancel();
-                    if (entity.javaType() == EntityTypes26_3.FISHING_BOBBER
-                            && wrapper.user().get(ChannelStorage.class).hasChannel(NativeFishingBite.CHANNEL)) {
-                        final PacketWrapper bite = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
-                        bite.write(Types.STRING, NativeFishingBite.CHANNEL);
-                        bite.write(NativeFishingBite.TYPE, new NativeFishingBite(entity.javaId(), entity.javaUuid()));
-                        bite.send(BedrockProtocol.class);
+                    if (entity.javaType() == EntityTypes26_3.FISHING_BOBBER) {
+                        if (wrapper.user().get(ChannelStorage.class).hasChannel(NativeFishingBite.CHANNEL)) {
+                            final PacketWrapper bite = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                            bite.write(Types.STRING, NativeFishingBite.CHANNEL);
+                            bite.write(NativeFishingBite.TYPE, new NativeFishingBite(entity.javaId(), entity.javaUuid()));
+                            bite.send(BedrockProtocol.class);
+                        }
+                        entity.playSound("splash");
                     }
                 }
                 case HURT -> {

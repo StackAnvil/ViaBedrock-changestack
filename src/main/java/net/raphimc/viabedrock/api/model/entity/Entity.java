@@ -200,14 +200,18 @@ public class Entity {
     }
 
     public void playSound(final String soundEvent) {
+        final Set<ActorFlags> flags = this.entityFlags();
+        if (flags.contains(ActorFlags.SILENT)) {
+            return;
+        }
         final PacketWrapper levelSoundEvent = PacketWrapper.create(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, this.user);
         levelSoundEvent.write(BedrockTypes.STRING, soundEvent); // event
         levelSoundEvent.write(BedrockTypes.POSITION_3F, this.position); // position
-        levelSoundEvent.write(BedrockTypes.VAR_INT, 0); // data
+        levelSoundEvent.write(BedrockTypes.VAR_INT, -1); // no block sound data
         levelSoundEvent.write(BedrockTypes.STRING, this.type); // entity identifier
-        levelSoundEvent.write(Types.BOOLEAN, this.entityFlags().contains(ActorFlags.BABY)); // is baby mob
+        levelSoundEvent.write(Types.BOOLEAN, flags.contains(ActorFlags.BABY)); // is baby mob
         levelSoundEvent.write(Types.BOOLEAN, false); // is global sound
-        levelSoundEvent.write(BedrockTypes.LONG_LE, -1L); // entity unique id
+        levelSoundEvent.write(BedrockTypes.LONG_LE, this.uniqueId); // entity unique id
         levelSoundEvent.write(BedrockTypes.OPTIONAL_POSITION_3F, null); // fire at position
         levelSoundEvent.send(BedrockProtocol.class, false);
     }
