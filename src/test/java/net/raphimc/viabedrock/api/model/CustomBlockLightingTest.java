@@ -75,7 +75,19 @@ class CustomBlockLightingTest {
     }
 
     private static int javaLight(final int nativeLight) {
-        return ((nativeLight & 0xFF) << 4) | (((nativeLight >>> 8) & 0xFF) << 20);
+        return (((nativeLight >>> 8) & 0xFF) << 4) | ((nativeLight & 0xFF) << 20);
+    }
+
+    @Test
+    void nativeWorldReadsPreservePhysicalLightChannels() throws Exception {
+        final String fixture = System.getProperty("stackanvil.test.nativeWorldLight");
+        Assumptions.assumeTrue(fixture != null);
+        final var cases = JsonParser.parseString(Files.readString(Path.of(fixture))).getAsJsonObject().getAsJsonArray("cases");
+        assertFalse(cases.isEmpty());
+        for (final var value : cases) {
+            final var sample = value.getAsJsonObject();
+            assertEquals(sample.get("javaLight").getAsInt(), javaLight(sample.get("nativeLight").getAsInt()));
+        }
     }
 
     @Test
