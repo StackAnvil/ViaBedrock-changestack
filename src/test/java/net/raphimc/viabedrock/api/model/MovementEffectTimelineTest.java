@@ -44,6 +44,8 @@ class MovementEffectTimelineTest {
         assertTrue(timeline.hasDolphinBoost(1));
         assertFalse(timeline.hasGlideBoost(2));
         assertFalse(timeline.hasDolphinBoost(2));
+        assertTrue(timeline.hasGeyserBoost(2));
+        assertFalse(timeline.hasGeyserBoost(1));
         assertEquals(0, timeline.completeFrame());
         assertTrue(timeline.hasGlideBoost(1));
         assertFalse(timeline.hasDolphinBoost(1));
@@ -54,6 +56,7 @@ class MovementEffectTimelineTest {
         assertEquals(1, timeline.completeFrame());
         assertFalse(timeline.hasGlideBoost(2));
         timeline.clear();
+        assertFalse(timeline.hasGeyserBoost(2));
         assertFalse(timeline.hasGlideBoost(2));
         assertEquals(0, timeline.completeFrame());
     }

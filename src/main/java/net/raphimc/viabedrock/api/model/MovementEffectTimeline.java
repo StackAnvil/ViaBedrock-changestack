@@ -42,6 +42,10 @@ public final class MovementEffectTimeline {
         return this.hasEffect(entityId, MovementEffectType.DOLPHIN_BOOST);
     }
 
+    public boolean hasGeyserBoost(final int entityId) {
+        return this.hasEffect(entityId, MovementEffectType.GEYSER_BOOST);
+    }
+
     private boolean hasEffect(final int entityId, final MovementEffectType type) {
         final Map<MovementEffectType, MovementEffect> actorEffects = this.effects.get(entityId);
         final MovementEffect effect = actorEffects == null ? null : actorEffects.get(type);
