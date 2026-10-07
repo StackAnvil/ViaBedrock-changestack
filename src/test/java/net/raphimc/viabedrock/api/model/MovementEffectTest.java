@@ -22,6 +22,7 @@ class MovementEffectTest {
         assertFalse(effect.activeAt(100));
         assertFalse(new MovementEffect(10, 0, 20, 81, -1).activeAt(7));
         assertTrue(new MovementEffect(10, 0, -1, 81, 7).activeAt(Long.MAX_VALUE));
+        assertTrue(new MovementEffect(10, 0, -1, 81, -1).activeAt(Long.MAX_VALUE));
         assertFalse(new MovementEffect(10, 0, 0, 81, 7).activeAt(7));
         assertFalse(new MovementEffect(10, 0, -2, 81, 7).activeAt(7));
     }

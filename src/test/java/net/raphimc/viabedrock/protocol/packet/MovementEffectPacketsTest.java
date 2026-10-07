@@ -72,7 +72,7 @@ class MovementEffectPacketsTest {
             final ClientPlayerEntity player = tracker.addEntity(new ClientPlayerEntity(user, 1, UUID.randomUUID(),
                     new PlayerAbilities(1, (byte) 0, (byte) 0)), false);
             for (int type : new int[]{0, 1, 2}) {
-                for (long tick : new long[]{0, 91, 92}) {
+                for (long tick : new long[]{91, 92, 0}) {
                     final var input = Unpooled.buffer();
                     final var output = Unpooled.buffer();
                     try {

@@ -50,6 +50,10 @@ public record MovementEffect(int entityId, int type, int duration, long serverTi
 
     /** An unknown frame never creates a new receipt-time deadline. */
     public boolean activeAt(final long frame) {
+        if (this.duration == -1 && this.clientFrame < 0) {
+            // Native infinite effects do not require a clock binding or an expiration deadline.
+            return frame >= 0;
+        }
         if (this.clientFrame < 0 || frame < this.clientFrame || this.duration < -1) {
             return false;
         }

@@ -12,6 +12,31 @@ import static org.junit.jupiter.api.Assertions.*;
 class MovementEffectTimelineTest {
 
     @Test
+    void followsNativeCommandOrderingAcrossRemovalActivationAndInfiniteEffects() {
+        final MovementEffectTimeline timeline = new MovementEffectTimeline();
+        for (int frame = 0; frame < 10; frame++) {
+            timeline.completeFrame();
+        }
+        timeline.accept(new MovementEffect(1, 2, 20, 10, 10));
+        timeline.completeFrame();
+        timeline.completeFrame();
+        assertTrue(timeline.hasGeyserBoost(1));
+        timeline.accept(new MovementEffect(1, 2, 0, 9, 9));
+        timeline.completeFrame();
+        assertFalse(timeline.hasGeyserBoost(1));
+        timeline.accept(new MovementEffect(1, 2, 100, 8, 8));
+        for (int frame = 0; frame < 25; frame++) {
+            timeline.completeFrame();
+        }
+        assertTrue(timeline.hasGeyserBoost(1));
+        timeline.accept(new MovementEffect(1, 2, -1, 0, 0));
+        for (int frame = 0; frame < 100; frame++) {
+            timeline.completeFrame();
+        }
+        assertTrue(timeline.hasGeyserBoost(1));
+    }
+
+    @Test
     void refreshesLocallyAdmittedGeysersAndExpiresAfterTheLastAdmission() {
         final MovementEffectTimeline timeline = new MovementEffectTimeline();
         timeline.accept(new MovementEffect(1, 2, 100, 0, -1));
@@ -33,7 +58,7 @@ class MovementEffectTimelineTest {
     }
 
     @Test
-    void localAdmissionPreservesLongerEffectsAndConfirmationOrdering() {
+    void localAdmissionPreservesLongerEffectsAndAllowsForcedTransitions() {
         final MovementEffectTimeline timeline = new MovementEffectTimeline();
         timeline.accept(new MovementEffect(1, 2, 150, 81, 0));
         timeline.predictGeyserBoost(1);
@@ -42,11 +67,14 @@ class MovementEffectTimelineTest {
         }
         assertTrue(timeline.hasGeyserBoost(1));
         timeline.predictGeyserBoost(1);
-        timeline.accept(new MovementEffect(1, 2, 0, 80, 100));
+        timeline.accept(new MovementEffect(1, 2, 5, 180, 99));
+        for (int i = 0; i < 10; i++) {
+            timeline.completeFrame();
+        }
         assertTrue(timeline.hasGeyserBoost(1));
-        timeline.accept(new MovementEffect(1, 2, 0, 82, 100));
+        timeline.accept(new MovementEffect(1, 2, 0, 180, 99));
         assertFalse(timeline.hasGeyserBoost(1));
-        timeline.accept(new MovementEffect(1, 2, -1, 83, 100));
+        timeline.accept(new MovementEffect(1, 2, -1, 181, 100));
         timeline.predictGeyserBoost(1);
         for (int i = 0; i < 101; i++) {
             timeline.completeFrame();
@@ -57,7 +85,7 @@ class MovementEffectTimelineTest {
     }
 
     @Test
-    void boundsLateBoostsToConfirmedFramesAndRejectsOlderConfirmations() {
+    void boundsLateBoostsToConfirmedFramesAndAppliesOlderRemovals() {
         final MovementEffectTimeline timeline = new MovementEffectTimeline();
         for (int frame = 0; frame < 10; frame++) {
             assertEquals(frame, timeline.completeFrame());
@@ -66,6 +94,8 @@ class MovementEffectTimelineTest {
         assertTrue(timeline.hasGlideBoost(1));
         assertFalse(timeline.hasGlideBoost(2));
         timeline.accept(new MovementEffect(1, 0, 1, 99, 0));
+        assertFalse(timeline.hasGlideBoost(1));
+        timeline.accept(new MovementEffect(1, 0, 20, 98, 0));
         assertTrue(timeline.hasGlideBoost(1));
         for (int frame = 10; frame < 20; frame++) {
             assertTrue(timeline.hasGlideBoost(1));
@@ -75,7 +105,7 @@ class MovementEffectTimelineTest {
         timeline.accept(new MovementEffect(1, 0, 5, 101, 0));
         assertFalse(timeline.hasGlideBoost(1));
         timeline.accept(new MovementEffect(1, 0, -1, 102, -1));
-        assertFalse(timeline.hasGlideBoost(1));
+        assertTrue(timeline.hasGlideBoost(1));
     }
 
     @Test
@@ -83,6 +113,8 @@ class MovementEffectTimelineTest {
         final MovementEffectTimeline timeline = new MovementEffectTimeline();
         timeline.accept(new MovementEffect(1, 0, -1, Long.MIN_VALUE, 0));
         timeline.accept(new MovementEffect(1, 0, 0, Long.MAX_VALUE, 0));
+        assertFalse(timeline.hasGlideBoost(1));
+        timeline.accept(new MovementEffect(1, 0, -1, 0, 0));
         timeline.accept(new MovementEffect(1, 1, 1, Long.MIN_VALUE, 0));
         timeline.accept(new MovementEffect(2, 2, -1, 0, 0));
         assertTrue(timeline.hasGlideBoost(1));

@@ -237,10 +237,9 @@ public class Entity {
     public void setMovementEffect(final MovementEffect effect) {
         final MovementEffectType type = MovementEffectType.getByValue(effect.type());
         if (type != null) {
-            final MovementEffect previous = this.movementEffects.get(type);
-            if (previous == null || Long.compareUnsigned(effect.serverTick(), previous.serverTick()) >= 0) {
-                this.movementEffects.put(type, effect);
-            }
+            // Native commands can force a transition from an older tick. Retain packet arrival order;
+            // the client's prediction timeline decides admission against locally predicted state.
+            this.movementEffects.put(type, effect);
         }
     }
 
