@@ -1138,6 +1138,10 @@ public abstract class Container {
         return this.blockBinding == BlockBinding.BLOCK;
     }
 
+    public BlockBinding blockBinding() {
+        return this.blockBinding;
+    }
+
     public boolean isValidBlockTag(final String tag) {
         if (tag == null) {
             return false;
@@ -1149,7 +1153,7 @@ public abstract class Container {
     protected void onSlotChanged(
             final int slot, final BedrockItem oldItem, final BedrockItem newItem) { }
 
-    private enum BlockBinding {
+    public enum BlockBinding {
         UNRESOLVED,
         BLOCK,
         SERVER

@@ -27,6 +27,7 @@ import net.lenni0451.mcstructs_bedrock.forms.Form;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
@@ -51,6 +52,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.logging.Level;
 
 public class InventoryTracker extends StoredObject {
@@ -64,6 +66,11 @@ public class InventoryTracker extends StoredObject {
 
     private Container currentContainer = null;
     private Container pendingCloseContainer = null;
+    private long lastContainerGeneration;
+    private long currentContainerGeneration;
+    private long pendingCloseContainerGeneration;
+    private ContainerOpenContext currentContainerOpenContext;
+    private ContainerOpenContext pendingCloseContainerOpenContext;
     private IntObjectPair<Form> currentForm = null;
 
     public InventoryTracker(final UserConnection user) {
@@ -184,7 +191,11 @@ public class InventoryTracker extends StoredObject {
         }
         this.clearQueuedScreenInteractions();
         if (this.currentContainer == container) {
+            this.pendingCloseContainerGeneration = this.currentContainerGeneration;
+            this.pendingCloseContainerOpenContext = this.currentContainerOpenContext;
             this.currentContainer = null;
+            this.currentContainerGeneration = 0;
+            this.currentContainerOpenContext = null;
         }
         this.pendingCloseContainer = container;
     }
@@ -197,6 +208,10 @@ public class InventoryTracker extends StoredObject {
         }
         this.currentContainer = null;
         this.pendingCloseContainer = null;
+        this.currentContainerGeneration = 0;
+        this.pendingCloseContainerGeneration = 0;
+        this.currentContainerOpenContext = null;
+        this.pendingCloseContainerOpenContext = null;
         final InventoryRequestTracker requests = this.user().get(InventoryRequestTracker.class);
         if (requests != null) {
             requests.drainQueuedInteractions();
@@ -215,6 +230,10 @@ public class InventoryTracker extends StoredObject {
         }
         this.currentContainer = null;
         this.pendingCloseContainer = null;
+        this.currentContainerGeneration = 0;
+        this.pendingCloseContainerGeneration = 0;
+        this.currentContainerOpenContext = null;
+        this.pendingCloseContainerOpenContext = null;
     }
 
     private void clearQueuedScreenInteractions() {
@@ -353,10 +372,43 @@ public class InventoryTracker extends StoredObject {
     }
 
     public void setCurrentContainer(final Container container) {
+        this.setCurrentContainer(container, null);
+    }
+
+    public void setCurrentContainer(final Container container, final ContainerOpenContext openContext) {
+        Objects.requireNonNull(container, "container");
         if (this.isContainerOpen()) {
             throw new IllegalStateException("There is already another container open");
         }
+        final long generation = Math.incrementExact(this.lastContainerGeneration);
         this.currentContainer = container;
+        this.lastContainerGeneration = generation;
+        this.currentContainerGeneration = generation;
+        this.currentContainerOpenContext = openContext;
+    }
+
+    public long currentContainerGeneration() {
+        return this.currentContainerGeneration;
+    }
+
+    public ContainerOpenContext currentContainerOpenContext() {
+        return this.currentContainerOpenContext;
+    }
+
+    /** Adds a later CONTAINER_OPEN to the same mount opened by UPDATE_EQUIP. */
+    public void retainCurrentContainerOpenContext(final Container container, final ContainerOpenContext openContext) {
+        if (container != this.currentContainer || container == null) {
+            throw new IllegalStateException("Container opening no longer belongs to the current menu");
+        }
+        this.currentContainerOpenContext = Objects.requireNonNull(openContext, "openContext");
+    }
+
+    public long pendingCloseContainerGeneration() {
+        return this.pendingCloseContainerGeneration;
+    }
+
+    public ContainerOpenContext pendingCloseContainerOpenContext() {
+        return this.pendingCloseContainerOpenContext;
     }
 
     public Container getPendingCloseContainer() {

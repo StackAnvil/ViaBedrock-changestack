@@ -23,6 +23,7 @@ import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -127,11 +128,34 @@ class ContainerLifecyclePacketTest {
             f.tag = CustomBlockTags.CHEST;
             f.open(123, "container.chest");
             assertNull(f.inventory.getCurrentContainer().position());
+            assertEquals(Container.BlockBinding.SERVER, f.inventory.getCurrentContainer().blockBinding());
+            assertEquals(1, f.inventory.currentContainerGeneration());
+            final var origin = f.inventory.currentContainerOpenContext();
+            assertEquals(123, origin.actorUniqueId());
+            assertEquals(POSITION, origin.position());
+            assertEquals(ContainerType.CONTAINER.getValue(), Byte.toUnsignedInt(origin.nativeType()));
             f.player.setPosition(new Position3f(500, 64, 500));
             f.inventory.tick();
             assertNotNull(f.inventory.getCurrentContainer());
             f.packets.verifyNoInteractions();
             f.take(ContainerEnumName.LevelEntityContainer);
+        }
+    }
+
+    @Test
+    void vehicleTranslationRetainsOriginalNativeTypeAndActorPosition() throws Exception {
+        try (var f = new Fixture()) {
+            final Entity boat = new Entity(f.user, 123, 45, "minecraft:chest_boat", 47, new UUID(0, 1), null);
+            when(f.entities.getEntityByUid(123)).thenReturn(boat);
+            f.open(123, "container.chest", ContainerType.CHEST_BOAT);
+            final Container menu = f.inventory.getCurrentContainer();
+            assertEquals(ContainerType.CONTAINER, menu.type());
+            assertEquals(Container.BlockBinding.SERVER, menu.blockBinding());
+            assertNull(menu.position());
+            final var origin = f.inventory.currentContainerOpenContext();
+            assertEquals(ContainerType.CONTAINER.getValue(), Byte.toUnsignedInt(origin.nativeType()));
+            assertEquals(POSITION, origin.position());
+            assertEquals(boat.uniqueId(), origin.actorUniqueId());
         }
     }
 
@@ -175,6 +199,8 @@ class ContainerLifecyclePacketTest {
                 f.section = pending ? new BedrockChunkSectionImpl() : null;
                 f.open(-1, "container.chest");
                 final Container original = f.inventory.getCurrentContainer();
+                final var origin = f.inventory.currentContainerOpenContext();
+                assertEquals(Container.BlockBinding.UNRESOLVED, original.blockBinding());
                 f.inventory.tick();
                 assertSame(original, f.inventory.getCurrentContainer());
                 assertFalse(original.isBlockBound());
@@ -183,6 +209,9 @@ class ContainerLifecyclePacketTest {
                 f.tag = CustomBlockTags.CHEST;
                 f.inventory.tick();
                 assertTrue(original.isBlockBound());
+                assertEquals(Container.BlockBinding.BLOCK, original.blockBinding());
+                assertSame(origin, f.inventory.currentContainerOpenContext());
+                assertEquals(1, f.inventory.currentContainerGeneration());
                 f.tag = null;
                 f.inventory.tick();
                 f.assertClosed(original);
@@ -247,6 +276,7 @@ class ContainerLifecyclePacketTest {
         private final Map<Class<?>, Object> storage = new HashMap<>();
         private final UserConnection user = mock(UserConnection.class);
         private final InventoryTracker inventory = new InventoryTracker(this.user);
+        private final EntityTracker entities = mock(EntityTracker.class);
         private final ClientPlayerEntity player = new ClientPlayerEntity(this.user, 1, UUID.randomUUID(),
                 new PlayerAbilities(1, (byte) 0, (byte) 0));
         private final TestProtocol protocol = new TestProtocol();
@@ -260,9 +290,8 @@ class ContainerLifecyclePacketTest {
             when(this.user.get(any())).thenAnswer(call -> this.storage.get(call.getArgument(0)));
             this.storage.put(InventoryTracker.class, this.inventory);
             this.storage.put(InventoryRequestTracker.class, new InventoryRequestTracker(this.user));
-            final EntityTracker entities = mock(EntityTracker.class);
-            when(entities.getClientPlayer()).thenReturn(this.player);
-            this.storage.put(EntityTracker.class, entities);
+            when(this.entities.getClientPlayer()).thenReturn(this.player);
+            this.storage.put(EntityTracker.class, this.entities);
             final ChunkTracker chunks = mock(ChunkTracker.class);
             when(chunks.getChunkSection(POSITION)).thenAnswer(call -> this.section);
             when(chunks.getBlockEntity(POSITION)).thenAnswer(call -> this.blockEntity);
@@ -278,6 +307,10 @@ class ContainerLifecyclePacketTest {
         }
 
         private void open(final long actorId, final String expectedTitle) throws Exception {
+            this.open(actorId, expectedTitle, ContainerType.CONTAINER);
+        }
+
+        private void open(final long actorId, final String expectedTitle, final ContainerType screenType) throws Exception {
             final ByteBuf input = Unpooled.buffer();
             final ByteBuf output = Unpooled.buffer();
             try {
@@ -291,7 +324,7 @@ class ContainerLifecyclePacketTest {
                 packet.writeToBuffer(output);
                 assertEquals(ClientboundPackets26_3.OPEN_SCREEN.getId(), Types.VAR_INT.read(output));
                 assertEquals(8, Types.VAR_INT.read(output));
-                assertEquals(BedrockProtocol.MAPPINGS.getBedrockToJavaContainers().get(ContainerType.CONTAINER),
+                assertEquals(BedrockProtocol.MAPPINGS.getBedrockToJavaContainers().get(screenType),
                         Types.VAR_INT.read(output));
                 final var title = Types.TAG.read(output);
                 if (expectedTitle != null) {

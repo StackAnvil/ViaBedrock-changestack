@@ -54,6 +54,8 @@ class MountInventoryPacketTest {
             assertEquals(0, output.readableBytes());
             assertEquals(16, fixture.inventory.getCurrentContainer().size());
             assertEquals(17, fixture.inventory.getCurrentContainer().javaSize());
+            assertEquals(1, fixture.inventory.currentContainerGeneration());
+            assertNull(fixture.inventory.currentContainerOpenContext());
         } finally {
             input.release();
             output.release();
@@ -71,6 +73,10 @@ class MountInventoryPacketTest {
                         ? ClientboundBedrockPackets.UPDATE_EQUIP : ClientboundBedrockPackets.CONTAINER_OPEN, first);
                 assertFalse(firstPacket.isCancelled());
                 final var container = fixture.inventory.getCurrentContainer();
+                final long generation = fixture.inventory.currentContainerGeneration();
+                if (equipmentFirst) {
+                    assertNull(fixture.inventory.currentContainerOpenContext());
+                }
                 final var item = new BedrockItem(1);
                 item.setNetId(51);
                 container.setItem(15, item);
@@ -78,6 +84,11 @@ class MountInventoryPacketTest {
                         ? ClientboundBedrockPackets.CONTAINER_OPEN : ClientboundBedrockPackets.UPDATE_EQUIP, second);
                 assertTrue(secondPacket.isCancelled());
                 assertSame(container, fixture.inventory.getCurrentContainer());
+                assertEquals(generation, fixture.inventory.currentContainerGeneration());
+                final var origin = fixture.inventory.currentContainerOpenContext();
+                assertEquals(ContainerType.HORSE.getValue(), Byte.toUnsignedInt(origin.nativeType()));
+                assertEquals(new BlockPosition(0, 64, 0), origin.position());
+                assertEquals(fixture.mule.uniqueId(), origin.actorUniqueId());
                 assertEquals(51, container.getItem(15).netId());
                 assertEquals(0, first.readableBytes());
                 assertEquals(0, second.readableBytes());

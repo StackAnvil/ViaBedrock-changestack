@@ -71,6 +71,7 @@ import net.raphimc.viabedrock.api.model.CartographyState;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.HorseContainer;
@@ -219,6 +220,7 @@ public final class InventoryPackets {
                             wrapper.read(BedrockTypes.BLOCK_POSITION); // position
                     final long entityUniqueId =
                             wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
+                    final ContainerOpenContext openContext = new ContainerOpenContext(rawType, position, entityUniqueId);
                     final Entity containerEntity =
                             wrapper.user()
                                     .get(EntityTracker.class)
@@ -229,7 +231,7 @@ public final class InventoryPackets {
                             screenType != type || entityUniqueId != -1 ? null : position;
 
                     if (screenType == ContainerType.HORSE) {
-                        openHorseContainer(wrapper, containerId, containerEntity, null);
+                        openHorseContainer(wrapper, containerId, containerEntity, null, openContext);
                         return;
                     }
 
@@ -280,7 +282,7 @@ public final class InventoryPackets {
                             final InventoryContainer playerInventory = new InventoryContainer(
                                     wrapper.user(), containerId, position,
                                     inventoryTracker.getInventoryContainer());
-                            inventoryTracker.setCurrentContainer(playerInventory);
+                            inventoryTracker.setCurrentContainer(playerInventory, openContext);
                             wrapper.user().get(InventoryRequestTracker.class)
                                     .handleInventoryOpen(playerInventory);
                             wrapper.cancel();
@@ -402,7 +404,7 @@ public final class InventoryPackets {
                         defaultTitle.setKey("container." + blockTag);
                     }
                     container.resolveBlockBinding();
-                    inventoryTracker.setCurrentContainer(container);
+                    inventoryTracker.setCurrentContainer(container, openContext);
                     if (container instanceof CartographyContainer cartography) {
                         cartography.sendState();
                         if (!wrapper.user().get(ChannelStorage.class).hasChannel(CartographyState.CHANNEL)) {
@@ -1574,16 +1576,20 @@ public final class InventoryPackets {
             return;
         }
         final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByUid(uniqueId);
-        openHorseContainer(wrapper, containerId, entity, equipment);
+        openHorseContainer(wrapper, containerId, entity, equipment, null);
     }
 
     private static void openHorseContainer(final PacketWrapper wrapper, final byte containerId,
-                                          final Entity entity, final CompoundTag equipment) {
+                                          final Entity entity, final CompoundTag equipment,
+                                          final ContainerOpenContext openContext) {
         final InventoryTracker tracker = wrapper.user().get(InventoryTracker.class);
         if (tracker.getCurrentContainer() instanceof HorseContainer horse
                 && entity != null && horse.matches(containerId, entity.uniqueId())) {
             if (equipment != null) {
                 horse.updateEquipment(equipment);
+            }
+            if (openContext != null) {
+                tracker.retainCurrentContainerOpenContext(horse, openContext);
             }
             wrapper.cancel();
             return;
@@ -1597,7 +1603,7 @@ public final class InventoryPackets {
         if (equipment != null) {
             horse.updateEquipment(equipment);
         }
-        tracker.setCurrentContainer(horse);
+        tracker.setCurrentContainer(horse, openContext);
         horse.writeJavaOpen(wrapper);
     }
 
