@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.http;
 
+import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
@@ -53,7 +54,7 @@ import java.util.logging.Level;
 
 public class ConvertedResourcePackCache {
 
-    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-and-offsets-12";
+    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-offsets-and-forms-13";
     // Advance when the set or format of emitted resources changes independently of converter profiles.
     private static final int RESOURCE_FORMAT_VERSION = 5;
 
@@ -245,6 +246,7 @@ public class ConvertedResourcePackCache {
 
     private static String fingerprint(final ResourcePackStorage storage, final String conversionVersion) {
         final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom(), conversionVersion));
+        identity.append("\nui:").append(ServerFormUi.builtinIdentity());
         storage.getCustomBlockVisuals().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
             final var visual = entry.getValue();
             identity.append('\n').append(entry.getKey()).append(':').append(visual.bedrockState()).append(':').append(visual.modelJson())

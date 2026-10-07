@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -37,6 +38,8 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -65,6 +68,7 @@ public abstract class Container {
     protected final BlockPosition position;
     protected final BedrockItem[] items;
     protected final Set<String> validBlockTags;
+    private BlockBinding blockBinding;
     private long serverRevision;
     private QuickCraftState quickCraftState;
 
@@ -83,6 +87,7 @@ public abstract class Container {
         this.position = position;
         this.items = BedrockItem.emptyArray(size);
         this.validBlockTags = Set.of(validBlockTags);
+        this.blockBinding = position == null ? BlockBinding.SERVER : BlockBinding.UNRESOLVED;
     }
 
     protected Container(
@@ -100,6 +105,7 @@ public abstract class Container {
         this.position = position;
         this.items = items;
         this.validBlockTags = validBlockTags;
+        this.blockBinding = position == null ? BlockBinding.SERVER : BlockBinding.UNRESOLVED;
     }
 
     public boolean handleClick(
@@ -1066,6 +1072,7 @@ public abstract class Container {
                     }
                 };
         snapshot.serverRevision = this.serverRevision;
+        snapshot.blockBinding = this.blockBinding;
         return snapshot;
     }
 
@@ -1113,6 +1120,24 @@ public abstract class Container {
         return this.position;
     }
 
+    public void resolveBlockBinding() {
+        if (this.blockBinding != BlockBinding.UNRESOLVED) {
+            return;
+        }
+        final ChunkTracker chunks = this.user.get(ChunkTracker.class);
+        final BedrockChunkSection section = chunks.getChunkSection(this.position);
+        if (section == null || section.hasPendingBlockUpdates()) {
+            return;
+        }
+        final String tag = this.user.get(BlockStateRewriter.class)
+                .tag(chunks.getBlockState(this.position));
+        this.blockBinding = this.isValidBlockTag(tag) ? BlockBinding.BLOCK : BlockBinding.SERVER;
+    }
+
+    public boolean isBlockBound() {
+        return this.blockBinding == BlockBinding.BLOCK;
+    }
+
     public boolean isValidBlockTag(final String tag) {
         if (tag == null) {
             return false;
@@ -1123,6 +1148,12 @@ public abstract class Container {
 
     protected void onSlotChanged(
             final int slot, final BedrockItem oldItem, final BedrockItem newItem) { }
+
+    private enum BlockBinding {
+        UNRESOLVED,
+        BLOCK,
+        SERVER
+    }
 
     private static final class ClickContext {
         private Container container;

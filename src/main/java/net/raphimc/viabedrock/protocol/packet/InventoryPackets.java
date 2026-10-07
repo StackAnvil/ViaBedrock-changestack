@@ -17,6 +17,10 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
+import net.raphimc.viabedrock.api.model.NativeFormMessage;
+
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.nbt.tag.ListTag;
@@ -222,7 +226,7 @@ public final class InventoryPackets {
                     final ContainerType screenType =
                             vehicleScreenType(type, containerEntity);
                     final BlockPosition containerPosition =
-                            screenType != type ? null : position;
+                            screenType != type || entityUniqueId != -1 ? null : position;
 
                     if (screenType == ContainerType.HORSE) {
                         openHorseContainer(wrapper, containerId, containerEntity, null);
@@ -246,12 +250,12 @@ public final class InventoryPackets {
                         wrapper.cancel();
                         return;
                     }
-                    final BedrockBlockEntity blockEntity = chunkTracker.getBlockEntity(position);
-                    TextComponent title =
-                            new TranslationComponent(
-                                    "container."
-                                            + blockStateRewriter.tag(
-                                                    chunkTracker.getBlockState(position)));
+                    final BedrockBlockEntity blockEntity = containerPosition == null
+                            ? null : chunkTracker.getBlockEntity(containerPosition);
+                    final String blockTag = containerPosition == null ? null
+                            : blockStateRewriter.tag(chunkTracker.getBlockState(containerPosition));
+                    final TranslationComponent defaultTitle = new TranslationComponent(defaultContainerTitle(screenType));
+                    TextComponent title = defaultTitle;
                     if (blockEntity != null
                             && blockEntity.tag().get("CustomName")
                                     instanceof StringTag customNameTag) {
@@ -309,62 +313,62 @@ public final class InventoryPackets {
                         case FURNACE ->
                         container =
                                         new FurnaceContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
                         case BLAST_FURNACE ->
                         container =
                                         new BlastFurnaceContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
                         case SMOKER ->
                         container =
                                         new SmokerContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
                         case BREWING_STAND ->
                         container =
                                         new BrewingStandContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
                         case BEACON ->
                         container =
                                         new BeaconContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
                         case ENCHANTMENT ->
                         container =
                                         new EnchantmentContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
                         case ANVIL ->
                         container =
                                         new AnvilContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
                         case SMITHING_TABLE ->
                         container =
                                         new SmithingContainer(
-                                                wrapper.user(), containerId, title, position);
-                        case CARTOGRAPHY -> container = new CartographyContainer(wrapper.user(), containerId, title, position);
-                        case LOOM -> container = new LoomContainer(wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
+                        case CARTOGRAPHY -> container = new CartographyContainer(wrapper.user(), containerId, title, containerPosition);
+                        case LOOM -> container = new LoomContainer(wrapper.user(), containerId, title, containerPosition);
                         case STONECUTTER ->
                         container =
                                         new StonecutterContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
                         case LECTERN ->
                         container =
                                         new LecternContainer(
-                                                wrapper.user(), containerId, title, position,
+                                                wrapper.user(), containerId, title, containerPosition,
                                                 blockEntity != null ? blockEntity.tag() : null);
                         case DISPENSER, DROPPER ->
                         container =
                                         new Generic3x3Container(
-                                                wrapper.user(), containerId, type, title, position);
+                                                wrapper.user(), containerId, type, title, containerPosition);
                         case WORKBENCH ->
                         container =
                                         new CraftingTableContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
                         case GRINDSTONE ->
                         container =
                                         new GrindstoneContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
                         case CRAFTER ->
                         container =
                                         new CrafterContainer(
-                                                wrapper.user(), containerId, title, position);
+                                                wrapper.user(), containerId, title, containerPosition);
                         case COMPOUND_CREATOR, ELEMENT_CONSTRUCTOR, MATERIAL_REDUCER, LAB_TABLE -> {
                             PacketFactory.sendBedrockContainerClose(
                                     wrapper.user(), containerId, ContainerType.NONE);
@@ -394,6 +398,10 @@ public final class InventoryPackets {
                             return;
                         }
                     }
+                    if (container.isValidBlockTag(blockTag)) {
+                        defaultTitle.setKey("container." + blockTag);
+                    }
+                    container.resolveBlockBinding();
                     inventoryTracker.setCurrentContainer(container);
                     if (container instanceof CartographyContainer cartography) {
                         cartography.sendState();
@@ -588,6 +596,18 @@ public final class InventoryPackets {
                             wrapper.user().get(ResourcePackStorage.class);
                     form.setTranslator(resourcePackStorage.getTexts()::translate);
                     inventoryTracker.setCurrentForm(IntObjectPair.of(id, form));
+                    final var scene = form instanceof ActionForm && resourcePackStorage.isLoadedOnJavaClient()
+                            ? resourcePackStorage.getServerFormUi().resolve(
+                                    JsonParser.parseString(data).getAsJsonObject()) : null;
+                    if (scene != null && wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CHANNEL)) {
+                        wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+                        wrapper.write(Types.STRING, NativeFormMessage.CHANNEL);
+                        wrapper.write(NativeFormMessage.TYPE,
+                                new NativeFormMessage(id, scene.toString()));
+                        return;
+                    }
+                    final var presentation = scene == null ? null
+                            : ServerFormUi.presentation(scene);
 
                     final Identifier responseIdentifier = Identifier.of("viabedrock", "form/" + id);
                     final CompoundTag exitButtonAdditions = new CompoundTag();
@@ -640,7 +660,7 @@ public final class InventoryPackets {
                         if (actionForm.getElements().length == 0) { // Text only form
                             final NoticeDialog noticeDialog =
                                     new NoticeDialog(
-                                            TextUtil.stringToTextComponent(form.getTitle()),
+                                            TextUtil.stringToTextComponent(presentation == null ? form.getTitle() : presentation.title()),
                                             true,
                                             false,
                                             AfterAction.CLOSE,
@@ -652,7 +672,7 @@ public final class InventoryPackets {
                         } else {
                             final MultiActionDialog actionDialog =
                                     new MultiActionDialog(
-                                            TextUtil.stringToTextComponent(form.getTitle()),
+                                            TextUtil.stringToTextComponent(presentation == null ? form.getTitle() : presentation.title()),
                                             true,
                                             false,
                                             AfterAction.CLOSE,
@@ -661,26 +681,30 @@ public final class InventoryPackets {
                                             new ArrayList<>(),
                                             exitButton,
                                             1);
-                            addTextToDialog(wrapper.user(), actionDialog, actionForm.getText());
+                            addTextToDialog(wrapper.user(), actionDialog, presentation == null ? actionForm.getText() : presentation.content());
                             int buttonIndex = 0;
                             for (int elementIndex = 0;
                                     elementIndex < actionForm.getElements().length;
                                     elementIndex++) {
                                 final FormElement element = actionForm.getElements()[elementIndex];
                                 if (element instanceof ButtonFormElement button) {
+                                    final int sourceIndex = buttonIndex++;
+                                    if (presentation != null && !presentation.buttons().containsKey(sourceIndex)) {
+                                        continue;
+                                    }
                                     final CompoundTag buttonAdditions = new CompoundTag();
-                                    buttonAdditions.putInt("button_id", buttonIndex);
+                                    buttonAdditions.putInt("button_id", sourceIndex);
                                     actionDialog
                                             .getActions()
                                             .add(
                                                     new ActionButton(
                                                             TextUtil.stringToTextComponent(
-                                                                    button.getText()),
+                                                                    presentation == null || presentation.buttons().get(sourceIndex).isBlank()
+                                                                            ? button.getText() : presentation.buttons().get(sourceIndex)),
                                                             DIALOG_BUTTON_WIDTH,
                                                             new CustomAllAction(
                                                                     responseIdentifier,
                                                                     buttonAdditions)));
-                                    buttonIndex++;
                                 } else if (element instanceof HeaderFormElement header) {
                                     actionDialog
                                             .getActions()
@@ -1570,6 +1594,22 @@ public final class InventoryPackets {
             case "minecraft:hopper_minecart" -> ContainerType.MINECART_HOPPER;
             default -> type;
         };
+    }
+
+    private static String defaultContainerTitle(final ContainerType type) {
+        final String name = switch (type) {
+            case CONTAINER, CHEST_BOAT -> "chest";
+            case MINECART_CHEST -> "minecart";
+            case MINECART_HOPPER, HOPPER -> "hopper";
+            case WORKBENCH -> "crafting";
+            case FURNACE, BLAST_FURNACE, SMOKER -> "furnace";
+            case ENCHANTMENT -> "enchant";
+            case BREWING_STAND -> "brewing";
+            case SMITHING_TABLE -> "upgrade";
+            case CARTOGRAPHY -> "cartography_table";
+            default -> type.name().toLowerCase(java.util.Locale.ROOT);
+        };
+        return "container." + name;
     }
 
     static void handleCreativeSlotPacket(final PacketWrapper wrapper) {

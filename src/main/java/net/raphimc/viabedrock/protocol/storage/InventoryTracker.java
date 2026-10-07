@@ -25,6 +25,7 @@ import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
 
 import net.lenni0451.mcstructs_bedrock.forms.Form;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
@@ -275,11 +276,18 @@ public class InventoryTracker extends StoredObject {
                 return;
             }
 
+            this.currentContainer.resolveBlockBinding();
+            if (!this.currentContainer.isBlockBound()) {
+                return;
+            }
+
             final ChunkTracker chunkTracker = this.user().get(ChunkTracker.class);
             final BlockStateRewriter blockStateRewriter = this.user().get(BlockStateRewriter.class);
             final int blockState = chunkTracker.getBlockState(this.currentContainer.position());
             final String tag = blockStateRewriter.tag(blockState);
-            if (!this.currentContainer.isValidBlockTag(tag)) {
+            final BedrockChunkSection section = chunkTracker.getChunkSection(this.currentContainer.position());
+            if (section != null && !section.hasPendingBlockUpdates()
+                    && !this.currentContainer.isValidBlockTag(tag)) {
                 ViaBedrock.getPlatform()
                         .getLogger()
                         .log(

@@ -30,7 +30,7 @@ import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 
 public class ChestContainer extends Container {
 
-    private final ContainerEnumName requestName;
+    private ContainerEnumName requestName;
 
     public ChestContainer(
             final UserConnection user,
@@ -64,17 +64,30 @@ public class ChestContainer extends Container {
                 ? null
                 : user.get(BlockStateRewriter.class)
                         .tag(user.get(ChunkTracker.class).getBlockState(position));
-        this.requestName =
-                CustomBlockTags.BARREL.equals(tag)
-                        ? ContainerEnumName.BarrelContainer
-                        : CustomBlockTags.SHULKER_BOX.equals(tag)
-                                ? ContainerEnumName.ShulkerBoxContainer
-                                : ContainerEnumName.LevelEntityContainer;
+        this.requestName = requestName(tag);
+    }
+
+    @Override
+    public void resolveBlockBinding() {
+        final boolean wasBlockBound = this.isBlockBound();
+        super.resolveBlockBinding();
+        if (!wasBlockBound && this.isBlockBound()) {
+            this.requestName = requestName(this.user.get(BlockStateRewriter.class)
+                    .tag(this.user.get(ChunkTracker.class).getBlockState(this.position)));
+        }
     }
 
     @Override
     public FullContainerName getFullContainerName(final int slot) {
         return new FullContainerName(this.requestName, null);
+    }
+
+    private static ContainerEnumName requestName(final String tag) {
+        return CustomBlockTags.BARREL.equals(tag)
+                ? ContainerEnumName.BarrelContainer
+                : CustomBlockTags.SHULKER_BOX.equals(tag)
+                        ? ContainerEnumName.ShulkerBoxContainer
+                        : ContainerEnumName.LevelEntityContainer;
     }
 
 }

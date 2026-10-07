@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -45,6 +46,7 @@ public class ResourcePackStorage implements StorableObject {
     private final TextDefinitions texts;
     private final TextFormattingDefinitions textFormatting;
     private final ScoreboardUiDefinitions scoreboardUi;
+    private final ServerFormUi serverFormUi;
     private final BlockDefinitions blocks;
     private final BlockCullingDefinitions blockCulling;
     private VoxelShapeRegistry.Snapshot voxelShapes = new VoxelShapeRegistry.Snapshot(List.of(), Map.of(), 0);
@@ -72,8 +74,11 @@ public class ResourcePackStorage implements StorableObject {
         for (ResourcePack builtinImages : builtinImagesBottomToTop) {
             for (String path : builtinImages.content().getFilesDeep("", "")) {
                 if (!path.equals("manifest.json") && !(path.startsWith("textures/")
-                        && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")))) {
-                    throw new IllegalArgumentException("Built-in image pack contains a non-image resource: " + path);
+                        && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")
+                        || (path.startsWith("textures/ui/") && path.endsWith(".json")
+                        && builtinImages.content().contains(path.substring(0, path.length() - 5) + ".png"))))
+                        && !(path.startsWith("ui/") && path.endsWith(".json"))) {
+                    throw new IllegalArgumentException("Built-in UI and image pack contains an unsupported resource: " + path);
                 }
             }
             this.packStackBottomToTop.add(builtinImages);
@@ -100,6 +105,7 @@ public class ResourcePackStorage implements StorableObject {
         this.texts = new TextDefinitions(this);
         this.textFormatting = new TextFormattingDefinitions(this);
         this.scoreboardUi = new ScoreboardUiDefinitions(this);
+        this.serverFormUi = new ServerFormUi(this);
         this.blocks = new BlockDefinitions(this);
         this.blockCulling = new BlockCullingDefinitions(this);
         this.items = new ItemDefinitions(this);
@@ -187,6 +193,10 @@ public class ResourcePackStorage implements StorableObject {
 
     public TextFormattingDefinitions getTextFormatting() {
         return this.textFormatting;
+    }
+
+    public ServerFormUi getServerFormUi() {
+        return this.serverFormUi;
     }
 
     public ScoreboardUiDefinitions getScoreboardUi() {

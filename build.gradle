@@ -227,3 +227,14 @@ class MockitoAgentArgumentProvider implements org.gradle.process.CommandLineArgu
         return ["-javaagent:${this.classpath.singleFile}"]
     }
 }
+
+// The build bundles version-matched UI declarations. No native installation is consulted at runtime.
+def builtinUi = providers.gradleProperty("bedrockBuiltinUi")
+if (builtinUi.present) {
+    tasks.named("processResources") {
+        from(builtinUi.get()) {
+            into "assets/viabedrock"
+            rename { "builtin_ui.zip" }
+        }
+    }
+}
