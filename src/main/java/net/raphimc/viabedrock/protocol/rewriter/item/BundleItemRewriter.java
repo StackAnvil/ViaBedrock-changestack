@@ -17,12 +17,10 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.item;
 
-import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -34,16 +32,11 @@ public class BundleItemRewriter implements ItemRewriter.NbtRewriter {
 
     @Override
     public void toJava(final UserConnection user, final BedrockItem bedrockItem, final Item javaItem) {
-        if (bedrockItem.tag() == null) {
+        final FullContainerName containerName = BundleContainer.storageContainerName(bedrockItem);
+        if (containerName == null) {
             return;
         }
 
-        final IntTag bundleIdTag = bedrockItem.tag().getIntTag("bundle_id");
-        if (bundleIdTag == null || bundleIdTag.asInt() == 0) {
-            return;
-        }
-
-        final FullContainerName containerName = new FullContainerName(ContainerEnumName.DynamicContainer, bundleIdTag.asInt());
         final BundleContainer bundleContainer = user.get(InventoryTracker.class).getDynamicContainer(containerName);
         if (bundleContainer == null) {
             return;

@@ -25,6 +25,7 @@ import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomItemTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -111,6 +112,15 @@ public class BundleContainer extends Container {
         return super.getJavaItems();
     }
 
+    public static FullContainerName storageContainerName(final BedrockItem item) {
+        if (item.tag() == null) {
+            return null;
+        }
+        return item.tag().get("bundle_id") instanceof IntTag bundleIdTag
+                ? new FullContainerName(ContainerEnumName.DynamicContainer, bundleIdTag.asInt())
+                : null;
+    }
+
     private Pair<Container, Integer> findHoldingContainer() {
         final InventoryTracker inventoryTracker = this.user.get(InventoryTracker.class);
 
@@ -164,12 +174,7 @@ public class BundleContainer extends Container {
                 continue;
             }
 
-            final IntTag bundleIdTag = item.tag().getIntTag("bundle_id");
-            if (bundleIdTag == null || bundleIdTag.asInt() == 0) {
-                continue;
-            }
-
-            if (bundleIdTag.asInt() == this.containerName.dynamicId()) {
+            if (this.containerName.equals(storageContainerName(item))) {
                 return i;
             }
         }

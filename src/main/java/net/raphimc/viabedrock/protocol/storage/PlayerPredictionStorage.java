@@ -24,6 +24,7 @@ public final class PlayerPredictionStorage implements StorableObject {
     private int historyIndex;
     private int historyCount;
     private PlayerPrediction pending;
+    private long lastFrame = -1;
     private long inputTick;
     private long inputFrame = -1;
     private PlayerPosture posture = PlayerPosture.STANDING;
@@ -34,6 +35,13 @@ public final class PlayerPredictionStorage implements StorableObject {
     }
 
     public void record(final PlayerPrediction prediction) {
+        // Frame identities advance for the connection lifetime, including stationary ticks.
+        // Keep the watermark after consumption or a position mismatch so a replay cannot
+        // bind old physics to a later auth-input tick.
+        if (prediction.frameId() <= this.lastFrame) {
+            return;
+        }
+        this.lastFrame = prediction.frameId();
         this.pending = prediction;
     }
 

@@ -91,13 +91,47 @@ class PlayerPredictionTest {
         storage.record(frame);
         assertEquals(frame, storage.take(frame.position().add(0F, 0.00001F, 0F)));
         assertNull(storage.take(frame.position()));
-        storage.record(frame);
-        assertNull(storage.take(frame.position().add(0F, 5F, 0F)));
+        final var misplaced = new PlayerPrediction(43, frame.position(), frame.motion(), frame.posture(), false, false, true, false, 1F);
+        storage.record(misplaced);
+        assertNull(storage.take(misplaced.position().add(0F, 5F, 0F)));
         assertNull(storage.take(frame.position()));
-        final var replacement = frame(frame.position(), false);
-        storage.record(frame);
+        final var next = new PlayerPrediction(44, frame.position(), frame.motion(), frame.posture(), false, false, false, false, 1F);
+        final var replacement = new PlayerPrediction(45, frame.position(), Position3f.ZERO, frame.posture(), false, false, false, false, 1F);
+        storage.record(next);
         storage.record(replacement);
         assertEquals(replacement, storage.take(frame.position()));
+    }
+
+    @Test
+    void rejectsOldFramesWithoutReplacingNewerPendingPhysics() {
+        final var storage = new PlayerPredictionStorage();
+        final var older = frame(Position3f.ZERO, false);
+        final var newer = new PlayerPrediction(43, Position3f.ZERO, Position3f.ZERO,
+                PlayerPosture.STANDING, false, false, false, false, 1F);
+        storage.record(older);
+        storage.record(newer);
+        storage.record(older);
+        assertEquals(newer, storage.take(Position3f.ZERO));
+        storage.record(newer);
+        assertNull(storage.take(Position3f.ZERO));
+    }
+
+    @Test
+    void retainsFrameIdentityAfterPositionRejectionAndResetsOnNewConnection() {
+        final var storage = new PlayerPredictionStorage();
+        final var frame = new PlayerPrediction(Long.MAX_VALUE, Position3f.ZERO, Position3f.ZERO,
+                PlayerPosture.STANDING, false, false, false, false, 1F);
+        storage.record(frame);
+        assertNull(storage.take(new Position3f(1F, 0F, 0F)));
+        storage.record(frame);
+        storage.record(new PlayerPrediction(0, Position3f.ZERO, Position3f.ZERO,
+                PlayerPosture.STANDING, false, false, false, false, 1F));
+        assertNull(storage.take(Position3f.ZERO));
+        final var reconnected = new PlayerPredictionStorage();
+        final var first = new PlayerPrediction(0, Position3f.ZERO, Position3f.ZERO,
+                PlayerPosture.STANDING, false, false, false, false, 1F);
+        reconnected.record(first);
+        assertEquals(first, reconnected.take(Position3f.ZERO));
     }
 
     @Test
