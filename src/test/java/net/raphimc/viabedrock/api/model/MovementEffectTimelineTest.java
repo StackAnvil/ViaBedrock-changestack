@@ -5,11 +5,64 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class MovementEffectTimelineTest {
+
+    @Test
+    void matchesNativeRegisteredMovementBeforeEffectCountdown() throws Exception {
+        final String reference = System.getenv("STACKANVIL_MOVEMENT_PHASE_REFERENCE");
+        assumeTrue(reference != null);
+        final var cases = JsonParser.parseString(Files.readString(Path.of(reference))).getAsJsonArray();
+        for (final var entry : cases) {
+            final var scenario = entry.getAsJsonObject();
+            final int remaining = scenario.getAsJsonArray("initial").get(1).getAsInt();
+            // Zero-duration marker removal needs the full packet/world phase boundary.
+            if (remaining == 0) {
+                continue;
+            }
+            final MovementEffectTimeline timeline = new MovementEffectTimeline();
+            for (int frame = 0; frame <= 10; frame++) {
+                timeline.completeFrame();
+            }
+            final MovementEffect effect = new MovementEffect(1, 2, scenario.get("duration").getAsInt(),
+                    scenario.get("tick").getAsLong(), -1, scenario.get("clock").getAsLong(), 10);
+            timeline.accept(effect);
+            for (final var step : scenario.getAsJsonArray("steps")) {
+                assertEquals(step.getAsJsonObject().get("velocity").getAsFloat() != 0F, timeline.hasGeyserBoost(1));
+                timeline.completeFrame();
+            }
+        }
+    }
+
+    @Test
+    void consumesConfirmedDurationBeforeCountdownWithoutExtendingLocalPrediction() {
+        for (final int duration : new int[]{1, 2, 3, 20, 100}) {
+            final MovementEffectTimeline confirmed = new MovementEffectTimeline();
+            final MovementEffectTimeline predicted = new MovementEffectTimeline();
+            for (int frame = 0; frame <= 10; frame++) {
+                confirmed.completeFrame();
+                predicted.completeFrame();
+            }
+            final MovementEffect effect = new MovementEffect(1, 2, duration, 105, 10, 105, 10);
+            confirmed.accept(effect);
+            predicted.predictGeyserBoost(1);
+            for (int step = 0; step <= 100; step++) {
+                confirmed.accept(effect);
+                assertEquals(step < duration, confirmed.hasGeyserBoost(1));
+                assertEquals(step < 100, predicted.hasGeyserBoost(1));
+                confirmed.completeFrame();
+                predicted.completeFrame();
+            }
+        }
+    }
 
     @Test
     void appliesFutureCommandsImmediatelyWithoutRenewingRetainedSnapshots() {
@@ -18,6 +71,7 @@ class MovementEffectTimelineTest {
             timeline.completeFrame();
         }
         timeline.predictGeyserBoost(1);
+        timeline.completeFrame();
         final MovementEffect future = new MovementEffect(1, 2, 20, 150, -1, 105, 5);
         timeline.accept(future);
         for (int frame = 5; frame < 15; frame++) {
@@ -49,7 +103,7 @@ class MovementEffectTimelineTest {
         final MovementEffect startup = new MovementEffect(1, 2, 100, 0, -1, 53, 8);
         timeline.accept(startup);
         assertTrue(timeline.hasGeyserBoost(1));
-        for (int frame = 10; frame < 55; frame++) {
+        for (int frame = 10; frame <= 55; frame++) {
             timeline.completeFrame();
         }
         assertFalse(timeline.hasGeyserBoost(1));
@@ -154,7 +208,7 @@ class MovementEffectTimelineTest {
         assertFalse(timeline.hasGlideBoost(1));
         timeline.accept(new MovementEffect(1, 0, 20, 98, 0, 0, -1));
         assertTrue(timeline.hasGlideBoost(1));
-        for (int frame = 10; frame < 20; frame++) {
+        for (int frame = 10; frame <= 20; frame++) {
             assertTrue(timeline.hasGlideBoost(1));
             timeline.completeFrame();
         }
@@ -168,6 +222,7 @@ class MovementEffectTimelineTest {
     @Test
     void keepsActorsAndEffectKindsIndependentAndClearsConnectionState() {
         final MovementEffectTimeline timeline = new MovementEffectTimeline();
+        assertEquals(0, timeline.completeFrame());
         timeline.accept(new MovementEffect(1, 0, -1, Long.MIN_VALUE, 0, 0, -1));
         timeline.accept(new MovementEffect(1, 0, 0, Long.MAX_VALUE, 0, 0, -1));
         assertFalse(timeline.hasGlideBoost(1));
@@ -180,14 +235,14 @@ class MovementEffectTimelineTest {
         assertFalse(timeline.hasDolphinBoost(2));
         assertTrue(timeline.hasGeyserBoost(2));
         assertFalse(timeline.hasGeyserBoost(1));
-        assertEquals(0, timeline.completeFrame());
+        assertEquals(1, timeline.completeFrame());
         assertTrue(timeline.hasGlideBoost(1));
         assertFalse(timeline.hasDolphinBoost(1));
         timeline.retainEntities(id -> id != 1);
         assertFalse(timeline.hasGlideBoost(1));
         timeline.accept(new MovementEffect(2, 0, 1, 0, 1, 0, -1));
         assertTrue(timeline.hasGlideBoost(2));
-        assertEquals(1, timeline.completeFrame());
+        assertEquals(2, timeline.completeFrame());
         assertFalse(timeline.hasGlideBoost(2));
         timeline.clear();
         assertFalse(timeline.hasGeyserBoost(2));

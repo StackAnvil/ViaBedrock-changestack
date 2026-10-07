@@ -29,18 +29,18 @@ public final class MovementEffectTimeline {
         }
         final Map<MovementEffectType, EffectState> actorEffects = this.effects.computeIfAbsent(effect.entityId(), ignored -> new EnumMap<>(MovementEffectType.class));
         final EffectState previous = actorEffects.get(type);
-        final long frame = this.completedFrame + 1;
+        final EffectState incoming = new EffectState(effect, -1);
         final boolean knownIncomingState = effect.hasTiming();
         final boolean forced = previous != null && knownIncomingState
-                && previous.effect().activeAt(frame) != effect.activeAt(frame);
+                && previous.activeAt(this.completedFrame) != incoming.activeAt(this.completedFrame);
         // Native commands clear their ordering timestamp after application. Only local prediction
         // can retain a newer timestamp; an active/inactive transition forces application regardless.
-        if (previous == null || previous.predictedFrame() < 0 || !previous.effect().activeAt(frame)
+        if (previous == null || previous.predictedFrame() < 0 || !previous.activeAt(this.completedFrame)
                 || effect.clientFrame() >= previous.predictedFrame()
                 || effect.inputFrame() >= previous.predictedFrame()
                     && Long.compareUnsigned(effect.serverTick(), effect.inputTick()) >= 0
                 || forced) {
-            actorEffects.put(type, new EffectState(effect, -1));
+            actorEffects.put(type, incoming);
         }
     }
 
@@ -63,8 +63,8 @@ public final class MovementEffectTimeline {
         final EffectState state = actorEffects.get(type);
         final MovementEffect previous = state == null ? null : state.effect();
         final long frame = this.completedFrame + 1;
-        if (previous != null && previous.activeAt(frame)
-                && (previous.remainingAt(frame) == -1 || previous.remainingAt(frame) > 100)) {
+        if (state != null && state.activeAt(this.completedFrame)
+                && (state.remainingAt(this.completedFrame) == -1 || state.remainingAt(this.completedFrame) > 100)) {
             return;
         }
         // Keep the wire tick as evidence, separately from the native local ordering timestamp.
@@ -75,7 +75,7 @@ public final class MovementEffectTimeline {
     private boolean hasEffect(final int entityId, final MovementEffectType type) {
         final Map<MovementEffectType, EffectState> actorEffects = this.effects.get(entityId);
         final EffectState state = actorEffects == null ? null : actorEffects.get(type);
-        return state != null && state.effect().activeAt(this.completedFrame + 1);
+        return state != null && state.activeAt(this.completedFrame);
     }
 
     public void retainEntities(final IntPredicate present) {
@@ -88,6 +88,18 @@ public final class MovementEffectTimeline {
     }
 
     private record EffectState(MovementEffect effect, long predictedFrame) {
+
+        private int remainingAt(final long completedFrame) {
+            // Server snapshots describe the completed frame. Native movement consumes their
+            // remaining duration before countdown. Local admission occurs in the next physics step.
+            final long frame = this.predictedFrame < 0 ? Math.max(0, completedFrame) : completedFrame + 1;
+            return this.effect.remainingAt(frame);
+        }
+
+        private boolean activeAt(final long completedFrame) {
+            final int remaining = this.remainingAt(completedFrame);
+            return remaining == -1 || remaining > 0;
+        }
     }
 
 }
