@@ -10,6 +10,7 @@ import com.viaversion.nbt.tag.*;
 import com.viaversion.viaversion.libs.gson.*;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
+import net.raphimc.viabedrock.api.model.CustomBlockLighting;
 import net.raphimc.viabedrock.api.util.JsonUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.converter.enums.RotationType;
@@ -65,10 +66,10 @@ public final class CustomBlockModel {
         final Map<String, String> textureBindings = new LinkedHashMap<>();
         final Map<String, String> textureMethods = new LinkedHashMap<>();
         final Map<Direction, String> directionMethods = new LinkedHashMap<>();
-        final Map<String, Boolean> faceDimming = new LinkedHashMap<>();
+        final Map<String, CustomBlockLighting> faceLighting = new LinkedHashMap<>();
         final Map<String, Boolean> visibleSprites = new LinkedHashMap<>();
         boolean opaque = true;
-        boolean ao = true;
+        boolean ao = false;
         String renderMethod = "opaque";
         for (Direction direction : Direction.values()) {
             final String face = direction.name().toLowerCase(java.util.Locale.ROOT);
@@ -95,9 +96,13 @@ public final class CustomBlockModel {
             textureIds.put(direction, image == null ? vanillaTexture : "viabedrock:block/custom/slot_" + javaState + '/' + binding);
             visibleSprites.put(textureIds.get(direction), CustomBlockResourceRewriter.hasVisiblePixels(image, method));
             directionMethods.put(direction, method);
-            faceDimming.put(face, !(material.get("face_dimming") instanceof NumberTag value) || value.asInt() != 0);
+            final float exponent = material.get("ambient_occlusion") instanceof NumberTag value ? value.asFloat() : 1F;
+            if (!Float.isFinite(exponent) || exponent < 0F || exponent > 10F) {
+                return null;
+            }
+            faceLighting.put(face, new CustomBlockLighting(exponent, !(material.get("face_dimming") instanceof NumberTag value) || value.asInt() != 0));
             opaque &= method.equals("opaque") || !method.equals("blend") && CustomBlockResourceRewriter.hasOpaquePixels(image);
-            ao &= !(material.get("ambient_occlusion") instanceof NumberTag value) || value.asDouble() != 0;
+            ao |= exponent != 0F;
             if (method.equals("blend") || renderMethod.equals("opaque")) {
                 renderMethod = method;
             }
@@ -130,7 +135,7 @@ public final class CustomBlockModel {
         final Transform transformation = new Transform(components.getCompoundTag("minecraft:transformation"));
         CustomBlockCullingCompiler.apply(storage, state, geometryTag, fullCube, model, transformation);
         transformModel(model, transformation);
-        applyFaceMaterials(model, faceDimming, directionMethods);
+        applyFaceMaterials(model, faceLighting, directionMethods);
         omitInvisibleFaces(model, visibleSprites);
         final boolean occluding = fullCube && opaque && transformation.identity();
         return new CustomBlockVisual(state, javaState, textureBindings.values().iterator().next(), JsonUtil.sort(model, Comparator.naturalOrder()).toString(), renderMethod,
@@ -204,7 +209,7 @@ public final class CustomBlockModel {
         }
     }
 
-    private static void applyFaceMaterials(final JsonObject model, final Map<String, Boolean> faceDimming, final Map<Direction, String> methods) {
+    private static void applyFaceMaterials(final JsonObject model, final Map<String, CustomBlockLighting> faceLighting, final Map<Direction, String> methods) {
         final JsonArray elements = new JsonArray();
         for (JsonElement value : model.getAsJsonArray("elements")) {
             final JsonObject element = value.getAsJsonObject();
@@ -212,7 +217,9 @@ public final class CustomBlockModel {
             final JsonObject shadedFaces = new JsonObject();
             final JsonObject unshadedFaces = new JsonObject();
             for (Map.Entry<String, JsonElement> face : element.getAsJsonObject("faces").entrySet()) {
-                (faceDimming.getOrDefault(face.getKey(), true) ? shadedFaces : unshadedFaces).add(face.getKey(), face.getValue());
+                final CustomBlockLighting lighting = faceLighting.get(face.getKey());
+                face.getValue().getAsJsonObject().add(CustomBlockLighting.KEY, lighting.json());
+                (lighting.faceDimming() ? shadedFaces : unshadedFaces).add(face.getKey(), face.getValue());
             }
             if (!shadedFaces.isEmpty()) {
                 element.add("faces", shadedFaces);

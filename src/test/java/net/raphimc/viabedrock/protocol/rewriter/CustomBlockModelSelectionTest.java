@@ -318,6 +318,48 @@ class CustomBlockModelSelectionTest {
     }
 
     @Test
+    void retainsIndependentFaceExponentsWithMixedAmbientOcclusion() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+        final List<String> directions = List.of("down", "up", "north", "south", "west", "east");
+        final float[] exponents = {0F, 0.25F, 0.5F, 1F, 2F, 10F};
+        for (int index = 0; index < directions.size(); index++) {
+            final CompoundTag material = components.getCompoundTag("minecraft:material_instances").getCompoundTag("*").copy();
+            material.putFloat("ambient_occlusion", exponents[index]);
+            material.putByte("face_dimming", (byte) (index % 2));
+            components.getCompoundTag("minecraft:material_instances").put(directions.get(index), material);
+        }
+        final var visual = CustomBlockModel.compile(storage, "test:mixed", 12, components);
+        final var model = JsonParser.parseString(visual.modelJson()).getAsJsonObject();
+        assertTrue(model.get("ambientocclusion").getAsBoolean());
+        int faceCount = 0;
+        for (var element : model.getAsJsonArray("elements")) {
+            for (var face : element.getAsJsonObject().getAsJsonObject("faces").entrySet()) {
+                final int index = directions.indexOf(face.getKey());
+                final var lighting = net.raphimc.viabedrock.api.model.CustomBlockLighting.fromJson(face.getValue().getAsJsonObject()
+                        .getAsJsonObject(net.raphimc.viabedrock.api.model.CustomBlockLighting.KEY));
+                assertEquals(exponents[index], lighting.ambientOcclusion());
+                assertEquals(index % 2 != 0, lighting.faceDimming());
+                faceCount++;
+            }
+        }
+        assertEquals(6, faceCount);
+        assertEquals(0, visual.lightEmission());
+        assertTrue(visual.occluding());
+        assertEquals(0F, components.getCompoundTag("minecraft:material_instances").getCompoundTag("down").getFloat("ambient_occlusion"));
+    }
+
+    @Test
+    void rejectsInvalidMaterialExponentsBeforeExport() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+        for (float exponent : new float[]{-1F, 10.01F, Float.NaN, Float.POSITIVE_INFINITY}) {
+            components.getCompoundTag("minecraft:material_instances").getCompoundTag("*").putFloat("ambient_occlusion", exponent);
+            assertNull(CustomBlockModel.compile(storage, "test:invalid", 12, components));
+        }
+    }
+
+    @Test
     void usesVanillaSpritesWhenServersOmitKnownVanillaAssets() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
         final var visual = CustomBlockModel.compile(storage, "test:vanilla", 14,
