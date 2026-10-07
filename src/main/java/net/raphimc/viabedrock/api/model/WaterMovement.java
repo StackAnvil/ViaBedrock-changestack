@@ -5,7 +5,9 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.raphimc.viabedrock.api.util.BedrockTrigonometry;
 import net.raphimc.viabedrock.api.util.MathUtil;
+import net.raphimc.viabedrock.api.util.MoLangMath;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
 /** Native 1.26.51 water acceleration and damping, including confirmed dolphin boosts. */
@@ -39,6 +41,12 @@ public final class WaterMovement {
             drag += (0.54600006F - drag) * (level / 3F);
         }
         return new Position3f(motion.x() * drag, motion.y() * 0.8F, motion.z() * drag);
+    }
+
+    /** Preserve the native wrapped pitch and float lookup used by SwimControl. */
+    public static float swimmingLookY(final float pitch, final float previousPitch) {
+        final float viewPitch = MoLangMath.minAngle(pitch - previousPitch) + previousPitch;
+        return BedrockTrigonometry.sine(viewPitch * -0.017453292F);
     }
 
     /** Native SwimControl runs after vertical flight input and excludes actors that are jumping. */
