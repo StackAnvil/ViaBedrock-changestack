@@ -1360,7 +1360,7 @@ public class BedrockMappingData extends MappingDataBase {
 
             // State dependent emission rules take precedence over the static values from the data
             // asset
-            final int stateEmission = this.getStateLightEmission(blockState);
+            final int stateEmission = getStateLightEmission(blockState);
             if (stateEmission != -1) {
                 this.javaBlockLightEmission[stateId] = (byte) stateEmission;
             } else {
@@ -1383,14 +1383,14 @@ public class BedrockMappingData extends MappingDataBase {
      * Light emission of a java block state that depends on its block state properties. Returns -1
      * if the block has no state dependent emission rule.
      */
-    private int getStateLightEmission(final BlockState blockState) {
+    static int getStateLightEmission(final BlockState blockState) {
         final String identifier = blockState.identifier();
         switch (identifier) {
             case "campfire" -> {
                 return blockState.hasProperty("lit", "true") ? 15 : 0;
             }
             case "soul_campfire" -> {
-                return blockState.hasProperty("lit", "true") ? 13 : 0;
+                return blockState.hasProperty("lit", "true") ? 10 : 0;
             }
             case "furnace", "blast_furnace", "smoker" -> {
                 return blockState.hasProperty("lit", "true") ? 13 : 0;
@@ -1402,21 +1402,24 @@ public class BedrockMappingData extends MappingDataBase {
                 return blockState.hasProperty("lit", "true") ? 7 : 0;
             }
             case "redstone_wire" -> {
-                return Math.max(0, Math.min(15, this.parseBlockStateInt(blockState, "power", 0)));
+                return 0;
+            }
+            case "redstone_ore", "deepslate_redstone_ore" -> {
+                return blockState.hasProperty("lit", "true") ? 9 : 0;
             }
             case "light" -> {
-                return Math.max(0, Math.min(15, this.parseBlockStateInt(blockState, "level", 15)));
+                return Math.max(0, Math.min(15, parseBlockStateInt(blockState, "level", 15)));
             }
             case "cave_vines", "cave_vines_plant" -> {
                 return blockState.hasProperty("berries", "true") ? 14 : 0;
             }
             case "sea_pickle" -> {
                 return blockState.hasProperty("waterlogged", "true")
-                        ? 3 + 3 * this.parseBlockStateInt(blockState, "pickles", 1)
+                        ? 3 + 3 * parseBlockStateInt(blockState, "pickles", 1)
                         : 0;
             }
             case "respawn_anchor" -> {
-                return Math.max(0, 4 * this.parseBlockStateInt(blockState, "charges", 0) - 1);
+                return Math.max(0, 4 * parseBlockStateInt(blockState, "charges", 0) - 1);
             }
             case "vault" -> {
                 return blockState.hasProperty("vault_state", "inactive") ? 6 : 12;
@@ -1437,7 +1440,7 @@ public class BedrockMappingData extends MappingDataBase {
             default -> {
                 if (identifier.equals("candle") || identifier.endsWith("_candle")) {
                     return blockState.hasProperty("lit", "true")
-                            ? 3 * this.parseBlockStateInt(blockState, "candles", 1)
+                            ? 3 * parseBlockStateInt(blockState, "candles", 1)
                             : 0;
                 }
                 if (identifier.equals("candle_cake") || identifier.endsWith("_candle_cake")) {
@@ -1463,7 +1466,7 @@ public class BedrockMappingData extends MappingDataBase {
         }
     }
 
-    private int parseBlockStateInt(
+    private static int parseBlockStateInt(
             final BlockState blockState, final String property, final int fallback) {
         try {
             return Integer.parseInt(
