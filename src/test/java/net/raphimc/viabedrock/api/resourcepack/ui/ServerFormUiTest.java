@@ -6,10 +6,13 @@
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import com.viaversion.viaversion.libs.gson.*;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -163,17 +166,20 @@ class ServerFormUiTest {
     }
 
     @Test
-    void textureMetadataUsesPackPriorityAndMalformedMetadataFallsBackWithoutFailingTheForm() {
+    void textureMetadataUsesPackPriorityAndMalformedMetadataFallsBackWithoutFailingTheForm() throws Exception {
         final String textured = UI.replace("\"type\":\"button\"", "\"type\":\"button\",\"texture\":\"textures/ui/card\"");
         final Map<String, byte[]> base = new HashMap<>(definitions(textured));
-        base.put("textures/ui/card.png", new byte[]{1, 2, 3});
+        final var pixels = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB), "png", pixels));
+        final byte[] png = pixels.toByteArray();
+        base.put("textures/ui/card.png", png);
         base.put("textures/ui/card.json", "{\"nineslice_size\":2,\"base_size\":[32,32]}".getBytes(StandardCharsets.UTF_8));
         final Map<String, byte[]> override = Map.of("textures/ui/card.json", "{\"nineslice_size\":4}".getBytes(StandardCharsets.UTF_8));
         final var ui = new ServerFormUi(List.of(base, override));
         final var button = ui.resolve(form("tile:One")).getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
         assertEquals(4, button.get("nineslice_size").getAsInt());
         assertEquals(ServerFormUi.textureId("textures/ui/card"), button.get("texture").getAsString());
-        assertArrayEquals(new byte[]{1, 2, 3}, ui.textures().get("textures/ui/card.png"));
+        assertArrayEquals(png, ui.textures().get("textures/ui/card.png"));
         assertNull(new ServerFormUi(List.of(base, Map.of("textures/ui/card.json", "{".getBytes(StandardCharsets.UTF_8)))).resolve(form("tile:One")));
     }
 

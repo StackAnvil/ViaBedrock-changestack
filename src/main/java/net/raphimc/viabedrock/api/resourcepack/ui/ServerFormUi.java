@@ -55,11 +55,7 @@ public final class ServerFormUi {
         this.formattingColors = storage.getTextFormatting().colors();
         final Map<String, byte[]> builtin = Builtins.FILES;
         this.loadFiles(builtin, false);
-        builtin.forEach((path, bytes) -> {
-            if (path.startsWith("textures/ui/")) {
-                this.textureFiles.put(path, bytes);
-            }
-        });
+        UiTextures.load(builtin, this.textureFiles);
         for (final ResourcePack pack : storage.getPackStackBottomToTop()) {
             final Map<String, byte[]> files = new LinkedHashMap<>();
             for (final String path : loadedPaths(pack)) {
@@ -69,14 +65,16 @@ public final class ServerFormUi {
                 }
             }
             this.loadFiles(files, storage.isServerPack(pack));
+            final Map<String, byte[]> textures = new LinkedHashMap<>();
             for (final String path : pack.content().getFilesDeep("textures/ui/", "")) {
-                if (safePath(path) && (path.endsWith(".png") || path.endsWith(".json"))) {
+                if (safePath(path)) {
                     final byte[] bytes = pack.content().get(path);
-                    if (bytes.length <= 16 * MAX_FILE_BYTES && this.textureFiles.size() < 8192) {
-                        this.textureFiles.put(path, bytes);
+                    if (bytes.length <= 16 * MAX_FILE_BYTES && textures.size() < 8192) {
+                        textures.put(path, bytes);
                     }
                 }
             }
+            UiTextures.load(textures, this.textureFiles);
         }
     }
 
@@ -86,12 +84,7 @@ public final class ServerFormUi {
         this.formattingColors = Map.of();
         for (final Map<String, byte[]> files : layers) {
             this.loadFiles(files, true);
-            files.forEach((path, bytes) -> {
-                if (safePath(path) && path.startsWith("textures/ui/")
-                        && (path.endsWith(".png") || path.endsWith(".json")) && bytes.length <= 16 * MAX_FILE_BYTES) {
-                    this.textureFiles.put(path, bytes);
-                }
-            });
+            UiTextures.load(files, this.textureFiles);
         }
     }
 
@@ -365,14 +358,19 @@ public final class ServerFormUi {
     }
 
     public static String builtinIdentity() {
-        return Builtins.IDENTITY;
+        // Include the UI image conversion revision so cached PNG-only conversions are not reused.
+        return "2:" + Builtins.IDENTITY;
     }
 
     public static String textureId(final String path) {
         if (!safePath(path)) {
             throw new IllegalArgumentException("Invalid UI texture");
         }
-        return "viabedrock:textures/server_ui/" + path.replaceAll("\\.png$", "") + ".png";
+        return "viabedrock:textures/server_ui/" + textureBasename(path) + ".png";
+    }
+
+    private static String textureBasename(final String path) {
+        return path.replaceAll("\\.(png|jpg|tga)$", "");
     }
 
     private static List<String> loadedPaths(final ResourcePack pack) {
@@ -543,7 +541,7 @@ public final class ServerFormUi {
                     }
                 } else if (!texture.isEmpty() && safePath(texture)) {
                     node.addProperty("texture", textureId(texture));
-                    final byte[] metadata = ServerFormUi.this.textureFiles.get(texture.replaceAll("\\.png$", "") + ".json");
+                    final byte[] metadata = ServerFormUi.this.textureFiles.get(textureBasename(texture) + ".json");
                     if (metadata != null) {
                         final JsonElement parsed = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8));
                         if (parsed.isJsonObject()) {
