@@ -141,9 +141,9 @@ public final class CustomBlockModel {
         return new CustomBlockVisual(state, javaState, textureBindings.values().iterator().next(), JsonUtil.sort(model, Comparator.naturalOrder()).toString(), renderMethod,
                 boxes(components.getCompoundTag("minecraft:collision_box"), false, transformation),
                 boxes(components.getCompoundTag("minecraft:selection_box"), true, transformation), occluding,
-                light(components, "minecraft:light_emission", "emission", 0),
+                byteLight(components, "minecraft:light_emission", "emission", 0),
                 light(components, "minecraft:block_light_filter", "lightLevel",
-                        light(components, "minecraft:light_dampening", "lightLevel", 15)), textureBindings, textureMethods, CustomBlockOffset.fromComponent(components.getCompoundTag("minecraft:random_offset")));
+                        byteLight(components, "minecraft:light_dampening", "lightLevel", 15)), textureBindings, textureMethods, CustomBlockOffset.fromComponent(components.getCompoundTag("minecraft:random_offset")));
     }
 
     private static void omitInvisibleFaces(final JsonObject model, final Map<String, Boolean> visibleSprites) {
@@ -237,6 +237,14 @@ public final class CustomBlockModel {
             }
         }
         model.add("elements", elements);
+    }
+
+    private static int byteLight(final CompoundTag components, final String component, final String key, final int fallback) {
+        if (!(components.get(component) instanceof CompoundTag value)) {
+            return fallback;
+        }
+        // The native readers initialize recognized components to zero and accept only byte fields.
+        return value.get(key) instanceof ByteTag number ? Math.clamp(number.asInt(), 0, 15) : 0;
     }
 
     private static int light(final CompoundTag components, final String component, final String key, final int fallback) {

@@ -5,9 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
-import com.viaversion.nbt.tag.CompoundTag;
-import com.viaversion.nbt.tag.FloatTag;
-import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.nbt.tag.*;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -128,6 +126,54 @@ class CustomBlockModelSelectionTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    void recognizedLightComponentsDefaultToZeroForMissingOrNonByteFields() throws Exception {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        for (final Tag field : new Tag[]{null, new IntTag(7), new FloatTag(7), new DoubleTag(7), new LongTag(7),
+            new StringTag("7"), new ByteArrayTag(new byte[]{7}), new CompoundTag()}) {
+            final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+            final CompoundTag emission = new CompoundTag();
+            final CompoundTag dampening = new CompoundTag();
+            if (field != null) {
+                emission.put("emission", field.copy());
+                dampening.put("lightLevel", field.copy());
+            }
+            components.put("minecraft:light_emission", emission);
+            components.put("minecraft:light_dampening", dampening);
+            final CustomBlockVisual visual = compileNetwork(storage, components);
+            assertEquals(0, visual.lightEmission());
+            assertEquals(0, visual.lightDampening());
+        }
+    }
+
+    @Test
+    void absentOrNonCompoundLightComponentsRetainFallbacks() throws Exception {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        for (final Tag component : new Tag[]{null, new ByteTag((byte) 7), new IntTag(7), new FloatTag(7),
+            new StringTag("7"), new ByteArrayTag(new byte[]{7})}) {
+            final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+            if (component != null) {
+                components.put("minecraft:light_emission", component.copy());
+                components.put("minecraft:light_dampening", component.copy());
+            }
+            final CustomBlockVisual visual = compileNetwork(storage, components);
+            assertEquals(0, visual.lightEmission());
+            assertEquals(15, visual.lightDampening());
+        }
+    }
+
+    private static CustomBlockVisual compileNetwork(final ResourcePackStorage storage, final CompoundTag components) throws Exception {
+        final var buffer = Unpooled.buffer();
+        try {
+            BedrockTypes.NETWORK_TAG.write(buffer, components);
+            final CustomBlockVisual visual = CustomBlockModel.compile(storage, "test:block", 1, (CompoundTag) BedrockTypes.NETWORK_TAG.read(buffer));
+            assertNotNull(visual);
+            return visual;
+        } finally {
+            buffer.release();
         }
     }
 
