@@ -7,11 +7,17 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.NativeProjectileOwnerMessage;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 
@@ -37,6 +43,43 @@ public final class EntityReferenceTracker {
     }
 
     public EntityData update(final Entity source, final Kind kind, final long targetId) {
+        return metadata(source, kind, this.bind(source, kind, targetId));
+    }
+
+    public void updateProjectileOwner(final UserConnection user, final Entity source, final long targetId) {
+        sendProjectileMessage(user, projectileOwner(source, this.bind(source, Kind.PROJECTILE_OWNER, targetId)));
+    }
+
+    public static boolean isProjectile(final EntityTypes26_3 type) {
+        // ViaVersion groups fireballs separately from its projectile metadata family.
+        return type.isOrHasParent(EntityTypes26_3.PROJECTILE) || type.isOrHasParent(EntityTypes26_3.ABSTRACT_FIREBALL);
+    }
+
+    public int projectileSpawnData(final Entity source, final EntityData[] data) {
+        if (!isProjectile(source.javaType())) {
+            return 0;
+        }
+        long ownerId = -1L;
+        for (final EntityData field : data) {
+            if (field.id() == ActorDataIds.OWNER.getValue() && field.dataType() == EntityDataTypesBedrock.LONG
+                    && field.value() instanceof Long value) {
+                ownerId = value;
+            }
+        }
+        final Entity target = ownerId == -1L ? null : this.lookup.apply(ownerId);
+        return target == null ? 0 : target.javaId();
+    }
+
+    public void sendProjectileSnapshots(final UserConnection user) {
+        for (final EnumMap<Kind, Binding> kinds : this.sources.values()) {
+            final Binding binding = kinds.get(Kind.PROJECTILE_OWNER);
+            if (binding != null) {
+                sendProjectileMessage(user, projectileOwner(binding.source, binding.resolved));
+            }
+        }
+    }
+
+    private Entity bind(final Entity source, final Kind kind, final long targetId) {
         final EnumMap<Kind, Binding> bindings = this.sources.computeIfAbsent(source, ignored -> new EnumMap<>(Kind.class));
         final Binding previous = bindings.remove(kind);
         if (previous != null) {
@@ -52,46 +95,75 @@ public final class EntityReferenceTracker {
         if (bindings.isEmpty()) {
             this.sources.remove(source);
         }
-        return metadata(source, kind, target);
+        return target;
     }
 
     /** Call only after the target's Java spawn packet has been sent. */
-    public Map<Entity, List<EntityData>> actorSpawned(final Entity target) {
-        final Map<Entity, List<EntityData>> updates = new LinkedHashMap<>();
+    public Updates actorSpawned(final Entity target) {
+        final Updates updates = new Updates(new LinkedHashMap<>(), new ArrayList<>());
         if (this.lookup.apply(target.uniqueId()) != target) {
             return updates;
         }
         for (final Binding binding : this.targets.getOrDefault(target.uniqueId(), Set.of())) {
             if (binding.resolved != target) {
                 binding.resolved = target;
-                updates.computeIfAbsent(binding.source, ignored -> new ArrayList<>()).add(metadata(binding.source, binding.kind, target));
+                addUpdate(updates, binding, target);
             }
         }
         return updates;
     }
 
-    public Map<Entity, List<EntityData>> actorRemoved(final Entity actor) {
+    public Updates actorRemoved(final Entity actor) {
         final EnumMap<Kind, Binding> owned = this.sources.remove(actor);
+        final Updates updates = new Updates(new LinkedHashMap<>(), new ArrayList<>());
         if (owned != null) {
             owned.values().forEach(this::detach);
+            if (owned.containsKey(Kind.PROJECTILE_OWNER)) {
+                updates.owners.add(new NativeProjectileOwnerMessage.Remove(actor.javaUuid()));
+            }
         }
-        final Map<Entity, List<EntityData>> updates = new LinkedHashMap<>();
         for (final Binding binding : this.targets.getOrDefault(actor.uniqueId(), Set.of())) {
             if (binding.resolved == actor) {
                 binding.resolved = null;
-                updates.computeIfAbsent(binding.source, ignored -> new ArrayList<>()).add(metadata(binding.source, binding.kind, null));
+                addUpdate(updates, binding, null);
             }
         }
         return updates;
     }
 
-    public static void sendUpdates(final UserConnection user, final Map<Entity, List<EntityData>> updates) {
-        updates.forEach((entity, data) -> {
+    public static void sendUpdates(final UserConnection user, final Updates updates) {
+        updates.metadata.forEach((entity, data) -> {
             final PacketWrapper metadata = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, user);
             metadata.write(Types.VAR_INT, entity.javaId());
             metadata.write(VersionedTypes.V26_3.entityDataList, data);
             metadata.send(BedrockProtocol.class);
         });
+        updates.owners.forEach(message -> sendProjectileMessage(user, message));
+    }
+
+    private static void addUpdate(final Updates updates, final Binding binding, final Entity target) {
+        if (binding.kind == Kind.PROJECTILE_OWNER) {
+            updates.owners.add(projectileOwner(binding.source, target));
+        } else {
+            updates.metadata.computeIfAbsent(binding.source, ignored -> new ArrayList<>())
+                    .add(metadata(binding.source, binding.kind, target));
+        }
+    }
+
+    private static NativeProjectileOwnerMessage.SetOwner projectileOwner(final Entity source, final Entity target) {
+        return new NativeProjectileOwnerMessage.SetOwner(source.javaUuid(), source.javaId(), target == null ? null
+                : new NativeProjectileOwnerMessage.Target(target.javaUuid(), target.javaId(), target instanceof ClientPlayerEntity));
+    }
+
+    private static void sendProjectileMessage(final UserConnection user, final NativeProjectileOwnerMessage message) {
+        final ChannelStorage channels = user.get(ChannelStorage.class);
+        if (channels != null && channels.hasChannel(NativeProjectileOwnerMessage.CHANNEL)
+                && user.getProtocolInfo().getServerState() == State.PLAY) {
+            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+            payload.write(Types.STRING, NativeProjectileOwnerMessage.CHANNEL);
+            payload.write(NativeProjectileOwnerMessage.TYPE, message);
+            payload.send(BedrockProtocol.class);
+        }
     }
 
     private void detach(final Binding binding) {
@@ -110,12 +182,16 @@ public final class EntityReferenceTracker {
                 target == null ? 0 : target.javaId());
     }
 
+    public record Updates(Map<Entity, List<EntityData>> metadata, List<NativeProjectileOwnerMessage> owners) {
+    }
+
     public enum Kind {
         OWNER(EntityDataFields.OWNERUUID, -1L, true),
         GUARDIAN_TARGET(EntityDataFields.ATTACK_TARGET, 0L, false),
         WITHER_TARGET_A(EntityDataFields.TARGET_A, -1L, false),
         WITHER_TARGET_B(EntityDataFields.TARGET_B, -1L, false),
-        WITHER_TARGET_C(EntityDataFields.TARGET_C, -1L, false);
+        WITHER_TARGET_C(EntityDataFields.TARGET_C, -1L, false),
+        PROJECTILE_OWNER(null, -1L, false);
 
         private final String field;
         private final long emptyId;

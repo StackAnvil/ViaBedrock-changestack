@@ -191,7 +191,7 @@ public final class EntityPackets {
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().x())); // pitch
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().y())); // yaw
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().z())); // head yaw
-            wrapper.write(Types.VAR_INT, 0); // data
+            wrapper.write(Types.VAR_INT, entityTracker.references().projectileSpawnData(entity, entityData)); // data
             wrapper.send(BedrockProtocol.class);
             wrapper.cancel();
             entityTracker.entitySpawned(entity);

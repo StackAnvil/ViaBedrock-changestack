@@ -427,6 +427,8 @@ public final class EntityMetadataRewriter {
                 final long ownerId = readNumber(entityData).longValue();
                 if (entity.javaType().isOrHasParent(EntityTypes26_3.TAMABLE_ANIMAL)) {
                     javaEntityData.add(entityTracker.references().update(entity, EntityReferenceTracker.Kind.OWNER, ownerId));
+                } else if (EntityReferenceTracker.isProjectile(entity.javaType())) {
+                    entityTracker.references().updateProjectileOwner(user, entity, ownerId);
                 } else if (ownerId != -1L) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received OWNER for non-TAMEABLE_ANIMAL entity " + entity.type());
                 }

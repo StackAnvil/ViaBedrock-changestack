@@ -37,6 +37,8 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.NativeProjectileOwnerMessage;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -68,6 +70,8 @@ class EntityReferenceMetadataTest {
     private Field managerField;
     private Object previousManager;
     private final List<PacketType> packetOrder = new ArrayList<>();
+    private final List<NativeProjectileOwnerMessage> owners = new ArrayList<>();
+    private final List<Spawn> spawns = new ArrayList<>();
 
     @BeforeAll
     static void initializeTypes() throws Exception {
@@ -131,7 +135,31 @@ class EntityReferenceMetadataTest {
                         public void send(final Class<? extends Protocol> type, final boolean skipCurrentPipeline) {
                             try {
                                 EntityReferenceMetadataTest.this.packetOrder.add(this.getPacketType());
-                                if (this.getPacketType() == ClientboundPackets26_3.SET_ENTITY_DATA) {
+                                if (this.getPacketType() == ClientboundPackets26_3.ADD_ENTITY) {
+                                    this.resetReader();
+                                    final int id = this.read(Types.VAR_INT);
+                                    final UUID uuid = this.read(Types.UUID);
+                                    this.read(Types.VAR_INT);
+                                    for (int axis = 0; axis < 3; axis++) {
+                                        this.read(Types.DOUBLE);
+                                    }
+                                    this.read(Types.LOW_PRECISION_VECTOR);
+                                    for (int axis = 0; axis < 3; axis++) {
+                                        this.read(Types.BYTE);
+                                    }
+                                    EntityReferenceMetadataTest.this.spawns.add(new Spawn(id, uuid, this.read(Types.VAR_INT)));
+                                } else if (this.getPacketType() == ClientboundPackets26_3.CUSTOM_PAYLOAD) {
+                                    this.resetReader();
+                                    assertEquals(NativeProjectileOwnerMessage.CHANNEL, this.read(Types.STRING));
+                                    final var buffer = Unpooled.buffer();
+                                    try {
+                                        NativeProjectileOwnerMessage.TYPE.write(buffer, this.read(NativeProjectileOwnerMessage.TYPE));
+                                        EntityReferenceMetadataTest.this.owners.add(NativeProjectileOwnerMessage.TYPE.read(buffer));
+                                        assertEquals(0, buffer.readableBytes());
+                                    } finally {
+                                        buffer.release();
+                                    }
+                                } else if (this.getPacketType() == ClientboundPackets26_3.SET_ENTITY_DATA) {
                                     this.resetReader();
                                     EntityReferenceMetadataTest.this.sent.add(new MetadataUpdate(this.read(Types.VAR_INT),
                                             this.read(VersionedTypes.V26_3.entityDataList)));
@@ -318,22 +346,118 @@ class EntityReferenceMetadataTest {
         final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_3.GUARDIAN), false);
         final long targetId = -231928233983L;
         assertEquals(0, this.value(this.update(guardian, ActorDataIds.TARGET, targetId), 0));
-        this.replaceMapping("bedrockToJavaEntities", Map.of(EntityTypes26_3.END_CRYSTAL.identifier(), EntityTypes26_3.END_CRYSTAL));
+        this.spawnActor(targetId, EntityTypes26_3.END_CRYSTAL, new EntityData[0]);
+        assertEquals(ClientboundPackets26_3.ADD_ENTITY, this.packetOrder.get(0));
+        assertTrue(this.packetOrder.subList(1, this.packetOrder.size()).stream()
+                .allMatch(type -> type == ClientboundPackets26_3.SET_ENTITY_DATA));
+        final MetadataUpdate resolved = this.sent.get(0);
+        assertEquals(guardian.javaId(), resolved.entityId());
+        assertEquals(this.tracker.getEntityByUid(targetId).javaId(), this.value(resolved.data(), 0));
+    }
+
+    @Test
+    void writesKnownOwnerSpawnDataAndPublishesAfterSpawningAcrossProjectileFamilies() throws Exception {
+        final Entity target = this.target(-227633266687L, 141);
+        this.user.get(ChannelStorage.class).addChannels(List.of(NativeProjectileOwnerMessage.CHANNEL));
+        final EntityTypes26_3[] types = {EntityTypes26_3.SMALL_FIREBALL, EntityTypes26_3.ARROW, EntityTypes26_3.TRIDENT,
+            EntityTypes26_3.FIREWORK_ROCKET, EntityTypes26_3.FISHING_BOBBER, EntityTypes26_3.WIND_CHARGE, EntityTypes26_3.SPLASH_POTION};
+        for (final EntityTypes26_3 type : types) {
+            this.packetOrder.clear();
+            this.spawnActor(-100L - type.ordinal(), type,
+                    new EntityData[]{new EntityData(ActorDataIds.OWNER.getValue(), EntityDataTypesBedrock.LONG, target.uniqueId())});
+            final Spawn spawn = this.spawns.remove(0);
+            assertEquals(target.javaId(), spawn.owner());
+            assertEquals(ClientboundPackets26_3.ADD_ENTITY, this.packetOrder.get(0));
+            final var owner = (NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0);
+            assertEquals(spawn.uuid(), owner.uuid());
+            assertEquals(spawn.id(), owner.entityId());
+            assertEquals(target.javaUuid(), owner.owner().uuid());
+            assertEquals(target.javaId(), owner.owner().entityId());
+        }
+    }
+
+    @Test
+    void resolvesLateProjectileOwnersAndRestoresTheirNewJavaIdentityAfterUnload() {
+        this.user.get(ChannelStorage.class).addChannels(List.of(NativeProjectileOwnerMessage.CHANNEL));
+        final Entity projectile = this.tracker.addEntity(this.actor(EntityTypes26_3.SNOWBALL), false);
+        final long nativeOwner = -227633266687L;
+        assertTrue(this.update(projectile, ActorDataIds.OWNER, nativeOwner).isEmpty());
+        assertNull(((NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0)).owner());
+        final Entity late = this.target(nativeOwner, 71);
+        this.tracker.entitySpawned(late);
+        assertEquals(late.javaId(), ((NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0)).owner().entityId());
+        this.tracker.removeEntity(late);
+        assertNull(((NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0)).owner());
+        assertEquals(nativeOwner, (long) projectile.entityData().get(ActorDataIds.OWNER).value());
+        final Entity returned = this.target(nativeOwner, 72);
+        this.tracker.entitySpawned(returned);
+        final var restored = (NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0);
+        assertEquals(returned.javaId(), restored.owner().entityId());
+        assertEquals(returned.javaUuid(), restored.owner().uuid());
+        this.tracker.entitySpawned(returned);
+        assertTrue(this.owners.isEmpty());
+        this.tracker.removeEntity(projectile);
+        assertEquals(new NativeProjectileOwnerMessage.Remove(projectile.javaUuid()), this.owners.remove(0));
+        this.tracker.removeEntity(returned);
+        this.tracker.entitySpawned(this.target(nativeOwner, 73));
+        assertTrue(this.owners.isEmpty());
+    }
+
+    @Test
+    void snapshotsProjectileOwnershipForLateChannelRegistrationAndCancelsClearedBindings() {
+        final Entity projectile = this.tracker.addEntity(this.actor(EntityTypes26_3.ARROW), false);
+        final Entity first = this.target(-19L, 81);
+        final Entity second = this.target(-20L, 82);
+        assertTrue(this.update(projectile, ActorDataIds.OWNER, first.uniqueId()).isEmpty());
+        assertTrue(this.owners.isEmpty());
+        this.user.get(ChannelStorage.class).addChannels(List.of(NativeProjectileOwnerMessage.CHANNEL));
+        this.tracker.references().sendProjectileSnapshots(this.user);
+        assertEquals(first.javaId(), ((NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0)).owner().entityId());
+        this.update(projectile, ActorDataIds.OWNER, second.uniqueId());
+        assertEquals(second.javaId(), ((NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0)).owner().entityId());
+        this.tracker.removeEntity(first);
+        assertTrue(this.owners.isEmpty());
+        this.update(projectile, ActorDataIds.OWNER, -1L);
+        assertNull(((NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0)).owner());
+        this.tracker.removeEntity(second);
+        this.tracker.entitySpawned(this.target(second.uniqueId(), 83));
+        assertTrue(this.owners.isEmpty());
+    }
+
+    @Test
+    void ignoresNonProjectileAndMalformedOwnerSpawnFieldsWithoutTruncatingValidIds() {
+        final Entity target = this.target(Long.MIN_VALUE, 41);
+        final var owner = new EntityData(ActorDataIds.OWNER.getValue(), EntityDataTypesBedrock.LONG, target.uniqueId());
+        final Entity projectile = this.actor(EntityTypes26_3.ARROW);
+        assertEquals(target.javaId(), this.tracker.references().projectileSpawnData(projectile, new EntityData[]{owner}));
+        assertEquals(0, this.tracker.references().projectileSpawnData(this.actor(EntityTypes26_3.WOLF), new EntityData[]{owner}));
+        assertEquals(0, this.tracker.references().projectileSpawnData(projectile, new EntityData[0]));
+        assertEquals(0, this.tracker.references().projectileSpawnData(projectile,
+                new EntityData[]{new EntityData(ActorDataIds.OWNER.getValue(), EntityDataTypesBedrock.FLOAT, 41F)}));
+        assertEquals(0, this.tracker.references().projectileSpawnData(projectile,
+                new EntityData[]{owner, new EntityData(ActorDataIds.OWNER.getValue(), EntityDataTypesBedrock.LONG, -1L)}));
+        final Entity zeroUid = this.target(0L, 42);
+        assertEquals(zeroUid.javaId(), this.tracker.references().projectileSpawnData(projectile,
+                new EntityData[]{new EntityData(ActorDataIds.OWNER.getValue(), EntityDataTypesBedrock.LONG, 0L)}));
+    }
+
+    private void spawnActor(final long uniqueId, final EntityTypes26_3 type, final EntityData[] data) throws Exception {
+        this.replaceMapping("bedrockToJavaEntities", Map.of(type.identifier(), type));
         final Field typeId = EntityTypes26_3.class.getDeclaredField("id");
         typeId.setAccessible(true);
-        final int previousId = typeId.getInt(EntityTypes26_3.END_CRYSTAL);
-        typeId.setInt(EntityTypes26_3.END_CRYSTAL, EntityTypes26_3.END_CRYSTAL.ordinal());
+        final int previousId = typeId.getInt(type);
+        typeId.setInt(type, type.ordinal());
         final var input = Unpooled.buffer();
         try {
-            BedrockTypes.VAR_LONG.write(input, targetId);
-            BedrockTypes.UNSIGNED_VAR_LONG.write(input, 20L);
-            BedrockTypes.STRING.write(input, EntityTypes26_3.END_CRYSTAL.identifier());
+            BedrockTypes.VAR_LONG.write(input, uniqueId);
+            BedrockTypes.UNSIGNED_VAR_LONG.write(input, 20L + type.ordinal());
+            BedrockTypes.STRING.write(input, type.identifier());
             BedrockTypes.POSITION_3F.write(input, new Position3f(0F, 64F, 0F));
             BedrockTypes.POSITION_3F.write(input, new Position3f(0F, 0F, 0F));
             BedrockTypes.POSITION_3F.write(input, new Position3f(0F, 0F, 0F));
             BedrockTypes.FLOAT_LE.write(input, 0F);
             BedrockTypes.UNSIGNED_VAR_INT.write(input, 0);
-            BedrockTypes.ENTITY_DATA_ARRAY.write(input, new EntityData[0]);
+            BedrockTypes.ENTITY_DATA_ARRAY.write(input, data);
             BedrockTypes.ENTITY_PROPERTIES.write(input, new EntityProperties(new Int2IntOpenHashMap(), new Int2ObjectOpenHashMap<>()));
             BedrockTypes.ENTITY_LINK_ARRAY.write(input, new EntityLink[0]);
             final TestProtocol protocol = new TestProtocol();
@@ -344,15 +468,9 @@ class EntityReferenceMetadataTest {
             } catch (final Exception error) {
                 throw new AssertionError(error.getCause() == null ? error : error.getCause());
             }
-            assertEquals(ClientboundPackets26_3.ADD_ENTITY, this.packetOrder.get(0));
-            assertTrue(this.packetOrder.subList(1, this.packetOrder.size()).stream()
-                    .allMatch(type -> type == ClientboundPackets26_3.SET_ENTITY_DATA));
-            final MetadataUpdate resolved = this.sent.get(0);
-            assertEquals(guardian.javaId(), resolved.entityId());
-            assertEquals(this.tracker.getEntityByUid(targetId).javaId(), this.value(resolved.data(), 0));
         } finally {
             input.release();
-            typeId.setInt(EntityTypes26_3.END_CRYSTAL, previousId);
+            typeId.setInt(type, previousId);
         }
     }
 
@@ -396,7 +514,7 @@ class EntityReferenceMetadataTest {
     private void replaceMapping(final String name, final Object value) throws Exception {
         final Field field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(name);
         field.setAccessible(true);
-        this.previousMappings.put(field, field.get(BedrockProtocol.MAPPINGS));
+        this.previousMappings.putIfAbsent(field, field.get(BedrockProtocol.MAPPINGS));
         field.set(BedrockProtocol.MAPPINGS, value);
     }
 
@@ -404,6 +522,9 @@ class EntityReferenceMetadataTest {
         private TestProtocol() {
             EntityPackets.register(this);
         }
+    }
+
+    private record Spawn(int id, UUID uuid, int owner) {
     }
 
     private record MetadataUpdate(int entityId, List<EntityData> data) {
