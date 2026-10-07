@@ -14,6 +14,7 @@ import com.viaversion.viaversion.libs.gson.JsonParseException;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -107,9 +108,15 @@ public final class ServerFormUi {
     }
 
     JsonObject resolveScene(final JsonObject form) {
-        if (!this.customized || !"form".equals(string(form, "type")) || !form.has("buttons")
-                || !form.get("buttons").isJsonArray() || form.getAsJsonArray("buttons").size() > MAX_BUTTONS) {
+        if (!this.customized || !"form".equals(string(form, "type")) || !form.has("elements")
+                || !form.get("elements").isJsonArray() || form.getAsJsonArray("elements").size() > MAX_BUTTONS) {
             return null;
+        }
+        for (final JsonElement element : form.getAsJsonArray("elements")) {
+            if (!element.isJsonObject() || !Set.of("button", "header", "label", "divider")
+                    .contains(string(element.getAsJsonObject(), "type"))) {
+                return null;
+            }
         }
         final Session session = new Session(form);
         final JsonObject host = this.template("server_form.third_party_server_screen", new HashSet<>());
@@ -125,8 +132,19 @@ public final class ServerFormUi {
         scene.add("root", root);
         final JsonObject fallback = new JsonObject();
         fallback.add("title", form.get("title"));
-        fallback.add("content", form.get("content"));
-        fallback.add("buttons", form.get("buttons").deepCopy());
+        final List<String> content = new ArrayList<>();
+        content.add(string(form, "content"));
+        final JsonArray fallbackButtons = new JsonArray();
+        for (final JsonElement entry : form.getAsJsonArray("elements")) {
+            final JsonObject element = entry.getAsJsonObject();
+            if ("button".equals(string(element, "type"))) {
+                fallbackButtons.add(element.deepCopy());
+            } else if (!string(element, "text").isBlank()) {
+                content.add(string(element, "text"));
+            }
+        }
+        fallback.addProperty("content", String.join("\n", content));
+        fallback.add("buttons", fallbackButtons);
         scene.add("fallback", fallback);
         final JsonArray missing = new JsonArray();
         session.missingTemplates.forEach(missing::add);
@@ -419,16 +437,27 @@ public final class ServerFormUi {
         private final Map<String, JsonElement> initial = new HashMap<>(ServerFormUi.this.globals);
         private final Map<String, Map<String, JsonElement>> controls = new HashMap<>();
         private final Set<Integer> actions = new HashSet<>();
+        private final int[] buttonIndices;
         private final Map<Integer, Map<String, JsonElement>> engineBindings = new HashMap<>();
         private final Set<String> missingTemplates = new LinkedHashSet<>();
         private int nodes;
 
         private Session(final JsonObject form) {
             this.form = form;
+            final JsonArray elements = form.getAsJsonArray("elements");
+            this.buttonIndices = new int[elements.size()];
+            final JsonArray types = new JsonArray();
+            int buttonIndex = 0;
+            for (int index = 0; index < elements.size(); index++) {
+                final String type = string(elements.get(index).getAsJsonObject(), "type");
+                types.add(type);
+                this.buttonIndices[index] = type.equals("button") ? buttonIndex++ : -1;
+            }
+            this.initial.put("#form_button_contents", types);
             this.initial.put("#title_text", form.has("title") ? form.get("title") : new JsonPrimitive(""));
             this.initial.put("#form_text", form.has("content") ? form.get("content") : new JsonPrimitive(""));
             this.initial.put("#form_content_text", this.initial.get("#form_text"));
-            this.initial.put("#form_button_length", new JsonPrimitive(form.getAsJsonArray("buttons").size()));
+            this.initial.put("#form_button_length", new JsonPrimitive(form.getAsJsonArray("elements").size()));
             this.initial.put("#is_using_gamepad", new JsonPrimitive(false));
             this.initial.put("$is_console", new JsonPrimitive(false));
             this.initial.put("#is_using_touch", new JsonPrimitive(false));
@@ -461,24 +490,24 @@ public final class ServerFormUi {
             values.put("#enabled", new JsonPrimitive(true));
             declarations(control, values);
             final JsonElement collectionIndex = resolveValue(control.get("collection_index"), values, 0);
-            final int selectedButton;
+            final int selectedElement;
             if (control.has("collection_index")) {
                 if (!collectionIndex.isJsonPrimitive() || !collectionIndex.getAsJsonPrimitive().isNumber()
                         || collectionIndex.getAsDouble() != collectionIndex.getAsInt()) {
                     throw new IllegalArgumentException("Invalid UI collection index");
                 }
                 final int index = collectionIndex.getAsInt();
-                selectedButton = index >= 0 && index < this.form.getAsJsonArray("buttons").size() ? index : -1;
+                selectedElement = index >= 0 && index < this.form.getAsJsonArray("elements").size() ? index : -1;
             } else {
-                selectedButton = button;
+                selectedElement = button >= 0 && button < this.form.getAsJsonArray("elements").size() ? button : -1;
             }
-            final Map<String, JsonElement> engine = this.engine(selectedButton);
+            final Map<String, JsonElement> engine = this.engine(selectedElement);
             for (final String property : List.of("#form_button_text", "#form_button_index", "#form_button_texture", "#form_button_texture_file_system")) {
                 values.put(property, engine.get(property));
             }
             values.put("#visible", control.has("visible") ? resolveValue(control.get("visible"), values, 0) : new JsonPrimitive(true));
             values.put("#enabled", control.has("enabled") ? resolveValue(control.get("enabled"), values, 0) : new JsonPrimitive(true));
-            this.bind(control, values, selectedButton);
+            this.bind(control, values, selectedElement);
             this.controls.put(name, new HashMap<>(values));
             if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
                 return null;
@@ -493,9 +522,11 @@ public final class ServerFormUi {
                 }
                 node.add(entry.getKey(), resolveValue(entry.getValue(), values, 0));
             }
-            for (final String property : List.of("text", "texture", "visible", "enabled", "collection_length", "maximum_grid_items")) {
+            for (final String property : List.of("text", "hover_text", "texture", "texture_file_system", "visible", "enabled", "collection_length", "maximum_grid_items")) {
                 if (values.containsKey("#" + property)) {
-                    node.add(property, values.get("#" + property));
+                    final JsonElement value = values.get("#" + property);
+                    node.add(property, property.equals("collection_length") && value.isJsonArray()
+                            ? new JsonPrimitive(value.getAsJsonArray().size()) : value);
                 }
             }
             node.addProperty("visible", visible);
@@ -504,7 +535,13 @@ public final class ServerFormUi {
             }
             if (node.has("texture")) {
                 final String texture = UiExpression.text(node.get("texture"));
-                if (!texture.isEmpty() && safePath(texture)) {
+                if (!texture.isEmpty() && "url".equals(string(node, "texture_file_system"))) {
+                    final URI source = URI.create(texture);
+                    if (texture.length() > 8192 || !"https".equalsIgnoreCase(source.getScheme())
+                            || source.getHost() == null || source.getUserInfo() != null || source.getFragment() != null) {
+                        throw new IllegalArgumentException("Unsupported UI texture URL");
+                    }
+                } else if (!texture.isEmpty() && safePath(texture)) {
                     node.addProperty("texture", textureId(texture));
                     final byte[] metadata = ServerFormUi.this.textureFiles.get(texture.replaceAll("\\.png$", "") + ".json");
                     if (metadata != null) {
@@ -551,14 +588,16 @@ public final class ServerFormUi {
                 }
                 node.add("animation_tracks", tracks);
             }
-            if ("label".equals(string(node, "type")) && node.has("text") && !node.get("text").isJsonNull()) {
-                String text = UiExpression.text(node.get("text"));
+            final String textProperty = "label".equals(string(node, "type")) ? "text"
+                    : "custom".equals(string(node, "type")) && "hover_text_renderer".equals(string(node, "renderer")) ? "hover_text" : "";
+            if (!textProperty.isEmpty() && node.has(textProperty) && !node.get(textProperty).isJsonNull()) {
+                String text = UiExpression.text(node.get(textProperty));
                 if (!node.has("localize") || UiExpression.truth(node.get("localize"))) {
                     text = ServerFormUi.this.translator.apply(text);
                 }
-                node.addProperty("text", text);
+                node.addProperty(textProperty, text);
                 node.addProperty("localize", false);
-                node.add("text_component", TextUtil.textComponentToGson(TextUtil.stringToTextComponent(text, ServerFormUi.this.formattingColors)));
+                node.add(textProperty + "_component", TextUtil.textComponentToGson(TextUtil.stringToTextComponent(text, ServerFormUi.this.formattingColors)));
             }
             if (Set.of("button", "toggle").contains(string(node, "type"))) {
                 String action = UiExpression.text(resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0));
@@ -575,10 +614,12 @@ public final class ServerFormUi {
                 }
                 if (action.equals("button.menu_exit")) {
                     node.addProperty("action", -1);
-                } else if (action.equals("button.form_button_click") && selectedButton >= 0) {
-                    node.addProperty("action", selectedButton);
+                } else if (action.equals("button.form_button_click") && selectedElement >= 0
+                        && this.buttonIndices[selectedElement] >= 0) {
+                    final int responseIndex = this.buttonIndices[selectedElement];
+                    node.addProperty("action", responseIndex);
                     if (visible) {
-                        this.actions.add(selectedButton);
+                        this.actions.add(responseIndex);
                     }
                 }
             }
@@ -590,15 +631,15 @@ public final class ServerFormUi {
             }
             final JsonElement childControls = resolveValue(control.get("controls"), values, 0);
             if (childControls.isJsonArray()) {
-                this.children(childControls.getAsJsonArray(), children, values, selectedButton, depth);
+                this.children(childControls.getAsJsonArray(), children, values, selectedElement, depth);
             } else if (!childControls.isJsonNull()) {
                 throw new IllegalArgumentException("Invalid UI controls collection");
             }
             if (control.has("factory") && control.get("factory").isJsonObject()) {
-                this.factory(control.getAsJsonObject("factory"), node, children, values, selectedButton, depth);
+                this.factory(control.getAsJsonObject("factory"), node, children, values, selectedElement, depth);
             }
             if ("factory".equals(string(control, "type")) && control.has("control_ids")) {
-                this.factory(control, node, children, values, selectedButton, depth);
+                this.factory(control, node, children, values, selectedElement, depth);
             }
             if ("grid".equals(string(control, "type")) && control.has("grid_item_template")) {
                 this.collection(UiExpression.text(resolveValue(control.get("grid_item_template"), values, 0)), children, values, depth);
@@ -651,13 +692,16 @@ public final class ServerFormUi {
                         }
                     }
                 } else {
-                    final String collection = UiExpression.text(values.get("#collection_length"));
-                    final JsonElement entries = values.get(collection);
+                    final JsonElement collection = values.get("#collection_length");
+                    final JsonElement entries = collection != null && collection.isJsonArray() ? collection
+                            : values.get(UiExpression.text(collection));
                     if (entries != null && entries.isJsonArray()) {
+                        int index = 0;
                         for (final JsonElement entry : entries.getAsJsonArray()) {
+                            final int elementIndex = index++;
                             final JsonElement selected = ids.get(UiExpression.text(entry));
                             if (selected != null) {
-                                final JsonObject child = this.expandChild(UiExpression.text(resolveValue(selected, values, 0)), new JsonObject(), values, button, depth + 1);
+                                final JsonObject child = this.expandChild(UiExpression.text(resolveValue(selected, values, 0)), new JsonObject(), values, elementIndex, depth + 1);
                                 if (child != null) {
                                     children.add(child);
                                 }
@@ -673,7 +717,7 @@ public final class ServerFormUi {
             if (template.isEmpty()) {
                 throw new IllegalArgumentException("Empty UI collection template");
             }
-            for (int index = 0; index < this.form.getAsJsonArray("buttons").size(); index++) {
+            for (int index = 0; index < this.form.getAsJsonArray("elements").size(); index++) {
                 final JsonObject child = this.expandChild(template, new JsonObject(), values, index, depth + 1);
                 if (child != null) {
                     children.add(child);
@@ -689,9 +733,10 @@ public final class ServerFormUi {
                 result.put("#form_button_texture", new JsonPrimitive(""));
                 result.put("#form_button_texture_file_system", new JsonPrimitive("path"));
                 if (index >= 0) {
-                    final JsonObject element = this.form.getAsJsonArray("buttons").get(index).getAsJsonObject();
-                    result.put("#form_button_text", element.get("text"));
-                    result.put("#form_button_index", new JsonPrimitive(index));
+                    final JsonObject element = this.form.getAsJsonArray("elements").get(index).getAsJsonObject();
+                    result.put("#form_button_text", element.has("text") ? element.get("text") : new JsonPrimitive(""));
+                    result.put("#form_button_index", new JsonPrimitive(this.buttonIndices[index]));
+                    result.put("#collection_index", new JsonPrimitive(index));
                     final JsonObject image = element.has("image") && element.get("image").isJsonObject()
                             ? element.getAsJsonObject("image") : new JsonObject();
                     result.put("#form_button_texture", image.has("data") ? image.get("data") : new JsonPrimitive(""));

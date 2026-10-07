@@ -39,10 +39,11 @@ class ServerFormUiTest {
         final JsonArray buttons = new JsonArray();
         for (final String value : text) {
             final JsonObject button = new JsonObject();
+            button.addProperty("type", "button");
             button.addProperty("text", value);
             buttons.add(button);
         }
-        form.add("buttons", buttons);
+        form.add("elements", buttons);
         return form;
     }
 
@@ -174,6 +175,110 @@ class ServerFormUiTest {
         assertEquals(ServerFormUi.textureId("textures/ui/card"), button.get("texture").getAsString());
         assertArrayEquals(new byte[]{1, 2, 3}, ui.textures().get("textures/ui/card.png"));
         assertNull(new ServerFormUi(List.of(base, Map.of("textures/ui/card.json", "{".getBytes(StandardCharsets.UTF_8)))).resolve(form("tile:One")));
+    }
+
+    @Test
+    void decodedFormsPreserveLegacyPrecedenceAndSparseResponseIndices() {
+        final var ui = new ServerFormUi(List.of(definitions(UI)));
+        final JsonObject legacy = form("tile:One", "unused", "tile:Three");
+        legacy.add("buttons", legacy.remove("elements"));
+        final JsonObject both = legacy.deepCopy();
+        both.add("elements", form("tile:Other").getAsJsonArray("elements"));
+        for (final JsonObject input : List.of(legacy, both)) {
+            final var scene = ui.resolve(canonicalForm(input));
+            assertNotNull(scene);
+            assertEquals(Map.of(0, "One", 2, "Three"), ServerFormUi.presentation(scene).buttons());
+        }
+
+        final JsonObject nullLegacy = form("tile:Modern", "unused", "tile:Last");
+        nullLegacy.add("buttons", JsonNull.INSTANCE);
+        assertEquals(Map.of(0, "Modern", 2, "Last"), ServerFormUi.presentation(ui.resolve(canonicalForm(nullLegacy))).buttons());
+        final JsonObject emptyLegacy = both.deepCopy();
+        emptyLegacy.add("buttons", new JsonArray());
+        final JsonObject empty = canonicalForm(emptyLegacy);
+        assertTrue(empty.getAsJsonArray("elements").isEmpty());
+        assertNull(ui.resolve(empty));
+
+        final JsonObject unsupported = canonicalForm(legacy);
+        unsupported.getAsJsonArray("elements").get(1).getAsJsonObject().addProperty("type", "unsupported");
+        assertNull(ui.resolve(unsupported));
+    }
+
+    private static JsonObject canonicalForm(final JsonObject input) {
+        final var decoded = net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer.deserialize(input.toString());
+        return JsonParser.parseString(net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer.serialize(decoded)).getAsJsonObject();
+    }
+
+    @Test
+    void boundHttpsImagesKeepTheirFileSystemWhileInvalidUrlsUseOrdinaryControls() {
+        final String images = """
+                {"namespace":"server_form","base_button":{"type":"button",
+                 "controls":[{"image":{"type":"image","texture":"#form_button_texture",
+                  "bindings":[{"binding_name":"#form_button_texture_file_system",
+                   "binding_name_override":"#texture_file_system"}]}}]}}
+                """;
+        final JsonObject form = form("tile:One");
+        final JsonObject image = new JsonObject();
+        image.addProperty("type", "url");
+        image.addProperty("data", "https://example.invalid/one.png");
+        form.getAsJsonArray("elements").get(0).getAsJsonObject().add("image", image);
+        final var ui = new ServerFormUi(List.of(definitions(UI), definitions(images)));
+        final var scene = ui.resolve(form);
+        assertNotNull(scene);
+        final var node = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals("url", node.get("texture_file_system").getAsString());
+        assertEquals(image.get("data"), node.get("texture"));
+        image.addProperty("data", "file:///private/one.png");
+        assertNull(ui.resolve(form));
+    }
+
+    @Test
+    void typedFactoriesRetainProseRowsAndMapCollectionPositionsToButtonOrdinals() {
+        final String typed = """
+                {"namespace":"server_form",
+                 "main_screen_content":{"type":"stack_panel","collection_name":"form_buttons",
+                  "bindings":[{"binding_name":"#form_button_contents","binding_name_override":"#collection_length"}],
+                  "factory":{"name":"buttons","control_ids":{"button":"server_form.action","header":"server_form.prose", "divider":"server_form.rule"}}},
+                 "action":{"type":"button","$pressed_button_name":"button.form_button_click",
+                  "controls":[{"caption":{"type":"label","text":"#form_button_text"}}]},
+                 "prose":{"type":"label","text":"#form_button_text"},"rule":{"type":"panel","size":[100,1]}}
+                """;
+        final JsonObject form = form("Heading", "First", "", "Second");
+        final JsonArray elements = form.getAsJsonArray("elements");
+        elements.get(0).getAsJsonObject().addProperty("type", "header");
+        elements.get(2).getAsJsonObject().addProperty("type", "divider");
+        final JsonObject scene = new ServerFormUi(List.of(definitions(typed))).resolve(form);
+        assertNotNull(scene);
+        final JsonObject root = scene.getAsJsonObject("root");
+        assertEquals(4, root.get("collection_length").getAsInt());
+        final JsonArray children = root.getAsJsonArray("children");
+        assertEquals(4, children.size());
+        assertFalse(children.get(0).getAsJsonObject().has("action"));
+        assertEquals(0, children.get(1).getAsJsonObject().get("action").getAsInt());
+        assertFalse(children.get(2).getAsJsonObject().has("action"));
+        assertEquals(1, children.get(3).getAsJsonObject().get("action").getAsInt());
+        assertEquals(java.util.Set.of(0, 1), ServerFormUi.presentation(scene).buttons().keySet());
+        assertEquals(2, scene.getAsJsonObject("fallback").getAsJsonArray("buttons").size());
+    }
+
+    @Test
+    void hoverTextBindingsPreserveFormattingAndAuthoredWidth() {
+        final String hover = """
+                {"namespace":"server_form","base_button":{"type":"button",
+                 "controls":[{"tooltip":{"type":"custom","renderer":"hover_text_renderer",
+                  "hover_text_max_width":160,"localize":false,
+                  "bindings":[{"binding_name":"(#form_button_text - 'tile:')","binding_name_override":"#hover_text"}]}}]}}
+                """;
+        final var scene = new ServerFormUi(List.of(definitions(UI), definitions(hover))).resolve(form("tile:§eDetails"));
+        assertNotNull(scene);
+        final JsonObject tooltip = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals("§eDetails", tooltip.get("hover_text").getAsString());
+        assertNotNull(tooltip.get("hover_text_component"));
+        assertEquals(160, tooltip.get("hover_text_max_width").getAsInt());
+        assertFalse(tooltip.has("action"));
+        assertEquals(java.util.Set.of(0), ServerFormUi.presentation(scene).buttons().keySet());
     }
 
 }

@@ -598,7 +598,7 @@ public final class InventoryPackets {
                     inventoryTracker.setCurrentForm(IntObjectPair.of(id, form));
                     final var scene = form instanceof ActionForm && resourcePackStorage.isLoadedOnJavaClient()
                             ? resourcePackStorage.getServerFormUi().resolve(
-                                    JsonParser.parseString(data).getAsJsonObject()) : null;
+                                    JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject()) : null;
                     if (scene != null && wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CHANNEL)) {
                         wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
                         wrapper.write(Types.STRING, NativeFormMessage.CHANNEL);
