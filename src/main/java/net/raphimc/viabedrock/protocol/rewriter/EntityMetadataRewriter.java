@@ -697,8 +697,10 @@ public final class EntityMetadataRewriter {
                 final long targetId = readNumber(entityData).longValue();
                 if (entity.javaType().isOrHasParent(EntityTypes26_3.GUARDIAN)) {
                     javaEntityData.add(entityTracker.references().update(entity, EntityReferenceTracker.Kind.GUARDIAN_TARGET, targetId));
+                } else if (entity.javaType().is(EntityTypes26_3.FISHING_BOBBER)) {
+                    javaEntityData.add(entityTracker.references().update(entity, EntityReferenceTracker.Kind.FISHING_TARGET, targetId));
                 } else if (targetId != 0) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received TARGET for non-GUARDIAN entity " + entity.type() + " with non-zero value " + targetId);
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received TARGET for unsupported entity " + entity.type() + " with non-zero value " + targetId);
                 }
             }
             case BLOCK_TARGET -> {

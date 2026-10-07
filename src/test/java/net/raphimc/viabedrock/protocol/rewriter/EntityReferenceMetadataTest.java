@@ -86,7 +86,8 @@ class EntityReferenceMetadataTest {
                 EntityTypes26_3.GUARDIAN, List.of(EntityDataFields.ATTACK_TARGET),
                 EntityTypes26_3.ELDER_GUARDIAN, List.of(EntityDataFields.ATTACK_TARGET),
                 EntityTypes26_3.WITHER, List.of(EntityDataFields.TARGET_A, EntityDataFields.TARGET_B, EntityDataFields.TARGET_C),
-                EntityTypes26_3.WOLF, List.of(EntityDataFields.OWNERUUID)));
+                EntityTypes26_3.WOLF, List.of(EntityDataFields.OWNERUUID),
+                EntityTypes26_3.FISHING_BOBBER, List.of(EntityDataFields.HOOKED_ENTITY)));
         final AtomicReference<EntityTracker> storage = new AtomicReference<>();
         final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(), new Class<?>[]{ProtocolInfo.class},
                 (proxy, method, args) -> switch (method.getName()) {
@@ -204,6 +205,42 @@ class EntityReferenceMetadataTest {
             assertEquals(0L, (long) guardian.entityData().get(ActorDataIds.TARGET).value());
             assertEquals(target.javaId(), this.value(this.update(guardian, ActorDataIds.TARGET, target.uniqueId()), 0));
         }
+    }
+
+    @Test
+    void resolvesFishingTargetsWithJavaOffsetAndClearsRemovedTargets() {
+        final Entity hook = this.tracker.addEntity(this.actor(EntityTypes26_3.FISHING_BOBBER), false);
+        final long nativeTarget = -257698037758L;
+        assertEquals(0, this.value(this.update(hook, ActorDataIds.TARGET, 0), 0));
+        assertEquals(0, this.value(this.update(hook, ActorDataIds.TARGET, nativeTarget), 0));
+        final Entity late = this.target(nativeTarget, 41);
+        this.tracker.entitySpawned(late);
+        assertEquals(42, this.singleUpdate(hook, 0));
+        this.tracker.removeEntity(late);
+        assertEquals(0, this.singleUpdate(hook, 0));
+        assertEquals(nativeTarget, (long) hook.entityData().get(ActorDataIds.TARGET).value());
+        final Entity returned = this.target(nativeTarget, 51);
+        this.tracker.entitySpawned(returned);
+        assertEquals(52, this.singleUpdate(hook, 0));
+        assertEquals(0, this.value(this.update(hook, ActorDataIds.TARGET, 0), 0));
+        this.tracker.removeEntity(returned);
+        this.tracker.entitySpawned(this.target(nativeTarget, 61));
+        assertTrue(this.sent.isEmpty());
+    }
+
+    @Test
+    void replacesHookedTargetsAndDetachesWhenTheFishingHookIsRemoved() {
+        final Entity hook = this.tracker.addEntity(this.actor(EntityTypes26_3.FISHING_BOBBER), false);
+        final Entity first = this.target(-257698037758L, 41);
+        final Entity second = this.target(-257698037757L, 51);
+        assertEquals(42, this.value(this.update(hook, ActorDataIds.TARGET, first.uniqueId()), 0));
+        assertEquals(52, this.value(this.update(hook, ActorDataIds.TARGET, second.uniqueId()), 0));
+        this.tracker.removeEntity(first);
+        assertTrue(this.sent.isEmpty());
+        this.tracker.removeEntity(hook);
+        this.tracker.removeEntity(second);
+        this.tracker.entitySpawned(this.target(second.uniqueId(), 61));
+        assertTrue(this.sent.isEmpty());
     }
 
     @Test

@@ -179,7 +179,7 @@ public final class EntityReferenceTracker {
                 ? new EntityData(source.getJavaEntityDataIndex(kind.field), VersionedTypes.V26_3.entityDataTypes().optionalUUIDType,
                 target == null ? null : target.javaUuid())
                 : new EntityData(source.getJavaEntityDataIndex(kind.field), VersionedTypes.V26_3.entityDataTypes().varIntType,
-                target == null ? 0 : target.javaId());
+                target == null ? 0 : target.javaId() + (kind == Kind.FISHING_TARGET ? 1 : 0));
     }
 
     public record Updates(Map<Entity, List<EntityData>> metadata, List<NativeProjectileOwnerMessage> owners) {
@@ -188,6 +188,7 @@ public final class EntityReferenceTracker {
     public enum Kind {
         OWNER(EntityDataFields.OWNERUUID, -1L, true),
         GUARDIAN_TARGET(EntityDataFields.ATTACK_TARGET, 0L, false),
+        FISHING_TARGET(EntityDataFields.HOOKED_ENTITY, 0L, false),
         WITHER_TARGET_A(EntityDataFields.TARGET_A, -1L, false),
         WITHER_TARGET_B(EntityDataFields.TARGET_B, -1L, false),
         WITHER_TARGET_C(EntityDataFields.TARGET_C, -1L, false),
