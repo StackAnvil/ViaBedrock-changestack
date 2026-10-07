@@ -493,13 +493,24 @@ public final class EntityPackets {
                 case FISHHOOK_HOOKTIME -> {
                     wrapper.cancel();
                     if (entity.javaType() == EntityTypes26_3.FISHING_BOBBER) {
-                        if (wrapper.user().get(ChannelStorage.class).hasChannel(NativeFishingBite.CHANNEL)) {
+                        final boolean nativeFeedback = wrapper.user().get(ChannelStorage.class).hasChannel(NativeFishingBite.CHANNEL);
+                        if (nativeFeedback) {
                             final PacketWrapper bite = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
                             bite.write(Types.STRING, NativeFishingBite.CHANNEL);
                             bite.write(NativeFishingBite.TYPE, new NativeFishingBite(entity.javaId(), entity.javaUuid()));
                             bite.send(BedrockProtocol.class);
                         }
                         entity.playSound("splash");
+                        if (!nativeFeedback) {
+                            final Position3f position = entity.javaPosition();
+                            final Position3f origin = NativeFishingBite.particleOrigin(position, position.y());
+                            for (final String effect : NativeFishingBite.PARTICLE_EFFECTS) {
+                                final var particle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(effect);
+                                if (particle != null) {
+                                    PacketFactory.sendJavaLevelParticles(wrapper.user(), origin, particle);
+                                }
+                            }
+                        }
                     }
                 }
                 case HURT -> {

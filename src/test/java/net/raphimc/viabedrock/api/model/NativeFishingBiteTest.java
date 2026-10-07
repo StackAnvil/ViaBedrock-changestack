@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.api.model;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -51,6 +52,22 @@ class NativeFishingBiteTest {
             0x3F000000, 0xBFC00000, 0xBEFFFEB0, 0xBF0000A8};
         for (int index = 0; index < input.length; index++) {
             assertEquals(nativeBits[index], Float.floatToRawIntBits(NativeFishingBite.verticalVelocity(input[index])));
+        }
+    }
+
+    @Test
+    void preservesNativeSurfaceFloorAndUnnormalizedWidthVector() {
+        final float[] minY = {-3.75F, -3F, -0.01F, 0F, 0.99F, 4.25F};
+        final float[] surface = {-3F, -2F, 0F, 1F, 1F, 5F};
+        final float[] width = {0.125F, 0.25F, 0.5F, 1F, 2F};
+        final float[] directionX = {3.5F, 6F, 11F, 21F, 41F};
+        final Position3f position = new Position3f(12.5F, 7F, -21.25F);
+        for (int height = 0; height < minY.length; height++) {
+            final Position3f origin = NativeFishingBite.particleOrigin(position, minY[height]);
+            assertEquals(new Position3f(position.x(), surface[height], position.z()), origin);
+            for (int size = 0; size < width.length; size++) {
+                assertEquals(new Position3f(directionX[size], 0F, width[size]), NativeFishingBite.particleDirection(width[size]));
+            }
         }
     }
 
