@@ -8,7 +8,7 @@ package net.raphimc.viabedrock.api.util;
 /** The native float lookup shared by actor expressions and view bobbing. */
 public final class BedrockTrigonometry {
 
-    private static final float[] SINE = sineTable();
+    private static final float[] SINE = BedrockSineTable.create();
 
     private BedrockTrigonometry() {
     }
@@ -24,14 +24,6 @@ public final class BedrockTrigonometry {
     private static int index(final float value) {
         // Native cvttss2si yields INT_MIN for invalid conversions, whose low 16 bits are zero.
         return value >= -0x1p31F && value < 0x1p31F ? (int) value & 65535 : 0;
-    }
-
-    private static float[] sineTable() {
-        final float[] values = new float[65536];
-        for (int index = 0; index < values.length; index++) {
-            values[index] = (float) Math.sin(index / 10430.378F);
-        }
-        return values;
     }
 
 }
