@@ -37,6 +37,8 @@ public final class MovementEffectTimeline {
         // can retain a newer timestamp; an active/inactive transition forces application regardless.
         if (previous == null || previous.predictedFrame() < 0 || !previous.effect().activeAt(frame)
                 || effect.clientFrame() >= previous.predictedFrame()
+                || effect.inputFrame() >= previous.predictedFrame()
+                    && Long.compareUnsigned(effect.serverTick(), effect.inputTick()) >= 0
                 || forced) {
             actorEffects.put(type, new EffectState(effect, -1));
         }

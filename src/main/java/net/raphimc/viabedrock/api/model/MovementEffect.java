@@ -61,11 +61,11 @@ public record MovementEffect(int entityId, int type, int duration, long serverTi
     }
 
     public boolean hasTiming() {
-        return this.clientFrame >= 0 || this.duration <= 0 || this.hasPastInputClock();
+        return this.clientFrame >= 0 || this.duration <= 0 || this.hasInputClock();
     }
 
-    private boolean hasPastInputClock() {
-        return this.inputFrame >= 0 && Long.compareUnsigned(this.serverTick, this.inputTick) <= 0;
+    private boolean hasInputClock() {
+        return this.inputFrame >= 0;
     }
 
     /** Age a confirmed snapshot from its paired frame without inventing an evicted frame identity. */
@@ -75,7 +75,7 @@ public record MovementEffect(int entityId, int type, int duration, long serverTi
         }
         final long start;
         final int remaining;
-        if (this.hasPastInputClock()) {
+        if (this.hasInputClock()) {
             start = this.inputFrame;
             remaining = this.adjustedDuration(this.inputTick);
         } else {

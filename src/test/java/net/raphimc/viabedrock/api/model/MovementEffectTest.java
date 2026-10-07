@@ -47,7 +47,10 @@ class MovementEffectTest {
         final MovementEffect gap = new MovementEffect(1, 1, 100, 100, 5, 180, 8);
         assertEquals(20, gap.remainingAt(8));
         assertFalse(gap.activeAt(28));
-        assertFalse(new MovementEffect(1, 0, 100, 514, -1, 513, 100).activeAt(100));
+        final MovementEffect future = new MovementEffect(1, 0, 100, 514, -1, 513, 100);
+        assertEquals(100, future.remainingAt(100));
+        assertTrue(future.activeAt(199));
+        assertFalse(future.activeAt(200));
         assertFalse(new MovementEffect(1, 0, 100, 1, -1, 513, -1).activeAt(100));
     }
 
@@ -73,9 +76,7 @@ class MovementEffectTest {
             final MovementEffect effect = new MovementEffect(1, scenario.get("kind").getAsInt(),
                     scenario.get("duration").getAsInt(), tick, -1, clock, 10);
             assertEquals(scenario.get("adjusted").getAsInt(), effect.adjustedDuration(clock));
-            if (Long.compareUnsigned(tick, clock) <= 0) {
-                assertEquals(scenario.get("adjusted").getAsInt(), effect.remainingAt(10));
-            }
+            assertEquals(scenario.get("adjusted").getAsInt(), effect.remainingAt(10));
         }
     }
 

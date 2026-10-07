@@ -12,6 +12,35 @@ import static org.junit.jupiter.api.Assertions.*;
 class MovementEffectTimelineTest {
 
     @Test
+    void appliesFutureCommandsImmediatelyWithoutRenewingRetainedSnapshots() {
+        final MovementEffectTimeline timeline = new MovementEffectTimeline();
+        for (int frame = 0; frame < 5; frame++) {
+            timeline.completeFrame();
+        }
+        timeline.predictGeyserBoost(1);
+        final MovementEffect future = new MovementEffect(1, 2, 20, 150, -1, 105, 5);
+        timeline.accept(future);
+        for (int frame = 5; frame < 15; frame++) {
+            assertTrue(timeline.hasGeyserBoost(1));
+            timeline.completeFrame();
+        }
+        timeline.accept(future);
+        for (int frame = 15; frame < 25; frame++) {
+            assertTrue(timeline.hasGeyserBoost(1));
+            timeline.completeFrame();
+        }
+        assertFalse(timeline.hasGeyserBoost(1));
+        timeline.accept(future);
+        assertFalse(timeline.hasGeyserBoost(1));
+        timeline.accept(new MovementEffect(1, 0, -1, -1, -1, Long.MIN_VALUE, 25));
+        assertTrue(timeline.hasGlideBoost(1));
+        timeline.accept(new MovementEffect(1, 0, 0, -1, -1, Long.MIN_VALUE, 25));
+        assertFalse(timeline.hasGlideBoost(1));
+        timeline.clear();
+        assertFalse(timeline.hasGlideBoost(1));
+    }
+
+    @Test
     void appliesAndExpiresUnboundConfirmationsWithoutRenewingThemOnReceipt() {
         final MovementEffectTimeline timeline = new MovementEffectTimeline();
         for (int frame = 0; frame < 10; frame++) {
