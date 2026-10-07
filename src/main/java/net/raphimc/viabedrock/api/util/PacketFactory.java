@@ -31,6 +31,7 @@ import com.viaversion.viaversion.libs.gson.JsonNull;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -115,7 +116,22 @@ public final class PacketFactory {
         final PacketWrapper containerSetContent =
                 PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_CONTENT, user);
         writeJavaContainerSetContent(containerSetContent, container);
-        containerSetContent.send(BedrockProtocol.class);
+        if (!containerSetContent.isCancelled()) {
+            containerSetContent.send(BedrockProtocol.class);
+            sendJavaCursorForHudUpdate(user, container);
+        }
+    }
+
+    public static void sendJavaCursorForHudUpdate(final UserConnection user, final Container container) {
+        final InventoryTracker tracker = user.get(InventoryTracker.class);
+        if (container != tracker.getHudContainer() || tracker.getCurrentContainer() == null
+                || tracker.getCurrentContainer().javaContainerId() == 0) {
+            return;
+        }
+        // Menu zero's carried item does not update the cursor of an open external Java menu.
+        final PacketWrapper cursor = PacketWrapper.create(ClientboundPackets26_3.SET_CURSOR_ITEM, user);
+        cursor.write(VersionedTypes.V26_3.item, tracker.getHudContainer().getJavaItem(0));
+        cursor.send(BedrockProtocol.class);
     }
 
     public static void sendBedrockInventoryRequest(
@@ -229,13 +245,25 @@ public final class PacketFactory {
 
     public static void writeJavaContainerSetContent(
             final PacketWrapper wrapper, final Container container) {
-        wrapper.write(Types.VAR_INT, (int) container.javaContainerId()); // container id
-        wrapper.write(Types.VAR_INT, 0); // revision
+        final Container javaContainer = container instanceof BundleContainer bundle
+                ? bundle.javaHoldingContainer() : container;
+        if (javaContainer == null) {
+            wrapper.cancel();
+            return;
+        }
         final InventoryTracker tracker = wrapper.user().get(InventoryTracker.class);
-        Item[] items = container.getJavaItems();
-        if (tracker.getCurrentContainer() == container
-                && container.type() != ContainerType.INVENTORY
-                && container.type() != ContainerType.LECTERN) {
+        if (container instanceof BundleContainer bundle
+                && javaContainer == tracker.getHudContainer() && bundle.javaSlot(0) == 0) {
+            wrapper.setPacketType(ClientboundPackets26_3.SET_CURSOR_ITEM);
+            wrapper.write(VersionedTypes.V26_3.item, tracker.getHudContainer().getJavaItem(0));
+            return;
+        }
+        wrapper.write(Types.VAR_INT, (int) javaContainer.javaContainerId()); // container id
+        wrapper.write(Types.VAR_INT, 0); // revision
+        Item[] items = javaContainer.getJavaItems();
+        if (tracker.getCurrentContainer() == javaContainer
+                && javaContainer.type() != ContainerType.INVENTORY
+                && javaContainer.type() != ContainerType.LECTERN) {
             final Item[] playerItems = tracker.getInventoryContainer().getJavaItems();
             final int containerSlots = items.length;
             items = Arrays.copyOf(items, containerSlots + 36);

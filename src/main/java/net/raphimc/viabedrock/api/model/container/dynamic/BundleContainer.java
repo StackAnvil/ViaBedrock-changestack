@@ -34,6 +34,7 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import org.apache.commons.lang3.math.Fraction;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -81,28 +82,19 @@ public class BundleContainer extends Container {
     }
 
     @Override
-    public boolean setItem(final int slot, final BedrockItem item) {
-        return super.setItem(slot, item) && this.findHoldingContainer() != null;
-    }
-
-    @Override
     public boolean setItems(BedrockItem[] items) {
         if (items.length != this.size()) {
             final BedrockItem[] newItems = this.getItems();
             System.arraycopy(items, 0, newItems, 0, Math.min(items.length, newItems.length));
             items = newItems;
         }
-        return super.setItems(items) && this.findHoldingContainer() != null;
+        return super.setItems(items);
     }
 
     @Override
     public int javaSlot(final int slot) {
         final Pair<Container, Integer> holdingContainer = this.findHoldingContainer();
-        if (holdingContainer == null) {
-            throw new IllegalStateException("Failed to find bundle in any container");
-        }
-
-        return holdingContainer.key().javaSlot(holdingContainer.value());
+        return holdingContainer == null ? -1 : holdingContainer.key().javaSlot(holdingContainer.value());
     }
 
     @Override
@@ -113,6 +105,11 @@ public class BundleContainer extends Container {
         }
 
         return holdingContainer.key().javaContainerId();
+    }
+
+    public Container javaHoldingContainer() {
+        final Pair<Container, Integer> holdingContainer = this.findHoldingContainer();
+        return holdingContainer == null ? null : holdingContainer.key();
     }
 
     public Item[] getJavaBundleItems() {
@@ -319,21 +316,32 @@ public class BundleContainer extends Container {
             return -1;
         }
 
-        final ItemRewriter itemRewriter = this.user.get(ItemRewriter.class);
-
+        final InventoryTracker tracker = this.user.get(InventoryTracker.class);
+        final ItemRewriter rewriter = this.user.get(ItemRewriter.class);
         final BedrockItem[] items = container.getItems();
-        for (int i = 0; i < items.length; i++) {
-            final BedrockItem item = items[i];
-            if (item.isEmpty() || item.tag() == null) {
-                continue;
-            }
-
-            if (!itemRewriter.isBundle(item)) {
-                continue;
-            }
-
-            if (this.containerName.equals(storageContainerName(item))) {
-                return i;
+        for (int slot = 0; slot < items.length; slot++) {
+            final ArrayDeque<BedrockItem> pending = new ArrayDeque<>();
+            final Set<FullContainerName> visited = new HashSet<>();
+            pending.add(items[slot]);
+            while (!pending.isEmpty()) {
+                final BedrockItem item = pending.removeFirst();
+                if (item.isEmpty() || !rewriter.isBundle(item)) {
+                    continue;
+                }
+                final FullContainerName name = storageContainerName(item);
+                if (this.containerName.equals(name)) {
+                    return slot;
+                }
+                if (name != null && visited.add(name)) {
+                    final BundleContainer nested = tracker.getDynamicContainer(name);
+                    if (nested != null) {
+                        for (final BedrockItem child : nested.items) {
+                            if (!child.isEmpty()) {
+                                pending.addLast(child);
+                            }
+                        }
+                    }
+                }
             }
         }
 

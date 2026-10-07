@@ -20,9 +20,12 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
+import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.BeforeAll;
@@ -30,13 +33,17 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.time.Duration;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 class BundleItemRewriterTest {
 
@@ -111,6 +118,88 @@ class BundleItemRewriterTest {
         }
     }
 
+    @Test
+    void cyclicContentsRejectBeforeConversionAndRepairDoesNotLeakTraversalState() throws ReflectiveOperationException {
+        final Fixture fixture = new Fixture();
+        final BundleContainer zero = fixture.register(0);
+        final BundleContainer one = fixture.register(1);
+        zero.setItem(0, bundle(1));
+        one.setItem(0, bundle(0));
+        final Item rejected = fixture.translateItem(bundle(0));
+        assertEquals(864, rejected.identifier());
+        assertEquals(1, rejected.amount());
+        assertNull(rejected.dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents));
+        assertEquals(0, one.getItem(0).tag().getInt("bundle_id"));
+        one.setItem(0, item(306, 4, 40));
+        final Item[] nested = fixture.translate(bundle(0))[0].dataContainer()
+                .get(VersionedTypes.V26_3.structuredDataKeys().bundleContents);
+        assertEquals(1, nested.length);
+        assertEquals(306, nested[0].identifier());
+        assertEquals(4, nested[0].amount());
+        assertEquals(40, one.getItem(0).netId());
+    }
+
+    @Test
+    void deepContentsPreserveNestedItemsAndSharedChildrenButRejectExcessiveDepth() throws ReflectiveOperationException {
+        final Fixture fixture = new Fixture();
+        for (int id = 0; id < 16; id++) {
+            fixture.register(id).setItem(0, id == 15 ? item(306, 4, 40) : bundle(id + 1));
+        }
+        fixture.registry.get(new FullContainerName(ContainerEnumName.DynamicContainer, 0)).setItem(1, bundle(15));
+        final Item[] root = fixture.translate(bundle(0));
+        assertEquals(2, root.length);
+        assertEquals(306, root[0].dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents)[0].identifier());
+        Item item = root[1];
+        for (int depth = 1; depth < 16; depth++) {
+            item = item.dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents)[0];
+        }
+        assertEquals(306, item.identifier());
+        assertEquals(4, item.amount());
+        for (int id = 16; id < 66; id++) {
+            fixture.register(id).setItem(0, id == 65 ? item(306, 1, 41) : bundle(id + 1));
+        }
+        fixture.registry.get(new FullContainerName(ContainerEnumName.DynamicContainer, 15)).setItem(0, bundle(16));
+        assertNull(fixture.translate(bundle(0)));
+        assertEquals(41, fixture.registry.get(new FullContainerName(ContainerEnumName.DynamicContainer, 65)).getItem(0).netId());
+        for (int id = 70; id <= 86; id++) {
+            final BundleContainer container = fixture.register(id);
+            if (id < 86) {
+                container.setItem(0, bundle(id + 1));
+            }
+        }
+        Item boundary = fixture.convert(bundle(70));
+        for (int depth = 0; depth < 16; depth++) {
+            boundary = boundary.dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents)[0];
+        }
+        assertEquals(0, boundary.dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents).length);
+        fixture.registry.get(new FullContainerName(ContainerEnumName.DynamicContainer, 86)).setItem(0, bundle(87));
+        fixture.register(87);
+        assertNull(fixture.translate(bundle(70)));
+    }
+
+    @Test
+    void sharedHighFanoutGraphOmitsUnrepresentableMetadataWithoutExpandingIt() throws ReflectiveOperationException {
+        final Fixture fixture = new Fixture();
+        for (int id = 0; id < 17; id++) {
+            final BundleContainer container = fixture.register(id);
+            if (id < 16) {
+                for (int slot = 0; slot < 64; slot++) {
+                    container.setItem(slot, bundle(id + 1));
+                }
+            }
+        }
+        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> assertNull(fixture.translate(bundle(0))));
+        final BundleContainer root = fixture.registry.get(new FullContainerName(ContainerEnumName.DynamicContainer, 0));
+        assertEquals(1, root.getItem(63).tag().getInt("bundle_id"));
+        root.setItems(BedrockItem.emptyArray(64));
+        root.setItem(0, item(306, 4, 40));
+        assertEquals(4, fixture.translate(bundle(0))[0].amount());
+        root.setItem(0, bundle(16));
+        root.getItem(0).setAmount(17);
+        assertNull(fixture.translate(bundle(0)));
+        assertEquals(17, root.getItem(0).amount());
+    }
+
     private static BedrockItem bundle(final int id) {
         final BedrockItem bundle = new BedrockItem(864);
         final CompoundTag tag = new CompoundTag();
@@ -130,8 +219,10 @@ class BundleItemRewriterTest {
         private final Map<FullContainerName, BundleContainer> registry = new HashMap<>();
         private final UserConnection user;
         private final Map<Class<?>, Object> storage = new HashMap<>();
+        private final ViaBedrockPlatform platform = mock(ViaBedrockPlatform.class);
 
         private Fixture() {
+            when(this.platform.getLogger()).thenReturn(Logger.getLogger(BundleItemRewriterTest.class.getName()));
             this.user = (UserConnection) Proxy.newProxyInstance(
                     UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
                     (proxy, method, args) -> method.getName().equals("get") ? this.storage.get(args[0]) : null);
@@ -141,33 +232,46 @@ class BundleItemRewriterTest {
                     return Fixture.this.registry.get(containerName);
                 }
             });
+            final ItemRewriter rewriter = mock(ItemRewriter.class);
+            when(rewriter.isBundle(any())).thenAnswer(call -> ((BedrockItem) call.getArgument(0)).identifier() == 864);
+            when(rewriter.javaItems(any(BedrockItem[].class))).thenCallRealMethod();
+            when(rewriter.javaItem(any(BedrockItem.class))).thenAnswer(call -> this.convert(call.getArgument(0)));
+            this.storage.put(ItemRewriter.class, rewriter);
         }
 
         private BundleContainer register(final int id) {
             final FullContainerName name = new FullContainerName(ContainerEnumName.DynamicContainer, id);
-            final BundleContainer container = new BundleContainer(this.user, name) {
-                @Override
-                public Item[] getJavaBundleItems() {
-                    return Arrays.stream(this.getItems()).map(item -> item.isEmpty()
-                            ? StructuredItem.empty()
-                            : new StructuredItem(item.identifier(), item.amount(), new StructuredDataContainer()))
-                            .toArray(Item[]::new);
-                }
-            };
+            final BundleContainer container = new BundleContainer(this.user, name);
             this.registry.put(name, container);
             return container;
         }
 
         private Item[] translate(final BedrockItem source) throws ReflectiveOperationException {
+            return this.translateItem(source).dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents);
+        }
+
+        private Item translateItem(final BedrockItem source) throws ReflectiveOperationException {
+            try (var platform = mockStatic(ViaBedrock.class)) {
+                platform.when(ViaBedrock::getPlatform).thenReturn(this.platform);
+                return this.convert(source);
+            }
+        }
+
+        private Item convert(final BedrockItem source) throws ReflectiveOperationException {
+            if (source.isEmpty()) {
+                return StructuredItem.empty();
+            }
             final StructuredDataContainer data = new StructuredDataContainer();
             final FullMappings mappings = (FullMappings) Proxy.newProxyInstance(FullMappings.class.getClassLoader(),
                     new Class<?>[]{FullMappings.class}, (proxy, method, args) -> 0);
             final Field lookup = StructuredDataContainer.class.getDeclaredField("lookup");
             lookup.setAccessible(true);
             lookup.set(data, mappings);
-            final Item result = new StructuredItem(1, 1, data);
-            new BundleItemRewriter().toJava(this.user, source, result);
-            return result.dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents);
+            final Item result = new StructuredItem(source.identifier(), source.amount(), data);
+            if (source.identifier() == 864) {
+                new BundleItemRewriter().toJava(this.user, source, result);
+            }
+            return result;
         }
 
     }

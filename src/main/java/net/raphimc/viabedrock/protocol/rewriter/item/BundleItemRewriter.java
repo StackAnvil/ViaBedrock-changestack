@@ -21,14 +21,22 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
+import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 
 public class BundleItemRewriter implements ItemRewriter.NbtRewriter {
+
+    // Java charges 1/16 for each nested bundle and permits at most one bundle's total weight.
+    private static final int MAX_NESTING_DEPTH = 17;
 
     @Override
     public void toJava(final UserConnection user, final BedrockItem bedrockItem, final Item javaItem) {
@@ -42,6 +50,11 @@ public class BundleItemRewriter implements ItemRewriter.NbtRewriter {
             return;
         }
 
+        if (nestedBundleCount(user, bundleContainer, new HashSet<>(), new HashMap<>()) == null) {
+            ViaBedrock.getPlatform().getLogger().warning(
+                    "Cannot represent cyclic or over-capacity nested bundle contents: " + containerName);
+            return;
+        }
         Item[] javaItems = bundleContainer.getJavaBundleItems();
         for (int i = 0; i < javaItems.length; i++) {
             if (javaItems[i].isEmpty()) {
@@ -55,6 +68,40 @@ public class BundleItemRewriter implements ItemRewriter.NbtRewriter {
             javaItems[javaItems.length - i - 1] = temp;
         }
         javaItem.dataContainer().set(VersionedTypes.V26_3.structuredDataKeys().bundleContents, javaItems);
+    }
+
+    private static Integer nestedBundleCount(final UserConnection user, final BundleContainer container,
+                                             final Set<FullContainerName> path,
+                                             final Map<FullContainerName, Integer> counts) {
+        final FullContainerName name = container.getFullContainerName(0);
+        final Integer cachedCount = counts.get(name);
+        if (cachedCount != null) {
+            return path.size() + cachedCount >= MAX_NESTING_DEPTH ? null : cachedCount;
+        }
+        if (path.size() >= MAX_NESTING_DEPTH || !path.add(name)) {
+            return null;
+        }
+        try {
+            long count = 0;
+            for (final BedrockItem item : container.getItems()) {
+                final BundleContainer nested = BundleContainer.fromItem(user, item);
+                if (nested != null) {
+                    final Integer nestedCount = nestedBundleCount(user, nested, path, counts);
+                    if (nestedCount == null) {
+                        return null;
+                    }
+                    // Count every occurrence, even when multiple slots share the same dynamic identity.
+                    count += (1L + nestedCount) * item.amount();
+                    if (count >= MAX_NESTING_DEPTH) {
+                        return null;
+                    }
+                }
+            }
+            counts.put(name, (int) count);
+            return (int) count;
+        } finally {
+            path.remove(name);
+        }
     }
 
 }

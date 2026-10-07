@@ -67,6 +67,7 @@ import net.raphimc.viabedrock.api.model.CartographyState;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.HorseContainer;
 import net.raphimc.viabedrock.api.model.container.block.*;
@@ -470,6 +471,7 @@ public final class InventoryPackets {
                             return;
                         }
                         PacketFactory.writeJavaContainerSetContent(wrapper, container);
+                        PacketFactory.sendJavaCursorForHudUpdate(wrapper.user(), container);
                     } else {
                         wrapper.cancel();
                     }
@@ -522,7 +524,10 @@ public final class InventoryPackets {
                             wrapper.cancel();
                             return;
                         }
-                        if (container.type() == ContainerType.HUD && slot == 0) { // cursor item
+                        final boolean bundleOnCursor = container instanceof BundleContainer bundle
+                                && bundle.javaHoldingContainer() == inventoryTracker.getHudContainer()
+                                && bundle.javaSlot(slot) == 0;
+                        if ((container.type() == ContainerType.HUD && slot == 0) || bundleOnCursor) { // cursor item
                             wrapper.setPacketType(ClientboundPackets26_3.SET_CURSOR_ITEM);
                         } else {
                             if (container.javaSlot(slot) < 0) {
