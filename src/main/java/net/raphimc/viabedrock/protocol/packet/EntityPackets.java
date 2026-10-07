@@ -37,7 +37,7 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
-import net.raphimc.viabedrock.api.model.NativeFishingBite;
+import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -49,6 +49,7 @@ import net.raphimc.viabedrock.api.util.RegistryUtil;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
@@ -67,6 +68,9 @@ import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.EntityMetadataRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
@@ -76,6 +80,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
 
 public final class EntityPackets {
@@ -490,24 +495,38 @@ public final class EntityPackets {
                 return;
             }
             switch (event) {
-                case FISHHOOK_HOOKTIME -> {
+                case FISHHOOK_FISHPOS, FISHHOOK_HOOKTIME, FISHHOOK_TEASE -> {
                     wrapper.cancel();
                     if (entity.javaType() == EntityTypes26_3.FISHING_BOBBER) {
-                        final boolean nativeFeedback = wrapper.user().get(ChannelStorage.class).hasChannel(NativeFishingBite.CHANNEL);
+                        final NativeFishingEvent feedback = NativeFishingEvent.fromMetadata(entity.javaId(), entity.javaUuid(),
+                                NativeFishingEvent.Kind.fromId(rawEvent), entity.entityData());
+                        final boolean nativeFeedback = wrapper.user().get(ChannelStorage.class).hasChannel(NativeFishingEvent.CHANNEL);
                         if (nativeFeedback) {
-                            final PacketWrapper bite = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
-                            bite.write(Types.STRING, NativeFishingBite.CHANNEL);
-                            bite.write(NativeFishingBite.TYPE, new NativeFishingBite(entity.javaId(), entity.javaUuid()));
-                            bite.send(BedrockProtocol.class);
+                            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                            payload.write(Types.STRING, NativeFishingEvent.CHANNEL);
+                            payload.write(NativeFishingEvent.TYPE, feedback);
+                            payload.send(BedrockProtocol.class);
                         }
-                        entity.playSound("splash");
+                        if (feedback.kind() == NativeFishingEvent.Kind.BITE) {
+                            entity.playSound("splash");
+                        }
                         if (!nativeFeedback) {
                             final Position3f position = entity.javaPosition();
-                            final Position3f origin = NativeFishingBite.particleOrigin(position, position.y());
-                            for (final String effect : NativeFishingBite.PARTICLE_EFFECTS) {
-                                final var particle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(effect);
+                            final Position3f waterPosition = feedback.waterPosition(position, position.y());
+                            final var block = wrapper.user().get(BlockStateRewriter.class).blockState(
+                                    wrapper.user().get(ChunkTracker.class).getBlockState(new BlockPosition(
+                                            (int) waterPosition.x(), (int) waterPosition.y(), (int) waterPosition.z())));
+                            final boolean water = block != null && (block.namespacedIdentifier().equals("minecraft:water")
+                                    || block.namespacedIdentifier().equals("minecraft:flowing_water"));
+                            final float sample = feedback.kind() == NativeFishingEvent.Kind.APPROACH
+                                    ? ThreadLocalRandom.current().nextFloat() : 0F;
+                            for (final NativeFishingEvent.Emission emission : feedback.particles(position, position.y(), 0.15F, sample, water)) {
+                                final var particle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(emission.identifier());
                                 if (particle != null) {
-                                    PacketFactory.sendJavaLevelParticles(wrapper.user(), origin, particle);
+                                    final var direction = emission.direction();
+                                    final var directed = new BedrockMappingData.JavaParticle(
+                                            particle.particle(), direction.x(), direction.y(), direction.z(), 1F, 0);
+                                    PacketFactory.sendJavaLevelParticles(wrapper.user(), emission.origin(), directed);
                                 }
                             }
                         }
