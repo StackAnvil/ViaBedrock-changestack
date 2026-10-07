@@ -37,6 +37,7 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
+import net.raphimc.viabedrock.api.model.NativeFishingBite;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -489,6 +490,16 @@ public final class EntityPackets {
                 return;
             }
             switch (event) {
+                case FISHHOOK_HOOKTIME -> {
+                    wrapper.cancel();
+                    if (entity.javaType() == EntityTypes26_3.FISHING_BOBBER
+                            && wrapper.user().get(ChannelStorage.class).hasChannel(NativeFishingBite.CHANNEL)) {
+                        final PacketWrapper bite = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                        bite.write(Types.STRING, NativeFishingBite.CHANNEL);
+                        bite.write(NativeFishingBite.TYPE, new NativeFishingBite(entity.javaId(), entity.javaUuid()));
+                        bite.send(BedrockProtocol.class);
+                    }
+                }
                 case HURT -> {
                     final CompoundTag damageTypeRegistry = gameSession.getJavaRegistries().getCompoundTag(RegistryKeys.DAMAGE_TYPE);
                     final SharedTypes_Legacy_ActorDamageCause damageCause = SharedTypes_Legacy_ActorDamageCause.getByValue(data, SharedTypes_Legacy_ActorDamageCause.Override);
