@@ -596,271 +596,21 @@ public final class InventoryPackets {
                             wrapper.user().get(ResourcePackStorage.class);
                     form.setTranslator(resourcePackStorage.getTexts()::translate);
                     inventoryTracker.setCurrentForm(IntObjectPair.of(id, form));
-                    final var scene = form instanceof ActionForm && resourcePackStorage.isLoadedOnJavaClient()
+                    final boolean nativeCustom = form instanceof CustomForm && wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CUSTOM_CHANNEL);
+                    final var scene = (form instanceof ActionForm || nativeCustom) && resourcePackStorage.isLoadedOnJavaClient()
                             ? resourcePackStorage.getServerFormUi().resolve(
                                     JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject()) : null;
-                    if (scene != null && wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CHANNEL)) {
+                    if (scene != null && (nativeCustom || wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CHANNEL))) {
                         wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
-                        wrapper.write(Types.STRING, NativeFormMessage.CHANNEL);
+                        wrapper.write(Types.STRING, nativeCustom ? NativeFormMessage.CUSTOM_CHANNEL : NativeFormMessage.CHANNEL);
                         wrapper.write(NativeFormMessage.TYPE,
                                 new NativeFormMessage(id, scene.toString()));
                         return;
                     }
-                    final var presentation = scene == null ? null
+                    final var presentation = scene == null || nativeCustom ? null
                             : ServerFormUi.presentation(scene);
 
-                    final Identifier responseIdentifier = Identifier.of("viabedrock", "form/" + id);
-                    final CompoundTag exitButtonAdditions = new CompoundTag();
-                    exitButtonAdditions.putBoolean("exit", true);
-                    final ActionButton exitButton =
-                            new ActionButton(
-                                    new StringComponent(
-                                            resourcePackStorage.getTexts().get("gui.close")),
-                                    DIALOG_BUTTON_WIDTH,
-                                    new CustomAllAction(responseIdentifier, exitButtonAdditions));
-
-                    final Dialog dialog;
-                    if (form instanceof ModalForm modalForm) {
-                        final MultiActionDialog actionDialog =
-                                new MultiActionDialog(
-                                        TextUtil.stringToTextComponent(form.getTitle()),
-                                        true,
-                                        false,
-                                        AfterAction.CLOSE,
-                                        new ArrayList<>(),
-                                        new ArrayList<>(),
-                                        new ArrayList<>(),
-                                        exitButton,
-                                        1);
-                        addTextToDialog(wrapper.user(), actionDialog, modalForm.getText());
-                        final CompoundTag button1Additions = new CompoundTag();
-                        button1Additions.putInt("button_id", 0);
-                        actionDialog
-                                .getActions()
-                                .add(
-                                        new ActionButton(
-                                                TextUtil.stringToTextComponent(
-                                                        modalForm.getButton1()),
-                                                DIALOG_BUTTON_WIDTH,
-                                                new CustomAllAction(
-                                                        responseIdentifier, button1Additions)));
-                        final CompoundTag button2Additions = new CompoundTag();
-                        button2Additions.putInt("button_id", 1);
-                        actionDialog
-                                .getActions()
-                                .add(
-                                        new ActionButton(
-                                                TextUtil.stringToTextComponent(
-                                                        modalForm.getButton2()),
-                                                DIALOG_BUTTON_WIDTH,
-                                                new CustomAllAction(
-                                                        responseIdentifier, button2Additions)));
-                        dialog = actionDialog;
-                    } else if (form instanceof ActionForm actionForm) {
-                        if (actionForm.getElements().length == 0) { // Text only form
-                            final NoticeDialog noticeDialog =
-                                    new NoticeDialog(
-                                            TextUtil.stringToTextComponent(presentation == null ? form.getTitle() : presentation.title()),
-                                            true,
-                                            false,
-                                            AfterAction.CLOSE,
-                                            new ArrayList<>(),
-                                            new ArrayList<>(),
-                                            exitButton);
-                            addTextToDialog(wrapper.user(), noticeDialog, actionForm.getText());
-                            dialog = noticeDialog;
-                        } else {
-                            final MultiActionDialog actionDialog =
-                                    new MultiActionDialog(
-                                            TextUtil.stringToTextComponent(presentation == null ? form.getTitle() : presentation.title()),
-                                            true,
-                                            false,
-                                            AfterAction.CLOSE,
-                                            new ArrayList<>(),
-                                            new ArrayList<>(),
-                                            new ArrayList<>(),
-                                            exitButton,
-                                            1);
-                            addTextToDialog(wrapper.user(), actionDialog, presentation == null ? actionForm.getText() : presentation.content());
-                            int buttonIndex = 0;
-                            for (int elementIndex = 0;
-                                    elementIndex < actionForm.getElements().length;
-                                    elementIndex++) {
-                                final FormElement element = actionForm.getElements()[elementIndex];
-                                if (element instanceof ButtonFormElement button) {
-                                    final int sourceIndex = buttonIndex++;
-                                    if (presentation != null && !presentation.buttons().containsKey(sourceIndex)) {
-                                        continue;
-                                    }
-                                    final CompoundTag buttonAdditions = new CompoundTag();
-                                    buttonAdditions.putInt("button_id", sourceIndex);
-                                    actionDialog
-                                            .getActions()
-                                            .add(
-                                                    new ActionButton(
-                                                            TextUtil.stringToTextComponent(
-                                                                    presentation == null || presentation.buttons().get(sourceIndex).isBlank()
-                                                                            ? button.getText() : presentation.buttons().get(sourceIndex)),
-                                                            DIALOG_BUTTON_WIDTH,
-                                                            new CustomAllAction(
-                                                                    responseIdentifier,
-                                                                    buttonAdditions)));
-                                } else if (element instanceof HeaderFormElement header) {
-                                    actionDialog
-                                            .getActions()
-                                            .add(
-                                                    new ActionButton(
-                                                            TextUtil.stringToTextComponent(
-                                                                    header.getText()),
-                                                            new StringComponent(
-                                                                    DIALOG_FAKE_BUTTON_TEXT),
-                                                            DIALOG_FAKE_BUTTON_WIDTH,
-                                                            exitButton.getAction()));
-                                } else if (element instanceof LabelFormElement label) {
-                                    actionDialog
-                                            .getActions()
-                                            .add(
-                                                    new ActionButton(
-                                                            TextUtil.stringToTextComponent(
-                                                                    label.getText()),
-                                                            new StringComponent(
-                                                                    DIALOG_FAKE_BUTTON_TEXT),
-                                                            DIALOG_FAKE_BUTTON_WIDTH,
-                                                            exitButton.getAction()));
-                                } else if (element instanceof DividerFormElement) {
-                                    // No op
-                                } else {
-                                    throw new IllegalArgumentException(
-                                            "Unhandled form element type: "
-                                                    + element.getClass().getSimpleName());
-                                }
-                            }
-                            dialog = actionDialog;
-                        }
-                    } else if (form instanceof CustomForm customForm) {
-                        final MultiActionDialog actionDialog =
-                                new MultiActionDialog(
-                                        TextUtil.stringToTextComponent(form.getTitle()),
-                                        true,
-                                        false,
-                                        AfterAction.CLOSE,
-                                        new ArrayList<>(),
-                                        new ArrayList<>(),
-                                        new ArrayList<>(),
-                                        exitButton,
-                                        1);
-                        for (int elementIndex = 0;
-                                elementIndex < customForm.getElements().length;
-                                elementIndex++) {
-                            final FormElement element = customForm.getElements()[elementIndex];
-                            final String inputKey = String.valueOf(elementIndex);
-                            if (element instanceof CheckboxFormElement checkbox) {
-                                final BooleanInput booleanInput =
-                                        new BooleanInput(
-                                                TextUtil.stringToTextComponent(checkbox.getText()));
-                                booleanInput.setInitial(checkbox.getDefaultValue());
-                                actionDialog.getInputs().add(new Input(inputKey, booleanInput));
-                            } else if (element instanceof DropdownFormElement dropdown) {
-                                final SingleOptionInput singleOptionInput =
-                                        new SingleOptionInput(
-                                                new ArrayList<>(dropdown.getOptions().length),
-                                                TextUtil.stringToTextComponent(dropdown.getText()));
-                                for (int dropdownIndex = 0;
-                                        dropdownIndex < dropdown.getOptions().length;
-                                        dropdownIndex++) {
-                                    final String option = dropdown.getOptions()[dropdownIndex];
-                                    singleOptionInput
-                                            .getOptions()
-                                            .add(
-                                                    new SingleOptionInput.Entry(
-                                                            String.valueOf(dropdownIndex),
-                                                            TextUtil.stringToTextComponent(option),
-                                                            dropdownIndex
-                                                                    == dropdown
-                                                                            .getDefaultOption()));
-                                }
-                                actionDialog
-                                        .getInputs()
-                                        .add(new Input(inputKey, singleOptionInput));
-                            } else if (element instanceof SliderFormElement slider) {
-                                final NumberRangeInput numberRangeInput =
-                                        new NumberRangeInput(
-                                                TextUtil.stringToTextComponent(slider.getText()),
-                                                new NumberRangeInput.Range(
-                                                        slider.getMin(),
-                                                        slider.getMax(),
-                                                        slider.getDefaultValue(),
-                                                        slider.getStep()));
-                                actionDialog.getInputs().add(new Input(inputKey, numberRangeInput));
-                            } else if (element instanceof StepSliderFormElement stepSlider) {
-                                final SingleOptionInput singleOptionInput =
-                                        new SingleOptionInput(
-                                                new ArrayList<>(stepSlider.getSteps().length),
-                                                TextUtil.stringToTextComponent(
-                                                        stepSlider.getText()));
-                                for (int stepIndex = 0;
-                                        stepIndex < stepSlider.getSteps().length;
-                                        stepIndex++) {
-                                    final String step = stepSlider.getSteps()[stepIndex];
-                                    final String stepKey = String.valueOf(stepIndex);
-                                    singleOptionInput
-                                            .getOptions()
-                                            .add(
-                                                    new SingleOptionInput.Entry(
-                                                            stepKey,
-                                                            TextUtil.stringToTextComponent(step),
-                                                            stepIndex
-                                                                    == stepSlider
-                                                                            .getDefaultStep()));
-                                }
-                                actionDialog
-                                        .getInputs()
-                                        .add(new Input(inputKey, singleOptionInput));
-                            } else if (element instanceof TextFieldFormElement textField) {
-                                final TextInput textInput =
-                                        new TextInput(
-                                                TextUtil.stringToTextComponent(
-                                                        textField.getText()));
-                                textInput.setMaxLength(100);
-                                textInput.setInitial(textField.getDefaultValue());
-                                actionDialog.getInputs().add(new Input(inputKey, textInput));
-                            } else if (element instanceof HeaderFormElement header) {
-                                addTextToDialog(wrapper.user(), actionDialog, header.getText());
-                            } else if (element instanceof LabelFormElement label) {
-                                addTextToDialog(wrapper.user(), actionDialog, label.getText());
-                            } else if (element instanceof DividerFormElement) {
-                                if (wrapper.user()
-                                        .getProtocolInfo()
-                                        .protocolVersion()
-                                        .newerThanOrEqualTo(ProtocolVersion.v1_21_6)) {
-                                    final TextInput textInput =
-                                            new TextInput(new StringComponent());
-                                    textInput.setLabelVisible(false);
-                                    textInput.setMaxLength(Integer.MAX_VALUE);
-                                    textInput.setMultiline(new TextInput.MultilineOptions(null, 1));
-                                    actionDialog.getInputs().add(new Input("dummy", textInput));
-                                }
-                            } else {
-                                throw new IllegalArgumentException(
-                                        "Unhandled form element type: "
-                                                + element.getClass().getSimpleName());
-                            }
-                        }
-                        actionDialog
-                                .getActions()
-                                .add(
-                                        new ActionButton(
-                                                TextUtil.stringToTextComponent(
-                                                        resourcePackStorage
-                                                                .getTexts()
-                                                                .get("gui.submit")),
-                                                DIALOG_BUTTON_WIDTH,
-                                                new CustomAllAction(responseIdentifier, null)));
-                        dialog = actionDialog;
-                    } else {
-                        throw new IllegalArgumentException(
-                                "Unhandled form type: " + form.getClass().getSimpleName());
-                    }
+                    final Dialog dialog = createFormDialog(wrapper.user(), id, form, presentation);
 
                     wrapper.write(
                             Types.TRUSTED_COMPOUND_TAG_HOLDER,
@@ -1325,6 +1075,15 @@ public final class InventoryPackets {
                         return;
                     }
 
+                    if (form instanceof CustomForm && payload.getBoolean("fallback", false)) {
+                        wrapper.cancel();
+                        final Dialog dialog = createFormDialog(wrapper.user(), formId, form, null);
+                        final PacketWrapper fallback = PacketWrapper.create(ClientboundPackets26_3.SHOW_DIALOG, wrapper.user());
+                        fallback.write(Types.TRUSTED_COMPOUND_TAG_HOLDER, Holder.of((CompoundTag) DialogSerializer.V1_21_6
+                                .getDirectCodec().serialize(NbtConverter_v1_21_5.INSTANCE, dialog).get()));
+                        fallback.send(BedrockProtocol.class);
+                        return;
+                    }
                     inventoryTracker.setCurrentForm(null);
                     if (payload.contains("exit") && payload.getBoolean("exit")) {
                         wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
@@ -1512,6 +1271,264 @@ public final class InventoryPackets {
                     // 9)
                     wrapper.write(Types.BOOLEAN, includeData); // include data
                 });
+    }
+
+    private static Dialog createFormDialog(final UserConnection user, final int id, final Form form,
+            final ServerFormUi.Presentation presentation) {
+        final ResourcePackStorage resourcePackStorage = user.get(ResourcePackStorage.class);
+        final Identifier responseIdentifier = Identifier.of("viabedrock", "form/" + id);
+        final CompoundTag exitButtonAdditions = new CompoundTag();
+        exitButtonAdditions.putBoolean("exit", true);
+        final ActionButton exitButton =
+                new ActionButton(
+                        new StringComponent(
+                                resourcePackStorage.getTexts().get("gui.close")),
+                        DIALOG_BUTTON_WIDTH,
+                        new CustomAllAction(responseIdentifier, exitButtonAdditions));
+
+        final Dialog dialog;
+        if (form instanceof ModalForm modalForm) {
+            final MultiActionDialog actionDialog =
+                    new MultiActionDialog(
+                            TextUtil.stringToTextComponent(form.getTitle()),
+                            true,
+                            false,
+                            AfterAction.CLOSE,
+                            new ArrayList<>(),
+                            new ArrayList<>(),
+                            new ArrayList<>(),
+                            exitButton,
+                            1);
+            addTextToDialog(user, actionDialog, modalForm.getText());
+            final CompoundTag button1Additions = new CompoundTag();
+            button1Additions.putInt("button_id", 0);
+            actionDialog
+                    .getActions()
+                    .add(
+                            new ActionButton(
+                                    TextUtil.stringToTextComponent(
+                                            modalForm.getButton1()),
+                                    DIALOG_BUTTON_WIDTH,
+                                    new CustomAllAction(
+                                            responseIdentifier, button1Additions)));
+            final CompoundTag button2Additions = new CompoundTag();
+            button2Additions.putInt("button_id", 1);
+            actionDialog
+                    .getActions()
+                    .add(
+                            new ActionButton(
+                                    TextUtil.stringToTextComponent(
+                                            modalForm.getButton2()),
+                                    DIALOG_BUTTON_WIDTH,
+                                    new CustomAllAction(
+                                            responseIdentifier, button2Additions)));
+            dialog = actionDialog;
+        } else if (form instanceof ActionForm actionForm) {
+            if (actionForm.getElements().length == 0) { // Text only form
+                final NoticeDialog noticeDialog =
+                        new NoticeDialog(
+                                TextUtil.stringToTextComponent(presentation == null ? form.getTitle() : presentation.title()),
+                                true,
+                                false,
+                                AfterAction.CLOSE,
+                                new ArrayList<>(),
+                                new ArrayList<>(),
+                                exitButton);
+                addTextToDialog(user, noticeDialog, actionForm.getText());
+                dialog = noticeDialog;
+            } else {
+                final MultiActionDialog actionDialog =
+                        new MultiActionDialog(
+                                TextUtil.stringToTextComponent(presentation == null ? form.getTitle() : presentation.title()),
+                                true,
+                                false,
+                                AfterAction.CLOSE,
+                                new ArrayList<>(),
+                                new ArrayList<>(),
+                                new ArrayList<>(),
+                                exitButton,
+                                1);
+                addTextToDialog(user, actionDialog, presentation == null ? actionForm.getText() : presentation.content());
+                int buttonIndex = 0;
+                for (int elementIndex = 0;
+                        elementIndex < actionForm.getElements().length;
+                        elementIndex++) {
+                    final FormElement element = actionForm.getElements()[elementIndex];
+                    if (element instanceof ButtonFormElement button) {
+                        final int sourceIndex = buttonIndex++;
+                        if (presentation != null && !presentation.buttons().containsKey(sourceIndex)) {
+                            continue;
+                        }
+                        final CompoundTag buttonAdditions = new CompoundTag();
+                        buttonAdditions.putInt("button_id", sourceIndex);
+                        actionDialog
+                                .getActions()
+                                .add(
+                                        new ActionButton(
+                                                TextUtil.stringToTextComponent(
+                                                        presentation == null || presentation.buttons().get(sourceIndex).isBlank()
+                                                                ? button.getText() : presentation.buttons().get(sourceIndex)),
+                                                DIALOG_BUTTON_WIDTH,
+                                                new CustomAllAction(
+                                                        responseIdentifier,
+                                                        buttonAdditions)));
+                    } else if (element instanceof HeaderFormElement header) {
+                        actionDialog
+                                .getActions()
+                                .add(
+                                        new ActionButton(
+                                                TextUtil.stringToTextComponent(
+                                                        header.getText()),
+                                                new StringComponent(
+                                                        DIALOG_FAKE_BUTTON_TEXT),
+                                                DIALOG_FAKE_BUTTON_WIDTH,
+                                                exitButton.getAction()));
+                    } else if (element instanceof LabelFormElement label) {
+                        actionDialog
+                                .getActions()
+                                .add(
+                                        new ActionButton(
+                                                TextUtil.stringToTextComponent(
+                                                        label.getText()),
+                                                new StringComponent(
+                                                        DIALOG_FAKE_BUTTON_TEXT),
+                                                DIALOG_FAKE_BUTTON_WIDTH,
+                                                exitButton.getAction()));
+                    } else if (element instanceof DividerFormElement) {
+                        // No op
+                    } else {
+                        throw new IllegalArgumentException(
+                                "Unhandled form element type: "
+                                        + element.getClass().getSimpleName());
+                    }
+                }
+                dialog = actionDialog;
+            }
+        } else if (form instanceof CustomForm customForm) {
+            final MultiActionDialog actionDialog =
+                    new MultiActionDialog(
+                            TextUtil.stringToTextComponent(form.getTitle()),
+                            true,
+                            false,
+                            AfterAction.CLOSE,
+                            new ArrayList<>(),
+                            new ArrayList<>(),
+                            new ArrayList<>(),
+                            exitButton,
+                            1);
+            for (int elementIndex = 0;
+                    elementIndex < customForm.getElements().length;
+                    elementIndex++) {
+                final FormElement element = customForm.getElements()[elementIndex];
+                final String inputKey = String.valueOf(elementIndex);
+                if (element instanceof CheckboxFormElement checkbox) {
+                    final BooleanInput booleanInput =
+                            new BooleanInput(
+                                    TextUtil.stringToTextComponent(checkbox.getText()));
+                    booleanInput.setInitial(checkbox.getDefaultValue());
+                    actionDialog.getInputs().add(new Input(inputKey, booleanInput));
+                } else if (element instanceof DropdownFormElement dropdown) {
+                    final SingleOptionInput singleOptionInput =
+                            new SingleOptionInput(
+                                    new ArrayList<>(dropdown.getOptions().length),
+                                    TextUtil.stringToTextComponent(dropdown.getText()));
+                    for (int dropdownIndex = 0;
+                            dropdownIndex < dropdown.getOptions().length;
+                            dropdownIndex++) {
+                        final String option = dropdown.getOptions()[dropdownIndex];
+                        singleOptionInput
+                                .getOptions()
+                                .add(
+                                        new SingleOptionInput.Entry(
+                                                String.valueOf(dropdownIndex),
+                                                TextUtil.stringToTextComponent(option),
+                                                dropdownIndex
+                                                        == dropdown
+                                                                .getDefaultOption()));
+                    }
+                    actionDialog
+                            .getInputs()
+                            .add(new Input(inputKey, singleOptionInput));
+                } else if (element instanceof SliderFormElement slider) {
+                    final NumberRangeInput numberRangeInput =
+                            new NumberRangeInput(
+                                    TextUtil.stringToTextComponent(slider.getText()),
+                                    new NumberRangeInput.Range(
+                                            slider.getMin(),
+                                            slider.getMax(),
+                                            slider.getDefaultValue(),
+                                            slider.getStep()));
+                    actionDialog.getInputs().add(new Input(inputKey, numberRangeInput));
+                } else if (element instanceof StepSliderFormElement stepSlider) {
+                    final SingleOptionInput singleOptionInput =
+                            new SingleOptionInput(
+                                    new ArrayList<>(stepSlider.getSteps().length),
+                                    TextUtil.stringToTextComponent(
+                                            stepSlider.getText()));
+                    for (int stepIndex = 0;
+                            stepIndex < stepSlider.getSteps().length;
+                            stepIndex++) {
+                        final String step = stepSlider.getSteps()[stepIndex];
+                        final String stepKey = String.valueOf(stepIndex);
+                        singleOptionInput
+                                .getOptions()
+                                .add(
+                                        new SingleOptionInput.Entry(
+                                                stepKey,
+                                                TextUtil.stringToTextComponent(step),
+                                                stepIndex
+                                                        == stepSlider
+                                                                .getDefaultStep()));
+                    }
+                    actionDialog
+                            .getInputs()
+                            .add(new Input(inputKey, singleOptionInput));
+                } else if (element instanceof TextFieldFormElement textField) {
+                    final TextInput textInput =
+                            new TextInput(
+                                    TextUtil.stringToTextComponent(
+                                            textField.getText()));
+                    textInput.setMaxLength(100);
+                    textInput.setInitial(textField.getDefaultValue());
+                    actionDialog.getInputs().add(new Input(inputKey, textInput));
+                } else if (element instanceof HeaderFormElement header) {
+                    addTextToDialog(user, actionDialog, header.getText());
+                } else if (element instanceof LabelFormElement label) {
+                    addTextToDialog(user, actionDialog, label.getText());
+                } else if (element instanceof DividerFormElement) {
+                    if (user
+                            .getProtocolInfo()
+                            .protocolVersion()
+                            .newerThanOrEqualTo(ProtocolVersion.v1_21_6)) {
+                        final TextInput textInput =
+                                new TextInput(new StringComponent());
+                        textInput.setLabelVisible(false);
+                        textInput.setMaxLength(Integer.MAX_VALUE);
+                        textInput.setMultiline(new TextInput.MultilineOptions(null, 1));
+                        actionDialog.getInputs().add(new Input("dummy", textInput));
+                    }
+                } else {
+                    throw new IllegalArgumentException(
+                            "Unhandled form element type: "
+                                    + element.getClass().getSimpleName());
+                }
+            }
+            actionDialog
+                    .getActions()
+                    .add(
+                            new ActionButton(
+                                    TextUtil.stringToTextComponent(
+                                            resourcePackStorage
+                                                    .getTexts()
+                                                    .get("gui.submit")),
+                                    DIALOG_BUTTON_WIDTH,
+                                    new CustomAllAction(responseIdentifier, null)));
+            dialog = actionDialog;
+        } else {
+            throw new IllegalArgumentException(
+                    "Unhandled form type: " + form.getClass().getSimpleName());
+        }
+        return dialog;
     }
 
     private static void sendBookEdits(final UserConnection user, final int slot,

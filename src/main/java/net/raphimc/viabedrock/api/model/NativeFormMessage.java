@@ -15,6 +15,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 public record NativeFormMessage(int formId, String scene) {
 
     public static final String CHANNEL = "viabedrock:native_form";
+    public static final String CUSTOM_CHANNEL = "viabedrock:native_custom_form";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     public static final Type<NativeFormMessage> TYPE = new Type<>(NativeFormMessage.class) {
         @Override
