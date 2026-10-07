@@ -34,6 +34,13 @@ public record CustomBlockLighting(float ambientOcclusion, boolean faceDimming) {
         return new CustomBlockLighting(json.get("ambient_occlusion").getAsFloat(), json.get("face_dimming").getAsBoolean());
     }
 
+    /** Combine native corner samples in Java's packed smooth-light representation without averaging or zero replacement. */
+    public static int maximumLight(final int first, final int second, final int third, final int fourth) {
+        final int block = Math.max(Math.max(first & 0xFF, second & 0xFF), Math.max(third & 0xFF, fourth & 0xFF));
+        final int sky = Math.max(Math.max((first >>> 16) & 0xFF, (second >>> 16) & 0xFF), Math.max((third >>> 16) & 0xFF, (fourth >>> 16) & 0xFF));
+        return block | (sky << 16);
+    }
+
     /** Native terrain applies the exponent after corner averaging and directional attenuation, before tint and world light. */
     public float shade(final float ambient, final float directional) {
         return (float) Math.pow(ambient * (this.faceDimming ? directional : 1F), this.ambientOcclusion);

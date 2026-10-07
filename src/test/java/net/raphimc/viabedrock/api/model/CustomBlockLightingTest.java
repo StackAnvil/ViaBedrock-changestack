@@ -21,6 +21,36 @@ class CustomBlockLightingTest {
     }
 
     @Test
+    void cornerLightKeepsIndependentChannelMaximaAndDarkSamples() {
+        assertEquals(0x00F000F0, CustomBlockLighting.maximumLight(0x000000F0, 0x00F00000, 0x00300040, 0));
+        assertEquals(0x00900070, CustomBlockLighting.maximumLight(0, 0x00900000, 0, 0x00000070));
+        assertEquals(0, CustomBlockLighting.maximumLight(0, 0, 0, 0));
+        // Smooth channels can retain fractional levels after interpolation.
+        assertEquals(0x00BD00E7, CustomBlockLighting.maximumLight(0x002400E7, 0x00BD0008, 0, 0x008400C9));
+    }
+
+    @Test
+    void nativeCornerNeighborhoodsMatchMaximumLight() throws Exception {
+        final String fixture = System.getProperty("stackanvil.test.nativeCornerLight");
+        Assumptions.assumeTrue(fixture != null);
+        final var cases = JsonParser.parseString(Files.readString(Path.of(fixture))).getAsJsonObject().getAsJsonArray("cases");
+        assertFalse(cases.isEmpty());
+        for (var value : cases) {
+            for (var corner : value.getAsJsonObject().getAsJsonArray("corners")) {
+                final var sample = corner.getAsJsonObject();
+                final var inputs = sample.getAsJsonArray("inputs");
+                assertEquals(javaLight(sample.get("light").getAsInt()), CustomBlockLighting.maximumLight(
+                        javaLight(inputs.get(0).getAsInt()), javaLight(inputs.get(1).getAsInt()),
+                        javaLight(inputs.get(2).getAsInt()), javaLight(inputs.get(3).getAsInt())));
+            }
+        }
+    }
+
+    private static int javaLight(final int nativeLight) {
+        return ((nativeLight & 0xFF) << 4) | (((nativeLight >>> 8) & 0xFF) << 20);
+    }
+
+    @Test
     void nativeCornerSamplesMatchMaterialCalculation() throws Exception {
         final String fixture = System.getProperty("stackanvil.test.nativeAo");
         Assumptions.assumeTrue(fixture != null);
