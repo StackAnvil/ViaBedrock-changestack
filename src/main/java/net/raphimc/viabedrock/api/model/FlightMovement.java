@@ -13,6 +13,11 @@ public final class FlightMovement {
     private FlightMovement() {
     }
 
+    /** Flying removes the native physical jump tag without clearing vertical input requests. */
+    public static boolean isJumping(final boolean jumpRequested, final boolean flying) {
+        return jumpRequested && !flying;
+    }
+
     public static boolean creative(final int gameType, final int levelGameType) {
         return gameType == 1 || gameType == 5 && levelGameType == 1;
     }

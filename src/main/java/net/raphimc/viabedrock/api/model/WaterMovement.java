@@ -41,6 +41,20 @@ public final class WaterMovement {
         return new Position3f(motion.x() * drag, motion.y() * 0.8F, motion.z() * drag);
     }
 
+    /** Native SwimControl runs after vertical flight input and excludes actors that are jumping. */
+    public static float swimmingVertical(final float velocity, final float lookY, final boolean swimming,
+                                         final boolean flying, final boolean breathingInAir,
+                                         final boolean breathingInLiquid, final boolean wantDownSlow) {
+        if (!swimming) {
+            return velocity;
+        }
+        if (lookY <= 0F || breathingInLiquid || flying && (!breathingInAir || wantDownSlow)) {
+            final float rate = flying ? 1.3F : lookY < -0.2F ? 0.085F : 0.06F;
+            return rate * (lookY - velocity) + velocity;
+        }
+        return 0F;
+    }
+
     private WaterMovement() {
     }
 
