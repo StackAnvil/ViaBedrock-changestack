@@ -17,7 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.http;
 
-import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
@@ -246,7 +246,7 @@ public class ConvertedResourcePackCache {
 
     private static String fingerprint(final ResourcePackStorage storage, final String conversionVersion) {
         final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom(), conversionVersion));
-        identity.append("\nui:").append(ServerFormUi.builtinIdentity());
+        identity.append("\nui:").append(JsonUiProgram.builtinIdentity());
         storage.getCustomBlockVisuals().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
             final var visual = entry.getValue();
             identity.append('\n').append(entry.getKey()).append(':').append(visual.bedrockState()).append(':').append(visual.modelJson())

@@ -645,7 +645,7 @@ public final class ClientPlayerPackets {
             wrapper.write(wrapper.user().get(ItemRewriter.class).newItemType(), inventoryContainer.getSelectedHotbarItem()); // held item
             wrapper.write(BedrockTypes.POSITION_3F, entityTracker.getClientPlayer().position()); // player position
             final Vector3d location = wrapper.read(Types.LOW_PRECISION_VECTOR); // location
-            wrapper.write(BedrockTypes.POSITION_3F, entity.position().add((float) location.x(), (float) location.y(), (float) location.z())); // click position
+            wrapper.write(BedrockTypes.POSITION_3F, entityTracker.interactionClickPosition(entityId, location)); // click position
             wrapper.read(Types.BOOLEAN); // using secondary action
         });
         protocol.registerServerbound(ServerboundPackets26_3.MOVE_PLAYER_STATUS_ONLY, null, wrapper -> {

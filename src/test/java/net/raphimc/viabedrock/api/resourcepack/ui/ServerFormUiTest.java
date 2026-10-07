@@ -175,11 +175,12 @@ class ServerFormUiTest {
         base.put("textures/ui/card.png", png);
         base.put("textures/ui/card.json", "{\"nineslice_size\":2,\"base_size\":[32,32]}".getBytes(StandardCharsets.UTF_8));
         final Map<String, byte[]> override = Map.of("textures/ui/card.json", "{\"nineslice_size\":4}".getBytes(StandardCharsets.UTF_8));
-        final var ui = new ServerFormUi(List.of(base, override));
+        final var program = new JsonUiProgram(List.of(base, override));
+        final var ui = new ServerFormUi(program);
         final var button = ui.resolve(form("tile:One")).getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
         assertEquals(4, button.get("nineslice_size").getAsInt());
-        assertEquals(ServerFormUi.textureId("textures/ui/card"), button.get("texture").getAsString());
-        assertArrayEquals(png, ui.textures().get("textures/ui/card.png"));
+        assertEquals(JsonUiProgram.textureId("textures/ui/card"), button.get("texture").getAsString());
+        assertArrayEquals(png, program.textures().get("textures/ui/card.png"));
         assertNull(new ServerFormUi(List.of(base, Map.of("textures/ui/card.json", "{".getBytes(StandardCharsets.UTF_8)))).resolve(form("tile:One")));
     }
 

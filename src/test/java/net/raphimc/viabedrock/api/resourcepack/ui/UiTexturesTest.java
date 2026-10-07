@@ -25,19 +25,19 @@ class UiTexturesTest {
         image.setRGB(1, 0, 0xBD3716);
         final byte[] jpeg = encode(image, "jpg");
         final byte[] png = encode(image, "png");
-        final var lower = new ServerFormUi(List.of(Map.of("textures/ui/item.png", png,
+        final var lower = new JsonUiProgram(List.of(Map.of("textures/ui/item.png", png,
                 "textures/ui/item.jpg", jpeg)));
         assertArrayEquals(png, lower.textures().get("textures/ui/item.png"));
         final String definition = """
                 {"namespace":"server_form","main_screen_content":{"type":"button","collection_index":0,
                  "$pressed_button_name":"button.form_button_click","texture":"textures/ui/item.jpg"}}
                 """;
-        final var upper = new ServerFormUi(List.of(lower.textures(), Map.of("textures/ui/item.jpg", jpeg,
+        final var upper = new JsonUiProgram(List.of(lower.textures(), Map.of("textures/ui/item.jpg", jpeg,
                 "textures/ui/item.json", "{\"nineslice_size\":2}".getBytes(StandardCharsets.UTF_8),
                 "ui/server_form.json", definition.getBytes(StandardCharsets.UTF_8))));
         final var form = JsonParser.parseString("{\"type\":\"form\",\"title\":\"\",\"elements\":[{\"type\":\"button\",\"text\":\"\"}]}").getAsJsonObject();
-        final var root = upper.resolve(form).getAsJsonObject("root");
-        assertEquals(ServerFormUi.textureId("textures/ui/item"), root.get("texture").getAsString());
+        final var root = new ServerFormUi(upper).resolve(form).getAsJsonObject("root");
+        assertEquals(JsonUiProgram.textureId("textures/ui/item"), root.get("texture").getAsString());
         assertEquals(2, root.get("nineslice_size").getAsInt());
         final var decoded = ImageIO.read(new ByteArrayInputStream(jpeg));
         final var normalized = ImageIO.read(new ByteArrayInputStream(upper.textures().get("textures/ui/item.png")));
@@ -63,7 +63,7 @@ class UiTexturesTest {
         tga[23] = 0x66;
         tga[24] = 0x77;
         tga[25] = (byte) 0x88;
-        final var ui = new ServerFormUi(List.of(Map.of("textures/ui/item.tga", tga)));
+        final var ui = new JsonUiProgram(List.of(Map.of("textures/ui/item.tga", tga)));
         final var image = ImageIO.read(new ByteArrayInputStream(ui.textures().get("textures/ui/item.png")));
         assertEquals(0x88776655, image.getRGB(0, 0));
         assertEquals(0x44332211, image.getRGB(1, 0));

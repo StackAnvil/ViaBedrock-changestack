@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
@@ -174,6 +175,10 @@ public final class MultiStatePackets {
             wrapper.user().get(NativeSkinStorage.class).flush();
             if (channels.contains(NativeActorMessage.CHANNEL) && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
+            }
+            if ((channels.contains(NativeActorPickingMessage.CHANNEL) || channels.contains(NativeActorMessage.CHANNEL))
+                    && wrapper.user().has(EntityTracker.class)) {
+                wrapper.user().get(EntityTracker.class).sendNativePickingSnapshots();
             }
             if (channels.contains(NativeCustomEntityMessage.CHANNEL)
                     && wrapper.user().has(EntityTracker.class)) {

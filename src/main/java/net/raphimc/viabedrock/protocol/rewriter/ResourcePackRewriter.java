@@ -17,7 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
-import net.raphimc.viabedrock.protocol.rewriter.resourcepack.ServerFormUiResourceRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.JsonUiResourceRewriter;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -45,7 +45,7 @@ public final class ResourcePackRewriter {
     static {
         REWRITERS.add(new GlyphSheetResourceRewriter());
         REWRITERS.add(new ScoreboardUiResourceRewriter());
-        REWRITERS.add(new ServerFormUiResourceRewriter());
+        REWRITERS.add(new JsonUiResourceRewriter());
         REWRITERS.add(new CartographyUiResourceRewriter());
         REWRITERS.add(new CustomItemTextureResourceRewriter());
         REWRITERS.add(new CustomBlockResourceRewriter());

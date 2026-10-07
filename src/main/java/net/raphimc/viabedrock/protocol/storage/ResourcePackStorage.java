@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
@@ -46,7 +48,9 @@ public class ResourcePackStorage implements StorableObject {
     private final TextDefinitions texts;
     private final TextFormattingDefinitions textFormatting;
     private final ScoreboardUiDefinitions scoreboardUi;
+    private final JsonUiProgram jsonUiProgram;
     private final ServerFormUi serverFormUi;
+    private final ContainerUi containerUi;
     private final BlockDefinitions blocks;
     private final BlockCullingDefinitions blockCulling;
     private VoxelShapeRegistry.Snapshot voxelShapes = new VoxelShapeRegistry.Snapshot(List.of(), Map.of(), 0);
@@ -105,7 +109,9 @@ public class ResourcePackStorage implements StorableObject {
         this.texts = new TextDefinitions(this);
         this.textFormatting = new TextFormattingDefinitions(this);
         this.scoreboardUi = new ScoreboardUiDefinitions(this);
-        this.serverFormUi = new ServerFormUi(this);
+        this.jsonUiProgram = new JsonUiProgram(this);
+        this.serverFormUi = new ServerFormUi(this.jsonUiProgram);
+        this.containerUi = new ContainerUi(this.jsonUiProgram);
         this.blocks = new BlockDefinitions(this);
         this.blockCulling = new BlockCullingDefinitions(this);
         this.items = new ItemDefinitions(this);
@@ -193,6 +199,14 @@ public class ResourcePackStorage implements StorableObject {
 
     public TextFormattingDefinitions getTextFormatting() {
         return this.textFormatting;
+    }
+
+    public JsonUiProgram getJsonUiProgram() {
+        return this.jsonUiProgram;
+    }
+
+    public ContainerUi getContainerUi() {
+        return this.containerUi;
     }
 
     public ServerFormUi getServerFormUi() {

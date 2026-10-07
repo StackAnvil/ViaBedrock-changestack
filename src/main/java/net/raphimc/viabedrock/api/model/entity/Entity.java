@@ -28,6 +28,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.MovementEffect;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -104,6 +105,10 @@ public class Entity {
     /** Native collision-box metadata stores base dimensions; the AABB applies actor scale. */
     public final BoundingBoxDimensions boundingBoxDimensions() {
         return new BoundingBoxDimensions(this.boundingBoxDimension(ActorDataIds.RESERVED_053), this.boundingBoxDimension(ActorDataIds.RESERVED_054));
+    }
+
+    public final List<NativeActorHitboxes.Box> pickingHitboxes() {
+        return NativeActorHitboxes.read(this.entityData.get(ActorDataIds.HITBOX));
     }
 
     private Optional<Float> boundingBoxDimension(final ActorDataIds id) {
@@ -301,6 +306,7 @@ public class Entity {
 
     public void setPosition(final Position3f position) {
         this.position = position;
+        this.refreshPickingHitboxes();
     }
 
     public Position3f rotation() {
@@ -418,6 +424,13 @@ public class Entity {
 
     protected void onEntityDataChanged() {
         this.sendNativeActorSnapshot();
+        this.refreshPickingHitboxes();
+    }
+
+    private void refreshPickingHitboxes() {
+        if (this.user != null && this.user.get(EntityTracker.class) != null) {
+            this.user.get(EntityTracker.class).refreshPickingHitboxes(this);
+        }
     }
 
     public final NativeActorMessage.Snapshot nativeActorSnapshot() {

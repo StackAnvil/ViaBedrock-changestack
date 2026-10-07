@@ -1,0 +1,277 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2026 RK_01/RaphiMC and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.api.resourcepack.ui;
+
+import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonElement;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Native container scenes bound to actual Java menu slots, without a second inventory authority. */
+public final class ContainerUi {
+
+    private final JsonUiProgram program;
+
+    public ContainerUi(final JsonUiProgram program) {
+        this.program = program;
+    }
+
+    public static ContainerUi fromProgram(final JsonObject program) {
+        return new ContainerUi(JsonUiProgram.fromProgram(program));
+    }
+
+    public JsonObject exportProgram(final Kind kind, final String conditionTitle) {
+        if (kind == null || conditionTitle == null) {
+            return null;
+        }
+        try {
+            final String host = kind == Kind.CHEST_3_ROWS ? "chest.small_chest_screen" : "chest.large_chest_screen";
+            final String fallback = kind == Kind.CHEST_3_ROWS ? "chest.small_chest_panel" : "chest.large_chest_panel";
+            final JsonObject exported = this.program.export(Set.of(host, fallback), new JsonPrimitive(conditionTitle));
+            final JsonObject definitions = exported.getAsJsonObject("definitions");
+            if (!definitions.has(host) || !definitions.has(fallback)) {
+                return null;
+            }
+            exported.addProperty("condition_title", conditionTitle);
+            return exported;
+        } catch (final IllegalArgumentException | IllegalStateException unsupported) {
+            return null;
+        }
+    }
+
+    public JsonObject resolve(final MenuView menu) {
+        try {
+            return this.resolveScene(menu);
+        } catch (final IllegalArgumentException | IllegalStateException unsupported) {
+            return null;
+        }
+    }
+
+    JsonObject resolveScene(final MenuView menu) {
+        final Controller controller = new Controller(menu);
+        final String host = menu.kind == Kind.CHEST_3_ROWS ? "chest.small_chest_screen" : "chest.large_chest_screen";
+        final String fallback = menu.kind == Kind.CHEST_3_ROWS ? "chest.small_chest_panel" : "chest.large_chest_panel";
+        final var resolved = this.program.resolveScreen(host, fallback, controller);
+        if (resolved.root() == null) {
+            return null;
+        }
+        final JsonObject scene = new JsonObject();
+        scene.addProperty("format", 1);
+        scene.addProperty("menu_id", menu.menuId);
+        scene.add("root", resolved.root());
+        final JsonArray missing = new JsonArray();
+        resolved.missingTemplates().forEach(missing::add);
+        scene.add("missing_templates", missing);
+        if (scene.toString().getBytes(StandardCharsets.UTF_8).length > JsonUiProgram.MAX_PAYLOAD_BYTES) {
+            throw new IllegalArgumentException("Container UI exceeds the payload limit");
+        }
+        return scene;
+    }
+
+    private static Map<String, JsonElement> copy(final Map<String, JsonElement> values) {
+        final Map<String, JsonElement> result = new HashMap<>();
+        values.forEach((key, value) -> result.put(key, value.deepCopy()));
+        return Map.copyOf(result);
+    }
+
+    public enum Kind {
+
+        CHEST_3_ROWS(27),
+        CHEST_6_ROWS(54);
+
+        private final int containerSlots;
+
+        Kind(final int containerSlots) {
+            this.containerSlots = containerSlots;
+        }
+    }
+
+    public record Slot(int javaSlot, Map<String, JsonElement> presentation) {
+
+        public Slot {
+            if (javaSlot < 0 || javaSlot > Short.MAX_VALUE) {
+                throw new IllegalArgumentException("Invalid Java menu slot");
+            }
+            presentation = copy(presentation);
+        }
+    }
+
+    public record MenuView(int menuId, Kind kind, String title, List<Slot> slots, Map<String, JsonElement> cursor) {
+
+        public MenuView {
+            if (menuId < 0 || kind == null || title == null || title.length() > 8192) {
+                throw new IllegalArgumentException("Invalid Java menu identity");
+            }
+            slots = List.copyOf(slots);
+            cursor = copy(cursor);
+            final Set<Integer> ids = new HashSet<>();
+            for (final Slot slot : slots) {
+                if (!ids.add(slot.javaSlot)) {
+                    throw new IllegalArgumentException("Duplicate Java menu slot");
+                }
+            }
+            if (ids.size() != kind.containerSlots + 36) {
+                throw new IllegalArgumentException("Incomplete Java chest menu");
+            }
+            for (int index = 0; index < ids.size(); index++) {
+                if (!ids.contains(index)) {
+                    throw new IllegalArgumentException("Missing Java chest slot " + index);
+                }
+            }
+        }
+    }
+
+    private static final class Controller implements UiBindings {
+
+        private static final Set<String> ACTIONS = Set.of("button.container_take_all_place_all", "button.container_take_half_place_one",
+                "button.container_auto_place", "button.drop_one", "button.drop_all", "button.coalesce_stack", "button.shape_drawing",
+                "button.container_slot_hovered");
+        private final Map<String, Collection> collections = new HashMap<>();
+        private final Map<String, JsonElement> globals = new HashMap<>();
+
+        private Controller(final MenuView menu) {
+            final Map<Integer, Slot> slots = new HashMap<>();
+            menu.slots.forEach(slot -> slots.put(slot.javaSlot, slot));
+            this.collections.put("container_items", collection(slots, 0, menu.kind.containerSlots));
+            this.collections.put("inventory_items", collection(slots, menu.kind.containerSlots, 27));
+            this.collections.put("hotbar_items", collection(slots, menu.kind.containerSlots + 27, 9));
+            this.globals.put("$container_title", new JsonPrimitive(menu.title));
+            this.globals.put("$thistext", new JsonPrimitive(menu.title));
+            this.globals.put("$desktop_screen", new JsonPrimitive(true));
+            this.globals.put("$pocket_screen", new JsonPrimitive(false));
+            this.globals.put("#is_using_gamepad", new JsonPrimitive(false));
+            this.globals.put("#is_using_touch", new JsonPrimitive(false));
+            this.globals.putAll(menu.cursor);
+            final JsonObject cursorReference = new JsonObject();
+            cursorReference.addProperty("cursor", true);
+            this.globals.put("#inventory_selected_item", cursorReference);
+        }
+
+        private static Collection collection(final Map<Integer, Slot> slots, final int first, final int size) {
+            final List<Map<String, JsonElement>> entries = new ArrayList<>();
+            for (int index = 0; index < size; index++) {
+                final Slot slot = slots.get(first + index);
+                final Map<String, JsonElement> values = new HashMap<>(slot.presentation);
+                final JsonObject reference = new JsonObject();
+                reference.addProperty("java_slot", slot.javaSlot);
+                values.put("#item_renderer_data", reference);
+                values.put("#collection_index", new JsonPrimitive(index));
+                entries.add(values);
+            }
+            return new Collection(entries, Map.of("#collection_total_items", new JsonPrimitive(size)));
+        }
+
+        @Override
+        public Map<String, JsonElement> globals() {
+            return this.globals;
+        }
+
+        @Override
+        public String defaultCollection() {
+            return "container_items";
+        }
+
+        @Override
+        public Collection collection(final String name, final Scope parent) {
+            final Collection result = this.collections.get(name);
+            if (result == null) {
+                throw new IllegalArgumentException("Unsupported inventory collection " + name);
+            }
+            return result;
+        }
+
+        @Override
+        public Map<String, JsonElement> variables(final Scope scope) {
+            return scope == null ? Map.of() : this.collection(scope.collection(), scope.parent()).entries().get(scope.index());
+        }
+
+        @Override
+        public Map<String, JsonElement> bindings(final Scope scope) {
+            final Map<String, JsonElement> values = new HashMap<>(this.globals);
+            values.putAll(this.variables(scope));
+            return values;
+        }
+
+        @Override
+        public String factoryKey() {
+            return "";
+        }
+
+        @Override
+        public void decorate(final JsonObject node, final JsonObject control, final Map<String, JsonElement> resolved, final Scope scope) {
+            if (scope != null) {
+                final JsonObject reference = this.variables(scope).get("#item_renderer_data").getAsJsonObject();
+                node.addProperty("inventory_slot", reference.get("java_slot").getAsInt());
+                node.addProperty("collection", scope.collection());
+                node.addProperty("collection_index", scope.index());
+            } else if ("inventory_item_renderer".equals(JsonUiProgram.string(node, "renderer"))
+                    && resolved.get("#item_id_aux") instanceof JsonObject reference && reference.has("cursor")) {
+                node.addProperty("inventory_cursor", true);
+            }
+            if ("label".equals(JsonUiProgram.string(node, "type"))) {
+                final String countSource = countSource(control, resolved);
+                if (scope != null && "#inventory_stack_count".equals(countSource)) {
+                    node.addProperty("inventory_count", "slot");
+                } else if ("#inventory_selected_item_stack_count".equals(countSource)) {
+                    node.addProperty("inventory_count", "cursor");
+                }
+            }
+            if (!node.has("button_mappings") || !node.get("button_mappings").isJsonArray()) {
+                return;
+            }
+            final JsonArray actions = new JsonArray();
+            for (final JsonElement element : node.getAsJsonArray("button_mappings")) {
+                final JsonObject mapping = element.getAsJsonObject();
+                if (UiExpression.truth(JsonUiProgram.resolveValue(mapping.get("ignored"), resolved, 0))) {
+                    continue;
+                }
+                final String action = UiExpression.text(JsonUiProgram.resolveValue(mapping.get("to_button_id"), resolved, 0));
+                if (scope != null && ACTIONS.contains(action)) {
+                    final JsonObject translated = mapping.deepCopy();
+                    translated.addProperty("to_button_id", action);
+                    actions.add(translated);
+                } else if (Set.of("button.menu_exit", "button.try_menu_exit").contains(action)) {
+                    node.addProperty("inventory_command", "close");
+                }
+            }
+            if (!actions.isEmpty()) {
+                node.add("inventory_actions", actions);
+            }
+        }
+
+        private static String countSource(final JsonObject control, final Map<String, JsonElement> values) {
+            String source = JsonUiProgram.bindingName(control, "text", values);
+            final JsonElement bindings = control.has("bindings") && control.get("bindings").isJsonArray()
+                    ? control.get("bindings") : JsonUiProgram.resolveValue(control.get("bindings"), values, 0);
+            if (!bindings.isJsonArray()) {
+                return source;
+            }
+            for (final JsonElement element : bindings.getAsJsonArray()) {
+                final JsonObject binding = element.getAsJsonObject();
+                if ("none".equals(JsonUiProgram.bindingName(binding, "binding_type", values))
+                        || UiExpression.truth(JsonUiProgram.resolveValue(binding.get("ignored"), values, 0))) {
+                    continue;
+                }
+                final String expression = JsonUiProgram.bindingName(binding,
+                        binding.has("source_property_name") ? "source_property_name" : "binding_name", values);
+                final String target = binding.has("target_property_name") ? JsonUiProgram.bindingName(binding, "target_property_name", values)
+                        : binding.has("binding_name_override") ? JsonUiProgram.bindingName(binding, "binding_name_override", values) : expression;
+                if ("#text".equals(target)) {
+                    source = JsonUiProgram.bindingName(binding, "source_control_name", values).isEmpty() ? expression : "";
+                }
+            }
+            return source;
+        }
+    }
+
+}

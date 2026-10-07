@@ -20,6 +20,8 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.Tag;
@@ -414,18 +416,20 @@ public final class InventoryPackets {
                     }
 
                     wrapper.write(Types.VAR_INT, (int) containerId); // container id
-                    wrapper.write(
-                            Types.VAR_INT,
-                            screenType == ContainerType.CONTAINER && size == 54
+                    final int javaMenuId = screenType == ContainerType.CONTAINER && size == 54
                                     ? BedrockProtocol.MAPPINGS.getJavaMenuId(
                                             "minecraft:generic_9x6")
                                     : BedrockProtocol.MAPPINGS
                                             .getBedrockToJavaContainers()
-                                            .get(screenType)); // type
+                                            .get(screenType);
+                    wrapper.write(Types.VAR_INT, javaMenuId); // type
                     wrapper.write(Types.TAG, TextUtil.textComponentToNbt(container.title())); // title
                     if (container instanceof LecternContainer lectern) {
                         lectern.sendInitialState();
                     }
+                    final String conditionTitle = blockEntity != null && blockEntity.tag().get("CustomName") instanceof StringTag name
+                            ? name.getValue() : container.title().asLegacyFormatString();
+                    sendNativeContainerPresentation(wrapper, javaMenuId, conditionTitle);
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_CLOSE,
@@ -1273,6 +1277,26 @@ public final class InventoryPackets {
                     // 9)
                     wrapper.write(Types.BOOLEAN, includeData); // include data
                 });
+    }
+
+    static void sendNativeContainerPresentation(final PacketWrapper wrapper, final int javaMenuId, final String conditionTitle) {
+        if (!wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerMessage.CHANNEL)) {
+            return;
+        }
+        final ContainerUi.Kind kind = javaMenuId == BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:generic_9x3")
+                ? ContainerUi.Kind.CHEST_3_ROWS : javaMenuId == BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:generic_9x6")
+                ? ContainerUi.Kind.CHEST_6_ROWS : null;
+        final var message = wrapper.user().get(NativeContainerUiState.class).prepare(
+                wrapper.get(Types.VAR_INT, 0), kind, conditionTitle, wrapper.user().get(ResourcePackStorage.class).getContainerUi());
+        if (message == null) {
+            return;
+        }
+        wrapper.send(BedrockProtocol.class);
+        wrapper.cancel();
+        final PacketWrapper presentation = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+        presentation.write(Types.STRING, NativeContainerMessage.CHANNEL);
+        presentation.write(NativeContainerMessage.TYPE, message);
+        presentation.send(BedrockProtocol.class);
     }
 
     private static Dialog createFormDialog(final UserConnection user, final int id, final Form form,

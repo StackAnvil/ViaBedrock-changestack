@@ -725,6 +725,9 @@ public final class EntityMetadataRewriter {
                     updateArmorStandFlags(entity, javaEntityData);
                 }
             }
+            case HITBOX -> {
+                // Retained metadata drives separate picking targets after the full sparse update.
+            }
             case AGENT, BALLOON_ANCHOR -> {
             } // Education edition only, ignore
             default -> {

@@ -41,15 +41,19 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
 import net.raphimc.viabedrock.api.model.entity.*;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.EntityLink;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -64,7 +68,9 @@ public class EntityTracker extends StoredObject {
     private final EntityReferenceTracker references = new EntityReferenceTracker(this::getEntityByUid);
 
     private final AtomicInteger idCounter = new AtomicInteger(2);
+    private final InteractionHitboxProxies pickingHitboxes;
 
+    private final Map<Long, NativeActorPickingMessage.Snapshot> publishedPicking = new HashMap<>();
     private boolean nativeActorsJoined;
     private ClientPlayerEntity clientPlayerEntity = null;
     private final Long2ObjectMap<Entity> entities = new Long2ObjectOpenHashMap<>();
@@ -77,6 +83,8 @@ public class EntityTracker extends StoredObject {
 
     public EntityTracker(final UserConnection user) {
         super(user);
+        this.pickingHitboxes = new InteractionHitboxProxies(this::getNextJavaEntityId,
+                change -> InteractionHitboxProxies.send(this.user(), change));
     }
 
     public Entity addEntity(final long uniqueId, final long runtimeId, final String type, final EntityTypes26_3 javaType) {
@@ -327,6 +335,7 @@ public class EntityTracker extends StoredObject {
     public void markNativeActorsJoined() {
         this.nativeActorsJoined = true;
         this.sendNativeActorSnapshots();
+        this.sendNativePickingSnapshots();
         this.sendMovementEffectSnapshots();
         this.sendUnderwaterMovementSnapshots();
         this.sendFlightMovementSnapshot();
@@ -340,6 +349,40 @@ public class EntityTracker extends StoredObject {
 
     public void sendNativeActorSnapshots() {
         this.entities.values().forEach(Entity::sendNativeActorSnapshot);
+    }
+
+    public void sendNativePickingSnapshots() {
+        this.entities.values().forEach(entity -> this.sendNativePickingSnapshot(entity, true));
+    }
+
+    private boolean nativePickingAvailable() {
+        return this.nativeActorsJoined && this.user().getProtocolInfo().getServerState() == com.viaversion.viaversion.api.protocol.packet.State.PLAY
+                && this.user().has(ChannelStorage.class)
+                && this.user().get(ChannelStorage.class).hasChannel(NativeActorMessage.CHANNEL)
+                && this.user().get(ChannelStorage.class).hasChannel(NativeActorPickingMessage.CHANNEL);
+    }
+
+    private void sendNativePickingSnapshot(final Entity entity, final boolean force) {
+        if (entity instanceof ClientPlayerEntity || !this.nativePickingAvailable()) {
+            return;
+        }
+        final var actor = entity.nativeActorSnapshot();
+        final var parts = this.pickingHitboxes.parts(entity.uniqueId()).stream().map(proxy -> {
+            final var size = proxy.box().dimensions();
+            return new NativeActorPickingMessage.Part(proxy.uuid(), size.x(), size.y(), size.z());
+        }).toList();
+        final var snapshot = new NativeActorPickingMessage.Snapshot(entity.javaUuid(), actor.lifetime(), parts);
+        if (force || !snapshot.equals(this.publishedPicking.get(entity.uniqueId()))) {
+            this.sendNativePickingMessage(snapshot);
+            this.publishedPicking.put(entity.uniqueId(), snapshot);
+        }
+    }
+
+    private void sendNativePickingMessage(final NativeActorPickingMessage message) {
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        packet.write(Types.STRING, NativeActorPickingMessage.CHANNEL);
+        packet.write(NativeActorPickingMessage.TYPE, message);
+        packet.send(BedrockProtocol.class);
     }
 
     public void sendMovementEffectSnapshots() {
@@ -394,12 +437,26 @@ public class EntityTracker extends StoredObject {
 
     public void entitySpawned(final Entity entity) {
         EntityReferenceTracker.sendUpdates(this.user(), this.references.actorSpawned(entity));
+        if (!(entity instanceof ClientPlayerEntity)) {
+            this.pickingHitboxes.spawn(entity.uniqueId(), entity.position(), entity.pickingHitboxes());
+            this.sendNativePickingSnapshot(entity, false);
+        }
+    }
+
+    public void refreshPickingHitboxes(final Entity entity) {
+        this.pickingHitboxes.update(entity.uniqueId(), entity.position(), entity.pickingHitboxes());
+        this.sendNativePickingSnapshot(entity, false);
     }
 
     public static void removeEntityReferences(final UserConnection user, final Entity entity) {
         if (user != null) {
             final EntityTracker tracker = user.get(EntityTracker.class);
             if (tracker != null) {
+                tracker.pickingHitboxes.remove(entity.uniqueId());
+                final var published = tracker.publishedPicking.remove(entity.uniqueId());
+                if (published != null && tracker.nativePickingAvailable()) {
+                    tracker.sendNativePickingMessage(new NativeActorPickingMessage.Remove(published.owner(), published.lifetime()));
+                }
                 EntityReferenceTracker.sendUpdates(user, tracker.references.actorRemoved(entity));
             }
         }
@@ -410,8 +467,25 @@ public class EntityTracker extends StoredObject {
     }
 
     public Entity getEntityByJid(final int javaId) {
+        final var proxy = this.pickingHitboxes.alias(javaId);
+        if (proxy != null) {
+            return this.entities.get(proxy.ownerId());
+        }
         final Long uniqueId = this.javaIdToUniqueId.get(javaId);
         return uniqueId == null ? null : this.entities.get(uniqueId.longValue());
+    }
+
+    /** Java interaction coordinates are relative to the clicked frontend target. */
+    public Position3f interactionClickPosition(final int javaId, final Vector3d relative) {
+        final var proxy = this.pickingHitboxes.alias(javaId);
+        if (proxy != null) {
+            return proxy.clickPosition(relative);
+        }
+        final Entity entity = this.getEntityByJid(javaId);
+        if (entity == null) {
+            throw new IllegalArgumentException("Unknown interaction target");
+        }
+        return entity.position().add((float) relative.x(), (float) relative.y(), (float) relative.z());
     }
 
     public ItemFrame getItemFrameByJid(final int javaId) {

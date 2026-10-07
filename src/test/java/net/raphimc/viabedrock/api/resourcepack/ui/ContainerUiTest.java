@@ -1,0 +1,161 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2026 RK_01/RaphiMC and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.api.resourcepack.ui;
+
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ContainerUiTest {
+
+    private static final String UI = """
+            {"namespace":"chest",
+             "small_chest_screen":{"$screen_content":"chest.panel","variables":[
+               {"requires":"($container_title = 'Alternative')","$screen_content":"chest.alternative"}]},
+             "large_chest_screen":{"$screen_content":"chest.panel"},
+             "alternative@chest.panel":{"size":[220,180]},
+             "small_chest_panel@chest.panel":{},"large_chest_panel@chest.panel":{},
+             "panel":{"type":"panel","controls":[
+               {"title":{"type":"label","text":"$container_title"}},
+               {"external":{"type":"grid","collection_name":"container_items","grid_item_template":"chest.cell"}},
+               {"storage":{"type":"grid","collection_name":"inventory_items","grid_item_template":"chest.cell"}},
+               {"hotbar":{"type":"grid","collection_name":"hotbar_items","grid_item_template":"chest.cell"}},
+               {"mirror@chest.cell":{"collection_name":"hotbar_items","collection_index":2}},
+               {"cursor":{"type":"custom","renderer":"inventory_item_renderer","bindings":[
+                 {"binding_name":"#inventory_selected_item","binding_name_override":"#item_id_aux"}]}},
+               {"close":{"type":"button","button_mappings":[{"to_button_id":"button.menu_exit"}]}}]},
+             "cell":{"type":"button","$take":"button.container_take_half_place_one","button_mappings":[
+                {"from_button_id":"button.menu_select","to_button_id":"button.container_take_all_place_all"},
+                {"from_button_id":"button.menu_secondary_select","to_button_id":"$take"}],"controls":[
+               {"icon":{"type":"custom","renderer":"inventory_item_renderer","bindings":[
+                 {"binding_name":"#item_renderer_data","binding_name_override":"#item_id_aux"}]}},
+               {"count":{"type":"label","bindings":[{"binding_name":"#inventory_stack_count","binding_name_override":"#text"}]}},
+               {"durability":{"type":"custom","renderer":"progress_bar_renderer","property_bag":{"is_durability":true,"round_value":true,"drop_shadow":true},"bindings":[
+                 {"binding_name":"#item_durability_visible","binding_name_override":"#touch_progress_bar_visible"},
+                 {"binding_name":"#item_durability_total_amount","binding_name_override":"#progress_bar_total_amount"},
+                 {"binding_name":"#item_durability_current_amount","binding_name_override":"#progress_bar_current_amount"}]}}]}}
+            """;
+
+    private static ContainerUi ui() {
+        return new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", UI.getBytes(StandardCharsets.UTF_8)))));
+    }
+
+    private static ContainerUi.MenuView menu(final ContainerUi.Kind kind, final String title, final int amount) {
+        final int external = kind == ContainerUi.Kind.CHEST_3_ROWS ? 27 : 54;
+        final List<ContainerUi.Slot> slots = new ArrayList<>();
+        for (int index = 0; index < external + 36; index++) {
+            slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index == 0 ? amount : index),
+                    "#item_durability_visible", new JsonPrimitive(index == 0), "#item_durability_total_amount", new JsonPrimitive(100),
+                    "#item_durability_current_amount", new JsonPrimitive(index == 0 ? 45 : 100))));
+        }
+        Collections.reverse(slots);
+        return new ContainerUi.MenuView(7, kind, title, slots, Map.of("#inventory_selected_item_stack_count", new JsonPrimitive(3)));
+    }
+
+    private static List<JsonObject> nodes(final JsonObject root) {
+        final List<JsonObject> result = new ArrayList<>();
+        result.add(root);
+        root.getAsJsonArray("children").forEach(child -> result.addAll(nodes(child.getAsJsonObject())));
+        return result;
+    }
+
+    @Test
+    void chestFamiliesKeepDistinctActualSlotAddressesAndMirroredControls() {
+        for (final ContainerUi.Kind kind : ContainerUi.Kind.values()) {
+            final int external = kind == ContainerUi.Kind.CHEST_3_ROWS ? 27 : 54;
+            final var scene = ui().resolve(menu(kind, "Actual title", 16));
+            assertNotNull(scene);
+            assertEquals(7, scene.get("menu_id").getAsInt());
+            final List<JsonObject> nodes = nodes(scene.getAsJsonObject("root"));
+            final Set<Integer> addresses = nodes.stream().filter(node -> node.has("inventory_slot"))
+                    .map(node -> node.get("inventory_slot").getAsInt()).collect(java.util.stream.Collectors.toSet());
+            assertEquals(external + 36, addresses.size());
+            assertTrue(addresses.containsAll(java.util.stream.IntStream.range(0, external + 36).boxed().toList()));
+            final var mirrors = nodes.stream().filter(node -> "mirror".equals(JsonUiProgram.string(node, "name"))).toList();
+            assertEquals(1, mirrors.size());
+            assertEquals(external + 29, mirrors.getFirst().get("inventory_slot").getAsInt());
+            assertEquals("hotbar_items", mirrors.getFirst().get("collection").getAsString());
+            assertEquals(2, mirrors.getFirst().getAsJsonArray("inventory_actions").size());
+            assertTrue(nodes.stream().anyMatch(node -> node.has("inventory_cursor") && node.get("inventory_cursor").getAsBoolean()));
+            assertTrue(nodes.stream().anyMatch(node -> "close".equals(JsonUiProgram.string(node, "inventory_command"))));
+            assertFalse(nodes.stream().anyMatch(node -> node.has("action") || node.has("input")));
+            assertFalse(scene.has("form") || scene.has("values"));
+        }
+    }
+
+    @Test
+    void livePresentationChangesResolveWithoutChangingSlotIdentityOrResponseDomain() {
+        final var first = ui().resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Initial", 16));
+        final var second = ui().resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Alternative", 8));
+        assertNotNull(second);
+        assertEquals(220, second.getAsJsonObject("root").getAsJsonArray("size").get(0).getAsInt());
+        for (final var scene : List.of(first, second)) {
+            final var nodes = nodes(scene.getAsJsonObject("root"));
+            final var count = nodes.stream().filter(node -> node.has("inventory_slot") && node.get("inventory_slot").getAsInt() == 0
+                    && "count".equals(JsonUiProgram.string(node, "name"))).findFirst().orElseThrow();
+            assertEquals(scene == first ? "16" : "8", count.get("text").getAsString());
+            final var bar = nodes.stream().filter(node -> node.has("inventory_slot") && node.get("inventory_slot").getAsInt() == 0
+                    && "durability".equals(JsonUiProgram.string(node, "name"))).findFirst().orElseThrow();
+            assertTrue(bar.get("touch_progress_bar_visible").getAsBoolean());
+            assertEquals(100, bar.get("progress_bar_total_amount").getAsInt());
+            assertEquals(45, bar.get("progress_bar_current_amount").getAsInt());
+            assertTrue(bar.getAsJsonObject("property_bag").get("is_durability").getAsBoolean());
+            assertTrue(bar.getAsJsonObject("property_bag").get("round_value").getAsBoolean());
+        }
+    }
+
+    @Test
+    void exportedProgramsKeepAuthoredConditionsAndLiveMenuResolution() {
+        for (final var kind : ContainerUi.Kind.values()) {
+            final var exported = ui().exportProgram(kind, "Alternative");
+            assertNotNull(exported);
+            final var replay = ContainerUi.fromProgram(exported);
+            assertEquals(ui().resolve(menu(kind, "Alternative", 8)), replay.resolve(menu(kind, "Alternative", 8)));
+            assertFalse(exported.has("form"));
+        }
+        assertNull(new ContainerUi(new JsonUiProgram(List.of())).exportProgram(ContainerUi.Kind.CHEST_3_ROWS, "Actual"));
+    }
+
+    @Test
+    void countProvenanceRetainsActualSourcesWithoutSuppressingOtherNumericLabels() {
+        final String definitions = UI.replace("\"text\":\"$container_title\"", "\"text\":\"#inventory_selected_item_stack_count\"")
+                .replace("{\"count\":{", "{\"direct\":{\"type\":\"label\",\"$source\":\"#inventory_stack_count\",\"text\":\"$source\"}},"
+                        + "{\"number\":{\"type\":\"label\",\"text\":\"16\"}},"
+                        + "{\"override\":{\"type\":\"label\",\"text\":\"#inventory_stack_count\",\"bindings\":["
+                        + "{\"binding_name\":\"#item_durability_current_amount\",\"binding_name_override\":\"#text\"}]}},{\"count\":{");
+        final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", definitions.getBytes(StandardCharsets.UTF_8)))));
+        final var scene = ui.resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 16));
+        assertNotNull(scene);
+        for (final var node : nodes(scene.getAsJsonObject("root"))) {
+            switch (JsonUiProgram.string(node, "name")) {
+                case "count", "direct" -> assertEquals("slot", node.get("inventory_count").getAsString());
+                case "title" -> assertEquals("cursor", node.get("inventory_count").getAsString());
+                case "number", "override" -> assertFalse(node.has("inventory_count"));
+                default -> { }
+            }
+        }
+    }
+
+    @Test
+    void invalidAndIncompleteMenusCannotInventSlotAssociations() {
+        final var complete = menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 1);
+        final var slots = new ArrayList<>(complete.slots());
+        slots.removeFirst();
+        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.MenuView(7, complete.kind(), complete.title(), slots, Map.of()));
+        slots.add(slots.getFirst());
+        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.MenuView(7, complete.kind(), complete.title(), slots, Map.of()));
+        slots.set(0, new ContainerUi.Slot(80, Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.MenuView(7, complete.kind(), complete.title(), slots, Map.of()));
+    }
+
+}

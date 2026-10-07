@@ -40,6 +40,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -289,6 +290,7 @@ class ContainerLifecyclePacketTest {
         private Fixture() {
             when(this.user.get(any())).thenAnswer(call -> this.storage.get(call.getArgument(0)));
             this.storage.put(InventoryTracker.class, this.inventory);
+            this.storage.put(ChannelStorage.class, new ChannelStorage());
             this.storage.put(InventoryRequestTracker.class, new InventoryRequestTracker(this.user));
             when(this.entities.getClientPlayer()).thenReturn(this.player);
             this.storage.put(EntityTracker.class, this.entities);
