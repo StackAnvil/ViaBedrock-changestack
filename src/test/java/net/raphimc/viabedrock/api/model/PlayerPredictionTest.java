@@ -110,6 +110,12 @@ class PlayerPredictionTest {
             storage.remember(tick, prediction);
             assertEquals(1000L + tick, storage.clientFrame(tick));
         }
+        assertEquals(513, storage.inputTick());
+        assertEquals(1513, storage.inputFrame());
+        storage.remember(514, null);
+        assertEquals(514, storage.inputTick());
+        assertEquals(-1, storage.inputFrame());
+        assertEquals(1513, storage.clientFrame(513));
         assertEquals(-1, storage.clientFrame(1));
         assertEquals(1002, storage.clientFrame(2));
         assertEquals(-1, storage.clientFrame(514));

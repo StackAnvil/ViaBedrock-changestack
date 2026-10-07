@@ -720,9 +720,6 @@ public final class ClientPlayerPackets {
             clientPlayer.tick();
             final Entity vehicle = predictedVehicle(entityTracker, clientPlayer);
             final boolean completedPrediction = prediction != null && vehicle == null && clientPlayer.dimensionChangeInfo() == null;
-            if (prediction != null) {
-                predictionStorage.remember(clientPlayer.age(), prediction);
-            }
 
             if (completedPrediction ? prediction.groundJump() : prevOnGround && clientPlayer.inputFlags().contains(InputFlag.JUMP)) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.StartJumping);
@@ -866,6 +863,7 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.VAR_INT, NewInteractionModel.Touch.getValue()); // interaction mode
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().x()); // interact pitch
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().y()); // interact yaw
+            predictionStorage.remember(clientPlayer.age(), prediction);
             wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, (long) clientPlayer.age()); // tick
             wrapper.write(BedrockTypes.POSITION_3F, velocity); // delta
             final BedrockInventoryTransaction itemInteraction = clientPlayer.authInputItemInteraction();

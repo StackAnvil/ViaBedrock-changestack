@@ -32,8 +32,11 @@ public final class MovementEffectPackets {
                 wrapper.cancel();
                 return;
             }
-            final long frame = wrapper.user().get(PlayerPredictionStorage.class).clientFrame(tick);
-            final MovementEffect effect = new MovementEffect(entity.javaId(), type, duration, tick, frame);
+            final PlayerPredictionStorage predictions = wrapper.user().get(PlayerPredictionStorage.class);
+            final long frame = predictions.clientFrame(tick);
+            final boolean localPlayer = entity == wrapper.user().get(EntityTracker.class).getClientPlayer();
+            final MovementEffect effect = new MovementEffect(entity.javaId(), type, duration, tick, frame,
+                    localPlayer ? predictions.inputTick() : 0, localPlayer ? predictions.inputFrame() : -1);
             entity.setMovementEffect(effect);
             if (wrapper.user().get(ChannelStorage.class).hasChannel(MovementEffect.CHANNEL)) {
                 wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);

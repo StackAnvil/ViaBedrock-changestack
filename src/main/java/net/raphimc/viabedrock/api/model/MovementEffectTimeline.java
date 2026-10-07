@@ -30,7 +30,7 @@ public final class MovementEffectTimeline {
         final Map<MovementEffectType, EffectState> actorEffects = this.effects.computeIfAbsent(effect.entityId(), ignored -> new EnumMap<>(MovementEffectType.class));
         final EffectState previous = actorEffects.get(type);
         final long frame = this.completedFrame + 1;
-        final boolean knownIncomingState = effect.clientFrame() >= 0 || effect.duration() <= 0;
+        final boolean knownIncomingState = effect.hasTiming();
         final boolean forced = previous != null && knownIncomingState
                 && previous.effect().activeAt(frame) != effect.activeAt(frame);
         // Native commands clear their ordering timestamp after application. Only local prediction
@@ -62,12 +62,12 @@ public final class MovementEffectTimeline {
         final MovementEffect previous = state == null ? null : state.effect();
         final long frame = this.completedFrame + 1;
         if (previous != null && previous.activeAt(frame)
-                && (previous.duration() == -1 || previous.duration() - (frame - previous.clientFrame()) > 100)) {
+                && (previous.remainingAt(frame) == -1 || previous.remainingAt(frame) > 100)) {
             return;
         }
         // Keep the wire tick as evidence, separately from the native local ordering timestamp.
         actorEffects.put(type, new EffectState(new MovementEffect(entityId, type.getValue(), 100,
-                previous == null ? 0 : previous.serverTick(), frame), frame));
+                previous == null ? 0 : previous.serverTick(), frame, 0, -1), frame));
     }
 
     private boolean hasEffect(final int entityId, final MovementEffectType type) {

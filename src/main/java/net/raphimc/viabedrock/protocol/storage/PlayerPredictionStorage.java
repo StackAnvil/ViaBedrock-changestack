@@ -24,6 +24,8 @@ public final class PlayerPredictionStorage implements StorableObject {
     private int historyIndex;
     private int historyCount;
     private PlayerPrediction pending;
+    private long inputTick;
+    private long inputFrame = -1;
     private PlayerPosture posture = PlayerPosture.STANDING;
     private final SneakingInputState sneakingInput = new SneakingInputState();
 
@@ -41,12 +43,25 @@ public final class PlayerPredictionStorage implements StorableObject {
         return prediction != null && prediction.matches(position) ? prediction : null;
     }
 
-    /** Bind the accepted Java frame to the exact tick sent in PlayerAuthInput. */
+    /** Record an emitted input tick and invalidate its clock binding when no matching frame exists. */
     public void remember(final long inputTick, final PlayerPrediction prediction) {
+        this.inputTick = inputTick;
+        this.inputFrame = prediction == null ? -1 : prediction.frameId();
+        if (prediction == null) {
+            return;
+        }
         this.inputTicks[this.historyIndex] = inputTick;
         this.clientFrames[this.historyIndex] = prediction.frameId();
         this.historyIndex = (this.historyIndex + 1) % HISTORY_SIZE;
         this.historyCount = Math.min(this.historyCount + 1, HISTORY_SIZE);
+    }
+
+    public long inputTick() {
+        return this.inputTick;
+    }
+
+    public long inputFrame() {
+        return this.inputFrame;
     }
 
     public long clientFrame(final long inputTick) {

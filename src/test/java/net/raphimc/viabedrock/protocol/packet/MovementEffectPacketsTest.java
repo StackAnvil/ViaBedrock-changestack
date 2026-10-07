@@ -82,7 +82,7 @@ class MovementEffectPacketsTest {
                         BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, tick);
                         final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.MOVEMENT_EFFECT, input, user);
                         new TestProtocol().translate(packet);
-                        final MovementEffect effect = new MovementEffect(player.javaId(), type, -1, tick, tick == 91 ? 42 : -1);
+                        final MovementEffect effect = new MovementEffect(player.javaId(), type, -1, tick, tick == 91 ? 42 : -1, 91, 42);
                         assertEquals(effect, player.movementEffect(MovementEffectType.getByValue(type)));
                         assertEquals(!supported, packet.isCancelled());
                         if (supported) {
