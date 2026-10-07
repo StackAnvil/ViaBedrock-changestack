@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Assumptions;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -27,6 +29,31 @@ class CustomBlockLightingTest {
         assertEquals(0, CustomBlockLighting.maximumLight(0, 0, 0, 0));
         // Smooth channels can retain fractional levels after interpolation.
         assertEquals(0x00BD00E7, CustomBlockLighting.maximumLight(0x002400E7, 0x00BD0008, 0, 0x008400C9));
+    }
+
+    @Test
+    void emissionPreservesSkylightAndFacePlaneUsesNativeTolerance() {
+        assertEquals(0x003000F0, CustomBlockFaceLighting.withBlockEmission(0x00300020, 15));
+        assertEquals(0x00F00080, CustomBlockFaceLighting.withBlockEmission(0x00F00080, 7));
+        for (final var direction : CustomBlockCulling.Direction.values()) {
+            final float boundary = direction.positive() ? 0.9995F : 0.0005F;
+            assertTrue(CustomBlockFaceLighting.outerPlane(direction, boundary));
+            assertFalse(CustomBlockFaceLighting.outerPlane(direction, direction.positive() ? Math.nextDown(boundary) : Math.nextUp(boundary)));
+            assertTrue(CustomBlockFaceLighting.outerPlane(direction, direction.positive() ? Math.nextUp(boundary) : Math.nextDown(boundary)));
+        }
+    }
+
+    @Test
+    void insetFaceUsesSourceLightAndOutsideAmbientSample() {
+        final var face = CustomBlockFaceLighting.sample(CustomBlockCulling.Direction.UP, false, true, 0x003000E0,
+                new CustomBlockLighting(1F, false), 0.5F, (x, y, z) -> new CustomBlockFaceLighting.Sample(
+                        y == 0 ? 0x00600040 : 0x00F000F0, y == 0 ? 1F : 0.2F, false));
+        for (boolean inner : new boolean[]{false, true}) {
+            for (boolean outer : new boolean[]{false, true}) {
+                assertEquals(0x006000E0, face.corner(inner, outer).light());
+                assertEquals(0.8F, face.corner(inner, outer).shade());
+            }
+        }
     }
 
     @Test
@@ -70,6 +97,37 @@ class CustomBlockLightingTest {
                 assertEquals(javaLight(sample.get("light").getAsInt()), CustomBlockLighting.maximumLight(
                         javaLight(inputs.get(0).getAsInt()), javaLight(inputs.get(1).getAsInt()),
                         javaLight(inputs.get(2).getAsInt()), javaLight(inputs.get(3).getAsInt())));
+            }
+        }
+    }
+
+    @Test
+    void nativeNeighborhoodSelectionMatchesAllFacesAndBlockers() throws Exception {
+        final String fixture = System.getProperty("stackanvil.test.nativeNeighborhood");
+        Assumptions.assumeTrue(fixture != null);
+        final var cases = JsonParser.parseString(Files.readString(Path.of(fixture))).getAsJsonObject().getAsJsonArray("cases");
+        assertFalse(cases.isEmpty());
+        for (final var value : cases) {
+            final var row = value.getAsJsonObject();
+            final var direction = CustomBlockCulling.Direction.values()[row.get("face").getAsInt()];
+            final var samples = new HashMap<List<Integer>, CustomBlockFaceLighting.Sample>();
+            for (final var element : row.getAsJsonArray("samples")) {
+                final var sample = element.getAsJsonObject();
+                final var offset = sample.getAsJsonArray("offset");
+                samples.put(List.of(offset.get(0).getAsInt(), offset.get(1).getAsInt(), offset.get(2).getAsInt()),
+                        new CustomBlockFaceLighting.Sample(javaLight(sample.get("light").getAsInt()), sample.get("ambient").getAsFloat(), sample.get("opaque").getAsBoolean()));
+            }
+            final var actual = CustomBlockFaceLighting.sample(direction, row.get("outer").getAsInt() != 0, row.get("ownSolid").getAsInt() != 0,
+                    javaLight(row.get("sourceLight").getAsInt()), new CustomBlockLighting(1F, true), 0.8F,
+                    (x, y, z) -> samples.get(List.of(x, y, z)));
+            // Physical native vertex order, independently recorded by the original face emitters.
+            final int[][] cornerOrder = {{0, 2, 3, 1}, {1, 3, 2, 0}, {2, 0, 1, 3}, {3, 1, 0, 2}, {3, 1, 0, 2}, {2, 0, 1, 3}};
+            for (int i = 0; i < 4; i++) {
+                final int index = cornerOrder[direction.ordinal()][i];
+                final var corner = actual.corner((index & 1) != 0, (index & 2) != 0);
+                final var expected = row.getAsJsonArray("corners").get(i).getAsJsonObject();
+                assertEquals(javaLight(expected.get("light").getAsInt()), corner.light());
+                assertEquals(expected.get("color").getAsFloat(), corner.shade(), 2E-7F);
             }
         }
     }
