@@ -50,7 +50,7 @@ class GlideMovementTest {
             new Case(1.6333389F, -3.0968435F, -0.2979446F, 14.151753F, 2026.8854F, -48.434772F, -5738.8184F, false,
                     0x3FE210F8, 0xC0314FC9, 0xBF0E7392),
             new Case(0.82603735F, -2.439322F, 1.9346125F, 31.666914F, 7057.995F, 54.236145F, 5645.232F, true,
-                    0x3F761708, 0xC00E2D12, 0x3FB7B771)
+                    0x3F761708, 0xC00E2D13, 0x3FB7B771)
         };
         for (final Case value : cases) {
             final Position3f motion = GlideMovement.calculate(new Position3f(value.x(), value.y(), value.z()),

@@ -14,18 +14,22 @@ public final class BedrockTrigonometry {
     }
 
     public static float sine(final float radians) {
-        return SINE[(int) (radians * 10430.378F) & 65535];
+        return SINE[index(radians * 10430.378F)];
     }
 
     public static float cosine(final float radians) {
-        return SINE[(int) (radians * 10430.378F + 16384F) & 65535];
+        return SINE[index(radians * 10430.378F + 16384F)];
+    }
+
+    private static int index(final float value) {
+        // Native cvttss2si yields INT_MIN for invalid conversions, whose low 16 bits are zero.
+        return value >= -0x1p31F && value < 0x1p31F ? (int) value & 65535 : 0;
     }
 
     private static float[] sineTable() {
         final float[] values = new float[65536];
-        final float step = (2F * (float) Math.PI) / values.length;
         for (int index = 0; index < values.length; index++) {
-            values[index] = (float) Math.sin(index * step);
+            values[index] = (float) Math.sin(index / 10430.378F);
         }
         return values;
     }
