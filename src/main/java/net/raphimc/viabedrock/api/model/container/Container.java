@@ -530,14 +530,19 @@ public abstract class Container {
             return List.of();
         }
         final List<SlotRef> destinations = new ArrayList<>();
+        short singleJavaSlot = -1;
         for (final short javaSlot : state.javaSlots) {
             final SlotRef destination = this.resolveJavaSlot(clickContext.inventoryTracker, javaSlot);
             if (destination != null && this.canDistributeTo(clickContext, destination, cursor)) {
                 destinations.add(destination);
+                singleJavaSlot = javaSlot;
             }
         }
         if (destinations.isEmpty()) {
             return List.of();
+        }
+        if (destinations.size() == 1) {
+            return this.handlePickupClick(clickContext, singleJavaSlot, (byte) state.mode);
         }
 
         final int amountPerSlot = quickCraftAmount(cursor.amount(), destinations.size(), state.mode);

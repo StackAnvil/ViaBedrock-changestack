@@ -94,6 +94,136 @@ class BundleInventoryActionTest {
     }
 
     @Test
+    void singleSlotSecondaryQuickCraftExtractsCursorBundleAfterDuplicateAdds() throws Exception {
+        final Fixture f = new Fixture(true);
+        final BundleContainer bundle = f.bundle(0);
+        bundle.setItem(0, item(306, 4, 4));
+        f.inventory.getHudContainer().setItem(0, bundleItem(0));
+        assertTrue(f.screen.handleClick(0, (short) -999, (byte) 4, ContainerInput.QUICK_CRAFT));
+        assertTrue(f.screen.handleClick(0, (short) 39, (byte) 5, ContainerInput.QUICK_CRAFT));
+        assertTrue(f.screen.handleClick(0, (short) 39, (byte) 5, ContainerInput.QUICK_CRAFT));
+        final ItemStackRequestInfo request = f.click(-999, 6, ContainerInput.QUICK_CRAFT);
+        assertNotNull(request);
+        assertEquals(List.of(new ItemStackRequestAction.TakeAction(4, bundle.requestSlotInfo(0, 4),
+                f.screen.requestSlotInfo(3, 0))), request.actions());
+        assertEquals(4, f.screen.getItem(3).amount());
+        assertTrue(bundle.getItem(0).isEmpty());
+        assertEquals(bundleItem(0), f.inventory.getHudContainer().getItem(0));
+        f.requests.removeRequest(request.requestId());
+        f.screen.handleClick(0, (short) -999, (byte) 4, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 40, (byte) 5, ContainerInput.QUICK_CRAFT);
+        assertNull(f.click(-999, 6, ContainerInput.QUICK_CRAFT));
+        assertTrue(f.screen.getItem(4).isEmpty());
+        assertEquals(bundleItem(0), f.inventory.getHudContainer().getItem(0));
+    }
+
+    @Test
+    void secondaryQuickCraftIgnoresInvalidSlotsBeforeSingleSlotPickup() throws Exception {
+        final Fixture f = new Fixture(true);
+        f.screen.setItem(4, item(523, 3, 5));
+        final BundleContainer bundle = f.bundle(0);
+        bundle.setItem(0, item(306, 4, 4));
+        f.inventory.getHudContainer().setItem(0, bundleItem(0));
+        f.screen.handleClick(0, (short) -999, (byte) 4, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 999, (byte) 5, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 0, (byte) 5, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 5, (byte) 5, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 40, (byte) 5, ContainerInput.QUICK_CRAFT);
+        assertNull(f.click(-999, 6, ContainerInput.QUICK_CRAFT));
+        assertEquals(4, bundle.getItem(0).amount());
+        assertEquals(3, f.screen.getItem(4).amount());
+        assertEquals(523, f.screen.getItem(4).identifier());
+        assertEquals(bundleItem(0), f.inventory.getHudContainer().getItem(0));
+        f.screen.handleClick(0, (short) -999, (byte) 4, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 999, (byte) 5, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 0, (byte) 5, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 5, (byte) 5, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 40, (byte) 5, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 39, (byte) 5, ContainerInput.QUICK_CRAFT);
+        assertEquals(List.of(new ItemStackRequestAction.TakeAction(4, bundle.requestSlotInfo(0, 4),
+                f.screen.requestSlotInfo(3, 0))), f.click(-999, 6, ContainerInput.QUICK_CRAFT).actions());
+    }
+
+    @Test
+    void mismatchedQuickCraftPhaseClearsStateBeforeFreshBundleExtraction() throws Exception {
+        final Fixture f = new Fixture(true);
+        final BundleContainer bundle = f.bundle(0);
+        bundle.setItem(0, item(306, 4, 4));
+        f.inventory.getHudContainer().setItem(0, bundleItem(0));
+        f.screen.handleClick(0, (short) -999, (byte) 4, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 39, (byte) 5, ContainerInput.QUICK_CRAFT);
+        assertNull(f.click(-999, 2, ContainerInput.QUICK_CRAFT));
+        assertNull(f.click(-999, 6, ContainerInput.QUICK_CRAFT));
+        assertEquals(4, bundle.getItem(0).amount());
+        assertTrue(f.screen.getItem(3).isEmpty());
+        f.screen.handleClick(0, (short) -999, (byte) 4, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 39, (byte) 5, ContainerInput.QUICK_CRAFT);
+        assertInstanceOf(ItemStackRequestAction.TakeAction.class, f.click(-999, 6, ContainerInput.QUICK_CRAFT).actions().get(0));
+    }
+
+    @Test
+    void multiSlotSecondaryQuickCraftKeepsOrdinaryRightDragDistribution() throws Exception {
+        final Fixture f = new Fixture(true);
+        f.inventory.getHudContainer().setItem(0, item(306, 5, 4));
+        f.screen.handleClick(0, (short) -999, (byte) 4, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 39, (byte) 5, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 40, (byte) 5, ContainerInput.QUICK_CRAFT);
+        final ItemStackRequestInfo request = f.click(-999, 6, ContainerInput.QUICK_CRAFT);
+        assertEquals(List.of(new ItemStackRequestAction.PlaceAction(1, f.inventory.getHudContainer().requestSlotInfo(0, 4),
+                        f.screen.requestSlotInfo(3, 0)),
+                new ItemStackRequestAction.PlaceAction(1, f.inventory.getHudContainer().requestSlotInfo(0, 4),
+                        f.screen.requestSlotInfo(4, 0))), request.actions());
+        assertEquals(1, f.screen.getItem(3).amount());
+        assertEquals(1, f.screen.getItem(4).amount());
+        assertEquals(3, f.inventory.getHudContainer().getItem(0).amount());
+    }
+
+    @Test
+    void queuedSecondaryQuickCraftRejectionRestoresBundleAndAllowsFreshRetry() throws Exception {
+        final Fixture f = new Fixture(true);
+        final BundleContainer bundle = f.bundle(0);
+        bundle.setItem(0, item(306, 4, 4));
+        f.inventory.getHudContainer().setItem(0, bundleItem(0));
+        f.requests.addRequest(f.request(List.of()));
+        assertTrue(f.requests.queueClick(f.screen, 0, (short) -999, (byte) 4, ContainerInput.QUICK_CRAFT));
+        assertTrue(f.requests.queueClick(f.screen, 0, (short) 39, (byte) 5, ContainerInput.QUICK_CRAFT));
+        assertTrue(f.requests.queueClick(f.screen, 0, (short) -999, (byte) 6, ContainerInput.QUICK_CRAFT));
+        f.requests.drainQueuedInteractions();
+        assertEquals(4, bundle.getItem(0).amount());
+        f.requests.removeRequest(-3);
+        final ItemStackRequestInfo[] captured = new ItemStackRequestInfo[1];
+        try (var packets = mockStatic(PacketFactory.class)) {
+            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
+                captured[0] = ((ItemStackRequestInfo[]) call.getArgument(1))[0];
+                f.requests.getRequest(captured[0].requestId()).capturePrediction(f.inventory);
+                return null;
+            });
+            f.requests.drainQueuedInteractions();
+        }
+        assertNotNull(captured[0]);
+        assertInstanceOf(ItemStackRequestAction.TakeAction.class, captured[0].actions().get(0));
+        assertEquals(4, f.screen.getItem(3).amount());
+        assertTrue(bundle.getItem(0).isEmpty());
+        assertTrue(f.requests.queueClick(f.screen, 0, (short) 39, (byte) 0, ContainerInput.PICKUP));
+        final ViaBedrockPlatform platform = mock(ViaBedrockPlatform.class);
+        when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+        try (var via = mockStatic(ViaBedrock.class);
+             var packets = mockStatic(PacketFactory.class)) {
+            via.when(ViaBedrock::getPlatform).thenReturn(platform);
+            f.requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.FailedToValidateSrcSlot, captured[0].requestId(), List.of()));
+            f.requests.drainQueuedInteractions();
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(any(), any()), never());
+        }
+        assertFalse(f.requests.hasPending());
+        assertEquals(4, bundle.getItem(0).amount());
+        assertTrue(f.screen.getItem(3).isEmpty());
+        assertEquals(bundleItem(0), f.inventory.getHudContainer().getItem(0));
+        f.screen.handleClick(0, (short) -999, (byte) 4, ContainerInput.QUICK_CRAFT);
+        f.screen.handleClick(0, (short) 39, (byte) 5, ContainerInput.QUICK_CRAFT);
+        assertInstanceOf(ItemStackRequestAction.TakeAction.class, f.click(-999, 6, ContainerInput.QUICK_CRAFT).actions().get(0));
+    }
+
+    @Test
     void queuedSelectionIsAppliedBeforeTheQueuedExtraction() throws Exception {
         final Fixture f = new Fixture();
         final BundleContainer bundle = f.bundle(0);
@@ -284,12 +414,12 @@ class BundleInventoryActionTest {
         private final InventoryTracker inventory = new InventoryTracker(this.user) {
             @Override
             public Container getContainerServerbound(final byte id) {
-                return id == 5 ? Fixture.this.screen : super.getContainerServerbound(id);
+                return id == Fixture.this.screen.containerId() ? Fixture.this.screen : super.getContainerServerbound(id);
             }
 
             @Override
             public Container getContainerClientbound(final byte id, final FullContainerName name, final BedrockItem storageItem) {
-                return id == 5 ? Fixture.this.screen : super.getContainerClientbound(id, name, storageItem);
+                return id == Fixture.this.screen.containerId() ? Fixture.this.screen : super.getContainerClientbound(id, name, storageItem);
             }
 
             @Override
@@ -303,9 +433,15 @@ class BundleInventoryActionTest {
             }
         };
         private final InventoryRequestTracker requests = new InventoryRequestTracker(this.user);
-        private final Container screen = new Container(this.user, (byte) 5, ContainerType.CONTAINER, null, null, 9) { };
+        private final Container screen;
 
         private Fixture() throws Exception {
+            this(false);
+        }
+
+        private Fixture(final boolean playerInventory) throws Exception {
+            this.screen = playerInventory ? this.inventory.getInventoryContainer()
+                    : new Container(this.user, (byte) 5, ContainerType.CONTAINER, null, null, 9) { };
             this.storage.put(InventoryTracker.class, this.inventory);
             this.storage.put(InventoryRequestTracker.class, this.requests);
             final ItemRewriter rewriter = mock(ItemRewriter.class);
@@ -334,6 +470,13 @@ class BundleInventoryActionTest {
         }
 
         private List<ItemStackRequestAction> pickup(final int slot, final int button) {
+            final ItemStackRequestInfo request = this.click(slot, button, ContainerInput.PICKUP);
+            assertNotNull(request);
+            this.requests.removeRequest(request.requestId());
+            return request.actions();
+        }
+
+        private ItemStackRequestInfo click(final int slot, final int button, final ContainerInput action) {
             final ItemStackRequestInfo[] captured = new ItemStackRequestInfo[1];
             try (var packets = mockStatic(PacketFactory.class)) {
                 packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(this.user), any()))
@@ -342,11 +485,9 @@ class BundleInventoryActionTest {
                             this.requests.getRequest(captured[0].requestId()).capturePrediction(this.inventory);
                             return null;
                         });
-                assertTrue(this.screen.handleClick(0, (short) slot, (byte) button, ContainerInput.PICKUP));
+                this.screen.handleClick(0, (short) slot, (byte) button, action);
             }
-            assertNotNull(captured[0]);
-            this.requests.removeRequest(captured[0].requestId());
-            return captured[0].actions();
+            return captured[0];
         }
 
         private int nonempty(final BundleContainer bundle) {
