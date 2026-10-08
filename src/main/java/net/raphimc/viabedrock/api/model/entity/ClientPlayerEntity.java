@@ -55,6 +55,7 @@ import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
+import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.*;
@@ -267,6 +268,11 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.horizontalCollision = (flags & MovePlayerFlag.HORIZONTAL_COLLISION.getBit()) != 0;
     }
 
+    /** Completed mount physics cannot release the player's existing position synchronization wait. */
+    public boolean canReportVehiclePrediction() {
+        return !this.waitingForPositionSync && !this.wasInsideUnloadedChunk;
+    }
+
     public void confirmTeleport(final int teleportId) {
         if (teleportId == 0) {
             return;
@@ -430,6 +436,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void setDimensionChangeInfo(final DimensionChangeInfo dimensionChangeInfo) {
         this.dimensionChangeInfo = dimensionChangeInfo;
+        this.refreshVehiclePrediction();
     }
 
     public Set<InputFlag> inputFlags() {
@@ -595,6 +602,10 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void updateJavaGameMode() {
         this.javaGameMode = GameTypeRewriter.getEffectiveGameMode(this.gameType, this.gameSession.getLevelGameType());
+        final VehiclePredictionStorage vehicles = this.user.get(VehiclePredictionStorage.class);
+        if (vehicles != null) {
+            vehicles.invalidate(this);
+        }
 
         final PlayerAbilities.AbilitiesLayer abilitiesLayer = this.abilities.getOrCreateCacheLayer();
         switch (this.javaGameMode) {

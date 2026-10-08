@@ -42,6 +42,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.EntityMetadataRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 
@@ -305,7 +306,20 @@ public class Entity {
         this.setPosition(position.add(0F, this.eyeOffset(), 0F));
     }
 
+    /** Local vehicle movement must not invalidate authority-owned mount epochs. */
+    public void setPredictedJavaPosition(final Position3f position) {
+        this.updatePosition(position.add(0F, this.eyeOffset(), 0F));
+    }
+
     public void setPosition(final Position3f position) {
+        this.updatePosition(position);
+        final VehiclePredictionStorage vehicles = this.user != null ? this.user.get(VehiclePredictionStorage.class) : null;
+        if (vehicles != null) {
+            vehicles.invalidate(this);
+        }
+    }
+
+    private void updatePosition(final Position3f position) {
         this.position = position;
         this.refreshPickingHitboxes();
     }
@@ -375,16 +389,19 @@ public class Entity {
     public void addPassenger(final long passengerRuntimeId) {
         if (!this.passengers.contains(passengerRuntimeId)) {
             this.passengers.add(passengerRuntimeId);
+            this.refreshVehiclePrediction();
         }
     }
 
     public void addPrimaryPassenger(final long passengerUniqueId) {
         this.passengers.remove(passengerUniqueId);
         this.passengers.add(0, passengerUniqueId);
+        this.refreshVehiclePrediction();
     }
 
     public void removePassenger(final long passengerRuntimeId) {
         this.passengers.remove(passengerRuntimeId);
+        this.refreshVehiclePrediction();
     }
 
     public List<Long> passengers() {
@@ -393,6 +410,14 @@ public class Entity {
 
     public void setMountEntityRuntimeId(final long runtimeId) {
         this.mountRuntimeId = runtimeId;
+        this.refreshVehiclePrediction();
+    }
+
+    protected final void refreshVehiclePrediction() {
+        final VehiclePredictionStorage vehicles = this.user != null ? this.user.get(VehiclePredictionStorage.class) : null;
+        if (vehicles != null) {
+            vehicles.refresh();
+        }
     }
 
     public long mountEntityRuntimeId() {
@@ -424,6 +449,7 @@ public class Entity {
     }
 
     protected void onEntityDataChanged() {
+        this.refreshVehiclePrediction();
         this.sendNativeActorSnapshot();
         this.refreshPickingHitboxes();
     }

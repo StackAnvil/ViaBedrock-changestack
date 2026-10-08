@@ -118,6 +118,7 @@ public class LivingEntity extends Entity {
         if (underwaterChanged) {
             this.sendUnderwaterMovementSnapshot();
         }
+        this.refreshVehiclePrediction();
     }
 
     public final void sendUnderwaterMovementSnapshot() {
@@ -173,6 +174,7 @@ public class LivingEntity extends Entity {
 
     public void setHealth(final float health) {
         this.attributes.put("minecraft:health", this.attributes.get("minecraft:health").withValue(health));
+        this.refreshVehiclePrediction();
     }
 
     public Map<String, EntityAttribute> attributes() {

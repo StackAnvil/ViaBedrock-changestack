@@ -35,6 +35,7 @@ import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.MovementEffect;
 import net.raphimc.viabedrock.api.model.UnderwaterMovementAttribute;
@@ -58,6 +59,7 @@ import net.raphimc.viabedrock.protocol.storage.ChunkRadiusNegotiation;
 import net.raphimc.viabedrock.protocol.storage.PacketSyncStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
+import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.HudVisibilityStorage;
 import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -150,10 +152,24 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            if (wrapper.user().has(VehiclePredictionStorage.class)) {
+                wrapper.user().get(VehiclePredictionStorage.class).refresh();
+            }
             if ((channels.contains(NativeActorMessage.CHANNEL) || channels.contains(NativeActorMessage.CURRENT_CHANNEL))
                     && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
                 wrapper.user().get(EntityTracker.class).sendNativePickingSnapshots();
+            }
+            return;
+        }
+        if (channel.equals(VehiclePrediction.CHANNEL)) {
+            final VehiclePredictionStorage vehicles = wrapper.user().get(VehiclePredictionStorage.class);
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY && vehicles != null && vehicles.enabled()) {
+                final VehiclePrediction prediction = wrapper.read(VehiclePrediction.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected vehicle prediction fields");
+                }
+                vehicles.record(prediction);
             }
             return;
         }

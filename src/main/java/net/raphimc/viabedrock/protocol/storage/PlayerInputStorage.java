@@ -12,6 +12,8 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.VehiclePrediction;
+import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
@@ -97,12 +99,18 @@ public final class PlayerInputStorage extends StoredObject {
         }
         final PacketWrapper register = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
         register.write(Types.STRING, "minecraft:register");
-        register.write(Types.REMAINING_BYTES, (PlayerInput.CHANNEL + "\0" + PlayerPrediction.CHANNEL).getBytes(StandardCharsets.UTF_8));
+        final String vehicleChannel = this.user().get(ChannelStorage.class).hasChannel(VehiclePredictionContext.CHANNEL)
+                ? "\0" + VehiclePrediction.CHANNEL : "";
+        register.write(Types.REMAINING_BYTES, (PlayerInput.CHANNEL + "\0" + PlayerPrediction.CHANNEL + vehicleChannel).getBytes(StandardCharsets.UTF_8));
         register.send(BedrockProtocol.class);
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, PlayerInputPermissions.CHANNEL);
         packet.write(PlayerInputPermissions.TYPE, this.permissions);
         packet.send(BedrockProtocol.class);
+        final VehiclePredictionStorage vehicles = this.user().get(VehiclePredictionStorage.class);
+        if (vehicles != null) {
+            vehicles.sendSnapshot();
+        }
     }
 
 }

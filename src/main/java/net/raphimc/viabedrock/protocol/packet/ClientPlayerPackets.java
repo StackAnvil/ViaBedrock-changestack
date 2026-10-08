@@ -45,6 +45,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SharedTypes_Legacy_ArmorSlot;
@@ -680,7 +681,7 @@ public final class ClientPlayerPackets {
             final Entity vehicle = predictedVehicle(wrapper.user().get(EntityTracker.class),
                     wrapper.user().get(EntityTracker.class).getClientPlayer());
             if (vehicle != null) {
-                vehicle.setJavaPosition(position);
+                vehicle.setPredictedJavaPosition(position);
                 vehicle.setJavaRotation(new Position3f(pitch, yaw, yaw));
                 vehicle.setOnGround(onGround);
             }
@@ -718,6 +719,11 @@ public final class ClientPlayerPackets {
             final boolean prevOnGround = clientPlayer.prevOnGround();
             final Set<InputFlag> prevInputFlags = clientPlayer.prevInputFlags();
             final Entity vehicle = predictedVehicle(entityTracker, clientPlayer);
+            final VehiclePredictionStorage vehicleStorage = wrapper.user().get(VehiclePredictionStorage.class);
+            final VehiclePrediction vehiclePrediction = vehicleStorage != null ? vehicleStorage.take(vehicle, prediction) : null;
+            if (vehiclePrediction != null) {
+                vehicle.setPredictedJavaPosition(vehiclePrediction.position());
+            }
             final boolean completedPrediction = prediction != null && vehicle == null
                     && clientPlayer.isInitiallySpawned() && !clientPlayer.isDead() && clientPlayer.dimensionChangeInfo() == null
                     && clientPlayer.updatePredictionPosition(prediction.position());
@@ -824,7 +830,9 @@ public final class ClientPlayerPackets {
                 clientPlayer.authInputData().addAll(predictionStorage.postureTransitions(prediction.posture()));
             }
             final Position3f velocity;
-            if (completedPrediction) {
+            if (vehiclePrediction != null) {
+                velocity = vehiclePrediction.motion();
+            } else if (completedPrediction) {
                 velocity = prediction.motion();
             } else if (vehicle != null || clientPlayer.isGliding() || !clientPlayer.isInitiallySpawned() || clientPlayer.dimensionChangeInfo() != null || clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying)) {
                 velocity = positionDelta;
