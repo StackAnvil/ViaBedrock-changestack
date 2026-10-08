@@ -17,6 +17,58 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeActorStatesTest {
 
     @Test
+    void replacesUniqueIdentityWithoutRetainingLegacyOrStaleLifetimeAssociations() {
+        final var registry = new NativeActorStates();
+        final UUID javaPlayer = UUID.randomUUID();
+        final UUID nativePlayer = UUID.randomUUID();
+        final var first = identified(snapshot(nativePlayer, UUID.randomUUID(), true, 10), -55);
+        registry.apply(first, javaPlayer);
+        assertEquals(javaPlayer, registry.uuidByUniqueId(-55));
+        final var next = identified(snapshot(nativePlayer, UUID.randomUUID(), true, 11), 70);
+        registry.apply(next, javaPlayer);
+        registry.apply(new NativeActorMessage.Remove(nativePlayer, first.lifetime(), true), javaPlayer);
+        assertNull(registry.uuidByUniqueId(-55));
+        assertEquals(javaPlayer, registry.uuidByUniqueId(70));
+        final var legacy = snapshot(nativePlayer, next.lifetime(), true, 11);
+        registry.apply(legacy, javaPlayer);
+        assertNull(registry.uuidByUniqueId(70));
+        assertSame(legacy, registry.getByRuntimeId(11));
+        registry.apply(next, javaPlayer);
+        assertEquals(javaPlayer, registry.uuidByUniqueId(70));
+        registry.clear();
+        assertNull(registry.uuidByUniqueId(70));
+        assertNull(registry.get(javaPlayer));
+    }
+
+    @Test
+    void uniqueAndRuntimeCollisionsRetireOnlyThePreviousOwners() {
+        final var registry = new NativeActorStates();
+        final var first = identified(snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1), 101);
+        final var second = identified(snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 2), 102);
+        registry.apply(first, null);
+        registry.apply(second, null);
+        final var replacement = identified(snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1), 102);
+        registry.apply(replacement, null);
+        registry.apply(new NativeActorMessage.Remove(first.uuid(), first.lifetime(), false), null);
+        registry.apply(new NativeActorMessage.Remove(second.uuid(), second.lifetime(), false), null);
+        assertNull(registry.get(first.uuid()));
+        assertNull(registry.get(second.uuid()));
+        assertNull(registry.uuidByUniqueId(101));
+        assertNull(registry.getByRuntimeId(2));
+        assertSame(replacement, registry.getByRuntimeId(1));
+        assertEquals(replacement.uuid(), registry.uuidByUniqueId(102));
+        registry.apply(new NativeActorMessage.Remove(replacement.uuid(), replacement.lifetime(), false), null);
+        assertNull(registry.uuidByUniqueId(102));
+        assertNull(registry.getByRuntimeId(1));
+    }
+
+    private static NativeActorMessage.Snapshot identified(final NativeActorMessage.Snapshot actor, final long uniqueId) {
+        return new NativeActorMessage.Snapshot(actor.uuid(), actor.lifetime(), actor.localPlayer(), actor.runtimeId(),
+                actor.identifier(), actor.name(), actor.scale(), actor.flags(), actor.variant(), actor.markVariant(),
+                actor.spellColor(), actor.properties(), uniqueId);
+    }
+
+    @Test
     void samplesBlockingOnSimulationTicksAndDiscardsReplacedPlayerTimers() {
         final var registry = new NativeActorStates();
         final UUID player = UUID.randomUUID();

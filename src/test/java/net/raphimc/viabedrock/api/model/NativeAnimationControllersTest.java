@@ -17,6 +17,28 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeAnimationControllersTest {
 
     @Test
+    void uniqueIdentityCollisionRetiresAnimationsWithoutErasingReplacement() {
+        final var actors = new NativeActorStates();
+        final var first = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 17,
+                "minecraft:player", "", 1F, Set.of(), 0, 0, null, Map.of(), 101L);
+        final var next = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 18,
+                "minecraft:player", "", 1F, Set.of(), 0, 0, null, Map.of(), 101L);
+        final var command = new ActorAnimationCommand("raise", "default", "0", 1, "slot", 0);
+        actors.apply(first, null);
+        actors.apply(new NativeAnimationMessage(command,
+                List.of(new NativeAnimationMessage.Target(first.uuid(), first.lifetime(), false))), null);
+        assertNotNull(actors.animations(first.uuid()));
+        actors.apply(next, null);
+        assertNull(actors.animations(first.uuid()));
+        actors.apply(new NativeAnimationMessage(command,
+                List.of(new NativeAnimationMessage.Target(next.uuid(), next.lifetime(), false))), null);
+        final var state = actors.animations(next.uuid());
+        actors.apply(new NativeActorMessage.Remove(first.uuid(), first.lifetime(), false), null);
+        assertSame(state, actors.animations(next.uuid()));
+        assertEquals(next.uuid(), actors.uuidByUniqueId(101));
+    }
+
+    @Test
     void retainsStatesAndTransitionOrderWhileDeduplicatingAcrossExpressionVersions() {
         final var model = new NativeAnimationControllers();
         final var first = new ActorAnimationCommand("raise", "lower", "q.state_time>2", 1, "slot", 2);

@@ -348,7 +348,7 @@ public class EntityTracker extends StoredObject {
     }
 
     public void sendNativeActorSnapshots() {
-        this.entities.values().forEach(Entity::sendNativeActorSnapshot);
+        this.entities.values().forEach(entity -> entity.sendNativeActorSnapshot(true));
     }
 
     public void sendNativePickingSnapshots() {
@@ -358,7 +358,8 @@ public class EntityTracker extends StoredObject {
     private boolean nativePickingAvailable() {
         return this.nativeActorsJoined && this.user().getProtocolInfo().getServerState() == com.viaversion.viaversion.api.protocol.packet.State.PLAY
                 && this.user().has(ChannelStorage.class)
-                && this.user().get(ChannelStorage.class).hasChannel(NativeActorMessage.CHANNEL)
+                && (this.user().get(ChannelStorage.class).hasChannel(NativeActorMessage.CHANNEL)
+                    || this.user().get(ChannelStorage.class).hasChannel(NativeActorMessage.CURRENT_CHANNEL))
                 && this.user().get(ChannelStorage.class).hasChannel(NativeActorPickingMessage.CHANNEL);
     }
 

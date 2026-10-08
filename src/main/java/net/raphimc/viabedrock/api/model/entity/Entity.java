@@ -75,6 +75,7 @@ public class Entity {
     protected final Map<ActorDataIds, EntityData> entityData = new EnumMap<>(ActorDataIds.class);
     private final UUID nativeLifetime = UUID.randomUUID();
     private NativeActorMessage.Snapshot publishedNativeState;
+    private String publishedNativeChannel;
     private final Map<String, Object> entityProperties = new HashMap<>();
     protected String name;
     protected int age;
@@ -442,17 +443,23 @@ public class Entity {
                 && spell.value() instanceof Integer color ? color : null;
         return new NativeActorMessage.Snapshot(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity,
                 this.runtimeId(), this.type == null ? "" : this.type, nativeName, this.scale(), this.entityFlags(),
-                this.nativeMetadataInt(ActorDataIds.VARIANT), this.nativeMetadataInt(ActorDataIds.MARK_VARIANT), spellColor, this.entityProperties());
+                this.nativeMetadataInt(ActorDataIds.VARIANT), this.nativeMetadataInt(ActorDataIds.MARK_VARIANT), spellColor, this.entityProperties(), this.uniqueId());
     }
 
     public final void sendNativeActorSnapshot() {
+        this.sendNativeActorSnapshot(false);
+    }
+
+    /** Capability replay must publish even when the retained actor inputs did not change. */
+    public final void sendNativeActorSnapshot(final boolean force) {
         if (!this.nativeStateAvailable() || this.user.get(EntityTracker.class).getEntityByUid(this.uniqueId()) != this) {
             return;
         }
         final var snapshot = this.nativeActorSnapshot();
-        if (!snapshot.equals(this.publishedNativeState)) {
+        if (force || !snapshot.equals(this.publishedNativeState) || !this.nativeActorChannel().equals(this.publishedNativeChannel)) {
             this.sendNativeActorMessage(snapshot);
             this.publishedNativeState = snapshot;
+            this.publishedNativeChannel = this.nativeActorChannel();
         }
     }
 
@@ -460,8 +467,14 @@ public class Entity {
         return this.user != null && this.user.get(EntityTracker.class) != null
                 && this.user.get(ChannelStorage.class) != null
                 && this.user.getProtocolInfo().getServerState() == State.PLAY
-                && this.user.get(ChannelStorage.class).hasChannel(NativeActorMessage.CHANNEL)
+                && this.nativeActorChannel() != null
                 && this.user.get(EntityTracker.class).nativeActorsJoined();
+    }
+
+    private String nativeActorChannel() {
+        final var channels = this.user.get(ChannelStorage.class);
+        return channels.hasChannel(NativeActorMessage.CURRENT_CHANNEL) ? NativeActorMessage.CURRENT_CHANNEL
+                : channels.hasChannel(NativeActorMessage.CHANNEL) ? NativeActorMessage.CHANNEL : null;
     }
 
     private int nativeMetadataInt(final ActorDataIds id) {
@@ -471,8 +484,9 @@ public class Entity {
 
     private void sendNativeActorMessage(final NativeActorMessage message) {
         final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
-        payload.write(Types.STRING, NativeActorMessage.CHANNEL);
-        payload.write(NativeActorMessage.TYPE, message);
+        final String channel = this.nativeActorChannel();
+        payload.write(Types.STRING, channel);
+        payload.write(channel.equals(NativeActorMessage.CURRENT_CHANNEL) ? NativeActorMessage.CURRENT_TYPE : NativeActorMessage.TYPE, message);
         payload.send(BedrockProtocol.class);
     }
 

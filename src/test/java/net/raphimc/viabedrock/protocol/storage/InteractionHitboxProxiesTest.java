@@ -224,8 +224,21 @@ class InteractionHitboxProxiesTest {
         assertEquals(false, available.invoke(tracker));
         channels.addChannels(List.of(NativeActorPickingMessage.CHANNEL));
         assertEquals(true, available.invoke(tracker));
+        final var current = new ChannelStorage();
+        current.addChannels(List.of(NativeActorMessage.CURRENT_CHANNEL, NativeActorPickingMessage.CHANNEL));
+        final UserConnection currentUser = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getProtocolInfo" -> protocolInfo;
+                    case "has" -> args[0] == ChannelStorage.class;
+                    case "get" -> args[0] == ChannelStorage.class ? current : null;
+                    default -> null;
+                });
+        final var currentTracker = new EntityTracker(currentUser);
+        joined.setBoolean(currentTracker, true);
+        assertEquals(true, available.invoke(currentTracker));
         state.set(State.LOGIN);
         assertEquals(false, available.invoke(tracker));
+        assertEquals(false, available.invoke(currentTracker));
         state.set(State.PLAY);
         joined.setBoolean(tracker, false);
         assertEquals(false, available.invoke(tracker));

@@ -16,6 +16,7 @@ public final class NativeActorStates {
 
     private final Map<UUID, NativeActorMessage.Snapshot> actors = new HashMap<>();
     private final Map<Long, UUID> runtimeIds = new HashMap<>();
+    private final Map<Long, UUID> uniqueIds = new HashMap<>();
     private final Map<UUID, NativeShieldBlockingState> blocking = new HashMap<>();
     private long tick;
     private final Map<UUID, NativeAnimationControllers> animations = new HashMap<>();
@@ -26,6 +27,9 @@ public final class NativeActorStates {
             final var previous = this.actors.put(uuid, snapshot);
             if (previous != null) {
                 this.runtimeIds.remove(previous.runtimeId(), uuid);
+                if (previous.uniqueId() != null) {
+                    this.uniqueIds.remove(previous.uniqueId(), uuid);
+                }
                 if (!previous.lifetime().equals(snapshot.lifetime()) || previous.localPlayer() != snapshot.localPlayer()) {
                     this.blocking.remove(uuid);
                 }
@@ -40,19 +44,37 @@ public final class NativeActorStates {
             }
             final UUID previousUuid = this.runtimeIds.put(snapshot.runtimeId(), uuid);
             if (previousUuid != null && !previousUuid.equals(uuid)) {
-                this.actors.remove(previousUuid);
-                this.blocking.remove(previousUuid);
-                this.animations.remove(previousUuid);
+                this.retire(previousUuid);
+            }
+            if (snapshot.uniqueId() != null) {
+                final UUID previousUnique = this.uniqueIds.put(snapshot.uniqueId(), uuid);
+                if (previousUnique != null && !previousUnique.equals(uuid)) {
+                    this.retire(previousUnique);
+                }
             }
         } else if (message instanceof NativeActorMessage.Remove remove) {
             final var current = this.actors.get(uuid);
             if (current != null && current.lifetime().equals(remove.lifetime())) {
-                this.actors.remove(uuid);
-                this.blocking.remove(uuid);
-                this.animations.remove(uuid);
-                this.runtimeIds.remove(current.runtimeId(), uuid);
+                this.retire(uuid);
             }
         }
+    }
+
+    private void retire(final UUID uuid) {
+        final var actor = this.actors.remove(uuid);
+        if (actor != null) {
+            this.runtimeIds.remove(actor.runtimeId(), uuid);
+            if (actor.uniqueId() != null) {
+                this.uniqueIds.remove(actor.uniqueId(), uuid);
+            }
+        }
+        this.blocking.remove(uuid);
+        this.animations.remove(uuid);
+    }
+
+    /** Resolve the local Java UUID, which can differ from the transmitted player UUID. */
+    public UUID uuidByUniqueId(final long uniqueId) {
+        return this.uniqueIds.get(uniqueId);
     }
 
     public NativeActorMessage.Snapshot get(final UUID uuid) {
@@ -94,6 +116,7 @@ public final class NativeActorStates {
     public void clear() {
         this.actors.clear();
         this.runtimeIds.clear();
+        this.uniqueIds.clear();
         this.blocking.clear();
         this.tick = 0;
         this.animations.clear();

@@ -20,6 +20,46 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeActorMessageTest {
 
     @Test
+    void currentCodecCarriesSignedUniqueIdentityWithoutChangingLegacyBytes() {
+        final var legacy = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 91,
+                "minecraft:player", "", 1F, Set.of(), 0, 0, null, Map.of());
+        for (long uniqueId : new long[]{Long.MIN_VALUE, -1, 0, Long.MAX_VALUE}) {
+            final var current = new NativeActorMessage.Snapshot(legacy.uuid(), legacy.lifetime(), false, 91,
+                    legacy.identifier(), legacy.name(), legacy.scale(), legacy.flags(), 0, 0, null, Map.of(), uniqueId);
+            final var oldBytes = Unpooled.buffer();
+            final var downgraded = Unpooled.buffer();
+            final var newBytes = Unpooled.buffer();
+            try {
+                NativeActorMessage.TYPE.write(oldBytes, legacy);
+                NativeActorMessage.TYPE.write(downgraded, current);
+                assertEquals(oldBytes, downgraded);
+                assertNull(((NativeActorMessage.Snapshot) NativeActorMessage.TYPE.read(downgraded)).uniqueId());
+                NativeActorMessage.CURRENT_TYPE.write(newBytes, current);
+                assertEquals(oldBytes.writerIndex() + Long.BYTES, newBytes.writerIndex());
+                assertEquals(current, NativeActorMessage.CURRENT_TYPE.read(newBytes));
+                newBytes.readerIndex(0);
+                assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.TYPE.read(newBytes));
+                oldBytes.readerIndex(0);
+                assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.CURRENT_TYPE.read(oldBytes));
+            } finally {
+                oldBytes.release();
+                downgraded.release();
+                newBytes.release();
+            }
+        }
+        final var buffer = Unpooled.buffer();
+        try {
+            assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.CURRENT_TYPE.write(buffer, legacy));
+            buffer.clear();
+            final var remove = new NativeActorMessage.Remove(legacy.uuid(), legacy.lifetime(), false);
+            NativeActorMessage.CURRENT_TYPE.write(buffer, remove);
+            assertEquals(remove, NativeActorMessage.CURRENT_TYPE.read(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void retainsAllInputTypesIdentityAndOptionalColorWithoutCoercion() {
         final Map<String, Object> properties = new HashMap<>(Map.of(
                 "enum", "MixedCase", "bool", true, "int", Integer.MIN_VALUE, "long", Long.MIN_VALUE,

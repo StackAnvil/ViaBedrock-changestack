@@ -114,7 +114,7 @@ public final class EntityPackets {
             final AnimateEntity animation = wrapper.read(AnimateEntity.TYPE);
             final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
             final EntityTracker entities = wrapper.user().get(EntityTracker.class);
-            if (!channels.hasChannel(NativeAnimationMessage.CHANNEL) || !channels.hasChannel(NativeActorMessage.CHANNEL)
+            if (!channels.hasChannel(NativeAnimationMessage.CHANNEL) || !(channels.hasChannel(NativeActorMessage.CHANNEL) || channels.hasChannel(NativeActorMessage.CURRENT_CHANNEL))
                     || !entities.nativeActorsJoined()) {
                 return;
             }
