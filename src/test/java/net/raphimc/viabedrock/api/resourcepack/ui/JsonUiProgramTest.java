@@ -100,6 +100,22 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void controllerGridDimensionsResolveBeforeLayoutAndRejectInvalidPairs() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"grid","collection_name":"first",
+                  "grid_dimension_binding":"#dimensions","grid_item_template":"example.cell"},
+                 "cell":{"type":"label","text":"#caption"}}
+                """);
+        final var bindings = new Bindings();
+        bindings.globals().put("#dimensions", JsonParser.parseString("[3,1]"));
+        assertEquals(JsonParser.parseString("[3,1]"), ui.resolve("example.root", bindings).root().get("grid_dimensions"));
+        for (final var dimensions : List.of("null", "3", "[]", "[3,1,2]", "[3,-1]", "[1.5,2]", "[2147483648,1]")) {
+            bindings.globals().put("#dimensions", JsonParser.parseString(dimensions));
+            assertThrows(IllegalArgumentException.class, () -> ui.resolve("example.root", bindings));
+        }
+    }
+
+    @Test
     void unsupportedCollectionRetainsAnError() {
         assertThrows(IllegalArgumentException.class, () -> program("""
                 {"namespace":"example","root":{"type":"grid","collection_name":"unavailable","grid_item_template":"example.cell"},

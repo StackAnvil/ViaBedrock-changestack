@@ -19,16 +19,20 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.NativeNpcDialogueMessage;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.NpcRequestPacketPayload_RequestType;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.NpcDialogueStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -41,8 +45,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class NpcDialoguePacketTest {
 
-    @Test
-    void acknowledgesScenesWithoutOpeningCommandsAndTranslatesMatchingServerClose() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void acknowledgesScenesWithoutOpeningCommandsAndTranslatesMatchingServerClose(final boolean nativeClient) throws Exception {
         final Map<Class<?>, Object> storages = new HashMap<>();
         final List<NpcDialogueStorage.Request> sent = new ArrayList<>();
         final EmbeddedChannel channel = new EmbeddedChannel();
@@ -56,8 +61,11 @@ class NpcDialoguePacketTest {
                 });
         final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(),
                 new Class<?>[]{ProtocolInfo.class}, (proxy, method, args) -> {
-                    assertEquals("getPipeline", method.getName());
-                    return pipeline;
+                    return switch (method.getName()) {
+                        case "getPipeline" -> pipeline;
+                        case "getServerState" -> State.PLAY;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    };
                 });
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> {
@@ -89,6 +97,11 @@ class NpcDialoguePacketTest {
         storages.put(NpcDialogueStorage.class, storage);
         storages.put(InventoryTracker.class, new InventoryTracker(user));
         storages.put(ResourcePackStorage.class, new ResourcePackStorage(List.of()));
+        final var channels = new ChannelStorage();
+        if (nativeClient) {
+            channels.addChannels(List.of(NativeNpcDialogueMessage.CHANNEL));
+        }
+        storages.put(ChannelStorage.class, channels);
         final Entity npc = entities.addEntity(new Entity(user, -21474836474L, 61, "minecraft:npc", 300,
                 UUID.randomUUID(), EntityTypes26_3.MANNEQUIN), false);
         final TestProtocol protocol = new TestProtocol();
@@ -96,8 +109,16 @@ class NpcDialoguePacketTest {
         try {
             final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.NPC_DIALOGUE, input, user);
             protocol.translate(packet);
-            assertEquals(ClientboundPackets26_3.SHOW_DIALOG, packet.getPacketType());
-            assertNotNull(packet.get(Types.TRUSTED_COMPOUND_TAG_HOLDER, 0));
+            if (nativeClient) {
+                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD, packet.getPacketType());
+                assertEquals(NativeNpcDialogueMessage.CHANNEL, packet.get(Types.STRING, 0));
+                final var message = packet.get(NativeNpcDialogueMessage.TYPE, 0);
+                assertEquals(storage.current().responseIdentifier(), message.responseIdentifier());
+                assertNotNull(message.scene());
+            } else {
+                assertEquals(ClientboundPackets26_3.SHOW_DIALOG, packet.getPacketType());
+                assertNotNull(packet.get(Types.TRUSTED_COMPOUND_TAG_HOLDER, 0));
+            }
             assertEquals(npc.uniqueId(), storage.current().uniqueId());
             assertEquals(npc.runtimeId(), storage.current().runtimeId());
             assertEquals(List.of(new NpcDialogueStorage.Request(npc.runtimeId(),
@@ -109,6 +130,7 @@ class NpcDialoguePacketTest {
         }
         final ByteBuf unrelated = dialogue(99, 1, "[]");
         final ByteBuf closing = dialogue(npc.uniqueId(), 1, "[]");
+        final String identifier = storage.current().responseIdentifier();
         try {
             final PacketWrapper old = new PacketWrapperImpl(ClientboundBedrockPackets.NPC_DIALOGUE, unrelated, user);
             protocol.translate(old);
@@ -116,7 +138,12 @@ class NpcDialoguePacketTest {
             assertNotNull(storage.current());
             final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.NPC_DIALOGUE, closing, user);
             protocol.translate(packet);
-            assertEquals(ClientboundPackets26_3.CLEAR_DIALOG, packet.getPacketType());
+            if (nativeClient) {
+                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD, packet.getPacketType());
+                assertEquals(new NativeNpcDialogueMessage(identifier, null), packet.get(NativeNpcDialogueMessage.TYPE, 0));
+            } else {
+                assertEquals(ClientboundPackets26_3.CLEAR_DIALOG, packet.getPacketType());
+            }
             assertNull(storage.current());
             assertFalse(user.get(InventoryTracker.class).isAnyScreenOpen());
             assertEquals(0, closing.readableBytes());

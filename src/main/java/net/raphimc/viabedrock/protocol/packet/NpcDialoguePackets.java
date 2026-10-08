@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.NumberTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
@@ -20,17 +21,23 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.body.PlainMessageBody;
 import com.viaversion.viaversion.libs.mcstructs.dialog.impl.MultiActionDialog;
 import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
 import com.viaversion.viaversion.libs.mcstructs.text.events.click.ClickEvent;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTextUtils;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.NativeNpcDialogueMessage;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.resourcepack.ui.NpcDialogueUi;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.NpcDialogueActionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.NpcRequestPacketPayload_RequestType;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.NpcDialogueStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -52,8 +59,9 @@ public final class NpcDialoguePackets {
             final String actions = wrapper.read(BedrockTypes.STRING);
             final NpcDialogueStorage storage = wrapper.user().get(NpcDialogueStorage.class);
             if (action == NpcDialogueActionType.Close) {
+                final var previous = storage.current();
                 if (storage.close(uniqueId)) {
-                    wrapper.setPacketType(ClientboundPackets26_3.CLEAR_DIALOG);
+                    writeClose(wrapper, previous.responseIdentifier());
                 } else {
                     wrapper.cancel();
                 }
@@ -78,6 +86,21 @@ public final class NpcDialoguePackets {
                 return;
             }
             final var texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
+            if (nativeDialogue(wrapper.user())) {
+                final var metadata = entity.entityData().get(ActorDataIds.NPC_DATA);
+                final JsonObject appearance = metadata != null && metadata.value() instanceof String json && !json.isBlank()
+                        ? JsonParser.parseString(json).getAsJsonObject() : new JsonObject();
+                final var variantData = entity.entityData().get(ActorDataIds.VARIANT);
+                final int variant = variantData != null && variantData.value() instanceof Number number ? number.intValue() : 0;
+                final var nativeScene = new NpcDialogueUi(wrapper.user().get(ResourcePackStorage.class).getJsonUiProgram())
+                        .resolve(session, texts.translate(name), texts.translate(dialogue), variant, appearance);
+                wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+                wrapper.write(Types.STRING, NativeNpcDialogueMessage.CHANNEL);
+                wrapper.write(NativeNpcDialogueMessage.TYPE, new NativeNpcDialogueMessage(session.responseIdentifier(), nativeScene.toString()));
+                sendRequest(wrapper, new NpcDialogueStorage.Request(entity.runtimeId(),
+                        NpcRequestPacketPayload_RequestType.ExecuteOpeningCommands, 0, scene));
+                return;
+            }
             final Identifier responseId = Identifier.of(session.responseIdentifier());
             final CompoundTag exit = new CompoundTag();
             exit.putBoolean("exit", true);
@@ -123,7 +146,7 @@ public final class NpcDialoguePackets {
         final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByUid(session.uniqueId());
         if (entity == null || entity.runtimeId() != session.runtimeId()) {
             storage.close(session.uniqueId());
-            PacketWrapper.create(ClientboundPackets26_3.CLEAR_DIALOG, wrapper.user()).send(BedrockProtocol.class);
+            closeScreen(wrapper.user(), session.responseIdentifier());
             return true;
         }
         final Integer buttonIndex;
@@ -136,12 +159,33 @@ public final class NpcDialoguePackets {
         }
         final var requests = storage.respond(id, buttonIndex);
         if (!requests.isEmpty()) {
-            PacketWrapper.create(ClientboundPackets26_3.CLEAR_DIALOG, wrapper.user()).send(BedrockProtocol.class);
+            closeScreen(wrapper.user(), session.responseIdentifier());
             for (var request : requests) {
                 sendRequest(wrapper, request);
             }
         }
         return true;
+    }
+
+    public static void closeScreen(final UserConnection user, final String identifier) {
+        final var packet = PacketWrapper.create(ClientboundPackets26_3.CLEAR_DIALOG, user);
+        writeClose(packet, identifier);
+        packet.send(BedrockProtocol.class);
+    }
+
+    private static void writeClose(final PacketWrapper packet, final String identifier) {
+        if (nativeDialogue(packet.user())) {
+            packet.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+            packet.write(Types.STRING, NativeNpcDialogueMessage.CHANNEL);
+            packet.write(NativeNpcDialogueMessage.TYPE, new NativeNpcDialogueMessage(identifier, null));
+        } else {
+            packet.setPacketType(ClientboundPackets26_3.CLEAR_DIALOG);
+        }
+    }
+
+    private static boolean nativeDialogue(final UserConnection user) {
+        final var channels = user.get(ChannelStorage.class);
+        return channels != null && channels.hasChannel(NativeNpcDialogueMessage.CHANNEL);
     }
 
     public static void writeRequest(final PacketWrapper wrapper, final NpcDialogueStorage.Request request) {

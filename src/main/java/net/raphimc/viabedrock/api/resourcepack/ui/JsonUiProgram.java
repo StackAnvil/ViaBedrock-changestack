@@ -40,7 +40,7 @@ public final class JsonUiProgram {
     public static final int MAX_NODES = 8192;
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int MAX_FILE_BYTES = 1 << 20;
-    private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/inventory_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
+    private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
     private final Map<String, JsonElement> globals = new HashMap<>();
     private final Map<String, byte[]> textureFiles = new LinkedHashMap<>();
@@ -671,6 +671,14 @@ public final class JsonUiProgram {
             }
             if (!node.has("type")) {
                 node.addProperty("type", "panel");
+            }
+            if ("grid".equals(string(node, "type")) && control.has("grid_dimension_binding")) {
+                final JsonElement dimensions = resolveValue(control.get("grid_dimension_binding"), values, 0);
+                if (!dimensions.isJsonArray()) {
+                    throw new IllegalArgumentException("Missing UI grid dimension binding");
+                }
+                integerPair(dimensions, "bound grid dimensions");
+                node.add("grid_dimensions", dimensions);
             }
             if (node.has("texture")) {
                 final String texture = UiExpression.text(node.get("texture"));
