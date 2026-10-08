@@ -264,6 +264,13 @@ public class InventoryTracker extends StoredObject {
                 this.user(), this.pendingCloseContainer.containerId(), ContainerType.NONE);
     }
 
+    /** A server form replaces the inventory screen before its close acknowledgement arrives. */
+    public void closeContainerForForm() {
+        if (this.currentContainer != null) {
+            this.forceCloseCurrentContainer();
+        }
+    }
+
     public void closeCurrentForm() {
         if (this.currentForm == null) {
             throw new IllegalStateException("There is no form currently open");
@@ -348,10 +355,13 @@ public class InventoryTracker extends StoredObject {
         return this.currentContainer != null || this.pendingCloseContainer != null;
     }
 
-    public boolean isAnyScreenOpen() {
+    public boolean isNonInventoryScreenOpen() {
         final NpcDialogueStorage npcDialogue = this.user().get(NpcDialogueStorage.class);
-        return this.isContainerOpen() || this.currentForm != null
-                || npcDialogue != null && npcDialogue.current() != null;
+        return this.currentForm != null || npcDialogue != null && npcDialogue.current() != null;
+    }
+
+    public boolean isAnyScreenOpen() {
+        return this.isContainerOpen() || this.isNonInventoryScreenOpen();
     }
 
     public InventoryContainer getInventoryContainer() {

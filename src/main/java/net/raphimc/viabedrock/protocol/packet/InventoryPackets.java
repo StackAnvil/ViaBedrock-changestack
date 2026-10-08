@@ -158,9 +158,76 @@ public final class InventoryPackets {
             cartography.closeNameDialog();
         }
         inventoryTracker.setCurrentContainerClosed(serverInitiated);
-        if (!serverInitiated && container instanceof InventoryContainer) {
+        if (!serverInitiated && (container instanceof InventoryContainer || inventoryTracker.getCurrentForm() != null)) {
             wrapper.cancel();
         }
+    }
+
+    static void handleModalFormRequest(final PacketWrapper wrapper) {
+        final InventoryTracker inventoryTracker =
+                wrapper.user().get(InventoryTracker.class);
+        final int id = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // id
+        final String data = wrapper.read(BedrockTypes.STRING); // data
+
+        if (inventoryTracker.isNonInventoryScreenOpen()) {
+            final PacketWrapper modalFormResponse =
+                    PacketWrapper.create(
+                            ServerboundBedrockPackets.MODAL_FORM_RESPONSE,
+                            wrapper.user());
+            modalFormResponse.write(BedrockTypes.UNSIGNED_VAR_INT, id); // id
+            modalFormResponse.write(Types.BOOLEAN, false); // has response
+            modalFormResponse.write(Types.BOOLEAN, true); // has cancel reason
+            modalFormResponse.write(
+                    Types.BYTE,
+                    (byte) ModalFormCancelReason.UserBusy.getValue()); // cancel reason
+            modalFormResponse.sendToServer(BedrockProtocol.class);
+            wrapper.cancel();
+            return;
+        }
+
+        final Form form;
+        try {
+            form = FormSerializer.deserialize(data);
+        } catch (final Throwable e) { // Bedrock client shows error modal form
+            ViaBedrock.getPlatform()
+                    .getLogger()
+                    .log(
+                            Level.WARNING,
+                            "Error while deserializing form data: " + data,
+                            e);
+            wrapper.cancel();
+            return;
+        }
+        final ResourcePackStorage resourcePackStorage =
+                wrapper.user().get(ResourcePackStorage.class);
+        form.setTranslator(resourcePackStorage.getTexts()::translate);
+        inventoryTracker.closeContainerForForm();
+        inventoryTracker.setCurrentForm(IntObjectPair.of(id, form));
+        final boolean nativeCustom = form instanceof CustomForm && wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CUSTOM_CHANNEL);
+        final var scene = (form instanceof ActionForm || nativeCustom) && resourcePackStorage.isLoadedOnJavaClient()
+                ? resourcePackStorage.getServerFormUi().resolve(
+                        JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject()) : null;
+        if (scene != null && (nativeCustom || wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CHANNEL))) {
+            wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+            wrapper.write(Types.STRING, nativeCustom ? NativeFormMessage.CUSTOM_CHANNEL : NativeFormMessage.CHANNEL);
+            wrapper.write(NativeFormMessage.TYPE,
+                    new NativeFormMessage(id, scene.toString()));
+            return;
+        }
+        final var presentation = scene == null || nativeCustom ? null
+                : ServerFormUi.presentation(scene);
+
+        final Dialog dialog = createFormDialog(wrapper.user(), id, form, presentation);
+
+        wrapper.write(
+                Types.TRUSTED_COMPOUND_TAG_HOLDER,
+                Holder.of(
+                        (CompoundTag)
+                                DialogSerializer.V1_21_6
+                                        .getDirectCodec()
+                                        .serialize(
+                                                NbtConverter_v1_21_5.INSTANCE, dialog)
+                                        .get())); // dialog data
     }
 
     public static void register(final BedrockProtocol protocol) {
@@ -554,71 +621,7 @@ public final class InventoryPackets {
         protocol.registerClientbound(
                 ClientboundBedrockPackets.MODAL_FORM_REQUEST,
                 ClientboundPackets26_3.SHOW_DIALOG,
-                wrapper -> {
-                    final InventoryTracker inventoryTracker =
-                            wrapper.user().get(InventoryTracker.class);
-                    final int id = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // id
-                    final String data = wrapper.read(BedrockTypes.STRING); // data
-
-                    if (inventoryTracker.isAnyScreenOpen()) {
-                        final PacketWrapper modalFormResponse =
-                                PacketWrapper.create(
-                                        ServerboundBedrockPackets.MODAL_FORM_RESPONSE,
-                                        wrapper.user());
-                        modalFormResponse.write(BedrockTypes.UNSIGNED_VAR_INT, id); // id
-                        modalFormResponse.write(Types.BOOLEAN, false); // has response
-                        modalFormResponse.write(Types.BOOLEAN, true); // has cancel reason
-                        modalFormResponse.write(
-                                Types.BYTE,
-                                (byte) ModalFormCancelReason.UserBusy.getValue()); // cancel reason
-                        modalFormResponse.sendToServer(BedrockProtocol.class);
-                        wrapper.cancel();
-                        return;
-                    }
-
-                    final Form form;
-                    try {
-                        form = FormSerializer.deserialize(data);
-                    } catch (final Throwable e) { // Bedrock client shows error modal form
-                        ViaBedrock.getPlatform()
-                                .getLogger()
-                                .log(
-                                        Level.WARNING,
-                                        "Error while deserializing form data: " + data,
-                                        e);
-                        wrapper.cancel();
-                        return;
-                    }
-                    final ResourcePackStorage resourcePackStorage =
-                            wrapper.user().get(ResourcePackStorage.class);
-                    form.setTranslator(resourcePackStorage.getTexts()::translate);
-                    inventoryTracker.setCurrentForm(IntObjectPair.of(id, form));
-                    final boolean nativeCustom = form instanceof CustomForm && wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CUSTOM_CHANNEL);
-                    final var scene = (form instanceof ActionForm || nativeCustom) && resourcePackStorage.isLoadedOnJavaClient()
-                            ? resourcePackStorage.getServerFormUi().resolve(
-                                    JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject()) : null;
-                    if (scene != null && (nativeCustom || wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CHANNEL))) {
-                        wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
-                        wrapper.write(Types.STRING, nativeCustom ? NativeFormMessage.CUSTOM_CHANNEL : NativeFormMessage.CHANNEL);
-                        wrapper.write(NativeFormMessage.TYPE,
-                                new NativeFormMessage(id, scene.toString()));
-                        return;
-                    }
-                    final var presentation = scene == null || nativeCustom ? null
-                            : ServerFormUi.presentation(scene);
-
-                    final Dialog dialog = createFormDialog(wrapper.user(), id, form, presentation);
-
-                    wrapper.write(
-                            Types.TRUSTED_COMPOUND_TAG_HOLDER,
-                            Holder.of(
-                                    (CompoundTag)
-                                            DialogSerializer.V1_21_6
-                                                    .getDirectCodec()
-                                                    .serialize(
-                                                            NbtConverter_v1_21_5.INSTANCE, dialog)
-                                                    .get())); // dialog data
-                });
+                InventoryPackets::handleModalFormRequest);
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CLOSE_FORM,
                 ClientboundPackets26_3.CLEAR_DIALOG,
