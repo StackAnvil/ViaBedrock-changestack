@@ -94,6 +94,35 @@ class ContainerUiTest {
     }
 
     @Test
+    void resolvedMappingsPreserveCloseInputAndIgnoredUnknownActionsAcrossExports() {
+        final String definitions = UI.replace("\"close\":{\"type\":\"button\",\"button_mappings\":[{\"to_button_id\":\"button.menu_exit\"}]}", """
+                "close":{"type":"button","$pressed_button_name":"button.menu_exit",
+                  "$source":"button.menu_select","$mapping":"pressed","$ignored":true,
+                  "button_mappings":[{"from_button_id":"$source","to_button_id":"$pressed_button_name","mapping_type":"$mapping"},
+                    {"to_button_id":"button.unsupported","ignored":"$ignored"}]}
+                """.strip());
+        final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", definitions.getBytes(StandardCharsets.UTF_8)))));
+        for (final var kind : ContainerUi.Kind.values()) {
+            final var view = menu(kind, "Actual", 1);
+            final var scene = ui.resolve(view);
+            assertNotNull(scene);
+            final var close = nodes(scene.getAsJsonObject("root")).stream()
+                    .filter(node -> "close".equals(JsonUiProgram.string(node, "name"))).findFirst().orElseThrow();
+            assertEquals("close", close.get("inventory_command").getAsString());
+            final var mapping = close.getAsJsonArray("button_mappings").get(0).getAsJsonObject();
+            assertEquals("button.menu_select", mapping.get("from_button_id").getAsString());
+            assertEquals("button.menu_exit", mapping.get("to_button_id").getAsString());
+            assertEquals("pressed", mapping.get("mapping_type").getAsString());
+            final var ignored = close.getAsJsonArray("button_mappings").get(1).getAsJsonObject();
+            assertTrue(ignored.get("ignored").getAsJsonPrimitive().isBoolean());
+            assertTrue(ignored.get("ignored").getAsBoolean());
+            assertEquals("button.unsupported", ignored.get("to_button_id").getAsString());
+            assertEquals(scene, ContainerUi.fromProgram(ui.exportProgram(kind, new ContainerUi.Title(view.title(), false))).resolve(view));
+            assertEquals(scene, ui.resolve(view));
+        }
+    }
+
+    @Test
     void livePresentationChangesResolveWithoutChangingSlotIdentityOrResponseDomain() {
         final var first = ui().resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Initial", 16));
         final var second = ui().resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Alternative", 8));

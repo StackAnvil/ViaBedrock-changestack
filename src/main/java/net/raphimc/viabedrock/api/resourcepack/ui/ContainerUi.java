@@ -262,10 +262,19 @@ public final class ContainerUi {
             final JsonArray actions = new JsonArray();
             for (final JsonElement element : node.getAsJsonArray("button_mappings")) {
                 final JsonObject mapping = element.getAsJsonObject();
-                if (UiExpression.truth(JsonUiProgram.resolveValue(mapping.get("ignored"), resolved, 0))) {
+                for (final String field : List.of("from_button_id", "to_button_id", "mapping_type")) {
+                    if (mapping.has(field)) {
+                        mapping.addProperty(field, UiExpression.text(JsonUiProgram.resolveValue(mapping.get(field), resolved, 0)));
+                    }
+                }
+                final boolean ignored = UiExpression.truth(JsonUiProgram.resolveValue(mapping.get("ignored"), resolved, 0));
+                if (mapping.has("ignored")) {
+                    mapping.addProperty("ignored", ignored);
+                }
+                if (ignored) {
                     continue;
                 }
-                final String action = UiExpression.text(JsonUiProgram.resolveValue(mapping.get("to_button_id"), resolved, 0));
+                final String action = JsonUiProgram.string(mapping, "to_button_id");
                 if (scope != null && ACTIONS.contains(action)) {
                     final JsonObject translated = mapping.deepCopy();
                     translated.addProperty("to_button_id", action);
