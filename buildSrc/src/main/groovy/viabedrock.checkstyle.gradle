@@ -219,6 +219,7 @@ checkstyle {
 }
 
 tasks.withType(Checkstyle).configureEach {
+    maxHeapSize = "1g"
     javaLauncher = javaToolchains.launcherFor {
         languageVersion = JavaLanguageVersion.of(21)
     }
