@@ -29,6 +29,7 @@ public final class JsonUiResourceRewriter implements ResourcePackRewriter.Rewrit
                 result.put("assets/viabedrock/" + identifier.substring("viabedrock:".length()), entry.getValue());
             }
         }
+        storage.getJsonUiProgram().fontResources().forEach(result::put);
         return result;
     }
 

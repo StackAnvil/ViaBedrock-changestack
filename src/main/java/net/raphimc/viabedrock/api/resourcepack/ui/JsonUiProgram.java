@@ -44,6 +44,7 @@ public final class JsonUiProgram {
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
     private final Map<String, JsonElement> globals = new HashMap<>();
     private final Map<String, byte[]> textureFiles = new LinkedHashMap<>();
+    private final UiFonts fonts = new UiFonts();
     private final Set<String> customizedFiles = new HashSet<>();
     private final UnaryOperator<String> translator;
     private final Map<Character, Integer> formattingColors;
@@ -54,6 +55,7 @@ public final class JsonUiProgram {
         final Map<String, byte[]> builtin = Builtins.FILES;
         this.loadFiles(builtin, false);
         UiTextures.load(builtin, this.textureFiles);
+        this.fonts.load(builtin);
         for (final ResourcePack pack : storage.getPackStackBottomToTop()) {
             final Map<String, byte[]> files = new LinkedHashMap<>();
             for (final String path : loadedPaths(pack)) {
@@ -73,6 +75,14 @@ public final class JsonUiProgram {
                 }
             }
             UiTextures.load(textures, this.textureFiles);
+            final Map<String, byte[]> fontFiles = new LinkedHashMap<>();
+            for (final String path : pack.content().getFilesDeep("font/", "")) {
+                final byte[] bytes = pack.content().get(path);
+                if (safePath(path) && bytes != null && bytes.length <= 16 * MAX_FILE_BYTES && fontFiles.size() < 256) {
+                    fontFiles.put(path, bytes);
+                }
+            }
+            this.fonts.load(fontFiles);
         }
     }
 
@@ -93,11 +103,16 @@ public final class JsonUiProgram {
         for (final Map<String, byte[]> files : layers) {
             this.loadFiles(files, true);
             UiTextures.load(files, this.textureFiles);
+            this.fonts.load(files);
         }
     }
 
     public Map<String, byte[]> textures() {
         return Collections.unmodifiableMap(this.textureFiles);
+    }
+
+    public Map<String, byte[]> fontResources() {
+        return this.fonts.resources();
     }
 
     public static JsonUiProgram fromProgram(final JsonObject program) {
@@ -137,6 +152,9 @@ public final class JsonUiProgram {
             });
         }
 
+        if (program.has("font_ids")) {
+            ui.fonts.importIds(program.getAsJsonObject("font_ids"));
+        }
         return ui;
     }
 
@@ -219,6 +237,9 @@ public final class JsonUiProgram {
             }
         });
         result.add("texture_metadata", metadata);
+        final JsonObject fonts = new JsonObject();
+        this.fonts.ids().forEach(fonts::addProperty);
+        result.add("font_ids", fonts);
         return result;
     }
 
@@ -499,7 +520,7 @@ public final class JsonUiProgram {
         return files;
     }
 
-    private static boolean safePath(final String path) {
+    static boolean safePath(final String path) {
         return path.matches("[A-Za-z0-9_./-]{1,256}") && !path.contains("..") && !path.startsWith("/");
     }
 
@@ -706,6 +727,10 @@ public final class JsonUiProgram {
                 node.addProperty(textProperty, text);
                 node.addProperty("localize", false);
                 node.add(textProperty + "_component", TextUtil.textComponentToGson(TextUtil.stringToTextComponent(text, JsonUiProgram.this.formattingColors)));
+            }
+            final String font = JsonUiProgram.this.fonts.id(string(node, "font_type"));
+            if (font != null) {
+                node.addProperty("font", font);
             }
             this.bindings.decorate(node, control, values, selectedScope);
             final JsonArray children = new JsonArray();
