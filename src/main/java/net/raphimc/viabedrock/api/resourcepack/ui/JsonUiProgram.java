@@ -66,10 +66,10 @@ public final class JsonUiProgram {
             }
             this.loadFiles(files, storage.isServerPack(pack));
             final Map<String, byte[]> textures = new LinkedHashMap<>();
-            for (final String path : pack.content().getFilesDeep("textures/ui/", "")) {
+            for (final String path : pack.content().getFilesDeep("textures/", "")) {
                 if (safePath(path)) {
                     final byte[] bytes = pack.content().get(path);
-                    if (bytes.length <= 16 * MAX_FILE_BYTES && textures.size() < 8192) {
+                    if (bytes.length <= 16 * MAX_FILE_BYTES && textures.size() < UiTextures.MAX_FILES) {
                         textures.put(path, bytes);
                     }
                 }
@@ -470,7 +470,7 @@ public final class JsonUiProgram {
 
     public static String builtinIdentity() {
         // Include image and font conversion revisions in the converted-pack cache identity.
-        return "3:" + Builtins.IDENTITY;
+        return "4:" + Builtins.IDENTITY;
     }
 
     public static String textureId(final String path) {

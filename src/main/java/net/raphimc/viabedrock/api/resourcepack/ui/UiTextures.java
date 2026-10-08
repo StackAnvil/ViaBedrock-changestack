@@ -17,6 +17,8 @@ import net.raphimc.viabedrock.api.resourcepack.content.Content;
 /** Normalizes a pack layer using the same image format priority as Bedrock content lookups. */
 final class UiTextures {
 
+    static final int MAX_FILES = 16384;
+
     private UiTextures() {
     }
 
@@ -24,12 +26,12 @@ final class UiTextures {
         final Set<String> images = new LinkedHashSet<>();
         for (final var entry : files.entrySet()) {
             final String path = entry.getKey();
-            if (!path.startsWith("textures/ui/") || !path.matches("[A-Za-z0-9_./-]{1,256}")
+            if (!path.startsWith("textures/") || !path.matches("[A-Za-z0-9_./-]{1,256}")
                     || path.contains("..") || entry.getValue().length > 16 * 1024 * 1024) {
                 continue;
             }
             if (path.endsWith(".json")) {
-                if (result.size() < 8192 || result.containsKey(path)) {
+                if (result.size() < MAX_FILES || result.containsKey(path)) {
                     result.put(path, entry.getValue());
                 }
             } else if (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")) {
@@ -37,7 +39,7 @@ final class UiTextures {
             }
         }
         for (final String path : images) {
-            if (result.size() >= 8192 && !result.containsKey(path + ".png")) {
+            if (result.size() >= MAX_FILES && !result.containsKey(path + ".png")) {
                 continue;
             }
             for (final String format : List.of("png", "jpg", "tga")) {

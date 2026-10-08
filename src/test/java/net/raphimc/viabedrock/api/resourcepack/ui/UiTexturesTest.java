@@ -20,6 +20,41 @@ import static org.junit.jupiter.api.Assertions.*;
 class UiTexturesTest {
 
     @Test
+    void boundTexturesOutsideTheUiDirectoryRetainLayerPixelsAndMetadata() throws Exception {
+        final String path = "textures/profile/backgrounds/default";
+        final var lowerImage = new BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB);
+        lowerImage.setRGB(0, 0, 0xFF1256AB);
+        final byte[] lower = encode(lowerImage, "png");
+        final var upperImage = new BufferedImage(2, 1, BufferedImage.TYPE_INT_RGB);
+        upperImage.setRGB(1, 0, 0xE59732);
+        final byte[] upper = encode(upperImage, "jpg");
+        final var ui = new JsonUiProgram(List.of(
+                Map.of(path + ".png", lower),
+                Map.of(path + ".jpg", upper,
+                        path + ".json", "{\"nineslice_size\":1}".getBytes(StandardCharsets.UTF_8),
+                        "ui/server_form.json", """
+                                {"namespace":"server_form","main_screen_content":{
+                                  "type":"button","collection_index":0,
+                                  "$pressed_button_name":"button.form_button_click",
+                                  "texture":"#title_text",
+                                  "bindings":[{"binding_name":"#title_text"}]}}
+                                """.getBytes(StandardCharsets.UTF_8))));
+        final var form = JsonParser.parseString("{\"type\":\"form\",\"title\":\"" + path
+                + "\",\"elements\":[{\"type\":\"button\",\"text\":\"\"}]}").getAsJsonObject();
+        final var root = new ServerFormUi(ui).resolve(form).getAsJsonObject("root");
+        assertEquals(JsonUiProgram.textureId(path), root.get("texture").getAsString());
+        assertEquals(1, root.get("nineslice_size").getAsInt());
+        final var expected = ImageIO.read(new ByteArrayInputStream(upper));
+        final var actual = ImageIO.read(new ByteArrayInputStream(ui.textures().get(path + ".png")));
+        assertArrayEquals(expected.getRGB(0, 0, 2, 1, null, 0, 2),
+                actual.getRGB(0, 0, 2, 1, null, 0, 2));
+        final var rejected = new HashMap<String, byte[]>();
+        UiTextures.load(Map.of("textures/profile/../outside.png", lower,
+                "foreign/default.png", lower), rejected);
+        assertTrue(rejected.isEmpty());
+    }
+
+    @Test
     void jpegConversionPreservesDecodedPixelsAndLayerPriority() throws Exception {
         final var image = new BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB);
         image.setRGB(1, 0, 0xBD3716);
@@ -90,14 +125,14 @@ class UiTexturesTest {
     void aFullLayerAllowsUpperReplacementsWithoutAddingNewEntries() throws Exception {
         final byte[] png = encode(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png");
         final var result = new HashMap<String, byte[]>();
-        for (int index = 0; index < 8192; index++) {
+        for (int index = 0; index < UiTextures.MAX_FILES; index++) {
             result.put("textures/ui/" + index + ".png", png);
         }
         final var image = new BufferedImage(2, 1, BufferedImage.TYPE_INT_RGB);
         image.setRGB(0, 0, 0xB26722);
         final byte[] replacement = encode(image, "png");
         UiTextures.load(Map.of("textures/ui/0.png", replacement, "textures/ui/new.png", png), result);
-        assertEquals(8192, result.size());
+        assertEquals(UiTextures.MAX_FILES, result.size());
         assertArrayEquals(replacement, result.get("textures/ui/0.png"));
         assertFalse(result.containsKey("textures/ui/new.png"));
     }
