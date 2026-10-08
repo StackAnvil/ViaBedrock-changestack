@@ -81,8 +81,11 @@ public class ResourcePackStorage implements StorableObject {
                         && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")
                         || (path.startsWith("textures/ui/") && path.endsWith(".json")
                         && builtinImages.content().contains(path.substring(0, path.length() - 5) + ".png"))))
-                        && !(path.startsWith("ui/") && path.endsWith(".json"))) {
-                    throw new IllegalArgumentException("Built-in UI and image pack contains an unsupported resource: " + path);
+                        && !(path.startsWith("ui/") && path.endsWith(".json"))
+                        && !(path.startsWith("materials/") && path.endsWith(".material"))
+                        && !(path.endsWith(".json") && List.of("attachables/", "models/", "animations/",
+                                "animation_controllers/", "render_controllers/").stream().anyMatch(path::startsWith))) {
+                    throw new IllegalArgumentException("Built-in resource pack contains an unsupported resource: " + path);
                 }
             }
             this.packStackBottomToTop.add(builtinImages);

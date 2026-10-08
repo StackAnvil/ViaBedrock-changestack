@@ -11,13 +11,13 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 
 import java.util.List;
 
-/** Supplies licensed native images missing from the bundled metadata packs. */
+/** Supplies licensed native images and actor resources missing from the bundled metadata packs. */
 public class BuiltinResourcePackProvider implements Provider {
 
     /**
      * Called on the resource pack executor, where acquisition may block.
-     * Return image-only packs (plus manifests) in bottom-to-top order, or an empty list.
-     * The packs supply lower-priority images and is never advertised to the server.
+     * Return image and actor resource packs (plus manifests) in bottom-to-top order, or an empty list.
+     * The packs supply lower-priority resources and are never advertised to the server.
      */
     public List<ResourcePack> load(final UserConnection user) throws Exception {
         return List.of();
