@@ -106,6 +106,8 @@ import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.InventoryTypes;
 import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
@@ -259,17 +261,8 @@ public final class InventoryPackets {
                     final String blockTag = containerPosition == null ? null
                             : blockStateRewriter.tag(chunkTracker.getBlockState(containerPosition));
                     final TranslationComponent defaultTitle = new TranslationComponent(defaultContainerTitle(screenType));
-                    TextComponent title = defaultTitle;
-                    if (blockEntity != null
-                            && blockEntity.tag().get("CustomName")
-                                    instanceof StringTag customNameTag) {
-                        title =
-                                TextUtil.stringToTextComponent(
-                                        wrapper.user()
-                                                .get(ResourcePackStorage.class)
-                                                .getTexts()
-                                                .translate(customNameTag.getValue()));
-                    }
+                    final ContainerTitle openingTitle = containerTitle(wrapper.user(), screenType, containerEntity, blockEntity, defaultTitle);
+                    final TextComponent title = openingTitle.caption();
 
                     final Container container;
                     int size = 27;
@@ -427,9 +420,7 @@ public final class InventoryPackets {
                     if (container instanceof LecternContainer lectern) {
                         lectern.sendInitialState();
                     }
-                    final String conditionTitle = blockEntity != null && blockEntity.tag().get("CustomName") instanceof StringTag name
-                            ? name.getValue() : container.title().asLegacyFormatString();
-                    sendNativeContainerPresentation(wrapper, javaMenuId, conditionTitle);
+                    sendNativeContainerPresentation(wrapper, javaMenuId, openingTitle.presentation());
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_CLOSE,
@@ -1279,7 +1270,28 @@ public final class InventoryPackets {
                 });
     }
 
-    static void sendNativeContainerPresentation(final PacketWrapper wrapper, final int javaMenuId, final String conditionTitle) {
+    private static ContainerTitle containerTitle(final UserConnection user, final ContainerType type, final Entity actor,
+                                                final BedrockBlockEntity blockEntity, final TextComponent fallback) {
+        if (type == ContainerType.CONTAINER && actor != null) {
+            final String filtered = actorTitle(actor, ActorDataIds.FILTERED_NAME);
+            final String name = filtered.isEmpty() ? actorTitle(actor, ActorDataIds.NAME) : filtered;
+            if (!name.isEmpty()) {
+                return new ContainerTitle(TextUtil.stringToTextComponent(user.get(ResourcePackStorage.class).getTexts().translate(name)), name, true);
+            }
+        }
+        if (blockEntity != null && blockEntity.tag().get("CustomName") instanceof StringTag customName) {
+            final String raw = customName.getValue();
+            return new ContainerTitle(TextUtil.stringToTextComponent(user.get(ResourcePackStorage.class).getTexts().translate(raw)), raw, false);
+        }
+        return new ContainerTitle(fallback, null, false);
+    }
+
+    private static String actorTitle(final Entity actor, final ActorDataIds field) {
+        final var data = actor.entityData().get(field);
+        return data != null && data.dataType() == EntityDataTypesBedrock.STRING && data.value() instanceof String value ? value : "";
+    }
+
+    static void sendNativeContainerPresentation(final PacketWrapper wrapper, final int javaMenuId, final ContainerUi.Title title) {
         if (!wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerMessage.CHANNEL)) {
             return;
         }
@@ -1287,7 +1299,7 @@ public final class InventoryPackets {
                 ? ContainerUi.Kind.CHEST_3_ROWS : javaMenuId == BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:generic_9x6")
                 ? ContainerUi.Kind.CHEST_6_ROWS : null;
         final var message = wrapper.user().get(NativeContainerUiState.class).prepare(
-                wrapper.get(Types.VAR_INT, 0), kind, conditionTitle, wrapper.user().get(ResourcePackStorage.class).getContainerUi());
+                wrapper.get(Types.VAR_INT, 0), kind, title, wrapper.user().get(ResourcePackStorage.class).getContainerUi());
         if (message == null) {
             return;
         }
@@ -1959,5 +1971,13 @@ public final class InventoryPackets {
     }
 
     private InventoryPackets() { }
+
+    private record ContainerTitle(TextComponent caption, String source, boolean localize) {
+
+        private ContainerUi.Title presentation() {
+            final String raw = this.source == null ? this.caption.asLegacyFormatString() : this.source;
+            return raw.length() <= 8192 ? new ContainerUi.Title(raw, this.localize) : null;
+        }
+    }
 
 }

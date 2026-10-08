@@ -117,13 +117,40 @@ class ContainerUiTest {
     @Test
     void exportedProgramsKeepAuthoredConditionsAndLiveMenuResolution() {
         for (final var kind : ContainerUi.Kind.values()) {
-            final var exported = ui().exportProgram(kind, "Alternative");
+            final var exported = ui().exportProgram(kind, new ContainerUi.Title("Alternative", false));
             assertNotNull(exported);
             final var replay = ContainerUi.fromProgram(exported);
             assertEquals(ui().resolve(menu(kind, "Alternative", 8)), replay.resolve(menu(kind, "Alternative", 8)));
             assertFalse(exported.has("form"));
         }
-        assertNull(new ContainerUi(new JsonUiProgram(List.of())).exportProgram(ContainerUi.Kind.CHEST_3_ROWS, "Actual"));
+        assertNull(new ContainerUi(new JsonUiProgram(List.of())).exportProgram(ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false)));
+    }
+
+    @Test
+    void exportedRawTitleDrivesConditionsWhileLocalizationOnlyChangesCaption() {
+        final String declarations = UI.replace("($container_title = 'Alternative')",
+                "(($container_title = 'Alternative') and ($thistext = 'Alternative'))")
+                .replace("\"text\":\"$container_title\"", "\"text\":\"$container_title\",\"localize\":\"$localize_title\"");
+        final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", declarations.getBytes(StandardCharsets.UTF_8))),
+                key -> key.equals("Alternative") ? "Translated caption" : key));
+        for (final boolean localize : List.of(false, true)) {
+            final var exported = ui.exportProgram(ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Alternative", localize));
+            assertNotNull(exported);
+            final var scene = ContainerUi.fromProgram(exported).resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Unrelated Java caption", 8));
+            assertNotNull(scene);
+            assertEquals(220, scene.getAsJsonObject("root").getAsJsonArray("size").get(0).getAsInt());
+            final var caption = nodes(scene.getAsJsonObject("root")).stream()
+                    .filter(node -> "title".equals(JsonUiProgram.string(node, "name"))).findFirst().orElseThrow();
+            assertEquals(localize ? "Translated caption" : "Alternative", caption.get("text").getAsString());
+            assertFalse(caption.get("localize").getAsBoolean());
+        }
+    }
+
+    @Test
+    void titleBoundsMatchTheMenu() {
+        assertEquals(8192, new ContainerUi.Title("x".repeat(8192), true).raw().length());
+        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.Title("x".repeat(8193), true));
+        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.Title(null, true));
     }
 
     @Test
@@ -182,7 +209,7 @@ class ContainerUiTest {
             final var titles = labels.stream().filter(node -> "title".equals(JsonUiProgram.string(node, "name"))).toList();
             assertEquals(1, titles.size());
             assertEquals("Actual title", titles.getFirst().get("text").getAsString());
-            assertEquals(scene, ContainerUi.fromProgram(ui.exportProgram(kind, view.title())).resolve(view));
+            assertEquals(scene, ContainerUi.fromProgram(ui.exportProgram(kind, new ContainerUi.Title(view.title(), false))).resolve(view));
         }
     }
 

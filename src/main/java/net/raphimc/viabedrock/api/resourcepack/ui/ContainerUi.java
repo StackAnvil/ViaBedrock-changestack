@@ -21,28 +21,47 @@ import java.util.Set;
 public final class ContainerUi {
 
     private final JsonUiProgram program;
+    private final Title title;
 
     public ContainerUi(final JsonUiProgram program) {
+        this(program, null);
+    }
+
+    private ContainerUi(final JsonUiProgram program, final Title title) {
         this.program = program;
+        this.title = title;
     }
 
     public static ContainerUi fromProgram(final JsonObject program) {
-        return new ContainerUi(JsonUiProgram.fromProgram(program));
+        final JsonObject globals = program.getAsJsonObject("globals");
+        Title title = null;
+        if (globals != null && globals.has("$container_title") && globals.has("$localize_title")) {
+            final JsonElement raw = globals.get("$container_title");
+            final JsonElement localize = globals.get("$localize_title");
+            if (!raw.isJsonPrimitive() || !raw.getAsJsonPrimitive().isString()
+                    || !localize.isJsonPrimitive() || !localize.getAsJsonPrimitive().isBoolean()) {
+                throw new IllegalArgumentException("Invalid container title variables");
+            }
+            title = new Title(raw.getAsString(), localize.getAsBoolean());
+        }
+        return new ContainerUi(JsonUiProgram.fromProgram(program), title);
     }
 
-    public JsonObject exportProgram(final Kind kind, final String conditionTitle) {
-        if (kind == null || conditionTitle == null) {
+    public JsonObject exportProgram(final Kind kind, final Title title) {
+        if (kind == null || title == null) {
             return null;
         }
         try {
             final String host = kind == Kind.CHEST_3_ROWS ? "chest.small_chest_screen" : "chest.large_chest_screen";
             final String fallback = kind == Kind.CHEST_3_ROWS ? "chest.small_chest_panel" : "chest.large_chest_panel";
-            final JsonObject exported = this.program.export(Set.of(host, fallback), new JsonPrimitive(conditionTitle));
+            final JsonObject exported = this.program.export(Set.of(host, fallback), new JsonPrimitive(title.raw));
             final JsonObject definitions = exported.getAsJsonObject("definitions");
             if (!definitions.has(host) || !definitions.has(fallback)) {
                 return null;
             }
-            exported.addProperty("condition_title", conditionTitle);
+            exported.addProperty("condition_title", title.raw);
+            exported.getAsJsonObject("globals").addProperty("$container_title", title.raw);
+            exported.getAsJsonObject("globals").addProperty("$localize_title", title.localize);
             return exported;
         } catch (final IllegalArgumentException | IllegalStateException unsupported) {
             return null;
@@ -58,7 +77,7 @@ public final class ContainerUi {
     }
 
     JsonObject resolveScene(final MenuView menu) {
-        final Controller controller = new Controller(menu);
+        final Controller controller = new Controller(menu, this.title == null ? new Title(menu.title, false) : this.title);
         final String host = menu.kind == Kind.CHEST_3_ROWS ? "chest.small_chest_screen" : "chest.large_chest_screen";
         final String fallback = menu.kind == Kind.CHEST_3_ROWS ? "chest.small_chest_panel" : "chest.large_chest_panel";
         final var resolved = this.program.resolveScreen(host, fallback, controller);
@@ -93,6 +112,16 @@ public final class ContainerUi {
 
         Kind(final int containerSlots) {
             this.containerSlots = containerSlots;
+        }
+    }
+
+    /** Raw authored title conditions and independent native label localization. */
+    public record Title(String raw, boolean localize) {
+
+        public Title {
+            if (raw == null || raw.length() > 8192) {
+                throw new IllegalArgumentException("Invalid container title");
+            }
         }
     }
 
@@ -139,14 +168,15 @@ public final class ContainerUi {
         private final Map<String, Collection> collections = new HashMap<>();
         private final Map<String, JsonElement> globals = new HashMap<>();
 
-        private Controller(final MenuView menu) {
+        private Controller(final MenuView menu, final Title title) {
             final Map<Integer, Slot> slots = new HashMap<>();
             menu.slots.forEach(slot -> slots.put(slot.javaSlot, slot));
             this.collections.put("container_items", collection(slots, 0, menu.kind.containerSlots));
             this.collections.put("inventory_items", collection(slots, menu.kind.containerSlots, 27));
             this.collections.put("hotbar_items", collection(slots, menu.kind.containerSlots + 27, 9));
-            this.globals.put("$container_title", new JsonPrimitive(menu.title));
-            this.globals.put("$thistext", new JsonPrimitive(menu.title));
+            this.globals.put("$container_title", new JsonPrimitive(title.raw));
+            this.globals.put("$localize_title", new JsonPrimitive(title.localize));
+            this.globals.put("$thistext", new JsonPrimitive(title.raw));
             this.globals.put("$desktop_screen", new JsonPrimitive(true));
             this.globals.put("$pocket_screen", new JsonPrimitive(false));
             this.globals.put("#is_using_gamepad", new JsonPrimitive(false));

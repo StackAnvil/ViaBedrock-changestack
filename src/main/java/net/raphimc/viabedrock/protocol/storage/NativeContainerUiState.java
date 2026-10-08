@@ -14,17 +14,17 @@ public final class NativeContainerUiState implements StorableObject {
 
     private long sequence;
 
-    public NativeContainerMessage prepare(final int menuId, final ContainerUi.Kind kind, final String conditionTitle,
+    public NativeContainerMessage prepare(final int menuId, final ContainerUi.Kind kind, final ContainerUi.Title title,
                                          final ContainerUi ui) {
         if (kind == null || this.sequence == Long.MAX_VALUE) {
             return null;
         }
-        final var program = ui.exportProgram(kind, conditionTitle);
+        final var program = ui.exportProgram(kind, title);
         if (program == null) {
             return null;
         }
         try {
-            final var message = new NativeContainerMessage(menuId, this.sequence + 1, kind, conditionTitle, program.toString());
+            final var message = new NativeContainerMessage(menuId, this.sequence + 1, kind, title.raw(), program.toString());
             this.sequence++;
             return message;
         } catch (final IllegalArgumentException unsupported) {
