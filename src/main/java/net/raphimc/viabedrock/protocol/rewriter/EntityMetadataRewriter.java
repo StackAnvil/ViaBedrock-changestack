@@ -120,7 +120,7 @@ public final class EntityMetadataRewriter {
 
                 if (entity.javaType().is(EntityTypes26_3.SNOW_GOLEM)) {
                     final byte hasPumpkin = (byte) (bedrockFlags.contains(ActorFlags.SHEARED) ? 0 : 0x10);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, hasPumpkin));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PUMPKIN), VersionedTypes.V26_3.entityDataTypes().byteType, hasPumpkin));
                 }
 
                 if (entity.javaType().is(EntityTypes26_3.ALLAY)) {

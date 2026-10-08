@@ -1,5 +1,7 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.nbt.tag.ByteArrayTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
@@ -12,12 +14,18 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.model.FireworkData;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -119,6 +127,46 @@ class EntityMetadataRewriterTest {
         assertEquals((byte) 1, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.USINGITEM), true));
         assertEquals((byte) 1, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.BLOCKING), false));
         assertEquals((byte) 3, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.BLOCKING), true));
+    }
+
+    @Test
+    void translatesSnowGolemPumpkinAcrossShearingAndSparseFlagUpdates() throws Exception {
+        Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
+        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
+        field.setAccessible(true);
+        final Object previous = field.get(BedrockProtocol.MAPPINGS);
+        final List<String> fields = List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.LIVING_ENTITY_FLAGS,
+                EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY, EntityDataFields.MOB_FLAGS, EntityDataFields.PUMPKIN);
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("get")) {
+                        return null;
+                    }
+                    throw new AssertionError("Unexpected connection operation: " + method.getName());
+                });
+        try {
+            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_3.SNOW_GOLEM, fields));
+            final Entity golem = new Entity(user, 1, 1, "minecraft:snow_golem", 1, null, EntityTypes26_3.SNOW_GOLEM);
+            for (final boolean sheared : new boolean[]{false, true, false}) {
+                final List<EntityData> translated = new ArrayList<>();
+                final long flags = sheared ? 1L << ActorFlags.SHEARED.getValue() : 0;
+                golem.entityData().put(ActorDataIds.RESERVED_0,
+                        new EntityData(0, EntityDataTypesBedrock.LONG, flags));
+                EntityMetadataRewriter.rewrite(user, golem, ActorDataIds.RESERVED_0,
+                        golem.entityData().get(ActorDataIds.RESERVED_0), translated);
+                final EntityData pumpkin = translated.stream()
+                        .filter(data -> data.id() == fields.indexOf(EntityDataFields.PUMPKIN)).findFirst().orElseThrow();
+                assertEquals(VersionedTypes.V26_3.entityDataTypes().byteType, pumpkin.dataType());
+                assertEquals((byte) (sheared ? 0 : 0x10), (byte) pumpkin.value());
+                translated.clear();
+                EntityMetadataRewriter.rewrite(user, golem, ActorDataIds.RESERVED_092,
+                        new EntityData(92, EntityDataTypesBedrock.LONG, 0L), translated);
+                assertEquals(pumpkin, translated.stream()
+                        .filter(data -> data.id() == pumpkin.id()).findFirst().orElseThrow());
+            }
+        } finally {
+            field.set(BedrockProtocol.MAPPINGS, previous);
+        }
     }
 
     @Test
