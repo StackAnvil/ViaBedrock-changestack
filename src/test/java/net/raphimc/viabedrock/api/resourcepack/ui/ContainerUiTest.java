@@ -70,6 +70,27 @@ class ContainerUiTest {
     }
 
     @Test
+    void sharedFormBindingsDoNotInventRowsOrHideInventoryActions() {
+        final String shared = UI.replace("\"cell\":{\"type\":\"button\",", """
+                "cell":{"type":"button","bindings":[
+                  {"binding_type":"collection_details","binding_collection_name":"form_buttons"},
+                  {"binding_type":"collection","binding_collection_name":"custom_form",
+                   "binding_name":"#custom_toggle_state","binding_name_override":"#unused_form_state"}],
+                """.strip());
+        final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", shared.getBytes(StandardCharsets.UTF_8)))));
+        final var view = menu(ContainerUi.Kind.CHEST_3_ROWS, "Shared controls", 16);
+        final var scene = ui.resolveScene(view);
+        final var controls = nodes(scene.getAsJsonObject("root"));
+        final var slots = controls.stream().filter(node -> node.has("inventory_actions"))
+                .map(node -> node.get("inventory_slot").getAsInt()).collect(java.util.stream.Collectors.toSet());
+        assertEquals(63, slots.size());
+        assertEquals(scene, ContainerUi.fromProgram(ui.exportProgram(view.kind(), new ContainerUi.Title(view.title(), false))).resolveScene(view));
+        final var unknown = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json",
+                shared.replace("\"collection_name\":\"container_items\"", "\"collection_name\":\"unrecognized_controller\"").getBytes(StandardCharsets.UTF_8)))));
+        assertThrows(IllegalArgumentException.class, () -> unknown.resolveScene(view));
+    }
+
+    @Test
     void chestFamiliesKeepDistinctActualSlotAddressesAndMirroredControls() {
         for (final ContainerUi.Kind kind : ContainerUi.Kind.values()) {
             final int external = kind == ContainerUi.Kind.CHEST_3_ROWS ? 27 : 54;

@@ -80,6 +80,26 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void exportedProgramsRetainRelativeTemplatesSelectedThroughVariables() {
+        final var ui = program("""
+                {"namespace":"example",
+                 "root":{"type":"panel","$template":"button@first","controls":[{"$template":{}}],
+                   "variables":[{"requires":"($container_title = 'Second')","$template":"button@example.second"}]},
+                 "first":{"type":"button","size":[10,20]},
+                 "second":{"type":"button","size":[30,40]}}
+                """);
+        final var exported = JsonUiProgram.fromProgram(ui.export(java.util.Set.of("example.root"), new JsonObject()));
+        for (final String title : List.of("First", "Second")) {
+            final var bindings = new Bindings();
+            bindings.globals().put("$container_title", new JsonPrimitive(title));
+            final var expected = ui.resolve("example.root", bindings);
+            final var actual = exported.resolve("example.root", bindings);
+            assertTrue(actual.missingTemplates().isEmpty());
+            assertEquals(expected.root(), actual.root());
+        }
+    }
+
+    @Test
     void unsupportedCollectionRetainsAnError() {
         assertThrows(IllegalArgumentException.class, () -> program("""
                 {"namespace":"example","root":{"type":"grid","collection_name":"unavailable","grid_item_template":"example.cell"},
@@ -173,10 +193,11 @@ class JsonUiProgramTest {
     private static final class Bindings implements UiBindings {
 
         private final Map<String, Integer> collectionReads = new HashMap<>();
+        private final Map<String, JsonElement> globals = new HashMap<>(Map.of("#kinds", JsonParser.parseString("[\"caption\",\"caption\"]")));
 
         @Override
         public Map<String, JsonElement> globals() {
-            return Map.of("#kinds", JsonParser.parseString("[\"caption\",\"caption\"]"));
+            return this.globals;
         }
 
         @Override

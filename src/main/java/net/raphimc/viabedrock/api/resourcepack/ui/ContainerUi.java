@@ -295,6 +295,11 @@ public final class ContainerUi {
 
         @Override
         public Collection collection(final String name, final Scope parent) {
+            // Shared button templates retain form bindings in inventory screens.
+            // No form controller supplies rows in this session.
+            if (Set.of("form_buttons", "custom_form").contains(name)) {
+                return new Collection(List.of(), Map.of());
+            }
             final Collection result = this.collections.get(name);
             if (result == null) {
                 throw new IllegalArgumentException("Unsupported inventory collection " + name);

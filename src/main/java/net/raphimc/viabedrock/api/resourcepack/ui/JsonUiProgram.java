@@ -277,9 +277,13 @@ public final class JsonUiProgram {
         } else if (value.isJsonArray()) {
             value.getAsJsonArray().forEach(entry -> this.references(entry, namespace, result));
         } else if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-            final String name = value.getAsString().replaceFirst("^@", "");
+            final String reference = value.getAsString();
+            final String name = reference.substring(reference.lastIndexOf('@') + 1);
             if (this.definitions.containsKey(name)) {
                 result.add(name);
+            }
+            if (!name.contains(".") && this.definitions.containsKey(namespace + "." + name)) {
+                result.add(namespace + "." + name);
             }
         }
     }
