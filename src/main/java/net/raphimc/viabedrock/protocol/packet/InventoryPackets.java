@@ -884,6 +884,13 @@ public final class InventoryPackets {
                             inventoryTracker.getContainerServerbound((byte) containerId);
                     final InventoryRequestTracker requestTracker =
                             wrapper.user().get(InventoryRequestTracker.class);
+                    final var nativeContainer = wrapper.user().get(NativeContainerUiState.class);
+                    if (nativeContainer != null && nativeContainer.blocksVanillaClicks()) {
+                        if (container != null) {
+                            PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
+                        }
+                        return;
+                    }
                     if (requestTracker.isRecoveringLegacyOffhand()) {
                         return;
                     }
@@ -1292,22 +1299,28 @@ public final class InventoryPackets {
     }
 
     static void sendNativeContainerPresentation(final PacketWrapper wrapper, final int javaMenuId, final ContainerUi.Title title) {
-        if (!wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerMessage.CHANNEL)) {
+        final boolean nativeActions = wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerMessage.CURRENT_CHANNEL)
+                && wrapper.user().get(ChannelStorage.class).hasChannel(net.raphimc.viabedrock.api.model.NativeContainerStatus.CHANNEL)
+                && wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative();
+        if (!nativeActions && !wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerMessage.CHANNEL)) {
             return;
         }
         final ContainerUi.Kind kind = javaMenuId == BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:generic_9x3")
                 ? ContainerUi.Kind.CHEST_3_ROWS : javaMenuId == BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:generic_9x6")
                 ? ContainerUi.Kind.CHEST_6_ROWS : null;
-        final var message = wrapper.user().get(NativeContainerUiState.class).prepare(
-                wrapper.get(Types.VAR_INT, 0), kind, title, wrapper.user().get(ResourcePackStorage.class).getContainerUi());
+        final var state = wrapper.user().get(NativeContainerUiState.class);
+        final var ui = wrapper.user().get(ResourcePackStorage.class).getContainerUi();
+        final var message = nativeActions ? state.prepareActions(wrapper.get(Types.VAR_INT, 0), kind, title, ui,
+                value -> net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(wrapper.user(), value))
+                : state.prepare(wrapper.get(Types.VAR_INT, 0), kind, title, ui);
         if (message == null) {
             return;
         }
         wrapper.send(BedrockProtocol.class);
         wrapper.cancel();
         final PacketWrapper presentation = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
-        presentation.write(Types.STRING, NativeContainerMessage.CHANNEL);
-        presentation.write(NativeContainerMessage.TYPE, message);
+        presentation.write(Types.STRING, nativeActions ? NativeContainerMessage.CURRENT_CHANNEL : NativeContainerMessage.CHANNEL);
+        presentation.write(nativeActions ? NativeContainerMessage.CURRENT_TYPE : NativeContainerMessage.TYPE, message);
         presentation.send(BedrockProtocol.class);
     }
 

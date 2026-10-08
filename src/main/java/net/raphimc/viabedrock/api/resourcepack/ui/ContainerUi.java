@@ -22,14 +22,16 @@ public final class ContainerUi {
 
     private final JsonUiProgram program;
     private final Title title;
+    private final boolean nativeActions;
 
     public ContainerUi(final JsonUiProgram program) {
-        this(program, null);
+        this(program, null, false);
     }
 
-    private ContainerUi(final JsonUiProgram program, final Title title) {
+    private ContainerUi(final JsonUiProgram program, final Title title, final boolean nativeActions) {
         this.program = program;
         this.title = title;
+        this.nativeActions = nativeActions;
     }
 
     public static ContainerUi fromProgram(final JsonObject program) {
@@ -44,10 +46,15 @@ public final class ContainerUi {
             }
             title = new Title(raw.getAsString(), localize.getAsBoolean());
         }
-        return new ContainerUi(JsonUiProgram.fromProgram(program), title);
+        return new ContainerUi(JsonUiProgram.fromProgram(program), title,
+                program.has("native_actions") && program.get("native_actions").getAsBoolean());
     }
 
     public JsonObject exportProgram(final Kind kind, final Title title) {
+        return this.exportProgram(kind, title, false);
+    }
+
+    public JsonObject exportProgram(final Kind kind, final Title title, final boolean nativeActions) {
         if (kind == null || title == null) {
             return null;
         }
@@ -60,6 +67,9 @@ public final class ContainerUi {
                 return null;
             }
             exported.addProperty("condition_title", title.raw);
+            if (nativeActions) {
+                exported.addProperty("native_actions", true);
+            }
             exported.getAsJsonObject("globals").addProperty("$container_title", title.raw);
             exported.getAsJsonObject("globals").addProperty("$localize_title", title.localize);
             return exported;
@@ -77,7 +87,7 @@ public final class ContainerUi {
     }
 
     JsonObject resolveScene(final MenuView menu) {
-        final Controller controller = new Controller(menu, this.title == null ? new Title(menu.title, false) : this.title);
+        final Controller controller = new Controller(menu, this.title == null ? new Title(menu.title, false) : this.title, this.nativeActions);
         final String host = menu.kind == Kind.CHEST_3_ROWS ? "chest.small_chest_screen" : "chest.large_chest_screen";
         final String fallback = menu.kind == Kind.CHEST_3_ROWS ? "chest.small_chest_panel" : "chest.large_chest_panel";
         final var resolved = this.program.resolveScreen(host, fallback, controller);
@@ -95,6 +105,74 @@ public final class ContainerUi {
             throw new IllegalArgumentException("Container UI exceeds the payload limit");
         }
         return scene;
+    }
+
+    /** Explicit manual scopes can omit slots, but never inherit generic Java inventory shortcuts. */
+    public static ActionScope actionScope(final JsonObject scene, final int containerSize) {
+        if (scene == null || !scene.getAsJsonArray("missing_templates").isEmpty()) {
+            throw new IllegalArgumentException("Incomplete native inventory program");
+        }
+        final Set<Integer> slots = new HashSet<>();
+        final Set<Integer> referenced = new HashSet<>();
+        final boolean[] manual = new boolean[1];
+        collectActions(scene.getAsJsonObject("root"), true, true, false, containerSize, slots, referenced, manual);
+        return new ActionScope(manual[0] && !slots.isEmpty(), Set.copyOf(slots), Set.copyOf(referenced));
+    }
+
+    private static void collectActions(final JsonObject node, final boolean parentVisible, final boolean parentEnabled,
+                                       final boolean parentManual, final int containerSize,
+                                       final Set<Integer> slots, final Set<Integer> referenced, final boolean[] manualSeen) {
+        final boolean visible = parentVisible && stateFlag(node, "visible", true);
+        final boolean enabled = parentEnabled && stateFlag(node, "enabled", true);
+        final boolean manual = parentManual || stateFlag(node, "inventory_manual", false);
+        if (manual && "container_items".equals(JsonUiProgram.string(node, "collection")) && node.has("inventory_slot")) {
+            final int slot = node.get("inventory_slot").getAsBigDecimal().intValueExact();
+            if (slot < 0 || slot >= containerSize) {
+                throw new IllegalArgumentException("Invalid native manual item slot");
+            }
+            referenced.add(slot);
+        }
+        if (!visible) {
+            return;
+        }
+        manualSeen[0] |= manual;
+        if (node.has("inventory_actions") && enabled) {
+            for (final var value : node.getAsJsonArray("inventory_actions")) {
+                final var action = value.getAsJsonObject();
+                final String target = action.get("to_button_id").getAsString();
+                if (!"button.container_auto_place_one".equals(target)) {
+                    if (manual && !"button.container_slot_hovered".equals(target)) {
+                        throw new IllegalArgumentException("Unsupported native manual inventory action");
+                    }
+                    continue;
+                }
+                if (!manual || !"container_items".equals(JsonUiProgram.string(node, "collection"))
+                        || !node.has("inventory_slot") || !"pressed".equals(JsonUiProgram.string(action, "mapping_type"))) {
+                    throw new IllegalArgumentException("Unbound native count-one action scope");
+                }
+                final int slot = node.get("inventory_slot").getAsBigDecimal().intValueExact();
+                if (slot < 0 || slot >= containerSize) {
+                    throw new IllegalArgumentException("Invalid native action slot");
+                }
+                slots.add(slot);
+            }
+        }
+        if (node.has("children")) {
+            for (final var child : node.getAsJsonArray("children")) {
+                collectActions(child.getAsJsonObject(), visible, enabled, manual, containerSize, slots, referenced, manualSeen);
+            }
+        }
+    }
+
+    private static boolean stateFlag(final JsonObject node, final String key, final boolean fallback) {
+        if (!node.has(key)) {
+            return fallback;
+        }
+        final var value = node.get(key);
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) {
+            throw new IllegalArgumentException("Unknown native inventory state " + key);
+        }
+        return value.getAsBoolean();
     }
 
     private static Map<String, JsonElement> copy(final Map<String, JsonElement> values) {
@@ -124,6 +202,8 @@ public final class ContainerUi {
             }
         }
     }
+
+    public record ActionScope(boolean subset, Set<Integer> slots, Set<Integer> referencedSlots) { }
 
     public record Slot(int javaSlot, Map<String, JsonElement> presentation) {
 
@@ -165,10 +245,12 @@ public final class ContainerUi {
         private static final Set<String> ACTIONS = Set.of("button.container_take_all_place_all", "button.container_take_half_place_one",
                 "button.container_auto_place", "button.drop_one", "button.drop_all", "button.coalesce_stack", "button.shape_drawing",
                 "button.container_slot_hovered");
+        private final boolean nativeActions;
         private final Map<String, Collection> collections = new HashMap<>();
         private final Map<String, JsonElement> globals = new HashMap<>();
 
-        private Controller(final MenuView menu, final Title title) {
+        private Controller(final MenuView menu, final Title title, final boolean nativeActions) {
+            this.nativeActions = nativeActions;
             final Map<Integer, Slot> slots = new HashMap<>();
             menu.slots.forEach(slot -> slots.put(slot.javaSlot, slot));
             this.collections.put("container_items", collection(slots, 0, menu.kind.containerSlots));
@@ -239,6 +321,10 @@ public final class ContainerUi {
 
         @Override
         public void decorate(final JsonObject node, final JsonObject control, final Map<String, JsonElement> resolved, final Scope scope) {
+            if (this.nativeActions && "grid".equals(JsonUiProgram.string(node, "type"))
+                    && node.has("collection_name") && !node.has("grid_item_template")) {
+                node.addProperty("inventory_manual", true);
+            }
             if (scope != null) {
                 final JsonObject reference = this.variables(scope).get("#item_renderer_data").getAsJsonObject();
                 node.addProperty("inventory_slot", reference.get("java_slot").getAsInt());
@@ -275,7 +361,8 @@ public final class ContainerUi {
                     continue;
                 }
                 final String action = JsonUiProgram.string(mapping, "to_button_id");
-                if (scope != null && ACTIONS.contains(action)) {
+                if (scope != null && (ACTIONS.contains(action)
+                        || this.nativeActions && "button.container_auto_place_one".equals(action))) {
                     final JsonObject translated = mapping.deepCopy();
                     translated.addProperty("to_button_id", action);
                     actions.add(translated);

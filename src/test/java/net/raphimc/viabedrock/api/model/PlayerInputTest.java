@@ -70,4 +70,47 @@ class PlayerInputTest {
         }
     }
 
+    @Test
+    void withdrawalRestoresLatestStandardInputAndDropsRawEdges() {
+        final var storage = new PlayerInputStorage(null);
+        storage.recordRawInput(new PlayerInput(1 | 16 | 32));
+        storage.recordRawInput(PlayerInput.NONE);
+        storage.recordRawInput(new PlayerInput(1 | 16 | 32));
+        storage.recordStandardInput(new PlayerInput(4));
+        storage.withdrawRawInput();
+        assertEquals(new PlayerInput(4), storage.rawInput());
+        assertTrue(storage.takeButtonEvents().isEmpty());
+        storage.recordStandardInput(new PlayerInput(8 | 16));
+        assertEquals(new PlayerInput(8 | 16), storage.rawInput());
+        assertEquals(Set.of(JumpCurrentRaw, JumpPressedRaw), storage.takeButtonEvents());
+    }
+
+    @Test
+    void withdrawalWithoutRawModePreservesPendingStandardEdges() {
+        final var storage = new PlayerInputStorage(null);
+        storage.recordStandardInput(new PlayerInput(16 | 32));
+        storage.withdrawRawInput();
+        storage.withdrawRawInput();
+        assertEquals(Set.of(JumpCurrentRaw, JumpPressedRaw, SneakCurrentRaw, SneakPressedRaw), storage.takeButtonEvents());
+        storage.recordStandardInput(PlayerInput.NONE);
+        storage.withdrawRawInput();
+        assertEquals(Set.of(JumpReleasedRaw, SneakReleasedRaw), storage.takeButtonEvents());
+    }
+
+    @Test
+    void onlyNewRawSampleReactivatesSeparateInput() {
+        final var storage = new PlayerInputStorage(null);
+        storage.recordStandardInput(new PlayerInput(16));
+        storage.recordRawInput(new PlayerInput(1 | 32));
+        storage.withdrawRawInput();
+        assertEquals(new PlayerInput(16), storage.rawInput());
+        assertEquals(Set.of(JumpCurrentRaw), storage.takeButtonEvents());
+        storage.recordStandardInput(PlayerInput.NONE);
+        assertEquals(Set.of(JumpReleasedRaw), storage.takeButtonEvents());
+        storage.recordRawInput(new PlayerInput(1 | 32));
+        storage.recordStandardInput(PlayerInput.NONE);
+        assertEquals(new PlayerInput(1 | 32), storage.rawInput());
+        assertEquals(Set.of(SneakCurrentRaw, SneakPressedRaw), storage.takeButtonEvents());
+    }
+
 }

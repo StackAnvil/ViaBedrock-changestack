@@ -193,6 +193,7 @@ public class InventoryTracker extends StoredObject {
         if (this.currentContainer == container) {
             this.pendingCloseContainerGeneration = this.currentContainerGeneration;
             this.pendingCloseContainerOpenContext = this.currentContainerOpenContext;
+            this.clearNativeContainerActions();
             this.currentContainer = null;
             this.currentContainerGeneration = 0;
             this.currentContainerOpenContext = null;
@@ -206,6 +207,7 @@ public class InventoryTracker extends StoredObject {
             PacketFactory.sendBedrockContainerClose(
                     this.user(), this.currentContainer.containerId(), ContainerType.NONE);
         }
+        this.clearNativeContainerActions();
         this.currentContainer = null;
         this.pendingCloseContainer = null;
         this.currentContainerGeneration = 0;
@@ -228,6 +230,7 @@ public class InventoryTracker extends StoredObject {
             PacketFactory.sendBedrockContainerClose(
                     this.user(), this.currentContainer.containerId(), ContainerType.NONE);
         }
+        this.clearNativeContainerActions();
         this.currentContainer = null;
         this.pendingCloseContainer = null;
         this.currentContainerGeneration = 0;
@@ -381,10 +384,18 @@ public class InventoryTracker extends StoredObject {
             throw new IllegalStateException("There is already another container open");
         }
         final long generation = Math.incrementExact(this.lastContainerGeneration);
+        this.clearNativeContainerActions();
         this.currentContainer = container;
         this.lastContainerGeneration = generation;
         this.currentContainerGeneration = generation;
         this.currentContainerOpenContext = openContext;
+    }
+
+    private void clearNativeContainerActions() {
+        final var state = this.user() == null ? null : this.user().get(NativeContainerUiState.class);
+        if (state != null) {
+            state.clearActions();
+        }
     }
 
     public long currentContainerGeneration() {

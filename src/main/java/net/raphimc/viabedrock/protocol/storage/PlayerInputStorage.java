@@ -27,6 +27,7 @@ public final class PlayerInputStorage extends StoredObject {
     private PlayerInputPermissions permissions = PlayerInputPermissions.NONE;
     private boolean joined;
     private boolean separateRawInput;
+    private PlayerInput standardInput = PlayerInput.NONE;
     private PlayerInput rawInput = PlayerInput.NONE;
     private int pressed;
     private int released;
@@ -48,6 +49,7 @@ public final class PlayerInputStorage extends StoredObject {
     }
 
     public void recordStandardInput(final PlayerInput input) {
+        this.standardInput = input;
         if (!this.separateRawInput) {
             this.updateRawInput(input);
         }
@@ -56,6 +58,15 @@ public final class PlayerInputStorage extends StoredObject {
     public void recordRawInput(final PlayerInput input) {
         this.separateRawInput = true;
         this.updateRawInput(input);
+    }
+
+    public void withdrawRawInput() {
+        if (this.separateRawInput) {
+            this.separateRawInput = false;
+            this.rawInput = this.standardInput;
+            this.pressed = 0;
+            this.released = 0;
+        }
     }
 
     private void updateRawInput(final PlayerInput input) {

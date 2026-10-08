@@ -628,6 +628,51 @@ class CompletedFramePositionTest {
         }
     }
 
+    @Test
+    void withdrawingPredictionCapabilityDiscardsPendingWithoutRebindingItsFrame() throws Exception {
+        for (boolean tickWhileWithdrawn : new boolean[] {false, true}) {
+            try (Fixture fixture = new Fixture()) {
+                fixture.player.abilities().getOrCreateCacheLayer().setAbility(AbilitiesIndex.Flying, true);
+                fixture.accept(prediction(10, fixture.player.javaPosition()));
+                final Input accepted = fixture.tick();
+                assertEquals(10, fixture.predictions.clientFrame(accepted.tick()));
+                fixture.accept(prediction(11, fixture.player.javaPosition()));
+                fixture.capability("minecraft:unregister", PlayerInputPermissions.CHANNEL);
+                if (tickWhileWithdrawn) {
+                    final Input withdrawn = fixture.tick();
+                    assertEquals(Position3f.ZERO, withdrawn.velocity());
+                    assertEquals(-1, fixture.predictions.clientFrame(withdrawn.tick()));
+                }
+                fixture.capability("minecraft:register", PlayerInputPermissions.CHANNEL);
+                final Input restored = fixture.tick();
+                assertEquals(Position3f.ZERO, restored.velocity());
+                assertEquals(-1, fixture.predictions.clientFrame(restored.tick()));
+                fixture.accept(prediction(11, fixture.player.javaPosition()));
+                final Input replayed = fixture.tick();
+                assertEquals(Position3f.ZERO, replayed.velocity());
+                assertEquals(-1, fixture.predictions.clientFrame(replayed.tick()));
+                fixture.accept(prediction(12, fixture.player.javaPosition()));
+                final Input next = fixture.tick();
+                assertEquals(prediction(12, fixture.player.javaPosition()).motion(), next.velocity());
+                assertEquals(12, fixture.predictions.clientFrame(next.tick()));
+                assertEquals(10, fixture.predictions.clientFrame(accepted.tick()));
+            }
+        }
+    }
+
+    @Test
+    void unrelatedCapabilityChangesPreservePendingCompletedPhysics() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            final PlayerPrediction completed = prediction(1, fixture.player.javaPosition());
+            fixture.accept(completed);
+            fixture.capability("minecraft:unregister", VehiclePredictionContext.CHANNEL);
+            fixture.capability("minecraft:register", PlayerInputPermissions.CHANNEL);
+            final Input accepted = fixture.tick();
+            assertEquals(completed.motion(), accepted.velocity());
+            assertEquals(1, fixture.predictions.clientFrame(accepted.tick()));
+        }
+    }
+
     private static Stream<Position3f> floatPositions() {
         return Stream.of(new Position3f(-0.0001F, -64F, 0.0001F), new Position3f(7F, 0F, -7F),
                 new Position3f(16384F, 255.99997F, -16384F), new Position3f(16777216F, 320F, -16777216F));
@@ -704,6 +749,7 @@ class CompletedFramePositionTest {
             when(this.info.getServerState()).thenReturn(State.PLAY);
             when(this.user.get(EntityTracker.class)).thenReturn(this.tracker);
             when(this.user.get(PlayerPredictionStorage.class)).thenReturn(this.predictions);
+            when(this.user.has(PlayerPredictionStorage.class)).thenReturn(true);
             when(this.user.get(VehiclePredictionStorage.class)).thenReturn(this.vehicles);
             when(this.user.has(VehiclePredictionStorage.class)).thenReturn(true);
             when(this.user.get(PlayerInputStorage.class)).thenReturn(this.inputs);
@@ -774,10 +820,14 @@ class CompletedFramePositionTest {
         }
 
         private void unregisterVehicle() throws Exception {
+            this.capability("minecraft:unregister", VehiclePredictionContext.CHANNEL);
+        }
+
+        private void capability(final String operation, final String channel) throws Exception {
             final var bytes = Unpooled.buffer();
             try {
-                Types.STRING.write(bytes, "minecraft:unregister");
-                bytes.writeBytes(VehiclePredictionContext.CHANNEL.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                Types.STRING.write(bytes, operation);
+                bytes.writeBytes(channel.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundPackets26_3.CUSTOM_PAYLOAD, bytes, this.user);
                 MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(wrapper);
                 assertTrue(wrapper.isCancelled());

@@ -17,7 +17,12 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
+import net.raphimc.viabedrock.api.model.NativeContainerAction;
+import net.raphimc.viabedrock.api.model.NativeContainerStatus;
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
@@ -149,9 +154,41 @@ public final class MultiStatePackets {
     public static final PacketHandler CUSTOM_PAYLOAD_HANDLER = wrapper -> {
         wrapper.cancel();
         final String channel = Key.namespaced(wrapper.read(Types.STRING)); // channel
+        if (channel.equals(NativeContainerMessage.CURRENT_CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(channel)
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerStatus.CHANNEL)) {
+                try {
+                    final var action = wrapper.read(NativeContainerAction.TYPE);
+                    final boolean accepted = wrapper.user().get(NativeContainerUiState.class)
+                            .handleAction(action);
+                    if (action.mode() == NativeContainerAction.Mode.ACTIVATE) {
+                        final var status = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                        status.write(Types.STRING, NativeContainerStatus.CHANNEL);
+                        status.write(NativeContainerStatus.TYPE,
+                                new NativeContainerStatus(action.menuId(), action.sequence(), accepted));
+                        status.send(BedrockProtocol.class);
+                    }
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid input never reaches prediction or ordinary Java inventory handling.
+                }
+            }
+            return;
+        }
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            if (channels.contains(PlayerInputPermissions.CHANNEL) && wrapper.user().has(PlayerInputStorage.class)) {
+                wrapper.user().get(PlayerInputStorage.class).withdrawRawInput();
+            }
+            if (channels.contains(PlayerInputPermissions.CHANNEL) && wrapper.user().has(PlayerPredictionStorage.class)) {
+                wrapper.user().get(PlayerPredictionStorage.class).discardPending();
+            }
+            if ((channels.contains(NativeContainerMessage.CURRENT_CHANNEL)
+                    || channels.contains(NativeContainerStatus.CHANNEL))
+                    && wrapper.user().has(NativeContainerUiState.class)) {
+                wrapper.user().get(NativeContainerUiState.class).clearActions();
+            }
             if (wrapper.user().has(VehiclePredictionStorage.class)) {
                 wrapper.user().get(VehiclePredictionStorage.class).refresh();
             }
