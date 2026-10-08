@@ -23,7 +23,6 @@ class NpcDialogueStorageTest {
                  {"button_name":"","type":1,"mode":1},
                  {"button_name":"Next","type":1,"mode":0}]
                 """);
-        assertTrue(session.openingCommands());
         assertEquals(List.of(1, 3), session.buttons().stream().map(NpcDialogueStorage.Button::index).toList());
         assertTrue(storage.respond(session.responseIdentifier(), 2).isEmpty());
         assertSame(session, storage.current());

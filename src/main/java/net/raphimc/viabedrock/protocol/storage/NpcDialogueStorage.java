@@ -26,7 +26,6 @@ public final class NpcDialogueStorage implements StorableObject {
             throw new IllegalArgumentException("NPC dialogue has more than 256 actions");
         }
         final List<Button> buttons = new ArrayList<>();
-        boolean opening = false;
         for (int index = 0; index < actions.size(); index++) {
             final JsonObject action = actions.get(index).getAsJsonObject();
             final int mode = action.get("mode").getAsInt();
@@ -41,12 +40,10 @@ public final class NpcDialogueStorage implements StorableObject {
                     }
                 }
                 buttons.add(new Button(index, action.get("button_name").getAsString(), url));
-            } else if (type == 1 && mode == 2) {
-                opening = true;
             }
         }
         return this.current = new Session(uniqueId, runtimeId, scene, "viabedrock:npc/" + ++this.sequence,
-                List.copyOf(buttons), opening);
+                List.copyOf(buttons));
     }
 
     public Session current() {
@@ -86,7 +83,7 @@ public final class NpcDialogueStorage implements StorableObject {
     }
 
     public record Session(long uniqueId, long runtimeId, String scene, String responseIdentifier,
-                          List<Button> buttons, boolean openingCommands) {
+                          List<Button> buttons) {
     }
 
     public record Request(long runtimeId, NpcRequestPacketPayload_RequestType type, int actionIndex, String scene) {

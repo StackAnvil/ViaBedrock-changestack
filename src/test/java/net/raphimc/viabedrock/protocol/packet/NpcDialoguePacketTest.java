@@ -5,15 +5,19 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.ProtocolPipeline;
+import com.viaversion.viaversion.api.protocol.packet.Direction;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -27,6 +31,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,11 +42,47 @@ import static org.junit.jupiter.api.Assertions.*;
 class NpcDialoguePacketTest {
 
     @Test
-    void readsFixedWidthActorIdAndTranslatesOpenAndMatchingServerClose() throws Exception {
+    void acknowledgesScenesWithoutOpeningCommandsAndTranslatesMatchingServerClose() throws Exception {
         final Map<Class<?>, Object> storages = new HashMap<>();
+        final List<NpcDialogueStorage.Request> sent = new ArrayList<>();
+        final EmbeddedChannel channel = new EmbeddedChannel();
+        final ProtocolPipeline pipeline = (ProtocolPipeline) Proxy.newProxyInstance(ProtocolPipeline.class.getClassLoader(),
+                new Class<?>[]{ProtocolPipeline.class}, (proxy, method, args) -> {
+                    assertEquals("pipes", method.getName());
+                    assertSame(BedrockProtocol.class, args[0]);
+                    assertEquals(true, args[1]);
+                    assertSame(Direction.SERVERBOUND, args[2]);
+                    return List.of();
+                });
+        final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(),
+                new Class<?>[]{ProtocolInfo.class}, (proxy, method, args) -> {
+                    assertEquals("getPipeline", method.getName());
+                    return pipeline;
+                });
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
-                new Class<?>[]{UserConnection.class}, (proxy, method, args) ->
-                        method.getName().equals("get") ? storages.get(args[0]) : null);
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> {
+                    return switch (method.getName()) {
+                        case "get" -> storages.get(args[0]);
+                        case "getChannel" -> channel;
+                        case "getProtocolInfo" -> info;
+                        case "sendRawPacketToServer" -> {
+                            final ByteBuf wire = (ByteBuf) args[0];
+                            try {
+                                assertEquals(ServerboundBedrockPackets.NPC_REQUEST.getId(), Types.VAR_INT.read(wire));
+                                final long runtimeId = BedrockTypes.UNSIGNED_VAR_LONG.read(wire);
+                                final var type = NpcRequestPacketPayload_RequestType.getByValue(Types.UNSIGNED_BYTE.read(wire));
+                                assertEquals("", BedrockTypes.STRING.read(wire));
+                                final int index = Types.UNSIGNED_BYTE.read(wire);
+                                sent.add(new NpcDialogueStorage.Request(runtimeId, type, index, BedrockTypes.STRING.read(wire)));
+                                assertFalse(wire.isReadable());
+                            } finally {
+                                wire.release();
+                            }
+                            yield null;
+                        }
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    };
+                });
         final EntityTracker entities = new EntityTracker(user);
         final NpcDialogueStorage storage = new NpcDialogueStorage();
         storages.put(EntityTracker.class, entities);
@@ -59,6 +100,8 @@ class NpcDialoguePacketTest {
             assertNotNull(packet.get(Types.TRUSTED_COMPOUND_TAG_HOLDER, 0));
             assertEquals(npc.uniqueId(), storage.current().uniqueId());
             assertEquals(npc.runtimeId(), storage.current().runtimeId());
+            assertEquals(List.of(new NpcDialogueStorage.Request(npc.runtimeId(),
+                    NpcRequestPacketPayload_RequestType.ExecuteOpeningCommands, 0, storage.current().scene())), sent);
             assertEquals(0, input.readableBytes());
             assertTrue(user.get(InventoryTracker.class).isAnyScreenOpen());
         } finally {
@@ -80,6 +123,7 @@ class NpcDialoguePacketTest {
         } finally {
             unrelated.release();
             closing.release();
+            channel.finishAndReleaseAll();
         }
     }
 

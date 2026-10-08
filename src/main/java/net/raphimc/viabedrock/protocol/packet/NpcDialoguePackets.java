@@ -7,7 +7,6 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.NumberTag;
-import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
@@ -105,10 +104,9 @@ public final class NpcDialoguePackets {
             }
             wrapper.write(Types.TRUSTED_COMPOUND_TAG_HOLDER, Holder.of((CompoundTag) DialogSerializer.V1_21_6
                     .getDirectCodec().serialize(NbtConverter_v1_21_5.INSTANCE, dialog).get()));
-            if (session.openingCommands()) {
-                sendRequest(wrapper.user(), new NpcDialogueStorage.Request(entity.runtimeId(),
-                        NpcRequestPacketPayload_RequestType.ExecuteOpeningCommands, 0, scene));
-            }
+            // Native clients acknowledge every scene, even without on-open commands.
+            sendRequest(wrapper, new NpcDialogueStorage.Request(entity.runtimeId(),
+                    NpcRequestPacketPayload_RequestType.ExecuteOpeningCommands, 0, scene));
         });
     }
 
@@ -140,7 +138,7 @@ public final class NpcDialoguePackets {
         if (!requests.isEmpty()) {
             PacketWrapper.create(ClientboundPackets26_3.CLEAR_DIALOG, wrapper.user()).send(BedrockProtocol.class);
             for (var request : requests) {
-                sendRequest(wrapper.user(), request);
+                sendRequest(wrapper, request);
             }
         }
         return true;
@@ -154,8 +152,8 @@ public final class NpcDialoguePackets {
         wrapper.write(BedrockTypes.STRING, request.scene());
     }
 
-    private static void sendRequest(final UserConnection user, final NpcDialogueStorage.Request request) {
-        final PacketWrapper wrapper = PacketWrapper.create(ServerboundBedrockPackets.NPC_REQUEST, user);
+    private static void sendRequest(final PacketWrapper source, final NpcDialogueStorage.Request request) {
+        final PacketWrapper wrapper = source.create(ServerboundBedrockPackets.NPC_REQUEST);
         writeRequest(wrapper, request);
         wrapper.sendToServer(BedrockProtocol.class);
     }
