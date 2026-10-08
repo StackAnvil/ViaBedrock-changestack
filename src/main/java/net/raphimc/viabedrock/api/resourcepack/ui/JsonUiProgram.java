@@ -155,6 +155,9 @@ public final class JsonUiProgram {
         if (program.has("font_ids")) {
             ui.fonts.importIds(program.getAsJsonObject("font_ids"));
         }
+        if (program.has("font_line_heights")) {
+            ui.fonts.importLineHeights(program.getAsJsonObject("font_line_heights"));
+        }
         return ui;
     }
 
@@ -240,6 +243,9 @@ public final class JsonUiProgram {
         final JsonObject fonts = new JsonObject();
         this.fonts.ids().forEach(fonts::addProperty);
         result.add("font_ids", fonts);
+        final JsonObject lineHeights = new JsonObject();
+        this.fonts.lineHeights().forEach(lineHeights::addProperty);
+        result.add("font_line_heights", lineHeights);
         return result;
     }
 
@@ -459,8 +465,8 @@ public final class JsonUiProgram {
     }
 
     public static String builtinIdentity() {
-        // Include the UI image conversion revision so cached PNG-only conversions are not reused.
-        return "2:" + Builtins.IDENTITY;
+        // Include image and font conversion revisions in the converted-pack cache identity.
+        return "3:" + Builtins.IDENTITY;
     }
 
     public static String textureId(final String path) {
@@ -731,6 +737,10 @@ public final class JsonUiProgram {
             final String font = JsonUiProgram.this.fonts.id(string(node, "font_type"));
             if (font != null) {
                 node.addProperty("font", font);
+                final Double lineHeight = JsonUiProgram.this.fonts.lineHeight(string(node, "font_type"));
+                if (lineHeight != null) {
+                    node.addProperty("font_line_height", lineHeight);
+                }
             }
             this.bindings.decorate(node, control, values, selectedScope);
             final JsonArray children = new JsonArray();

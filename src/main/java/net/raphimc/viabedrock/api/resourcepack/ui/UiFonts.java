@@ -22,11 +22,15 @@ import java.util.Map;
 /** Acquired native TTF families keep their case-sensitive metadata names and metric units. */
 final class UiFonts {
 
+    // The native TrueTypeFont display transform scales both glyph axes after cache normalization.
+    private static final double TTF_DISPLAY_SCALE = 1.5D;
     private static final int MAX_FONTS = 256;
     private static final int MAX_FONT_BYTES = 16 << 20;
     private final Map<String, byte[]> files = new LinkedHashMap<>();
     private final Map<String, String> families = new LinkedHashMap<>();
+    private final Map<String, Integer> renderHeights = new LinkedHashMap<>();
     private final Map<String, String> importedIds = new LinkedHashMap<>();
+    private final Map<String, Double> importedLineHeights = new LinkedHashMap<>();
 
     void load(final Map<String, byte[]> layer) {
         layer.forEach((path, bytes) -> {
@@ -58,13 +62,18 @@ final class UiFonts {
                 }
                 // A newer declaration also overrides a previously supported family with an unsupported format.
                 this.families.remove(name);
+                this.renderHeights.remove(name);
                 if (!"ttf".equals(font.get("font_format").getAsString())) {
                     continue;
                 }
                 final String source = font.get("font_file").getAsString();
                 final String path = source.endsWith(".ttf") ? source : source + ".ttf";
                 if (path.startsWith("font/") && JsonUiProgram.safePath(path)) {
-                    this.families.put(name, path);
+                    final int height = font.has("target_font_render_size") ? font.get("target_font_render_size").getAsInt() : 64;
+                    if (height > 0 && height < 256) {
+                        this.families.put(name, path);
+                        this.renderHeights.put(name, height);
+                    }
                 }
             }
         } catch (final RuntimeException ignored) {
@@ -74,14 +83,14 @@ final class UiFonts {
 
     String id(final String name) {
         final String path = this.families.get(name);
-        return path != null && metrics(this.files.get(path)) != null ? identifier(name) : this.importedIds.get(name);
+        return path != null && metrics(this.files.get(path), this.renderHeights.getOrDefault(name, 64)) != null ? identifier(name) : this.importedIds.get(name);
     }
 
     Map<String, String> ids() {
         final Map<String, String> result = new LinkedHashMap<>(this.importedIds);
         this.families.forEach((name, path) -> {
             final byte[] bytes = this.files.get(path);
-            if (metrics(bytes) != null) {
+            if (metrics(bytes, this.renderHeights.getOrDefault(name, 64)) != null) {
                 result.put(name, identifier(name));
             }
         });
@@ -101,11 +110,41 @@ final class UiFonts {
         });
     }
 
+    Double lineHeight(final String name) {
+        final String path = this.families.get(name);
+        final Metrics metrics = path != null ? metrics(this.files.get(path), this.renderHeights.getOrDefault(name, 64)) : null;
+        return metrics != null ? metrics.lineHeight() : this.importedLineHeights.get(name);
+    }
+
+    Map<String, Double> lineHeights() {
+        final Map<String, Double> result = new LinkedHashMap<>(this.importedLineHeights);
+        this.families.forEach((name, path) -> {
+            final Metrics metrics = metrics(this.files.get(path), this.renderHeights.getOrDefault(name, 64));
+            if (metrics != null) {
+                result.put(name, metrics.lineHeight());
+            }
+        });
+        return Collections.unmodifiableMap(result);
+    }
+
+    void importLineHeights(final JsonObject heights) {
+        if (heights.size() > MAX_FONTS) {
+            throw new IllegalArgumentException("Too many UI font metrics");
+        }
+        heights.entrySet().forEach(entry -> {
+            final double height = entry.getValue().getAsDouble();
+            if (!this.importedIds.containsKey(entry.getKey()) || !Double.isFinite(height) || height <= 0 || height > 4096) {
+                throw new IllegalArgumentException("Invalid UI font line height");
+            }
+            this.importedLineHeights.put(entry.getKey(), height);
+        });
+    }
+
     Map<String, byte[]> resources() {
         final Map<String, byte[]> result = new LinkedHashMap<>();
         this.families.forEach((name, path) -> {
             final byte[] bytes = this.files.get(path);
-            final Metrics metrics = metrics(bytes);
+            final Metrics metrics = metrics(bytes, this.renderHeights.getOrDefault(name, 64));
             if (metrics == null) {
                 return;
             }
@@ -135,9 +174,13 @@ final class UiFonts {
         return Collections.unmodifiableMap(result);
     }
 
-    /** Bedrock's 64-pixel hhea height is normalized to eight UI units, independently of EM size. */
+    /** Normalize the native hhea cache, then apply its TTF display transform to outline and baseline. */
     static Metrics metrics(final byte[] bytes) {
-        if (bytes == null || bytes.length < 12) {
+        return metrics(bytes, 64);
+    }
+
+    static Metrics metrics(final byte[] bytes, final int renderHeight) {
+        if (renderHeight <= 0 || renderHeight >= 256 || bytes == null || bytes.length < 12) {
             return null;
         }
         try {
@@ -152,6 +195,7 @@ final class UiFonts {
             int units = 0;
             int ascent = 0;
             int descent = 0;
+            int gap = 0;
             for (int index = 0; index < count; index++) {
                 final int record = 12 + index * 16;
                 final int tag = buffer.getInt(record);
@@ -165,13 +209,19 @@ final class UiFonts {
                 } else if (tag == 0x68686561 && length >= 8) {
                     ascent = buffer.getShort((int) offset + 4);
                     descent = buffer.getShort((int) offset + 6);
+                    if (length >= 10) {
+                        gap = buffer.getShort((int) offset + 8);
+                    }
                 }
             }
             if (units < 16 || ascent <= descent || ascent - descent > 65535) {
                 return null;
             }
-            final double scale = 64D / (ascent - descent);
-            return new Metrics(8D * units / (ascent - descent), 8D + (int) (descent * scale) / 8D);
+            final float scale = (float) renderHeight / (ascent - descent);
+            final double size = 8D * units / (ascent - descent);
+            final double baseline = 8D + (int) (descent * scale) * 8D / renderHeight;
+            final double lineHeight = ((int) (ascent * scale) - (int) (descent * scale) + (int) (gap * scale)) * 8D / renderHeight * TTF_DISPLAY_SCALE;
+            return lineHeight > 0 && lineHeight <= 4096 ? new Metrics(size * TTF_DISPLAY_SCALE, baseline * TTF_DISPLAY_SCALE, lineHeight) : null;
         } catch (final IndexOutOfBoundsException ignored) {
             return null;
         }
@@ -186,6 +236,6 @@ final class UiFonts {
         }
     }
 
-    record Metrics(double size, double baseline) { }
+    record Metrics(double size, double baseline, double lineHeight) { }
 
 }

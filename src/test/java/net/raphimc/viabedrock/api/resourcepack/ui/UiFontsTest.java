@@ -21,10 +21,23 @@ final class UiFontsTest {
     void normalizesEmAndBaselineAgainstNativeHeightAndRejectsInvalidTables() {
         final byte[] face = face(1000, 990, -250);
         final var metrics = UiFonts.metrics(face);
-        assertEquals(8D * 1000 / 1240, metrics.size(), 0.000001);
-        assertEquals(6.5, metrics.baseline());
+        assertEquals(12D * 1000 / 1240, metrics.size(), 0.000001);
+        assertEquals(9.75, metrics.baseline());
+        assertEquals(11.8125, metrics.lineHeight());
+        assertEquals(11.625, UiFonts.metrics(face, 32).lineHeight());
+        assertEquals(11.90625, UiFonts.metrics(face, 128).lineHeight());
+        assertNull(UiFonts.metrics(face, 0));
+        assertNull(UiFonts.metrics(face, 256));
         assertEquals(metrics.size(), UiFonts.metrics(face(2000, 1980, -500)).size());
         assertEquals(metrics.baseline(), UiFonts.metrics(face(2000, 1980, -500)).baseline());
+        assertEquals(metrics.lineHeight(), UiFonts.metrics(face(2000, 1980, -500)).lineHeight());
+        final var nonIntegralDescent = UiFonts.metrics(face(2048, 1900, -500));
+        assertEquals(10.24, nonIntegralDescent.size(), 0.000001);
+        // Native truncates descent in cache pixels before the display transform.
+        assertEquals(9.5625, nonIntegralDescent.baseline());
+        final byte[] withGap = java.util.Arrays.copyOf(face, 74);
+        ByteBuffer.wrap(withGap).putInt(40, 10).putShort(72, (short) 100);
+        assertEquals(12.75, UiFonts.metrics(withGap).lineHeight());
         assertNull(UiFonts.metrics(face(0, 990, -250)));
         assertNull(UiFonts.metrics(face(1000, -250, 990)));
         ByteBuffer.wrap(face).putInt(20, Integer.MAX_VALUE);
@@ -45,12 +58,12 @@ final class UiFontsTest {
         assertArrayEquals(original, resources.get(path + ".ttf"));
         final var providers = JsonParser.parseString(new String(resources.get(path + ".json"), StandardCharsets.UTF_8))
                 .getAsJsonObject().getAsJsonArray("providers");
-        assertEquals(8D * 1000 / 1240, providers.get(0).getAsJsonObject().get("size").getAsDouble(), 0.000001);
-        assertEquals(-0.5, providers.get(0).getAsJsonObject().getAsJsonArray("shift").get(1).getAsDouble());
+        assertEquals(12D * 1000 / 1240, providers.get(0).getAsJsonObject().get("size").getAsDouble(), 0.000001);
+        assertEquals(2.75, providers.get(0).getAsJsonObject().getAsJsonArray("shift").get(1).getAsDouble());
         assertEquals("minecraft:default", providers.get(1).getAsJsonObject().get("id").getAsString());
         fonts.load(Map.of("font/title.ttf", face(1000, 800, -200)));
         assertEquals(id, fonts.id("Title"));
-        assertEquals(8, JsonParser.parseString(new String(fonts.resources().get(path + ".json"), StandardCharsets.UTF_8))
+        assertEquals(12, JsonParser.parseString(new String(fonts.resources().get(path + ".json"), StandardCharsets.UTF_8))
                 .getAsJsonObject().getAsJsonArray("providers").get(0).getAsJsonObject().get("size").getAsDouble());
         fonts.load(Map.of("font/font_metadata.json", metadata("Title", "msdf", "font/title")));
         assertNull(fonts.id("Title"));
@@ -69,8 +82,23 @@ final class UiFontsTest {
         server.ids().forEach(ids::addProperty);
         final UiFonts client = new UiFonts();
         client.importIds(ids);
+        final JsonObject heights = new JsonObject();
+        server.lineHeights().forEach(heights::addProperty);
+        client.importLineHeights(heights);
         assertEquals(server.ids(), client.ids());
+        assertEquals(server.lineHeights(), client.lineHeights());
+        for (final double invalid : new double[] {0, -1, Double.NaN, Double.POSITIVE_INFINITY, 4097}) {
+            heights.addProperty("Title", invalid);
+            assertThrows(IllegalArgumentException.class, () -> client.importLineHeights(heights));
+        }
+        heights.remove("Title");
+        heights.addProperty("Unknown", 9);
+        assertThrows(IllegalArgumentException.class, () -> client.importLineHeights(heights));
         assertTrue(client.resources().isEmpty());
+        final JsonObject lowResolution = JsonParser.parseString(new String(metadata("Title", "ttf", "font/title"), StandardCharsets.UTF_8)).getAsJsonObject();
+        lowResolution.getAsJsonArray("fonts").get(0).getAsJsonObject().addProperty("target_font_render_size", 32);
+        server.load(Map.of("font/font_metadata.json", lowResolution.toString().getBytes(StandardCharsets.UTF_8)));
+        assertEquals(11.625, server.lineHeight("Title"));
         ids.addProperty("Unsafe", "other:font");
         assertThrows(IllegalArgumentException.class, () -> client.importIds(ids));
     }
@@ -120,6 +148,7 @@ final class UiFontsTest {
         };
         final var before = server.resolve("example.title", bindings);
         assertTrue(before.root().has("font"));
+        assertEquals(11.8125, before.root().get("font_line_height").getAsDouble());
         final JsonUiProgram client = JsonUiProgram.fromProgram(server.export(before.requiredDefinitions(), new JsonObject()));
         assertEquals(before.root(), client.resolve("example.title", bindings).root());
         assertEquals(2, server.fontResources().size());
