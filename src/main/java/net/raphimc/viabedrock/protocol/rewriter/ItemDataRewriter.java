@@ -41,6 +41,7 @@ import com.viaversion.viaversion.api.minecraft.item.data.PotionEffectData;
 import com.viaversion.viaversion.api.minecraft.item.data.WritableBook;
 import com.viaversion.viaversion.api.minecraft.item.data.WrittenBook;
 import com.viaversion.viaversion.util.Key;
+import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.util.RegistryUtil;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -88,6 +89,22 @@ public final class ItemDataRewriter {
                 data.set(StructuredDataKey.INSTRUMENT26_1, Holder.<Instrument1_21_2>of(instrumentId));
             }
         }
+    }
+
+    static Tag[] itemLore(final CompoundTag display) {
+        if (!(display.get("Lore") instanceof ListTag<?> lore)) {
+            return null;
+        }
+        final List<Tag> lines = new ArrayList<>();
+        for (final Tag entry : lore) {
+            final String text = entry instanceof StringTag value ? value.getValue() : "";
+            // Each native entry starts purple and italic. Split after parsing so
+            // formatting carries across embedded LF without leaking to the next entry.
+            for (final var line : TextUtils.split(TextUtil.stringToTextComponent("§5§o" + text), "\n", false)) {
+                lines.add(TextUtil.textComponentToNbt(line));
+            }
+        }
+        return lines.toArray(Tag[]::new);
     }
 
     static PotionContents potionContents(final CompoundTag override) {
@@ -241,6 +258,13 @@ public final class ItemDataRewriter {
         }
 
         if (bedrockTag != null) {
+            if (bedrockTag.get("display") instanceof CompoundTag display) {
+                final Tag[] lore = itemLore(display);
+                if (lore != null) {
+                    javaItem.dataContainer().set(StructuredDataKey.LORE, lore);
+                }
+            }
+
             if (identifier.equals("minecraft:banner")) {
                 javaItem.dataContainer().set(StructuredDataKey.BANNER_PATTERNS,
                         bannerPatterns(bedrockTag, BedrockProtocol.MAPPINGS.getJavaRegistries().getCompoundTag(RegistryKeys.BANNER_PATTERN),
