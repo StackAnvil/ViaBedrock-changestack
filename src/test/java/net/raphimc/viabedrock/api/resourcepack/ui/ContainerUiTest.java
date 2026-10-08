@@ -242,6 +242,80 @@ class ContainerUiTest {
         }
     }
 
+    private static ContainerUi manualGrid(final String controls) {
+        final String definitions = """
+                {"namespace":"chest","small_chest_screen":{"$screen_content":"chest.panel"},
+                 "panel":{"type":"grid","collection_name":"container_items","grid_dimensions":[1000000,1],
+                   "maximum_grid_items":1,"controls":%s},"small_chest_panel@chest.panel":{},
+                 "cell":{"type":"button","button_mappings":[{"to_button_id":"button.container_take_all_place_all"}],
+                   "controls":[{"count":{"type":"label","bindings":[
+                     {"binding_name":"#inventory_stack_count","binding_name_override":"#text"}]}}]}}
+                """.formatted(controls);
+        return new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", definitions.getBytes(StandardCharsets.UTF_8)))));
+    }
+
+    @Test
+    void manualGridPositionsSelectRealCollectionsBeforeDescendantBindings() {
+        final var ui = manualGrid("""
+                [{"back@chest.cell":{"grid_position":[18,0],"collection_index":2}},
+                 {"identity@chest.cell":{"grid_position":[2,0]}},
+                 {"hidden@chest.cell":{"grid_position":[7,0],"visible":false}},
+                 {"ignored@chest.cell":{"grid_position":[2147483648,0],"ignored":true}}]
+                """);
+        final var view = menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 16);
+        final var scene = ui.resolve(view);
+        assertNotNull(scene);
+        final var cells = scene.getAsJsonObject("root").getAsJsonArray("children");
+        assertEquals(3, cells.size());
+        for (int index = 0; index < 3; index++) {
+            final var cell = cells.get(index).getAsJsonObject();
+            final int slot = new int[] {18, 2, 7}[index];
+            assertEquals(slot, cell.get("inventory_slot").getAsInt());
+            assertEquals(slot, cell.get("collection_index").getAsInt());
+            assertEquals(index < 2, cell.get("visible").getAsBoolean());
+            if (index < 2) {
+                final var count = cell.getAsJsonArray("children").get(0).getAsJsonObject();
+                assertEquals(slot, count.get("text").getAsInt());
+                assertEquals(slot, count.get("inventory_slot").getAsInt());
+            } else {
+                assertTrue(cell.getAsJsonArray("children").isEmpty());
+            }
+        }
+        assertEquals(scene, ContainerUi.fromProgram(ui.exportProgram(view.kind(), new ContainerUi.Title(view.title(), false))).resolve(view));
+    }
+
+    @Test
+    void manualGridRowsAndNestedCollectionsKeepIndependentAddresses() {
+        final var ui = manualGrid("""
+                [{"nested":{"type":"grid","grid_position":[2,0],"collection_name":"hotbar_items",
+                   "grid_dimensions":[4,2],"controls":[
+                     {"selection@chest.cell":{"grid_position":[2,1]}},
+                     {"mirror@chest.cell":{"grid_position":[0,0]}}]}}]
+                """);
+        final var scene = ui.resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 16));
+        assertNotNull(scene);
+        final var nested = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals(2, nested.get("inventory_slot").getAsInt());
+        final var children = nested.getAsJsonArray("children");
+        final var selected = children.get(0).getAsJsonObject();
+        assertEquals(60, selected.get("inventory_slot").getAsInt());
+        assertEquals(6, selected.get("collection_index").getAsInt());
+        assertEquals(60, selected.getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsInt());
+        assertEquals(54, children.get(1).getAsJsonObject().get("inventory_slot").getAsInt());
+    }
+
+    @Test
+    void manualGridRejectsMalformedOverflowAndUnavailableAddresses() {
+        for (final String position : List.of("[1.5,0]", "[1]", "[\"2\",0]", "[-1,0]", "[0,1]", "[2147483648,0]")) {
+            assertNull(manualGrid("[{\"cell@chest.cell\":{\"grid_position\":" + position + "}}]")
+                    .resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 16)), position);
+        }
+        final var overflow = manualGrid("[{\"cell@chest.cell\":{\"grid_position\":[0,2147483647]}}]");
+        assertNull(overflow.resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 16)));
+        final var unknown = manualGrid("[{\"cell@chest.cell\":{\"type\":\"grid\",\"collection_name\":\"unknown\",\"controls\":[{\"inner@chest.cell\":{}}]}}]");
+        assertNull(unknown.resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 16)));
+    }
+
     @Test
     void invalidAndIncompleteMenusCannotInventSlotAssociations() {
         final var complete = menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 1);

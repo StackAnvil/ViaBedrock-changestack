@@ -150,7 +150,7 @@ public final class JsonUiProgram {
 
     public Resolution resolve(final String reference, final UiBindings bindings) {
         final Session session = new Session(bindings);
-        final JsonObject root = session.expand(reference, new JsonObject(), session.initial, null, 0);
+        final JsonObject root = session.expand(reference, new JsonObject(), session.initial, null, null, 0);
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
     }
 
@@ -162,7 +162,7 @@ public final class JsonUiProgram {
             declarations(screen, values);
         }
         final String selected = UiExpression.text(resolveValue(new JsonPrimitive("$screen_content"), values, 0));
-        final JsonObject root = session.expand(selected.isEmpty() ? fallback : selected, new JsonObject(), values, null, 0);
+        final JsonObject root = session.expand(selected.isEmpty() ? fallback : selected, new JsonObject(), values, null, null, 0);
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
     }
 
@@ -549,7 +549,7 @@ public final class JsonUiProgram {
         }
 
         private JsonObject expand(final String reference, final JsonObject overrides,
-                                  final Map<String, JsonElement> inherited, final UiBindings.Scope scope, final int depth) {
+                                  final Map<String, JsonElement> inherited, final UiBindings.Scope scope, final ManualGrid parentGrid, final int depth) {
             if (++this.nodes > MAX_NODES || depth > 64) {
                 throw new IllegalArgumentException("UI scene exceeds limits");
             }
@@ -576,7 +576,23 @@ public final class JsonUiProgram {
             declarations(control, values);
             final JsonElement collectionIndex = resolveValue(control.get("collection_index"), values, 0);
             final UiBindings.Scope selectedScope;
-            if (control.has("collection_index")) {
+            if (parentGrid != null) {
+                if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
+                    return null;
+                }
+                final int[] position = integerPair(resolveValue(control.get("grid_position"), values, 0), "grid position");
+                final int index;
+                try {
+                    index = Math.addExact(Math.multiplyExact(parentGrid.columns, position[1]), position[0]);
+                } catch (final ArithmeticException overflow) {
+                    throw new IllegalArgumentException("UI grid index exceeds its range", overflow);
+                }
+                final UiBindings.Scope parent = scope != null && parentGrid.collection.equals(scope.collection()) ? scope.parent() : scope;
+                selectedScope = this.scope(parentGrid.collection, index, parent);
+                if (selectedScope == null) {
+                    throw new IllegalArgumentException("Manual UI grid index is outside its collection");
+                }
+            } else if (control.has("collection_index")) {
                 if (!collectionIndex.isJsonPrimitive() || !collectionIndex.getAsJsonPrimitive().isNumber()
                         || collectionIndex.getAsDouble() != collectionIndex.getAsInt()) {
                     throw new IllegalArgumentException("Invalid UI collection index");
@@ -700,7 +716,7 @@ public final class JsonUiProgram {
             }
             final JsonElement childControls = resolveValue(control.get("controls"), values, 0);
             if (childControls.isJsonArray()) {
-                this.children(childControls.getAsJsonArray(), children, values, selectedScope, depth, stateControls(node));
+                this.children(childControls.getAsJsonArray(), children, values, selectedScope, depth, stateControls(node), manualGrid(node));
             } else if (!childControls.isJsonNull()) {
                 throw new IllegalArgumentException("Invalid UI controls collection");
             }
@@ -718,9 +734,9 @@ public final class JsonUiProgram {
         }
 
         private JsonObject expandChild(final String reference, final JsonObject overrides,
-                                       final Map<String, JsonElement> inherited, final UiBindings.Scope scope, final int depth) {
+                                       final Map<String, JsonElement> inherited, final UiBindings.Scope scope, final ManualGrid parentGrid, final int depth) {
             try {
-                return this.expand(reference, overrides, inherited, scope, depth);
+                return this.expand(reference, overrides, inherited, scope, parentGrid, depth);
             } catch (final MissingControlException missing) {
                 // The native factory logs a missing base and returns an empty child, retaining its siblings.
                 this.missingTemplates.add(missing.getMessage());
@@ -729,7 +745,7 @@ public final class JsonUiProgram {
         }
 
         private void children(final JsonArray input, final JsonArray output, final Map<String, JsonElement> values,
-                              final UiBindings.Scope scope, final int depth, final Set<String> stateControls) {
+                              final UiBindings.Scope scope, final int depth, final Set<String> stateControls, final ManualGrid grid) {
             for (final JsonElement element : input) {
                 if (!element.isJsonObject()) {
                     throw new IllegalArgumentException("Invalid UI child");
@@ -746,12 +762,45 @@ public final class JsonUiProgram {
                     } else {
                         context = values;
                     }
-                    final JsonObject child = this.expandChild(entry.getKey(), entry.getValue().getAsJsonObject(), context, scope, depth + 1);
+                    final JsonObject child = this.expandChild(entry.getKey(), entry.getValue().getAsJsonObject(), context, scope, grid, depth + 1);
                     if (child != null) {
                         output.add(child);
                     }
                 }
             }
+        }
+
+        private static ManualGrid manualGrid(final JsonObject node) {
+            if (!"grid".equals(string(node, "type")) || !string(node, "grid_item_template").isEmpty()
+                    || string(node, "collection_name").isEmpty()) {
+                return null;
+            }
+            return new ManualGrid(string(node, "collection_name"), integerPair(node.get("grid_dimensions"), "grid dimensions")[0]);
+        }
+
+        private static int[] integerPair(final JsonElement value, final String property) {
+            if (value == null || value.isJsonNull()) {
+                return new int[] {0, 0};
+            }
+            if (!value.isJsonArray() || value.getAsJsonArray().size() != 2) {
+                throw new IllegalArgumentException("Invalid UI " + property);
+            }
+            final int[] pair = new int[2];
+            for (int axis = 0; axis < 2; axis++) {
+                final JsonElement number = value.getAsJsonArray().get(axis);
+                if (!number.isJsonPrimitive() || !number.getAsJsonPrimitive().isNumber()) {
+                    throw new IllegalArgumentException("Invalid UI " + property);
+                }
+                try {
+                    pair[axis] = number.getAsBigDecimal().intValueExact();
+                } catch (final ArithmeticException malformed) {
+                    throw new IllegalArgumentException("Invalid UI " + property, malformed);
+                }
+                if (pair[axis] < 0) {
+                    throw new IllegalArgumentException("Invalid UI " + property);
+                }
+            }
+            return pair;
         }
 
         private static Set<String> stateControls(final JsonObject node) {
@@ -775,7 +824,7 @@ public final class JsonUiProgram {
             if (factory.has("control_name")) {
                 final String reference = UiExpression.text(resolveValue(factory.get("control_name"), values, 0));
                 if ("factory".equals(string(node, "type"))) {
-                    final JsonObject child = this.expandChild(reference, new JsonObject(), values, scope, depth + 1);
+                    final JsonObject child = this.expandChild(reference, new JsonObject(), values, scope, null, depth + 1);
                     if (child != null) {
                         children.add(child);
                     }
@@ -787,7 +836,7 @@ public final class JsonUiProgram {
                 if ("factory".equals(string(node, "type"))) {
                     final JsonElement selected = ids.get(this.bindings.factoryKey());
                     if (selected != null) {
-                        final JsonObject child = this.expandChild(UiExpression.text(resolveValue(selected, values, 0)), new JsonObject(), values, scope, depth + 1);
+                        final JsonObject child = this.expandChild(UiExpression.text(resolveValue(selected, values, 0)), new JsonObject(), values, scope, null, depth + 1);
                         if (child != null) {
                             children.add(child);
                         }
@@ -802,7 +851,7 @@ public final class JsonUiProgram {
                             final int elementIndex = index++;
                             final JsonElement selected = ids.get(UiExpression.text(entry));
                             if (selected != null) {
-                                final JsonObject child = this.expandChild(UiExpression.text(resolveValue(selected, values, 0)), new JsonObject(), values, this.scope(string(node, "collection_name"), elementIndex, scope), depth + 1);
+                                final JsonObject child = this.expandChild(UiExpression.text(resolveValue(selected, values, 0)), new JsonObject(), values, this.scope(string(node, "collection_name"), elementIndex, scope), null, depth + 1);
                                 if (child != null) {
                                     children.add(child);
                                 }
@@ -827,7 +876,7 @@ public final class JsonUiProgram {
                 final Map<String, JsonElement> context = new HashMap<>(values);
                 context.put("#collection_index", new JsonPrimitive(index));
                 final UiBindings.Scope childScope = new UiBindings.Scope(name, index, scope);
-                final JsonObject child = this.expandChild(template, new JsonObject(), context, childScope, depth + 1);
+                final JsonObject child = this.expandChild(template, new JsonObject(), context, childScope, null, depth + 1);
                 if (child != null) {
                     children.add(child);
                 }
@@ -904,8 +953,8 @@ public final class JsonUiProgram {
 
     public record Resolution(JsonObject root, Set<String> requiredDefinitions, Set<String> missingTemplates) { }
 
-    private record Definition(JsonObject value, String parent) {
+    private record Definition(JsonObject value, String parent) { }
 
-    }
+    private record ManualGrid(String collection, int columns) { }
 
 }
