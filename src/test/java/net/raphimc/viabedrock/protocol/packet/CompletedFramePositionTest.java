@@ -1,0 +1,493 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/ViaVersionAddons/ViaBedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.protocol.packet;
+
+import com.viaversion.viaversion.api.Via;
+import com.viaversion.viaversion.api.ViaManager;
+import com.viaversion.viaversion.api.platform.providers.ViaProviders;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
+import net.raphimc.viabedrock.api.model.PlayerPosture;
+import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.model.Position2f;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
+import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.MockedStatic;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
+
+class CompletedFramePositionTest {
+
+    @Test
+    void completedPhysicsUsesItsCurrentPositionWhenJavaOmitsSubthresholdMovement() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            final Position3f feet = new Position3f(0.0001F, 64F, -0.0001F);
+            final Position3f velocity = new Position3f(0.00009F, -0.03125F, -0.00009F);
+            fixture.accept(new PlayerPrediction(4, feet, velocity, PlayerPosture.STANDING,
+                    false, false, false, false, 1F));
+            final Input input = fixture.tick();
+            assertEquals(velocity, input.velocity());
+            assertEquals(new Position3f(feet.x(), feet.y() + fixture.player.eyeOffset(), feet.z()), input.position());
+            assertEquals(4, fixture.predictions.clientFrame(input.tick()));
+        }
+
+    }
+
+    @Test
+    void idleReversalMissingAndReplayedFramesKeepCurrentHistoryAndClockIdentity() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.player.abilities().getOrCreateCacheLayer().setAbility(AbilitiesIndex.Flying, true);
+            final Position3f initial = fixture.player.position();
+            final PlayerPrediction forward = prediction(10, new Position3f(0.0001F, 64F, 0F));
+            fixture.accept(forward);
+            assertEquals(forward.motion(), fixture.tick().velocity());
+            assertEquals(fixture.player.position(), fixture.player.prevPosition());
+            fixture.accept(prediction(11, new Position3f(-0.0001F, 64F, 0F)));
+            assertEquals(-0.0001F, fixture.tick().position().x());
+            fixture.accept(prediction(12, fixture.player.javaPosition()));
+            assertEquals(prediction(12, fixture.player.javaPosition()).motion(), fixture.tick().velocity());
+            fixture.accept(forward);
+            final Input replay = fixture.tick();
+            assertEquals(-0.0001F, replay.position().x());
+            assertEquals(Position3f.ZERO, replay.velocity());
+            assertEquals(-1, fixture.predictions.clientFrame(replay.tick()));
+            assertEquals(10, fixture.predictions.clientFrame(1));
+            fixture.accept(prediction(13, new Position3f(2F, 64F, 0F)));
+            final Input foreign = fixture.tick();
+            assertEquals(replay.position(), foreign.position());
+            assertEquals(-1, fixture.predictions.clientFrame(foreign.tick()));
+            fixture.move(new Position3f(0.5F, 64F, 0F));
+            final Input missing = fixture.tick();
+            assertEquals(0.5F, missing.position().x());
+            assertEquals(new Position3f(0.5001F, 0F, 0F), missing.velocity());
+            assertEquals(-1, fixture.predictions.clientFrame(missing.tick()));
+            assertEquals(initial.y(), missing.position().y());
+        }
+
+    }
+
+    @Test
+    void omittedMoveCannotCrossAnUnloadedBoundaryOrReleaseCorrectionWait() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.player.setPosition(new Position3f(15.9999F, 65.62F, 0F));
+            when(fixture.chunks.isInUnloadedChunkSection(any())).thenAnswer(call ->
+                    ((Position3f) call.getArgument(0)).x() >= 16F);
+            final Position3f original = fixture.player.position();
+            fixture.accept(prediction(1, new Position3f(16.0001F, 64F, 0F)));
+            final Input rejected = fixture.tick();
+            assertEquals(original, rejected.position());
+            assertNotEquals(prediction(1, fixture.player.javaPosition()).motion(), rejected.velocity());
+            final int correction = fixture.corrections.getLast().get(Types.VAR_INT, 0);
+            doReturn(false).when(fixture.chunks).isInUnloadedChunkSection(any());
+            fixture.player.confirmTeleport(-correction);
+            fixture.accept(prediction(2, new Position3f(16.0001F, 64F, 0F)));
+            assertEquals(original, fixture.tick().position());
+            fixture.player.confirmTeleport(correction);
+            fixture.accept(prediction(3, new Position3f(16.0001F, 64F, 0F)));
+            assertEquals(16.0001F, fixture.tick().position().x());
+            assertEquals(3, fixture.predictions.clientFrame(3));
+        }
+
+    }
+
+    @Test
+    void authoritativeTeleportKeepsItsSingleExistingMovementAdmissionException() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.player.setPosition(new Position3f(15.9999F, 65.62F, 0F));
+            final PacketWrapper teleport = new PacketWrapperImpl(null, null, fixture.user);
+            fixture.player.writePlayerPositionPacketToClient(teleport, Relative.NONE, false);
+            fixture.player.confirmTeleport(teleport.get(Types.VAR_INT, 0));
+            when(fixture.chunks.isInUnloadedChunkSection(any())).thenReturn(true);
+            fixture.accept(prediction(1, new Position3f(16.0001F, 64F, 0F)));
+            final Input admitted = fixture.tick();
+            assertEquals(16.0001F, admitted.position().x());
+            assertEquals(prediction(1, fixture.player.javaPosition()).motion(), admitted.velocity());
+            fixture.accept(prediction(2, fixture.player.javaPosition()));
+            final Input rejected = fixture.tick();
+            assertEquals(admitted.position(), rejected.position());
+            assertNotEquals(admitted.velocity(), rejected.velocity());
+        }
+
+    }
+
+    @Test
+    void loadedAfterCurrentChunkLossRequiresTheExistingResynchronization() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            final Position3f original = fixture.player.position();
+            when(fixture.chunks.isInUnloadedChunkSection(any())).thenReturn(true);
+            fixture.accept(prediction(1, fixture.player.javaPosition()));
+            assertEquals(original, fixture.tick().position());
+            doReturn(false).when(fixture.chunks).isInUnloadedChunkSection(any());
+            fixture.accept(prediction(2, new Position3f(0.0001F, 64F, 0F)));
+            assertEquals(original, fixture.tick().position());
+            assertEquals(1, fixture.corrections.size());
+            fixture.player.confirmTeleport(fixture.corrections.getLast().get(Types.VAR_INT, 0));
+            fixture.accept(prediction(3, new Position3f(0.0001F, 64F, 0F)));
+            assertEquals(0.0001F, fixture.tick().position().x());
+        }
+
+    }
+
+    @Test
+    void dimensionMountAndServerCorrectionRetainTheirOwnPositionContracts() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            final Position3f original = fixture.player.position();
+            fixture.player.setDimensionChangeInfo(new ClientPlayerEntity.DimensionChangeInfo(8L));
+            fixture.accept(prediction(1, new Position3f(0.0001F, 64F, 0F)));
+            assertEquals(original, fixture.tick().position());
+            assertEquals(1, fixture.predictions.clientFrame(1));
+            fixture.player.setDimensionChangeInfo(null);
+            final Entity boat = fixture.tracker.addEntity(new Entity(fixture.user, 2, 3,
+                    "minecraft:boat", 2, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT), false);
+            boat.setPosition(new Position3f(2F, 64F, 4F));
+            fixture.player.setMountEntityRuntimeId(boat.runtimeId());
+            fixture.accept(prediction(2, new Position3f(0.0001F, 64F, 0F)));
+            assertEquals(boat.position(), fixture.tick().position());
+            assertEquals(original, fixture.player.position());
+            assertEquals(2, fixture.predictions.clientFrame(2));
+            fixture.player.setMountEntityRuntimeId(-1);
+            fixture.accept(prediction(3, new Position3f(0.0001F, 64F, 0F)));
+            final Position3f corrected = new Position3f(3F, 67.62F, -1F);
+            fixture.correct(corrected);
+            final Input stale = fixture.tick();
+            assertEquals(corrected, stale.position());
+            assertEquals(-1, fixture.predictions.clientFrame(stale.tick()));
+            fixture.accept(prediction(4, fixture.player.javaPosition().add(0.0001F, 0F, 0F)));
+            final Input fresh = fixture.tick();
+            assertEquals(3.0001F, fresh.position().x());
+            assertEquals(4, fixture.predictions.clientFrame(fresh.tick()));
+        }
+
+    }
+
+    @Test
+    void aTinyServerCorrectionDiscardsPendingPhysicsButRetainsConsumedClockHistory() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.accept(prediction(4, new Position3f(0.0001F, 64F, 0F)));
+            final Input before = fixture.tick();
+            final PlayerPrediction pending = prediction(5, fixture.player.javaPosition());
+            fixture.accept(pending);
+            final Position3f corrected = fixture.player.position().add(0.0001F, 0F, 0F);
+            fixture.correct(corrected);
+            final Input after = fixture.tick();
+            assertEquals(corrected, after.position());
+            assertNotEquals(pending.motion(), after.velocity());
+            assertEquals(-1, fixture.predictions.clientFrame(after.tick()));
+            assertEquals(4, fixture.predictions.clientFrame(before.tick()));
+            fixture.accept(pending);
+            assertEquals(corrected, fixture.tick().position());
+            fixture.accept(prediction(6, fixture.player.javaPosition().add(0.0001F, 0F, 0F)));
+            final Input fresh = fixture.tick();
+            assertEquals(corrected.x() + 0.0001F, fresh.position().x());
+            assertEquals(6, fixture.predictions.clientFrame(fresh.tick()));
+        }
+
+    }
+
+    @Test
+    void modeChangesKeepCompletedPositionAndMotionPaired() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            long frame = 0;
+            for (GameType mode : List.of(GameType.Survival, GameType.Creative, GameType.Spectator, GameType.Survival)) {
+                fixture.player.setGameType(mode);
+                final PlayerPrediction prediction = prediction(++frame, new Position3f((frame & 1) == 0 ? -0.0001F : 0.0001F, 64F, 0F));
+                fixture.accept(prediction);
+                final Input input = fixture.tick();
+                assertEquals(prediction.position().x(), input.position().x());
+                assertEquals(prediction.motion(), input.velocity());
+            }
+        }
+
+    }
+
+    @Test
+    void deadAndUnspawnedPlayersCannotApplyCompletedPositions() throws Exception {
+        try (Fixture fixture = new Fixture(true, false)) {
+            final Position3f original = fixture.player.position();
+            fixture.accept(prediction(1, new Position3f(0.0001F, 64F, 0F)));
+            assertNull(fixture.tick());
+            assertEquals(original, fixture.player.position());
+            fixture.player.setInitiallySpawned();
+            fixture.player.setHealth(0F);
+            fixture.accept(prediction(2, new Position3f(0.0001F, 64F, 0F)));
+            assertNull(fixture.tick());
+            assertEquals(original, fixture.player.position());
+        }
+
+    }
+
+    @Test
+    void ordinaryJavaWithoutNegotiationKeepsMovementAndFallbackVelocity() throws Exception {
+        try (Fixture fixture = new Fixture(false)) {
+            fixture.player.abilities().getOrCreateCacheLayer().setAbility(AbilitiesIndex.Flying, true);
+            fixture.move(new Position3f(0.5F, 64F, -0.25F));
+            fixture.accept(prediction(1, new Position3f(0.5001F, 64F, -0.25F)));
+            final Input input = fixture.tick();
+            assertEquals(new Position3f(0.5F, 65.62F, -0.25F), input.position());
+            assertEquals(new Position3f(0.5F, 0F, -0.25F), input.velocity());
+            assertEquals(-1, fixture.predictions.clientFrame(input.tick()));
+        }
+
+    }
+
+    @ParameterizedTest
+    @MethodSource("floatPositions")
+    void completedPositionUsesTheExistingJavaFeetToBedrockOriginFloatConversion(final Position3f feet) throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.move(feet);
+            fixture.accept(prediction(1, feet));
+            final Input input = fixture.tick();
+            assertEquals(new Position3f(feet.x(), feet.y() + fixture.player.eyeOffset(), feet.z()), input.position());
+            assertEquals(prediction(1, feet).motion(), input.velocity());
+        }
+
+    }
+
+    private static Stream<Position3f> floatPositions() {
+        return Stream.of(new Position3f(-0.0001F, -64F, 0.0001F), new Position3f(7F, 0F, -7F),
+                new Position3f(16384F, 255.99997F, -16384F), new Position3f(16777216F, 320F, -16777216F));
+    }
+
+    private static PlayerPrediction prediction(final long frame, final Position3f feet) {
+        return new PlayerPrediction(frame, feet, new Position3f(0.03125F, -0.0625F, -0.03125F),
+                PlayerPosture.STANDING, false, false, false, false, 1F);
+    }
+
+    private record Input(Position3f position, Position3f velocity, long tick) { }
+
+    private static final class TestProtocol extends BedrockProtocol {
+
+        private TestProtocol() {
+            ClientPlayerPackets.register(this);
+        }
+
+        private void correct(final PacketWrapper wrapper) throws Exception {
+            final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, wrapper.getId());
+            mapping.applyType(wrapper);
+            mapping.handler().handle(wrapper);
+        }
+
+        private void translate(final PacketWrapper wrapper) throws Exception {
+            final var mapping = this.serverboundMappings.mappedPacket(State.PLAY, wrapper.getId());
+            mapping.applyType(wrapper);
+            mapping.handler().handle(wrapper);
+        }
+
+    }
+
+    private static final class Fixture implements AutoCloseable {
+
+        private final UserConnection user = mock(UserConnection.class);
+        private final ProtocolInfo info = mock(ProtocolInfo.class);
+        private final ViaManager manager = mock(ViaManager.class);
+        private final MockedStatic<Via> via = mockStatic(Via.class);
+        private final MockedStatic<PacketWrapper> wrappers = mockStatic(PacketWrapper.class);
+        private final PlayerPredictionStorage predictions = new PlayerPredictionStorage();
+        private final PlayerInputStorage inputs = new PlayerInputStorage(this.user);
+        private final ChannelStorage channels = new ChannelStorage();
+        private final EntityTracker tracker = new EntityTracker(this.user);
+        private final ChunkTracker chunks = mock(ChunkTracker.class);
+        private final InventoryTracker inventory = mock(InventoryTracker.class, RETURNS_DEEP_STUBS);
+        private final ClientPlayerEntity player;
+        private final TestProtocol protocol = new TestProtocol();
+        private final List<PacketWrapper> corrections = new ArrayList<>();
+
+        private Fixture() {
+            this(true);
+        }
+
+        private Fixture(final boolean negotiated) {
+            this(negotiated, true);
+        }
+
+        private Fixture(final boolean negotiated, final boolean spawned) {
+            this.via.when(Via::getManager).thenReturn(this.manager);
+            final ViaProviders providers = mock(ViaProviders.class);
+            when(this.manager.getProviders()).thenReturn(providers);
+            when(providers.get(EmoteProvider.class)).thenReturn(mock(EmoteProvider.class));
+            when(this.user.getProtocolInfo()).thenReturn(this.info);
+            when(this.info.getClientState()).thenReturn(State.PLAY);
+            when(this.info.getServerState()).thenReturn(State.PLAY);
+            when(this.user.get(EntityTracker.class)).thenReturn(this.tracker);
+            when(this.user.get(PlayerPredictionStorage.class)).thenReturn(this.predictions);
+            when(this.user.get(PlayerInputStorage.class)).thenReturn(this.inputs);
+            when(this.user.get(ChannelStorage.class)).thenReturn(this.channels);
+            when(this.user.get(ChunkTracker.class)).thenReturn(this.chunks);
+            when(this.user.get(GameSessionStorage.class)).thenReturn(mock(GameSessionStorage.class));
+            when(this.user.get(InventoryTracker.class)).thenReturn(this.inventory);
+            when(this.user.get(InventoryTransactionRewriter.class)).thenReturn(mock(InventoryTransactionRewriter.class));
+            when(this.inventory.getArmorContainer().getItem(anyInt())).thenReturn(new BedrockItem(0));
+            this.wrappers.when(() -> PacketWrapper.create(any(PacketType.class), eq(this.user))).thenAnswer(call -> {
+                final PacketWrapperImpl wrapper = spy(new PacketWrapperImpl(call.getArgument(0), null, this.user));
+                doAnswer(sent -> {
+                    this.corrections.add(wrapper);
+                    return null;
+                }).when(wrapper).send(eq(BedrockProtocol.class));
+                return wrapper;
+            });
+            if (negotiated) {
+                this.channels.addChannels(List.of(PlayerInputPermissions.CHANNEL));
+            }
+            this.player = this.tracker.addEntity(new ClientPlayerEntity(this.user, 1, UUID.randomUUID(),
+                    new PlayerAbilities(1, (byte) 0, (byte) 0)), false);
+            if (spawned) {
+                this.player.setInitiallySpawned();
+            }
+            this.player.setPosition(new Position3f(0F, 64F + this.player.eyeOffset(), 0F));
+        }
+
+        private void accept(final PlayerPrediction prediction) throws Exception {
+            final var bytes = Unpooled.buffer();
+            try {
+                Types.STRING.write(bytes, PlayerPrediction.CHANNEL);
+                PlayerPrediction.TYPE.write(bytes, prediction);
+                final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundPackets26_3.CUSTOM_PAYLOAD, bytes, this.user);
+                MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(wrapper);
+                assertTrue(wrapper.isCancelled());
+                assertEquals(this.channels.hasChannel(PlayerInputPermissions.CHANNEL), !bytes.isReadable());
+            } finally {
+                bytes.release();
+            }
+        }
+
+        private void move(final Position3f feet) throws Exception {
+            final var bytes = Unpooled.buffer();
+            try {
+                Types.DOUBLE.write(bytes, (double) feet.x());
+                Types.DOUBLE.write(bytes, (double) feet.y());
+                Types.DOUBLE.write(bytes, (double) feet.z());
+                Types.UNSIGNED_BYTE.write(bytes, (short) 0);
+                final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundPackets26_3.MOVE_PLAYER_POS, bytes, this.user);
+                this.protocol.translate(wrapper);
+                assertTrue(wrapper.isCancelled());
+                assertFalse(bytes.isReadable());
+            } finally {
+                bytes.release();
+            }
+        }
+
+        private void correct(final Position3f position) throws Exception {
+            final var bytes = Unpooled.buffer();
+            try {
+                Types.BYTE.write(bytes, (byte) 0);
+                BedrockTypes.POSITION_3F.write(bytes, position);
+                BedrockTypes.POSITION_3F.write(bytes, Position3f.ZERO);
+                BedrockTypes.POSITION_2F.write(bytes, new Position2f(0F, 0F));
+                Types.BOOLEAN.write(bytes, false);
+                Types.BOOLEAN.write(bytes, false);
+                BedrockTypes.UNSIGNED_VAR_LONG.write(bytes, 1L);
+                final PacketWrapper wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.CORRECT_PLAYER_MOVE_PREDICTION, bytes, this.user);
+                this.protocol.correct(wrapper);
+                assertFalse(bytes.isReadable());
+            } finally {
+                bytes.release();
+            }
+        }
+
+        private Input tick() throws Exception {
+            final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundPackets26_3.CLIENT_TICK_END, null, this.user);
+            this.protocol.translate(wrapper);
+            if (wrapper.isCancelled()) {
+                return null;
+            }
+            final var bytes = Unpooled.buffer();
+            try {
+                wrapper.writeToBuffer(bytes);
+                assertEquals(ServerboundBedrockPackets.PLAYER_AUTH_INPUT.getId(), Types.VAR_INT.readPrimitive(bytes));
+                BedrockTypes.FLOAT_LE.read(bytes);
+                BedrockTypes.FLOAT_LE.read(bytes);
+                final Position3f position = BedrockTypes.POSITION_3F.read(bytes);
+                BedrockTypes.POSITION_2F.read(bytes);
+                BedrockTypes.FLOAT_LE.read(bytes);
+                final int count = BedrockTypes.UNSIGNED_VAR_INT.read(bytes);
+                for (int i = 0; i < count; i++) {
+                    BedrockTypes.VAR_INT.read(bytes);
+                }
+                for (int i = 0; i < 3; i++) {
+                    BedrockTypes.VAR_INT.read(bytes);
+                }
+                BedrockTypes.FLOAT_LE.read(bytes);
+                BedrockTypes.FLOAT_LE.read(bytes);
+                final long tick = BedrockTypes.UNSIGNED_VAR_LONG.read(bytes);
+                final Position3f velocity = BedrockTypes.POSITION_3F.read(bytes);
+                for (int i = 0; i < 3; i++) {
+                    assertFalse(Types.BOOLEAN.read(bytes));
+                }
+                if (Types.BOOLEAN.read(bytes)) {
+                    BedrockTypes.POSITION_2F.read(bytes);
+                }
+                if (Types.BOOLEAN.read(bytes)) {
+                    BedrockTypes.VAR_LONG.read(bytes);
+                }
+                BedrockTypes.POSITION_2F.read(bytes);
+                BedrockTypes.POSITION_3F.read(bytes);
+                BedrockTypes.POSITION_2F.read(bytes);
+                assertFalse(bytes.isReadable());
+                return new Input(position, velocity, tick);
+            } finally {
+                bytes.release();
+            }
+        }
+
+        @Override
+        public void close() {
+            this.wrappers.close();
+            this.via.close();
+        }
+
+    }
+
+}

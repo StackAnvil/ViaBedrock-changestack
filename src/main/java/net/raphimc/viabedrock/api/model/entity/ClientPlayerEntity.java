@@ -54,6 +54,7 @@ import net.raphimc.viabedrock.protocol.storage.CommandsStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.*;
@@ -204,6 +205,16 @@ public class ClientPlayerEntity extends PlayerEntity {
         animate.sendToServer(BedrockProtocol.class);
     }
 
+    /** Apply a matching completed frame through the same admission gates as Java movement. */
+    public boolean updatePredictionPosition(final Position3f javaPosition) {
+        final Position3f newPosition = javaPosition.add(0F, this.eyeOffset(), 0F);
+        if (!this.preMove(newPosition, null, this.onGround, false)) {
+            return false;
+        }
+        this.position = newPosition;
+        return true;
+    }
+
     public void updatePlayerPosition(final short flags) {
         final boolean newOnGround = (flags & MovePlayerFlag.ON_GROUND.getBit()) != 0;
 
@@ -309,6 +320,10 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void setPosition(final Position3f position) {
         super.setPosition(position);
         this.prevPosition = position;
+        final PlayerPredictionStorage predictions = this.user.get(PlayerPredictionStorage.class);
+        if (predictions != null) {
+            predictions.discardPending();
+        }
     }
 
     @Override
@@ -709,6 +724,11 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     private boolean preMove(final Position3f newPosition, final Position3f newRotation, final boolean newOnGround) {
+        return this.preMove(newPosition, newRotation, newOnGround, true);
+    }
+
+    private boolean preMove(final Position3f newPosition, final Position3f newRotation, final boolean newOnGround,
+                            final boolean requireChange) {
         final ChunkTracker chunkTracker = this.user.get(ChunkTracker.class);
 
         // Allow position packet which is sent immediately after confirming a teleport
@@ -748,15 +768,8 @@ public class ClientPlayerEntity extends PlayerEntity {
             return false;
         }
 
-        if (newPosition != null && !this.position.equals(newPosition)) {
-            return true;
-        } else if (newRotation != null && !this.rotation.equals(newRotation)) {
-            return true;
-        } else if (this.onGround != newOnGround) {
-            return true;
-        }
-
-        return false;
+        return !requireChange || newPosition != null && !this.position.equals(newPosition)
+                || newRotation != null && !this.rotation.equals(newRotation) || this.onGround != newOnGround;
     }
 
     public record DimensionChangeInfo(Long loadingScreenId) {

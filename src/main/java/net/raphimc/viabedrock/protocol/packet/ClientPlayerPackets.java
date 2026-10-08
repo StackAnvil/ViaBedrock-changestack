@@ -717,9 +717,11 @@ public final class ClientPlayerPackets {
             final Position3f prevPosition = clientPlayer.prevPosition();
             final boolean prevOnGround = clientPlayer.prevOnGround();
             final Set<InputFlag> prevInputFlags = clientPlayer.prevInputFlags();
-            clientPlayer.tick();
             final Entity vehicle = predictedVehicle(entityTracker, clientPlayer);
-            final boolean completedPrediction = prediction != null && vehicle == null && clientPlayer.dimensionChangeInfo() == null;
+            final boolean completedPrediction = prediction != null && vehicle == null
+                    && clientPlayer.isInitiallySpawned() && !clientPlayer.isDead() && clientPlayer.dimensionChangeInfo() == null
+                    && clientPlayer.updatePredictionPosition(prediction.position());
+            clientPlayer.tick();
 
             if (completedPrediction ? prediction.groundJump() : prevOnGround && clientPlayer.inputFlags().contains(InputFlag.JUMP)) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.StartJumping);

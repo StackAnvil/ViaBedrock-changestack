@@ -45,6 +45,11 @@ public final class PlayerPredictionStorage implements StorableObject {
         this.pending = prediction;
     }
 
+    /** Discard unconsumed physics after an authoritative position change without reusing its frame identity. */
+    public void discardPending() {
+        this.pending = null;
+    }
+
     public PlayerPrediction take(final Position3f position) {
         final PlayerPrediction prediction = this.pending;
         this.pending = null;

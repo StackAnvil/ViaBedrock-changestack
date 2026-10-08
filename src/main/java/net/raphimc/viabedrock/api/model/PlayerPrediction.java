@@ -13,7 +13,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.util.Objects;
 
-/** Completed local physics for one Java movement frame, never an authoritative position update. */
+/** Completed local physics for one Java movement frame, admitted through the Java movement gates. */
 public record PlayerPrediction(long frameId, Position3f position, Position3f motion, PlayerPosture posture, boolean horizontalCollision, boolean verticalCollision, boolean groundJump, boolean inWater, float itemUseScale) {
 
     public static final String CHANNEL = "viabedrock:player_prediction_v7";
