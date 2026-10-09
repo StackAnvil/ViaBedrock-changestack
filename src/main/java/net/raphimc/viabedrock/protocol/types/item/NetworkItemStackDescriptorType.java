@@ -52,7 +52,7 @@ public class NetworkItemStackDescriptorType extends Type<BedrockItem> {
 
         final IntSortedSet validBlockStates = this.blockItemValidBlockStates.get(item.identifier());
         if (validBlockStates != null) { // Block item
-            item.setData(0);
+            // Recipes can require the transmitted aux value even for a distinct block item ID.
             if (!validBlockStates.contains(item.blockRuntimeId())) {
                 item.setBlockRuntimeId(validBlockStates.firstInt());
             }

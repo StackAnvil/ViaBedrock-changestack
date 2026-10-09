@@ -9,20 +9,27 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.google.common.collect.HashBiMap;
 import com.viaversion.viaversion.api.connection.UserConnection;
-
+import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
+import com.viaversion.viaversion.libs.fastutil.ints.IntSortedSet;
+import com.viaversion.viaversion.libs.fastutil.ints.IntSortedSets;
+import io.netty.buffer.Unpooled;
+import java.lang.reflect.Proxy;
+import java.util.List;
+import java.util.UUID;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptorType;
+import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
-import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
-
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.UUID;
-import java.lang.reflect.Proxy;
+import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,6 +39,57 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CraftingDataTrackerTest {
+
+    @Test
+    void blockItemWireMetadataMatchesPlayerGridIngredients() {
+        // Native protocol 2193 PoF sends stripped oak wood with aux 8 and requires aux 8 for planks.
+        final int itemId = -819;
+        final var states = new Int2ObjectOpenHashMap<IntSortedSet>();
+        states.put(itemId, IntSortedSets.singleton(123));
+        final var user = Mockito.mock(UserConnection.class);
+        final var rewriter = Mockito.mock(ItemRewriter.class);
+        final var names = HashBiMap.<String, Integer>create();
+        names.put("minecraft:stripped_oak_wood", itemId);
+        Mockito.when(user.get(ItemRewriter.class)).thenReturn(rewriter);
+        Mockito.when(rewriter.getItems()).thenReturn(names);
+        final var ingredient = new ItemDescriptor.ItemNameDescriptor("minecraft:stripped_oak_wood", 8);
+        for (final var codec : List.of(
+                new BedrockItemType(0, states, false),
+                new NetworkItemStackDescriptorType(0, states, true))) {
+            final var wire = Unpooled.buffer();
+            try {
+                if (codec instanceof BedrockItemType) {
+                    BedrockTypes.VAR_INT.write(wire, itemId);
+                } else {
+                    wire.writeShortLE(itemId);
+                }
+                wire.writeShortLE(1);
+                BedrockTypes.UNSIGNED_VAR_INT.write(wire, 8);
+                if (codec instanceof NetworkItemStackDescriptorType) {
+                    wire.writeBoolean(false);
+                }
+                if (codec instanceof BedrockItemType) {
+                    BedrockTypes.VAR_INT.write(wire, 123);
+                } else {
+                    BedrockTypes.UNSIGNED_VAR_INT.write(wire, 123);
+                }
+                BedrockTypes.UNSIGNED_VAR_INT.write(wire, 2);
+                wire.writeShortLE(0);
+                final BedrockItem decoded = codec.read(wire);
+                assertEquals(8, decoded.data());
+                assertEquals(123, decoded.blockRuntimeId());
+                final BedrockItem[] grid = BedrockItem.emptyArray(4);
+                grid[2] = decoded;
+                assertArrayEquals(new int[]{0, 0, 1, 0}, CraftingDataTracker.matchShapeless(
+                        List.of(ingredient), grid, (descriptor, item) -> descriptor.matchesItem(user, item)));
+                decoded.setData(0);
+                assertNull(CraftingDataTracker.matchShapeless(List.of(ingredient), grid,
+                        (descriptor, item) -> descriptor.matchesItem(user, item)));
+            } finally {
+                wire.release();
+            }
+        }
+    }
 
     @Test
     void overlappingShapelessDescriptorsFindValidAssignment() {
