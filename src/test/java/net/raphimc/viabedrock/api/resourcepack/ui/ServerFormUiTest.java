@@ -151,17 +151,20 @@ class ServerFormUiTest {
                 "move":{"anim_type":"offset","from":[0,"100%y"],"to":[5,"-25%y"],"duration":1},
                 "grow":{"anim_type":"size","from":[20,20],"to":["100%",40],"duration":2},
                 "paint":{"anim_type":"color","from":"$rgba","to":[1,0,1,0.5],"duration":2},
-                "base_button":{"$rgba":[0.1,0.2,0.3,1],"offset":"@move","size":"@grow","color":"@paint","anims":["@move","@grow","@paint"],
+                "scroll":{"anim_type":"uv","from":[0,0],"to":[0,256],"duration":4},
+                "base_button":{"$rgba":[0.1,0.2,0.3,1],"offset":"@move","size":"@grow","color":"@paint","uv":"@scroll","anims":["@move","@grow","@paint","@scroll"],
                 """);
         final var scene = new ServerFormUi(List.of(definitions(animated))).resolve(form("tile:One"));
         assertNotNull(scene);
         final var button = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject()
                 .getAsJsonArray("children").get(0).getAsJsonObject();
         final var program = button.getAsJsonObject("animation_program");
-        assertEquals(3, program.getAsJsonArray("roots").size());
-        assertEquals(3, program.getAsJsonArray("tracks").size());
+        assertEquals(4, program.getAsJsonArray("roots").size());
+        assertEquals(4, program.getAsJsonArray("tracks").size());
         assertEquals(0.3F, program.getAsJsonArray("tracks").get(2).getAsJsonObject().getAsJsonArray("from").get(2).getAsFloat());
         assertFalse(button.has("color"));
+        assertFalse(button.has("uv"));
+        assertEquals(256, program.getAsJsonArray("tracks").get(3).getAsJsonObject().getAsJsonArray("to").get(1).getAsInt());
         assertEquals(20, program.getAsJsonArray("tracks").get(1).getAsJsonObject().getAsJsonArray("from").get(0).getAsInt());
         assertFalse(button.has("offset"));
         assertFalse(button.has("size"));
