@@ -31,6 +31,7 @@ import net.lenni0451.mcstructs_bedrock.text.components.TranslationBedrockCompone
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
@@ -202,6 +203,22 @@ public final class HudPackets {
                         }
                     });
                     text = rootComponent.asString();
+                }
+
+                if (wrapper.user().get(ChannelStorage.class).hasChannel(NativeHudMessage.CHANNEL)
+                        && wrapper.user().get(ResourcePackStorage.class).isLoadedOnJavaClient()) {
+                    final var hud = wrapper.user().get(NativeHudTitleState.class).update(type, text,
+                            fadeInTicks, stayTicks, fadeOutTicks, wrapper.user().get(ResourcePackStorage.class));
+                    if (hud != null) {
+                        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                        payload.write(Types.STRING, NativeHudMessage.CHANNEL);
+                        payload.write(NativeHudMessage.TYPE, hud);
+                        payload.send(BedrockProtocol.class);
+                        if (!hud.scene().isEmpty()) {
+                            wrapper.cancel();
+                            return;
+                        }
+                    }
                 }
 
                 switch (type) {

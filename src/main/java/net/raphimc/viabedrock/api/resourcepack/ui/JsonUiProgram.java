@@ -40,7 +40,7 @@ public final class JsonUiProgram {
     public static final int MAX_NODES = 8192;
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int MAX_FILE_BYTES = 1 << 20;
-    private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
+    private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/hud_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
     private final Map<String, JsonElement> globals = new HashMap<>();
     private final Map<String, byte[]> textureFiles = new LinkedHashMap<>();
@@ -173,6 +173,64 @@ public final class JsonUiProgram {
         final Session session = new Session(bindings);
         final JsonObject root = session.expand(reference, new JsonObject(), session.initial, null, null, 0);
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
+    }
+
+    /** Selects authored factory hosts before expansion, so unrelated HUD collections need no controller data. */
+    public Resolution resolveFactory(final String reference, final String factory, final UiBindings bindings) {
+        final Session session = new Session(bindings);
+        final JsonObject selected = this.factoryBranch(reference, new JsonObject(), session.initial,
+                factory, session.requiredDefinitions, new int[1], 0);
+        final JsonObject root = selected == null ? null
+                : session.expand(reference, selected, session.initial, null, null, 0);
+        return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
+    }
+
+    private JsonObject factoryBranch(final String reference, final JsonObject overrides,
+                                    final Map<String, JsonElement> inherited, final String factory,
+                                    final Set<String> required, final int[] count, final int depth) {
+        if (++count[0] > MAX_NODES || depth > 64) {
+            throw new IllegalArgumentException("UI factory exceeds limits");
+        }
+        final String[] parts = substitute(reference, inherited).split("@", 2);
+        final String declared = parts.length == 2 ? parts[1] : parts[0];
+        final String base = parts.length == 2 && !declared.contains(".")
+                ? UiExpression.text(inherited.get("$__namespace")) + "." + declared : declared;
+        final JsonObject template = this.template(base, new HashSet<>(), required);
+        final JsonObject control = template == null ? new JsonObject() : template;
+        merge(control, overrides);
+        applyModifications(control);
+        final Map<String, JsonElement> values = new HashMap<>(inherited);
+        if (template != null && base.contains(".")) {
+            values.put("$__namespace", new JsonPrimitive(base.substring(0, base.indexOf('.'))));
+        }
+        declarations(control, values);
+        final JsonObject host = control.getAsJsonObject("factory");
+        if (host != null && factory.equals(string(host, "name"))) {
+            return control;
+        }
+        if (factory.equals(string(control, "name")) && "factory".equals(string(control, "type"))) {
+            return control;
+        }
+        final JsonElement raw = resolveValue(control.get("controls"), values, 0);
+        final JsonArray selected = new JsonArray();
+        if (raw.isJsonArray()) {
+            for (final JsonElement child : raw.getAsJsonArray()) {
+                for (final Map.Entry<String, JsonElement> entry : child.getAsJsonObject().entrySet()) {
+                    final JsonObject branch = this.factoryBranch(entry.getKey(), entry.getValue().getAsJsonObject(),
+                            values, factory, required, count, depth + 1);
+                    if (branch != null) {
+                        final JsonObject declaration = new JsonObject();
+                        declaration.add(entry.getKey(), branch);
+                        selected.add(declaration);
+                    }
+                }
+            }
+        }
+        if (selected.isEmpty()) {
+            return null;
+        }
+        control.add("controls", selected);
+        return control;
     }
 
     public Resolution resolveScreen(final String host, final String fallback, final UiBindings bindings) {
@@ -355,6 +413,7 @@ public final class JsonUiProgram {
                 result = parent.deepCopy();
             }
             merge(result, definition.value);
+            applyModifications(result);
             return result;
         } finally {
             active.remove(name);
@@ -366,6 +425,37 @@ public final class JsonUiProgram {
             // Native controls arrays replace their inherited array. They are not concatenated.
             target.add(entry.getKey(), entry.getValue().deepCopy());
         }
+    }
+
+    private static void applyModifications(final JsonObject control) {
+        final JsonArray modifications = control.getAsJsonArray("modifications");
+        if (modifications == null) {
+            return;
+        }
+        for (final JsonElement entry : modifications) {
+            final JsonObject modification = entry.getAsJsonObject();
+            final String name = string(modification, "array_name");
+            final String operation = string(modification, "operation");
+            if (!operation.equals("insert_back") && !operation.equals("insert_front")) {
+                throw new IllegalArgumentException("Unsupported UI array modification: " + operation);
+            }
+            final JsonArray inherited = control.has(name) ? control.getAsJsonArray(name) : new JsonArray();
+            final JsonElement value = modification.get("value");
+            final List<JsonElement> inserted = value.isJsonArray() ? value.getAsJsonArray().asList() : List.of(value);
+            if (inherited.size() + inserted.size() > MAX_NODES) {
+                throw new IllegalArgumentException("UI array modification exceeds limits");
+            }
+            final JsonArray result = new JsonArray();
+            if (operation.equals("insert_front")) {
+                inserted.forEach(item -> result.add(item.deepCopy()));
+            }
+            inherited.forEach(item -> result.add(item.deepCopy()));
+            if (operation.equals("insert_back")) {
+                inserted.forEach(item -> result.add(item.deepCopy()));
+            }
+            control.add(name, result);
+        }
+        control.remove("modifications");
     }
 
     private static void declarations(final JsonObject control, final Map<String, JsonElement> values) {
@@ -603,6 +693,7 @@ public final class JsonUiProgram {
             }
             final JsonObject control = base == null ? new JsonObject() : base;
             merge(control, overrides);
+            applyModifications(control);
             final Map<String, JsonElement> values = new HashMap<>(inherited);
             if (base != null && baseName.contains(".")) {
                 values.put("$__namespace", new JsonPrimitive(baseName.substring(0, baseName.indexOf('.'))));
@@ -711,6 +802,37 @@ public final class JsonUiProgram {
                 } else if (!texture.isEmpty()) {
                     throw new IllegalArgumentException("Unsupported UI texture path");
                 }
+            }
+            if (node.has("alpha") && node.get("alpha").isJsonPrimitive()
+                    && node.get("alpha").getAsJsonPrimitive().isString() && node.get("alpha").getAsString().startsWith("@")) {
+                final JsonArray sequence = new JsonArray();
+                String next = node.get("alpha").getAsString();
+                final Set<String> active = new HashSet<>();
+                while (!next.isEmpty()) {
+                    String animationName = next.replaceFirst("^@", "");
+                    if (!animationName.contains(".")) {
+                        animationName = UiExpression.text(values.get("$__namespace")) + "." + animationName;
+                    }
+                    if (!active.add(animationName) || active.size() > 16) {
+                        throw new IllegalArgumentException("Recursive UI alpha animation");
+                    }
+                    final var animation = JsonUiProgram.this.template(animationName, new HashSet<>(), this.requiredDefinitions);
+                    if (animation == null) {
+                        throw new MissingControlException(animationName);
+                    }
+                    final Map<String, JsonElement> animated = new HashMap<>(values);
+                    declarations(animation, animated);
+                    final JsonObject track = new JsonObject();
+                    for (final var entry : animation.entrySet()) {
+                        if (!entry.getKey().startsWith("$")) {
+                            track.add(entry.getKey(), resolveValue(entry.getValue(), animated, 0));
+                        }
+                    }
+                    sequence.add(track);
+                    next = string(track, "next");
+                }
+                node.add("alpha_sequence", sequence);
+                node.addProperty("alpha", 1);
             }
             if (node.has("anims") && node.get("anims").isJsonArray()) {
                 final JsonArray tracks = new JsonArray();
@@ -875,6 +997,7 @@ public final class JsonUiProgram {
 
         private void factory(final JsonObject factory, final JsonObject node, final JsonArray children,
                              final Map<String, JsonElement> values, final UiBindings.Scope scope, final int depth) {
+            node.addProperty("factory_name", string(factory, "name"));
             if (factory.has("control_name")) {
                 final String reference = UiExpression.text(resolveValue(factory.get("control_name"), values, 0));
                 if ("factory".equals(string(node, "type"))) {

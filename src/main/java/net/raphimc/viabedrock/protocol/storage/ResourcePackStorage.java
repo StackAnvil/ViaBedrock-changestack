@@ -48,9 +48,9 @@ public class ResourcePackStorage implements StorableObject {
     private final TextDefinitions texts;
     private final TextFormattingDefinitions textFormatting;
     private final ScoreboardUiDefinitions scoreboardUi;
-    private final JsonUiProgram jsonUiProgram;
-    private final ServerFormUi serverFormUi;
-    private final ContainerUi containerUi;
+    private JsonUiProgram jsonUiProgram;
+    private ServerFormUi serverFormUi;
+    private ContainerUi containerUi;
     private final BlockDefinitions blocks;
     private final BlockCullingDefinitions blockCulling;
     private VoxelShapeRegistry.Snapshot voxelShapes = new VoxelShapeRegistry.Snapshot(List.of(), Map.of(), 0);
@@ -112,9 +112,6 @@ public class ResourcePackStorage implements StorableObject {
         this.texts = new TextDefinitions(this);
         this.textFormatting = new TextFormattingDefinitions(this);
         this.scoreboardUi = new ScoreboardUiDefinitions(this);
-        this.jsonUiProgram = new JsonUiProgram(this);
-        this.serverFormUi = new ServerFormUi(this.jsonUiProgram);
-        this.containerUi = new ContainerUi(this.jsonUiProgram);
         this.blocks = new BlockDefinitions(this);
         this.blockCulling = new BlockCullingDefinitions(this);
         this.items = new ItemDefinitions(this);
@@ -204,15 +201,24 @@ public class ResourcePackStorage implements StorableObject {
         return this.textFormatting;
     }
 
-    public JsonUiProgram getJsonUiProgram() {
+    public synchronized JsonUiProgram getJsonUiProgram() {
+        if (this.jsonUiProgram == null) {
+            this.jsonUiProgram = new JsonUiProgram(this);
+        }
         return this.jsonUiProgram;
     }
 
-    public ContainerUi getContainerUi() {
+    public synchronized ContainerUi getContainerUi() {
+        if (this.containerUi == null) {
+            this.containerUi = new ContainerUi(this.getJsonUiProgram());
+        }
         return this.containerUi;
     }
 
-    public ServerFormUi getServerFormUi() {
+    public synchronized ServerFormUi getServerFormUi() {
+        if (this.serverFormUi == null) {
+            this.serverFormUi = new ServerFormUi(this.getJsonUiProgram());
+        }
         return this.serverFormUi;
     }
 
