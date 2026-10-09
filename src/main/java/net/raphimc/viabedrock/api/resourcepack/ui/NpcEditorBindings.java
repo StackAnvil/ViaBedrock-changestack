@@ -244,7 +244,9 @@ final class NpcEditorBindings implements UiBindings {
             final var portrait = new JsonObject();
             portrait.add("unique_id", this.state.source().get("unique_id"));
             portrait.add("actor_data", this.state.appearance());
-            portrait.addProperty("offsets", "picker_offsets");
+            portrait.addProperty(
+                    "offsets",
+                    index(scope, "skins_collection") >= 0 ? "picker_offsets" : "portrait_offsets");
             final int skinIndex = values.get("#skin_index").getAsBigDecimal().intValueExact();
             portrait.addProperty("skin_index", skinIndex);
             portrait.add(

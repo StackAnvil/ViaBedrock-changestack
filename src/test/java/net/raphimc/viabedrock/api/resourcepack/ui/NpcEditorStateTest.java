@@ -140,6 +140,15 @@ class NpcEditorStateTest {
                 .map(node -> node.getAsJsonObject("actor_portrait").get("variant").getAsInt())
                 .collect(java.util.stream.Collectors.toSet());
         assertEquals(java.util.Set.of(0, 3, 6, 9, 12), variants);
+        assertTrue(
+                nodes(initial.getAsJsonObject("root")).stream()
+                        .filter(node -> node.has("actor_portrait"))
+                        .allMatch(
+                                node ->
+                                        node.getAsJsonObject("actor_portrait")
+                                                .get("offsets")
+                                                .getAsString()
+                                                .equals("picker_offsets")));
         final var local = NpcDialogueUi.fromProgram(initial.getAsJsonObject("program"));
         state.activate("button.advanced_settings", -1);
         final var advanced = local.resolve(state);
@@ -169,6 +178,13 @@ class NpcEditorStateTest {
         state.cancel();
         state.activate("button.dialog_button", -1);
         final var dialogue = local.resolve(state);
+        final var portrait = nodes(dialogue.getAsJsonObject("root")).stream()
+                .filter(node -> node.has("actor_portrait"))
+                .findFirst()
+                .orElseThrow()
+                .getAsJsonObject("actor_portrait");
+        assertEquals("portrait_offsets", portrait.get("offsets").getAsString());
+        assertEquals(state.skin(), portrait.get("skin_index").getAsInt());
         assertTrue(
                 nodes(dialogue.getAsJsonObject("root")).stream()
                         .anyMatch(
