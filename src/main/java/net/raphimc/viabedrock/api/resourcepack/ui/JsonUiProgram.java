@@ -935,9 +935,14 @@ public final class JsonUiProgram {
                     if (metadata != null) {
                         final JsonElement parsed = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8));
                         if (parsed.isJsonObject()) {
-                            for (final String property : List.of("nineslice_size", "base_size")) {
-                                if (parsed.getAsJsonObject().has(property)) {
-                                    node.add(property, parsed.getAsJsonObject().get(property));
+                            final JsonObject properties = parsed.getAsJsonObject();
+                            if (properties.has("meta") && !properties.get("meta").isJsonNull()) {
+                                node.add("aseprite", UiAsepriteMetadata.resolve(properties));
+                            } else {
+                                for (final String property : List.of("nineslice_size", "base_size")) {
+                                    if (properties.has(property)) {
+                                        node.add(property, properties.get(property));
+                                    }
                                 }
                             }
                         }
