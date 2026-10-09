@@ -40,7 +40,7 @@ public final class JsonUiProgram {
     public static final int MAX_NODES = 8192;
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int MAX_FILE_BYTES = 1 << 20;
-    private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/hud_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
+    private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/redstone_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/hud_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
     private final Map<String, Definition> nativeDefinitions = new LinkedHashMap<>();
     private final Map<String, JsonElement> globals = new HashMap<>();
@@ -703,7 +703,7 @@ public final class JsonUiProgram {
 
     public static String builtinIdentity() {
         // Include image and font conversion revisions in the converted-pack cache identity.
-        return "5:" + Builtins.IDENTITY;
+        return "6:" + Builtins.IDENTITY;
     }
 
     public static String textureId(final String path) {

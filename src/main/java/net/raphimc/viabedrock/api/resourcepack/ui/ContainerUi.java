@@ -59,8 +59,8 @@ public final class ContainerUi {
             return null;
         }
         try {
-            final String host = kind == Kind.CHEST_3_ROWS ? "chest.small_chest_screen" : "chest.large_chest_screen";
-            final String fallback = kind == Kind.CHEST_3_ROWS ? "chest.small_chest_panel" : "chest.large_chest_panel";
+            final String host = kind.host;
+            final String fallback = kind.panel;
             final JsonObject exported = this.program.export(Set.of(host, fallback), new JsonPrimitive(title.raw));
             final JsonObject definitions = exported.getAsJsonObject("definitions");
             if (!definitions.has(host) || !definitions.has(fallback)) {
@@ -88,8 +88,8 @@ public final class ContainerUi {
 
     JsonObject resolveScene(final MenuView menu) {
         final Controller controller = new Controller(menu, this.title == null ? new Title(menu.title, false) : this.title, this.nativeActions);
-        final String host = menu.kind == Kind.CHEST_3_ROWS ? "chest.small_chest_screen" : "chest.large_chest_screen";
-        final String fallback = menu.kind == Kind.CHEST_3_ROWS ? "chest.small_chest_panel" : "chest.large_chest_panel";
+        final String host = menu.kind.host;
+        final String fallback = menu.kind.panel;
         final var resolved = this.program.resolveScreen(host, fallback, controller);
         if (resolved.root() == null) {
             return null;
@@ -183,13 +183,46 @@ public final class ContainerUi {
 
     public enum Kind {
 
-        CHEST_3_ROWS(27),
-        CHEST_6_ROWS(54);
+        CHEST_3_ROWS(0, 27, "chest.small_chest_screen", "chest.small_chest_panel"),
+        CHEST_6_ROWS(1, 54, "chest.large_chest_screen", "chest.large_chest_panel"),
+        ENDER_CHEST(2, 27, "chest.ender_chest_screen", "chest.ender_chest_panel"),
+        SHULKER_BOX(3, 27, "chest.shulker_box_screen", "chest.shulker_box_panel"),
+        BARREL(4, 27, "chest.barrel_screen", "chest.barrel_panel"),
+        HOPPER(5, 5, "redstone.hopper_screen", "redstone.panel"),
+        DISPENSER(6, 9, "redstone.dispenser_screen", "redstone.panel"),
+        DROPPER(7, 9, "redstone.dropper_screen", "redstone.panel");
 
+        private final int wireId;
         private final int containerSlots;
+        private final String host;
+        private final String panel;
 
-        Kind(final int containerSlots) {
+        Kind(final int wireId, final int containerSlots, final String host, final String panel) {
+            this.wireId = wireId;
             this.containerSlots = containerSlots;
+            this.host = host;
+            this.panel = panel;
+        }
+
+        public int wireId() {
+            return this.wireId;
+        }
+
+        public int containerSlots() {
+            return this.containerSlots;
+        }
+
+        public boolean legacy() {
+            return this == CHEST_3_ROWS || this == CHEST_6_ROWS;
+        }
+
+        public static Kind fromWireId(final int wireId) {
+            for (final Kind kind : values()) {
+                if (kind.wireId == wireId) {
+                    return kind;
+                }
+            }
+            throw new IllegalArgumentException("Unsupported native container family");
         }
     }
 
@@ -230,11 +263,11 @@ public final class ContainerUi {
                 }
             }
             if (ids.size() != kind.containerSlots + 36) {
-                throw new IllegalArgumentException("Incomplete Java chest menu");
+                throw new IllegalArgumentException("Incomplete Java container menu");
             }
             for (int index = 0; index < ids.size(); index++) {
                 if (!ids.contains(index)) {
-                    throw new IllegalArgumentException("Missing Java chest slot " + index);
+                    throw new IllegalArgumentException("Missing Java container slot " + index);
                 }
             }
         }

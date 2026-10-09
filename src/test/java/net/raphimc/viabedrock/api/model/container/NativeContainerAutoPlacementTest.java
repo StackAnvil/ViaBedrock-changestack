@@ -5,6 +5,10 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
+import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
+import net.raphimc.viabedrock.api.model.container.block.Generic3x3Container;
+import net.raphimc.viabedrock.api.model.container.block.HopperContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -60,6 +64,34 @@ final class NativeContainerAutoPlacementTest {
         reject(() -> NativeContainerAutoPlacement.plan(binding, source, 8, 8, 9, inventory, 64));
         reject(() -> NativeContainerAutoPlacement.plan(binding, source, 7, 9, 9, inventory, 64));
         reject(() -> NativeContainerAutoPlacement.plan(binding, source, 7, 8, 27, inventory, 64));
+    }
+
+    @org.junit.jupiter.api.Test
+    void transfersUseTheActualStorageProviderAndRejectWorkstationProviders() {
+        final var sources = java.util.List.of(
+                new ChestContainer(null, (byte) 6, null, null, 27),
+                new ChestContainer(null, (byte) 6,
+                        ContainerType.CHEST_BOAT, null, null, 27),
+                new ChestContainer(null, (byte) 6,
+                        ContainerType.MINECART_CHEST, null, null, 27),
+                new HopperContainer(null, (byte) 6, null, null),
+                new Generic3x3Container(null, (byte) 6,
+                        ContainerType.DISPENSER, null, null),
+                new Generic3x3Container(null, (byte) 6,
+                        ContainerType.DROPPER, null, null));
+        for (final Container source : sources) {
+            source.items[0] = item(4, 1008);
+            final var inventory = new Player();
+            final var binding = new NativeContainerAutoPlacement.Binding(source, 7, 8);
+            final var plan = NativeContainerAutoPlacement.plan(binding, source, 7, 8, 0, inventory, 64);
+            org.junit.jupiter.api.Assertions.assertEquals(source.requestSlotInfo(0, 1008), plan.action().source());
+            check(plan.sourceAfter().amount() == 3 && plan.destinationAfter().amount() == 1);
+            check(source.getItem(0).amount() == 4 && inventory.getItem(0).isEmpty());
+            reject(() -> NativeContainerAutoPlacement.plan(binding, source, 7, 8, source.size(), inventory, 64));
+        }
+        final var furnace = new FurnaceContainer(null, (byte) 6, null, null);
+        reject(() -> NativeContainerAutoPlacement.plan(new NativeContainerAutoPlacement.Binding(furnace, 7, 8),
+                furnace, 7, 8, 0, new Player(), 64));
     }
 
     private static BedrockItem item(final int count, final int networkId) {

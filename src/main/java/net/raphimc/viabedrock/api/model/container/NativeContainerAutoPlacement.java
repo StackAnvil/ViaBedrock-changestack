@@ -8,6 +8,9 @@ package net.raphimc.viabedrock.api.model.container;
 import com.viaversion.nbt.tag.ByteTag;
 
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.container.block.Generic3x3Container;
+import net.raphimc.viabedrock.api.model.container.block.HopperContainer;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
@@ -28,12 +31,7 @@ public final class NativeContainerAutoPlacement {
         if (!binding.current(current, generation, presentationSequence)) {
             throw new IllegalArgumentException("Native container action belongs to a stale menu");
         }
-        if (current.getClass() != ChestContainer.class
-                || current.type != ContainerType.CONTAINER
-                || current.getFullContainerName(0).name()
-                        != net.raphimc.viabedrock.protocol.data.enums.bedrock.generated
-                                .ContainerEnumName.LevelEntityContainer
-                || current.size() != 27 && current.size() != 54
+        if (!supported(current)
                 || inventory.size() != 36
                 || maximumStackSize < 1
                 || maximumStackSize > 255
@@ -76,6 +74,26 @@ public final class NativeContainerAutoPlacement {
             }
         }
         return null;
+    }
+
+    static boolean supported(final Container container) {
+        if (container == null) {
+            return false;
+        }
+        final boolean provider = switch (container.type()) {
+            case CONTAINER, MINECART_CHEST, CHEST_BOAT -> container.getClass() == ChestContainer.class
+                    && (container.size() == 27 || container.size() == 54);
+            case HOPPER, MINECART_HOPPER -> container.getClass() == HopperContainer.class && container.size() == 5;
+            case DISPENSER, DROPPER -> container.getClass() == Generic3x3Container.class && container.size() == 9;
+            default -> false;
+        };
+        if (!provider) {
+            return false;
+        }
+        final ContainerEnumName requestName = container.getFullContainerName(0).name();
+        return requestName == ContainerEnumName.LevelEntityContainer
+                || container.type() == ContainerType.CONTAINER
+                && (requestName == ContainerEnumName.BarrelContainer || requestName == ContainerEnumName.ShulkerBoxContainer);
     }
 
     private static void requireUnlocked(final BedrockItem item) {

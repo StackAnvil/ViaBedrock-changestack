@@ -18,6 +18,7 @@ import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -63,6 +64,7 @@ import static org.mockito.Mockito.*;
 
 class NativeContainerOpeningPacketTest {
 
+    private static ResourcePackStorage packs;
     private static Field menusField;
     private static Object previousMenus;
     private static Field containersField;
@@ -70,6 +72,7 @@ class NativeContainerOpeningPacketTest {
 
     @BeforeAll
     static void loadActualJavaMenuRegistry() throws Exception {
+        packs = createPacks();
         final var menus = new ArrayList<String>();
         try (var reader = new InputStreamReader(NativeContainerOpeningPacketTest.class.getResourceAsStream(
                 "/assets/viabedrock/data/java/via_mappings.json"), StandardCharsets.UTF_8)) {
@@ -87,11 +90,12 @@ class NativeContainerOpeningPacketTest {
 
     @AfterAll
     static void restoreRegistry() throws Exception {
+        packs = null;
         menusField.set(BedrockProtocol.MAPPINGS, previousMenus);
         containersField.set(BedrockProtocol.MAPPINGS, previousContainers);
     }
 
-    private static ResourcePackStorage packs() {
+    private static ResourcePackStorage createPacks() {
         final var content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID()
                 + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
@@ -106,12 +110,72 @@ class NativeContainerOpeningPacketTest {
     }
 
     @Test
+    void selectsActualBedrockStorageVariantsAndNegotiatesTheirChannel() throws Exception {
+        final var cases = Map.ofEntries(
+                Map.entry(ContainerType.HOPPER, ContainerUi.Kind.HOPPER),
+                Map.entry(ContainerType.MINECART_HOPPER, ContainerUi.Kind.HOPPER),
+                Map.entry(ContainerType.DISPENSER, ContainerUi.Kind.DISPENSER),
+                Map.entry(ContainerType.DROPPER, ContainerUi.Kind.DROPPER),
+                Map.entry(ContainerType.CHEST_BOAT, ContainerUi.Kind.CHEST_3_ROWS),
+                Map.entry(ContainerType.MINECART_CHEST, ContainerUi.Kind.CHEST_3_ROWS));
+        for (final var entry : cases.entrySet()) {
+            assertEquals(entry.getValue(), InventoryPackets.nativeContainerKind(entry.getKey(), null, entry.getValue().containerSlots()));
+            assertNull(InventoryPackets.nativeContainerKind(entry.getKey(), null, entry.getValue().containerSlots() + 1));
+        }
+        final var tags = Map.of(
+                CustomBlockTags.BARREL, ContainerUi.Kind.BARREL,
+                CustomBlockTags.SHULKER_BOX, ContainerUi.Kind.SHULKER_BOX,
+                CustomBlockTags.ENDER_CHEST, ContainerUi.Kind.ENDER_CHEST);
+        tags.forEach((tag, kind) -> assertEquals(kind, InventoryPackets.nativeContainerKind(ContainerType.CONTAINER, tag, 27)));
+        assertNull(InventoryPackets.nativeContainerKind(ContainerType.FURNACE, null, 3));
+
+        org.junit.jupiter.api.Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var user = mock(UserConnection.class);
+        final var channels = new ChannelStorage();
+        final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels,
+                NativeContainerUiState.class, new NativeContainerUiState(), ResourcePackStorage.class, new ResourcePackStorage(List.of()));
+        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        final var sent = new ArrayList<byte[]>();
+        try (var factory = mockStatic(PacketWrapper.class)) {
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user))
+                    .thenAnswer(call -> outbound(ClientboundPackets26_3.CUSTOM_PAYLOAD, user, sent));
+            for (final var kind : ContainerUi.Kind.values()) {
+                channels.addChannels(List.of(NativeContainerMessage.CHANNEL));
+                final var old = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+                old.write(Types.VAR_INT, 7);
+                if (!kind.legacy()) {
+                    InventoryPackets.sendNativeContainerPresentation(old, kind, new ContainerUi.Title("", false));
+                    assertFalse(old.isCancelled());
+                    assertTrue(sent.isEmpty());
+                }
+                channels.addChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL));
+                final var open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+                open.write(Types.VAR_INT, 7);
+                InventoryPackets.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("", false));
+                assertTrue(open.isCancelled(), kind.name());
+                assertEquals(2, sent.size());
+                final var payload = Unpooled.wrappedBuffer(sent.get(1));
+                try {
+                    assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                    assertEquals(NativeContainerMessage.FAMILIES_CHANNEL, Types.STRING.read(payload));
+                    assertEquals(kind, NativeContainerMessage.FAMILIES_TYPE.read(payload).kind());
+                    assertFalse(payload.isReadable());
+                } finally {
+                    payload.release();
+                }
+                sent.clear();
+                channels.removeChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL));
+            }
+        }
+    }
+
+    @Test
     void sendsActualOpenBeforeItsProgramAndKeepsIncreasingSequenceForReusedId() throws Exception {
         final var user = mock(UserConnection.class);
         final var channels = new ChannelStorage();
         channels.addChannels(List.of(NativeContainerMessage.CHANNEL));
         final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels, NativeContainerUiState.class,
-                new NativeContainerUiState(), ResourcePackStorage.class, packs());
+                new NativeContainerUiState(), ResourcePackStorage.class, packs);
         when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
         final List<byte[]> sent = new ArrayList<>();
         try (var factory = mockStatic(PacketWrapper.class)) {
@@ -123,7 +187,7 @@ class NativeContainerOpeningPacketTest {
                 open.write(Types.VAR_INT, 7);
                 open.write(Types.VAR_INT, menuType);
                 open.write(Types.TAG, new StringTag("Actual display title"));
-                InventoryPackets.sendNativeContainerPresentation(open, menuType, new ContainerUi.Title("Raw authored title", false));
+                InventoryPackets.sendNativeContainerPresentation(open, family.equals("minecraft:generic_9x3") ? ContainerUi.Kind.CHEST_3_ROWS : ContainerUi.Kind.CHEST_6_ROWS, new ContainerUi.Title("Raw authored title", false));
                 assertTrue(open.isCancelled());
             }
         }
@@ -139,8 +203,9 @@ class NativeContainerOpeningPacketTest {
                 assertEquals("Actual display title", ((StringTag) Types.TAG.read(open)).getValue());
                 assertFalse(open.isReadable());
                 assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
-                assertEquals(NativeContainerMessage.CHANNEL, Types.STRING.read(payload));
-                final var message = NativeContainerMessage.TYPE.read(payload);
+                final boolean families = user.get(ChannelStorage.class).hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
+                assertEquals(families ? NativeContainerMessage.FAMILIES_CHANNEL : NativeContainerMessage.CHANNEL, Types.STRING.read(payload));
+                final var message = (families ? NativeContainerMessage.FAMILIES_TYPE : NativeContainerMessage.TYPE).read(payload);
                 assertEquals(7, message.menuId());
                 assertEquals(index + 1, message.sequence());
                 assertEquals(index == 0 ? ContainerUi.Kind.CHEST_3_ROWS : ContainerUi.Kind.CHEST_6_ROWS, message.kind());
@@ -161,14 +226,14 @@ class NativeContainerOpeningPacketTest {
         final Map<Class<?>, Object> storage = new HashMap<>();
         storage.put(ChannelStorage.class, channels);
         storage.put(NativeContainerUiState.class, new NativeContainerUiState());
-        storage.put(ResourcePackStorage.class, packs());
+        storage.put(ResourcePackStorage.class, packs);
         when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
         final var sent = new ArrayList<byte[]>();
         final var open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
-        InventoryPackets.sendNativeContainerPresentation(open, BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:generic_9x3"), new ContainerUi.Title("Actual", false));
+        InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false));
         channels.addChannels(List.of(NativeContainerMessage.CHANNEL));
         open.write(Types.VAR_INT, 7);
-        InventoryPackets.sendNativeContainerPresentation(open, BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:furnace"), new ContainerUi.Title("Actual", false));
+        InventoryPackets.sendNativeContainerPresentation(open, null, new ContainerUi.Title("Actual", false));
         assertFalse(open.isCancelled());
         assertTrue(sent.isEmpty());
     }
@@ -176,11 +241,11 @@ class NativeContainerOpeningPacketTest {
     @Test
     void unsupportedProgramsDoNotConsumePresentationSequence() {
         final var state = new NativeContainerUiState();
-        assertNull(state.prepare(7, null, new ContainerUi.Title("Actual", false), packs().getContainerUi()));
-        assertNull(state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, null, packs().getContainerUi()));
+        assertNull(state.prepare(7, null, new ContainerUi.Title("Actual", false), packs.getContainerUi()));
+        assertNull(state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, null, packs.getContainerUi()));
         assertNull(state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), new ContainerUi(new JsonUiProgram(List.of()))));
-        final var first = state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs().getContainerUi());
-        final var second = state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs().getContainerUi());
+        final var first = state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs.getContainerUi());
+        final var second = state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs.getContainerUi());
         assertNotNull(first);
         assertNotNull(second);
         assertEquals(1, first.sequence());
@@ -237,7 +302,29 @@ class NativeContainerOpeningPacketTest {
                 }
                 fixture.open(123);
                 assertEquals("container.chest", fixture.inventory.getCurrentContainer().title().asUnformattedString());
-                assertFalse(JsonParser.parseString(fixture.message().program()).getAsJsonObject()
+                assertTrue(JsonParser.parseString(fixture.message().program()).getAsJsonObject()
+                        .getAsJsonObject("globals").get("$localize_title").getAsBoolean());
+            }
+        }
+    }
+
+    @Test
+    void physicalStorageVariantsUseLocalizedDefaultTitles() throws Exception {
+        final var titles = Map.of(
+                CustomBlockTags.BARREL, "container.barrel",
+                CustomBlockTags.SHULKER_BOX, "container.shulkerbox",
+                CustomBlockTags.ENDER_CHEST, "container.enderchest");
+        for (final var entry : titles.entrySet()) {
+            try (var fixture = new OpeningFixture()) {
+                fixture.user.get(ChannelStorage.class).addChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL));
+                when(fixture.user.get(ChunkTracker.class).getBlockEntity(OpeningFixture.POSITION)).thenReturn(null);
+                when(fixture.user.get(BlockStateRewriter.class).tag(anyInt())).thenReturn(entry.getKey());
+                fixture.open(-1);
+                final var message = fixture.message();
+                assertEquals(InventoryPackets.nativeContainerKind(ContainerType.CONTAINER, entry.getKey(), 27), message.kind());
+                assertEquals(fixture.inventory.getCurrentContainer().title().asUnformattedString(), message.conditionTitle());
+                assertEquals(entry.getValue(), message.conditionTitle());
+                assertTrue(JsonParser.parseString(message.program()).getAsJsonObject()
                         .getAsJsonObject("globals").get("$localize_title").getAsBoolean());
             }
         }
@@ -290,7 +377,7 @@ class NativeContainerOpeningPacketTest {
             channels.addChannels(List.of(NativeContainerMessage.CHANNEL));
             this.storage.put(ChannelStorage.class, channels);
             this.storage.put(NativeContainerUiState.class, new NativeContainerUiState());
-            this.storage.put(ResourcePackStorage.class, packs());
+            this.storage.put(ResourcePackStorage.class, packs);
             this.storage.put(InventoryTracker.class, this.inventory);
             this.storage.put(EntityTracker.class, this.entities);
             final var player = new ClientPlayerEntity(this.user, 1, new UUID(0, 1), new PlayerAbilities(1, (byte) 0, (byte) 0));
@@ -361,8 +448,9 @@ class NativeContainerOpeningPacketTest {
             final var payload = Unpooled.wrappedBuffer(this.sent.get(1));
             try {
                 assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
-                assertEquals(NativeContainerMessage.CHANNEL, Types.STRING.read(payload));
-                final var message = NativeContainerMessage.TYPE.read(payload);
+                final boolean families = this.user.get(ChannelStorage.class).hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
+                assertEquals(families ? NativeContainerMessage.FAMILIES_CHANNEL : NativeContainerMessage.CHANNEL, Types.STRING.read(payload));
+                final var message = (families ? NativeContainerMessage.FAMILIES_TYPE : NativeContainerMessage.TYPE).read(payload);
                 assertFalse(payload.isReadable());
                 return message;
             } finally {

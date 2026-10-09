@@ -13,16 +13,37 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeContainerMessageTest {
 
     @Test
-    void roundTripsBothMenuFamiliesAndUnicodeWithoutInventorySnapshots() {
+    void roundTripsNegotiatedMenuFamiliesAndUnicodeWithoutInventorySnapshots() {
         for (final var kind : ContainerUi.Kind.values()) {
             final var message = new NativeContainerMessage(7, Long.MAX_VALUE, kind, "§aTitle 😀", "{\"definitions\":{}}");
             final var buffer = Unpooled.buffer();
             try {
-                NativeContainerMessage.TYPE.write(buffer, message);
-                assertEquals(message, NativeContainerMessage.TYPE.read(buffer));
+                NativeContainerMessage.FAMILIES_TYPE.write(buffer, message);
+                assertEquals(message, NativeContainerMessage.FAMILIES_TYPE.read(buffer));
                 assertFalse(buffer.isReadable());
             } finally {
                 buffer.release();
+            }
+        }
+    }
+
+    @Test
+    void rejectsAdditionalFamiliesBeforeWritingToOlderChannels() {
+        for (final var kind : ContainerUi.Kind.values()) {
+            final var message = new NativeContainerMessage(7, 1, kind, "", "{}");
+            for (final var codec : java.util.List.of(NativeContainerMessage.TYPE, NativeContainerMessage.CURRENT_TYPE)) {
+                final var buffer = Unpooled.buffer();
+                try {
+                    if (kind.legacy()) {
+                        codec.write(buffer, message);
+                        assertEquals(message, codec.read(buffer));
+                    } else {
+                        assertThrows(IllegalArgumentException.class, () -> codec.write(buffer, message));
+                        assertEquals(0, buffer.readableBytes());
+                    }
+                } finally {
+                    buffer.release();
+                }
             }
         }
     }

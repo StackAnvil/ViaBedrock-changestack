@@ -21,6 +21,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 
 import com.viaversion.nbt.tag.CompoundTag;
@@ -337,7 +338,7 @@ public final class InventoryPackets {
                             ? null : chunkTracker.getBlockEntity(containerPosition);
                     final String blockTag = containerPosition == null ? null
                             : blockStateRewriter.tag(chunkTracker.getBlockState(containerPosition));
-                    final TranslationComponent defaultTitle = new TranslationComponent(defaultContainerTitle(screenType));
+                    final String defaultTitle = defaultContainerTitle(screenType, blockTag);
                     final ContainerTitle openingTitle = containerTitle(wrapper.user(), screenType, containerEntity, blockEntity, defaultTitle);
                     final TextComponent title = openingTitle.caption();
 
@@ -479,9 +480,6 @@ public final class InventoryPackets {
                             return;
                         }
                     }
-                    if (container.isValidBlockTag(blockTag)) {
-                        defaultTitle.setKey("container." + blockTag);
-                    }
                     container.resolveBlockBinding();
                     inventoryTracker.setCurrentContainer(container, openContext);
                     if (container instanceof CartographyContainer cartography) {
@@ -504,7 +502,7 @@ public final class InventoryPackets {
                     if (container instanceof LecternContainer lectern) {
                         lectern.sendInitialState();
                     }
-                    sendNativeContainerPresentation(wrapper, javaMenuId, openingTitle.presentation());
+                    sendNativeContainerPresentation(wrapper, nativeContainerKind(screenType, blockTag, container.size()), openingTitle.presentation());
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_CLOSE,
@@ -1303,7 +1301,7 @@ public final class InventoryPackets {
     }
 
     private static ContainerTitle containerTitle(final UserConnection user, final ContainerType type, final Entity actor,
-                                                final BedrockBlockEntity blockEntity, final TextComponent fallback) {
+                                                final BedrockBlockEntity blockEntity, final String fallback) {
         if (type == ContainerType.CONTAINER && actor != null) {
             final String filtered = actorTitle(actor, ActorDataIds.FILTERED_NAME);
             final String name = filtered.isEmpty() ? actorTitle(actor, ActorDataIds.NAME) : filtered;
@@ -1315,7 +1313,7 @@ public final class InventoryPackets {
             final String raw = customName.getValue();
             return new ContainerTitle(TextUtil.stringToTextComponent(user.get(ResourcePackStorage.class).getTexts().translate(raw)), raw, false);
         }
-        return new ContainerTitle(fallback, null, false);
+        return new ContainerTitle(new TranslationComponent(fallback), fallback, true);
     }
 
     private static String actorTitle(final Entity actor, final ActorDataIds field) {
@@ -1323,16 +1321,40 @@ public final class InventoryPackets {
         return data != null && data.dataType() == EntityDataTypesBedrock.STRING && data.value() instanceof String value ? value : "";
     }
 
-    static void sendNativeContainerPresentation(final PacketWrapper wrapper, final int javaMenuId, final ContainerUi.Title title) {
-        final boolean nativeActions = wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerMessage.CURRENT_CHANNEL)
-                && wrapper.user().get(ChannelStorage.class).hasChannel(net.raphimc.viabedrock.api.model.NativeContainerStatus.CHANNEL)
-                && wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative();
-        if (!nativeActions && !wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerMessage.CHANNEL)) {
+    static ContainerUi.Kind nativeContainerKind(final ContainerType type, final String blockTag, final int size) {
+        return switch (type) {
+            case CONTAINER -> {
+                if (size == 54) {
+                    yield ContainerUi.Kind.CHEST_6_ROWS;
+                }
+                if (size != 27) {
+                    yield null;
+                }
+                yield CustomBlockTags.BARREL.equals(blockTag) ? ContainerUi.Kind.BARREL
+                        : CustomBlockTags.SHULKER_BOX.equals(blockTag) ? ContainerUi.Kind.SHULKER_BOX
+                        : CustomBlockTags.ENDER_CHEST.equals(blockTag) ? ContainerUi.Kind.ENDER_CHEST
+                        : ContainerUi.Kind.CHEST_3_ROWS;
+            }
+            case MINECART_CHEST, CHEST_BOAT -> size == 27 ? ContainerUi.Kind.CHEST_3_ROWS : null;
+            case HOPPER, MINECART_HOPPER -> size == 5 ? ContainerUi.Kind.HOPPER : null;
+            case DISPENSER -> size == 9 ? ContainerUi.Kind.DISPENSER : null;
+            case DROPPER -> size == 9 ? ContainerUi.Kind.DROPPER : null;
+            default -> null;
+        };
+    }
+
+    static void sendNativeContainerPresentation(final PacketWrapper wrapper, final ContainerUi.Kind kind, final ContainerUi.Title title) {
+        final var channels = wrapper.user().get(ChannelStorage.class);
+        final boolean families = channels.hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
+        if (kind == null || !families && !kind.legacy()) {
             return;
         }
-        final ContainerUi.Kind kind = javaMenuId == BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:generic_9x3")
-                ? ContainerUi.Kind.CHEST_3_ROWS : javaMenuId == BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:generic_9x6")
-                ? ContainerUi.Kind.CHEST_6_ROWS : null;
+        final boolean nativeActions = channels.hasChannel(NativeContainerMessage.CURRENT_CHANNEL)
+                && channels.hasChannel(net.raphimc.viabedrock.api.model.NativeContainerStatus.CHANNEL)
+                && wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative();
+        if (!families && !nativeActions && !channels.hasChannel(NativeContainerMessage.CHANNEL)) {
+            return;
+        }
         final var state = wrapper.user().get(NativeContainerUiState.class);
         final var ui = wrapper.user().get(ResourcePackStorage.class).getContainerUi();
         final var message = nativeActions ? state.prepareActions(wrapper.get(Types.VAR_INT, 0), kind, title, ui,
@@ -1344,8 +1366,10 @@ public final class InventoryPackets {
         wrapper.send(BedrockProtocol.class);
         wrapper.cancel();
         final PacketWrapper presentation = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
-        presentation.write(Types.STRING, nativeActions ? NativeContainerMessage.CURRENT_CHANNEL : NativeContainerMessage.CHANNEL);
-        presentation.write(nativeActions ? NativeContainerMessage.CURRENT_TYPE : NativeContainerMessage.TYPE, message);
+        presentation.write(Types.STRING, families ? NativeContainerMessage.FAMILIES_CHANNEL
+                : nativeActions ? NativeContainerMessage.CURRENT_CHANNEL : NativeContainerMessage.CHANNEL);
+        presentation.write(families ? NativeContainerMessage.FAMILIES_TYPE
+                : nativeActions ? NativeContainerMessage.CURRENT_TYPE : NativeContainerMessage.TYPE, message);
         presentation.send(BedrockProtocol.class);
     }
 
@@ -1693,13 +1717,18 @@ public final class InventoryPackets {
         };
     }
 
-    private static String defaultContainerTitle(final ContainerType type) {
+    private static String defaultContainerTitle(final ContainerType type, final String blockTag) {
         final String name = switch (type) {
-            case CONTAINER, CHEST_BOAT -> "chest";
+            case CONTAINER -> CustomBlockTags.BARREL.equals(blockTag) ? "barrel"
+                    : CustomBlockTags.SHULKER_BOX.equals(blockTag) ? "shulkerbox"
+                    : CustomBlockTags.ENDER_CHEST.equals(blockTag) ? "enderchest" : "chest";
+            case CHEST_BOAT -> "chest";
             case MINECART_CHEST -> "minecart";
             case MINECART_HOPPER, HOPPER -> "hopper";
             case WORKBENCH -> "crafting";
-            case FURNACE, BLAST_FURNACE, SMOKER -> "furnace";
+            case FURNACE -> "furnace";
+            case BLAST_FURNACE -> "blast_furnace";
+            case SMOKER -> "smoker";
             case ENCHANTMENT -> "enchant";
             case BREWING_STAND -> "brewing";
             case SMITHING_TABLE -> "upgrade";

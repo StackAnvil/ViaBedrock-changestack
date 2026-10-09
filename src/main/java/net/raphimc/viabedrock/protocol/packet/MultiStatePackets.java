@@ -200,6 +200,7 @@ public final class MultiStatePackets {
                 wrapper.user().get(PlayerPredictionStorage.class).discardPending();
             }
             if ((channels.contains(NativeContainerMessage.CURRENT_CHANNEL)
+                    || channels.contains(NativeContainerMessage.FAMILIES_CHANNEL)
                     || channels.contains(NativeContainerStatus.CHANNEL))
                     && wrapper.user().has(NativeContainerUiState.class)) {
                 wrapper.user().get(NativeContainerUiState.class).clearActions();

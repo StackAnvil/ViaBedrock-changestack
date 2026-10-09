@@ -16,8 +16,6 @@ import java.util.Set;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.NativeItemHoverText;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -46,13 +44,24 @@ public final class NativeContainerActionBackend implements NativeContainerUiStat
         final Container menu = tracker.getCurrentContainer();
         if (!user.get(GameSessionStorage.class).isInventoryServerAuthoritative()
                 || menu == null || tracker.currentContainerGeneration() <= 0
-                || menu.getClass() != ChestContainer.class || menu.type() != ContainerType.CONTAINER
-                || menu.getFullContainerName(0).name() != ContainerEnumName.LevelEntityContainer
-                || menu.size() != (message.kind() == ContainerUi.Kind.CHEST_3_ROWS ? 27 : 54)) {
+                || !NativeContainerAutoPlacement.supported(menu)
+                || Byte.toUnsignedInt(menu.javaContainerId()) != message.menuId()
+                || !matches(menu, message.kind())
+                || menu.size() != message.kind().containerSlots()) {
             return null;
         }
         return new NativeContainerActionBackend(user,
                 new NativeContainerAutoPlacement.Binding(menu, tracker.currentContainerGeneration(), message.sequence()), message);
+    }
+
+    private static boolean matches(final Container menu, final ContainerUi.Kind kind) {
+        return switch (kind) {
+            case CHEST_3_ROWS, CHEST_6_ROWS, ENDER_CHEST, SHULKER_BOX, BARREL -> menu.getClass() == ChestContainer.class;
+            case HOPPER -> menu.type() == net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType.HOPPER
+                    || menu.type() == net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType.MINECART_HOPPER;
+            case DISPENSER -> menu.type() == net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType.DISPENSER;
+            case DROPPER -> menu.type() == net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType.DROPPER;
+        };
     }
 
     @Override

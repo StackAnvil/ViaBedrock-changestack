@@ -20,11 +20,14 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
 
     public static final String CHANNEL = "viabedrock:native_container";
     public static final String CURRENT_CHANNEL = "viabedrock:native_container_v2";
+    public static final String FAMILIES_CHANNEL = "viabedrock:native_container_v3";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int MAX_TITLE_BYTES = 8192;
     private static final int HEADER_RESERVE = 64;
     public static final Type<NativeContainerMessage> TYPE = codec(1);
     public static final Type<NativeContainerMessage> CURRENT_TYPE = codec(2);
+
+    public static final Type<NativeContainerMessage> FAMILIES_TYPE = codec(3);
 
     private static Type<NativeContainerMessage> codec(final int format) {
         return new Type<>(NativeContainerMessage.class) {
@@ -39,14 +42,8 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
                 }
                 final int menuId = Types.VAR_INT.readPrimitive(buffer);
                 final long sequence = Types.VAR_LONG.readPrimitive(buffer);
-                final ContainerUi.Kind kind =
-                        switch (buffer.readUnsignedByte()) {
-                            case 0 -> ContainerUi.Kind.CHEST_3_ROWS;
-                            case 1 -> ContainerUi.Kind.CHEST_6_ROWS;
-                            default ->
-                                    throw new IllegalArgumentException(
-                                            "Unsupported native container family");
-                        };
+                final ContainerUi.Kind kind = ContainerUi.Kind.fromWireId(buffer.readUnsignedByte());
+                requireFamily(format, kind);
                 final String title = readString(buffer, MAX_TITLE_BYTES);
                 final String program = readString(buffer, MAX_PAYLOAD_BYTES - HEADER_RESERVE);
                 if (buffer.isReadable()) {
@@ -57,13 +54,14 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
 
             @Override
             public void write(final ByteBuf buffer, final NativeContainerMessage value) {
+                requireFamily(format, value.kind);
                 final byte[] title = value.conditionTitle.getBytes(StandardCharsets.UTF_8);
                 final byte[] program = value.program.getBytes(StandardCharsets.UTF_8);
                 Types.VAR_INT.writePrimitive(buffer, format);
                 Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
                 Types.VAR_INT.writePrimitive(buffer, value.menuId);
                 Types.VAR_LONG.writePrimitive(buffer, value.sequence);
-                buffer.writeByte(value.kind == ContainerUi.Kind.CHEST_3_ROWS ? 0 : 1);
+                buffer.writeByte(value.kind.wireId());
                 writeString(buffer, title);
                 writeString(buffer, program);
             }
@@ -79,6 +77,12 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
         if (titleBytes > MAX_TITLE_BYTES || programBytes > MAX_PAYLOAD_BYTES - HEADER_RESERVE - titleBytes) {
             throw new IllegalArgumentException(
                     "Native container program exceeds the payload limit");
+        }
+    }
+
+    private static void requireFamily(final int format, final ContainerUi.Kind kind) {
+        if (format < 3 && !kind.legacy()) {
+            throw new IllegalArgumentException("Native container family requires version 3");
         }
     }
 

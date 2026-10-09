@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
@@ -51,7 +52,7 @@ class ContainerUiTest {
     }
 
     private static ContainerUi.MenuView menu(final ContainerUi.Kind kind, final String title, final int amount) {
-        final int external = kind == ContainerUi.Kind.CHEST_3_ROWS ? 27 : 54;
+        final int external = kind.containerSlots();
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         for (int index = 0; index < external + 36; index++) {
             slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index == 0 ? amount : index),
@@ -67,6 +68,28 @@ class ContainerUiTest {
         result.add(root);
         root.getAsJsonArray("children").forEach(child -> result.addAll(nodes(child.getAsJsonObject())));
         return result;
+    }
+
+    @Test
+    void bundledStorageFamiliesRetainActualSlotBindingsAcrossTransport() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        for (final var kind : ContainerUi.Kind.values()) {
+            final var view = menu(kind, "Container", 16);
+            final var exported = ui.exportProgram(kind, new ContainerUi.Title(view.title(), false));
+            assertNotNull(exported, kind.name());
+            final var scene = ui.resolveScene(view);
+            assertNotNull(scene, kind.name());
+            assertTrue(scene.getAsJsonArray("missing_templates").isEmpty(), kind.name());
+            final Set<Integer> slots = nodes(scene.getAsJsonObject("root")).stream()
+                    .filter(node -> node.has("inventory_slot"))
+                    .map(node -> node.get("inventory_slot").getAsInt())
+                    .collect(java.util.stream.Collectors.toSet());
+            assertEquals(java.util.stream.IntStream.range(0, kind.containerSlots() + 36)
+                    .boxed().collect(java.util.stream.Collectors.toSet()), slots, kind.name());
+            assertEquals(scene, ContainerUi.fromProgram(exported).resolveScene(view), kind.name());
+        }
     }
 
     @Test
@@ -92,8 +115,8 @@ class ContainerUiTest {
 
     @Test
     void chestFamiliesKeepDistinctActualSlotAddressesAndMirroredControls() {
-        for (final ContainerUi.Kind kind : ContainerUi.Kind.values()) {
-            final int external = kind == ContainerUi.Kind.CHEST_3_ROWS ? 27 : 54;
+        for (final ContainerUi.Kind kind : List.of(ContainerUi.Kind.CHEST_3_ROWS, ContainerUi.Kind.CHEST_6_ROWS)) {
+            final int external = kind.containerSlots();
             final var scene = ui().resolve(menu(kind, "Actual title", 16));
             assertNotNull(scene);
             assertEquals(7, scene.get("menu_id").getAsInt());
@@ -123,7 +146,7 @@ class ContainerUiTest {
                     {"to_button_id":"button.unsupported","ignored":"$ignored"}]}
                 """.strip());
         final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", definitions.getBytes(StandardCharsets.UTF_8)))));
-        for (final var kind : ContainerUi.Kind.values()) {
+        for (final var kind : List.of(ContainerUi.Kind.CHEST_3_ROWS, ContainerUi.Kind.CHEST_6_ROWS)) {
             final var view = menu(kind, "Actual", 1);
             final var scene = ui.resolve(view);
             assertNotNull(scene);
@@ -166,7 +189,7 @@ class ContainerUiTest {
 
     @Test
     void exportedProgramsKeepAuthoredConditionsAndLiveMenuResolution() {
-        for (final var kind : ContainerUi.Kind.values()) {
+        for (final var kind : List.of(ContainerUi.Kind.CHEST_3_ROWS, ContainerUi.Kind.CHEST_6_ROWS)) {
             final var exported = ui().exportProgram(kind, new ContainerUi.Title("Alternative", false));
             assertNotNull(exported);
             final var replay = ContainerUi.fromProgram(exported);
@@ -244,7 +267,7 @@ class ContainerUiTest {
                 """;
         final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", lower.getBytes(StandardCharsets.UTF_8)),
                 Map.of("ui/chest_screen.json", upper.getBytes(StandardCharsets.UTF_8)))));
-        for (final ContainerUi.Kind kind : ContainerUi.Kind.values()) {
+        for (final ContainerUi.Kind kind : List.of(ContainerUi.Kind.CHEST_3_ROWS, ContainerUi.Kind.CHEST_6_ROWS)) {
             final var view = menu(kind, "Actual title", 16);
             final var scene = ui.resolve(view);
             assertNotNull(scene);
