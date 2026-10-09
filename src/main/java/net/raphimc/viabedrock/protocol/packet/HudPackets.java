@@ -209,6 +209,10 @@ public final class HudPackets {
                 final String nativeChannel = actionbar ? NativeHudMessage.ACTIONBAR_CHANNEL : NativeHudMessage.CHANNEL;
                 final var resources = wrapper.user().get(ResourcePackStorage.class);
                 if (wrapper.user().get(ChannelStorage.class).hasChannel(nativeChannel) && resources.isLoadedOnJavaClient()) {
+                    if (actionbar && text.isEmpty()) {
+                        wrapper.cancel();
+                        return;
+                    }
                     final var hud = actionbar ? wrapper.user().get(NativeHudActionbarState.class).update(type, text, resources)
                             : wrapper.user().get(NativeHudTitleState.class).update(type, text, fadeInTicks, stayTicks, fadeOutTicks, resources);
                     if (hud != null) {

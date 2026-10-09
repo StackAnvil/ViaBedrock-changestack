@@ -19,7 +19,10 @@ public final class NativeHudActionbarState implements StorableObject {
         if (type != SetTitlePacket_TitleType.Actionbar && type != SetTitlePacket_TitleType.ActionbarTextObject) {
             return null;
         }
-        final var scene = text.isEmpty() ? null : new HudActionbarUi(text).resolve(resources.getJsonUiProgram());
+        if (text.isEmpty()) {
+            return null;
+        }
+        final var scene = new HudActionbarUi(text).resolve(resources.getJsonUiProgram());
         if (scene == null) {
             if (!this.nativeActionbar) {
                 return null;
@@ -28,7 +31,7 @@ public final class NativeHudActionbarState implements StorableObject {
             return new NativeHudMessage("", false, 0);
         }
         this.nativeActionbar = true;
-        return new NativeHudMessage(scene.toString(), true, 60);
+        return new NativeHudMessage(scene.toString(), true, NativeHudMessage.ANIMATION_LIFETIME);
     }
 
 }

@@ -15,7 +15,9 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 public record NativeHudMessage(String scene, boolean restart, int ticks) {
 
     public static final String CHANNEL = "viabedrock:native_hud_title";
-    public static final String ACTIONBAR_CHANNEL = "viabedrock:native_hud_actionbar";
+    public static final String ACTIONBAR_CHANNEL = "viabedrock:native_hud_actionbar_v2";
+    /** Keep a factory instance until an authored animation destroys its controls. */
+    public static final int ANIMATION_LIFETIME = -1;
     public static final int MAX_BYTES = 1 << 20;
     public static final Type<NativeHudMessage> TYPE = new Type<>(NativeHudMessage.class) {
         @Override
@@ -49,7 +51,7 @@ public record NativeHudMessage(String scene, boolean restart, int ticks) {
     };
 
     public NativeHudMessage {
-        if (scene == null || scene.length() > MAX_BYTES || ticks < 0 || ticks > 216000) {
+        if (scene == null || scene.length() > MAX_BYTES || ticks < ANIMATION_LIFETIME || ticks > 216000) {
             throw new IllegalArgumentException("Invalid native HUD scene");
         }
     }

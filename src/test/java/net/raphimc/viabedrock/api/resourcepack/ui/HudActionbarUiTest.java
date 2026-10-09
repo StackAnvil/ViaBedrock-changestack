@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetTitlePacket_TitleType;
 import net.raphimc.viabedrock.protocol.storage.NativeHudActionbarState;
 import net.raphimc.viabedrock.protocol.storage.NativeHudTitleState;
@@ -56,13 +57,13 @@ final class HudActionbarUiTest {
         assertEquals(200, title.update(SetTitlePacket_TitleType.Title, text, 0, 0, 0, resources).ticks());
         final var first = actionbar.update(SetTitlePacket_TitleType.Actionbar, text, resources);
         assertTrue(first.restart());
-        assertEquals(60, first.ticks());
+        assertEquals(NativeHudMessage.ANIMATION_LIFETIME, first.ticks());
         for (final var type : List.of(SetTitlePacket_TitleType.Times, SetTitlePacket_TitleType.Clear, SetTitlePacket_TitleType.Reset)) {
             assertNull(actionbar.update(type, "", resources));
         }
         assertEquals(200, title.update(SetTitlePacket_TitleType.Subtitle, text, 0, 0, 0, resources).ticks());
-        assertEquals(60, actionbar.update(SetTitlePacket_TitleType.ActionbarTextObject, text, resources).ticks());
-        assertTrue(actionbar.update(SetTitlePacket_TitleType.Actionbar, "", resources).scene().isEmpty());
+        assertEquals(NativeHudMessage.ANIMATION_LIFETIME, actionbar.update(SetTitlePacket_TitleType.ActionbarTextObject, text, resources).ticks());
+        assertNull(actionbar.update(SetTitlePacket_TitleType.Actionbar, "", resources));
         assertNull(actionbar.update(SetTitlePacket_TitleType.Actionbar, "", resources));
     }
 

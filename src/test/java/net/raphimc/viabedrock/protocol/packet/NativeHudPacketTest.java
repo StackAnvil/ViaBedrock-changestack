@@ -84,7 +84,7 @@ final class NativeHudPacketTest {
                 }).when(payload).send(BedrockProtocol.class);
                 return payload;
             });
-            for (final var capabilities : List.of(List.<String>of(), List.of(NativeHudMessage.CHANNEL))) {
+            for (final var capabilities : List.of(List.<String>of(), List.of(NativeHudMessage.CHANNEL), List.of("viabedrock:native_hud_actionbar"))) {
                 channels.addChannels(capabilities);
                 final var packet = translate(protocol, user, SetTitlePacket_TitleType.ActionbarTextObject, object.toString());
                 assertFalse(packet.isCancelled());
@@ -99,7 +99,7 @@ final class NativeHudPacketTest {
                 assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(buffer));
                 assertEquals(NativeHudMessage.ACTIONBAR_CHANNEL, Types.STRING.read(buffer));
                 final var message = NativeHudMessage.TYPE.read(buffer);
-                assertEquals(60, message.ticks());
+                assertEquals(NativeHudMessage.ANIMATION_LIFETIME, message.ticks());
                 assertTrue(message.restart());
                 final var nodes = new ArrayList<JsonObject>();
                 collect(JsonParser.parseString(message.scene()).getAsJsonObject().getAsJsonObject("root"), nodes);
@@ -110,8 +110,8 @@ final class NativeHudPacketTest {
             }
             translate(protocol, user, SetTitlePacket_TitleType.Clear, "");
             assertEquals(1, sent.size());
-            translate(protocol, user, SetTitlePacket_TitleType.Actionbar, "");
-            assertEquals(2, sent.size());
+            assertTrue(translate(protocol, user, SetTitlePacket_TitleType.Actionbar, "").isCancelled());
+            assertEquals(1, sent.size());
         }
     }
 

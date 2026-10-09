@@ -22,10 +22,14 @@ final class NativeHudMessageTest {
             NativeHudMessage.TYPE.write(buffer, message);
             assertEquals(message, NativeHudMessage.TYPE.read(buffer));
             buffer.clear();
+            final var authored = new NativeHudMessage(message.scene(), true, NativeHudMessage.ANIMATION_LIFETIME);
+            NativeHudMessage.TYPE.write(buffer, authored);
+            assertEquals(authored, NativeHudMessage.TYPE.read(buffer));
+            buffer.clear();
             NativeHudMessage.TYPE.write(buffer, message);
             buffer.writeByte(0);
             assertThrows(IllegalArgumentException.class, () -> NativeHudMessage.TYPE.read(buffer));
-            assertThrows(IllegalArgumentException.class, () -> new NativeHudMessage("", false, -1));
+            assertThrows(IllegalArgumentException.class, () -> new NativeHudMessage("", false, NativeHudMessage.ANIMATION_LIFETIME - 1));
         } finally {
             buffer.release();
         }
