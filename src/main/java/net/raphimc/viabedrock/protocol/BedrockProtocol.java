@@ -185,6 +185,7 @@ public class BedrockProtocol
         user.put(new ChannelStorage());
         user.put(new NativeContainerUiState());
         user.put(new NativeHudTitleState());
+        user.put(new NativeHudActionbarState());
         user.put(new NativeSkinStorage(user));
         user.put(new PlayerInputStorage(user));
         user.put(new PlayerPredictionStorage());

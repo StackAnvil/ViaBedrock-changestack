@@ -11,10 +11,11 @@ import io.netty.buffer.ByteBuf;
 import java.nio.charset.StandardCharsets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
-/** An authored title scene and its native lifetime. An empty scene clears the previous title. */
+/** An authored HUD scene and its native lifetime. An empty scene clears its channel. */
 public record NativeHudMessage(String scene, boolean restart, int ticks) {
 
     public static final String CHANNEL = "viabedrock:native_hud_title";
+    public static final String ACTIONBAR_CHANNEL = "viabedrock:native_hud_actionbar";
     public static final int MAX_BYTES = 1 << 20;
     public static final Type<NativeHudMessage> TYPE = new Type<>(NativeHudMessage.class) {
         @Override

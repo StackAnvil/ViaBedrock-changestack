@@ -205,13 +205,15 @@ public final class HudPackets {
                     text = rootComponent.asString();
                 }
 
-                if (wrapper.user().get(ChannelStorage.class).hasChannel(NativeHudMessage.CHANNEL)
-                        && wrapper.user().get(ResourcePackStorage.class).isLoadedOnJavaClient()) {
-                    final var hud = wrapper.user().get(NativeHudTitleState.class).update(type, text,
-                            fadeInTicks, stayTicks, fadeOutTicks, wrapper.user().get(ResourcePackStorage.class));
+                final boolean actionbar = type == SetTitlePacket_TitleType.Actionbar || type == SetTitlePacket_TitleType.ActionbarTextObject;
+                final String nativeChannel = actionbar ? NativeHudMessage.ACTIONBAR_CHANNEL : NativeHudMessage.CHANNEL;
+                final var resources = wrapper.user().get(ResourcePackStorage.class);
+                if (wrapper.user().get(ChannelStorage.class).hasChannel(nativeChannel) && resources.isLoadedOnJavaClient()) {
+                    final var hud = actionbar ? wrapper.user().get(NativeHudActionbarState.class).update(type, text, resources)
+                            : wrapper.user().get(NativeHudTitleState.class).update(type, text, fadeInTicks, stayTicks, fadeOutTicks, resources);
                     if (hud != null) {
                         final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
-                        payload.write(Types.STRING, NativeHudMessage.CHANNEL);
+                        payload.write(Types.STRING, nativeChannel);
                         payload.write(NativeHudMessage.TYPE, hud);
                         payload.send(BedrockProtocol.class);
                         if (!hud.scene().isEmpty()) {
