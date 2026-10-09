@@ -15,9 +15,8 @@ public final class NativeHudTitleState implements StorableObject {
 
     private String title = "";
     private String subtitle = "";
-    private int fadeIn = 10;
-    private int stay = 70;
-    private int fadeOut = 20;
+    private Timing configuredTiming = Timing.DEFAULT;
+    private Timing activeTiming = Timing.DEFAULT;
     private boolean nativeTitle;
 
     public NativeHudMessage update(final SetTitlePacket_TitleType type, final String text,
@@ -26,6 +25,7 @@ public final class NativeHudTitleState implements StorableObject {
         switch (type) {
             case Title, TitleTextObject -> {
                 this.title = text;
+                this.activeTiming = this.configuredTiming;
                 restart = true;
             }
             case Subtitle, SubtitleTextObject -> {
@@ -33,24 +33,15 @@ public final class NativeHudTitleState implements StorableObject {
                 restart = false;
             }
             case Times -> {
-                if (in >= 0) {
-                    this.fadeIn = Math.min(in, 72000);
-                }
-                if (hold >= 0) {
-                    this.stay = Math.min(hold, 72000);
-                }
-                if (out >= 0) {
-                    this.fadeOut = Math.min(out, 72000);
-                }
-                restart = false;
+                // Native title instances retain the timing captured when their factory was created.
+                this.configuredTiming = this.configuredTiming.update(in, hold, out);
+                return null;
             }
             case Clear, Reset -> {
                 this.title = "";
                 this.subtitle = "";
                 if (type == SetTitlePacket_TitleType.Reset) {
-                    this.fadeIn = 10;
-                    this.stay = 70;
-                    this.fadeOut = 20;
+                    this.configuredTiming = Timing.DEFAULT;
                 }
                 restart = false;
             }
@@ -59,7 +50,7 @@ public final class NativeHudTitleState implements StorableObject {
             }
         }
         final var scene = this.title.isEmpty() ? null
-                : new HudTitleUi(this.title, this.subtitle, this.fadeIn, this.stay, this.fadeOut).resolve(resources.getJsonUiProgram());
+                : new HudTitleUi(this.title, this.subtitle, this.activeTiming.fadeIn, this.activeTiming.stay, this.activeTiming.fadeOut).resolve(resources.getJsonUiProgram());
         if (scene == null) {
             if (!this.nativeTitle) {
                 return null;
@@ -68,7 +59,23 @@ public final class NativeHudTitleState implements StorableObject {
             return new NativeHudMessage("", false, 0);
         }
         this.nativeTitle = true;
-        return new NativeHudMessage(scene.toString(), restart, this.fadeIn + this.stay + this.fadeOut);
+        return new NativeHudMessage(scene.toString(), restart, this.activeTiming.ticks());
+    }
+
+    private record Timing(int fadeIn, int stay, int fadeOut) {
+
+        private static final Timing DEFAULT = new Timing(10, 70, 20);
+
+        private Timing update(final int in, final int hold, final int out) {
+            return new Timing(in < 0 ? this.fadeIn : Math.min(in, 72000),
+                    hold < 0 ? this.stay : Math.min(hold, 72000),
+                    out < 0 ? this.fadeOut : Math.min(out, 72000));
+        }
+
+        private int ticks() {
+            return this.fadeIn + this.stay + this.fadeOut;
+        }
+
     }
 
 }

@@ -5,6 +5,9 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +66,42 @@ final class HudTitleUiTest {
         assertTrue(state.update(SetTitlePacket_TitleType.Reset, "", 0, 0, 0, resources).scene().isEmpty());
         assertEquals(100, state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources).ticks());
         assertNull(state.update(SetTitlePacket_TitleType.Actionbar, title, 0, 0, 0, resources));
+    }
+
+    @Test
+    void keepsLiveTitleTimingWhenLaterPacketsConfigureTheNextTitle() {
+        final var resources = new ResourcePackStorage(List.of()) {
+            @Override
+            public JsonUiProgram getJsonUiProgram() {
+                return program();
+            }
+        };
+        final var state = new NativeHudTitleState();
+        final String title = UUID.randomUUID().toString();
+        final String subtitle = UUID.randomUUID().toString();
+        final var initial = state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources);
+        assertEquals(100, initial.ticks());
+
+        // Changing the next title's hold time cannot destroy or retime the already visible instance.
+        assertNull(state.update(SetTitlePacket_TitleType.Times, "", -1, 20, -1, resources));
+        final var changedSubtitle = state.update(SetTitlePacket_TitleType.Subtitle, subtitle, 0, 0, 0, resources);
+        assertFalse(changedSubtitle.restart());
+        assertEquals(initial.ticks(), changedSubtitle.ticks());
+        assertEquals(alphaSequence(initial), alphaSequence(changedSubtitle));
+
+        final var next = state.update(SetTitlePacket_TitleType.TitleTextObject, title, 0, 0, 0, resources);
+        assertTrue(next.restart());
+        assertEquals(50, next.ticks());
+        assertNotEquals(alphaSequence(initial), alphaSequence(next));
+        assertNull(state.update(SetTitlePacket_TitleType.Times, "", 0, -1, 0, resources));
+        assertEquals(20, state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources).ticks());
+    }
+
+    private static JsonArray alphaSequence(final NativeHudMessage message) {
+        return JsonParser.parseString(message.scene()).getAsJsonObject()
+                .getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(1).getAsJsonObject().getAsJsonArray("alpha_sequence");
     }
 
     private static JsonUiProgram program() {
