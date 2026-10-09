@@ -47,9 +47,11 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 
@@ -72,6 +74,8 @@ public abstract class Container {
     protected final Set<String> validBlockTags;
     private BlockBinding blockBinding;
     private long serverRevision;
+    private final Map<Integer, Integer> data = new HashMap<>();
+    private long serverDataRevision;
     private QuickCraftState quickCraftState;
 
     public Container(
@@ -1074,6 +1078,8 @@ public abstract class Container {
                     }
                 };
         snapshot.serverRevision = this.serverRevision;
+        snapshot.data.putAll(this.data);
+        snapshot.serverDataRevision = this.serverDataRevision;
         snapshot.blockBinding = this.blockBinding;
         return snapshot;
     }
@@ -1084,6 +1090,27 @@ public abstract class Container {
 
     public long serverRevision() {
         return this.serverRevision;
+    }
+
+    public boolean setData(final int id, final int value) {
+        final Integer previous = this.data.put(id, value);
+        if (previous != null && previous == value) {
+            return false;
+        }
+        this.serverDataRevision++;
+        return true;
+    }
+
+    public Integer getData(final int id) {
+        return this.data.get(id);
+    }
+
+    public Map<Integer, Integer> getData() {
+        return Map.copyOf(this.data);
+    }
+
+    public long serverDataRevision() {
+        return this.serverDataRevision;
     }
 
     public short translateContainerData(final int containerData) {

@@ -41,6 +41,7 @@ final class NativeAutoPlacementRecoveryTest {
         final var menu = new ChestContainer(user, (byte) 6, null, null, 27);
         inventory.setCurrentContainer(menu);
         menu.setItem(9, item(4, 1008));
+        menu.setData(0, 12);
         inventory.getHudContainer().setItem(0, item(4, 5001));
         final var binding =
                 new NativeContainerAutoPlacement.Binding(
@@ -67,7 +68,10 @@ final class NativeAutoPlacementRecoveryTest {
         menu.setItem(9, plan.sourceAfter());
         inventory.getInventoryContainer().setItem(plan.destinationSlot(), plan.destinationAfter());
         previous.capturePrediction(inventory);
+        menu.setData(0, 13);
         requests.restoreRejectedRequest(previous);
+        check(menu.getData(0) == 13 && menu.serverDataRevision() == 2);
+        check(previous.prevContainers().get(0).getData(0) == 12);
         check(
                 menu.getItem(9).amount() == 4
                         && inventory.getInventoryContainer().getItem(0).isEmpty());

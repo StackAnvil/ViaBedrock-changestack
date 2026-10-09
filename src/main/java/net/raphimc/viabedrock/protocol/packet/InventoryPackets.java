@@ -130,6 +130,29 @@ public final class InventoryPackets {
             "This is not actually a button, but has to be one because dialogs don't support adding"
                 + " text only elements. Clicking it has the same effect as closing the dialog.";
 
+    static void handleContainerData(final PacketWrapper wrapper) {
+        final byte containerId = wrapper.read(Types.BYTE);
+        final int id = wrapper.read(BedrockTypes.VAR_INT);
+        final int value = wrapper.read(BedrockTypes.VAR_INT);
+        final Container container = wrapper.user().get(InventoryTracker.class)
+                .getContainerClientbound(containerId, null, null);
+        if (container == null) {
+            wrapper.cancel();
+            return;
+        }
+        // Preserve the native int32 values before the Java compatibility projection.
+        // Progress updates must not change the item revision used for request recovery.
+        container.setData(id, value);
+        final short javaId = container.translateContainerData(id);
+        if (javaId < 0) {
+            wrapper.cancel();
+            return;
+        }
+        wrapper.write(Types.VAR_INT, Byte.toUnsignedInt(container.javaContainerId()));
+        wrapper.write(Types.SHORT, javaId);
+        wrapper.write(Types.SHORT, (short) value);
+    }
+
     static void handleFurnaceOptions(final PacketWrapper wrapper) {
         final var options = wrapper.read(BedrockTypes.FURNACE_OPTIONS);
         final var preferences = wrapper.user().get(FurnaceOptionsStorage.class);
@@ -768,27 +791,7 @@ public final class InventoryPackets {
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_SET_DATA,
                 ClientboundPackets26_3.CONTAINER_SET_DATA,
-                wrapper -> {
-                    final byte containerId = wrapper.read(Types.BYTE);
-                    final int id = wrapper.read(BedrockTypes.VAR_INT);
-                    final int value = wrapper.read(BedrockTypes.VAR_INT);
-                    final Container container =
-                            wrapper.user()
-                                    .get(InventoryTracker.class)
-                                    .getContainerClientbound(containerId, null, null);
-                    if (container == null) {
-                        wrapper.cancel();
-                        return;
-                    }
-                    final short javaId = container.translateContainerData(id);
-                    if (javaId < 0) {
-                        wrapper.cancel();
-                        return;
-                    }
-                    wrapper.write(Types.VAR_INT, Byte.toUnsignedInt(container.javaContainerId()));
-                    wrapper.write(Types.SHORT, javaId);
-                    wrapper.write(Types.SHORT, (short) value);
-                });
+                InventoryPackets::handleContainerData);
         protocol.registerClientbound(
                 ClientboundBedrockPackets.PLAYER_ENCHANT_OPTIONS,
                 null,

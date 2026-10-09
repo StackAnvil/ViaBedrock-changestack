@@ -28,6 +28,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ContainerTest {
 
@@ -159,6 +160,24 @@ class ContainerTest {
         assertSame(tracker.getHudContainer(), ((Container) player).resolveJavaSlot(tracker, (short) 1).container());
         assertSame(tracker.getArmorContainer(), ((Container) player).resolveJavaSlot(tracker, (short) 5).container());
         assertSame(tracker.getOffhandContainer(), ((Container) player).resolveJavaSlot(tracker, (short) 45).container());
+    }
+
+    @Test
+    void containerCopiesRetainIndependentDataWithoutChangingItemRevisions() {
+        final SnapshotContainer container = new SnapshotContainer();
+        container.markServerUpdate();
+        container.setData(0, 0);
+        container.setData(-1, Integer.MAX_VALUE);
+        final Container snapshot = container.copy();
+        assertEquals(container.getData(), snapshot.getData());
+        assertEquals(2, snapshot.serverDataRevision());
+        assertEquals(1, snapshot.serverRevision());
+        container.setData(0, Integer.MIN_VALUE);
+        snapshot.setData(7, 42);
+        assertEquals(Integer.valueOf(0), snapshot.getData(0));
+        assertNull(container.getData(7));
+        assertEquals(1, container.serverRevision());
+        assertEquals(3, container.serverDataRevision());
     }
 
     private static final class SnapshotContainer extends Container {
