@@ -140,9 +140,28 @@ class ServerFormUiTest {
         assertNotNull(scene);
         assertEquals(Map.of(0, "One"), ServerFormUi.presentation(scene).buttons());
         final var button = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
-        final var track = button.getAsJsonArray("animation_tracks").get(0).getAsJsonObject();
+        final var track = button.getAsJsonObject("animation_program").getAsJsonArray("tracks").get(0).getAsJsonObject();
         assertEquals(0.16F, track.get("duration").getAsFloat());
         assertEquals(1, track.get("to").getAsInt());
+    }
+
+    @Test
+    void resolvesRelativeAnimationSuccessorsAndCyclesWithoutDuplicatingTracks() {
+        final String animated = UI.replace("\"base_button\":{", """
+                "fade":{"anim_type":"alpha","from":1,"to":0,"duration":1,"next":"@hold"},
+                "hold":{"anim_type":"wait","duration":2,"next":"@server_form.fade"},
+                "base_button":{"alpha":"@fade","anims":["@hold"],
+                """);
+        final var scene = new ServerFormUi(List.of(definitions(animated))).resolve(form("tile:One"));
+        assertNotNull(scene);
+        final var button = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject();
+        final var program = button.getAsJsonObject("animation_program");
+        assertEquals(2, program.getAsJsonArray("tracks").size());
+        assertEquals(0, program.getAsJsonArray("roots").get(0).getAsInt());
+        assertEquals(1, program.getAsJsonArray("roots").get(1).getAsInt());
+        assertEquals(1, program.getAsJsonArray("tracks").get(0).getAsJsonObject().get("next_index").getAsInt());
+        assertEquals(0, program.getAsJsonArray("tracks").get(1).getAsJsonObject().get("next_index").getAsInt());
     }
 
     @Test

@@ -803,66 +803,36 @@ public final class JsonUiProgram {
                     throw new IllegalArgumentException("Unsupported UI texture path");
                 }
             }
+            final JsonArray animationRoots = new JsonArray();
+            final JsonArray animationTracks = new JsonArray();
+            final Map<String, Integer> animationIndices = new LinkedHashMap<>();
             if (node.has("alpha") && node.get("alpha").isJsonPrimitive()
                     && node.get("alpha").getAsJsonPrimitive().isString() && node.get("alpha").getAsString().startsWith("@")) {
-                final JsonArray sequence = new JsonArray();
-                String next = node.get("alpha").getAsString();
-                final Set<String> active = new HashSet<>();
-                while (!next.isEmpty()) {
-                    String animationName = next.replaceFirst("^@", "");
-                    if (!animationName.contains(".")) {
-                        animationName = UiExpression.text(values.get("$__namespace")) + "." + animationName;
-                    }
-                    if (!active.add(animationName) || active.size() > 16) {
-                        throw new IllegalArgumentException("Recursive UI alpha animation");
-                    }
-                    final var animation = JsonUiProgram.this.template(animationName, new HashSet<>(), this.requiredDefinitions);
-                    if (animation == null) {
-                        throw new MissingControlException(animationName);
-                    }
-                    final Map<String, JsonElement> animated = new HashMap<>(values);
-                    declarations(animation, animated);
-                    final JsonObject track = new JsonObject();
-                    for (final var entry : animation.entrySet()) {
-                        if (!entry.getKey().startsWith("$")) {
-                            track.add(entry.getKey(), resolveValue(entry.getValue(), animated, 0));
-                        }
-                    }
-                    sequence.add(track);
-                    next = string(track, "next");
-                }
-                node.add("alpha_sequence", sequence);
+                animationRoots.add(this.animation(node.get("alpha").getAsString(), values, animationTracks, animationIndices));
                 node.addProperty("alpha", 1);
             }
             if (node.has("anims") && node.get("anims").isJsonArray()) {
-                final JsonArray tracks = new JsonArray();
                 for (final JsonElement animationReference : node.getAsJsonArray("anims")) {
-                    if (!animationReference.isJsonPrimitive() || !animationReference.getAsJsonPrimitive().isString() || tracks.size() >= 16) {
+                    if (!animationReference.isJsonPrimitive() || !animationReference.getAsJsonPrimitive().isString()) {
                         throw new IllegalArgumentException("Unsupported UI animation reference");
                     }
-                    final String animationName = animationReference.getAsString().replaceFirst("^@", "");
-                    final JsonObject animation;
+                    final int trackCount = animationTracks.size();
                     try {
-                        animation = JsonUiProgram.this.template(animationName, new HashSet<>(), this.requiredDefinitions);
+                        animationRoots.add(this.animation(animationReference.getAsString(), values, animationTracks, animationIndices));
                     } catch (final MissingControlException missing) {
-                        this.missingTemplates.add(missing.getMessage());
-                        continue;
-                    }
-                    if (animation == null) {
-                        this.missingTemplates.add(animationName);
-                        continue;
-                    }
-                    final Map<String, JsonElement> animated = new HashMap<>(values);
-                    declarations(animation, animated);
-                    final JsonObject track = new JsonObject();
-                    for (final Map.Entry<String, JsonElement> entry : animation.entrySet()) {
-                        if (!entry.getKey().startsWith("$")) {
-                            track.add(entry.getKey(), resolveValue(entry.getValue(), animated, 0));
+                        while (animationTracks.size() > trackCount) {
+                            animationTracks.remove(animationTracks.size() - 1);
                         }
+                        animationIndices.values().removeIf(index -> index >= trackCount);
+                        this.missingTemplates.add(missing.getMessage());
                     }
-                    tracks.add(track);
                 }
-                node.add("animation_tracks", tracks);
+            }
+            if (!animationRoots.isEmpty()) {
+                final JsonObject program = new JsonObject();
+                program.add("roots", animationRoots);
+                program.add("tracks", animationTracks);
+                node.add("animation_program", program);
             }
             final String textProperty = "label".equals(string(node, "type")) ? "text"
                     : "custom".equals(string(node, "type")) && "hover_text_renderer".equals(string(node, "renderer")) ? "hover_text" : "";
@@ -907,6 +877,52 @@ public final class JsonUiProgram {
             }
             node.add("children", children);
             return node;
+        }
+
+        private int animation(final String reference, final Map<String, JsonElement> values,
+                              final JsonArray tracks, final Map<String, Integer> indices) {
+            String next = animationName(reference, UiExpression.text(values.get("$__namespace")));
+            final int root = indices.getOrDefault(next, tracks.size());
+            JsonObject previous = null;
+            while (!next.isEmpty()) {
+                final Integer existing = indices.get(next);
+                if (existing != null) {
+                    if (previous != null) {
+                        previous.addProperty("next_index", existing);
+                    }
+                    break;
+                }
+                if (tracks.size() >= 256) {
+                    throw new IllegalArgumentException("UI animation graph exceeds track limit");
+                }
+                final JsonObject definition = JsonUiProgram.this.template(next, new HashSet<>(), this.requiredDefinitions);
+                if (definition == null) {
+                    throw new MissingControlException(next);
+                }
+                final Map<String, JsonElement> animated = new HashMap<>(values);
+                declarations(definition, animated);
+                final JsonObject track = new JsonObject();
+                for (final var entry : definition.entrySet()) {
+                    if (!entry.getKey().startsWith("$")) {
+                        track.add(entry.getKey(), resolveValue(entry.getValue(), animated, 0));
+                    }
+                }
+                final int index = tracks.size();
+                indices.put(next, index);
+                if (previous != null) {
+                    previous.addProperty("next_index", index);
+                }
+                tracks.add(track);
+                final String successor = string(track, "next");
+                next = successor.isEmpty() ? "" : animationName(successor, next.substring(0, next.indexOf('.')));
+                previous = track;
+            }
+            return root;
+        }
+
+        private static String animationName(final String reference, final String namespace) {
+            final String name = reference.startsWith("@") ? reference.substring(1) : reference;
+            return name.contains(".") ? name : namespace + "." + name;
         }
 
         private JsonObject expandChild(final String reference, final JsonObject overrides,

@@ -37,7 +37,7 @@ final class HudTitleUiTest {
         assertEquals(2, controls.size());
         assertEquals(30, controls.get(0).getAsJsonObject().getAsJsonArray("size").get(0).getAsInt());
         assertEquals(title, controls.get(1).getAsJsonObject().get("text").getAsString());
-        final var tracks = controls.get(1).getAsJsonObject().getAsJsonArray("alpha_sequence");
+        final var tracks = controls.get(1).getAsJsonObject().getAsJsonObject("animation_program").getAsJsonArray("tracks");
         assertEquals(3, tracks.size());
         assertEquals(.5, tracks.get(0).getAsJsonObject().get("duration").getAsDouble());
         assertEquals(3.5, tracks.get(1).getAsJsonObject().get("duration").getAsDouble());
@@ -67,8 +67,8 @@ final class HudTitleUiTest {
     }
 
     private static void assertResolvedAnimationNumbers(final JsonObject node) {
-        if (node.has("alpha_sequence")) {
-            for (final var value : node.getAsJsonArray("alpha_sequence")) {
+        if (node.has("animation_program")) {
+            for (final var value : node.getAsJsonObject("animation_program").getAsJsonArray("tracks")) {
                 final var track = value.getAsJsonObject();
                 for (final String property : List.of("duration", "from", "to")) {
                     if (track.has(property)) {
@@ -151,7 +151,7 @@ final class HudTitleUiTest {
         return JsonParser.parseString(message.scene()).getAsJsonObject()
                 .getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject()
                 .getAsJsonArray("children").get(0).getAsJsonObject()
-                .getAsJsonArray("children").get(1).getAsJsonObject().getAsJsonArray("alpha_sequence");
+                .getAsJsonArray("children").get(1).getAsJsonObject().getAsJsonObject("animation_program").getAsJsonArray("tracks");
     }
 
     private static JsonUiProgram program() {

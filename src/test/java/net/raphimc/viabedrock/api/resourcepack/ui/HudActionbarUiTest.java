@@ -34,8 +34,8 @@ final class HudActionbarUiTest {
         final var nodes = new ArrayList<JsonObject>();
         collect(scene.getAsJsonObject("root"), nodes);
         assertEquals(List.of(text), nodes.stream().filter(n -> n.has("text")).map(n -> n.get("text").getAsString()).toList());
-        final var animations = nodes.stream().filter(n -> n.has("alpha_sequence"))
-                .flatMap(n -> n.getAsJsonArray("alpha_sequence").asList().stream()).map(n -> n.getAsJsonObject()).toList();
+        final var animations = nodes.stream().filter(n -> n.has("animation_program"))
+                .flatMap(n -> n.getAsJsonObject("animation_program").getAsJsonArray("tracks").asList().stream()).map(n -> n.getAsJsonObject()).toList();
         assertEquals(2, animations.size());
         for (final var animation : animations) {
             assertEquals(3, animation.get("duration").getAsDouble());
