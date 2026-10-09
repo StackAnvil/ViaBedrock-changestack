@@ -64,6 +64,10 @@ import java.util.logging.Level;
 public final class OtherPlayerPackets {
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.LOCATOR_BAR, null, wrapper -> {
+            wrapper.cancel();
+            wrapper.user().get(PlayerWaypointTracker.class).applyLocatorUpdates(wrapper.read(BedrockTypes.LOCATOR_BAR));
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_LOCATION, null, wrapper -> {
             wrapper.cancel();
             final PlayerLocation location = readPlayerLocation(wrapper);

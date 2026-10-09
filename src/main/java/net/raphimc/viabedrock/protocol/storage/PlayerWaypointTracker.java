@@ -21,9 +21,13 @@ import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.model.LocatorBarState;
+import net.raphimc.viabedrock.protocol.model.LocatorBarUpdate;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.util.HashMap;
@@ -39,9 +43,43 @@ public final class PlayerWaypointTracker extends StoredObject {
     private static final int VEC3I = 1;
 
     private final Map<UUID, BlockPosition> positions = new HashMap<>();
+    private final LocatorBarState locator = new LocatorBarState();
+    private boolean joined;
+    private boolean locatorReceived;
 
     public PlayerWaypointTracker(final UserConnection user) {
         super(user);
+    }
+
+    public void applyLocatorUpdates(final LocatorBarUpdate[] updates) {
+        boolean changed = !this.locatorReceived;
+        this.locatorReceived = true;
+        for (LocatorBarUpdate update : updates) {
+            changed |= this.locator.apply(update);
+        }
+        if (changed) {
+            this.sendSnapshot();
+        }
+    }
+
+    public LocatorBarSnapshot snapshot() {
+        return new LocatorBarSnapshot(this.locator.waypoints());
+    }
+
+    public void markJoined() {
+        this.joined = true;
+        this.sendSnapshot();
+    }
+
+    public void sendSnapshot() {
+        if (!this.joined || !this.locatorReceived || this.user().getProtocolInfo().getServerState() != State.PLAY
+                || !this.user().get(ChannelStorage.class).hasChannel(LocatorBarSnapshot.CHANNEL)) {
+            return;
+        }
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        packet.write(Types.STRING, LocatorBarSnapshot.CHANNEL);
+        packet.write(LocatorBarSnapshot.TYPE, this.snapshot());
+        packet.send(BedrockProtocol.class);
     }
 
     public void update(final UUID uuid, final Position3f position) {

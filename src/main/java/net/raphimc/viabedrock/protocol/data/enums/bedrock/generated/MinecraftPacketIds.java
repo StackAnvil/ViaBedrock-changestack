@@ -218,6 +218,7 @@ public enum MinecraftPacketIds {
     PlayerLocation(326),
     VoxelShapesPacket(337),
     CameraSplinePacket(338),
+    LocatorBarPacket(341),
     SyncWorldClocks(344),
     SendPartyDestinationCookie(349),
     PartyDestinationCookieResponse(350),
