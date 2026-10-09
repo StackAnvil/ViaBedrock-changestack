@@ -42,6 +42,7 @@ public final class JsonUiProgram {
     private static final int MAX_FILE_BYTES = 1 << 20;
     private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/hud_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
+    private final Map<String, Definition> nativeDefinitions = new LinkedHashMap<>();
     private final Map<String, JsonElement> globals = new HashMap<>();
     private final Map<String, byte[]> textureFiles = new LinkedHashMap<>();
     private final UiFonts fonts = new UiFonts();
@@ -89,6 +90,19 @@ public final class JsonUiProgram {
     /** Test and tooling entry point. Files have the same load order as a resource-pack stack. */
     public JsonUiProgram(final List<Map<String, byte[]>> layers) {
         this(layers, UnaryOperator.identity(), Map.of());
+    }
+
+    /** Explicit native and accepted layers, preserving decoration provenance for tools and tests. */
+    public JsonUiProgram(final Map<String, byte[]> nativeFiles, final List<Map<String, byte[]>> acceptedLayers) {
+        this(List.of());
+        this.loadFiles(nativeFiles, false);
+        UiTextures.load(nativeFiles, this.textureFiles);
+        this.fonts.load(nativeFiles);
+        for (final var files : acceptedLayers) {
+            this.loadFiles(files, true);
+            UiTextures.load(files, this.textureFiles);
+            this.fonts.load(files);
+        }
     }
 
     /** Resolves the same resource-pack files with their language translations. */
@@ -173,6 +187,128 @@ public final class JsonUiProgram {
         final Session session = new Session(bindings);
         final JsonObject root = session.expand(reference, new JsonObject(), session.initial, null, null, 0);
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
+    }
+
+    /** Select accepted-pack visual additions without replaying the native default HUD or its factories. */
+    public Resolution resolveHudDecorations(final UiBindings bindings) {
+        final Session session = new Session(bindings);
+        final JsonObject selected = this.hudDecorationBranch("hud.root_panel", new JsonObject(), new JsonObject(),
+                session.initial, session.requiredDefinitions, new int[1], 0);
+        final JsonObject root = selected == null ? null : session.expand("hud.root_panel", selected, session.initial, null, null, 0);
+        return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
+    }
+
+    private JsonObject hudDecorationBranch(final String reference, final JsonObject overrides, final JsonObject nativeOverrides,
+                                          final Map<String, JsonElement> inherited, final Set<String> required, final int[] count, final int depth) {
+        if (++count[0] > MAX_NODES || depth > 64) {
+            throw new IllegalArgumentException("HUD decoration exceeds limits");
+        }
+        final String[] parts = substitute(reference, inherited).split("@", 2);
+        final String declared = parts.length == 2 ? parts[1] : parts[0];
+        final String base = parts.length == 2 && !declared.contains(".")
+                ? UiExpression.text(inherited.get("$__namespace")) + "." + declared : declared;
+        final JsonObject template = this.template(base, new HashSet<>(), required);
+        if (template == null && parts.length == 2) {
+            return null;
+        }
+        final JsonObject control = template == null ? new JsonObject() : template;
+        merge(control, overrides);
+        applyModifications(control);
+        if (control.has("factory") || "factory".equals(string(control, "type"))
+                || control.has("collection_name") || control.has("collection_index")) {
+            return null;
+        }
+        final String type = control.has("type") ? string(control, "type") : "panel";
+        if (!Set.of("panel", "stack_panel", "image", "label").contains(type)) {
+            return null;
+        }
+        final Map<String, JsonElement> values = new HashMap<>(inherited);
+        if (template != null && base.contains(".")) {
+            values.put("$__namespace", new JsonPrimitive(base.substring(0, base.indexOf('.'))));
+        }
+        declarations(control, values);
+        if (!supportedHudBindings(control, values)) {
+            return null;
+        }
+        if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
+            return null;
+        }
+        JsonObject original = nativeOverrides == null ? null : this.nativeTemplate(base, new HashSet<>());
+        if (nativeOverrides != null) {
+            if (original == null) {
+                original = new JsonObject();
+            }
+            merge(original, nativeOverrides);
+            applyModifications(original);
+        }
+        final Map<String, JsonObject> originalChildren = new HashMap<>();
+        if (original != null && original.has("controls") && original.get("controls").isJsonArray()) {
+            for (final JsonElement child : original.getAsJsonArray("controls")) {
+                child.getAsJsonObject().entrySet().forEach(entry -> originalChildren.put(entry.getKey(), entry.getValue().getAsJsonObject()));
+            }
+        }
+        final JsonElement rawChildren = resolveValue(control.get("controls"), values, 0);
+        final JsonArray selected = new JsonArray();
+        if (rawChildren.isJsonArray()) {
+            for (final JsonElement child : rawChildren.getAsJsonArray()) {
+                for (final var entry : child.getAsJsonObject().entrySet()) {
+                    try {
+                        final JsonObject branch = this.hudDecorationBranch(entry.getKey(), entry.getValue().getAsJsonObject(),
+                                originalChildren.get(entry.getKey()), values, required, count, depth + 1);
+                        if (branch != null) {
+                            final JsonObject declaration = new JsonObject();
+                            declaration.add(entry.getKey(), branch);
+                            selected.add(declaration);
+                        }
+                    } catch (final RuntimeException unsupported) {
+                        // An unsupported decoration cannot hide its independent supported siblings.
+                    }
+                }
+            }
+        }
+        if (selected.isEmpty()) {
+            if (!type.equals("label") && !type.equals("image") || control.equals(original)) {
+                return null;
+            }
+        }
+        control.add("controls", selected);
+        return control;
+    }
+
+    private static boolean supportedHudBindings(final JsonObject control, final Map<String, JsonElement> values) {
+        final JsonArray bindings = control.getAsJsonArray("bindings");
+        if (bindings == null) {
+            return true;
+        }
+        for (final JsonElement entry : bindings) {
+            final JsonObject binding = entry.getAsJsonObject();
+            final String name = string(binding, "binding_name");
+            if (name.isEmpty() || !values.containsKey(name)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private JsonObject nativeTemplate(final String name, final Set<String> active) {
+        final Definition definition = this.nativeDefinitions.get(name);
+        if (definition == null) {
+            return null;
+        }
+        if (!active.add(name) || active.size() > 64) {
+            throw new IllegalArgumentException("Recursive native HUD inheritance");
+        }
+        try {
+            final JsonObject result = definition.parent.isEmpty() ? new JsonObject() : this.nativeTemplate(definition.parent, active);
+            if (result == null) {
+                return null;
+            }
+            merge(result, definition.value);
+            applyModifications(result);
+            return result;
+        } finally {
+            active.remove(name);
+        }
     }
 
     /** Selects authored factory hosts before expansion, so unrelated HUD collections need no controller data. */
@@ -380,6 +516,13 @@ public final class JsonUiProgram {
                     final String parent = name.length == 2 ? (name[1].contains(".") ? name[1] : namespace + "." + name[1])
                             : lower == null ? "" : lower.parent;
                     this.definitions.put(identity, new Definition(value, parent));
+                    if (!server) {
+                        final Definition nativeLower = this.nativeDefinitions.get(identity);
+                        final JsonObject nativeValue = nativeLower == null ? new JsonObject() : nativeLower.value.deepCopy();
+                        merge(nativeValue, entry.getValue().getAsJsonObject());
+                        final String nativeParent = name.length == 2 ? parent : nativeLower == null ? "" : nativeLower.parent;
+                        this.nativeDefinitions.put(identity, new Definition(nativeValue, nativeParent));
+                    }
                 }
                 if (server) {
                     this.customizedFiles.add(file.getKey());

@@ -81,6 +81,27 @@ class ItemModelResourceRewriterTest {
         assertArrayEquals(original, compiled.data());
     }
 
+    @Test
+    void separatesInventoryIconsFromNativeHeldGeometry() {
+        final JsonObject icon = new JsonObject();
+        icon.addProperty("type", "minecraft:model");
+        icon.addProperty("model", "viabedrock:item_textures/spear/0");
+        final TestRewriter rewriter = new TestRewriter();
+        final var content = rewriter.new ItemModelContent("spear");
+        final JsonObject geometry = new JsonObject();
+        geometry.addProperty("parent", "minecraft:item/generated");
+        content.putModel("default", geometry);
+        content.generateItemDefinition(icon);
+        final var model = content.getJson("assets/viabedrock/items/entities/spear.json").getAsJsonObject("model");
+        assertEquals("minecraft:display_context", model.get("property").getAsString());
+        final var inventory = model.getAsJsonArray("cases").get(0).getAsJsonObject();
+        assertEquals(icon, inventory.get("model"));
+        assertEquals(4, inventory.getAsJsonArray("when").size());
+        assertEquals("minecraft:custom_model_data", model.getAsJsonObject("fallback").get("property").getAsString());
+        assertEquals("default", model.getAsJsonObject("fallback").getAsJsonArray("cases").get(0)
+                .getAsJsonObject().get("when").getAsString());
+    }
+
     private static final class TestRewriter extends ItemModelResourceRewriter {
 
         private TestRewriter() {

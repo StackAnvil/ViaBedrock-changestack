@@ -70,7 +70,16 @@ public class TextureDefinitions {
                                 itemTextureDefinitions.add(new ItemTextureDefinition(name, textures.getAsString()));
                             } else if (textures.isJsonArray()) {
                                 for (JsonElement texture : textures.getAsJsonArray()) {
-                                    itemTextureDefinitions.add(new ItemTextureDefinition(name, texture.getAsString()));
+                                    final String path = firstTexturePath(texture);
+                                    if (path != null) {
+                                        itemTextureDefinitions.add(new ItemTextureDefinition(name, path));
+                                    }
+                                }
+                            }
+                            if (textures.isJsonObject()) {
+                                final String path = firstTexturePath(textures);
+                                if (path != null) {
+                                    itemTextureDefinitions.add(new ItemTextureDefinition(name, path));
                                 }
                             }
                             this.itemTextures.put(name, itemTextureDefinitions);

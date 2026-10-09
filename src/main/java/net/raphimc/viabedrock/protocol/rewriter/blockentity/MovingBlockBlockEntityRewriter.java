@@ -74,7 +74,7 @@ public class MovingBlockBlockEntityRewriter implements BlockEntityRewriter.Rewri
         return new BlockEntityWithBlockState(javaBlockEntity, movingId);
     }
 
-    private static BlockPosition pistonPosition(final CompoundTag tag) {
+    static BlockPosition pistonPosition(final CompoundTag tag) {
         if (tag.get("pistonPosX") instanceof NumberTag x && tag.get("pistonPosY") instanceof NumberTag y
                 && tag.get("pistonPosZ") instanceof NumberTag z) {
             return new BlockPosition(x.asInt(), y.asInt(), z.asInt());
@@ -103,13 +103,22 @@ public class MovingBlockBlockEntityRewriter implements BlockEntityRewriter.Rewri
         javaTag.put("blockState", javaState);
         javaTag.putInt("facing", Direction.valueOf(pistonState.properties().get("facing").toUpperCase(Locale.ROOT)).verticalId());
         final boolean extending = movingTag.get("expanding") instanceof NumberTag expanding && expanding.asInt() != 0;
-        final float bedrockProgress = pistonTag != null && pistonTag.get("Progress") instanceof NumberTag progressTag
-                ? progressTag.asFloat() : 0f;
-        final float progress = extending ? bedrockProgress : 1f - bedrockProgress;
-        javaTag.putFloat("progress", Math.max(0f, Math.min(1f, progress)));
+        javaTag.putFloat("progress", javaProgress(extending, pistonTag));
         javaTag.putByte("extending", (byte) (extending ? 1 : 0));
         javaTag.putByte("source", (byte) 0);
         return javaTag;
+    }
+
+    static float javaProgress(final boolean extending, final CompoundTag pistonTag) {
+        // MovingBlock can arrive before the new PistonArm tag. Do not reuse the
+        // completed progress of the previous motion in the opposite direction.
+        if (pistonTag == null || !(pistonTag.get("State") instanceof NumberTag state)
+                || extending != (state.asInt() == 1 || state.asInt() == 2)
+                || !(pistonTag.get("Progress") instanceof NumberTag progress)) {
+            return 0f;
+        }
+        final float value = extending ? progress.asFloat() : 1f - progress.asFloat();
+        return Float.isFinite(value) ? Math.max(0f, Math.min(1f, value)) : 0f;
     }
 
 }

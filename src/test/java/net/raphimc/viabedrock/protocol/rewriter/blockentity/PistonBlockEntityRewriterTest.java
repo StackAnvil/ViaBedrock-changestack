@@ -11,9 +11,11 @@ package net.raphimc.viabedrock.protocol.rewriter.blockentity;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import net.raphimc.viabedrock.api.model.BlockState;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class PistonBlockEntityRewriterTest {
 
@@ -33,6 +35,31 @@ class PistonBlockEntityRewriterTest {
 
         tag.putByte("State", (byte) 0);
         assertEquals(RETRACTED, PistonBlockEntityRewriter.javaBlockState(RETRACTED, tag));
+    }
+
+    @Test
+    void animatesTheHeadOnExtensionAndTheBaseOnRetraction() {
+        final BlockPosition position = new BlockPosition(16, 64, 0);
+        final CompoundTag tag = new CompoundTag();
+        tag.putByte("State", (byte) 1);
+        tag.putFloat("Progress", 0.5f);
+        final var extension = PistonBlockEntityRewriter.animation(position, RETRACTED, tag);
+        assertEquals(new BlockPosition(15, 64, 0), extension.position());
+        assertEquals((byte) 1, extension.data().getByte("source"));
+        assertEquals((byte) 1, extension.data().getByte("extending"));
+        assertEquals(0.5f, extension.data().getFloat("progress"));
+
+        tag.putByte("State", (byte) 3);
+        tag.putFloat("Progress", 1f);
+        final var retraction = PistonBlockEntityRewriter.animation(position, RETRACTED, tag);
+        assertEquals(position, retraction.position());
+        assertEquals((byte) 0, retraction.data().getByte("extending"));
+        assertEquals(0f, retraction.data().getFloat("progress"));
+
+        tag.putByte("State", (byte) 0);
+        assertNull(PistonBlockEntityRewriter.animation(position, RETRACTED, tag));
+        tag.putByte("State", (byte) 2);
+        assertNull(PistonBlockEntityRewriter.animation(position, RETRACTED, tag));
     }
 
 }

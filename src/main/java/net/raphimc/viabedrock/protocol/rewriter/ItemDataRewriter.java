@@ -49,6 +49,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FireworkData;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 
@@ -92,12 +93,16 @@ public final class ItemDataRewriter {
     }
 
     static Tag[] itemLore(final CompoundTag display) {
+        return itemLore(display, Function.identity());
+    }
+
+    static Tag[] itemLore(final CompoundTag display, final Function<String, String> translator) {
         if (!(display.get("Lore") instanceof ListTag<?> lore)) {
             return null;
         }
         final List<Tag> lines = new ArrayList<>();
         for (final Tag entry : lore) {
-            final String text = entry instanceof StringTag value ? value.getValue() : "";
+            final String text = entry instanceof StringTag value ? TextUtil.resolveRawText(value.getValue(), translator) : "";
             // Each native entry starts purple and italic. Split after parsing so
             // formatting carries across embedded LF without leaking to the next entry.
             for (final var line : TextUtils.split(TextUtil.stringToTextComponent("§5§o" + text), "\n", false)) {
@@ -223,6 +228,18 @@ public final class ItemDataRewriter {
         return projectile == null || projectile.isEmpty() ? new Item[0] : new Item[]{projectile};
     }
 
+    /** Auxiliary variants translated by native item data rather than legacy mapping overrides. */
+    static boolean hasNativeAuxiliaryValue(final String identifier, final int value) {
+        return switch (identifier) {
+            case "minecraft:ominous_bottle" -> value >= 0 && value <= 4;
+            // Native recipes select the server-applied food effect. Its identity is kept in the stack snapshot.
+            case "minecraft:suspicious_stew" -> value >= 0 && value <= 12;
+            // The explosion component carries the actual colors; this value is the native creative color index.
+            case "minecraft:firework_star" -> value >= 0 && value <= 15;
+            default -> false;
+        };
+    }
+
     public static BannerPatternLayer[] bannerPatterns(final CompoundTag tag, final CompoundTag registry,
                                                      final Map<String, String> mappings) {
         final ListTag<CompoundTag> patterns = tag.getListTag("Patterns", CompoundTag.class);
@@ -244,6 +261,11 @@ public final class ItemDataRewriter {
     // BedrockTag can be null
     public static void handleItem(final UserConnection user, final String identifier, final BedrockItem bedrockItem, final CompoundTag bedrockTag, final Item javaItem) {
 
+        if (identifier.equals("minecraft:ominous_bottle")
+                && hasNativeAuxiliaryValue(identifier, bedrockItem.data() & 0xFFFF)) {
+            javaItem.dataContainer().set(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER, bedrockItem.data() & 0xFFFF);
+        }
+
         if (identifier.equals("minecraft:firework_rocket")) {
             javaItem.dataContainer().set(StructuredDataKey.FIREWORKS,
                     FireworkData.fireworks(bedrockTag == null ? null : bedrockTag.getCompoundTag("Fireworks")));
@@ -259,7 +281,7 @@ public final class ItemDataRewriter {
 
         if (bedrockTag != null) {
             if (bedrockTag.get("display") instanceof CompoundTag display) {
-                final Tag[] lore = itemLore(display);
+                final Tag[] lore = itemLore(display, user.get(ResourcePackStorage.class).getTexts().lookup());
                 if (lore != null) {
                     javaItem.dataContainer().set(StructuredDataKey.LORE, lore);
                 }

@@ -332,6 +332,29 @@ class InventoryPacketsTest {
         }
     }
 
+    @Test
+    void rejectsOverstackedCreativeWeaponsBeforeOpeningInventory() {
+        final CloseFixture fixture = new CloseFixture();
+        final var entities = org.mockito.Mockito.mock(net.raphimc.viabedrock.protocol.storage.EntityTracker.class);
+        final var player = org.mockito.Mockito.mock(net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity.class);
+        org.mockito.Mockito.when(entities.getClientPlayer()).thenReturn(player);
+        org.mockito.Mockito.when(player.javaGameMode()).thenReturn(net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode.CREATIVE);
+        fixture.storage.put(net.raphimc.viabedrock.protocol.storage.EntityTracker.class, entities);
+        final var rewriter = org.mockito.Mockito.mock(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class);
+        final var catalog = org.mockito.Mockito.mock(net.raphimc.viabedrock.protocol.model.CreativeCatalog.class);
+        final Item weapon = new StructuredItem(7, 64, new StructuredDataContainer());
+        final BedrockItem nativeWeapon = new BedrockItem(13);
+        org.mockito.Mockito.when(rewriter.creativeCatalog()).thenReturn(catalog);
+        org.mockito.Mockito.when(catalog.creativeEntry(weapon)).thenReturn(
+                new net.raphimc.viabedrock.protocol.model.CreativeCatalog.Entry(9, 0, nativeWeapon, weapon, true, false));
+        org.mockito.Mockito.when(rewriter.maxStackSize(nativeWeapon)).thenReturn(1);
+        fixture.storage.put(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class, rewriter);
+        assertFalse(InventoryPackets.handleCreativeSlot(fixture.user, 36, weapon));
+        assertFalse(fixture.requests.hasPending());
+        assertFalse(fixture.requests.isWaitingForInventoryOpen());
+        assertTrue(fixture.inventory.getInventoryContainer().getItem(0).isEmpty());
+    }
+
     private static final class CloseFixture {
 
         private final Map<Class<?>, Object> storage = new HashMap<>();

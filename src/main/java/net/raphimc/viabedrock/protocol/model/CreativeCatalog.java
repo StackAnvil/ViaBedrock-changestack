@@ -18,11 +18,16 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
+import net.raphimc.viabedrock.api.model.NativeItemStackData;
+import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /** The creative inventory advertised by one Bedrock server connection. */
 public final class CreativeCatalog {
@@ -76,11 +81,55 @@ public final class CreativeCatalog {
     public Entry creativeEntry(final Item javaItem) {
         final CompoundTag data = javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA);
         final int entryId = data != null && data.get(ENTRY_KEY) instanceof IntTag id ? id.asInt() : 0;
-        final Entry entry = entryId != 0 ? this.byEntryId.get(entryId) : this.byJavaItemId.get(javaItem.identifier());
-        if (entry == null || entry.javaItem().identifier() != javaItem.identifier()) {
+        if (entryId != 0) {
+            final Entry entry = this.byEntryId.get(entryId);
+            return entry != null && entry.javaItem().identifier() == javaItem.identifier() ? entry : null;
+        }
+        final NativeItemStackData nativeStack = data == null ? null
+                : NativeItemStackData.fromTag(data.getCompoundTag(ItemDataRewriter.BEDROCK_STACK_TAG));
+        if (nativeStack != null) {
+            for (final Entry entry : this.entries) {
+                final BedrockItem item = entry.bedrockItem();
+                if (entry.javaItem().identifier() == javaItem.identifier()
+                        && nativeStack.equals(NativeItemStackData.fromItem(item))) {
+                    return entry;
+                }
+            }
             return null;
         }
-        return entry;
+        Entry match = null;
+        boolean ambiguous = false;
+        for (final Entry entry : this.entries) {
+            if (entry.javaItem().identifier() != javaItem.identifier() || !sameVariants(javaItem, entry.javaItem())) {
+                continue;
+            }
+            if (match == null || entry.canonical() && !match.canonical()) {
+                match = entry;
+                ambiguous = false;
+            } else if (entry.canonical() == match.canonical()
+                    && !NativeItemStackData.fromItem(entry.bedrockItem())
+                            .equals(NativeItemStackData.fromItem(match.bedrockItem()))) {
+                ambiguous = true;
+            }
+        }
+        return ambiguous ? null : match;
+    }
+
+    private static boolean sameVariants(final Item left, final Item right) {
+        return samePotion(left.dataContainer().get(StructuredDataKey.POTION_CONTENTS1_21_2),
+                        right.dataContainer().get(StructuredDataKey.POTION_CONTENTS1_21_2))
+                && Objects.equals(left.dataContainer().get(StructuredDataKey.BLOCK_STATE),
+                        right.dataContainer().get(StructuredDataKey.BLOCK_STATE))
+                && Objects.equals(left.dataContainer().get(StructuredDataKey.INSTRUMENT26_1),
+                        right.dataContainer().get(StructuredDataKey.INSTRUMENT26_1));
+    }
+
+    private static boolean samePotion(final PotionContents left, final PotionContents right) {
+        return left == right || left != null && right != null
+                && Objects.equals(left.potion(), right.potion())
+                && Objects.equals(left.customColor(), right.customColor())
+                && Objects.equals(left.customName(), right.customName())
+                && Arrays.equals(left.customEffects(), right.customEffects());
     }
 
     public record Group(int category, String name, Item icon) {

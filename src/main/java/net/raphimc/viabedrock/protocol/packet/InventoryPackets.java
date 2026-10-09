@@ -69,6 +69,8 @@ import net.lenni0451.mcstructs_bedrock.forms.types.CustomForm;
 import net.lenni0451.mcstructs_bedrock.forms.types.ModalForm;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTextUtils;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.protocol.storage.CommandBlockSession;
+import net.raphimc.viabedrock.api.model.CommandBlockOpen;
 import net.raphimc.viabedrock.api.model.CartographyState;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
@@ -132,6 +134,14 @@ public final class InventoryPackets {
                         wrapper.read(Types.BYTE)); // type
         final boolean serverInitiated =
                 wrapper.read(Types.BOOLEAN); // server initiated
+
+        final CommandBlockSession command = wrapper.user().get(CommandBlockSession.class);
+        if (command != null && command.matches((byte) (int) wrapper.get(Types.VAR_INT, 0))) {
+            WorldPackets.sendNativeCommandScreen(wrapper.user(), new CommandBlockOpen(false, command.containerId(), null));
+            wrapper.user().remove(CommandBlockSession.class);
+            wrapper.cancel();
+            return;
+        }
 
         final InventoryTracker inventoryTracker =
                 wrapper.user().get(InventoryTracker.class);
@@ -412,6 +422,13 @@ public final class InventoryPackets {
                         container =
                                         new StonecutterContainer(
                                                 wrapper.user(), containerId, title, containerPosition);
+                        case COMMAND_BLOCK -> {
+                            wrapper.cancel();
+                            if (!WorldPackets.openNativeCommandBlock(wrapper.user(), containerId, blockEntity)) {
+                                PacketFactory.sendBedrockContainerClose(wrapper.user(), containerId, ContainerType.NONE);
+                            }
+                            return;
+                        }
                         case LECTERN ->
                         container =
                                         new LecternContainer(
@@ -1154,6 +1171,11 @@ public final class InventoryPackets {
                                     final InventoryTracker inventoryTracker =
                                             wrapper.user().get(InventoryTracker.class);
                                     final byte containerId = wrapper.get(Types.BYTE, 0);
+                                    final CommandBlockSession command = wrapper.user().get(CommandBlockSession.class);
+                                    if (command != null && command.matches(containerId)) {
+                                        command.beginClose();
+                                        return;
+                                    }
                                     final Container container =
                                             inventoryTracker.getContainerServerbound(containerId);
                                     if (container == null) {
@@ -1719,7 +1741,8 @@ public final class InventoryPackets {
         final int slot = target.bedrockSlot(javaSlot);
         final CreativeCatalog.Entry entry = javaItem.isEmpty() ? null
                 : user.get(ItemRewriter.class).creativeCatalog().creativeEntry(javaItem);
-        if (!javaItem.isEmpty() && (entry == null || javaItem.amount() < 1 || javaItem.amount() > 255)) {
+        if (!javaItem.isEmpty() && (entry == null || javaItem.amount() < 1 || javaItem.amount() > Math.min(255,
+                user.get(ItemRewriter.class).maxStackSize(entry.bedrockItem())))) {
             return false;
         }
         if (tracker.getCurrentContainer() == null) {

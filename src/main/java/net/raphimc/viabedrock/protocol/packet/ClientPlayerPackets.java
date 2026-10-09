@@ -114,6 +114,49 @@ public final class ClientPlayerPackets {
         }
     }
 
+    static void writeSpearJabTransaction(final PacketWrapper wrapper, final Type<BedrockItem> itemType,
+                                        final int hotbarSlot, final BedrockItem held,
+                                        final Position3f position, final Position3f rotation) {
+        final Position3f direction = MathUtil.calculateCameraOrientation(rotation.y(), rotation.x());
+        wrapper.write(BedrockTypes.VAR_INT, 0); // legacy request id
+        wrapper.write(Types.BOOLEAN, false); // has legacy data
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ComplexInventoryTransaction_Type.ItemUseTransaction.getValue());
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, 0); // actions count
+        wrapper.write(BedrockTypes.VAR_INT, ItemUseActionType.Use_As_Attack.getValue());
+        wrapper.write(Types.BYTE, (byte) ItemUseTriggerType.Unknown.getValue());
+        wrapper.write(BedrockTypes.BLOCK_POSITION, new BlockPosition(0, 0, 0));
+        wrapper.write(Types.BYTE, (byte) 0); // face
+        wrapper.write(BedrockTypes.VAR_INT, hotbarSlot);
+        wrapper.write(Types.BYTE, (byte) HandSlot.Mainhand.getValue());
+        wrapper.write(itemType, held);
+        wrapper.write(BedrockTypes.POSITION_3F, position);
+        wrapper.write(BedrockTypes.POSITION_3F, position.add(direction));
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, 0); // block runtime id
+        wrapper.write(Types.BYTE, (byte) ItemUsePredictedResult.Failure.getValue());
+        wrapper.write(Types.BYTE, (byte) ItemUseClientCooldownState.Off.getValue());
+    }
+
+    static Entity predictedVehicle(final EntityTracker entityTracker, final ClientPlayerEntity clientPlayer) {
+        final Entity vehicle = entityTracker.getEntityByRid(clientPlayer.mountEntityRuntimeId());
+        if (vehicle == null || !(vehicle.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)
+                || vehicle.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE))) {
+            return null;
+        }
+        return vehicle;
+    }
+
+    static void writeOpenInventoryInteraction(final PacketWrapper wrapper, final ClientPlayerEntity clientPlayer) {
+        final long mountRuntimeId = clientPlayer.mountEntityRuntimeId();
+        writeOpenInventoryInteraction(wrapper,
+                mountRuntimeId >= 0 ? mountRuntimeId : clientPlayer.runtimeId());
+    }
+
+    static void writeOpenInventoryInteraction(final PacketWrapper wrapper, final long targetRuntimeId) {
+        wrapper.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.OpenInventory.getValue());
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, targetRuntimeId);
+        wrapper.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
+    }
+
     static void queueStartDestroyAction(final ClientPlayerEntity clientPlayer,
             final BlockPosition position, final Direction direction, final boolean creative) {
         clientPlayer.setBlockBreakingInfo(creative ? null
@@ -202,27 +245,6 @@ public final class ClientPlayerPackets {
                         position, direction.ordinal(), slot, HandSlot.Mainhand, held,
                         player.position(), Position3f.ZERO, chunks.getBlockState(position),
                         ItemUsePredictedResult.Success, ItemUseClientCooldownState.Off)));
-    }
-
-    static Entity predictedVehicle(final EntityTracker entityTracker, final ClientPlayerEntity clientPlayer) {
-        final Entity vehicle = entityTracker.getEntityByRid(clientPlayer.mountEntityRuntimeId());
-        if (vehicle == null || !(vehicle.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)
-                || vehicle.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE))) {
-            return null;
-        }
-        return vehicle;
-    }
-
-    static void writeOpenInventoryInteraction(final PacketWrapper wrapper, final ClientPlayerEntity clientPlayer) {
-        final long mountRuntimeId = clientPlayer.mountEntityRuntimeId();
-        writeOpenInventoryInteraction(wrapper,
-                mountRuntimeId >= 0 ? mountRuntimeId : clientPlayer.runtimeId());
-    }
-
-    static void writeOpenInventoryInteraction(final PacketWrapper wrapper, final long targetRuntimeId) {
-        wrapper.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.OpenInventory.getValue());
-        wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, targetRuntimeId);
-        wrapper.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
     }
 
     static void flushFlightItemUses(final PacketWrapper authInput, final ClientPlayerEntity player,
@@ -570,7 +592,16 @@ public final class ClientPlayerPackets {
                     PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, ProtocolConstants.JAVA_AIR_ID);
                 }
                 case SWAP_ITEM_WITH_OFFHAND -> swapOffhand(wrapper);
-                case STAB -> { }
+                case STAB -> {
+                    final InventoryContainer inventory = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
+                    final PacketWrapper jab = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
+                    writeSpearJabTransaction(jab, wrapper.user().get(ItemRewriter.class).newItemType(),
+                            Byte.toUnsignedInt(inventory.getSelectedHotbarSlot()),
+                            inventory.getSelectedHotbarItem(), clientPlayer.position(), clientPlayer.rotation());
+                    jab.sendToServer(BedrockProtocol.class);
+                    clientPlayer.sendSwingPacketToServer();
+                    clientPlayer.cancelNextSwingPacket();
+                }
                 default -> throw new IllegalStateException("Unhandled PlayerActionAction: " + action);
             }
 

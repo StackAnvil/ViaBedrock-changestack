@@ -248,12 +248,9 @@ public class ItemRewriter extends StoredObject {
                         BedrockProtocol.MAPPINGS.getBedrockToJavaMetaItems().get(identifier);
                 if (metaItemMappings != null) {
                     if (!metaItemMappings.containsKey(meta)) {
-                        if (metaItemMappings.size() != 1 || meta != 0) {
-                            ViaBedrock.getPlatform()
-                                    .getLogger()
-                                    .log(
-                                            Level.WARNING,
-                                            "Missing meta: " + meta + " for item: " + identifier);
+                        if ((metaItemMappings.size() != 1 || meta != 0)
+                                && !ItemDataRewriter.hasNativeAuxiliaryValue(identifier, meta)) {
+                            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing meta: " + meta + " for item: " + identifier);
                         }
                         javaItemMapping = metaItemMappings.get(null);
                     } else {
@@ -387,6 +384,8 @@ public class ItemRewriter extends StoredObject {
         if (ITEM_NBT_REWRITERS.containsKey(tag)) {
             ITEM_NBT_REWRITERS.get(tag).toJava(this.user(), bedrockItem, javaItem);
         }
+
+        javaItem.dataContainer().set(StructuredDataKey.MAX_STACK_SIZE, Math.min(99, this.maxStackSize(bedrockItem)));
 
         javaItem.dataContainer().set(StructuredDataKey.USE_EFFECTS, this.useModifiers(bedrockItem).javaComponent());
 

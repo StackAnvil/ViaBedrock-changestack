@@ -33,6 +33,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 import com.viaversion.viaversion.util.Key;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.CommandBlockEdit;
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
@@ -157,6 +158,17 @@ public final class MultiStatePackets {
     public static final PacketHandler CUSTOM_PAYLOAD_HANDLER = wrapper -> {
         wrapper.cancel();
         final String channel = Key.namespaced(wrapper.read(Types.STRING)); // channel
+        if (channel.equals(CommandBlockEdit.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
+                try {
+                    final var edit = wrapper.read(CommandBlockEdit.TYPE);
+                    WorldPackets.handleNativeCommandBlockEdit(wrapper.user(), edit);
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Malformed fields never become a Bedrock command edit.
+                }
+            }
+            return;
+        }
         if (channel.equals(NativeContainerMessage.CURRENT_CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
                     && wrapper.user().get(ChannelStorage.class).hasChannel(channel)
@@ -238,6 +250,7 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:register")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).addChannels(channels);
+            WorldPackets.sendNativeCommandCapability(wrapper.user());
             if (channels.contains(LocatorBarSnapshot.CHANNEL) && wrapper.user().has(PlayerWaypointTracker.class)) {
                 wrapper.user().get(PlayerWaypointTracker.class).sendSnapshot();
             }
@@ -267,6 +280,7 @@ public final class MultiStatePackets {
             if (channels.contains(FlightMovementContext.CHANNEL) && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendFlightMovementSnapshot();
             }
+            HudPackets.sendNativeRoot(wrapper.user());
             wrapper.user().get(PlayerInputStorage.class).sendSnapshot();
             wrapper.user().get(HudVisibilityStorage.class).sendSnapshot();
             wrapper.user().get(CameraEffectsStorage.class).sendSnapshot();

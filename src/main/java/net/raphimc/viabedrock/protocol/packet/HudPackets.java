@@ -26,6 +26,12 @@ import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.util.Pair;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.logging.Level;
 import net.lenni0451.mcstructs_bedrock.text.components.RootBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.components.TranslationBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
@@ -35,6 +41,7 @@ import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
+import net.raphimc.viabedrock.api.resourcepack.ui.HudRootUi;
 import net.raphimc.viabedrock.api.util.*;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -50,13 +57,6 @@ import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.function.Function;
-import java.util.logging.Level;
-
 public final class HudPackets {
 
     static void writeObjectivePresentation(final PacketWrapper wrapper, final String objectiveName,
@@ -69,6 +69,20 @@ public final class HudPackets {
         if (hideNumbers) {
             wrapper.write(Types.VAR_INT, 0); // blank number format (unit payload)
         }
+    }
+
+    static void sendNativeRoot(final UserConnection user) {
+        if (user.getProtocolInfo().getClientState() != com.viaversion.viaversion.api.protocol.packet.State.PLAY
+                || !user.get(ChannelStorage.class).hasChannel(NativeHudMessage.ROOT_CHANNEL)) {
+            return;
+        }
+        final var root = new HudRootUi()
+                .resolve(user.get(ResourcePackStorage.class).getJsonUiProgram());
+        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        packet.write(Types.STRING, NativeHudMessage.ROOT_CHANNEL);
+        packet.write(NativeHudMessage.TYPE, new NativeHudMessage(root == null ? "" : root.toString(), true,
+                NativeHudMessage.ANIMATION_LIFETIME));
+        packet.send(BedrockProtocol.class);
     }
 
     public static void register(final BedrockProtocol protocol) {

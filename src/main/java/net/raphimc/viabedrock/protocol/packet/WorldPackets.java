@@ -39,6 +39,8 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.CommandBlockEdit;
+import net.raphimc.viabedrock.api.model.CommandBlockOpen;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
 import net.raphimc.viabedrock.api.chunk.BlockEntityWithBlockState;
@@ -55,6 +57,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandBlockMode;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ServerboundLoadingScreenPacketType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SpawnPositionType;
@@ -69,10 +72,12 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.blockentity.SignBlockEntityRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.blockentity.PistonBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.array.ByteArrayType;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -529,6 +534,7 @@ public final class WorldPackets {
                         PacketFactory.sendJavaBlockUpdate(wrapper.user(), bedrockBlockEntity.position(), blockEntityWithBlockState.blockState());
                     }
 
+                    PistonBlockEntityRewriter.sendAnimationUpdates(wrapper.user(), bedrockBlockEntity);
                     if (javaBlockEntity != null && javaBlockEntity.tag() != null) {
                         wrapper.write(Types.VAR_INT, javaBlockEntity.typeId()); // type
                         wrapper.write(Types.COMPOUND_TAG, javaBlockEntity.tag()); // block entity tag
@@ -644,6 +650,62 @@ public final class WorldPackets {
             final CompoundTag tag = blockEntity != null ? blockEntity.tag() : new CompoundTag();
             writeCommandBlockUpdate(wrapper, position, command, mode, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, tag);
         });
+    }
+
+    static void sendNativeCommandCapability(final UserConnection user) {
+        if (user.getProtocolInfo().getClientState() != State.PLAY) {
+            return;
+        }
+        final var capability = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        capability.write(Types.STRING, "minecraft:register");
+        capability.write(Types.REMAINING_BYTES,
+                CommandBlockEdit.CHANNEL.getBytes(StandardCharsets.UTF_8));
+        capability.send(BedrockProtocol.class);
+    }
+
+    static boolean openNativeCommandBlock(final UserConnection user, final byte containerId,
+                                          final BedrockBlockEntity block) {
+        if (block == null || !"CommandBlock".equals(block.tag().getString("id"))
+                || !user.get(EntityTracker.class).getClientPlayer().abilities().getBooleanValue(AbilitiesIndex.OperatorCommands)
+                || !user.get(ChannelStorage.class).hasChannel(CommandBlockOpen.CHANNEL)) {
+            return false;
+        }
+        final ChunkTracker chunks = user.get(ChunkTracker.class);
+        final var javaBlock = BlockEntityRewriter.toJava(user, chunks.getBlockState(block.position()), block);
+        if (javaBlock == null || javaBlock.tag() == null) {
+            return false;
+        }
+        PacketFactory.sendJavaBlockEntityData(user, block.position(), javaBlock);
+        user.put(new CommandBlockSession(containerId, block.position()));
+        sendNativeCommandScreen(user, new CommandBlockOpen(true, containerId, block.position()));
+        return true;
+    }
+
+    static void sendNativeCommandScreen(final UserConnection user, final CommandBlockOpen message) {
+        final var screen = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        screen.write(Types.STRING, CommandBlockOpen.CHANNEL);
+        screen.write(CommandBlockOpen.TYPE, message);
+        screen.send(BedrockProtocol.class);
+    }
+
+    static void handleNativeCommandBlockEdit(final UserConnection user,
+                                            final CommandBlockEdit edit) {
+        final BedrockBlockEntity block = user.get(ChunkTracker.class).getBlockEntity(edit.position());
+        if (block == null || !"CommandBlock".equals(block.tag().getString("id"))
+                || !user.get(EntityTracker.class).getClientPlayer().abilities().getBooleanValue(AbilitiesIndex.OperatorCommands)) {
+            return;
+        }
+        final CommandBlockSession session = user.get(CommandBlockSession.class);
+        if (session != null && !session.canEdit(edit.position())) {
+            return;
+        }
+        final CompoundTag tag = block.tag().copy();
+        tag.putInt("TickDelay", edit.tickDelay());
+        tag.putByte("ExecuteOnFirstTick", (byte) (edit.executeOnFirstTick() ? 1 : 0));
+        final var update = PacketWrapper.create(ServerboundBedrockPackets.COMMAND_BLOCK_UPDATE, user);
+        writeCommandBlockUpdate(update, edit.position(), edit.command(), commandBlockMode(edit.mode()),
+                edit.trackOutput(), edit.conditional(), edit.automatic(), tag);
+        update.sendToServer(BedrockProtocol.class);
     }
 
     static CommandBlockMode commandBlockMode(final int javaMode) {

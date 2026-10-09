@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.protocol.rewriter.resourcepack.GlyphSheetResourceR
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.ScoreboardUiResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.NativeEffectsResourceRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.VanillaBlockVisualResourceRewriter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,6 +50,7 @@ public final class ResourcePackRewriter {
         REWRITERS.add(new CartographyUiResourceRewriter());
         REWRITERS.add(new CustomItemTextureResourceRewriter());
         REWRITERS.add(new CustomBlockResourceRewriter());
+        REWRITERS.add(new VanillaBlockVisualResourceRewriter());
         REWRITERS.add(new CustomAttachableResourceRewriter());
         REWRITERS.add(new CustomEntityResourceRewriter());
         REWRITERS.add(new NativeEffectsResourceRewriter());

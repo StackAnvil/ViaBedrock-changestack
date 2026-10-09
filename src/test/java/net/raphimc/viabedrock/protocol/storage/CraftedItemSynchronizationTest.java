@@ -168,6 +168,22 @@ class CraftedItemSynchronizationTest {
     }
 
     @Test
+    void taggedCreativePaletteResultsDoNotWaitForAnUnnecessaryInventoryRefresh() {
+        final Fixture fixture = new Fixture();
+        final Container target = fixture.inventory.getInventoryContainer();
+        final BedrockItem custom = map(30, 1, 17);
+        target.setItem(9, custom);
+        final var destination = target.requestSlotInfo(9, 0);
+        final var request = fixture.request(List.of(
+                new ItemStackRequestAction.CraftCreativeAction(72, 1),
+                new ItemStackRequestAction.CraftResultsDeprecatedAction(List.of(custom.copy()), 1),
+                new ItemStackRequestAction.PlaceAction(1, output(), destination)));
+        assertFalse(fixture.requests.synchronizeCraftedItems(request, response(destination, 30, 1)));
+        assertFalse(fixture.requests.hasPending());
+        assertEquals(17, target.getItem(9).tag().getLong("map_uuid"));
+    }
+
+    @Test
     void ordinaryTransfersAndEmptyCraftDestinationsNeedNoRefresh() {
         final Fixture fixture = new Fixture();
         final var destination = fixture.inventory.getHudContainer().requestSlotInfo(0, 0);

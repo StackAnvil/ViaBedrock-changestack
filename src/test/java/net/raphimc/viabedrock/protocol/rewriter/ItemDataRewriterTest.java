@@ -1,21 +1,28 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
+import com.viaversion.nbt.stringified.SNBT;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.viaversion.api.data.FullMappings;
+import com.viaversion.viaversion.api.minecraft.data.StructuredData;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
-import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
-import com.viaversion.viaversion.api.minecraft.data.StructuredData;
-import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
-import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
-import com.viaversion.viaversion.api.minecraft.item.data.FireworkExplosion;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
+import com.viaversion.viaversion.api.minecraft.item.data.FireworkExplosion;
+import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionEffect;
 import com.viaversion.viaversion.api.minecraft.item.data.WritableBook;
 import com.viaversion.viaversion.api.minecraft.item.data.WrittenBook;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import org.junit.jupiter.api.Test;
 
+import java.io.InputStreamReader;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -106,6 +113,47 @@ class ItemDataRewriterTest {
         assertEquals(19, result.customEffects()[0].effect());
         assertEquals(1, result.customEffects()[0].effectData().amplifier());
         assertEquals(800, result.customEffects()[0].effectData().duration());
+    }
+
+    @Test
+    void translatesTrialPotionVariantsFromNativeAuxiliaryValuesForEveryContainerAndArrow() throws Exception {
+        try (var input = new InputStreamReader(ItemDataRewriterTest.class.getResourceAsStream(
+                "/assets/viabedrock/data/custom/item_mappings.json"), StandardCharsets.UTF_8)) {
+            final var mappings = JsonParser.parseReader(input).getAsJsonObject();
+            for (final String item : new String[]{"minecraft:potion", "minecraft:splash_potion",
+                "minecraft:lingering_potion", "minecraft:arrow"}) {
+                final var metas = mappings.getAsJsonObject(item).getAsJsonObject("meta");
+                for (int nativePotion = 43; nativePotion <= 46; nativePotion++) {
+                    final int auxiliary = nativePotion + (item.equals("minecraft:arrow") ? 1 : 0);
+                    final var override = SNBT.deserializeCompoundTag(metas.getAsJsonObject(Integer.toString(auxiliary))
+                            .get("java_tag").getAsString());
+                    final PotionContents result = ItemDataRewriter.potionContents(override);
+                    assertNotNull(result);
+                    assertEquals(nativePotion - 1, result.potion());
+                    assertEquals(0, result.customEffects().length);
+                }
+            }
+        }
+    }
+
+    @Test
+    void nativeOminousBottleLevelsReachTheirJavaComponentWithoutNbtOverrides() throws Exception {
+        final var data = new StructuredDataContainer();
+        final var mappings = (FullMappings) Proxy.newProxyInstance(FullMappings.class.getClassLoader(),
+                new Class<?>[]{FullMappings.class}, (proxy, method, arguments) -> 0);
+        final var lookup = StructuredDataContainer.class.getDeclaredField("lookup");
+        lookup.setAccessible(true);
+        lookup.set(data, mappings);
+        final Item javaItem = new StructuredItem(1, 1, data);
+        for (short amplifier = 0; amplifier <= 4; amplifier++) {
+            final BedrockItem nativeItem = new BedrockItem(500, amplifier, (byte) 1, null);
+            ItemDataRewriter.handleItem(null, "minecraft:ominous_bottle", nativeItem, null, javaItem);
+            assertEquals((int) amplifier, data.get(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER));
+            assertEquals(amplifier, nativeItem.data());
+        }
+        final BedrockItem invalid = new BedrockItem(500, (short) 5, (byte) 1, null);
+        ItemDataRewriter.handleItem(null, "minecraft:ominous_bottle", invalid, null, javaItem);
+        assertEquals(4, data.get(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER));
     }
 
     @Test

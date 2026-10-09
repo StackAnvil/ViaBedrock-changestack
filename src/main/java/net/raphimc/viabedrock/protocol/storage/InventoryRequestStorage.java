@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
@@ -94,7 +95,7 @@ public final class InventoryRequestStorage {
 
     static Container resolveSnapshotContainer(final InventoryTracker tracker, final Container snapshot) {
         Container current = tracker.getContainerClientbound(snapshot.containerId(), null, null);
-        if (current == null) {
+        if (current == null && snapshot.containerId() == ContainerID.CONTAINER_ID_REGISTRY.getValue()) {
             current = tracker.getContainerFromName(snapshot.getFullContainerName(0), 0);
         }
         return current;

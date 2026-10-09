@@ -18,10 +18,11 @@
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
-
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
@@ -64,11 +65,11 @@ public class ItemDefinitions {
                         }
                         if (components.has("minecraft:icon")) {
                             itemDefinition.iconComponent =
-                                    components.get("minecraft:icon").getAsString();
+                                    icon(components.get("minecraft:icon"));
                         }
                         if (components.has("minecraft:display_name")) {
                             itemDefinition.displayNameComponent =
-                                    components.get("minecraft:display_name").getAsString();
+                                    stringValue(components.get("minecraft:display_name"));
                         }
                         if (components.has("minecraft:max_stack_size")) {
                             itemDefinition.maxStackSize =
@@ -91,6 +92,34 @@ public class ItemDefinitions {
         }
     }
 
+    static String icon(final JsonElement component) {
+        if (component.isJsonPrimitive()) {
+            return component.getAsString();
+        }
+        if (component.isJsonObject()) {
+            final JsonObject icon = component.getAsJsonObject();
+            if (icon.has("textures") && icon.get("textures").isJsonObject()) {
+                final JsonElement texture = icon.getAsJsonObject("textures").get("default");
+                return texture != null && texture.isJsonPrimitive() ? texture.getAsString() : null;
+            }
+            if (icon.has("texture") && icon.get("texture").isJsonPrimitive()) {
+                return icon.get("texture").getAsString();
+            }
+        }
+        return null;
+    }
+
+    static String stringValue(final JsonElement component) {
+        if (component.isJsonPrimitive()) {
+            return component.getAsString();
+        }
+        if (component.isJsonObject()) {
+            final JsonElement value = component.getAsJsonObject().get("value");
+            return value != null && value.isJsonPrimitive() ? value.getAsString() : null;
+        }
+        return null;
+    }
+
     public void addFromNetworkTag(final String identifier, final CompoundTag tag) {
         final ItemDefinition itemDefinition = new ItemDefinition(identifier);
         if (tag.get("components") instanceof CompoundTag components) {
@@ -104,9 +133,15 @@ public class ItemDefinitions {
                         }
                     }
                 }
-                if (itemProperties.contains("minecraft:max_stack_size")) {
-                    itemDefinition.maxStackSize = itemProperties.getInt("minecraft:max_stack_size");
+                if (itemProperties.get("max_stack_size") instanceof NumberTag size) {
+                    itemDefinition.maxStackSize = size.asInt();
+                } else if (itemProperties.get("minecraft:max_stack_size") instanceof NumberTag size) {
+                    itemDefinition.maxStackSize = size.asInt();
                 }
+            }
+            if (components.get("minecraft:max_stack_size") instanceof CompoundTag size
+                    && size.get("value") instanceof NumberTag value) {
+                itemDefinition.maxStackSize = value.asInt() & 0xFF;
             }
             if (components.get("minecraft:display_name") instanceof CompoundTag displayName) {
                 if (displayName.get("value") instanceof StringTag value) {

@@ -44,6 +44,12 @@ final class CraftedItemSynchronization {
     static CraftedItemSynchronization from(final InventoryRequestStorage request,
                                            final ItemStackResponseInfo response,
                                            final InventoryTracker inventory) {
+        // Creative results already carry the complete server palette stack. Unlike recipe
+        // outputs, they cannot acquire new native identity during the acknowledgment.
+        if (request.requestInfo().actions().stream()
+                .anyMatch(ItemStackRequestAction.CraftCreativeAction.class::isInstance)) {
+            return null;
+        }
         final Set<Target> targets = new HashSet<>();
         for (final ItemStackRequestAction action : request.requestInfo().actions()) {
             final ItemStackRequestSlotInfo source;

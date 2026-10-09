@@ -65,6 +65,24 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
         }
     }
 
+    private static JsonObject inventoryIcon(final ResourcePackStorage packs, final String identifier) {
+        final var definition = packs.getItems().get(identifier);
+        final String icon = definition != null && definition.iconComponent() != null
+                ? definition.iconComponent() : Key.stripMinecraftNamespace(identifier);
+        final var textures = packs.getTextures().itemTextures().get(icon);
+        if (textures == null || textures.isEmpty()) {
+            return null;
+        }
+        final String path = textures.getFirst().texturePath();
+        if (packs.getPackStackTopToBottom().stream().noneMatch(pack -> pack.content().getShortnameImage(path) != null)) {
+            return null;
+        }
+        final JsonObject model = new JsonObject();
+        model.addProperty("type", "minecraft:model");
+        model.addProperty("model", "viabedrock:item_textures/" + StringUtil.makeIdentifierValueSafe(icon) + "/0");
+        return model;
+    }
+
     private Content handleAttachableDefinition(final ResourcePackStorage resourcePackStorage, final AttachableDefinitions.AttachableDefinition attachableDefinition,
                                               final Map<BedrockGeometryModel, CompiledGeometry> geometries) {
         final ItemModelContent javaContent = new ItemModelContent(attachableDefinition.identifier());
@@ -106,7 +124,7 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
             javaContent.putModel(modelKey, itemModel);
             resourcePackStorage.getConverterData().put("ca_" + attachableDefinition.identifier() + '_' + modelKey, true);
         }
-        javaContent.generateItemDefinition();
+        javaContent.generateItemDefinition(inventoryIcon(resourcePackStorage, attachableDefinition.identifier()));
         return javaContent;
     }
 

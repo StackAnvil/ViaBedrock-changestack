@@ -29,6 +29,17 @@ class RedstoneWireConnectionsTest {
     private final Map<BlockPosition, BlockState> blocks = new HashMap<>();
 
     @Test
+    void connectsPistonsAlongEveryFacingInsteadOfDroppingTheCorner() {
+        this.blocks.put(new BlockPosition(0, 64, -1), WIRE);
+        for (final String piston : new String[]{"piston", "sticky_piston"}) {
+            for (final String facing : new String[]{"north", "east", "south", "west", "up", "down"}) {
+                this.blocks.put(new BlockPosition(1, 64, 0), BlockState.fromString("minecraft:" + piston + "[facing=" + facing + ",extended=false]"));
+                assertEquals(new RedstoneWireConnections.Connections(SIDE, SIDE, NONE, NONE), this.connections());
+            }
+        }
+    }
+
+    @Test
     void isolatedWireRendersAsCrossAndKeepsItsPower() {
         assertEquals(new RedstoneWireConnections.Connections(SIDE, SIDE, SIDE, SIDE), this.connections());
         assertEquals(WIRE.withProperties(Map.of("north", "side", "east", "side", "south", "side", "west", "side")),

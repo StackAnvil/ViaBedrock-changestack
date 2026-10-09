@@ -46,6 +46,8 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -1165,6 +1167,7 @@ public abstract class Container {
         private final InventoryTracker inventoryTracker;
         private final InventoryRequestTracker inventoryRequestTracker;
         private final List<Container> prevContainers = new ArrayList<>();
+        private final Set<Container> snapshottedContainers = Collections.newSetFromMap(new IdentityHashMap<>());
         private final Container prevCursorContainer;
 
         private ClickContext(
@@ -1180,13 +1183,9 @@ public abstract class Container {
         }
 
         private void snapshot(final Container container) {
-            for (Container previous : this.prevContainers) {
-                if (previous.containerId() == container.containerId()
-                        && previous.getFullContainerName(0).equals(container.getFullContainerName(0))) {
-                    return;
-                }
+            if (this.snapshottedContainers.add(container)) {
+                this.prevContainers.add(container.copy());
             }
-            this.prevContainers.add(container.copy());
         }
     }
 

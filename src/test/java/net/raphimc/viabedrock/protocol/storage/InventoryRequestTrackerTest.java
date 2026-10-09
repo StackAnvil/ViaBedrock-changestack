@@ -20,6 +20,8 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
@@ -46,6 +48,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.*;
 
 class InventoryRequestTrackerTest {
 
@@ -237,6 +241,57 @@ class InventoryRequestTrackerTest {
         assertEquals(3, playerWindow.getItem(9).netId());
         assertEquals(388, request.prevContainers().get(0).getItem(9).identifier());
         assertEquals(2, request.prevContainers().get(0).getItem(9).netId());
+    }
+
+    @Test
+    void craftingClicksSnapshotMappedInputAndInventoryContainersOnceAndRollbackBoth() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
+                (proxy, method, args) -> method.getName().equals("get") ? storage.get(args[0]) : null);
+        final InventoryTracker inventory = new InventoryTracker(user);
+        final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+        final ItemRewriter items = mock(ItemRewriter.class);
+        when(items.maxStackSize(any())).thenReturn(64);
+        storage.put(InventoryTracker.class, inventory);
+        storage.put(InventoryRequestTracker.class, requests);
+        storage.put(ItemRewriter.class, items);
+        storage.put(CraftingDataTracker.class, mock(CraftingDataTracker.class));
+        final CraftingTableContainer table = new CraftingTableContainer(user, (byte) 5, null, null);
+        inventory.setCurrentContainer(table);
+        final BedrockItem ingredient = new BedrockItem(358);
+        ingredient.setAmount(4);
+        ingredient.setNetId(17);
+        final ItemStackRequestInfo[] sent = new ItemStackRequestInfo[1];
+        try (var packets = mockStatic(PacketFactory.class)) {
+            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), any())).thenAnswer(call -> {
+                sent[0] = ((ItemStackRequestInfo[]) call.getArgument(1))[0];
+                requests.getRequest(sent[0].requestId()).capturePrediction(inventory);
+                return null;
+            });
+            for (final short javaSlot : new short[]{1, 10}) {
+                final boolean input = javaSlot == 1;
+                final Container source = input ? table : inventory.getInventoryContainer();
+                final int nativeSlot = input ? 32 : 9;
+                source.setItem(nativeSlot, ingredient.copy());
+                assertTrue(table.handleClick(0, javaSlot, (byte) 0, ContainerInput.PICKUP));
+                final InventoryRequestStorage request = requests.getRequest(sent[0].requestId());
+                assertEquals(input ? 1 : 2, request.prevContainers().size());
+                assertEquals(List.of(new ItemStackRequestAction.TakeAction(4,
+                        source.requestSlotInfo(nativeSlot, 17),
+                        inventory.getHudContainer().requestSlotInfo(0, 0))), sent[0].actions());
+                assertTrue(source.getItem(nativeSlot).isEmpty());
+                assertEquals(4, inventory.getHudContainer().getItem(0).amount());
+                requests.restoreRejectedRequest(request);
+                requests.removeRequest(request.requestInfo().requestId());
+                assertEquals(4, source.getItem(nativeSlot).amount());
+                assertEquals(17, source.getItem(nativeSlot).netId());
+                assertTrue(inventory.getHudContainer().getItem(0).isEmpty());
+            }
+            final Container snapshot = table.copy();
+            inventory.setCurrentContainerClosed(false);
+            assertNull(InventoryRequestStorage.resolveSnapshotContainer(inventory, snapshot));
+        }
     }
 
     @Test

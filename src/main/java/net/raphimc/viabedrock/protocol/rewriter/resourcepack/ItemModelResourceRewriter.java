@@ -152,6 +152,10 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
         }
 
         protected void generateItemDefinition() {
+            this.generateItemDefinition(null);
+        }
+
+        protected void generateItemDefinition(final JsonObject inventoryModel) {
             final JsonArray modelCases = new JsonArray();
             for (Map.Entry<String, String> modelDefinition : this.modelDefinitions.entrySet()) {
                 final JsonObject model = new JsonObject();
@@ -173,7 +177,25 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
                 model.add("cases", modelCases);
             }
             final JsonObject itemDefinitionObj = new JsonObject();
-            itemDefinitionObj.add("model", model);
+            if (inventoryModel == null) {
+                itemDefinitionObj.add("model", model);
+            } else {
+                final JsonArray contexts = new JsonArray();
+                for (final String context : List.of("gui", "ground", "fixed", "on_shelf")) {
+                    contexts.add(context);
+                }
+                final JsonObject inventory = new JsonObject();
+                inventory.add("when", contexts);
+                inventory.add("model", inventoryModel);
+                final JsonArray cases = new JsonArray();
+                cases.add(inventory);
+                final JsonObject displayModel = new JsonObject();
+                displayModel.addProperty("type", "minecraft:select");
+                displayModel.addProperty("property", "minecraft:display_context");
+                displayModel.add("cases", cases);
+                displayModel.add("fallback", model);
+                itemDefinitionObj.add("model", displayModel);
+            }
             this.putJson("assets/viabedrock/items/" + this.itemPath + ".json", itemDefinitionObj);
         }
 

@@ -79,6 +79,17 @@ class ItemLoreTest {
         assertEquals(List.of("", ""), texts(ItemDataRewriter.itemLore(display)));
     }
 
+    @Test
+    void resolvesNativeFireworkRawTextAndKeepsOrdinaryJsonLiteral() {
+        final var display = new CompoundTag();
+        display.put("Lore", new ListTag<>(List.of(
+                new StringTag("{\"rawtext\":[{\"translate\":\"item.fireworks.flight\",\"with\":[\"3\"]},{\"text\":\"\\nBlue\"}]}"),
+                new StringTag("{\"text\":\"literal\"}"), new StringTag("{malformed"))));
+        final Tag[] lines = ItemDataRewriter.itemLore(display,
+                key -> key.equals("item.fireworks.flight") ? "Flight Duration: %s" : key);
+        assertEquals(List.of("Flight Duration: 3", "Blue", "{\"text\":\"literal\"}", "{malformed"), texts(lines));
+    }
+
     private static TextComponent component(final Tag tag) {
         return ProtocolConstants.JAVA_TEXT_COMPONENT_SERIALIZER.deserializeNbtTree(tag);
     }

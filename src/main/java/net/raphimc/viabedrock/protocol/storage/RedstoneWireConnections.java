@@ -107,7 +107,7 @@ final class RedstoneWireConnections {
             return direction.equals(state.properties().get("facing"));
         }
         return switch (identifier) {
-            case "redstone_block", "redstone_torch", "redstone_wall_torch", "lever", "daylight_detector",
+            case "piston", "sticky_piston", "redstone_block", "redstone_torch", "redstone_wall_torch", "lever", "daylight_detector",
                  "target", "tripwire_hook", "trapped_chest", "lectern", "sculk_sensor", "calibrated_sculk_sensor",
                  "lightning_rod", "detector_rail", "pressure_plate", "button" -> true;
             default -> identifier.endsWith("_button") || identifier.endsWith("_pressure_plate");

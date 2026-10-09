@@ -22,6 +22,8 @@ import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.EulerAngle;
+import com.viaversion.viaversion.api.minecraft.Particle;
+import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType;
@@ -39,6 +41,7 @@ import net.raphimc.viabedrock.protocol.model.entity.EntityProperty;
 import net.raphimc.viabedrock.protocol.model.entity.EntityPropertyList;
 import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
@@ -83,6 +86,7 @@ public final class EntityMetadataRewriter {
             case RESERVED_0, RESERVED_092 -> { // Entity flags mask
                 final Set<ActorFlags> bedrockFlags = entity.entityFlags();
                 updateSharedFlags(entity, javaEntityData);
+                updatePotionItem(user, entity, javaEntityData);
 
                 if (entity.javaType().isOrHasParent(EntityTypes26_3.LIVING_ENTITY)) {
                     javaEntityData.add(livingUseMetadata(entity));
@@ -355,7 +359,7 @@ public final class EntityMetadataRewriter {
                         };
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE), VersionedTypes.V26_3.entityDataTypes().varIntType, javaVariant));
                     }
-                    case SLIME, MAGMA_CUBE -> {
+                    case SLIME, MAGMA_CUBE, SULFUR_CUBE -> {
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SIZE), VersionedTypes.V26_3.entityDataTypes().varIntType, variant));
                     }
                     case RABBIT -> { // TODO: Test when I can
@@ -657,13 +661,18 @@ public final class EntityMetadataRewriter {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received DATA_WAITING for non-AREA_EFFECT_CLOUD entity " + entity.type());
                 }
             }
-            case DATA_PARTICLE -> {
+            case DATA_PARTICLE, EFFECT_COLOR -> {
                 if (entity.javaType().is(EntityTypes26_3.AREA_EFFECT_CLOUD)) {
-                    // final int particleIdOrColour = readNumber(entityData).intValue(); //TODO: not sure what this is exactly
-                } else {
+                    final Particle particle = cloudParticle(entity);
+                    if (particle != null) {
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PARTICLE),
+                                VersionedTypes.V26_3.entityDataTypes().particleType, particle));
+                    }
+                } else if (id == ActorDataIds.DATA_PARTICLE) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received DATA_PARTICLE for non-AREA_EFFECT_CLOUD entity " + entity.type());
                 }
             }
+            case AUX_VALUE_DATA -> updatePotionItem(user, entity, javaEntityData);
             case VALUE -> {
                 if (entity.javaType().is(EntityTypes26_3.EXPERIENCE_ORB)) {
                     final int exp = readNumber(entityData).intValue();
@@ -1162,6 +1171,49 @@ public final class EntityMetadataRewriter {
         stack.putByte("Count", (byte) 1);
         stack.put("tag", tag.copy());
         return convert.apply(stack);
+    }
+
+    private static void updatePotionItem(final UserConnection user, final Entity entity, final List<EntityData> javaEntityData) {
+        if (!entity.javaType().is(EntityTypes26_3.SPLASH_POTION) && !entity.javaType().is(EntityTypes26_3.LINGERING_POTION)) {
+            return;
+        }
+        final ItemRewriter items = user.get(ItemRewriter.class);
+        if (items == null) {
+            return;
+        }
+        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.ITEM_STACK),
+                VersionedTypes.V26_3.entityDataTypes().itemType, potionDisplayItem(entity, items::javaItemStack)));
+    }
+
+    static Item potionDisplayItem(final Entity entity, final Function<CompoundTag, Item> convert) {
+        final String identifier = entity.entityFlags().contains(ActorFlags.LINGERING)
+                || "minecraft:lingering_potion".equals(entity.type()) ? "minecraft:lingering_potion" : "minecraft:splash_potion";
+        final EntityData auxiliary = entity.entityData().get(ActorDataIds.AUX_VALUE_DATA);
+        final short damage = auxiliary == null ? 0 : readNumber(auxiliary).shortValue();
+        final CompoundTag stack = new CompoundTag();
+        stack.putString("Name", identifier);
+        stack.putShort("Damage", damage);
+        stack.putByte("Count", (byte) 1);
+        return convert.apply(stack);
+    }
+
+    static Particle cloudParticle(final Entity entity) {
+        final EntityData nativeParticle = entity.entityData().get(ActorDataIds.DATA_PARTICLE);
+        if (nativeParticle == null) {
+            return null;
+        }
+        final ParticleType type = ParticleType.getByValue(readNumber(nativeParticle).intValue());
+        final var mapping = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(type);
+        if (mapping == null) {
+            return null;
+        }
+        final Particle particle = mapping.particle().copy();
+        if (type == ParticleType.MobSpell || type == ParticleType.MobSpellAmbient || type == ParticleType.MobSpellInstantaneous) {
+            final EntityData nativeColor = entity.entityData().get(ActorDataIds.EFFECT_COLOR);
+            final int color = nativeColor == null ? 0 : readNumber(nativeColor).intValue();
+            particle.add(Types.INT, 0xFF000000 | color & 0xFFFFFF);
+        }
+        return particle;
     }
 
     private EntityMetadataRewriter() {
