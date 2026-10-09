@@ -129,6 +129,29 @@ public final class InventoryPackets {
             "This is not actually a button, but has to be one because dialogs don't support adding"
                 + " text only elements. Clicking it has the same effect as closing the dialog.";
 
+    static void handleFurnaceOptions(final PacketWrapper wrapper) {
+        final var options = wrapper.read(BedrockTypes.FURNACE_OPTIONS);
+        final var preferences = wrapper.user().get(FurnaceOptionsStorage.class);
+        if (preferences.apply(options)) {
+            preferences.writeJavaSettings(wrapper);
+        } else {
+            wrapper.cancel();
+        }
+    }
+
+    static void handleJavaRecipeBookSettings(final PacketWrapper wrapper) {
+        final int bookType = wrapper.read(Types.VAR_INT);
+        final boolean open = wrapper.read(Types.BOOLEAN);
+        final boolean filtering = wrapper.read(Types.BOOLEAN);
+        final var options = wrapper.user().get(FurnaceOptionsStorage.class)
+                .changeJavaBook(bookType, open, filtering);
+        if (options == null) {
+            wrapper.cancel();
+        } else {
+            wrapper.write(BedrockTypes.FURNACE_OPTIONS, options);
+        }
+    }
+
     static void handleContainerClose(final PacketWrapper wrapper) {
         final ContainerType containerType =
                 ContainerType.getByValue(
@@ -691,6 +714,10 @@ public final class InventoryPackets {
                     }
                 });
         protocol.registerClientbound(
+                ClientboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS,
+                ClientboundPackets26_3.RECIPE_BOOK_SETTINGS,
+                InventoryPackets::handleFurnaceOptions);
+        protocol.registerClientbound(
                 ClientboundBedrockPackets.CRAFTING_DATA,
                 null,
                 wrapper -> {
@@ -953,6 +980,10 @@ public final class InventoryPackets {
                         PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
                     }
                 });
+        protocol.registerServerbound(
+                ServerboundPackets26_3.RECIPE_BOOK_CHANGE_SETTINGS,
+                ServerboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS,
+                InventoryPackets::handleJavaRecipeBookSettings);
         protocol.registerServerbound(
                 ServerboundPackets26_3.PLACE_RECIPE,
                 null,
