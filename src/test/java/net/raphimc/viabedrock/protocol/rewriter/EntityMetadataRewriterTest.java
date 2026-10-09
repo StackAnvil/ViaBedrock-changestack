@@ -1,6 +1,7 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.nbt.tag.ByteArrayTag;
 import com.viaversion.nbt.tag.CompoundTag;
@@ -36,6 +37,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class EntityMetadataRewriterTest {
+
+    @Test
+    void crystalBeamCanBeSetClearedAndRetargetedWithoutPointingAtTheOrigin() throws Exception {
+        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
+        field.setAccessible(true);
+        final Object previous = field.get(BedrockProtocol.MAPPINGS);
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        try {
+            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_3.END_CRYSTAL, List.of(EntityDataFields.BEAM_TARGET)));
+            final Entity crystal = new Entity(user, 1, 1, "minecraft:ender_crystal", 1, null, EntityTypes26_3.END_CRYSTAL);
+            for (final BlockPosition target : List.of(new BlockPosition(5, 70, -2), new BlockPosition(0, 0, 0), new BlockPosition(0, 64, 0))) {
+                final List<EntityData> translated = new ArrayList<>();
+                EntityMetadataRewriter.rewrite(user, crystal, ActorDataIds.BLOCK_TARGET,
+                        new EntityData(ActorDataIds.BLOCK_TARGET.getValue(), EntityDataTypesBedrock.BLOCK_POSITION, target), translated);
+                assertEquals(1, translated.size());
+                assertEquals(VersionedTypes.V26_3.entityDataTypes().optionalBlockPositionType, translated.getFirst().dataType());
+                assertEquals(target.y() == 0 ? null : target, translated.getFirst().getValue());
+            }
+        } finally {
+            field.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
 
     @Test
     void convertsRocketUserDataThroughTheSharedItemPathWithoutMutatingMetadata() {

@@ -150,6 +150,24 @@ class CraftedItemSynchronizationTest {
     }
 
     @Test
+    void acknowledgedOrdinaryResultsCanBePlacedWithoutFullInventorySnapshots() {
+        final Fixture fixture = new Fixture();
+        for (final Container target : List.of(fixture.inventory.getHudContainer(), fixture.inventory.getInventoryContainer())) {
+            final int slot = target == fixture.inventory.getHudContainer() ? 0 : 9;
+            final BedrockItem result = new BedrockItem(5);
+            result.setAmount(4);
+            result.setNetId(30);
+            target.setItem(slot, result);
+            final var destination = target.requestSlotInfo(slot, 0);
+            final var request = fixture.request(List.of(take(destination)));
+            assertFalse(fixture.requests.synchronizeCraftedItems(request, response(destination, 30, 4)));
+            assertFalse(fixture.requests.hasPending());
+            result.setTag(new CompoundTag());
+            assertFalse(fixture.requests.synchronizeCraftedItems(request, response(destination, 30, 4)));
+        }
+    }
+
+    @Test
     void ordinaryTransfersAndEmptyCraftDestinationsNeedNoRefresh() {
         final Fixture fixture = new Fixture();
         final var destination = fixture.inventory.getHudContainer().requestSlotInfo(0, 0);
