@@ -52,12 +52,9 @@ public final class PlayerWaypointTracker extends StoredObject {
     }
 
     public void applyLocatorUpdates(final LocatorBarUpdate[] updates) {
-        boolean changed = !this.locatorReceived;
+        final boolean first = !this.locatorReceived;
         this.locatorReceived = true;
-        for (LocatorBarUpdate update : updates) {
-            changed |= this.locator.apply(update);
-        }
-        if (changed) {
+        if (!this.locator.apply(updates, this::sendSnapshot) && first) {
             this.sendSnapshot();
         }
     }
@@ -72,13 +69,17 @@ public final class PlayerWaypointTracker extends StoredObject {
     }
 
     public void sendSnapshot() {
+        this.sendSnapshot(this.snapshot());
+    }
+
+    private void sendSnapshot(final LocatorBarSnapshot snapshot) {
         if (!this.joined || !this.locatorReceived || this.user().getProtocolInfo().getServerState() != State.PLAY
                 || !this.user().get(ChannelStorage.class).hasChannel(LocatorBarSnapshot.CHANNEL)) {
             return;
         }
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, LocatorBarSnapshot.CHANNEL);
-        packet.write(LocatorBarSnapshot.TYPE, this.snapshot());
+        packet.write(LocatorBarSnapshot.TYPE, snapshot);
         packet.send(BedrockProtocol.class);
     }
 

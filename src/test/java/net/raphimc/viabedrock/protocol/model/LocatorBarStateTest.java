@@ -5,10 +5,12 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.LocatorBarWaypoint.IconSize;
 import net.raphimc.viabedrock.api.model.LocatorBarWaypoint.WorldPosition;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -71,6 +73,46 @@ class LocatorBarStateTest {
         assertEquals(42L, value.actorUniqueId());
         state.clear();
         assertTrue(state.waypoints().isEmpty());
+    }
+
+    @Test
+    void publishesRemovalBeforeReusingTheGroupWithinOnePacket() {
+        final LocatorBarState state = new LocatorBarState();
+        state.apply(full(LocatorBarUpdate.ADD));
+        final UUID other = UUID.randomUUID();
+        final LocatorBarUpdate otherAdd = new LocatorBarUpdate(other, 63, true, POSITION, "", SIZE, -1, false, 7L, LocatorBarUpdate.ADD);
+        state.apply(otherAdd);
+        final var snapshots = new ArrayList<LocatorBarSnapshot>();
+        assertTrue(state.apply(new LocatorBarUpdate[]{
+            full(LocatorBarUpdate.REMOVE), full(LocatorBarUpdate.ADD),
+            update(16, null, null, null, null, 0xFF00FF00, null, null)
+        }, snapshots::add));
+        assertEquals(2, snapshots.size());
+        assertFalse(snapshots.getFirst().waypoints().containsKey(GROUP));
+        assertEquals(state.waypoints().get(other), snapshots.getFirst().waypoints().get(other));
+        assertEquals(state.waypoints(), snapshots.getLast().waypoints());
+        assertEquals(0xFF00FF00, snapshots.getLast().waypoints().get(GROUP).color());
+    }
+
+    @Test
+    void coalescesRemovalsUntilTheNextReplacementAndIgnoresNoOps() {
+        final LocatorBarState state = new LocatorBarState();
+        final UUID other = UUID.randomUUID();
+        final LocatorBarUpdate otherAdd = new LocatorBarUpdate(other, 63, true, POSITION, "", SIZE, -1, false, 7L, LocatorBarUpdate.ADD);
+        final LocatorBarUpdate otherRemove = new LocatorBarUpdate(other, 0, null, null, null, null, null, null, null, LocatorBarUpdate.REMOVE);
+        state.apply(full(LocatorBarUpdate.ADD));
+        state.apply(otherAdd);
+        final var snapshots = new ArrayList<LocatorBarSnapshot>();
+        assertTrue(state.apply(new LocatorBarUpdate[]{
+            full(LocatorBarUpdate.REMOVE), otherRemove,
+            full(LocatorBarUpdate.ADD), otherAdd
+        }, snapshots::add));
+        assertEquals(2, snapshots.size());
+        assertTrue(snapshots.getFirst().waypoints().isEmpty());
+        assertEquals(state.waypoints(), snapshots.getLast().waypoints());
+        snapshots.clear();
+        assertFalse(state.apply(new LocatorBarUpdate[]{full(LocatorBarUpdate.ADD), full(LocatorBarUpdate.NONE)}, snapshots::add));
+        assertTrue(snapshots.isEmpty());
     }
 
     private static LocatorBarUpdate full(final int action) {

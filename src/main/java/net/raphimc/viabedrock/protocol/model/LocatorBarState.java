@@ -5,12 +5,15 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.LocatorBarWaypoint;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 public final class LocatorBarState {
 
@@ -18,6 +21,31 @@ public final class LocatorBarState {
 
     public Map<UUID, LocatorBarWaypoint> waypoints() {
         return Collections.unmodifiableMap(this.waypoints);
+    }
+
+    public boolean apply(final LocatorBarUpdate[] updates, final Consumer<LocatorBarSnapshot> observer) {
+        final var removed = new HashSet<UUID>();
+        boolean changed = false;
+        boolean pending = false;
+        for (final LocatorBarUpdate update : updates) {
+            if (update.action() == LocatorBarUpdate.ADD && removed.contains(update.group())) {
+                // Native removal destroys the group's visual interpolation state, even within one packet.
+                observer.accept(new LocatorBarSnapshot(this.waypoints));
+                removed.clear();
+                pending = false;
+            }
+            if (this.apply(update)) {
+                changed = true;
+                pending = true;
+                if (update.action() == LocatorBarUpdate.REMOVE) {
+                    removed.add(update.group());
+                }
+            }
+        }
+        if (pending) {
+            observer.accept(new LocatorBarSnapshot(this.waypoints));
+        }
+        return changed;
     }
 
     public boolean apply(final LocatorBarUpdate update) {
