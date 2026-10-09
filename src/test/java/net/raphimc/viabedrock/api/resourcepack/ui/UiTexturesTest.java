@@ -13,11 +13,40 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.JsonUiResourceRewriter;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UiTexturesTest {
+
+    @Test
+    void caseSensitiveNativeNamesResolveToDistinctUsableConvertedResources() throws Exception {
+        final var upper = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        upper.setRGB(0, 0, 0xFF1256AB);
+        final var lower = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        lower.setRGB(0, 0, 0xFFAB5612);
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + java.util.UUID.randomUUID()
+                + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
+        content.put("textures/ui/Banners.png", encode(upper, "png"));
+        content.put("textures/ui/banners.png", encode(lower, "png"));
+        final var pack = new ResourcePack(content);
+        final var converted = JsonUiResourceRewriter.convert(new ResourcePackStorage(List.of(pack)));
+        final String upperId = JsonUiProgram.textureId("textures/ui/Banners");
+        final String lowerId = JsonUiProgram.textureId("textures/ui/banners");
+        assertTrue(upperId.matches("[a-z0-9_.-]+:[a-z0-9/._-]+"));
+        assertNotEquals(upperId, lowerId);
+        for (final String extension : List.of("png", "jpg", "tga")) {
+            assertEquals(upperId, JsonUiProgram.textureId("textures/ui/Banners." + extension));
+        }
+        assertEquals(upper.getRGB(0, 0), converted.getImage("assets/viabedrock/" + upperId.substring(11)).getImage().getRGB(0, 0));
+        assertEquals(lower.getRGB(0, 0), converted.getImage("assets/viabedrock/" + lowerId.substring(11)).getImage().getRGB(0, 0));
+        assertThrows(IllegalArgumentException.class, () -> JsonUiProgram.textureId("textures/ui/../Banners"));
+    }
 
     @Test
     void boundTexturesOutsideTheUiDirectoryRetainLayerPixelsAndMetadata() throws Exception {

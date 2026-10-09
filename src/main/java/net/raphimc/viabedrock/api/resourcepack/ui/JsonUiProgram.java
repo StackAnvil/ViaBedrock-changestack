@@ -470,14 +470,21 @@ public final class JsonUiProgram {
 
     public static String builtinIdentity() {
         // Include image and font conversion revisions in the converted-pack cache identity.
-        return "4:" + Builtins.IDENTITY;
+        return "5:" + Builtins.IDENTITY;
     }
 
     public static String textureId(final String path) {
         if (!safePath(path)) {
             throw new IllegalArgumentException("Invalid UI texture");
         }
-        return "viabedrock:textures/server_ui/" + textureBasename(path) + ".png";
+        try {
+            // Native paths are case-sensitive and permit characters Java identifiers reject.
+            // Hash the normalized source name, keeping references and converted bytes identical.
+            return "viabedrock:textures/server_ui/" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(textureBasename(path).getBytes(StandardCharsets.UTF_8))) + ".png";
+        } catch (final NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     private static String textureBasename(final String path) {

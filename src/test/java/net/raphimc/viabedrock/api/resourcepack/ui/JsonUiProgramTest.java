@@ -157,7 +157,7 @@ class JsonUiProgramTest {
         assertEquals(2, caption.getAsJsonArray("offset").get(0).getAsInt());
         final var icon = children.get(1).getAsJsonObject();
         assertEquals("image", icon.get("type").getAsString());
-        assertTrue(icon.get("texture").getAsString().contains("upper"));
+        assertEquals(JsonUiProgram.textureId("textures/ui/upper"), icon.get("texture").getAsString());
         assertEquals(16, icon.getAsJsonArray("size").get(0).getAsInt());
         assertEquals(scene.root(), JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()))
                 .resolve("example.root", new Bindings()).root());
