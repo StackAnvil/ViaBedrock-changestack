@@ -592,6 +592,7 @@ public final class JoinPackets {
         user.get(EntityTracker.class).sendNativeCustomEntitySnapshot();
         user.get(PlayerInputStorage.class).markJoined();
         user.get(PlayerInputStorage.class).sendSnapshot();
+        user.get(net.raphimc.viabedrock.protocol.storage.FurnaceOptionsStorage.class).sendNativeSnapshot(user);
         HudPackets.sendNativeRoot(user);
         user.get(HudVisibilityStorage.class).markJoined();
         user.get(HudVisibilityStorage.class).sendSnapshot();

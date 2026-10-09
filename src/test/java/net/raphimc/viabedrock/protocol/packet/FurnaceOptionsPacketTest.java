@@ -7,6 +7,8 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
@@ -128,6 +130,10 @@ class FurnaceOptionsPacketTest {
 
         private Fixture() {
             when(this.user.get(FurnaceOptionsStorage.class)).thenReturn(this.preferences);
+            when(this.user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+            final var info = mock(com.viaversion.viaversion.api.connection.ProtocolInfo.class);
+            when(this.user.getProtocolInfo()).thenReturn(info);
+            when(info.getClientState()).thenReturn(State.PLAY);
         }
 
         private PacketWrapper nativePacket(final FurnaceOptions options) {

@@ -6,14 +6,22 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import net.raphimc.viabedrock.api.model.NativeFurnaceOptions;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.FurnaceLayout;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.FurnaceLeftTabIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetPlayerFurnaceOptionsPacketPayload_FurnaceType;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Connection-local native options and the separate Java recipe-book projection. */
@@ -27,6 +35,45 @@ public final class FurnaceOptionsStorage implements StorableObject {
 
     public FurnaceOptions options(final int furnaceType) {
         return this.options.get(furnaceType);
+    }
+
+    public List<FurnaceOptions> snapshot() {
+        return this.options.values().stream().sorted(Comparator.comparingInt(FurnaceOptions::furnaceType)).toList();
+    }
+
+    public void sendNativeSnapshot(final UserConnection user) {
+        if (!canSend(user)) {
+            return;
+        }
+        sendNativeCapability(user, true);
+        for (final FurnaceOptions value : this.snapshot()) {
+            sendNativeUpdate(user, value);
+        }
+    }
+
+    public static void sendNativeCapability(final UserConnection user, final boolean registered) {
+        if (user.getProtocolInfo().getClientState() != State.PLAY) {
+            return;
+        }
+        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        packet.write(Types.STRING, registered ? "minecraft:register" : "minecraft:unregister");
+        packet.write(Types.REMAINING_BYTES, NativeFurnaceOptions.CHANNEL.getBytes(StandardCharsets.UTF_8));
+        packet.send(BedrockProtocol.class);
+    }
+
+    private static boolean canSend(final UserConnection user) {
+        return user.getProtocolInfo().getClientState() == State.PLAY
+                && user.get(ChannelStorage.class).hasChannel(NativeFurnaceOptions.CHANNEL);
+    }
+
+    public static void sendNativeUpdate(final UserConnection user, final FurnaceOptions value) {
+        if (!canSend(user)) {
+            return;
+        }
+        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        packet.write(Types.STRING, NativeFurnaceOptions.CHANNEL);
+        packet.write(NativeFurnaceOptions.TYPE, value);
+        packet.send(BedrockProtocol.class);
     }
 
     public boolean apply(final FurnaceOptions value) {

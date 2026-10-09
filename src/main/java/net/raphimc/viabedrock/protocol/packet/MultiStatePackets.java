@@ -19,6 +19,8 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
+import net.raphimc.viabedrock.api.model.NativeFurnaceOptions;
+import net.raphimc.viabedrock.protocol.storage.FurnaceOptionsStorage;
 import net.raphimc.viabedrock.api.model.NativeContainerStatus;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -169,6 +171,20 @@ public final class MultiStatePackets {
             }
             return;
         }
+        if (channel.equals(NativeFurnaceOptions.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(channel)) {
+                final var input = io.netty.buffer.Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
+                try {
+                    InventoryPackets.handleNativeFurnaceOptions(wrapper.user(), NativeFurnaceOptions.TYPE.read(input));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid preferences never mutate native state or reach the Bedrock server.
+                } finally {
+                    input.release();
+                }
+            }
+            return;
+        }
         if (channel.equals(NativeContainerMessage.CURRENT_CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
                     && wrapper.user().get(ChannelStorage.class).hasChannel(channel)
@@ -193,6 +209,9 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            if (channels.contains(NativeFurnaceOptions.CHANNEL)) {
+                FurnaceOptionsStorage.sendNativeCapability(wrapper.user(), false);
+            }
             if (channels.contains(PlayerInputPermissions.CHANNEL) && wrapper.user().has(PlayerInputStorage.class)) {
                 wrapper.user().get(PlayerInputStorage.class).withdrawRawInput();
             }
@@ -251,6 +270,9 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:register")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).addChannels(channels);
+            if (channels.contains(NativeFurnaceOptions.CHANNEL) && wrapper.user().has(FurnaceOptionsStorage.class)) {
+                wrapper.user().get(FurnaceOptionsStorage.class).sendNativeSnapshot(wrapper.user());
+            }
             WorldPackets.sendNativeCommandCapability(wrapper.user());
             if (channels.contains(LocatorBarSnapshot.CHANNEL) && wrapper.user().has(PlayerWaypointTracker.class)) {
                 wrapper.user().get(PlayerWaypointTracker.class).sendSnapshot();

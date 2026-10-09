@@ -94,6 +94,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
@@ -137,6 +138,7 @@ public final class InventoryPackets {
         } else {
             wrapper.cancel();
         }
+        FurnaceOptionsStorage.sendNativeUpdate(wrapper.user(), options);
     }
 
     static void handleJavaRecipeBookSettings(final PacketWrapper wrapper) {
@@ -149,7 +151,21 @@ public final class InventoryPackets {
             wrapper.cancel();
         } else {
             wrapper.write(BedrockTypes.FURNACE_OPTIONS, options);
+            FurnaceOptionsStorage.sendNativeUpdate(wrapper.user(), options);
         }
+    }
+
+    static void handleNativeFurnaceOptions(final UserConnection user, final FurnaceOptions options) {
+        final var packet = PacketWrapper.create(ServerboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS, user);
+        packet.write(BedrockTypes.FURNACE_OPTIONS, options);
+        packet.sendToServer(BedrockProtocol.class);
+        final var preferences = user.get(FurnaceOptionsStorage.class);
+        if (preferences.apply(options)) {
+            final var javaSettings = PacketWrapper.create(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS, user);
+            preferences.writeJavaSettings(javaSettings);
+            javaSettings.send(BedrockProtocol.class);
+        }
+        FurnaceOptionsStorage.sendNativeUpdate(user, options);
     }
 
     static void handleContainerClose(final PacketWrapper wrapper) {
