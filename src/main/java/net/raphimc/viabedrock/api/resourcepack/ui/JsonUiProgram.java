@@ -949,7 +949,7 @@ public final class JsonUiProgram {
             final JsonArray animationRoots = new JsonArray();
             final JsonArray animationTracks = new JsonArray();
             final Map<String, Integer> animationIndices = new LinkedHashMap<>();
-            for (final String property : List.of("alpha", "offset", "size")) {
+            for (final String property : List.of("alpha", "offset", "size", "color")) {
                 final JsonElement animationReference = node.get(property);
                 if (animationReference != null && animationReference.isJsonPrimitive() && animationReference.getAsJsonPrimitive().isString()
                         && animationReference.getAsString().startsWith("@")) {
