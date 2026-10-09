@@ -19,6 +19,7 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.action.CustomAllAction;
 import com.viaversion.viaversion.libs.mcstructs.dialog.action.StaticAction;
 import com.viaversion.viaversion.libs.mcstructs.dialog.body.PlainMessageBody;
 import com.viaversion.viaversion.libs.mcstructs.dialog.impl.MultiActionDialog;
+import com.viaversion.viaversion.libs.mcstructs.dialog.impl.NoticeDialog;
 import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
 import com.viaversion.viaversion.libs.mcstructs.text.events.click.ClickEvent;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -53,10 +54,10 @@ public final class NpcDialoguePackets {
         protocol.registerClientbound(ClientboundBedrockPackets.NPC_DIALOGUE, ClientboundPackets26_3.SHOW_DIALOG, wrapper -> {
             final long uniqueId = wrapper.read(BedrockTypes.LONG_LE);
             final NpcDialogueActionType action = NpcDialogueActionType.getByValue(wrapper.read(BedrockTypes.VAR_INT));
-            final String dialogue = wrapper.read(BedrockTypes.STRING);
+            final String packetDialogue = wrapper.read(BedrockTypes.STRING);
             final String scene = wrapper.read(BedrockTypes.STRING);
-            final String name = wrapper.read(BedrockTypes.STRING);
-            final String actions = wrapper.read(BedrockTypes.STRING);
+            final String packetName = wrapper.read(BedrockTypes.STRING);
+            final String packetActions = wrapper.read(BedrockTypes.STRING);
             final NpcDialogueStorage storage = wrapper.user().get(NpcDialogueStorage.class);
             if (action == NpcDialogueActionType.Close) {
                 final var previous = storage.current();
@@ -77,6 +78,9 @@ public final class NpcDialoguePackets {
                 wrapper.cancel();
                 return;
             }
+            final String name = content(entity, scene, packetName, ActorDataIds.NAME_RAW_TEXT, ActorDataIds.NAME);
+            final String dialogue = content(entity, scene, packetDialogue, ActorDataIds.INTERACT_TEXT);
+            final String actions = content(entity, scene, packetActions, ActorDataIds.ACTIONS);
             final NpcDialogueStorage.Session session;
             try {
                 session = storage.open(uniqueId, entity.runtimeId(), scene, actions);
@@ -125,12 +129,29 @@ public final class NpcDialoguePackets {
                     }
                 }
             }
+            final var presentation = dialog.getActions().isEmpty()
+                    ? new NoticeDialog(dialog.getTitle(), true, false, AfterAction.WAIT_FOR_RESPONSE,
+                            dialog.getBody(), dialog.getInputs(), dialog.getExitAction()) : dialog;
             wrapper.write(Types.TRUSTED_COMPOUND_TAG_HOLDER, Holder.of((CompoundTag) DialogSerializer.V1_21_6
-                    .getDirectCodec().serialize(NbtConverter_v1_21_5.INSTANCE, dialog).get()));
+                    .getDirectCodec().serialize(NbtConverter_v1_21_5.INSTANCE, presentation).get()));
             // Native clients acknowledge every scene, even without on-open commands.
             sendRequest(wrapper, new NpcDialogueStorage.Request(entity.runtimeId(),
                     NpcRequestPacketPayload_RequestType.ExecuteOpeningCommands, 0, scene));
         });
+    }
+
+    private static String content(final Entity entity, final String scene, final String packetValue, final ActorDataIds... metadataIds) {
+        // An ordinary interaction references the actor's content. Named scenes own even empty values.
+        if (!scene.isEmpty() || !packetValue.isEmpty()) {
+            return packetValue;
+        }
+        for (final ActorDataIds id : metadataIds) {
+            final var data = entity.entityData().get(id);
+            if (data != null && data.value() instanceof String value) {
+                return value;
+            }
+        }
+        return packetValue;
     }
 
     public static boolean handleResponse(final PacketWrapper wrapper, final String id, final CompoundTag payload) {
