@@ -199,7 +199,7 @@ public class InventoryContainer extends Container {
     public boolean handleRecipePlacement(final CraftingDataStorage recipe,
             final boolean maxItems) {
         final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
-        if (requests.hasPending()) {
+        if (!requests.canStartRecipePlacement()) {
             return false;
         }
         final HudContainer hud = this.user.get(InventoryTracker.class).getHudContainer();

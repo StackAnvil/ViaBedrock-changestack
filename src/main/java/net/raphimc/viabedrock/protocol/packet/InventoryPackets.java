@@ -964,13 +964,18 @@ public final class InventoryPackets {
                     final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
                     final Container container = inventory.getContainerServerbound((byte) containerId);
                     if (container instanceof CraftingTableContainer
-                            || container instanceof InventoryContainer) {
+                            || container instanceof InventoryContainer || container instanceof FurnaceContainer) {
                         final CraftingDataTracker recipes =
                                 wrapper.user().get(CraftingDataTracker.class);
                         final CraftingDataStorage recipe = recipes.getDisplayedRecipe(displayId);
-                        final boolean placed = recipe != null && (container instanceof CraftingTableContainer
-                                ? ((CraftingTableContainer) container).handleRecipePlacement(recipe, maxItems)
-                                : ((InventoryContainer) container).handleRecipePlacement(recipe, maxItems));
+                        final boolean compatible = recipe != null && (container instanceof FurnaceContainer furnace
+                                ? furnace.acceptsRecipe(recipe) : "crafting_table".equals(recipe.recipe().getRecipeTag()));
+                        final boolean placed = compatible && switch (container) {
+                            case CraftingTableContainer table -> table.handleRecipePlacement(recipe, maxItems);
+                            case FurnaceContainer furnace -> furnace.handleRecipePlacement(recipe, maxItems);
+                            case InventoryContainer player -> player.handleRecipePlacement(recipe, maxItems);
+                            default -> false;
+                        };
                         if (placed) {
                             return;
                         }
@@ -979,7 +984,7 @@ public final class InventoryPackets {
                             PacketFactory.sendJavaContainerSetContent(
                                     wrapper.user(), inventory.getInventoryContainer());
                         }
-                        if (recipe != null) {
+                        if (compatible) {
                             recipes.sendJavaGhostRecipe(wrapper.user(), containerId, displayId);
                         }
                     }

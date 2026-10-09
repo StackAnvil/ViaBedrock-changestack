@@ -33,6 +33,9 @@ public final class CraftingPlacement {
             final int firstGridSlot, final Container grid, final InventoryContainer inventory,
             final boolean maxItems, final ToIntFunction<BedrockItem> maxStackSize,
             final BiPredicate<ItemDescriptor, BedrockItem> matches) {
+        if (!"crafting_table".equals(recipe.recipe().getRecipeTag())) {
+            return null;
+        }
         final List<Ingredient> ingredients = ingredients(recipe, gridWidth, firstGridSlot);
         if (ingredients == null || ingredients.isEmpty()) {
             return null;

@@ -107,6 +107,12 @@ public class InventoryRequestTracker extends StoredObject {
         return !this.requests.isEmpty() || this.craftedItemSynchronization != null;
     }
 
+    public boolean canStartRecipePlacement() {
+        return !this.hasPending() && !this.recovery.isActive() && !this.isWaitingForInventoryOpen()
+                && !this.isWaitingForLegacyOffhand() && !this.isRecoveringLegacyOffhand()
+                && !this.hasLegacyOffhandCursor();
+    }
+
     public boolean isPredictingClick() {
         return this.predictingClick;
     }

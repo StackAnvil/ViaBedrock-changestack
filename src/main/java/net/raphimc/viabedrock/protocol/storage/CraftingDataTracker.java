@@ -28,6 +28,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,10 +36,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 public final class CraftingDataTracker extends StoredObject {
-
-    private static final int JAVA_CRAFTING_MISC_CATEGORY = 3;
 
     private List<CraftingDataStorage> recipes = List.of();
     private final Map<RecipeKey, Integer> displayIds = new HashMap<>();
@@ -97,7 +97,7 @@ public final class CraftingDataTracker extends StoredObject {
 
     int displayIdFor(final CraftingDataStorage data) {
         final RecipeKey key = new RecipeKey(data.type(),
-                data.recipe().getRecipeId(), data.recipe().getUniqueId());
+                data.recipe().getRecipeId(), data.recipe().getUniqueId(), data.recipe().getRecipeTag());
         return this.displayIds.computeIfAbsent(key, ignored -> this.nextDisplayId++);
     }
 
@@ -304,28 +304,73 @@ public final class CraftingDataTracker extends StoredObject {
     }
 
     private void sendJavaRecipeBook(final UserConnection user, final ItemRewriter rewriter) {
-        final Integer craftingTableId = rewriter.getItems().get("minecraft:crafting_table");
-        if (craftingTableId == null) {
-            return;
+        final List<RecipeDisplay> displays = this.recipeBookDisplays(rewriter);
+        final Map<Integer, RecipeDisplay> current = new HashMap<>();
+        for (final RecipeDisplay display : displays) {
+            final int displayId = this.displayIdFor(display.data());
+            current.put(displayId, display);
         }
-        final int javaCraftingTableId = rewriter.javaItem(new BedrockItem(craftingTableId)).identifier();
+        this.displayedRecipes = Map.copyOf(current);
+
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.RECIPE_BOOK_ADD, user);
+        packet.write(Types.VAR_INT, current.size());
+        for (final Map.Entry<Integer, RecipeDisplay> entry : current.entrySet()) {
+            final RecipeDisplay display = entry.getValue();
+            packet.write(Types.VAR_INT, entry.getKey());
+            this.writeRecipeDisplay(packet, display);
+            packet.write(Types.OPTIONAL_VAR_INT, null);
+            packet.write(Types.VAR_INT, display.station().category());
+            packet.write(Types.BOOLEAN, true);
+            packet.write(Types.VAR_INT, (int) display.ingredients().stream()
+                    .filter(holder -> holder.ids().length > 0).count());
+            for (final HolderSet ingredient : display.ingredients()) {
+                if (ingredient.ids().length > 0) {
+                    packet.write(Types.HOLDER_SET, ingredient);
+                }
+            }
+            packet.write(Types.BYTE, (byte) 0);
+        }
+        packet.write(Types.BOOLEAN, true); // Replace the previous recipe book
+        packet.send(BedrockProtocol.class);
+    }
+
+    List<RecipeDisplay> recipeBookDisplays(final ItemRewriter rewriter) {
+        final Map<RecipeBookStation, Integer> stationItems = new EnumMap<>(RecipeBookStation.class);
+        for (final RecipeBookStation station : RecipeBookStation.values()) {
+            final Integer stationId = rewriter.getItems().get("minecraft:" + station.tag());
+            if (stationId != null) {
+                final Item javaStation = rewriter.javaItem(new BedrockItem(stationId));
+                if (!javaStation.isEmpty()) {
+                    stationItems.put(station, javaStation.identifier());
+                }
+            }
+        }
         final List<RecipeDisplay> displays = new ArrayList<>();
         for (final CraftingDataStorage data : this.recipes) {
-            if (!"crafting_table".equals(data.recipe().getRecipeTag())
-                    || !this.isRecipeUnlocked(data)) {
+            final RecipeBookStation station = RecipeBookStation.fromTag(data.recipe().getRecipeTag());
+            if (station == null || !this.isRecipeUnlocked(data)) {
+                continue;
+            }
+            final Integer javaStationId = stationItems.get(station);
+            if (javaStationId == null) {
                 continue;
             }
             final List<ItemDescriptor> ingredients;
             final BedrockItem output;
             final int width;
             final int height;
-            if (data.recipe() instanceof ShapedRecipe shaped) {
+            if (station == RecipeBookStation.CRAFTING_TABLE && data.recipe() instanceof ShapedRecipe shaped) {
+                if (shaped.getResults().isEmpty()) {
+                    continue;
+                }
                 width = shaped.getPattern()[0].length;
                 height = shaped.getPattern().length;
                 ingredients = Arrays.stream(shaped.getPattern()).flatMap(Arrays::stream).toList();
                 output = shaped.getResults().get(0);
             } else if (data.recipe() instanceof ShapelessRecipe shapeless) {
-                if (shapeless.getIngredients().size() > 9) {
+                if (shapeless.getResults().isEmpty() || shapeless.getIngredients().isEmpty()
+                        || (station == RecipeBookStation.CRAFTING_TABLE
+                            ? shapeless.getIngredients().size() > 9 : shapeless.getIngredients().size() != 1)) {
                     continue;
                 }
                 width = 0;
@@ -342,7 +387,7 @@ public final class CraftingDataTracker extends StoredObject {
             boolean representable = true;
             for (final ItemDescriptor ingredient : ingredients) {
                 final HolderSet holder = this.javaIngredient(rewriter, ingredient);
-                if (holder == null) {
+                if (holder == null || (station != RecipeBookStation.CRAFTING_TABLE && holder.ids().length == 0)) {
                     representable = false;
                     break;
                 }
@@ -350,54 +395,43 @@ public final class CraftingDataTracker extends StoredObject {
             }
             if (representable) {
                 displays.add(new RecipeDisplay(data, width, height, holders,
-                        rewriter.javaItem(output), javaCraftingTableId));
+                        rewriter.javaItem(output), station, javaStationId));
             }
         }
-        final Map<Integer, RecipeDisplay> current = new HashMap<>();
-        for (final RecipeDisplay display : displays) {
-            final int displayId = this.displayIdFor(display.data());
-            current.put(displayId, display);
-        }
-        this.displayedRecipes = Map.copyOf(current);
-
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.RECIPE_BOOK_ADD, user);
-        packet.write(Types.VAR_INT, current.size());
-        for (final Map.Entry<Integer, RecipeDisplay> entry : current.entrySet()) {
-            final RecipeDisplay display = entry.getValue();
-            packet.write(Types.VAR_INT, entry.getKey());
-            this.writeRecipeDisplay(packet, display);
-            packet.write(Types.OPTIONAL_VAR_INT, null);
-            packet.write(Types.VAR_INT, JAVA_CRAFTING_MISC_CATEGORY);
-            packet.write(Types.BOOLEAN, true);
-            packet.write(Types.VAR_INT, (int) display.ingredients().stream()
-                    .filter(holder -> holder.ids().length > 0).count());
-            for (final HolderSet ingredient : display.ingredients()) {
-                if (ingredient.ids().length > 0) {
-                    packet.write(Types.HOLDER_SET, ingredient);
-                }
-            }
-            packet.write(Types.BYTE, (byte) 0);
-        }
-        packet.write(Types.BOOLEAN, true); // Replace the previous recipe book
-        packet.send(BedrockProtocol.class);
+        return List.copyOf(displays);
     }
 
     private void writeRecipeDisplay(final PacketWrapper packet, final RecipeDisplay display) {
-        packet.write(Types.VAR_INT, display.width() == 0 ? 0 : 1);
-        if (display.width() != 0) {
-            packet.write(Types.VAR_INT, display.width());
-            packet.write(Types.VAR_INT, display.height());
+        writeRecipeDisplay(packet, display, BedrockProtocol.MAPPINGS::getJavaSlotDisplayId);
+    }
+
+    static void writeRecipeDisplay(final PacketWrapper packet, final RecipeDisplay display,
+            final ToIntFunction<String> slotDisplayId) {
+        final boolean cooking = display.station() != RecipeBookStation.CRAFTING_TABLE;
+        packet.write(Types.VAR_INT, cooking ? 2 : display.width() == 0 ? 0 : 1);
+        if (!cooking) {
+            if (display.width() != 0) {
+                packet.write(Types.VAR_INT, display.width());
+                packet.write(Types.VAR_INT, display.height());
+            }
+            packet.write(Types.VAR_INT, display.ingredients().size());
         }
-        packet.write(Types.VAR_INT, display.ingredients().size());
         for (final HolderSet ingredient : display.ingredients()) {
-            this.writeIngredientDisplay(packet, ingredient);
+            writeIngredientDisplay(packet, ingredient, slotDisplayId);
         }
-        packet.write(Types.VAR_INT,
-                BedrockProtocol.MAPPINGS.getJavaSlotDisplayId("minecraft:item_stack"));
+        if (cooking) {
+            packet.write(Types.VAR_INT, slotDisplayId.applyAsInt("minecraft:any_fuel"));
+        }
+        packet.write(Types.VAR_INT, slotDisplayId.applyAsInt("minecraft:item_stack"));
         packet.write(VersionedTypes.V26_3.itemTemplate, display.output());
-        packet.write(Types.VAR_INT,
-                BedrockProtocol.MAPPINGS.getJavaSlotDisplayId("minecraft:item"));
+        packet.write(Types.VAR_INT, slotDisplayId.applyAsInt("minecraft:item"));
         packet.write(Types.VAR_INT, display.craftingStationId());
+        if (cooking) {
+            // CraftingData does not transmit cooking time or experience. These Java display
+            // fields do not drive cooking: ContainerSetData and the server own that state.
+            packet.write(Types.VAR_INT, 0);
+            packet.write(Types.FLOAT, 0F);
+        }
     }
 
     static short javaDisplayAuxValue(final int auxValue) {
@@ -445,18 +479,19 @@ public final class CraftingDataTracker extends StoredObject {
         return ids.length == 0 ? null : HolderSet.of(ids);
     }
 
-    private void writeIngredientDisplay(final PacketWrapper packet, final HolderSet ingredient) {
+    private static void writeIngredientDisplay(final PacketWrapper packet, final HolderSet ingredient,
+            final ToIntFunction<String> slotDisplayId) {
         final int[] ids = ingredient.ids();
         if (ids.length == 0) {
             packet.write(Types.VAR_INT,
-                    BedrockProtocol.MAPPINGS.getJavaSlotDisplayId("minecraft:empty"));
+                    slotDisplayId.applyAsInt("minecraft:empty"));
         } else if (ids.length == 1) {
             packet.write(Types.VAR_INT,
-                    BedrockProtocol.MAPPINGS.getJavaSlotDisplayId("minecraft:item"));
+                    slotDisplayId.applyAsInt("minecraft:item"));
             packet.write(Types.VAR_INT, ids[0]);
         } else {
             packet.write(Types.VAR_INT,
-                    BedrockProtocol.MAPPINGS.getJavaSlotDisplayId("minecraft:tag"));
+                    slotDisplayId.applyAsInt("minecraft:tag"));
             packet.write(Types.HOLDER_SET, ingredient);
         }
     }
@@ -470,10 +505,40 @@ public final class CraftingDataTracker extends StoredObject {
 
     private record StonecutterEntry(int inputId, Item output) { }
 
-    private record RecipeDisplay(CraftingDataStorage data, int width, int height,
-            List<HolderSet> ingredients, Item output, int craftingStationId) { }
+    record RecipeDisplay(CraftingDataStorage data, int width, int height,
+            List<HolderSet> ingredients, Item output, RecipeBookStation station, int craftingStationId) { }
 
-    private record RecipeKey(RecipeType type, UUID id, String name) { }
+    enum RecipeBookStation {
+        CRAFTING_TABLE("crafting_table", 3), FURNACE("furnace", 6),
+        BLAST_FURNACE("blast_furnace", 8), SMOKER("smoker", 9);
+
+        private final String tag;
+        private final int category;
+
+        RecipeBookStation(final String tag, final int category) {
+            this.tag = tag;
+            this.category = category;
+        }
+
+        String tag() {
+            return this.tag;
+        }
+
+        int category() {
+            return this.category;
+        }
+
+        static RecipeBookStation fromTag(final String tag) {
+            for (final RecipeBookStation station : values()) {
+                if (station.tag.equals(tag)) {
+                    return station;
+                }
+            }
+            return null;
+        }
+    }
+
+    private record RecipeKey(RecipeType type, UUID id, String name, String tag) { }
 
     public record RecipeMatch(CraftingDataStorage data, int[] amounts) { }
 

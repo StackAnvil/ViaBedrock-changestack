@@ -22,10 +22,23 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.FurnaceRecipePlacement;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+
+import java.util.List;
 
 public class FurnaceContainer extends Container {
 
@@ -49,6 +62,50 @@ public class FurnaceContainer extends Container {
             final BlockPosition position,
             final String... validBlockTags) {
         super(user, containerId, type, title, position, 3, validBlockTags);
+    }
+
+    public boolean acceptsRecipe(final CraftingDataStorage data) {
+        if (data == null || !(data.recipe() instanceof ShapelessRecipe recipe)
+                || recipe.getIngredients().size() != 1 || recipe.getResults().isEmpty()) {
+            return false;
+        }
+        final String tag = switch (this.type()) {
+            case FURNACE -> "furnace";
+            case BLAST_FURNACE -> "blast_furnace";
+            case SMOKER -> "smoker";
+            default -> throw new IllegalStateException("Not a cooking container");
+        };
+        return tag.equals(recipe.getRecipeTag());
+    }
+
+    public boolean handleRecipePlacement(final CraftingDataStorage data, final boolean maxItems) {
+        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
+        final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
+        if (inventory.getCurrentContainer() != this || inventory.getPendingCloseContainer() != null
+                || !requests.canStartRecipePlacement()
+                || !inventory.getHudContainer().getItem(0).isEmpty()) {
+            return false;
+        }
+        final InventoryContainer player = inventory.getInventoryContainer();
+        final var items = this.user.get(ItemRewriter.class);
+        final var plan = FurnaceRecipePlacement.plan(data, this, player, maxItems,
+                items::maxStackSize, (descriptor, item) -> descriptor.matchesItem(this.user, item));
+        if (plan == null) {
+            return false;
+        }
+        if (!plan.hasTransfers()) {
+            return true;
+        }
+        final int requestId = requests.nextRequestId();
+        final ItemStackRequestInfo request = new ItemStackRequestInfo(requestId,
+                plan.actions(requestId), List.of(), TextProcessingEventOrigin.unknown);
+        requests.addRequest(new InventoryRequestStorage(request, 0,
+                inventory.getHudContainer().copy(), List.of(this.copy(), player.copy())));
+        plan.apply(this, player);
+        PacketFactory.sendJavaContainerSetContent(this.user, this);
+        PacketFactory.sendJavaContainerSetContent(this.user, player);
+        PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{request});
+        return true;
     }
 
     @Override

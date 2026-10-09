@@ -162,6 +162,21 @@ class CraftingDataTrackerTest {
     }
 
     @Test
+    void recipeDisplayIdentityIncludesTheCookingStation() {
+        final CraftingDataTracker tracker = new CraftingDataTracker(user());
+        final UUID id = UUID.randomUUID();
+        final var furnace = new CraftingDataStorage(RecipeType.SHAPELESS, 7,
+                new ShapelessRecipe("cooking", id, "furnace", 0,
+                        List.of(new TestDescriptor(1, 1)), List.of(new BedrockItem(2))), true);
+        final var smoker = new CraftingDataStorage(RecipeType.SHAPELESS, 8,
+                new ShapelessRecipe("cooking", id, "smoker", 0,
+                        List.of(new TestDescriptor(1, 1)), List.of(new BedrockItem(2))), true);
+        assertNotEquals(tracker.displayIdFor(furnace), tracker.displayIdFor(smoker));
+        assertEquals(tracker.displayIdFor(furnace), tracker.displayIdFor(
+                new CraftingDataStorage(furnace.type(), 9, furnace.recipe(), true)));
+    }
+
+    @Test
     void unlockUpdatesAddRemoveAndReplaceRecipeAvailability() {
         final CraftingDataTracker tracker = new CraftingDataTracker(user());
         final CraftingDataStorage locked = recipe("locked", UUID.randomUUID(), 1, false);

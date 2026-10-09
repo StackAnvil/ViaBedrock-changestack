@@ -54,6 +54,33 @@ import static org.mockito.Mockito.*;
 class InventoryRequestTrackerTest {
 
     @Test
+    void recipePlacementWaitsForLegacyOffhandConfirmationAndCursorPlacement() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
+                (proxy, method, args) -> method.getName().equals("get") ? storage.get(args[0]) : null);
+        final InventoryTracker inventory = new InventoryTracker(user);
+        final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+        storage.put(InventoryTracker.class, inventory);
+        storage.put(InventoryRequestTracker.class, requests);
+        requests.setPredictingClick(true);
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setNetId(17);
+        assertTrue(requests.canStartRecipePlacement());
+        requests.awaitLegacyOffhand(shield);
+        assertFalse(requests.canStartRecipePlacement());
+        inventory.getOffhandContainer().setItem(0, shield.copy());
+        assertTrue(requests.handleLegacyOffhandUpdate(inventory.getOffhandContainer()));
+        assertTrue(requests.canStartRecipePlacement());
+        requests.awaitLegacyOffhandTake(shield);
+        assertFalse(requests.canStartRecipePlacement());
+        inventory.getOffhandContainer().setItem(0, BedrockItem.empty());
+        assertTrue(requests.handleLegacyOffhandUpdate(inventory.getOffhandContainer()));
+        assertTrue(requests.hasLegacyOffhandCursor());
+        assertFalse(requests.canStartRecipePlacement());
+    }
+
+    @Test
     void successfulOffhandResponseOverridesContentReceivedDuringPredictionBeforeQueuedPlacement() {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(

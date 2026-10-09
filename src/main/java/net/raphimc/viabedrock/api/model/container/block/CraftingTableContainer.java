@@ -206,7 +206,7 @@ public final class CraftingTableContainer extends Container {
             final boolean maxItems) {
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
-        if (requests.hasPending()) {
+        if (!requests.canStartRecipePlacement()) {
             return false;
         }
         final InventoryContainer player = inventory.getInventoryContainer();
