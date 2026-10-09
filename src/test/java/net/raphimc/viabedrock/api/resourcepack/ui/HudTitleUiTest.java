@@ -6,15 +6,18 @@
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetTitlePacket_TitleType;
 import net.raphimc.viabedrock.protocol.storage.NativeHudTitleState;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,6 +43,53 @@ final class HudTitleUiTest {
         assertEquals(3.5, tracks.get(1).getAsJsonObject().get("duration").getAsDouble());
         assertEquals(1, tracks.get(2).getAsJsonObject().get("duration").getAsDouble());
         assertNull(new HudTitleUi(title, "", 10, 70, 20).resolve(new JsonUiProgram(List.of())));
+    }
+
+    @Test
+    void resolvesBundledTitleFactoriesWithoutServerOverrides() {
+        Assumptions.assumeTrue(HudTitleUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var resources = new ResourcePackStorage(List.of());
+        final var program = resources.getJsonUiProgram();
+        assertFalse(program.customizes("ui/hud_screen.json"));
+        final String title = UUID.randomUUID().toString();
+        final String subtitle = UUID.randomUUID().toString();
+        final var state = new NativeHudTitleState();
+        assertNull(state.update(SetTitlePacket_TitleType.Subtitle, subtitle, 0, 0, 0, resources));
+        final var message = state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources);
+        assertNotNull(message);
+        assertTrue(message.restart());
+        assertEquals(100, message.ticks());
+        final var root = JsonParser.parseString(message.scene()).getAsJsonObject().getAsJsonObject("root");
+        final var captions = new ArrayList<String>();
+        collectCaptions(root, captions);
+        assertResolvedAnimationNumbers(root);
+        assertEquals(List.of(title, subtitle), captions);
+    }
+
+    private static void assertResolvedAnimationNumbers(final JsonObject node) {
+        if (node.has("alpha_sequence")) {
+            for (final var value : node.getAsJsonArray("alpha_sequence")) {
+                final var track = value.getAsJsonObject();
+                for (final String property : List.of("duration", "from", "to")) {
+                    if (track.has(property)) {
+                        assertTrue(track.get(property).isJsonPrimitive());
+                        assertTrue(Double.isFinite(track.get(property).getAsDouble()));
+                    }
+                }
+            }
+        }
+        for (final var child : node.getAsJsonArray("children")) {
+            assertResolvedAnimationNumbers(child.getAsJsonObject());
+        }
+    }
+
+    private static void collectCaptions(final JsonObject node, final List<String> captions) {
+        if (node.has("text")) {
+            captions.add(node.get("text").getAsString());
+        }
+        for (final var child : node.getAsJsonArray("children")) {
+            collectCaptions(child.getAsJsonObject(), captions);
+        }
     }
 
     @Test

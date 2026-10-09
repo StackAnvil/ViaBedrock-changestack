@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.nio.charset.StandardCharsets;
 
-/** Resolves only title factories from an accepted HUD, preserving authored ancestors and bindings. */
+/** Resolves native title factories from the bundled and accepted HUD definitions. */
 public final class HudTitleUi implements UiBindings {
 
     private final Map<String, JsonElement> values;
@@ -30,6 +30,9 @@ public final class HudTitleUi implements UiBindings {
                 Map.entry("#collection_length", collection),
                 Map.entry("$title_text", new JsonPrimitive(title)),
                 Map.entry("$subtitle_text", new JsonPrimitive(subtitle)),
+                Map.entry("$subtitle_initially_visible", new JsonPrimitive(!subtitle.isEmpty())),
+                Map.entry("$title_alpha", new JsonPrimitive(0.6)),
+                Map.entry("$title_shadow", new JsonPrimitive(false)),
                 Map.entry("$title_fade_in_time", new JsonPrimitive(fadeIn / 20D)),
                 Map.entry("$title_stay_time", new JsonPrimitive(stay / 20D)),
                 Map.entry("$title_fade_out_time", new JsonPrimitive(fadeOut / 20D)));
@@ -44,9 +47,6 @@ public final class HudTitleUi implements UiBindings {
     }
 
     private JsonObject resolveTitle(final JsonUiProgram program) {
-        if (!program.customizes("ui/hud_screen.json")) {
-            return null;
-        }
         final JsonUiProgram.Resolution resolution = program.resolveFactory("hud.root_panel", "hud_title_text_factory", this);
         final JsonObject root = titleBranches(resolution.root());
         if (root == null || !resolution.missingTemplates().isEmpty()) {
