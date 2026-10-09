@@ -21,6 +21,27 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeActorEntityTest {
 
     @Test
+    void retainsPhysicalDimensionsSeparatelyFromScaleAndSparseActorInputs() {
+        final Entity actor = new Entity(null, 1, 2, "minecraft:npc", 3, UUID.randomUUID(), EntityTypes26_3.INTERACTION);
+        assertNull(actor.nativeActorBounds().width());
+        assertNull(actor.nativeActorBounds().height());
+        actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, .6F));
+        actor.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 2.1F));
+        final var before = actor.nativeActorBounds();
+        actor.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 3F));
+        actor.entityData().put(ActorDataIds.RESERVED_038, new EntityData(38, EntityDataTypesBedrock.FLOAT, 2F));
+        final var after = actor.nativeActorBounds();
+        assertEquals(.6F, after.width());
+        assertEquals(2.1F, before.height());
+        assertEquals(3F, after.height());
+        assertEquals(actor.nativeActorSnapshot().lifetime(), after.lifetime());
+        assertEquals(6F, NativeActorBoundsMessage.scaledDimension(after.height(), actor.nativeActorSnapshot().scale()));
+        actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.INT, 1));
+        assertNull(actor.nativeActorBounds().width());
+        assertNotEquals(before.lifetime(), new Entity(null, 1, 2, "minecraft:npc", 3, actor.javaUuid(), EntityTypes26_3.INTERACTION).nativeActorBounds().lifetime());
+    }
+
+    @Test
     void snapshotsSparseRetainedInputsAndKeepsTheActorLifetimeStable() {
         final UUID uuid = UUID.randomUUID();
         final Entity actor = new Entity(null, 1, 2, "minecraft:pig", 3, uuid, EntityTypes26_3.PIG);

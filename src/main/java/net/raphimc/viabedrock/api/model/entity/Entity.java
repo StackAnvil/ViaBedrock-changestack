@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
@@ -76,6 +77,7 @@ public class Entity {
     protected final Map<ActorDataIds, EntityData> entityData = new EnumMap<>(ActorDataIds.class);
     private final UUID nativeLifetime = UUID.randomUUID();
     private NativeActorMessage.Snapshot publishedNativeState;
+    private NativeActorBoundsMessage publishedNativeBounds;
     private String publishedNativeChannel;
     private final Map<String, Object> entityProperties = new HashMap<>();
     protected String name;
@@ -487,6 +489,26 @@ public class Entity {
             this.publishedNativeState = snapshot;
             this.publishedNativeChannel = this.nativeActorChannel();
         }
+        if (this.user.get(ChannelStorage.class).hasChannel(NativeActorBoundsMessage.CHANNEL)) {
+            final var bounds = this.nativeActorBounds();
+            if (force || !bounds.equals(this.publishedNativeBounds)) {
+                final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+                payload.write(Types.STRING, NativeActorBoundsMessage.CHANNEL);
+                payload.write(NativeActorBoundsMessage.TYPE, bounds);
+                payload.send(BedrockProtocol.class);
+                this.publishedNativeBounds = bounds;
+            }
+        }
+    }
+
+    public final NativeActorBoundsMessage nativeActorBounds() {
+        return new NativeActorBoundsMessage(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity,
+                this.nativeDimension(ActorDataIds.RESERVED_053), this.nativeDimension(ActorDataIds.RESERVED_054));
+    }
+
+    private Float nativeDimension(final ActorDataIds id) {
+        final var data = this.entityData.get(id);
+        return data != null && data.dataType() == EntityDataTypesBedrock.FLOAT && data.value() instanceof Float value ? value : null;
     }
 
     private boolean nativeStateAvailable() {

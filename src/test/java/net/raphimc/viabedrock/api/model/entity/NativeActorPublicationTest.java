@@ -16,6 +16,10 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
+import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -54,6 +58,7 @@ class NativeActorPublicationTest {
         }).when(tracker).sendNativeActorSnapshots();
         final List<String> selected = new ArrayList<>();
         final List<NativeActorMessage> messages = new ArrayList<>();
+        final List<NativeActorBoundsMessage> bounds = new ArrayList<>();
         try (var factory = mockStatic(PacketWrapper.class)) {
             factory.when(() -> PacketWrapper.create(any(PacketType.class), eq(user))).thenAnswer(call -> {
                 final var packet = spy(new PacketWrapperImpl(call.getArgument(0), null, user));
@@ -63,9 +68,13 @@ class NativeActorPublicationTest {
                         packet.writeToBuffer(bytes);
                         assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(bytes));
                         final String channel = Types.STRING.read(bytes);
-                        selected.add(channel);
-                        messages.add((channel.equals(NativeActorMessage.CURRENT_CHANNEL)
-                                ? NativeActorMessage.CURRENT_TYPE : NativeActorMessage.TYPE).read(bytes));
+                        if (channel.equals(NativeActorBoundsMessage.CHANNEL)) {
+                            bounds.add(NativeActorBoundsMessage.TYPE.read(bytes));
+                        } else {
+                            selected.add(channel);
+                            messages.add((channel.equals(NativeActorMessage.CURRENT_CHANNEL)
+                                    ? NativeActorMessage.CURRENT_TYPE : NativeActorMessage.TYPE).read(bytes));
+                        }
                         assertFalse(bytes.isReadable());
                     } finally {
                         bytes.release();
@@ -95,11 +104,37 @@ class NativeActorPublicationTest {
             assertEquals(5, messages.size());
             capability(user, "minecraft:register", NativeActorMessage.CURRENT_CHANNEL);
             assertEquals(6, messages.size());
+            capability(user, "minecraft:register", NativeActorBoundsMessage.CHANNEL);
+            assertEquals(7, messages.size());
+            assertEquals(1, bounds.size());
+            assertNull(bounds.getFirst().width());
+            actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, .6F));
+            actor.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 2.1F));
+            actor.sendNativeActorSnapshot();
+            assertEquals(7, messages.size());
+            assertEquals(2, bounds.size());
+            assertEquals(.6F, bounds.getLast().width());
+            assertEquals(2.1F, bounds.getLast().height());
+            actor.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 3F));
+            actor.sendNativeActorSnapshot();
+            actor.sendNativeActorSnapshot();
+            assertEquals(3, bounds.size());
+            assertEquals(.6F, bounds.getLast().width());
+            assertEquals(3F, bounds.getLast().height());
+            capability(user, "minecraft:unregister", NativeActorBoundsMessage.CHANNEL);
+            actor.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 4F));
+            actor.sendNativeActorSnapshot();
+            assertEquals(3, bounds.size());
+            capability(user, "minecraft:register", NativeActorBoundsMessage.CHANNEL);
+            assertEquals(4, bounds.size());
+            assertEquals(4F, bounds.getLast().height());
+            assertEquals(actor.nativeActorSnapshot().lifetime(), bounds.getLast().lifetime());
             actor.remove();
             assertInstanceOf(NativeActorMessage.Remove.class, messages.getLast());
             assertEquals(List.of(NativeActorMessage.CHANNEL, NativeActorMessage.CURRENT_CHANNEL,
                     NativeActorMessage.CHANNEL, NativeActorMessage.CURRENT_CHANNEL, NativeActorMessage.CHANNEL,
-                    NativeActorMessage.CURRENT_CHANNEL, NativeActorMessage.CURRENT_CHANNEL), selected);
+                    NativeActorMessage.CURRENT_CHANNEL, NativeActorMessage.CURRENT_CHANNEL, NativeActorMessage.CURRENT_CHANNEL,
+                    NativeActorMessage.CURRENT_CHANNEL), selected);
             assertEquals(messages.getFirst().lifetime(), messages.getLast().lifetime());
         }
     }

@@ -18,6 +18,7 @@ public final class NativeActorStates {
     private final Map<Long, UUID> runtimeIds = new HashMap<>();
     private final Map<Long, UUID> uniqueIds = new HashMap<>();
     private final Map<UUID, NativeShieldBlockingState> blocking = new HashMap<>();
+    private final Map<UUID, NativeActorBoundsMessage> bounds = new HashMap<>();
     private long tick;
     private final Map<UUID, NativeAnimationControllers> animations = new HashMap<>();
 
@@ -32,6 +33,7 @@ public final class NativeActorStates {
                 }
                 if (!previous.lifetime().equals(snapshot.lifetime()) || previous.localPlayer() != snapshot.localPlayer()) {
                     this.blocking.remove(uuid);
+                    this.bounds.remove(uuid);
                 }
                 if (!previous.lifetime().equals(snapshot.lifetime())) {
                     this.animations.remove(uuid);
@@ -70,6 +72,19 @@ public final class NativeActorStates {
         }
         this.blocking.remove(uuid);
         this.animations.remove(uuid);
+        this.bounds.remove(uuid);
+    }
+
+    public void apply(final NativeActorBoundsMessage message, final UUID localPlayer) {
+        final UUID uuid = message.localPlayer() ? java.util.Objects.requireNonNull(localPlayer) : message.uuid();
+        final var actor = this.actors.get(uuid);
+        if (actor != null && actor.lifetime().equals(message.lifetime()) && actor.localPlayer() == message.localPlayer()) {
+            this.bounds.put(uuid, message);
+        }
+    }
+
+    public NativeActorBoundsMessage bounds(final UUID uuid) {
+        return this.bounds.get(uuid);
     }
 
     /** Resolve the local Java UUID, which can differ from the transmitted player UUID. */
@@ -118,6 +133,7 @@ public final class NativeActorStates {
         this.runtimeIds.clear();
         this.uniqueIds.clear();
         this.blocking.clear();
+        this.bounds.clear();
         this.tick = 0;
         this.animations.clear();
     }
