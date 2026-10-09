@@ -806,10 +806,17 @@ public final class JsonUiProgram {
             final JsonArray animationRoots = new JsonArray();
             final JsonArray animationTracks = new JsonArray();
             final Map<String, Integer> animationIndices = new LinkedHashMap<>();
-            if (node.has("alpha") && node.get("alpha").isJsonPrimitive()
-                    && node.get("alpha").getAsJsonPrimitive().isString() && node.get("alpha").getAsString().startsWith("@")) {
-                animationRoots.add(this.animation(node.get("alpha").getAsString(), values, animationTracks, animationIndices));
-                node.addProperty("alpha", 1);
+            for (final String property : List.of("alpha", "offset", "size")) {
+                final JsonElement animationReference = node.get(property);
+                if (animationReference != null && animationReference.isJsonPrimitive() && animationReference.getAsJsonPrimitive().isString()
+                        && animationReference.getAsString().startsWith("@")) {
+                    final int root = this.animation(animationReference.getAsString(), values, animationTracks, animationIndices);
+                    if (!animationRoots.asList().contains(new JsonPrimitive(root))) {
+                        animationRoots.add(root);
+                    }
+                    // The runtime owns the animated value. Retain normal defaults before its first sample.
+                    node.remove(property);
+                }
             }
             if (node.has("anims") && node.get("anims").isJsonArray()) {
                 for (final JsonElement animationReference : node.getAsJsonArray("anims")) {
@@ -818,7 +825,10 @@ public final class JsonUiProgram {
                     }
                     final int trackCount = animationTracks.size();
                     try {
-                        animationRoots.add(this.animation(animationReference.getAsString(), values, animationTracks, animationIndices));
+                        final int root = this.animation(animationReference.getAsString(), values, animationTracks, animationIndices);
+                        if (!animationRoots.asList().contains(new JsonPrimitive(root))) {
+                            animationRoots.add(root);
+                        }
                     } catch (final MissingControlException missing) {
                         while (animationTracks.size() > trackCount) {
                             animationTracks.remove(animationTracks.size() - 1);

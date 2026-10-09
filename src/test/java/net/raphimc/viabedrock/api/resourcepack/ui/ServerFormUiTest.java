@@ -146,6 +146,25 @@ class ServerFormUiTest {
     }
 
     @Test
+    void resolvesPropertyAnimationRootsWithoutDuplicatingExplicitAnimationLists() {
+        final String animated = UI.replace("\"size\":[80,40],", "").replace("\"base_button\":{", """
+                "move":{"anim_type":"offset","from":[0,"100%y"],"to":[5,"-25%y"],"duration":1},
+                "grow":{"anim_type":"size","from":[20,20],"to":["100%",40],"duration":2},
+                "base_button":{"offset":"@move","size":"@grow","anims":["@move","@grow"],
+                """);
+        final var scene = new ServerFormUi(List.of(definitions(animated))).resolve(form("tile:One"));
+        assertNotNull(scene);
+        final var button = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject();
+        final var program = button.getAsJsonObject("animation_program");
+        assertEquals(2, program.getAsJsonArray("roots").size());
+        assertEquals(2, program.getAsJsonArray("tracks").size());
+        assertEquals(20, program.getAsJsonArray("tracks").get(1).getAsJsonObject().getAsJsonArray("from").get(0).getAsInt());
+        assertFalse(button.has("offset"));
+        assertFalse(button.has("size"));
+    }
+
+    @Test
     void resolvesRelativeAnimationSuccessorsAndCyclesWithoutDuplicatingTracks() {
         final String animated = UI.replace("\"base_button\":{", """
                 "fade":{"anim_type":"alpha","from":1,"to":0,"duration":1,"next":"@hold"},
