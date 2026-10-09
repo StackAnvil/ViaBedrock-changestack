@@ -15,6 +15,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 public record NativeNpcDialogueMessage(String responseIdentifier, String scene) {
 
     public static final String CHANNEL = "viabedrock:native_npc_dialogue";
+    public static final String EDITOR_CHANNEL = "viabedrock:native_npc_editor";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     public static final Type<NativeNpcDialogueMessage> TYPE = new Type<>(NativeNpcDialogueMessage.class) {
         @Override
