@@ -69,11 +69,15 @@ import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeBlockSection;
 
 import java.util.*;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.IntPredicate;
 import java.util.function.LongPredicate;
+import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 
@@ -1045,27 +1049,15 @@ public class ChunkTracker extends StoredObject {
         return water;
     }
 
-    private void submitLightUpdate(final long chunkKey) {
+    private void submitLightUpdate(final long chunkKey, final LightUpdateTask task) {
         final ChunkPosition position = new ChunkPosition(chunkKey);
         final BedrockChunk chunk = this.chunks.get(chunkKey);
         final long version = this.lightVersions.getOrDefault(chunkKey, 0L);
         final LightSnapshot snapshot = this.snapshotRegionStates(position.chunkX(), position.chunkZ());
         this.pendingLightComputations.add(chunkKey);
-        LIGHT_EXECUTOR.execute(() -> {
-            ChunkLight light = null;
-            Throwable failure = null;
-            try {
-                light = LightEngine.computeCenterLight(snapshot.states(), snapshot.secondaryWater(), this.worldHeight >> 4, this.skyLight,
-                    this.blockLightEmission, this.blockOpacity);
-            } catch (final Throwable e) {
-                failure = e;
-            } finally {
-                LIGHT_SLOTS.release();
-            }
-
-            final ChunkLight result = light;
-            final Throwable error = failure;
-            this.user().getChannel().eventLoop().execute(() -> {
+        task.execute(LIGHT_EXECUTOR, this.user().getChannel().eventLoop(),
+            () -> LightEngine.computeCenterLight(snapshot.states(), snapshot.secondaryWater(), this.worldHeight >> 4, this.skyLight,
+                this.blockLightEmission, this.blockOpacity), (result, error) -> {
                 this.pendingLightComputations.remove(chunkKey);
                 if (!this.user().getChannel().isActive() || this.user().get(ChunkTracker.class) != this) {
                     return;
@@ -1095,7 +1087,6 @@ public class ChunkTracker extends StoredObject {
                 this.writeLightData(lightUpdate, lightData);
                 lightUpdate.send(BedrockProtocol.class);
             });
-        });
     }
 
     private int[][] getJavaBlockStates(final BedrockChunk chunk) {
@@ -1113,13 +1104,12 @@ public class ChunkTracker extends StoredObject {
 
     /**
      * Converts the bedrock block states of a chunk section into java block states, indexed with
-     * {@code y * 256 | z * 16 | x}.
+     * {@code y * 256 | z * 16 | x}. Uniform sections retain only their one state.
      */
     private int[] buildJavaBlockStates(final BedrockChunkSection section) {
-        final int[] states = new int[ChunkSection.SIZE];
         final List<DataPalette> blockPalettes = section.palettes(PaletteType.BLOCKS);
         if (blockPalettes.isEmpty()) {
-            return states; // All air
+            return new int[]{ProtocolConstants.JAVA_AIR_ID}; // All air
         }
 
         final BlockStateRewriter blockStateRewriter = this.user().get(BlockStateRewriter.class);
@@ -1129,6 +1119,10 @@ public class ChunkTracker extends StoredObject {
             final int javaId = blockStateRewriter.javaId(layer0.idByIndex(i));
             entryJavaIds[i] = javaId != -1 ? javaId : ProtocolConstants.JAVA_AIR_ID;
         }
+        if (layer0.size() == 1 && blockPalettes.size() == 1) {
+            return entryJavaIds;
+        }
+        final int[] states = new int[ChunkSection.SIZE];
         if (layer0.size() == 1) {
             if (entryJavaIds[0] != ProtocolConstants.JAVA_AIR_ID) {
                 Arrays.fill(states, entryJavaIds[0]);
@@ -1163,7 +1157,16 @@ public class ChunkTracker extends StoredObject {
                 }
             }
         }
-        return states;
+        return compactUniformSection(states);
+    }
+
+    static int[] compactUniformSection(final int[] states) {
+        for (int i = 1; i < states.length; i++) {
+            if (states[i] != states[0]) {
+                return states;
+            }
+        }
+        return new int[]{states[0]};
     }
 
     private void invalidateJavaBlockStates(final int chunkX, final int subChunkY, final int chunkZ) {
@@ -1262,19 +1265,27 @@ public class ChunkTracker extends StoredObject {
             this.sendChunk(chunkPos.chunkX(), chunkPos.chunkZ());
         }
 
-        while (!this.lightDirtyChunks.isEmpty() && System.nanoTime() < deadline && LIGHT_SLOTS.tryAcquire()) {
+        while (!this.lightDirtyChunks.isEmpty() && System.nanoTime() < deadline) {
+            final LightUpdateTask task = LightUpdateTask.reserve(LIGHT_SLOTS);
+            if (task == null) {
+                break;
+            }
             final OptionalLong update = takeLightUpdate(this.lightDirtyChunks, this.pendingLightComputations, this.chunkLight::containsKey);
             if (update.isEmpty()) {
-                LIGHT_SLOTS.release();
+                task.close();
                 break;
             }
             final long chunkKey = update.getAsLong();
             try {
-                this.submitLightUpdate(chunkKey);
+                this.submitLightUpdate(chunkKey, task);
             } catch (final RuntimeException e) {
                 this.pendingLightComputations.remove(chunkKey);
-                LIGHT_SLOTS.release();
+                task.close();
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Could not submit chunk light update", e);
+            } catch (final Error failure) {
+                this.pendingLightComputations.remove(chunkKey);
+                task.close();
+                throw failure;
             }
         }
     }
@@ -1592,6 +1603,60 @@ public class ChunkTracker extends StoredObject {
                 }
             }
         }
+    }
+
+    static final class LightUpdateTask implements AutoCloseable {
+
+        private final Semaphore slots;
+        private final AtomicBoolean completed = new AtomicBoolean();
+
+        private LightUpdateTask(final Semaphore slots) {
+            this.slots = slots;
+        }
+
+        static LightUpdateTask reserve(final Semaphore slots) {
+            return slots.tryAcquire() ? new LightUpdateTask(slots) : null;
+        }
+
+        void execute(final Executor worker, final Executor completion, final Supplier<ChunkLight> calculation,
+                     final BiConsumer<ChunkLight, Throwable> update) {
+            try {
+                worker.execute(() -> {
+                    ChunkLight light = null;
+                    Throwable failure = null;
+                    try {
+                        light = calculation.get();
+                    } catch (final Throwable error) {
+                        failure = error;
+                    }
+                    final ChunkLight result = light;
+                    final Throwable error = failure;
+                    try {
+                        completion.execute(() -> {
+                            try {
+                                update.accept(result, error);
+                            } finally {
+                                this.close();
+                            }
+                        });
+                    } catch (final RuntimeException | Error rejected) {
+                        this.close();
+                        throw rejected;
+                    }
+                });
+            } catch (final RuntimeException | Error rejected) {
+                this.close();
+                throw rejected;
+            }
+        }
+
+        @Override
+        public void close() {
+            if (this.completed.compareAndSet(false, true)) {
+                this.slots.release();
+            }
+        }
+
     }
 
     private record LightSnapshot(int[][][] states, BitSet[][] secondaryWater) {

@@ -17,16 +17,86 @@
  */
 package net.raphimc.viabedrock.api.chunk.light;
 
+import com.sun.management.ThreadMXBean;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.lang.management.ManagementFactory;
 import java.util.BitSet;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class LightEngineTest {
+
+    @Test
+    void fullHeightAirRegionsReuseUniformOutputsWithinThreeWorkingBuffers() {
+        final var threadBean = ManagementFactory.getThreadMXBean();
+        assumeTrue(threadBean instanceof ThreadMXBean);
+        final var allocations = (ThreadMXBean) threadBean;
+        assumeTrue(allocations.isThreadAllocatedMemorySupported());
+        allocations.setThreadAllocatedMemoryEnabled(true);
+        final int[][][] region = new int[9][24][];
+        for (final int[][] chunk : region) {
+            for (int section = 0; section < chunk.length; section++) {
+                chunk[section] = new int[]{0};
+            }
+        }
+        final byte[] emission = {0};
+        final byte[] opacity = {0};
+        final long thread = Thread.currentThread().threadId();
+        for (int run = 0; run < 8; run++) {
+            final long before = allocations.getThreadAllocatedBytes(thread);
+            final ChunkLight light = LightEngine.computeCenterLight(region, 24, true, emission, opacity);
+            final long allocated = allocations.getThreadAllocatedBytes(thread) - before;
+            assertTrue(allocated <= 3L * 48 * 48 * 384 + 256_000, () -> "Allocated " + allocated + " bytes");
+            for (int section = 0; section < light.skyLightLength(); section++) {
+                assertSame(ChunkLight.FULL, light.skyLight(section));
+                assertNull(light.blockLight(section));
+            }
+        }
+    }
+
+    @Test
+    void compactUniformSectionsPreserveFullAndIncrementalLightAcrossBorders() {
+        final byte[] emission = {0, 0, 14, 0};
+        final byte[] opacity = {0, 15, 0, 2};
+        final int[][][] expanded = new int[9][2][4096];
+        final int[][][] compact = new int[9][2][];
+        for (int chunk = 0; chunk < 9; chunk++) {
+            final int state = chunk == 0 ? 1 : chunk == 1 ? 3 : 0;
+            for (int section = 0; section < 2; section++) {
+                Arrays.fill(expanded[chunk][section], state);
+                compact[chunk][section] = new int[]{state};
+            }
+        }
+        for (final boolean skyLight : new boolean[]{false, true}) {
+            final ChunkLight[] expected = LightEngine.computeRegionLight(expanded, 2, skyLight, emission, opacity);
+            final ChunkLight[] actual = LightEngine.computeRegionLight(compact, 2, skyLight, emission, opacity);
+            assertLightEquals(expected, actual);
+            expanded[4][0][(8 << 8) | (8 << 4) | 15] = 2;
+            compact[4][0] = expanded[4][0].clone();
+            final ChunkLight[] brightened = LightEngine.brightenBlockLight(compact, 2, 15, 8, 8, 14, opacity, actual);
+            assertLightEquals(LightEngine.computeRegionLight(expanded, 2, skyLight, emission, opacity), brightened);
+            assertEquals(13, nibble(brightened[5].blockLight(1), 0, 8, 8));
+            expanded[4][0][(8 << 8) | (8 << 4) | 15] = 0;
+            compact[4][0] = new int[]{0};
+        }
+    }
+
+    private static void assertLightEquals(final ChunkLight[] expected, final ChunkLight[] actual) {
+        for (int chunk = 0; chunk < 9; chunk++) {
+            for (int section = 0; section < expected[chunk].skyLightLength(); section++) {
+                assertArrayEquals(expected[chunk].skyLight(section), actual[chunk].skyLight(section));
+                assertArrayEquals(expected[chunk].blockLight(section), actual[chunk].blockLight(section));
+            }
+        }
+    }
 
     @Test
     void centerOnlyOutputMatchesFullRegionAcrossChunkBorders() {

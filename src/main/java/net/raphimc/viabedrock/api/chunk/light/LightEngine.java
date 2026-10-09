@@ -52,6 +52,7 @@ public final class LightEngine {
      *                      {@code chunkIndex = (chunkZOffset + 1) * 3 + (chunkXOffset + 1)} and
      *                      {@code blockIndex = y * 256 | z * 16 | x}. Chunks and sections that have
      *                      not been loaded are {@code null} and are treated as fully opaque.
+     *                      Uniform sections may contain only their one block state.
      * @param sectionCount  The amount of chunk sections of a chunk column
      * @param skyLight      Whether the dimension has sky light
      * @param emissionTable Light emission (0-15) per java block state id
@@ -190,7 +191,8 @@ public final class LightEngine {
         if (chunk == null || chunk[y >> 4] == null) {
             return 15;
         }
-        final int state = chunk[y >> 4][((y & 15) << 8) | ((z & 15) << 4) | (x & 15)];
+        final int[] section = chunk[y >> 4];
+        final int state = section[section.length == 1 ? 0 : ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)];
         return opacityTable[state] & 0xFF;
     }
 
@@ -205,15 +207,14 @@ public final class LightEngine {
         final int height = sectionCount << 4;
         // Block index scheme: (y * REGION_SIZE + z) * REGION_SIZE + x
         final byte[] opacity = new byte[REGION_SIZE * REGION_SIZE * height];
-        final byte[] emission = new byte[opacity.length];
+        final byte[] blockLightData = new byte[opacity.length];
         Arrays.fill(opacity, (byte) 15); // Unloaded chunks are treated as fully opaque
-        fillRegion(regionStates, opacity, emission, emissionTable, opacityTable, height);
+        fillRegion(regionStates, opacity, blockLightData, emissionTable, opacityTable, height);
         if (secondaryWater != null) {
             applySecondaryWater(opacity, secondaryWater);
         }
 
         final byte[] skyLightData = skyLight ? new byte[opacity.length] : null;
-        final byte[] blockLightData = new byte[opacity.length];
 
         final IntQueue queue = new IntQueue();
         if (skyLightData != null) {
@@ -223,7 +224,7 @@ public final class LightEngine {
             propagate(skyLightData, opacity, queue, height, true);
             queue.clear();
         }
-        seedBlockLight(blockLightData, emission, queue, height);
+        enqueueBlockLightSources(blockLightData, queue);
         propagate(blockLightData, opacity, queue, height, false);
 
         final ChunkLight[] results = new ChunkLight[9];
@@ -394,14 +395,13 @@ public final class LightEngine {
         }
     }
 
-    private static void seedBlockLight(final byte[] blockLight, final byte[] emission, final IntQueue queue, final int height) {
-        for (int index = 0; index < emission.length; index++) {
-            final int level = emission[index] & 0xFF;
+    private static void enqueueBlockLightSources(final byte[] blockLight, final IntQueue queue) {
+        for (int index = 0; index < blockLight.length; index++) {
+            final int level = blockLight[index] & 0xFF;
             if (level == 0) {
                 continue;
             }
 
-            blockLight[index] = (byte) level;
             if (level > 1) {
                 final int y = index / REGION_SIZE_SQUARED;
                 final int remainder = index % REGION_SIZE_SQUARED;
@@ -487,37 +487,33 @@ public final class LightEngine {
      * returned for fully lit sections.
      */
     private static byte[] extractSection(final byte[] light, final int baseX, final int baseZ, final int sectionIndex, final int height) {
-        final byte[] data = new byte[LIGHT_LENGTH];
-        boolean allZero = true;
-        boolean allFifteen = true;
-
-        for (int y = 0; y < 16; y++) {
+        final int firstLevel = light[(sectionIndex << 4) * REGION_SIZE_SQUARED + baseZ * REGION_SIZE + baseX] & 0xFF;
+        boolean uniform = firstLevel == 0 || firstLevel == 15;
+        for (int y = 0; y < 16 && uniform; y++) {
             final int layerBase = ((sectionIndex << 4) + y) * REGION_SIZE_SQUARED;
-            for (int z = 0; z < 16; z++) {
-                int index = layerBase + (baseZ + z) * REGION_SIZE + baseX;
-                for (int x = 0; x < 16; x++, index++) {
-                    final int level = light[index] & 0xFF;
-                    final int byteIndex = (y << 7) | (z << 3) | (x >> 1);
-                    if ((x & 1) == 0) {
-                        data[byteIndex] |= (byte) level;
-                    } else {
-                        data[byteIndex] |= (byte) (level << 4);
-                    }
-                    if (level != 0) {
-                        allZero = false;
-                    }
-                    if (level != 15) {
-                        allFifteen = false;
+            for (int z = 0; z < 16 && uniform; z++) {
+                final int rowBase = layerBase + (baseZ + z) * REGION_SIZE + baseX;
+                for (int x = 0; x < 16; x++) {
+                    if ((light[rowBase + x] & 0xFF) != firstLevel) {
+                        uniform = false;
+                        break;
                     }
                 }
             }
         }
-
-        if (allZero) {
-            return null;
+        if (uniform) {
+            return firstLevel == 0 ? null : ChunkLight.FULL;
         }
-        if (allFifteen) {
-            return ChunkLight.FULL;
+
+        final byte[] data = new byte[LIGHT_LENGTH];
+        for (int y = 0; y < 16; y++) {
+            final int layerBase = ((sectionIndex << 4) + y) * REGION_SIZE_SQUARED;
+            for (int z = 0; z < 16; z++) {
+                int index = layerBase + (baseZ + z) * REGION_SIZE + baseX;
+                for (int x = 0; x < 16; x += 2, index += 2) {
+                    data[(y << 7) | (z << 3) | (x >> 1)] = (byte) (light[index] | light[index + 1] << 4);
+                }
+            }
         }
         return data;
     }

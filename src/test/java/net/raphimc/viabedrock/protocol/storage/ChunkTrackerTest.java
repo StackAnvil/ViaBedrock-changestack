@@ -10,6 +10,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.raphimc.viabedrock.api.chunk.light.ChunkLight;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.libs.fastutil.longs.LongLinkedOpenHashSet;
 import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
@@ -19,13 +20,116 @@ import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.ArrayDeque;
+import java.util.Queue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ChunkTrackerTest {
+
+    @Test
+    void slowResultDeliveryBoundsRetainedLightJobsAcrossRepeatedSubmissionBursts() {
+        final Semaphore slots = new Semaphore(2);
+        final ManualExecutor workers = new ManualExecutor();
+        final ManualExecutor completion = new ManualExecutor();
+        final AtomicInteger applied = new AtomicInteger();
+        for (int burst = 0; burst < 32; burst++) {
+            for (int submission = 0; submission < 1000; submission++) {
+                final var task = ChunkTracker.LightUpdateTask.reserve(slots);
+                if (task != null) {
+                    task.execute(workers, completion, () -> new ChunkLight(24, true), (_, error) -> {
+                        assertNull(error);
+                        applied.incrementAndGet();
+                    });
+                }
+                workers.drain();
+                assertEquals(0, workers.tasks.size());
+                assertTrue(completion.tasks.size() <= 2);
+            }
+            assertEquals(0, slots.availablePermits());
+            assertEquals(2, completion.tasks.size());
+            completion.drain();
+            assertEquals(2, slots.availablePermits());
+            assertEquals((burst + 1) * 2, applied.get());
+        }
+    }
+
+    @Test
+    void abandonedTrackerResultsReleaseCapacityAfterDeliveryWithoutApplyingOldLight() {
+        final Semaphore slots = new Semaphore(1);
+        final ManualExecutor workers = new ManualExecutor();
+        final ManualExecutor completion = new ManualExecutor();
+        final AtomicBoolean currentTracker = new AtomicBoolean(true);
+        final AtomicInteger applied = new AtomicInteger();
+        final var task = ChunkTracker.LightUpdateTask.reserve(slots);
+        task.execute(workers, completion, () -> new ChunkLight(24, true), (_, _) -> {
+            if (currentTracker.get()) {
+                applied.incrementAndGet();
+            }
+        });
+        workers.drain();
+        currentTracker.set(false); // Disconnect or a replaced dimension tracker discards this result.
+        assertNull(ChunkTracker.LightUpdateTask.reserve(slots));
+        completion.drain();
+        assertEquals(0, applied.get());
+        assertEquals(1, slots.availablePermits());
+        task.close(); // Cleanup after a failed submit cannot release the same capacity twice.
+        assertEquals(1, slots.availablePermits());
+        final var replacement = ChunkTracker.LightUpdateTask.reserve(slots);
+        replacement.execute(workers, completion, () -> new ChunkLight(24, false), (_, _) -> applied.incrementAndGet());
+        workers.drain();
+        completion.drain();
+        assertEquals(1, applied.get());
+        assertEquals(1, slots.availablePermits());
+    }
+
+    @Test
+    void calculationFailureAndRejectedExecutorsReturnExactlyOnePermit() {
+        final Semaphore slots = new Semaphore(1);
+        final ManualExecutor workers = new ManualExecutor();
+        final ManualExecutor completion = new ManualExecutor();
+        final RuntimeException failure = new IllegalStateException();
+        final var failed = ChunkTracker.LightUpdateTask.reserve(slots);
+        failed.execute(workers, completion, () -> {
+            throw failure;
+        }, (light, error) -> {
+            assertNull(light);
+            assertSame(failure, error);
+        });
+        workers.drain();
+        assertEquals(0, slots.availablePermits());
+        completion.drain();
+        assertEquals(1, slots.availablePermits());
+
+        final Executor rejected = _ -> {
+            throw new RejectedExecutionException();
+        };
+        final var rejectedWorker = ChunkTracker.LightUpdateTask.reserve(slots);
+        assertThrows(RejectedExecutionException.class,
+                () -> rejectedWorker.execute(rejected, completion, () -> new ChunkLight(24, false), (_, _) -> { }));
+        assertEquals(1, slots.availablePermits());
+        final var rejectedCompletion = ChunkTracker.LightUpdateTask.reserve(slots);
+        rejectedCompletion.execute(workers, rejected, () -> new ChunkLight(24, false), (_, _) -> { });
+        assertThrows(RejectedExecutionException.class, workers::drain);
+        assertEquals(1, slots.availablePermits());
+        final var failedApplication = ChunkTracker.LightUpdateTask.reserve(slots);
+        assertThrows(IllegalStateException.class, () -> failedApplication.execute(Runnable::run, Runnable::run,
+                () -> new ChunkLight(24, false), (_, _) -> {
+                    throw failure;
+                }));
+        assertEquals(1, slots.availablePermits());
+    }
 
     @Test
     void retainsReplacementLightingWhileAnOlderJobIsStillPending() {
@@ -117,6 +221,23 @@ class ChunkTrackerTest {
         palette.addId(blockId);
         section.addPalette(PaletteType.BLOCKS, palette);
         return section;
+    }
+
+    private static final class ManualExecutor implements Executor {
+
+        private final Queue<Runnable> tasks = new ArrayDeque<>();
+
+        @Override
+        public void execute(final Runnable task) {
+            this.tasks.add(task);
+        }
+
+        private void drain() {
+            while (!this.tasks.isEmpty()) {
+                this.tasks.remove().run();
+            }
+        }
+
     }
 
 }
