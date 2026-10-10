@@ -129,15 +129,20 @@ public class ConvertedResourcePackCache {
         if (existing != null) {
             return existing;
         }
-        final CompletableFuture<Pack> future = this.executor.submit(() ->
-                this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage) : this.convert(storage));
+        final CompletableFuture<Pack> future = new CompletableFuture<>();
         this.pending.put(key, future);
-        future.whenComplete((pack, error) -> {
+        this.executor.submit(() -> this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage) : this.convert(storage)).whenComplete((pack, error) -> {
             synchronized (this) {
                 this.pending.remove(key, future);
                 if (error == null && !this.stopped) {
                     this.retain(key, pack);
                 }
+            }
+            // Callers must observe retention and eviction before requesting another conversion.
+            if (error == null) {
+                future.complete(pack);
+            } else {
+                future.completeExceptionally(error);
             }
         });
         return future;

@@ -370,6 +370,39 @@ class ConvertedResourcePackCacheTest {
     }
 
     @Test
+    void completesCacheBookkeepingBeforeCallerContinuations() throws Exception {
+        final CountDownLatch finishConversion = new CountDownLatch(1);
+        final AtomicInteger conversions = new AtomicInteger();
+        final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(this.directory,
+                ViaBedrockConfig.PackCacheMode.MEMORY, storage -> {
+                    if (conversions.incrementAndGet() == 1) {
+                        try {
+                            if (!finishConversion.await(5, TimeUnit.SECONDS)) {
+                                throw new IllegalStateException("Conversion was not released");
+                            }
+                        } catch (final InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new CompletionException(e);
+                        }
+                    }
+                    return new InMemoryContent();
+                }, 0, 0);
+        try {
+            final ResourcePackStorage storage = new ResourcePackStorage(List.of());
+            final var first = cache.prepare("uncached", storage);
+            final var retry = first.thenApply(pack -> cache.prepare("uncached", storage));
+            finishConversion.countDown();
+            final var next = retry.get(5, TimeUnit.SECONDS);
+            assertNotSame(first, next);
+            next.get(5, TimeUnit.SECONDS);
+            assertEquals(2, conversions.get());
+        } finally {
+            finishConversion.countDown();
+            cache.stop();
+        }
+    }
+
+    @Test
     void memoryBudgetEvictsArchivesAndSkipsOversizedResults() {
         final AtomicInteger conversions = new AtomicInteger();
         final Function<ResourcePackStorage, Content> converter = storage -> {
