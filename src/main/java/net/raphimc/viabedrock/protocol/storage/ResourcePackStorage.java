@@ -77,7 +77,7 @@ public class ResourcePackStorage implements StorableObject {
                                 final Set<ResourcePack> sourceServers) {
         for (ResourcePack builtinImages : builtinImagesBottomToTop) {
             for (String path : builtinImages.content().getFilesDeep("", "")) {
-                if (!path.equals("manifest.json") && !(path.startsWith("textures/")
+                if (!path.equals("manifest.json") && !path.equals("textures/item_texture.json") && !path.equals("textures/terrain_texture.json") && !(path.startsWith("textures/")
                         && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")
                         || (path.startsWith("textures/ui/") && path.endsWith(".json")
                         && builtinImages.content().contains(path.substring(0, path.length() - 5) + ".png"))))

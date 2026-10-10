@@ -30,6 +30,7 @@ public class TextureDefinitions {
 
     private final Map<String, List<ItemTextureDefinition>> itemTextures = new HashMap<>();
     private final Map<String, String> terrainTextures = new HashMap<>();
+    private final Map<String, List<String>> terrainTextureVariants = new HashMap<>();
     private final Set<String> serverTerrainTextures = new HashSet<>();
 
     public TextureDefinitions(final ResourcePackStorage resourcePackStorage) {
@@ -46,6 +47,16 @@ public class TextureDefinitions {
                             final String path = firstTexturePath(entry.getValue().getAsJsonObject().get("textures"));
                             if (path != null) {
                                 this.terrainTextures.put(entry.getKey(), path);
+                                final JsonElement textures = entry.getValue().getAsJsonObject().get("textures");
+                                if (textures.isJsonArray()) {
+                                    final List<String> variants = new ArrayList<>();
+                                    for (final JsonElement texture : textures.getAsJsonArray()) {
+                                        variants.add(firstTexturePath(texture));
+                                    }
+                                    this.terrainTextureVariants.put(entry.getKey(), Collections.unmodifiableList(variants));
+                                } else {
+                                    this.terrainTextureVariants.remove(entry.getKey());
+                                }
                                 if (resourcePackStorage.isServerPack(pack)) {
                                     this.serverTerrainTextures.add(entry.getKey());
                                 }
@@ -98,6 +109,15 @@ public class TextureDefinitions {
 
     public Map<String, String> terrainTextures() {
         return Collections.unmodifiableMap(this.terrainTextures);
+    }
+
+    /** Bedrock auxiliary values select atlas entries, while a scalar override applies to every variant. */
+    public String terrainTexture(final String name, final int index) {
+        if (index < 0) {
+            return null;
+        }
+        final List<String> variants = this.terrainTextureVariants.get(name);
+        return variants == null ? this.terrainTextures.get(name) : index < variants.size() ? variants.get(index) : null;
     }
 
     public Set<String> serverTerrainTextures() {

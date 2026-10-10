@@ -310,8 +310,11 @@ class ModelResourceAssetsTest {
     }
 
     @Test
-    void rejectsMetadataInTheImageBaseline() {
+    void acceptsRequiredTextureAtlasesButRejectsUnrelatedBaselineMetadata() {
         final ResourcePack builtin = itemAtlas("textures/items/nativeBottle");
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(), List.of(builtin));
+        assertEquals("textures/items/nativeBottle", storage.getTextures().itemTextures().get("example:icon").getFirst().texturePath());
+        builtin.content().putString("textures/unrelated.json", "{}");
         assertThrows(IllegalArgumentException.class, () -> new ResourcePackStorage(List.of(), List.of(builtin)));
     }
 

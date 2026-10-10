@@ -39,6 +39,34 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void boundOpacityAndPropagationRemainLocalToEachControl() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","alpha":0.9,"bindings":[
+                  {"binding_name":"#opacity","binding_name_override":"#alpha"},
+                  {"binding_name":"#propagate","binding_name_override":"#propagateAlpha"}],"controls":[
+                  {"icon":{"type":"image","texture":"textures/ui/icon"}},
+                  {"caption":{"type":"label","alpha":0.8,"bindings":[{"binding_type":"view",
+                    "source_property_name":"(#opacity / 2)","target_property_name":"#alpha"}]}}]}}
+                """);
+        final var bindings = new Bindings();
+        bindings.globals().put("#opacity", new JsonPrimitive(0.4F));
+        bindings.globals().put("#propagate", new JsonPrimitive(true));
+        final var resolved = ui.resolve("example.root", bindings).root();
+        assertEquals(0.4F, resolved.get("alpha").getAsFloat());
+        assertTrue(resolved.get("propagate_alpha").getAsBoolean());
+        final var children = resolved.getAsJsonArray("children");
+        assertEquals(1, children.get(0).getAsJsonObject().get("alpha").getAsDouble());
+        assertFalse(children.get(0).getAsJsonObject().get("propagate_alpha").getAsBoolean());
+        assertEquals(0.2F, children.get(1).getAsJsonObject().get("alpha").getAsFloat());
+
+        bindings.globals().put("#opacity", new JsonPrimitive(0));
+        bindings.globals().put("#propagate", new JsonPrimitive(false));
+        final var hidden = ui.resolve("example.root", bindings).root();
+        assertEquals(0, hidden.get("alpha").getAsDouble());
+        assertFalse(hidden.get("propagate_alpha").getAsBoolean());
+    }
+
+    @Test
     void namedCollectionsKeepIndependentLengthsAndNestedParentBindings() {
         final var resolved = program(UI).resolve("example.root", new Bindings());
         final var children = resolved.root().getAsJsonArray("children");

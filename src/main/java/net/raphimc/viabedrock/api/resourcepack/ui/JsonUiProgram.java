@@ -880,6 +880,10 @@ public final class JsonUiProgram {
             values.putAll(this.bindings.variables(selectedScope));
             values.put("#visible", control.has("visible") ? resolveValue(control.get("visible"), values, 0) : new JsonPrimitive(true));
             values.put("#enabled", control.has("enabled") ? resolveValue(control.get("enabled"), values, 0) : new JsonPrimitive(true));
+            // Native render bindings belong to the current control, not the inherited binding scope.
+            values.put("#alpha", control.has("alpha") ? resolveValue(control.get("alpha"), values, 0) : new JsonPrimitive(1));
+            values.put("#propagateAlpha", control.has("propagate_alpha")
+                    ? resolveValue(control.get("propagate_alpha"), values, 0) : new JsonPrimitive(false));
             this.bind(control, values, selectedScope);
             this.controls.put(name, new HashMap<>(values));
             if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
@@ -896,13 +900,14 @@ public final class JsonUiProgram {
                 }
                 node.add(entry.getKey(), resolveValue(entry.getValue(), values, 0));
             }
-            for (final String property : List.of("text", "hover_text", "texture", "texture_file_system", "visible", "enabled", "collection_length", "maximum_grid_items", "toggle_state", "slider_value", "slider_steps", "slider_text", "text_edit_box_text", "item_id_aux", "touch_progress_bar_visible", "progress_bar_visible", "progress_bar_total_amount", "progress_bar_current_amount", "disabled_filter_visible")) {
+            for (final String property : List.of("text", "hover_text", "texture", "texture_file_system", "visible", "enabled", "alpha", "collection_length", "maximum_grid_items", "toggle_state", "slider_value", "slider_steps", "slider_text", "text_edit_box_text", "item_id_aux", "touch_progress_bar_visible", "progress_bar_visible", "progress_bar_total_amount", "progress_bar_current_amount", "disabled_filter_visible")) {
                 if (values.containsKey("#" + property)) {
                     final JsonElement value = values.get("#" + property);
                     node.add(property, property.equals("collection_length") && value.isJsonArray()
                             ? new JsonPrimitive(value.getAsJsonArray().size()) : value);
                 }
             }
+            node.add("propagate_alpha", values.get("#propagateAlpha"));
             if (control.has("property_bag")) {
                 node.add("property_bag", resolveValue(control.get("property_bag"), values, 0));
             }
