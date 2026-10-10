@@ -40,6 +40,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.Map;
@@ -58,6 +59,9 @@ public class ConvertedResourcePackCache {
     // Advance when the set or format of emitted resources changes independently of converter profiles.
     private static final int RESOURCE_FORMAT_VERSION = 6;
 
+    private static final long MAX_CACHED_BYTES = 64L * 1024 * 1024;
+    private static final int MAX_CACHED_ENTRIES = 4;
+
     private final Path directory;
     private final String conversionVersion;
     private final ViaBedrockConfig.PackCacheMode mode;
@@ -68,6 +72,8 @@ public class ConvertedResourcePackCache {
         return thread;
     });
     private final ConcurrentHashMap<String, CompletableFuture<Pack>> pending = new ConcurrentHashMap<>();
+    private final Map<String, CachedPack> completed = new LinkedHashMap<>(16, .75F, true);
+    private long cachedBytes;
 
     public ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode) {
         this(directory, mode, storage -> {
@@ -98,21 +104,52 @@ public class ConvertedResourcePackCache {
             return CompletableFuture.supplyAsync(() -> this.convert(storage), this.executor);
         }
         return CompletableFuture.supplyAsync(() -> fingerprint(storage, this.conversionVersion), this.executor).thenCompose(key -> {
-            final CompletableFuture<Pack> future = this.pending.computeIfAbsent(key, ignored -> CompletableFuture.supplyAsync(() ->
-                    this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage) : this.convert(storage), this.executor));
-            return future.thenApply(pack -> {
+            final Pack cached = this.cached(key);
+            final CompletableFuture<Pack> future = cached != null ? CompletableFuture.completedFuture(cached)
+                    : this.pending.computeIfAbsent(key, ignored -> CompletableFuture.supplyAsync(() ->
+                            this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage) : this.convert(storage), this.executor));
+            return future.whenComplete((pack, error) -> {
+                if (error == null && cached == null) {
+                    this.retain(key, pack);
+                }
+                this.pending.remove(key, future);
+            }).thenApply(pack -> {
                 storage.getConverterData().putAll(pack.converterData());
                 return pack;
-            }).whenComplete((pack, error) -> {
-                if (error != null) {
-                    this.pending.remove(key, future);
-                }
             });
         });
     }
 
+    private synchronized Pack cached(final String key) {
+        final CachedPack cached = this.completed.get(key);
+        return cached == null ? null : cached.pack();
+    }
+
+    private void retain(final String key, final Pack pack) {
+        // Bound archive bytes and serialized metadata as well as entry count. Disk ZIPs stay on disk.
+        final long weight = (pack.bytes() == null ? 0 : pack.bytes().length)
+                + 2L * ConverterDataManifest.encode(pack.converterData()).toString().length();
+        synchronized (this) {
+            if (this.executor.isShutdown() || weight > MAX_CACHED_BYTES) {
+                return;
+            }
+            final CachedPack previous = this.completed.put(key, new CachedPack(pack, weight));
+            this.cachedBytes += weight - (previous == null ? 0 : previous.weight());
+            final var entries = this.completed.entrySet().iterator();
+            while (this.completed.size() > MAX_CACHED_ENTRIES || this.cachedBytes > MAX_CACHED_BYTES) {
+                this.cachedBytes -= entries.next().getValue().weight();
+                entries.remove();
+            }
+        }
+    }
+
     public void stop() {
         this.executor.shutdownNow();
+        this.pending.clear();
+        synchronized (this) {
+            this.completed.clear();
+            this.cachedBytes = 0;
+        }
     }
 
     private Pack loadOrConvert(final String key, final ResourcePackStorage storage) {
@@ -268,6 +305,8 @@ public class ConvertedResourcePackCache {
             throw new IllegalStateException(algorithm + " is not available", e);
         }
     }
+
+    private record CachedPack(Pack pack, long weight) { }
 
     public record Pack(Path path, byte[] bytes, long size, String sha1, UUID id, Map<String, Object> converterData) {
 

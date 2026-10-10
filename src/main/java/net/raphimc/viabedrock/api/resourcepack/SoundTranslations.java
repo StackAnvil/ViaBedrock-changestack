@@ -15,8 +15,14 @@ import java.util.Map;
 public final class SoundTranslations {
 
     private final Map<String, Map<String, String>> languages = new HashMap<>();
+    private final SoundTranslations inherited;
 
     public SoundTranslations(final List<Map<String, byte[]>> packs) {
+        this(null, packs);
+    }
+
+    private SoundTranslations(final SoundTranslations inherited, final List<Map<String, byte[]>> packs) {
+        this.inherited = inherited;
         for (final Map<String, byte[]> pack : packs) {
             for (final Map.Entry<String, byte[]> entry : pack.entrySet()) {
                 final String path = entry.getKey();
@@ -41,12 +47,24 @@ public final class SoundTranslations {
         }
     }
 
+    public SoundTranslations withOverrides(final List<Map<String, byte[]>> packs) {
+        final boolean hasLanguages = packs.stream().flatMap(pack -> pack.keySet().stream())
+                .anyMatch(path -> path.startsWith("texts/") && path.endsWith(".lang") && path.indexOf('/', 6) < 0);
+        return hasLanguages ? new SoundTranslations(this, packs) : this;
+    }
+
     public String translate(final String key, final String locale) {
-        final Map<String, String> selected = this.languages.get(locale.toLowerCase(Locale.ROOT));
-        if (selected != null && selected.containsKey(key)) {
-            return selected.get(key);
+        final String selected = this.lookup(key, locale.toLowerCase(Locale.ROOT));
+        if (selected != null) {
+            return selected;
         }
-        return this.languages.getOrDefault("en_us", Map.of()).getOrDefault(key, key);
+        final String english = this.lookup(key, "en_us");
+        return english == null ? key : english;
+    }
+
+    private String lookup(final String key, final String locale) {
+        final String translated = this.languages.getOrDefault(locale, Map.of()).get(key);
+        return translated != null || this.inherited == null ? translated : this.inherited.lookup(key, locale);
     }
 
 }

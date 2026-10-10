@@ -22,7 +22,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 
 import java.util.Arrays;
 
-/** One server-authoritative craft request whose output fits in a single inventory slot. */
+/** One server-authoritative craft request whose output fits in one inventory or cursor slot. */
 public record CraftingOutputPlan(int destination, int crafts, int outputAmount,
                                  int destinationNetId) {
 
@@ -80,6 +80,18 @@ public record CraftingOutputPlan(int destination, int crafts, int outputAmount,
         return null;
     }
 
+    public static CraftingOutputPlan pickup(final Container hud, final BedrockItem result,
+            final int maxStackSize) {
+        final BedrockItem cursor = hud.getItem(0);
+        if (result.isEmpty() || result.amount() > Math.min(255, maxStackSize) - cursor.amount()) {
+            return null;
+        }
+        if (!cursor.isEmpty() && (!canStack(cursor, result) || cursor.netId() == null)) {
+            return null;
+        }
+        return new CraftingOutputPlan(0, 1, result.amount(), cursor.isEmpty() ? 0 : cursor.netId());
+    }
+
     private static boolean canStack(final BedrockItem existing, final BedrockItem result) {
         return !existing.isDifferent(result)
                 && Arrays.equals(existing.canPlace(), result.canPlace())
@@ -87,7 +99,7 @@ public record CraftingOutputPlan(int destination, int crafts, int outputAmount,
                 && existing.blockingTicks() == result.blockingTicks();
     }
 
-    public void apply(final InventoryContainer inventory, final BedrockItem result) {
+    public void apply(final Container inventory, final BedrockItem result) {
         final BedrockItem existing = inventory.getItem(this.destination);
         final BedrockItem updated = existing.isEmpty() ? result.copy() : existing.copy();
         updated.setAmount(existing.amount() + this.outputAmount);

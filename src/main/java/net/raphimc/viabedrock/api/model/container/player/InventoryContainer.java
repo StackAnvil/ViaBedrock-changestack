@@ -241,19 +241,17 @@ public class InventoryContainer extends Container {
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         final HudContainer hud = inventory.getHudContainer();
         final boolean toInventory = action == ContainerInput.QUICK_MOVE;
-        if (!toInventory && !hud.getItem(0).isEmpty()) {
-            return false;
-        }
+        final int maxStackSize = this.user.get(ItemRewriter.class).maxStackSize(result);
         final CraftingOutputPlan plan = toInventory
-                ? CraftingOutputPlan.plan(this, result, hud, 28, match.amounts(),
-                        this.user.get(ItemRewriter.class).maxStackSize(result)) : null;
-        final int destination = toInventory ? plan == null ? -1 : plan.destination() : 0;
-        if (destination < 0) {
+                ? CraftingOutputPlan.plan(this, result, hud, 28, match.amounts(), maxStackSize)
+                : CraftingOutputPlan.pickup(hud, result, maxStackSize);
+        if (plan == null) {
             return false;
         }
-        final int crafts = toInventory ? plan.crafts() : 1;
-        final int outputAmount = toInventory ? plan.outputAmount() : result.amount();
-        final int destinationNetId = toInventory ? plan.destinationNetId() : 0;
+        final int destination = plan.destination();
+        final int crafts = plan.crafts();
+        final int outputAmount = plan.outputAmount();
+        final int destinationNetId = plan.destinationNetId();
         final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
         final int requestId = requests.nextRequestId();
         final List<ItemStackRequestAction> actions = craftingOutputActions(match, hud,
@@ -275,11 +273,7 @@ public class InventoryContainer extends Container {
             final BedrockItem ingredient = hud.getItem(slot);
             hud.setItem(slot, this.itemAfterRemovingAmount(ingredient, amount * crafts));
         }
-        if (toInventory) {
-            plan.apply(this, result);
-        } else {
-            hud.setItem(0, result.copy());
-        }
+        plan.apply(toInventory ? this : hud, result);
         this.refreshCraftingOutput();
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[] {request});
         return true;

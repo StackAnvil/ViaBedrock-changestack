@@ -339,6 +339,55 @@ class ConvertedResourcePackCacheTest {
         assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("arbitrary_key", true)));
     }
 
+    @Test
+    void evictsLeastRecentlyUsedCompletedConversionsWithoutInvalidatingReturnedPacks() {
+        final AtomicInteger conversions = new AtomicInteger();
+        final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(this.directory,
+                ViaBedrockConfig.PackCacheMode.MEMORY, storage -> {
+                    conversions.incrementAndGet();
+                    return new InMemoryContent();
+                });
+        try {
+            final var sources = java.util.stream.IntStream.range(0, 5)
+                    .mapToObj(index -> new ResourcePackStorage(List.of(pack(UUID.randomUUID(), new byte[]{(byte) index}))))
+                    .toList();
+            final var first = cache.prepare(sources.get(0)).join();
+            for (int index = 1; index < 4; index++) {
+                cache.prepare(sources.get(index)).join();
+            }
+            assertSame(first, cache.prepare(sources.get(0)).join());
+            cache.prepare(sources.get(sources.size() - 1)).join();
+            assertSame(first, cache.prepare(sources.get(0)).join());
+            assertEquals(5, conversions.get());
+            cache.prepare(sources.get(1)).join();
+            assertEquals(6, conversions.get());
+            assertTrue(first.bytes().length > 0);
+        } finally {
+            cache.stop();
+        }
+    }
+
+    @Test
+    void oversizedMemoryArchivesAreReturnedWithoutRetainingCompletedFutures() {
+        final AtomicInteger conversions = new AtomicInteger();
+        final byte[] payload = new byte[64 * 1024 * 1024];
+        new Random(2193).nextBytes(payload);
+        final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(this.directory,
+                ViaBedrockConfig.PackCacheMode.MEMORY, storage -> {
+                    conversions.incrementAndGet();
+                    final InMemoryContent content = new InMemoryContent();
+                    content.put("assets/example/payload", payload);
+                    return content;
+                });
+        try {
+            assertTrue(cache.prepare(new ResourcePackStorage(List.of())).join().size() > payload.length);
+            cache.prepare(new ResourcePackStorage(List.of())).join();
+            assertEquals(2, conversions.get());
+        } finally {
+            cache.stop();
+        }
+    }
+
     private static ResourcePack pack(final UUID id, final byte[] data) {
         final InMemoryContent content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + id + "\",\"version\":\"1.0.0\",\"name\":\"test\"}}");
