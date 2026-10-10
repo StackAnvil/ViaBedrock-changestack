@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.resourcepack.http;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.api.util.FileSystemUtil;
@@ -40,17 +41,15 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.UUID;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.zip.ZipFile;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.logging.Level;
 
 public class ConvertedResourcePackCache {
@@ -59,21 +58,20 @@ public class ConvertedResourcePackCache {
     // Advance when the set or format of emitted resources changes independently of converter profiles.
     private static final int RESOURCE_FORMAT_VERSION = 6;
 
-    private static final long MAX_CACHED_BYTES = 64L * 1024 * 1024;
-    private static final int MAX_CACHED_ENTRIES = 4;
-
     private final Path directory;
     private final String conversionVersion;
     private final ViaBedrockConfig.PackCacheMode mode;
     private final Function<ResourcePackStorage, Content> converter;
-    private final ExecutorService executor = Executors.newFixedThreadPool(Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors())), task -> {
-        final Thread thread = new Thread(task, "ViaBedrock Resource Pack Converter");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private final ConcurrentHashMap<String, CompletableFuture<Pack>> pending = new ConcurrentHashMap<>();
-    private final Map<String, CachedPack> completed = new LinkedHashMap<>(16, .75F, true);
-    private long cachedBytes;
+    private static final int MAX_COMPLETED_PACKS = 4;
+    private static final long MAX_COMPLETED_BYTES = 64L * 1024 * 1024;
+
+    private final ResourcePackExecutor executor = new ResourcePackExecutor(2, 64, "ViaBedrock Resource Pack Converter");
+    private final Map<String, CompletableFuture<Pack>> pending = new HashMap<>();
+    private final LinkedHashMap<String, Pack> completed = new LinkedHashMap<>(16, 0.75F, true);
+    private final int maxCompletedPacks;
+    private final long maxCompletedBytes;
+    private long completedBytes;
+    private boolean stopped;
 
     public ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode) {
         this(directory, mode, storage -> {
@@ -89,67 +87,95 @@ public class ConvertedResourcePackCache {
     }
 
     ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode, final Function<ResourcePackStorage, Content> converter) {
-        this(directory, mode, converter, CONVERSION_VERSION);
+        this(directory, mode, converter, CONVERSION_VERSION, MAX_COMPLETED_PACKS, MAX_COMPLETED_BYTES);
     }
 
     ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode, final Function<ResourcePackStorage, Content> converter, final String conversionVersion) {
+        this(directory, mode, converter, conversionVersion, MAX_COMPLETED_PACKS, MAX_COMPLETED_BYTES);
+    }
+
+    ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode, final Function<ResourcePackStorage, Content> converter,
+                               final int maxCompletedPacks, final long maxCompletedBytes) {
+        this(directory, mode, converter, CONVERSION_VERSION, maxCompletedPacks, maxCompletedBytes);
+    }
+
+    private ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode, final Function<ResourcePackStorage, Content> converter,
+                                       final String conversionVersion, final int maxCompletedPacks, final long maxCompletedBytes) {
         this.conversionVersion = conversionVersion;
         this.directory = directory;
         this.mode = mode;
         this.converter = converter;
+        this.maxCompletedPacks = maxCompletedPacks;
+        this.maxCompletedBytes = maxCompletedBytes;
     }
 
     public CompletableFuture<Pack> prepare(final ResourcePackStorage storage) {
         if (this.mode == ViaBedrockConfig.PackCacheMode.DISABLED) {
-            return CompletableFuture.supplyAsync(() -> this.convert(storage), this.executor);
+            return this.executor.submit(() -> this.convert(storage));
         }
-        return CompletableFuture.supplyAsync(() -> fingerprint(storage, this.conversionVersion), this.executor).thenCompose(key -> {
-            final Pack cached = this.cached(key);
-            final CompletableFuture<Pack> future = cached != null ? CompletableFuture.completedFuture(cached)
-                    : this.pending.computeIfAbsent(key, ignored -> CompletableFuture.supplyAsync(() ->
-                            this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage) : this.convert(storage), this.executor));
-            return future.whenComplete((pack, error) -> {
-                if (error == null && cached == null) {
-                    this.retain(key, pack);
-                }
-                this.pending.remove(key, future);
-            }).thenApply(pack -> {
-                storage.getConverterData().putAll(pack.converterData());
-                return pack;
-            });
-        });
+        return this.executor.submit(() -> fingerprint(storage, this.conversionVersion)).thenCompose(key ->
+                this.prepare(key, storage).thenApply(pack -> {
+                    storage.getConverterData().putAll(pack.converterData());
+                    return pack;
+                }));
     }
 
-    private synchronized Pack cached(final String key) {
-        final CachedPack cached = this.completed.get(key);
-        return cached == null ? null : cached.pack();
+    synchronized CompletableFuture<Pack> prepare(final String key, final ResourcePackStorage storage) {
+        final Pack cached = this.completed.get(key);
+        if (cached != null) {
+            return CompletableFuture.completedFuture(cached);
+        }
+        final CompletableFuture<Pack> existing = this.pending.get(key);
+        if (existing != null) {
+            return existing;
+        }
+        final CompletableFuture<Pack> future = this.executor.submit(() ->
+                this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage) : this.convert(storage));
+        this.pending.put(key, future);
+        future.whenComplete((pack, error) -> {
+            synchronized (this) {
+                this.pending.remove(key, future);
+                if (error == null && !this.stopped) {
+                    this.retain(key, pack);
+                }
+            }
+        });
+        return future;
     }
 
     private void retain(final String key, final Pack pack) {
-        // Bound archive bytes and serialized metadata as well as entry count. Disk ZIPs stay on disk.
-        final long weight = (pack.bytes() == null ? 0 : pack.bytes().length)
-                + 2L * ConverterDataManifest.encode(pack.converterData()).toString().length();
-        synchronized (this) {
-            if (this.executor.isShutdown() || weight > MAX_CACHED_BYTES) {
-                return;
-            }
-            final CachedPack previous = this.completed.put(key, new CachedPack(pack, weight));
-            this.cachedBytes += weight - (previous == null ? 0 : previous.weight());
-            final var entries = this.completed.entrySet().iterator();
-            while (this.completed.size() > MAX_CACHED_ENTRIES || this.cachedBytes > MAX_CACHED_BYTES) {
-                this.cachedBytes -= entries.next().getValue().weight();
-                entries.remove();
-            }
+        final long bytes = retainedBytes(pack);
+        if (this.maxCompletedPacks <= 0 || bytes > this.maxCompletedBytes) {
+            return;
+        }
+        this.completed.put(key, pack);
+        this.completedBytes += bytes;
+        final var entries = this.completed.entrySet().iterator();
+        while (this.completed.size() > this.maxCompletedPacks || this.completedBytes > this.maxCompletedBytes) {
+            this.completedBytes -= retainedBytes(entries.next().getValue());
+            entries.remove();
         }
     }
 
-    public void stop() {
-        this.executor.shutdownNow();
-        this.pending.clear();
-        synchronized (this) {
-            this.completed.clear();
-            this.cachedBytes = 0;
+    // Include metadata in the budget even when the archive itself remains on disk.
+    private static long retainedBytes(final Pack pack) {
+        long bytes = 256L + (pack.bytes() == null ? 0 : pack.bytes().length);
+        for (final Map.Entry<String, Object> entry : pack.converterData().entrySet()) {
+            bytes += 128L + 2L * entry.getKey().length();
+            if (entry.getValue() instanceof String text) {
+                bytes += 2L * text.length();
+            }
         }
+        return bytes;
+    }
+
+    public void stop() {
+        synchronized (this) {
+            this.stopped = true;
+            this.completed.clear();
+            this.completedBytes = 0;
+        }
+        this.executor.stop();
     }
 
     private Pack loadOrConvert(final String key, final ResourcePackStorage storage) {
@@ -305,8 +331,6 @@ public class ConvertedResourcePackCache {
             throw new IllegalStateException(algorithm + " is not available", e);
         }
     }
-
-    private record CachedPack(Pack pack, long weight) { }
 
     public record Pack(Path path, byte[] bytes, long size, String sha1, UUID id, Map<String, Object> converterData) {
 

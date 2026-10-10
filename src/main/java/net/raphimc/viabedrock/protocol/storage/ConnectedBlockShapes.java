@@ -10,10 +10,14 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.chunks.DataPalette;
 import net.raphimc.viabedrock.api.model.BlockState;
 
+import java.util.BitSet;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 final class ConnectedBlockShapes {
@@ -23,6 +27,32 @@ final class ConnectedBlockShapes {
 
     static boolean isConnected(final BlockState state) {
         return RedstoneWireConnections.isWire(state) || isFence(state) || isStairs(state);
+    }
+
+    /** Visits relevant positions as {@code y << 8 | z << 4 | x}, using the palette's own coordinate order. */
+    static void forEachCandidate(final DataPalette palette, final IntPredicate connected,
+                                 final int minX, final int maxX, final int minZ, final int maxZ,
+                                 final IntConsumer update) {
+        final BitSet entries = new BitSet(palette.size());
+        for (int entry = 0; entry < palette.size(); entry++) {
+            if (connected.test(palette.idByIndex(entry))) {
+                entries.set(entry);
+            }
+        }
+        if (entries.isEmpty()) {
+            return;
+        }
+        // Shape updates may append palette entries. Existing positions keep their original
+        // indices, so the predicate only needs to run for the entries present before this pass.
+        for (int y = 0; y < 16; y++) {
+            for (int z = minZ; z < maxZ; z++) {
+                for (int x = minX; x < maxX; x++) {
+                    if (entries.get(palette.paletteIndexAt(palette.index(x, y, z)))) {
+                        update.accept((y << 8) | (z << 4) | x);
+                    }
+                }
+            }
+        }
     }
 
     static BlockState shape(final BlockPosition position, final BlockState state,

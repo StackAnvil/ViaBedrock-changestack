@@ -49,6 +49,9 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.logging.Level;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 public final class ResourcePackPackets {
 
@@ -96,7 +99,7 @@ public final class ResourcePackPackets {
             if (shouldTranslate(user)) {
                 loadStateTracker.loadRequestedResourcePacks().thenRun(() -> {
                     user.getChannel().eventLoop().execute(() -> {
-                        if (user.get(ResourcePackLoadStateTracker.class) != loadStateTracker || loadStateTracker.hasReceivedStack()) {
+                        if (!user.getChannel().isActive() || user.get(ResourcePackLoadStateTracker.class) != loadStateTracker || loadStateTracker.hasReceivedStack()) {
                             return;
                         }
                         final PacketWrapper response = PacketWrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, user);
@@ -104,7 +107,11 @@ public final class ResourcePackPackets {
                         response.sendToServer(BedrockProtocol.class);
                     });
                 }).exceptionally(e -> {
-                    BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", e);
+                    user.getChannel().eventLoop().execute(() -> {
+                        if (user.getChannel().isActive() && user.get(ResourcePackLoadStateTracker.class) == loadStateTracker) {
+                            BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", e);
+                        }
+                    });
                     return null;
                 });
             } else {
@@ -148,6 +155,9 @@ public final class ResourcePackPackets {
             loadStateTracker.markStackReceived();
             if (shouldTranslate(user)) {
                 loadStateTracker.loadedFuture().whenCompleteAsync((ignored, error) -> {
+                    if (!user.getChannel().isActive() || user.get(ResourcePackLoadStateTracker.class) != loadStateTracker) {
+                        return;
+                    }
                     if (error != null) {
                         BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", error);
                     } else {
@@ -193,20 +203,14 @@ public final class ResourcePackPackets {
 
             final ResourcePackDownloadTracker downloadTracker = wrapper.user().get(ResourcePackDownloadTracker.class);
             final ResourcePackDownloadTracker.Download download = downloadTracker.get(key);
-            if (download != null) {
-                final ResourcePack resourcePack = download.processDataChunk(chunk, data);
-                if (resourcePack != null) {
-                    downloadTracker.remove(key);
-                    if (download.type() == PackType.Resources) {
-                        final ResourcePackLoadStateTracker loadStateTracker = wrapper.user().get(ResourcePackLoadStateTracker.class);
-                        if (loadStateTracker != null) {
-                            loadStateTracker.addRemoteResourcePack(resourcePack);
-                        }
-                    }
+            if (download != null && !download.isComplete()) {
+                if (download.acceptDataChunk(chunk, data)) {
+                    finishDownload(wrapper.user(), downloadTracker, key, download);
                 }
             } else {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received RESOURCE_PACK_CHUNK_DATA for unknown pack: " + key);
             }
+
         });
 
         protocol.registerServerboundTransition(ServerboundConfigurationPackets1_21_9.RESOURCE_PACK, ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, wrapper -> {
@@ -249,11 +253,68 @@ public final class ResourcePackPackets {
         });
     }
 
-    private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames) {
-        if (user.get(ResourcePackLoadStateTracker.class) != loadStateTracker) {
-            return;
+    private static void finishDownload(final UserConnection user, final ResourcePackDownloadTracker downloadTracker,
+                                       final String key, final ResourcePackDownloadTracker.Download download) {
+        final ResourcePackLoadStateTracker loadStateTracker = user.get(ResourcePackLoadStateTracker.class);
+        final Function<Supplier<ResourcePack>, CompletableFuture<ResourcePack>> preparation = ViaBedrock.getResourcePackServer() != null
+                ? ViaBedrock.getResourcePackServer()::prepareResources : loadStateTracker != null ? loadStateTracker::prepareStack : null;
+        if (preparation == null) {
+            throw new IllegalStateException("Received resource pack data without a load tracker");
         }
-        user.remove(ResourcePackLoadStateTracker.class);
+        ResourcePackDownloadCompletion.finish(preparation, user.getChannel().eventLoop(),
+                () -> user.getChannel().isActive() && user.get(ResourcePackDownloadTracker.class) == downloadTracker
+                        && user.get(ResourcePackLoadStateTracker.class) == loadStateTracker,
+                downloadTracker, key, download, resourcePack -> {
+                    if (download.type() == PackType.Resources && loadStateTracker != null) {
+                        loadStateTracker.addRemoteResourcePack(resourcePack);
+                    }
+                }, error -> failDownload(user, loadStateTracker, error));
+    }
+
+    private static void failDownload(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final Throwable error) {
+        if (loadStateTracker != null) {
+            loadStateTracker.failLoading(error);
+        }
+        BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", error);
+    }
+
+    private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames) {
+        final Function<Supplier<ResourcePackStorage>, CompletableFuture<ResourcePackStorage>> preparation = ViaBedrock.getResourcePackServer() != null
+                ? ViaBedrock.getResourcePackServer()::prepareStorage : loadStateTracker::prepareStack;
+        ResourcePackPreparation.prepare(preparation, user.getChannel().eventLoop(),
+                () -> user.getChannel().isActive() && user.get(ResourcePackLoadStateTracker.class) == loadStateTracker,
+                () -> prepareStack(loadStateTracker, keys, subpackNames), (storage, error) -> {
+                    if (error != null) {
+                        BedrockProtocol.kickForIllegalState(user, "Failed to prepare the server resource packs.", error);
+                        return;
+                    }
+                    user.remove(ResourcePackLoadStateTracker.class);
+                    user.put(storage);
+                    if (shouldTranslate(user)) {
+                        ViaBedrock.getResourcePackServer().prepare(storage).whenCompleteAsync((pack, conversionError) -> {
+                            if (!user.getChannel().isActive() || user.get(ResourcePackStorage.class) != storage) {
+                                return;
+                            }
+                            if (conversionError != null) {
+                                BedrockProtocol.kickForIllegalState(user, "Failed to convert the server resource packs.", conversionError);
+                                return;
+                            }
+                            try {
+                                final UUID httpToken = UUID.randomUUID();
+                                ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
+                                sendJavaResourcePack(user, pack, httpToken);
+                            } catch (final Throwable publicationError) {
+                                BedrockProtocol.kickForIllegalState(user, "Failed to advertise the server resource packs.", publicationError);
+                            }
+                        }, user.getChannel().eventLoop());
+                    } else {
+                        sendStackFinished(user);
+                    }
+                }, error -> BedrockProtocol.kickForIllegalState(user, "Failed to publish the server resource packs.", error));
+    }
+
+    private static ResourcePackStorage prepareStack(final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames) {
+        loadStateTracker.saveRemoteResourcePacks();
         loadStateTracker.loadUnrequestedResourcePacks(keys);
         final List<ResourcePack> resourcePacks = new ArrayList<>();
         for (int i = 0; i < keys.length; i++) {
@@ -261,10 +322,11 @@ public final class ResourcePackPackets {
             final ResourcePack resourcePack = loadStateTracker.getResourcePack(key);
             if (resourcePack != null) {
                 final ResourcePackLoadStateTracker.Info info = loadStateTracker.getRequest(key);
-                if (info != null && info.contentKey().length > 0 && resourcePack.isContentEncrypted()) {
+                final boolean decrypt = info != null && info.contentKey().length > 0 && resourcePack.isContentEncrypted();
+                if (decrypt) {
                     resourcePack.decryptContent(info.contentKey(), info.contentId());
                     try {
-                        Via.getManager().getProviders().get(ResourcePackProvider.class).save(resourcePack, info.cacheIdentity());
+                        Via.getManager().getProviders().get(ResourcePackProvider.class).save(resourcePack, info != null ? info.cacheIdentity() : null);
                     } catch (final Throwable e) {
                         ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to save resource pack: " + resourcePack.key(), e);
                     }
@@ -274,24 +336,7 @@ public final class ResourcePackPackets {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing resource pack: " + key);
             }
         }
-        final ResourcePackStorage storage = new ResourcePackStorage(resourcePacks, loadStateTracker.getBuiltinResourcePacks());
-        user.put(storage);
-
-        if (shouldTranslate(user)) {
-            ViaBedrock.getResourcePackServer().prepare(storage).thenAccept(pack -> {
-                if (!user.getChannel().isActive()) {
-                    return;
-                }
-                final UUID httpToken = UUID.randomUUID();
-                ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
-                sendJavaResourcePack(user, pack, httpToken);
-            }).exceptionally(e -> {
-                BedrockProtocol.kickForIllegalState(user, "Failed to convert the server resource packs.", e);
-                return null;
-            });
-        } else {
-            sendStackFinished(user);
-        }
+        return new ResourcePackStorage(resourcePacks, loadStateTracker.getBuiltinResourcePacks());
     }
 
     private static void sendStackFinished(final UserConnection user) {

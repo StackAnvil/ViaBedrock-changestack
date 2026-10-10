@@ -27,6 +27,7 @@ import io.netty.handler.stream.ChunkedFile;
 import io.netty.handler.stream.ChunkedStream;
 import io.netty.handler.stream.ChunkedWriteHandler;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.io.ByteArrayInputStream;
@@ -34,6 +35,7 @@ import java.io.RandomAccessFile;
 import java.net.InetSocketAddress;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
@@ -42,6 +44,7 @@ public class ResourcePackHttpServer {
     private final InetSocketAddress bindAddress;
     private final ChannelFuture channelFuture;
     private final ConcurrentHashMap<UUID, ConvertedResourcePackCache.Pack> connections = new ConcurrentHashMap<>();
+    private final ResourcePackExecutor preparations = new ResourcePackExecutor(2, 32, "ViaBedrock Resource Pack Preparation");
     private final ConvertedResourcePackCache convertedPacks = new ConvertedResourcePackCache(ViaBedrock.getPlatform().getServerPacksFolder().toPath().resolve("converted"), ViaBedrock.getConfig().getPackCacheMode());
 
     public ResourcePackHttpServer(final InetSocketAddress bindAddress) {
@@ -117,7 +120,16 @@ public class ResourcePackHttpServer {
         return this.convertedPacks.prepare(storage);
     }
 
+    public <T> CompletableFuture<T> prepareResources(final Supplier<T> work) {
+        return this.preparations.submit(work);
+    }
+
+    public CompletableFuture<ResourcePackStorage> prepareStorage(final Supplier<ResourcePackStorage> work) {
+        return this.prepareResources(work);
+    }
+
     public void stop() {
+        this.preparations.stop();
         this.convertedPacks.stop();
         if (this.channelFuture != null) {
             this.channelFuture.channel().close();

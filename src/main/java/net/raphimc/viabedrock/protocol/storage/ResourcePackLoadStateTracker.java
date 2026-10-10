@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.api.resourcepack.http.BedrockPackDownloader;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -38,11 +39,14 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
+import java.util.function.Supplier;
+import java.util.function.BiConsumer;
 
 public class ResourcePackLoadStateTracker extends StoredObject {
 
     private final Map<ResourcePack.Key, Info> requests = new HashMap<>();
     private final Map<ResourcePack.Key, ResourcePack> resourcePacks = new ConcurrentHashMap<>();
+    private final Set<ResourcePack.Key> remoteResourcePacks = ConcurrentHashMap.newKeySet();
     private final AtomicInteger remainingResourcePackCount = new AtomicInteger();
     private final ExecutorService executor = new ForkJoinPool(Runtime.getRuntime().availableProcessors(), pool -> {
         final ForkJoinWorkerThread thread = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
@@ -52,6 +56,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     private final CompletableFuture<Void> loadFuture = new CompletableFuture<>();
     private CompletableFuture<List<ResourcePack>> builtinFuture = CompletableFuture.completedFuture(List.of());
     private volatile boolean stackReceived;
+    private ResourcePackExecutor preparationExecutor;
 
     public ResourcePackLoadStateTracker(final UserConnection user, final ResourcePackLoadStateTracker.Info[] infos) {
         super(user);
@@ -66,13 +71,28 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }
 
     public void addRemoteResourcePack(final ResourcePack resourcePack) {
-        try {
-            final Info info = this.requests.get(resourcePack.key());
-            Via.getManager().getProviders().get(ResourcePackProvider.class).save(resourcePack, info != null ? info.cacheIdentity() : null);
-        } catch (final Throwable e) {
-            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to save resource pack: " + resourcePack.key(), e);
-        }
+        // Persist all downloads during stack preparation, away from the event loop.
+        this.remoteResourcePacks.add(resourcePack.key());
         this.addLocalResourcePack(resourcePack);
+    }
+
+    /** Preserve source-cache coverage for downloaded INFO packs even when STACK does not select them. */
+    public void saveRemoteResourcePacks() {
+        final List<ResourcePack> downloaded = this.remoteResourcePacks.stream().map(this.resourcePacks::get).filter(Objects::nonNull).toList();
+        saveRemoteResourcePacks(downloaded, this.requests, Via.getManager().getProviders().get(ResourcePackProvider.class),
+                (pack, error) -> ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to save resource pack: " + pack.key(), error));
+    }
+
+    static void saveRemoteResourcePacks(final Collection<ResourcePack> downloaded, final Map<ResourcePack.Key, Info> requests,
+                                        final ResourcePackProvider provider, final BiConsumer<ResourcePack, Throwable> failed) {
+        for (final ResourcePack pack : downloaded) {
+            try {
+                final Info info = requests.get(pack.key());
+                provider.save(pack, info != null ? info.cacheIdentity() : null);
+            } catch (final Throwable error) {
+                failed.accept(pack, error);
+            }
+        }
     }
 
     public void addLocalResourcePack(final ResourcePack resourcePack) {
@@ -176,6 +196,10 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         }
     }
 
+    public void failLoading(final Throwable error) {
+        this.loadFuture.completeExceptionally(error);
+    }
+
     public CompletableFuture<Void> loadedFuture() {
         return CompletableFuture.allOf(this.loadFuture, this.builtinFuture);
     }
@@ -192,9 +216,20 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         return this.stackReceived;
     }
 
+    /** Used when resource-pack translation has no HTTP server to own preparation workers. */
+    public <T> CompletableFuture<T> prepareStack(final Supplier<T> work) {
+        if (this.preparationExecutor == null) {
+            this.preparationExecutor = new ResourcePackExecutor(1, 1, "ViaBedrock Resource Pack Preparation");
+        }
+        return this.preparationExecutor.submit(work);
+    }
+
     @Override
     public void onRemove() {
         this.executor.shutdownNow();
+        if (this.preparationExecutor != null) {
+            this.preparationExecutor.stop();
+        }
     }
 
     public record Info(ResourcePack.Key key, byte[] contentKey, String contentId, URL httpUrl) {

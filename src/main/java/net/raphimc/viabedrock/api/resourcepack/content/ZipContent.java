@@ -25,12 +25,13 @@ import java.util.zip.ZipInputStream;
 public class ZipContent extends InMemoryContent {
 
     public ZipContent(final byte[] zipData) throws IOException {
-        final ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(zipData));
-        ZipEntry zipEntry;
-        while ((zipEntry = zipInputStream.getNextEntry()) != null) {
-            if (!zipEntry.isDirectory()) {
-                final String path = zipEntry.getName().replace('\\', '/').replaceAll("/{2,}", "/");
-                this.content.put(path, zipInputStream.readAllBytes());
+        try (ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(zipData))) {
+            ZipEntry zipEntry;
+            while ((zipEntry = zipInputStream.getNextEntry()) != null) {
+                if (!zipEntry.isDirectory()) {
+                    final String path = zipEntry.getName().replace('\\', '/').replaceAll("/{2,}", "/");
+                    this.content.put(path, zipInputStream.readAllBytes());
+                }
             }
         }
     }

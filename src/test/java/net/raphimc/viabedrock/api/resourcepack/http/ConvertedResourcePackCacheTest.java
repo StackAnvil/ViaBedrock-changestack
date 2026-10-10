@@ -39,6 +39,8 @@ import java.util.UUID;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.Arrays;
 import java.util.function.Function;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -368,22 +370,81 @@ class ConvertedResourcePackCacheTest {
     }
 
     @Test
-    void oversizedMemoryArchivesAreReturnedWithoutRetainingCompletedFutures() {
+    void memoryBudgetEvictsArchivesAndSkipsOversizedResults() {
         final AtomicInteger conversions = new AtomicInteger();
-        final byte[] payload = new byte[64 * 1024 * 1024];
-        new Random(2193).nextBytes(payload);
-        final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(this.directory,
-                ViaBedrockConfig.PackCacheMode.MEMORY, storage -> {
-                    conversions.incrementAndGet();
-                    final InMemoryContent content = new InMemoryContent();
-                    content.put("assets/example/payload", payload);
-                    return content;
-                });
+        final Function<ResourcePackStorage, Content> converter = storage -> {
+            conversions.incrementAndGet();
+            final InMemoryContent content = new InMemoryContent();
+            content.putStored("assets/payload", new byte[2048]);
+            return content;
+        };
+        final ResourcePack first = pack(UUID.randomUUID(), new byte[]{1});
+        final ResourcePack second = pack(UUID.randomUUID(), new byte[]{2});
+        final ConvertedResourcePackCache bounded = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.MEMORY, converter, 32, 3000);
+        final ConvertedResourcePackCache oversized = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.MEMORY, converter, 32, 1024);
         try {
-            assertTrue(cache.prepare(new ResourcePackStorage(List.of())).join().size() > payload.length);
-            cache.prepare(new ResourcePackStorage(List.of())).join();
-            assertEquals(2, conversions.get());
+            bounded.prepare(new ResourcePackStorage(List.of(first))).join();
+            bounded.prepare(new ResourcePackStorage(List.of(second))).join();
+            bounded.prepare(new ResourcePackStorage(List.of(first))).join();
+            assertEquals(3, conversions.get());
+            final var served = oversized.prepare(new ResourcePackStorage(List.of(first))).join();
+            assertTrue(served.bytes().length > 1024);
+            oversized.prepare(new ResourcePackStorage(List.of(first))).join();
+            assertEquals(5, conversions.get());
         } finally {
+            bounded.stop();
+            oversized.stop();
+        }
+    }
+
+    @Test
+    void evictedDiskDescriptorsReloadWithoutReconversion() {
+        final AtomicInteger conversions = new AtomicInteger();
+        final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, storage -> {
+            conversions.incrementAndGet();
+            storage.getConverterData().put("model_missing_large", "x".repeat(2048));
+            return new InMemoryContent();
+        }, 1, 1024);
+        try {
+            final ResourcePackStorage first = new ResourcePackStorage(List.of());
+            final var original = cache.prepare(first).join();
+            final ResourcePackStorage second = new ResourcePackStorage(List.of());
+            final var restored = cache.prepare(second).join();
+            assertNotSame(original, restored);
+            assertEquals(1, conversions.get());
+            assertEquals(original.sha1(), restored.sha1());
+            assertEquals(first.getConverterData(), second.getConverterData());
+        } finally {
+            cache.stop();
+        }
+    }
+
+    @Test
+    void concurrentRequestsShareAnOversizedInFlightConversion() throws Exception {
+        final CountDownLatch started = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final AtomicInteger conversions = new AtomicInteger();
+        final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.MEMORY, storage -> {
+            conversions.incrementAndGet();
+            started.countDown();
+            try {
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+            }
+            return new InMemoryContent();
+        }, 1, 1);
+        try {
+            final var first = cache.prepare("shared", new ResourcePackStorage(List.of()));
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            final var second = cache.prepare("shared", new ResourcePackStorage(List.of()));
+            assertSame(first, second);
+            release.countDown();
+            assertSame(first.get(5, TimeUnit.SECONDS), second.get(5, TimeUnit.SECONDS));
+            assertEquals(1, conversions.get());
+        } finally {
+            release.countDown();
             cache.stop();
         }
     }
