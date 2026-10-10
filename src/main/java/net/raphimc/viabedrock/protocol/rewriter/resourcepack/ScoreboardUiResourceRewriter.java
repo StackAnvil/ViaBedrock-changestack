@@ -54,7 +54,10 @@ public final class ScoreboardUiResourceRewriter implements ResourcePackRewriter.
                 final BufferedImage stretched = new BufferedImage(image.width(), image.height(), BufferedImage.TYPE_INT_ARGB);
                 final var graphics = stretched.createGraphics();
                 try {
-                    graphics.drawImage(original, 0, 0, image.width(), image.height(), null);
+                    final float scale = Math.min((float) image.width() / image.sourceWidth(), (float) image.height() / image.sourceHeight());
+                    final int width = image.keepRatio() ? Math.round(image.sourceWidth() * scale) : image.width();
+                    final int height = image.keepRatio() ? Math.round(image.sourceHeight() * scale) : image.height();
+                    graphics.drawImage(original, (image.width() - width) / 2, (image.height() - height) / 2, width, height, null);
                 } finally {
                     graphics.dispose();
                 }
@@ -78,6 +81,9 @@ public final class ScoreboardUiResourceRewriter implements ResourcePackRewriter.
                 entry.addProperty("texture", image.texture());
                 entry.addProperty("width", image.width());
                 entry.addProperty("height", image.height());
+                entry.addProperty("source_width", image.sourceWidth());
+                entry.addProperty("source_height", image.sourceHeight());
+                entry.addProperty("keep_ratio", image.keepRatio());
                 entry.addProperty("row_height", image.rowHeight());
                 entry.addProperty("offset_x", image.offsetX());
                 entry.addProperty("offset_y", image.offsetY());

@@ -285,8 +285,11 @@ public final class ScoreboardUiDefinitions {
             if (image == null || image.getImage().getWidth() > 4096 || image.getImage().getHeight() > 4096) {
                 return null;
             }
-            final String hash = hash(title + "\n" + path + "\n" + Arrays.toString(size) + Arrays.toString(offset) + rowHeight + background);
-            return new SidebarImage(title, "viabedrock:scoreboard/" + hash, "viabedrock:textures/scoreboard/" + hash + ".png", size[0], size[1], offset[0], offset[1], rowHeight, fullPath, background);
+            final boolean keepRatio = !control.has("keep_ratio") || control.get("keep_ratio").getAsBoolean();
+            final int sourceWidth = image.getImage().getWidth();
+            final int sourceHeight = image.getImage().getHeight();
+            final String hash = hash(title + "\n" + path + "\n" + Arrays.toString(size) + Arrays.toString(offset) + rowHeight + background + keepRatio);
+            return new SidebarImage(title, "viabedrock:scoreboard/" + hash, "viabedrock:textures/scoreboard/" + hash + ".png", size[0], size[1], offset[0], offset[1], rowHeight, fullPath, background, sourceWidth, sourceHeight, keepRatio);
         }
         return null;
     }
@@ -421,7 +424,7 @@ public final class ScoreboardUiDefinitions {
     public record PanelBackground(String sourcePath, float alpha, int baseWidth, int baseHeight, int slice, int paddingX, int paddingY, int rowOffsetX, int rowOffsetY) {
     }
 
-    public record SidebarImage(String match, String font, String texture, int width, int height, int offsetX, int offsetY, int rowHeight, String sourcePath, PanelBackground background) {
+    public record SidebarImage(String match, String font, String texture, int width, int height, int offsetX, int offsetY, int rowHeight, String sourcePath, PanelBackground background, int sourceWidth, int sourceHeight, boolean keepRatio) {
     }
 
 }

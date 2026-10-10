@@ -58,6 +58,29 @@ class ScoreboardUiDefinitionsTest {
     }
 
     @Test
+    void imageRatioDefaultsToNativeFitAndExplicitFalsePreservesAuthoredStretching() {
+        final JsonObject ui = panel("test", "textures/ui/sample", 66, 21);
+        for (final boolean keepRatio : new boolean[]{true, false}) {
+            if (!keepRatio) {
+                image(ui).addProperty("keep_ratio", false);
+            }
+            final var storage = new ResourcePackStorage(List.of(pack(ui, 0xFFFF8844)));
+            final var image = storage.getScoreboardUi().image("test");
+            assertEquals(keepRatio, image.keepRatio());
+            assertEquals(8, image.sourceWidth());
+            assertEquals(2, image.sourceHeight());
+            final var output = ScoreboardUiResourceRewriter.convert(storage);
+            final var metadata = output.getJson("assets/viabedrock/scoreboard_ui.json").getAsJsonArray("images").get(0).getAsJsonObject();
+            assertEquals(8, metadata.get("source_width").getAsInt());
+            assertEquals(2, metadata.get("source_height").getAsInt());
+            assertEquals(keepRatio, metadata.get("keep_ratio").getAsBoolean());
+            final var fallback = output.getImage("assets/viabedrock/" + image.texture().substring(11).replace(".png", "_font.png")).getImage();
+            assertEquals(keepRatio ? 0 : 0xFFFF8844, fallback.getRGB(33, 0));
+            assertEquals(0xFFFF8844, fallback.getRGB(33, 10));
+        }
+    }
+
+    @Test
     void effectiveUiAndTextureFollowPackPriority() {
         final var lower = pack(panel("lower.title", "textures/ui/sample", 66, 21), 0xFF112233);
         final var higher = pack(panel("higher.title", "textures/ui/sample", 40, 12), 0xFF445566);
