@@ -291,4 +291,28 @@ class EntityMetadataRewriterTest {
         assertEquals(0, EntityMetadataRewriter.minecartDisplayBlockState(minecart, id -> -1));
     }
 
+    @Test
+    void reversesNativeShulkerDyesAndKeepsTheUndyedVariant() throws Exception {
+        Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
+        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
+        field.setAccessible(true);
+        final Object previous = field.get(BedrockProtocol.MAPPINGS);
+        try {
+            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_3.SHULKER, List.of(EntityDataFields.COLOR)));
+            final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                    new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+            final Entity shulker = new Entity(user, 1, 1, "minecraft:shulker", 1, null, EntityTypes26_3.SHULKER);
+            for (int nativeColor = 0; nativeColor <= 16; nativeColor++) {
+                final List<EntityData> translated = new ArrayList<>();
+                EntityMetadataRewriter.rewrite(user, shulker, ActorDataIds.VARIANT,
+                        new EntityData(ActorDataIds.VARIANT.getValue(), EntityDataTypesBedrock.INT, nativeColor), translated);
+                assertEquals(1, translated.size());
+                assertEquals((byte) (nativeColor == 16 ? 16 : 15 - nativeColor), (byte) translated.getFirst().value());
+                assertEquals(VersionedTypes.V26_3.entityDataTypes().byteType, translated.getFirst().dataType());
+            }
+        } finally {
+            field.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
+
 }

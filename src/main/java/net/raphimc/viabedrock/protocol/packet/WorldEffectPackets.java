@@ -338,6 +338,11 @@ public final class WorldEffectPackets {
                 wrapper.cancel();
                 return;
             }
+            if (levelEvent == LevelEvent.SoundOpenDoor
+                    && wrapper.user().get(BlockInteractionSoundTracker.class).consumeLocallyPlayedDoorEvent(position)) {
+                wrapper.cancel();
+                return;
+            }
             switch (levelEvent) {
                 case ParticleSoundGuardianGhost -> {
                     PacketFactory.sendJavaGameEvent(wrapper.user(), GameEventType.GUARDIAN_ELDER_EFFECT, 1F);

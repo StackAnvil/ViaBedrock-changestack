@@ -33,6 +33,9 @@ import net.raphimc.viabedrock.api.model.container.player.ArmorContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
@@ -59,6 +62,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.*;
 
 class InventoryPacketsTest {
 
@@ -76,8 +80,8 @@ class InventoryPacketsTest {
         assertFalse(fixture.requests.hasPending());
         assertFalse(fixture.requests.isWaitingForInventoryOpen());
 
-        final int[] slots = {36, 9, 36};
-        final int[] quantities = {64, 64, 16};
+        final int[] slots = {36, -1, 9, 36};
+        final int[] quantities = {64, 1, 64, 16};
         for (int index = 0; index < slots.length; index++) {
             final PacketWrapper packet = new PacketWrapperImpl(0, Unpooled.buffer(), fixture.user);
             packet.write(Types.SHORT, (short) slots[index]);
@@ -87,8 +91,8 @@ class InventoryPacketsTest {
             InventoryPackets.handleCreativeSlotPacket(packet);
             assertTrue(packet.isCancelled());
         }
-        assertEquals(List.of(36, 9, 36), fixture.requests.creativeSlots);
-        assertEquals(List.of(64, 64, 16), fixture.requests.creativeItems.stream().map(Item::amount).toList());
+        assertEquals(List.of(36, -1, 9, 36), fixture.requests.creativeSlots);
+        assertEquals(List.of(64, 1, 64, 16), fixture.requests.creativeItems.stream().map(Item::amount).toList());
         assertSame(inventory, fixture.inventory.getPendingCloseContainer());
     }
 
@@ -350,9 +354,77 @@ class InventoryPacketsTest {
         org.mockito.Mockito.when(rewriter.maxStackSize(nativeWeapon)).thenReturn(1);
         fixture.storage.put(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class, rewriter);
         assertFalse(InventoryPackets.handleCreativeSlot(fixture.user, 36, weapon));
+        assertFalse(InventoryPackets.handleCreativeSlot(fixture.user, -1, weapon));
         assertFalse(fixture.requests.hasPending());
         assertFalse(fixture.requests.isWaitingForInventoryOpen());
         assertTrue(fixture.inventory.getInventoryContainer().getItem(0).isEmpty());
+    }
+
+    @Test
+    void creativeMenuDropPacketsCraftAndDropWithoutReplacingTheHeldStack() throws Exception {
+        for (final int nativeId : new int[]{1, -295}) {
+            for (final int count : new int[]{1, 64}) {
+                final CloseFixture fixture = new CloseFixture();
+                final var entities = mock(net.raphimc.viabedrock.protocol.storage.EntityTracker.class);
+                final var player = mock(net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity.class);
+                when(entities.getClientPlayer()).thenReturn(player);
+                when(player.javaGameMode()).thenReturn(net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode.CREATIVE);
+                fixture.storage.put(net.raphimc.viabedrock.protocol.storage.EntityTracker.class, entities);
+                final var rewriter = mock(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class);
+                final var catalog = mock(CreativeCatalog.class);
+                final Item javaItem = new StructuredItem(nativeId == 1 ? 1 : 872, count, new StructuredDataContainer());
+                final BedrockItem nativeItem = new BedrockItem(nativeId);
+                nativeItem.setAmount(1);
+                when(rewriter.creativeCatalog()).thenReturn(catalog);
+                when(catalog.creativeEntry(any())).thenReturn(new CreativeCatalog.Entry(1852, 0, nativeItem, javaItem, false, true));
+                when(rewriter.maxStackSize(nativeItem)).thenReturn(64);
+                fixture.storage.put(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class, rewriter);
+                final InventoryContainer inventory = fixture.inventory.getInventoryContainer();
+                fixture.inventory.setCurrentContainer(inventory);
+                final BedrockItem held = new BedrockItem(363);
+                held.setAmount(5);
+                held.setNetId(19);
+                fixture.requests.setPredictingClick(true);
+                inventory.setItem(0, held);
+                fixture.requests.setPredictingClick(false);
+                final List<ItemStackRequestInfo> sent = new ArrayList<>();
+                try (var packets = mockStatic(PacketFactory.class)) {
+                    packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(fixture.user), any())).thenAnswer(call -> {
+                        sent.addAll(List.of(call.getArgument(1, ItemStackRequestInfo[].class)));
+                        return null;
+                    });
+                    final var input = Unpooled.buffer();
+                    try {
+                        input.writeShort(-1);
+                        VersionedTypes.V26_3.lengthPrefixedItem.write(input, javaItem);
+                        final PacketWrapper drop = new PacketWrapperImpl(0, input, fixture.user);
+                        InventoryPackets.handleCreativeSlotPacket(drop);
+                        assertTrue(drop.isCancelled());
+                        assertFalse(input.isReadable());
+                    } finally {
+                        input.release();
+                    }
+                    assertEquals(1, sent.size());
+                    final ItemStackRequestInfo request = sent.getFirst();
+                    assertEquals(3, request.actions().size());
+                    assertEquals(new ItemStackRequestAction.CraftCreativeAction(1852, 1), request.actions().get(0));
+                    final var result = (ItemStackRequestAction.CraftResultsDeprecatedAction) request.actions().get(1);
+                    assertEquals(nativeId, result.resultItems().getFirst().identifier());
+                    assertEquals(count, result.resultItems().getFirst().amount());
+                    final var action = (ItemStackRequestAction.DropAction) request.actions().get(2);
+                    assertEquals(count, action.count());
+                    assertEquals(ContainerEnumName.CreatedOutputContainer, action.item().container().name());
+                    assertEquals(50, action.item().slot());
+                    assertEquals(request.requestId(), action.item().stackNetworkId());
+                    assertFalse(action.randomly());
+                    assertTrue(fixture.requests.hasPending());
+                    assertEquals(363, inventory.getItem(0).identifier());
+                    assertEquals(5, inventory.getItem(0).amount());
+                    assertEquals(19, inventory.getItem(0).netId());
+                    assertEquals(1, nativeItem.amount());
+                }
+            }
+        }
     }
 
     private static final class CloseFixture {

@@ -63,6 +63,7 @@ import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.blockentity.ShulkerBoxBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
@@ -264,6 +265,13 @@ public class ChunkTracker extends StoredObject {
     public int getJavaBlockState(final BlockPosition blockPosition) {
         final int javaId = this.getUnconnectedJavaBlockState(blockPosition);
         final BlockState state = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(javaId);
+        if (state != null && state.identifier().endsWith("shulker_box")) {
+            final BedrockBlockEntity blockEntity = this.getBlockEntity(blockPosition);
+            if (blockEntity != null) {
+                final BlockState facing = ShulkerBoxBlockEntityRewriter.withFacing(state, blockEntity.tag());
+                return BedrockProtocol.MAPPINGS.getJavaBlockStates().getOrDefault(facing, javaId);
+            }
+        }
         if (isUpperDoor(state)) {
             final BlockPosition lowerPosition = new BlockPosition(blockPosition.x(), blockPosition.y() - 1, blockPosition.z());
             final BlockState lowerState = this.getUnconnectedJavaBlockStateModel(lowerPosition);

@@ -143,4 +143,40 @@ class BlockInteractionSoundTrackerTest {
         assertFalse(tracker.consumeLocallyPlayed("place", new Position3f(10.5F, 64.5F, 20.5F)));
     }
 
+    @Test
+    void consumesBothDoorPacketFormsOnceInEitherOrder() {
+        for (final boolean legacyFirst : new boolean[]{false, true}) {
+            final BlockInteractionSoundTracker tracker = new BlockInteractionSoundTracker();
+            final Position3f position = new Position3f(10.5F, 64.5F, 20.5F);
+            tracker.recordInteraction(new BlockPosition(10, 64, 20),
+                    new BlockState("oak_door", Map.of("open", "false")));
+            if (legacyFirst) {
+                assertTrue(tracker.consumeLocallyPlayedDoorEvent(position));
+                assertFalse(tracker.consumeLocallyPlayedDoorEvent(position));
+                assertTrue(tracker.consumeLocallyPlayed("door.open", position));
+            } else {
+                assertTrue(tracker.consumeLocallyPlayed("door.open", position));
+                assertFalse(tracker.consumeLocallyPlayed("door.open", position));
+                assertTrue(tracker.consumeLocallyPlayedDoorEvent(position));
+            }
+            assertFalse(tracker.consumeLocallyPlayedDoorEvent(position));
+            assertFalse(tracker.consumeLocallyPlayed("door.open", position));
+        }
+    }
+
+    @Test
+    void legacyDoorSoundsLeaveOtherActionsAndExpiredPredictionsAlone() {
+        final AtomicLong clock = new AtomicLong();
+        final BlockInteractionSoundTracker tracker = new BlockInteractionSoundTracker(clock::get);
+        final Position3f position = new Position3f(10.5F, 64.5F, 20.5F);
+        final BlockPosition block = new BlockPosition(10, 64, 20);
+        tracker.recordPlacement(block, block);
+        assertFalse(tracker.consumeLocallyPlayedDoorEvent(position));
+        assertTrue(tracker.consumeLocallyPlayed("place", position));
+        tracker.recordInteraction(block, new BlockState("oak_door", Map.of("open", "true")));
+        assertFalse(tracker.consumeLocallyPlayedDoorEvent(new Position3f(11.5F, 64.5F, 20.5F)));
+        clock.set(2_000_000_001L);
+        assertFalse(tracker.consumeLocallyPlayedDoorEvent(position));
+    }
+
 }

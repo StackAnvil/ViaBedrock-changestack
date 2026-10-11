@@ -320,7 +320,7 @@ public final class EntityMetadataRewriter {
                     case PUFFERFISH -> {
                     } // For some reason bedrock sends the puffed state here as well as in the PUFFED_STATE Actor ID so we ignore this one
                     case SHULKER -> {
-                        final byte color = (byte) variant;
+                        final byte color = (byte) (variant >= 0 && variant < 16 ? 15 - variant : 16);
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COLOR), VersionedTypes.V26_3.entityDataTypes().byteType, color));
                     }
                     case AXOLOTL -> {

@@ -25,6 +25,7 @@ import net.raphimc.viabedrock.api.chunk.BlockEntityWithBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 
 import java.util.Locale;
@@ -34,7 +35,7 @@ public final class ShulkerBoxBlockEntityRewriter extends LootableContainerBlockE
     @Override
     public BlockEntity toJava(final UserConnection user, final BedrockBlockEntity bedrockBlockEntity) {
         final BlockEntity javaBlockEntity = super.toJava(user, bedrockBlockEntity);
-        final int originalId = user.get(ChunkTracker.class).getJavaBlockState(bedrockBlockEntity.position());
+        final int originalId = user.get(BlockStateRewriter.class).javaId(user.get(ChunkTracker.class).getBlockState(bedrockBlockEntity.position()));
         final BlockState original = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(originalId);
         final BlockState facing = withFacing(original, bedrockBlockEntity.tag());
         if (facing == original) {
@@ -44,8 +45,8 @@ public final class ShulkerBoxBlockEntityRewriter extends LootableContainerBlockE
         return javaId == null ? javaBlockEntity : new BlockEntityWithBlockState(javaBlockEntity, javaId);
     }
 
-    static BlockState withFacing(final BlockState state, final CompoundTag tag) {
-        if (state == null || tag.get("facing") == null) {
+    public static BlockState withFacing(final BlockState state, final CompoundTag tag) {
+        if (state == null || tag == null || tag.get("facing") == null) {
             return state;
         }
         final Direction direction = Direction.getFromVerticalId(tag.getByte("facing", (byte) -1));

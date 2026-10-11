@@ -1816,13 +1816,15 @@ public final class InventoryPackets {
     public static boolean handleCreativeSlot(final UserConnection user, final int javaSlot, final Item javaItem) {
         final InventoryTracker tracker = user.get(InventoryTracker.class);
         final InventoryContainer inventory = tracker.getInventoryContainer();
-        if (javaSlot < 5 || javaSlot > 45 || tracker.getPendingCloseContainer() != null
+        final boolean dropping = javaSlot == -1;
+        if ((!dropping && (javaSlot < 5 || javaSlot > 45)) || dropping && javaItem.isEmpty()
+                || tracker.getPendingCloseContainer() != null
                 || user.get(EntityTracker.class).getClientPlayer().javaGameMode() != GameMode.CREATIVE) {
             return false;
         }
-        final Container target = javaSlot < 9 ? tracker.getArmorContainer()
+        final Container target = dropping ? inventory : javaSlot < 9 ? tracker.getArmorContainer()
                 : javaSlot == 45 ? tracker.getOffhandContainer() : inventory;
-        final int slot = target.bedrockSlot(javaSlot);
+        final int slot = dropping ? -1 : target.bedrockSlot(javaSlot);
         final CreativeCatalog.Entry entry = javaItem.isEmpty() ? null
                 : user.get(ItemRewriter.class).creativeCatalog().creativeEntry(javaItem);
         if (!javaItem.isEmpty() && (entry == null || javaItem.amount() < 1 || javaItem.amount() > Math.min(255,
@@ -1850,7 +1852,7 @@ public final class InventoryPackets {
         if (!creativeItem.isEmpty()) {
             creativeItem.setAmount(javaItem.amount());
         }
-        final BedrockItem previous = target.getItem(slot);
+        final BedrockItem previous = dropping ? BedrockItem.empty() : target.getItem(slot);
         if (creativeItem.isEmpty() && previous.isEmpty()) {
             return true;
         }
@@ -1865,11 +1867,13 @@ public final class InventoryPackets {
                 List.of(), TextProcessingEventOrigin.unknown);
         requests.addRequest(new InventoryRequestStorage(request, 0,
                 tracker.getHudContainer().copy(), List.of(target.copy())));
-        requests.setPredictingClick(true);
-        try {
-            target.setItem(slot, creativeItem.copy());
-        } finally {
-            requests.setPredictingClick(false);
+        if (!dropping) {
+            requests.setPredictingClick(true);
+            try {
+                target.setItem(slot, creativeItem.copy());
+            } finally {
+                requests.setPredictingClick(false);
+            }
         }
         PacketFactory.sendBedrockInventoryRequest(user, new ItemStackRequestInfo[] {request});
         PacketFactory.sendJavaContainerSetContent(user, inventory);
@@ -1889,10 +1893,14 @@ public final class InventoryPackets {
                     container.requestSlotInfo(slot, previous.netId())));
         }
         if (!creativeItem.isEmpty()) {
-            actions.add(new ItemStackRequestAction.PlaceAction(creativeItem.amount(),
-                    new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null),
-                            (byte) 50, requestId),
-                    container.requestSlotInfo(slot, 0)));
+            final ItemStackRequestSlotInfo output = new ItemStackRequestSlotInfo(
+                    new FullContainerName(ContainerEnumName.CreatedOutputContainer, null), (byte) 50, requestId);
+            if (slot == -1) {
+                actions.add(new ItemStackRequestAction.DropAction(creativeItem.amount(), output, false));
+            } else {
+                actions.add(new ItemStackRequestAction.PlaceAction(creativeItem.amount(), output,
+                        container.requestSlotInfo(slot, 0)));
+            }
         }
         return actions;
     }

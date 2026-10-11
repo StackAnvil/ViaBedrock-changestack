@@ -16,6 +16,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.util.ArrayDeque;
 import java.util.Iterator;
+import java.util.EnumSet;
 import java.util.function.LongSupplier;
 
 /** Tracks block interaction sounds already played by the Java client's prediction. */
@@ -122,7 +123,7 @@ public final class BlockInteractionSoundTracker implements StorableObject {
         if (this.pending.size() == MAX_PENDING) {
             this.pending.removeFirst();
         }
-        this.pending.addLast(new PendingSound(position, alternatePosition, event, now));
+        this.pending.addLast(new PendingSound(position, alternatePosition, event, now, EnumSet.noneOf(InteractionSoundSource.class)));
     }
 
     private static String toggledEvent(final String prefix, final BlockState state) {
@@ -133,15 +134,30 @@ public final class BlockInteractionSoundTracker implements StorableObject {
     }
 
     public boolean consumeLocallyPlayed(final String event, final Position3f position) {
+        return this.consumeLocallyPlayed(event, position, InteractionSoundSource.LEVEL_SOUND_EVENT);
+    }
+
+    public boolean consumeLocallyPlayedDoorEvent(final Position3f position) {
+        return this.consumeLocallyPlayed(null, position, InteractionSoundSource.LEVEL_EVENT);
+    }
+
+    private boolean consumeLocallyPlayed(final String event, final Position3f position, final InteractionSoundSource source) {
         if (position == null || !Float.isFinite(position.x()) || !Float.isFinite(position.y()) || !Float.isFinite(position.z())) {
             return false;
         }
         this.removeExpired(this.clock.getAsLong());
         for (final Iterator<PendingSound> iterator = this.pending.iterator(); iterator.hasNext(); ) {
             final PendingSound sound = iterator.next();
-            if (sound.event().equals(event) && (matches(position, sound.position())
-                    || sound.alternatePosition() != null && matches(position, sound.alternatePosition()))) {
-                iterator.remove();
+            final boolean closeable = sound.event().startsWith("door.") || sound.event().startsWith("trapdoor.")
+                    || sound.event().startsWith("fence_gate.");
+            if ((event == null ? closeable : sound.event().equals(event))
+                    && (matches(position, sound.position())
+                    || sound.alternatePosition() != null && matches(position, sound.alternatePosition()))
+                    && sound.consumedSources().add(source)) {
+                // Both Bedrock packet forms can echo the same predicted action, in either order.
+                if (!closeable || sound.consumedSources().size() == InteractionSoundSource.values().length) {
+                    iterator.remove();
+                }
                 return true;
             }
         }
@@ -160,7 +176,13 @@ public final class BlockInteractionSoundTracker implements StorableObject {
         }
     }
 
-    private record PendingSound(BlockPosition position, BlockPosition alternatePosition, String event, long createdAt) {
+    private record PendingSound(BlockPosition position, BlockPosition alternatePosition, String event, long createdAt,
+                                EnumSet<InteractionSoundSource> consumedSources) {
+    }
+
+    private enum InteractionSoundSource {
+        LEVEL_EVENT,
+        LEVEL_SOUND_EVENT
     }
 
     private record PendingBreakSound(BlockPosition position, int blockState, BreakSoundSource source, long createdAt) {
