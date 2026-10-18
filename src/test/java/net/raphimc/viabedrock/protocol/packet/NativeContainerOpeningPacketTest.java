@@ -389,7 +389,9 @@ class NativeContainerOpeningPacketTest {
             tag.putString("CustomName", "actor.key");
             when(chunks.getBlockEntity(POSITION)).thenReturn(new BedrockBlockEntity(POSITION, tag));
             this.storage.put(ChunkTracker.class, chunks);
-            this.storage.put(BlockStateRewriter.class, mock(BlockStateRewriter.class));
+            final var blocks = mock(BlockStateRewriter.class);
+            when(blocks.tag(anyInt())).thenReturn("chest");
+            this.storage.put(BlockStateRewriter.class, blocks);
             this.storage.put(ItemRewriter.class, mock(ItemRewriter.class));
             final var platform = mock(ViaBedrockPlatform.class);
             when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());

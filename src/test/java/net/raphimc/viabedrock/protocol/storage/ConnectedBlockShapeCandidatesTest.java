@@ -131,7 +131,7 @@ class ConnectedBlockShapeCandidatesTest {
         ConnectedBlockShapes.forEachCandidate(palette, id -> {
             checks.incrementAndGet();
             return ConnectedBlockShapes.isConnected(STATES.get(id));
-        }, 0, 16, 0, 16, _ -> {
+        }, 0, 16, 0, 16, ignored -> {
             throw new AssertionError("Ordinary blocks must not be updated");
         });
         assertEquals(1, checks.get());
@@ -141,7 +141,7 @@ class ConnectedBlockShapeCandidatesTest {
         ConnectedBlockShapes.forEachCandidate(palette, id -> {
             checks.incrementAndGet();
             return ConnectedBlockShapes.isConnected(STATES.get(id));
-        }, 15, 16, 0, 16, _ -> {
+        }, 15, 16, 0, 16, ignored -> {
             throw new AssertionError("Ordinary border blocks must not be updated");
         });
         assertEquals(2, checks.get());

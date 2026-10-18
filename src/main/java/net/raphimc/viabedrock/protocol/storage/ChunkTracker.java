@@ -1216,6 +1216,11 @@ public class ChunkTracker extends StoredObject {
         return this.user().get(BlockStateRewriter.class).bedrockId(BedrockBlockState.AIR);
     }
 
+    /** Approximate diagnostics without exposing the tracker's collection implementation. */
+    public Statistics statistics() {
+        return new Statistics(this.subChunkRequests.size(), this.pendingSubChunks.size(), this.chunks.size());
+    }
+
     public boolean isEmpty() {
         boolean empty = true;
         empty &= this.chunks.isEmpty();
@@ -1729,6 +1734,9 @@ public class ChunkTracker extends StoredObject {
             this.size++;
         }
 
+    }
+
+    public record Statistics(int queuedRequests, int pendingRequests, int loadedChunks) {
     }
 
 }
