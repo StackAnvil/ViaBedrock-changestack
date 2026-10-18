@@ -37,8 +37,8 @@ import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
-import net.raphimc.viabedrock.protocol.model.entity.EntityProperty;
-import net.raphimc.viabedrock.protocol.model.entity.EntityPropertyList;
+import net.raphimc.viabedrock.api.model.entity.properties.EntityProperty;
+import net.raphimc.viabedrock.api.model.entity.properties.EntityPropertyList;
 import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
@@ -92,6 +92,9 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(livingUseMetadata(entity));
                 }
 
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SILENT), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.SILENT)));
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.NO_GRAVITY), VersionedTypes.V26_3.entityDataTypes().booleanType, !bedrockFlags.contains(ActorFlags.HAS_GRAVITY)));
+
                 if (entity.javaType().is(EntityTypes26_3.END_CRYSTAL)) {
                     final boolean showBottom = bedrockFlags.contains(ActorFlags.SHOW_BOTTOM);
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SHOW_BOTTOM), VersionedTypes.V26_3.entityDataTypes().booleanType, showBottom));
@@ -104,9 +107,6 @@ public final class EntityMetadataRewriter {
                     }
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, arrowBitMask));
                 }
-
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SILENT), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.SILENT)));
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.NO_GRAVITY), VersionedTypes.V26_3.entityDataTypes().booleanType, !bedrockFlags.contains(ActorFlags.HAS_GRAVITY)));
 
                 if (entity.javaType().isOrHasParent(EntityTypes26_3.MOB)) {
                     byte mobBitMask = 0;

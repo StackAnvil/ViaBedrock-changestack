@@ -23,7 +23,7 @@ import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.fastutil.objects.Object2ObjectOpenHashMap;
 import com.viaversion.viaversion.util.Key;
-import net.raphimc.viabedrock.protocol.model.entity.EntityPropertyList;
+import net.raphimc.viabedrock.api.model.entity.properties.EntityPropertyList;
 
 public class EntityPropertyTracker extends StoredObject {
 

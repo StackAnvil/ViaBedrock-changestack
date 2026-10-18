@@ -1,4 +1,4 @@
-package net.raphimc.viabedrock.protocol.model.entity;
+package net.raphimc.viabedrock.api.model.entity.properties;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.FloatTag;

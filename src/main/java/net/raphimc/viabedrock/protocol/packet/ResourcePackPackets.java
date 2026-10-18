@@ -204,6 +204,7 @@ public final class ResourcePackPackets {
             final ResourcePackDownloadTracker downloadTracker = wrapper.user().get(ResourcePackDownloadTracker.class);
             final ResourcePackDownloadTracker.Download download = downloadTracker.get(key);
             if (download != null && !download.isComplete()) {
+                ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Downloading resource pack chunk " + chunk + "/" + download.chunkSize() + " for " + key);
                 if (download.acceptDataChunk(chunk, data)) {
                     finishDownload(wrapper.user(), downloadTracker, key, download);
                 }
