@@ -90,13 +90,13 @@ public class MovingBlockBlockEntityRewriter implements BlockEntityRewriter.Rewri
     static CompoundTag javaData(final CompoundTag movingTag, final BlockState movedState, final BlockState pistonState,
                                 final CompoundTag pistonTag) {
         final CompoundTag javaState = new CompoundTag();
-        javaState.putString("Name", movedState.namespacedIdentifier());
+        javaState.putString("id", movedState.namespacedIdentifier());
         if (!movedState.properties().isEmpty()) {
             final CompoundTag properties = new CompoundTag();
             for (Map.Entry<String, String> property : movedState.properties().entrySet()) {
                 properties.putString(property.getKey(), property.getValue());
             }
-            javaState.put("Properties", properties);
+            javaState.put("properties", properties);
         }
 
         final CompoundTag javaTag = new CompoundTag();

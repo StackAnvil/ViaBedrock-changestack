@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
@@ -42,6 +43,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CraftedItemSynchronizationTest {
@@ -195,6 +197,30 @@ class CraftedItemSynchronizationTest {
                 response(destination, 0, 0), fixture.inventory));
     }
 
+    @Test
+    void oldCraftDestinationsCannotStartRefreshForReopenedOrFallbackSlots() {
+        for (final boolean reopened : new boolean[] {false, true}) {
+            final var fixture = new Fixture();
+            fixture.inventory.setCurrentContainerClosed(false);
+            final var table = new CraftingTableContainer(fixture.inventory.user(), (byte) 6, null, null);
+            fixture.inventory.setCurrentContainer(table);
+            table.setItem(32, map(30, 1, 1));
+            final var destination = table.requestSlotInfo(32, 30);
+            final var request = fixture.request(List.of(take(destination)));
+            final var response = response(destination, 30, 1);
+            assertNotNull(CraftedItemSynchronization.from(request, response, fixture.inventory));
+
+            fixture.inventory.setCurrentContainerClosed(false);
+            if (reopened) {
+                fixture.inventory.setCurrentContainer(table);
+            }
+            final Container replacement = reopened ? table : fixture.inventory.getHudContainer();
+            replacement.setItem(32, map(30, 1, 2));
+            assertNull(CraftedItemSynchronization.from(request, response, fixture.inventory));
+            assertEquals(2, replacement.getItem(32).tag().getLong("map_uuid"));
+        }
+    }
+
     private static BedrockItem map(final int networkId, final int amount, final long mapId) {
         final BedrockItem item = new BedrockItem(423);
         item.setAmount(amount);
@@ -250,9 +276,11 @@ class CraftedItemSynchronizationTest {
         }
 
         private InventoryRequestStorage request(final List<ItemStackRequestAction> actions) {
-            return new InventoryRequestStorage(new ItemStackRequestInfo(-5, actions, List.of(),
+            final var request = new InventoryRequestStorage(new ItemStackRequestInfo(-5, actions, List.of(),
                     TextProcessingEventOrigin.unknown), 0, this.inventory.getHudContainer().copy(),
                     List.of(this.inventory.getInventoryContainer().copy()));
+            request.capturePrediction(this.inventory);
+            return request;
         }
     }
 

@@ -44,6 +44,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.CustomChatCompl
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.NativeCookingUiState;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -119,6 +120,7 @@ public final class PacketFactory {
         if (!containerSetContent.isCancelled()) {
             containerSetContent.send(BedrockProtocol.class);
             sendJavaCursorForHudUpdate(user, container);
+            NativeCookingUiState.sendUpdate(user);
         }
     }
 

@@ -6,6 +6,12 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.api.type.Type;
+
+import java.util.function.BiConsumer;
+
+import net.raphimc.viabedrock.protocol.model.CameraAimAssistData;
+import net.raphimc.viabedrock.protocol.model.CameraAimAssistRegistry;
 
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CameraShakeState;
@@ -16,12 +22,33 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CameraShakeT
 import net.raphimc.viabedrock.protocol.model.CameraInstruction;
 import net.raphimc.viabedrock.protocol.model.CameraPreset;
 import net.raphimc.viabedrock.protocol.model.CameraPresetRegistry;
+import net.raphimc.viabedrock.protocol.model.CameraSplineDefinition;
+import net.raphimc.viabedrock.protocol.model.CameraSplineRegistry;
 import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 public final class CameraPackets {
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.CONTROL_SCHEME_SET, null, wrapper -> {
+            wrapper.cancel();
+            final int scheme = wrapper.read(Types.UNSIGNED_BYTE);
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                throw new IllegalArgumentException("Unexpected control-scheme fields");
+            }
+            wrapper.user().get(CameraEffectsStorage.class).setControlScheme(scheme);
+        });
+        registerAimAssist(protocol, ClientboundBedrockPackets.CAMERA_AIM_ASSIST, CameraAimAssistData.Command.TYPE, CameraAimAssistRegistry::submit);
+        registerAimAssist(protocol, ClientboundBedrockPackets.CAMERA_AIM_ASSIST_PRESETS, CameraAimAssistData.Definitions.TYPE, CameraAimAssistRegistry::apply);
+        registerAimAssist(protocol, ClientboundBedrockPackets.CAMERA_AIM_ASSIST_ACTOR_PRIORITY, CameraAimAssistData.ActorPriorities.TYPE, CameraAimAssistRegistry::apply);
+        protocol.registerClientbound(ClientboundBedrockPackets.CAMERA_SPLINE, null, wrapper -> {
+            wrapper.cancel();
+            final var definitions = wrapper.read(CameraSplineDefinition.LIST_TYPE);
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                throw new IllegalArgumentException("Unexpected camera spline fields");
+            }
+            wrapper.user().get(CameraEffectsStorage.class).setSplines(new CameraSplineRegistry(definitions));
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.CAMERA_PRESETS, null, wrapper -> {
             wrapper.cancel();
             final var presets = wrapper.read(CameraPreset.LIST_TYPE);
@@ -94,6 +121,22 @@ public final class CameraPackets {
                                                 + exception.getMessage());
                     }
                 });
+    }
+
+    private static <T> void registerAimAssist(final BedrockProtocol protocol, final ClientboundBedrockPackets packet, final Type<T> type,
+                                              final BiConsumer<CameraAimAssistRegistry, T> apply) {
+        protocol.registerClientbound(packet, null, wrapper -> {
+            wrapper.cancel();
+            final T data = wrapper.read(type);
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                throw new IllegalArgumentException("Unexpected aim-assist fields");
+            }
+            try {
+                apply.accept(wrapper.user().get(CameraEffectsStorage.class).aimAssist(), data);
+            } catch (final IllegalArgumentException exception) {
+                ViaBedrock.getPlatform().getLogger().warning("Ignoring invalid aim-assist update: " + exception.getMessage());
+            }
+        });
     }
 
     private CameraPackets() { }

@@ -259,8 +259,7 @@ public final class UiExpression {
         if (!Double.isFinite(value)) {
             throw new IllegalArgumentException("Non-finite UI expression result");
         }
-        final boolean integral = left.isJsonPrimitive() && right.isJsonPrimitive()
-                && left.toString().matches("-?[0-9]+") && right.toString().matches("-?[0-9]+");
+        final boolean integral = integralOperand(left) && integralOperand(right);
         if (integral) {
             if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
                 throw new IllegalArgumentException("UI integer exceeds native bounds");
@@ -268,6 +267,11 @@ public final class UiExpression {
             return new JsonPrimitive((int) value);
         }
         return new JsonPrimitive((float) value);
+    }
+
+    private static boolean integralOperand(final JsonElement value) {
+        return value.isJsonPrimitive() && (value.getAsJsonPrimitive().isBoolean()
+                || value.getAsJsonPrimitive().isNumber() && value.toString().matches("-?[0-9]+"));
     }
 
     private static JsonElement number(final double value) {

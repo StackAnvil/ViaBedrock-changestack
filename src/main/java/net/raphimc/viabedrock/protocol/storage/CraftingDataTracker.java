@@ -26,14 +26,14 @@ import net.raphimc.viabedrock.protocol.model.recipe.*;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
+import java.util.IdentityHashMap;
+import java.util.Collections;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
@@ -41,7 +41,9 @@ import java.util.function.ToIntFunction;
 public final class CraftingDataTracker extends StoredObject {
 
     private List<CraftingDataStorage> recipes = List.of();
-    private final Map<RecipeKey, Integer> displayIds = new HashMap<>();
+    private final Map<CraftingDataStorage, Integer> displayIds = new IdentityHashMap<>();
+    private long catalogRevision;
+    private RecipeCatalog displayedCatalog;
     private final Set<String> unlockedRecipeIds = new HashSet<>();
     private Map<Integer, RecipeDisplay> displayedRecipes = Map.of();
     private int nextDisplayId;
@@ -54,15 +56,25 @@ public final class CraftingDataTracker extends StoredObject {
         return this.recipes;
     }
 
+    public RecipeCatalog recipeCatalog(final Predicate<CraftingDataStorage> supported) {
+        final List<CatalogEntry> entries = new ArrayList<>();
+        for (final CraftingDataStorage data : this.recipes) {
+            if (supported.test(data)) {
+                entries.add(new CatalogEntry(this.displayIdFor(data), data, this.isRecipeUnlocked(data)));
+            }
+        }
+        return new RecipeCatalog(this, this.catalogRevision, entries);
+    }
+
     public CraftingDataStorage getDisplayedRecipe(final int displayId) {
         final RecipeDisplay display = this.displayedRecipes.get(displayId);
-        return display == null ? null : display.data();
+        return display == null || this.displayedCatalog == null ? null : this.displayedCatalog.recipe(displayId);
     }
 
     public void sendJavaGhostRecipe(final UserConnection user,
             final int containerId, final int displayId) {
         final RecipeDisplay display = this.displayedRecipes.get(displayId);
-        if (display == null) {
+        if (display == null || this.getDisplayedRecipe(displayId) != display.data()) {
             return;
         }
         final PacketWrapper packet = PacketWrapper.create(
@@ -73,16 +85,44 @@ public final class CraftingDataTracker extends StoredObject {
     }
 
     public void updateCraftingDataList(final List<CraftingDataStorage> recipes, final boolean clear) {
-        if (clear) {
-            this.recipes = List.copyOf(recipes);
-        } else {
-            final List<CraftingDataStorage> combined = new ArrayList<>(this.recipes);
-            combined.addAll(recipes);
-            this.recipes = List.copyOf(combined);
+        final long revision = Math.incrementExact(this.catalogRevision);
+        final List<CraftingDataStorage> registered = new ArrayList<>();
+        final Set<RecipeRegistrationKey> identities = new HashSet<>();
+        final Set<Integer> networkIds = new HashSet<>();
+        if (!clear) {
+            for (final CraftingDataStorage data : this.recipes) {
+                registered.add(data);
+                identities.add(registrationKey(data));
+                networkIds.add(data.networkId());
+            }
         }
+        for (final CraftingDataStorage data : recipes) {
+            final RecipeRegistrationKey identity = registrationKey(data);
+            // Native network registration rejects either conflict before inserting
+            // either key. Rejected entries cannot claim an otherwise unused key.
+            if (data.networkId() == 0 || identities.contains(identity) || networkIds.contains(data.networkId())) {
+                continue;
+            }
+            identities.add(identity);
+            networkIds.add(data.networkId());
+            registered.add(data);
+        }
+        this.recipes = List.copyOf(registered);
+        final Set<CraftingDataStorage> retained = Collections.newSetFromMap(new IdentityHashMap<>());
+        retained.addAll(registered);
+        this.displayIds.keySet().retainAll(retained);
+        this.catalogRevision = revision;
+    }
+
+    private static RecipeRegistrationKey registrationKey(final CraftingDataStorage data) {
+        return new RecipeRegistrationKey(data.recipe().getUniqueId(), data.recipe().getRecipeTag());
     }
 
     public void updateUnlockedRecipes(final int type, final List<String> ids) {
+        if (type < 1 || type > 4) {
+            return;
+        }
+        final long revision = Math.incrementExact(this.catalogRevision);
         switch (type) {
             case 1 -> {
                 this.unlockedRecipeIds.clear();
@@ -93,12 +133,16 @@ public final class CraftingDataTracker extends StoredObject {
             case 4 -> this.unlockedRecipeIds.clear();
             default -> { }
         }
+        this.catalogRevision = revision;
     }
 
     int displayIdFor(final CraftingDataStorage data) {
-        final RecipeKey key = new RecipeKey(data.type(),
-                data.recipe().getRecipeId(), data.recipe().getUniqueId(), data.recipe().getRecipeTag());
-        return this.displayIds.computeIfAbsent(key, ignored -> this.nextDisplayId++);
+        return this.displayIds.computeIfAbsent(data, ignored -> {
+            if (this.nextDisplayId == Integer.MAX_VALUE) {
+                throw new IllegalStateException("Recipe identities are exhausted");
+            }
+            return this.nextDisplayId++;
+        });
     }
 
     boolean isRecipeUnlocked(final CraftingDataStorage data) {
@@ -200,20 +244,19 @@ public final class CraftingDataTracker extends StoredObject {
     static int[] matchShaped(final ShapedRecipe recipe,
             final BedrockItem[] inputs, final int gridWidth,
             final BiPredicate<ItemDescriptor, BedrockItem> matches) {
-        final ItemDescriptor[][] pattern = recipe.getPattern();
-        final int height = pattern.length;
-        final int width = pattern[0].length;
-        if (width > gridWidth || height > gridWidth) {
+        final int height = recipe.getHeight();
+        final int width = recipe.getWidth();
+        if (width == 0 || height == 0 || width > gridWidth || height > gridWidth) {
             return null;
         }
         for (int startY = 0; startY <= gridWidth - height; startY++) {
             for (int startX = 0; startX <= gridWidth - width; startX++) {
-                final int[] amounts = matchPattern(inputs, pattern, startX, startY, false, gridWidth, matches);
+                final int[] amounts = matchPattern(inputs, recipe, startX, startY, false, gridWidth, matches);
                 if (amounts != null) {
                     return amounts;
                 }
                 if (recipe.isMirrored()) {
-                    final int[] mirrored = matchPattern(inputs, pattern, startX, startY, true, gridWidth, matches);
+                    final int[] mirrored = matchPattern(inputs, recipe, startX, startY, true, gridWidth, matches);
                     if (mirrored != null) {
                         return mirrored;
                     }
@@ -225,7 +268,7 @@ public final class CraftingDataTracker extends StoredObject {
 
     private static int[] matchPattern(
             final BedrockItem[] inputs,
-            final ItemDescriptor[][] pattern,
+            final ShapedRecipe recipe,
             final int startX,
             final int startY,
             final boolean mirror,
@@ -238,13 +281,13 @@ public final class CraftingDataTracker extends StoredObject {
                 final int px = x - startX;
                 final int slot = y * gridWidth + x;
                 final BedrockItem item = inputs[slot];
-                if (py < 0 || py >= pattern.length || px < 0 || px >= pattern[0].length) {
+                if (py < 0 || py >= recipe.getHeight() || px < 0 || px >= recipe.getWidth()) {
                     if (!item.isEmpty()) {
                         return null;
                     }
                 } else {
-                    final int column = mirror ? pattern[0].length - 1 - px : px;
-                    final ItemDescriptor ingredient = pattern[py][column];
+                    final int column = mirror ? recipe.getWidth() - 1 - px : px;
+                    final ItemDescriptor ingredient = recipe.getIngredients().get(py * recipe.getWidth() + column);
                     if (!matches.test(ingredient, item)) {
                         return null;
                     }
@@ -304,13 +347,7 @@ public final class CraftingDataTracker extends StoredObject {
     }
 
     private void sendJavaRecipeBook(final UserConnection user, final ItemRewriter rewriter) {
-        final List<RecipeDisplay> displays = this.recipeBookDisplays(rewriter);
-        final Map<Integer, RecipeDisplay> current = new HashMap<>();
-        for (final RecipeDisplay display : displays) {
-            final int displayId = this.displayIdFor(display.data());
-            current.put(displayId, display);
-        }
-        this.displayedRecipes = Map.copyOf(current);
+        final Map<Integer, RecipeDisplay> current = this.prepareJavaRecipeBook(rewriter);
 
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.RECIPE_BOOK_ADD, user);
         packet.write(Types.VAR_INT, current.size());
@@ -332,6 +369,18 @@ public final class CraftingDataTracker extends StoredObject {
         }
         packet.write(Types.BOOLEAN, true); // Replace the previous recipe book
         packet.send(BedrockProtocol.class);
+    }
+
+    Map<Integer, RecipeDisplay> prepareJavaRecipeBook(final ItemRewriter rewriter) {
+        final List<RecipeDisplay> displays = this.recipeBookDisplays(rewriter);
+        final RecipeCatalog catalog = this.recipeCatalog(data -> true);
+        final Map<Integer, RecipeDisplay> current = new HashMap<>();
+        for (final RecipeDisplay display : displays) {
+            current.put(this.displayIdFor(display.data()), display);
+        }
+        this.displayedCatalog = catalog;
+        this.displayedRecipes = Map.copyOf(current);
+        return this.displayedRecipes;
     }
 
     List<RecipeDisplay> recipeBookDisplays(final ItemRewriter rewriter) {
@@ -363,9 +412,12 @@ public final class CraftingDataTracker extends StoredObject {
                 if (shaped.getResults().isEmpty()) {
                     continue;
                 }
-                width = shaped.getPattern()[0].length;
-                height = shaped.getPattern().length;
-                ingredients = Arrays.stream(shaped.getPattern()).flatMap(Arrays::stream).toList();
+                width = shaped.getWidth();
+                height = shaped.getHeight();
+                if (width == 0 || height == 0 || width > 3 || height > 3) {
+                    continue;
+                }
+                ingredients = shaped.getIngredients();
                 output = shaped.getResults().get(0);
             } else if (data.recipe() instanceof ShapelessRecipe shapeless) {
                 if (shapeless.getResults().isEmpty() || shapeless.getIngredients().isEmpty()
@@ -538,7 +590,49 @@ public final class CraftingDataTracker extends StoredObject {
         }
     }
 
-    private record RecipeKey(RecipeType type, UUID id, String name, String tag) { }
+    public record CatalogEntry(int id, CraftingDataStorage data, boolean unlocked) { }
+
+    /** An action can use this snapshot only on its original connection and catalog revision. */
+    public static final class RecipeCatalog {
+
+        private final CraftingDataTracker owner;
+        private final long revision;
+        private final List<CatalogEntry> entries;
+        private final Map<Integer, CatalogEntry> byId;
+
+        private RecipeCatalog(final CraftingDataTracker owner, final long revision, final List<CatalogEntry> entries) {
+            this.owner = owner;
+            this.revision = revision;
+            this.entries = List.copyOf(entries);
+            final Map<Integer, CatalogEntry> byId = new HashMap<>();
+            for (final CatalogEntry entry : entries) {
+                if (byId.put(entry.id, entry) != null) {
+                    throw new IllegalArgumentException("Ambiguous recipe catalog identity");
+                }
+            }
+            this.byId = Map.copyOf(byId);
+        }
+
+        public List<CatalogEntry> entries() {
+            return this.entries;
+        }
+
+        public long revision() {
+            return this.revision;
+        }
+
+        public boolean current(final CraftingDataTracker tracker) {
+            return this.owner == tracker && this.revision == tracker.catalogRevision;
+        }
+
+        public CraftingDataStorage recipe(final int id) {
+            final CatalogEntry entry = this.byId.get(id);
+            return this.current(this.owner) && entry != null && entry.unlocked ? entry.data : null;
+        }
+
+    }
+
+    private record RecipeRegistrationKey(String name, String tag) { }
 
     public record RecipeMatch(CraftingDataStorage data, int[] amounts) { }
 

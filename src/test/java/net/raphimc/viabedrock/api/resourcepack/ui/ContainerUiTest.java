@@ -60,7 +60,7 @@ class ContainerUiTest {
                     "#item_durability_current_amount", new JsonPrimitive(index == 0 ? 45 : 100))));
         }
         Collections.reverse(slots);
-        return new ContainerUi.MenuView(7, kind, title, slots, Map.of("#inventory_selected_item_stack_count", new JsonPrimitive(3)));
+        return new ContainerUi.MenuView(7, kind, title, slots, Map.of("#inventory_selected_item_stack_count", new JsonPrimitive(3)), kind.initialData());
     }
 
     private static List<JsonObject> nodes(final JsonObject root) {
@@ -90,6 +90,34 @@ class ContainerUiTest {
                     .boxed().collect(java.util.stream.Collectors.toSet()), slots, kind.name());
             assertEquals(scene, ContainerUi.fromProgram(exported).resolveScene(view), kind.name());
         }
+    }
+
+    @Test
+    void brewingBindsFixedAndIndexedSlotsAndRefreshesNativeImageIndicators() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final var initial = menu(ContainerUi.Kind.BREWING_STAND, "Brewing", 0);
+        final var scene = ui.resolveScene(new ContainerUi.MenuView(initial.menuId(), initial.kind(), initial.title(),
+                initial.slots(), initial.cursor(), List.of(200, 19, 20)));
+        final var controls = nodes(scene.getAsJsonObject("root"));
+        final var indicators = controls.stream().filter(node -> node.has("clip_ratio"))
+                .collect(java.util.stream.Collectors.toMap(node -> node.get("name").getAsString(),
+                        node -> node.get("clip_ratio").getAsFloat()));
+        assertEquals(.5F, indicators.get("brewing_arrow_full_image"));
+        assertEquals(9F / 29F, indicators.get("bubbles_full_image"));
+        assertEquals(1F / 22F, indicators.get("brewing_fuel_bar_full_image"));
+        final var fixed = controls.stream().filter(node -> node.has("inventory_actions")
+                        && Set.of("brewing_input_item", "brewing_fuel_item").contains(node.get("collection").getAsString()))
+                .map(node -> node.get("inventory_slot").getAsInt()).collect(java.util.stream.Collectors.toSet());
+        assertEquals(Set.of(3, 4), fixed);
+        final var bottles = controls.stream().filter(node -> "item_cell_overlay_ref".equals(JsonUiProgram.string(node, "name"))
+                        && "brewing_result_items".equals(JsonUiProgram.string(node, "collection")))
+                .collect(java.util.stream.Collectors.toMap(node -> node.get("inventory_slot").getAsInt(),
+                        node -> node.get("visible").getAsBoolean()));
+        assertEquals(Map.of(0, true, 1, false, 2, false), bottles);
+        final var idle = nodes(ui.resolveScene(initial).getAsJsonObject("root"));
+        idle.stream().filter(node -> node.has("clip_ratio")).forEach(node -> assertEquals(1F, node.get("clip_ratio").getAsFloat()));
     }
 
     @Test
@@ -365,11 +393,11 @@ class ContainerUiTest {
         final var complete = menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 1);
         final var slots = new ArrayList<>(complete.slots());
         slots.removeFirst();
-        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.MenuView(7, complete.kind(), complete.title(), slots, Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.MenuView(7, complete.kind(), complete.title(), slots, Map.of(), complete.kind().initialData()));
         slots.add(slots.getFirst());
-        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.MenuView(7, complete.kind(), complete.title(), slots, Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.MenuView(7, complete.kind(), complete.title(), slots, Map.of(), complete.kind().initialData()));
         slots.set(0, new ContainerUi.Slot(80, Map.of()));
-        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.MenuView(7, complete.kind(), complete.title(), slots, Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.MenuView(7, complete.kind(), complete.title(), slots, Map.of(), complete.kind().initialData()));
     }
 
 }

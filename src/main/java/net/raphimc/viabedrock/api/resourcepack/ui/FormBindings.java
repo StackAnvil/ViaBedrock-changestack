@@ -94,6 +94,11 @@ final class FormBindings implements UiBindings {
     }
 
     @Override
+    public boolean ownsCollection(final String name) {
+        return Set.of("form_buttons", "custom_form", "custom_dropdown", "custom_multiselect").contains(name);
+    }
+
+    @Override
     public Collection collection(final String name, final Scope parent) {
         // Both native form controllers are declared in the shared screen definition.
         // Only the current controller supplies rows; its counterpart remains empty.

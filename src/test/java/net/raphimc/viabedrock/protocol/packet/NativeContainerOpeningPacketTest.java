@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
@@ -152,6 +153,12 @@ class NativeContainerOpeningPacketTest {
                 final var open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
                 open.write(Types.VAR_INT, 7);
                 InventoryPackets.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("", false));
+                if (kind.minimumFormat() > 3) {
+                    assertFalse(open.isCancelled());
+                    assertTrue(sent.isEmpty());
+                    channels.removeChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL));
+                    continue;
+                }
                 assertTrue(open.isCancelled(), kind.name());
                 assertEquals(2, sent.size());
                 final var payload = Unpooled.wrappedBuffer(sent.get(1));
@@ -165,6 +172,75 @@ class NativeContainerOpeningPacketTest {
                 }
                 sent.clear();
                 channels.removeChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL));
+            }
+        }
+    }
+
+    @Test
+    void brewingRequiresCounterCapabilityAndKeepsNativeInt32Snapshots() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var user = mock(UserConnection.class);
+        final var channels = new ChannelStorage();
+        final var tracker = new InventoryTracker(user);
+        final var state = new NativeContainerUiState();
+        final var brewing = new BrewingStandContainer(user, (byte) 7, null, null);
+        tracker.setCurrentContainer(brewing);
+        brewing.setData(0, 400);
+        brewing.setData(1, 65536);
+        brewing.setData(2, Integer.MAX_VALUE);
+        final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels, InventoryTracker.class, tracker,
+                NativeContainerUiState.class, state, ResourcePackStorage.class, new ResourcePackStorage(List.of()));
+        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        final var sent = new ArrayList<byte[]>();
+        try (var factory = mockStatic(PacketWrapper.class)) {
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user))
+                    .thenAnswer(call -> outbound(ClientboundPackets26_3.CUSTOM_PAYLOAD, user, sent));
+            channels.addChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL, NativeContainerMessage.WORKSTATIONS_CHANNEL));
+            final var unsupported = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+            unsupported.write(Types.VAR_INT, 7);
+            InventoryPackets.sendNativeContainerPresentation(unsupported, ContainerUi.Kind.BREWING_STAND, new ContainerUi.Title("", false));
+            assertFalse(unsupported.isCancelled());
+            assertTrue(sent.isEmpty());
+            channels.addChannels(List.of(net.raphimc.viabedrock.api.model.NativeContainerData.CHANNEL));
+            final var open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+            open.write(Types.VAR_INT, 7);
+            InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.BREWING_STAND, new ContainerUi.Title("", false));
+            assertTrue(open.isCancelled());
+            assertEquals(2, sent.size());
+            final var payload = Unpooled.wrappedBuffer(sent.get(1));
+            try {
+                Types.VAR_INT.readPrimitive(payload);
+                assertEquals(NativeContainerMessage.WORKSTATIONS_CHANNEL, Types.STRING.read(payload));
+                final var message = NativeContainerMessage.WORKSTATIONS_TYPE.read(payload);
+                assertEquals(List.of(400, 65536, Integer.MAX_VALUE), message.data());
+                final var input = Unpooled.buffer();
+                try {
+                    input.writeByte(7);
+                    BedrockTypes.VAR_INT.writePrimitive(input, 1);
+                    BedrockTypes.VAR_INT.writePrimitive(input, Integer.MAX_VALUE);
+                    final var packet = new PacketWrapperImpl(ClientboundPackets26_3.CONTAINER_SET_DATA, input, user);
+                    InventoryPackets.handleContainerData(packet);
+                    assertFalse(packet.isCancelled());
+                    assertEquals(3, sent.size());
+                    final var counters = Unpooled.wrappedBuffer(sent.getLast());
+                    try {
+                        Types.VAR_INT.readPrimitive(counters);
+                        assertEquals(net.raphimc.viabedrock.api.model.NativeContainerData.CHANNEL, Types.STRING.read(counters));
+                        final var update = net.raphimc.viabedrock.api.model.NativeContainerData.TYPE.read(counters);
+                        assertEquals(message.sequence(), update.sequence());
+                        assertEquals(List.of(400, Integer.MAX_VALUE, Integer.MAX_VALUE), update.data());
+                        assertFalse(counters.isReadable());
+                    } finally {
+                        counters.release();
+                    }
+                    assertEquals(0, brewing.serverRevision());
+                } finally {
+                    input.release();
+                }
+                assertFalse(JsonParser.parseString(message.program()).getAsJsonObject().has("native_actions"));
+                assertFalse(payload.isReadable());
+            } finally {
+                payload.release();
             }
         }
     }
@@ -241,11 +317,11 @@ class NativeContainerOpeningPacketTest {
     @Test
     void unsupportedProgramsDoNotConsumePresentationSequence() {
         final var state = new NativeContainerUiState();
-        assertNull(state.prepare(7, null, new ContainerUi.Title("Actual", false), packs.getContainerUi()));
-        assertNull(state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, null, packs.getContainerUi()));
-        assertNull(state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), new ContainerUi(new JsonUiProgram(List.of()))));
-        final var first = state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs.getContainerUi());
-        final var second = state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs.getContainerUi());
+        assertNull(state.prepare(7, null, new ContainerUi.Title("Actual", false), packs.getContainerUi(), List.of()));
+        assertNull(state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, null, packs.getContainerUi(), List.of()));
+        assertNull(state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), new ContainerUi(new JsonUiProgram(List.of())), List.of()));
+        final var first = state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs.getContainerUi(), List.of());
+        final var second = state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs.getContainerUi(), List.of());
         assertNotNull(first);
         assertNotNull(second);
         assertEquals(1, first.sequence());
@@ -273,7 +349,7 @@ class NativeContainerOpeningPacketTest {
                     slots.add(new ContainerUi.Slot(slot, Map.of()));
                 }
                 final var scene = ContainerUi.fromProgram(program).resolve(new ContainerUi.MenuView(8,
-                        ContainerUi.Kind.CHEST_3_ROWS, "Java caption must not replace raw conditions", slots, Map.of()));
+                        ContainerUi.Kind.CHEST_3_ROWS, "Java caption must not replace raw conditions", slots, Map.of(), List.of()));
                 assertNotNull(scene);
                 final var caption = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject();
                 assertEquals(filtered.equals("actor.key") ? displayed : selected, caption.get("text").getAsString());

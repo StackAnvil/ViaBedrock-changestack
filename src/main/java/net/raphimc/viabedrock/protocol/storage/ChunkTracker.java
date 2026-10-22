@@ -557,8 +557,8 @@ public class ChunkTracker extends StoredObject {
 
         final boolean stateChanged = prevBlockState != blockState;
         if (stateChanged) {
-            if (layer == 0 && this.nativeBlocksEnabled()) {
-                this.sendNativeBlocks(new NativeBlockIdentifiers.Update(this.dimension.ordinal(), blockPosition, blockState));
+            if (layer <= 1 && this.nativeBlocksEnabled()) {
+                this.sendNativeBlocks(new NativeBlockIdentifiers.Update(this.dimension.ordinal(), blockPosition, layer, blockState));
             }
             this.invalidateJavaBlockStates(blockPosition.x() >> 4, blockPosition.y() >> 4, blockPosition.z() >> 4);
             if (layer == 1 && CustomBlockTags.WATER.equals(prevTag) != CustomBlockTags.WATER.equals(tag)) {
@@ -702,7 +702,7 @@ public class ChunkTracker extends StoredObject {
             return;
         }
         this.nativeBlockWorldSent = false;
-        this.sendNativeBlocks(new NativeBlockIdentifiers.Reset(this.dimension.ordinal(), this.minY, this.worldHeight));
+        this.sendNativeBlocks(new NativeBlockIdentifiers.Reset(this.dimension.ordinal(), this.minY, this.worldHeight, this.bedrockAirId()));
         for (final BedrockChunk chunk : this.chunks.values()) {
             if (isChunkFullyLoaded(chunk)) {
                 this.sendNativeChunk(chunk);
@@ -723,21 +723,27 @@ public class ChunkTracker extends StoredObject {
             this.nativeBlockWorldSent = true;
             this.nativeBlockNames.clear();
         } else if (!this.nativeBlockWorldSent) {
-            this.sendNativeBlocks(new NativeBlockIdentifiers.Reset(this.dimension.ordinal(), this.minY, this.worldHeight));
+            this.sendNativeBlocks(new NativeBlockIdentifiers.Reset(this.dimension.ordinal(), this.minY, this.worldHeight, this.bedrockAirId()));
         }
         final int[] states = message instanceof NativeBlockIdentifiers.Section section ? section.blocks().palette()
                 : message instanceof NativeBlockIdentifiers.Update update ? new int[]{update.state()} : new int[0];
         final List<NativeBlockIdentifiers.Name> names = new ArrayList<>();
+        int bytes = 0;
         for (final int state : states) {
             if (!this.nativeBlockNames.add(state)) {
                 continue;
             }
             final var block = this.user().get(BlockStateRewriter.class).blockState(state);
-            names.add(new NativeBlockIdentifiers.Name(state, block == null ? "" : block.namespacedIdentifier()));
-            if (names.size() == 256) {
+            final var name = new NativeBlockIdentifiers.Name(state, block == null ? "" : block.namespacedIdentifier(),
+                    block == null ? Map.of() : block.properties());
+            final int size = name.encodedSize();
+            if (!names.isEmpty() && (names.size() == 256 || bytes + size > NativeBlockIdentifiers.MAX_DICTIONARY_BYTES)) {
                 this.sendNativeBlocks(new NativeBlockIdentifiers.Dictionary(this.dimension.ordinal(), names));
                 names.clear();
+                bytes = 0;
             }
+            names.add(name);
+            bytes += size;
         }
         if (!names.isEmpty()) {
             this.sendNativeBlocks(new NativeBlockIdentifiers.Dictionary(this.dimension.ordinal(), names));
@@ -754,14 +760,17 @@ public class ChunkTracker extends StoredObject {
         }
         final BedrockChunkSection[] sections = chunk.getSections();
         for (int index = 0; index < sections.length; index++) {
-            this.sendNativeBlocks(new NativeBlockIdentifiers.Section(this.dimension.ordinal(), chunk.getX(),
-                    (this.minY >> 4) + index, chunk.getZ(), nativeBlockSection(sections[index], this.bedrockAirId())));
+            for (int layer = 0; layer < 2; layer++) {
+                this.sendNativeBlocks(new NativeBlockIdentifiers.Section(this.dimension.ordinal(), chunk.getX(),
+                        (this.minY >> 4) + index, chunk.getZ(), layer, nativeBlockSection(sections[index], this.bedrockAirId(), layer)));
+            }
         }
     }
 
-    static NativeBlockSection nativeBlockSection(final BedrockChunkSection section, final int air) {
-        final DataPalette palette = section == null || section.palettesCount(PaletteType.BLOCKS) == 0
-                ? null : section.palettes(PaletteType.BLOCKS).get(0);
+    static NativeBlockSection nativeBlockSection(final BedrockChunkSection section, final int air, final int layer) {
+        NativeBlockIdentifiers.layer(layer);
+        final DataPalette palette = section == null || section.palettesCount(PaletteType.BLOCKS) <= layer
+                ? null : section.palettes(PaletteType.BLOCKS).get(layer);
         if (palette == null || palette.size() == 1) {
             return new NativeBlockSection(new int[]{palette == null ? air : palette.idByIndex(0)}, new long[0]);
         }

@@ -17,20 +17,30 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.content;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
+import java.util.zip.CRC32;
+import java.util.zip.CheckedInputStream;
+import java.util.zip.ZipException;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 
 public class ZipContent extends InMemoryContent {
 
     public ZipContent(final byte[] zipData) throws IOException {
-        try (ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(zipData))) {
-            ZipEntry zipEntry;
-            while ((zipEntry = zipInputStream.getNextEntry()) != null) {
+        try (var channel = new SeekableInMemoryByteChannel(zipData);
+             var archive = ZipFile.builder().setSeekableByteChannel(channel).get()) {
+            final var entries = archive.getEntriesInPhysicalOrder();
+            while (entries.hasMoreElements()) {
+                final var zipEntry = entries.nextElement();
                 if (!zipEntry.isDirectory()) {
                     final String path = zipEntry.getName().replace('\\', '/').replaceAll("/{2,}", "/");
-                    this.content.put(path, zipInputStream.readAllBytes());
+                    try (var input = new CheckedInputStream(archive.getInputStream(zipEntry), new CRC32())) {
+                        final byte[] data = input.readAllBytes();
+                        if (data.length != zipEntry.getSize() || input.getChecksum().getValue() != zipEntry.getCrc()) {
+                            throw new ZipException("ZIP entry size or checksum does not match its central directory");
+                        }
+                        this.content.put(path, data);
+                    }
                 }
             }
         }

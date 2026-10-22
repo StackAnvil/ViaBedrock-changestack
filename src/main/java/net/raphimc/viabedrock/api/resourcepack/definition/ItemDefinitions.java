@@ -18,7 +18,6 @@
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.nbt.tag.CompoundTag;
-import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -70,10 +69,6 @@ public class ItemDefinitions {
                         if (components.has("minecraft:display_name")) {
                             itemDefinition.displayNameComponent =
                                     stringValue(components.get("minecraft:display_name"));
-                        }
-                        if (components.has("minecraft:max_stack_size")) {
-                            itemDefinition.maxStackSize =
-                                    components.get("minecraft:max_stack_size").getAsInt();
                         }
                     }
                     this.items.put(identifier, itemDefinition);
@@ -133,15 +128,6 @@ public class ItemDefinitions {
                         }
                     }
                 }
-                if (itemProperties.get("max_stack_size") instanceof NumberTag size) {
-                    itemDefinition.maxStackSize = size.asInt();
-                } else if (itemProperties.get("minecraft:max_stack_size") instanceof NumberTag size) {
-                    itemDefinition.maxStackSize = size.asInt();
-                }
-            }
-            if (components.get("minecraft:max_stack_size") instanceof CompoundTag size
-                    && size.get("value") instanceof NumberTag value) {
-                itemDefinition.maxStackSize = value.asInt() & 0xFF;
             }
             if (components.get("minecraft:display_name") instanceof CompoundTag displayName) {
                 if (displayName.get("value") instanceof StringTag value) {
@@ -165,7 +151,6 @@ public class ItemDefinitions {
         private final String identifier;
         private String iconComponent;
         private String displayNameComponent;
-        private Integer maxStackSize;
         private ItemCooldown cooldown;
         private ItemUseModifiers useModifiers;
 
@@ -193,9 +178,6 @@ public class ItemDefinitions {
             return this.cooldown;
         }
 
-        public Integer maxStackSize() {
-            return this.maxStackSize;
-        }
     }
 
 }

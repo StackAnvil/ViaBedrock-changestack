@@ -37,10 +37,6 @@ public interface ItemDescriptor {
 
     ItemDescriptor withAmount(int amount);
 
-    static boolean matchesAuxValue(final int auxValue, final BedrockItem item) {
-        return auxValue == -1 || auxValue == Short.MAX_VALUE || auxValue == item.data();
-    }
-
     record ItemNameDescriptor(String fullName, int auxValue, int amount) implements ItemDescriptor {
 
         public ItemNameDescriptor(final String fullName, final int auxValue) {
@@ -54,13 +50,7 @@ public interface ItemDescriptor {
 
         @Override
         public boolean matchesItem(final UserConnection user, final BedrockItem item) {
-            if (item.isEmpty()) {
-                return false;
-            }
-            final Integer id = user.get(ItemRewriter.class).getItems().get(this.fullName);
-            return id != null
-                    && id == item.identifier()
-                    && ItemDescriptor.matchesAuxValue(this.auxValue, item);
+            return user.get(ItemRewriter.class).matchesRecipeItem(this.fullName, this.auxValue, item);
         }
 
         @Override

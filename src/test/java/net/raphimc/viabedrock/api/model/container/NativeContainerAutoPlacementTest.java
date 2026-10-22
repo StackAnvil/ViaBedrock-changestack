@@ -101,6 +101,32 @@ final class NativeContainerAutoPlacementTest {
         return item;
     }
 
+    @org.junit.jupiter.api.Test
+    void refusesUnresolvedSourceIdentitiesAndSkipsUnresolvedMergeDestinations() {
+        final var source = new ChestContainer(null, (byte) 6, null, null, 27);
+        final var inventory = new Player();
+        final var binding = new NativeContainerAutoPlacement.Binding(source, 7, 8);
+        for (final Integer networkId : Arrays.asList(null, 0, -3, Integer.MIN_VALUE)) {
+            final var unresolved = item(4, 1);
+            unresolved.setNetId(networkId);
+            source.items[0] = unresolved;
+            org.junit.jupiter.api.Assertions.assertNull(
+                    NativeContainerAutoPlacement.plan(binding, source, 7, 8, 0, inventory, 64));
+            check(source.getItem(0).amount() == 4 && inventory.getItem(0).isEmpty());
+            source.items[0] = item(4, 1008);
+            inventory.put(0, unresolved);
+            final var plan = NativeContainerAutoPlacement.plan(binding, source, 7, 8, 0, inventory, 64);
+            check(plan.destinationSlot() == 1 && plan.action().destination().stackNetworkId() == 0);
+            check(inventory.getItem(0).amount() == 4 && inventory.getItem(1).isEmpty());
+            inventory.put(0, BedrockItem.empty());
+        }
+        source.items[0] = item(255, Integer.MAX_VALUE);
+        inventory.put(0, item(254, Integer.MAX_VALUE - 1));
+        final var plan = NativeContainerAutoPlacement.plan(binding, source, 7, 8, 0, inventory, 255);
+        check(plan.action().count() == 1 && plan.sourceAfter().amount() == 254 && plan.destinationAfter().amount() == 255);
+        check(source.getItem(0).amount() == 255 && inventory.getItem(0).amount() == 254);
+    }
+
     private static void check(final boolean condition) {
         org.junit.jupiter.api.Assertions.assertTrue(condition);
     }

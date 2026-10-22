@@ -116,7 +116,8 @@ public final class NativeContainerActionSession {
                             request,
                             revision,
                             previousCursor,
-                            List.of(previousSource, previousPlayer)));
+                            List.of(previousSource, previousPlayer),
+                            InventoryRequestStorage.ResponsePolicy.REPORTED_SLOTS));
             sender.accept(request);
         } catch (final RuntimeException error) {
             requests.removeRequest(request.requestId());

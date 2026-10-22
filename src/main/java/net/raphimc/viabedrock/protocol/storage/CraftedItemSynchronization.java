@@ -72,6 +72,9 @@ final class CraftedItemSynchronization {
                 continue;
             }
             final int slot = target.slotFromRequest(requestSlot);
+            if (!request.acceptsResponse(inventory, target, slot)) {
+                continue;
+            }
             final BedrockItem acknowledged = target.getItem(slot);
             // Ordinary recipe results have complete identity already. A successful response
             // supplies their final count and network ID; a mismatch refresh is unnecessary.

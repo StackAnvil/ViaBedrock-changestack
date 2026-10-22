@@ -406,10 +406,18 @@ public class InventoryTracker extends StoredObject {
         if (state != null) {
             state.clearActions();
         }
+        final var cooking = this.user() == null ? null : this.user().get(NativeCookingUiState.class);
+        if (cooking != null) {
+            cooking.clear();
+        }
     }
 
     public long currentContainerGeneration() {
         return this.currentContainerGeneration;
+    }
+
+    long latestContainerGeneration() {
+        return this.lastContainerGeneration;
     }
 
     public ContainerOpenContext currentContainerOpenContext() {

@@ -366,6 +366,7 @@ class BundleInventoryActionTest {
         zero.setItem(0, item(306, 2, 40));
         zero.markServerUpdate();
         one.setItem(0, BedrockItem.empty());
+        newerRequest.capturePrediction(f.inventory);
         f.requests.restoreRejectedRequest(newerRequest);
         assertEquals(40, zero.getItem(0).netId());
         assertEquals(2, zero.getItem(0).amount());
@@ -389,6 +390,49 @@ class BundleInventoryActionTest {
         assertTrue(zero.ownsBedrockSlot(zero.getFullContainerName(0), 63));
         assertFalse(zero.ownsBedrockSlot(zero.getFullContainerName(0), 64));
         assertFalse(zero.ownsBedrockSlot(new FullContainerName(ContainerEnumName.DynamicContainer, 1), 0));
+    }
+
+    @Test
+    void lateResponsesPreserveReplacementBundleWithReusedDynamicId() throws Exception {
+        for (final boolean rejected : new boolean[] {false, true}) {
+            final Fixture f = new Fixture();
+            final var original = f.bundle(0);
+            original.setItem(0, item(306, 4, 4));
+            final var request = f.request(List.of(original.copy()));
+            original.setItem(0, item(306, 2, 4));
+            request.capturePrediction(f.inventory);
+            final var replacement = f.bundle(0);
+            replacement.setItem(0, item(523, 3, 40));
+            if (rejected) {
+                f.requests.restoreRejectedRequest(request);
+            } else {
+                f.requests.applySuccessfulResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, -3,
+                        List.of(new ItemStackResponseContainerInfo(original.getFullContainerName(0),
+                                List.of(new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 2, 4, "", null, 0))))), request);
+            }
+            assertEquals(523, replacement.getItem(0).identifier());
+            assertEquals(3, replacement.getItem(0).amount());
+            assertEquals(40, replacement.getItem(0).netId());
+        }
+    }
+
+    @Test
+    void zeroCapacityItemsDoNotEnterBundlesOrBreakExistingWeightCalculation() throws Exception {
+        final Fixture f = new Fixture();
+        final ItemRewriter rewriter = (ItemRewriter) f.storage.get(ItemRewriter.class);
+        doReturn(0).when(rewriter).maxStackSize(any());
+        final BundleContainer bundle = f.bundle(0);
+        f.inventory.getHudContainer().setItem(0, item(306, 4, 4));
+        assertTrue(bundle.insert(f.inventory.getHudContainer(), 0).isEmpty());
+        assertEquals(4, f.inventory.getHudContainer().getItem(0).amount());
+        assertTrue(bundle.getItem(0).isEmpty());
+
+        bundle.setItem(0, item(523, 1, 5));
+        doAnswer(call -> ((BedrockItem) call.getArgument(0)).identifier() == 523 ? 0 : 64)
+                .when(rewriter).maxStackSize(any());
+        assertTrue(bundle.insert(f.inventory.getHudContainer(), 0).isEmpty());
+        assertEquals(4, f.inventory.getHudContainer().getItem(0).amount());
+        assertEquals(1, bundle.getItem(0).amount());
     }
 
     private static BedrockItem item(final int identifier, final int amount, final int networkId) {

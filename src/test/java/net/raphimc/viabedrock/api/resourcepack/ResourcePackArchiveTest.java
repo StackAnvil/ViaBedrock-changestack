@@ -25,10 +25,53 @@ import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
 import java.awt.image.BufferedImage;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.CRC32;
+import java.util.zip.ZipException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResourcePackArchiveTest {
+
+    @Test
+    void storedDescriptorEntriesPreserveEmbeddedZipSignatures() throws Exception {
+        final UUID id = UUID.randomUUID();
+        final InMemoryContent inner = new InMemoryContent();
+        inner.putJson("manifest.json", manifest(id));
+        inner.put("textures/probe.bin", new byte[]{0x50, 0x4B, 7, 8, 0x50, 0x4B, 3, 4});
+        final byte[] payload = inner.toZip();
+        final byte[] archive = storedWithDescriptor("nested.zip", payload);
+        final ZipContent content = new ZipContent(archive);
+        assertArrayEquals(payload, content.get("nested.zip"));
+        assertEquals(id, new ResourcePack(content).id());
+        archive[30 + "nested.zip".length()] ^= 1;
+        assertThrows(ZipException.class, () -> new ZipContent(archive));
+    }
+
+    /** A non-seekable writer's STORED entry: only its descriptor and central directory know its size. */
+    private static byte[] storedWithDescriptor(final String path, final byte[] content) {
+        final byte[] name = path.getBytes(StandardCharsets.UTF_8);
+        final CRC32 checksum = new CRC32();
+        checksum.update(content);
+        final int crc = (int) checksum.getValue();
+        final ByteBuffer zip = ByteBuffer.allocate(30 + name.length + content.length + 16 + 46 + name.length + 22)
+                .order(ByteOrder.LITTLE_ENDIAN);
+        zip.putInt(0x04034B50).putShort((short) 20).putShort((short) 8).putShort((short) 0)
+                .putInt(0).putInt(0).putInt(0).putInt(0).putShort((short) name.length).putShort((short) 0)
+                .put(name).put(content);
+        zip.putInt(0x08074B50).putInt(crc).putInt(content.length).putInt(content.length);
+        final int directory = zip.position();
+        zip.putInt(0x02014B50).putShort((short) 20).putShort((short) 20).putShort((short) 8).putShort((short) 0)
+                .putInt(0).putInt(crc).putInt(content.length).putInt(content.length)
+                .putShort((short) name.length).putShort((short) 0).putShort((short) 0).putShort((short) 0)
+                .putShort((short) 0).putInt(0).putInt(0).put(name);
+        final int directorySize = zip.position() - directory;
+        zip.putInt(0x06054B50).putShort((short) 0).putShort((short) 0).putShort((short) 1).putShort((short) 1)
+                .putInt(directorySize).putInt(directory).putShort((short) 0);
+        return zip.array();
+    }
 
     @Test
     void archiveWithOnePackDirectoryPreservesRelativeAssets() throws Exception {

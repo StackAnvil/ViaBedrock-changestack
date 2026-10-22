@@ -43,6 +43,18 @@ class UiExpressionTest {
     }
 
     @Test
+    void booleanArithmeticRetainsTheNativeIntegerTypeUsedByFactoryCounts() {
+        final var values = Map.<String, JsonElement>of("#enabled", new JsonPrimitive(true), "$real", new JsonPrimitive(1.5F));
+        final var enabled = UiExpression.evaluate("(1 * #enabled)", values).getAsJsonPrimitive();
+        assertInstanceOf(Integer.class, enabled.getAsNumber());
+        assertEquals(1, enabled.getAsInt());
+        assertEquals(0, UiExpression.evaluate("(true / 2)", values).getAsInt());
+        final var mixed = UiExpression.evaluate("($real * #enabled)", values).getAsJsonPrimitive();
+        assertInstanceOf(Float.class, mixed.getAsNumber());
+        assertEquals(1.5F, mixed.getAsFloat());
+    }
+
+    @Test
     void boundsAndSyntaxCannotEscapeTheBindingEvaluator() {
         assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("(".repeat(65) + "1" + ")".repeat(65), Map.of()));
         assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("(1 / 0)", Map.of()));

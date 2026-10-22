@@ -191,8 +191,9 @@ public enum ClientboundBedrockPackets implements ClientboundPacketType {
     SET_PLAYER_FURNACE_OPTIONS(MinecraftPacketIds.SetPlayerFurnaceOptions.getValue()),
     RECORD_STARTED(MinecraftPacketIds.RecordStarted.getValue()),
     STONECUTTER_SET_RECIPE(MinecraftPacketIds.ClientboundStonecutterSetRecipePacket.getValue()),
-    UPDATE_SOUND_DATA(MinecraftPacketIds.ClientboundUpdateSoundDataPacket.getValue());
-    // CONTROL_SCHEME_SET(MinecraftPacketIds.ClientboundControlSchemeSetPacket.getValue()),
+    UPDATE_SOUND_DATA(MinecraftPacketIds.ClientboundUpdateSoundDataPacket.getValue()),
+    CAMERA_AIM_ASSIST_ACTOR_PRIORITY(MinecraftPacketIds.CameraAimAssistActorPriority.getValue()),
+    CONTROL_SCHEME_SET(327); // Protocol 2193; absent from the generated packet-ID enum.
     // PRIMITIVE_SHAPES(MinecraftPacketIds.PrimitiveShapesPacket.getValue()),
     // DATA_STORE(MinecraftPacketIds.ClientboundDataStore.getValue()),
     // GRAPHICS_OVERRIDE_PARAMETER(MinecraftPacketIds.GraphicsParameterOverridePacket.getValue()),
@@ -201,7 +202,6 @@ public enum ClientboundBedrockPackets implements ClientboundPacketType {
     // DATA_DRIVEN_UI_RELOAD(MinecraftPacketIds.ClientboundDataDrivenUIReload.getValue()),
     // TEXTURE_SHIFT(MinecraftPacketIds.ClientboundTextureShiftPacket.getValue()),
     // CAMERA_SPLINE(MinecraftPacketIds.CameraSpline.getValue()),
-    // CAMERA_AIM_ASSIST_ACTOR_PRIORITY(MinecraftPacketIds.CameraAimAssistActorPriority.getValue()),
     // ATTRIBUTE_LAYER_SYNC(MinecraftPacketIds.ClientboundAttributeLayerSyncPacket.getValue()),
     // SERVER_STORE_INFO(MinecraftPacketIds.ServerStoreInfo.getValue()),
     // SERVER_PRESENCE_INFO(MinecraftPacketIds.ServerPresenceInfo.getValue());

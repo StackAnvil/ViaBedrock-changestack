@@ -132,16 +132,16 @@ public final class CraftingPlacement {
             final int gridWidth, final int firstGridSlot) {
         final List<Ingredient> ingredients = new ArrayList<>();
         if (data.recipe() instanceof ShapedRecipe shaped) {
-            final ItemDescriptor[][] pattern = shaped.getPattern();
-            if (pattern.length == 0 || pattern.length > gridWidth
-                    || Arrays.stream(pattern).anyMatch(row -> row.length > gridWidth)) {
+            if (shaped.getWidth() == 0 || shaped.getHeight() == 0
+                    || shaped.getWidth() > gridWidth || shaped.getHeight() > gridWidth) {
                 return null;
             }
-            for (int y = 0; y < pattern.length; y++) {
-                for (int x = 0; x < pattern[y].length; x++) {
-                    if (!(pattern[y][x] instanceof ItemDescriptor.InvalidDescriptor)) {
+            for (int y = 0; y < shaped.getHeight(); y++) {
+                for (int x = 0; x < shaped.getWidth(); x++) {
+                    final ItemDescriptor descriptor = shaped.getIngredients().get(y * shaped.getWidth() + x);
+                    if (!(descriptor instanceof ItemDescriptor.InvalidDescriptor)) {
                         ingredients.add(new Ingredient(
-                                firstGridSlot + y * gridWidth + x, pattern[y][x]));
+                                firstGridSlot + y * gridWidth + x, descriptor));
                     }
                 }
             }

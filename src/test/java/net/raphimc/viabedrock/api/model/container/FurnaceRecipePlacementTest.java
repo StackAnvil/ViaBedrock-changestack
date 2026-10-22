@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.api.model.container;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.container.block.BlastFurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
@@ -16,6 +17,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptorType;
+import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
 import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
@@ -204,6 +206,46 @@ class FurnaceRecipePlacementTest {
     }
 
     @Test
+    void placementUsesLargestDescriptorGroupBeforeEarlierSmallVariants() {
+        final UserConnection user = user();
+        final FurnaceContainer furnace = new FurnaceContainer(user, (byte) 5, null, null);
+        final InventoryContainer inventory = inventory(user);
+        inventory.setItem(0, item(1, 4, 11));
+        inventory.setItem(1, item(2, 2, 12));
+        inventory.setItem(9, item(2, 3, 13));
+        final var plan = plan(recipe("furnace", 0, 1), furnace, inventory, false, 64);
+        assertNotNull(plan);
+        final var action = (ItemStackRequestAction.PlaceAction) plan.actions(-3).getFirst();
+        assertEquals(12, action.source().stackNetworkId());
+        plan.apply(furnace, inventory);
+        assertEquals(2, furnace.getItem(0).identifier());
+        assertEquals(4, inventory.getItem(0).amount());
+        assertEquals(1, inventory.getItem(1).amount());
+    }
+
+    @Test
+    void placementExcludesGroupsSeededByEnchantmentListsOrLocks() {
+        final UserConnection user = user();
+        final FurnaceContainer furnace = new FurnaceContainer(user, (byte) 5, null, null);
+        final InventoryContainer inventory = inventory(user);
+        for (final boolean enchanted : new boolean[]{true, false}) {
+            final var blocked = item(2, 1, 11);
+            final var tag = new CompoundTag();
+            if (enchanted) {
+                tag.put("ench", new ListTag<>(CompoundTag.class));
+            } else {
+                tag.putByte("minecraft:item_lock", (byte) 1);
+            }
+            blocked.setTag(tag);
+            inventory.setItem(0, blocked);
+            inventory.setItem(1, item(2, 64, 12));
+            assertNull(plan(recipe("furnace", 2, 1), furnace, inventory, false, 64));
+            assertTrue(furnace.getItem(0).isEmpty());
+            assertEquals(64, inventory.getItem(1).amount());
+        }
+    }
+
+    @Test
     void nonemptyStacksRequireKnownPositiveServerIds() {
         final UserConnection user = user();
         final FurnaceContainer furnace = new FurnaceContainer(user, (byte) 5, null, null);
@@ -223,7 +265,8 @@ class FurnaceRecipePlacementTest {
     private static FurnaceRecipePlacement.Plan plan(final CraftingDataStorage recipe,
             final FurnaceContainer furnace, final InventoryContainer inventory, final boolean max, final int limit) {
         return FurnaceRecipePlacement.plan(recipe, furnace, inventory, max, item -> limit,
-                (descriptor, item) -> descriptor.matchesItem(null, item));
+                item -> new ItemRecipeKey(item.identifier(), item.data()),
+                item -> ((ShapelessRecipe) recipe.recipe()).getIngredients().getFirst().matchesItem(null, item));
     }
 
     private static CraftingDataStorage recipe(final String tag, final int input, final int amount) {

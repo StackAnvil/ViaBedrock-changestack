@@ -39,6 +39,7 @@ import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.NativeProjectileOwnerMessage;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.WorldPacketBuffer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -111,6 +112,10 @@ class EntityReferenceMetadataTest {
                     final Class<?> type = (Class<?>) args[0];
                     if (type == EntityTracker.class) {
                         return storage.get();
+                    }
+                    if (type == WorldPacketBuffer.class) {
+                        // Play-ready fixtures do not install a resource or initialization buffer.
+                        return integrations.get(type);
                     }
                     if (!integrations.containsKey(type)) {
                         // Additional patch stacks can request storage without adding a dependency to this test.

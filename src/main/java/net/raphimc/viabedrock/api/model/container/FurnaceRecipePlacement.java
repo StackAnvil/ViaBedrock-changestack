@@ -12,6 +12,7 @@ import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
+import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 
@@ -22,7 +23,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiPredicate;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 
 /** Plans ingredient transfers only. Cooking, fuel consumption and output remain server owned. */
@@ -32,7 +34,8 @@ public final class FurnaceRecipePlacement {
 
     public static Plan plan(final CraftingDataStorage data, final FurnaceContainer furnace,
             final InventoryContainer inventory, final boolean maxItems,
-            final ToIntFunction<BedrockItem> maximum, final BiPredicate<ItemDescriptor, BedrockItem> matches) {
+            final ToIntFunction<BedrockItem> maximum, final Function<BedrockItem, ItemRecipeKey> identity,
+            final Predicate<BedrockItem> matches) {
         if (!furnace.acceptsRecipe(data) || inventory.size() != 36) {
             return null;
         }
@@ -48,7 +51,7 @@ public final class FurnaceRecipePlacement {
         }
         final List<ItemStackRequestAction.PlaceAction> actions = new ArrayList<>();
         final Map<Integer, BedrockItem> updates = new HashMap<>();
-        if (!input.isEmpty() && !matches.test(ingredient, input)) {
+        if (!input.isEmpty() && !matches.test(input)) {
             // Clear into compatible stacks before using empty slots. Plan everything before mutation.
             final int limit = Math.min(255, maximum.applyAsInt(input));
             if (limit < 1) {
@@ -80,19 +83,23 @@ public final class FurnaceRecipePlacement {
                 return null;
             }
         }
-        final List<BedrockItem> candidates = input.isEmpty() ? Arrays.asList(available) : List.of(input);
+        final var sources = CookingRecipeSources.collect(List.<BedrockItem[]>of(available), Function.identity(),
+                identity, matches).sources();
+        final List<BedrockItem> candidates = input.isEmpty()
+                ? sources.stream().map(source -> available[source.slot()]).toList() : List.of(input);
         BedrockItem selected = null;
         int target = 0;
         for (final BedrockItem candidate : candidates) {
-            if (candidate.isEmpty() || !hasServerId(candidate) || !matches.test(ingredient, candidate)
+            if (candidate.isEmpty() || !hasServerId(candidate) || !matches.test(candidate)
                     || !furnace.canPlaceItem(0, candidate)) {
                 continue;
             }
             final int limit = Math.min(255, maximum.applyAsInt(candidate));
             int total = input.amount();
-            for (final BedrockItem item : available) {
+            for (final var source : sources) {
+                final BedrockItem item = available[source.slot()];
                 if (!item.isEmpty() && hasServerId(item) && !item.isDifferent(candidate)
-                        && matches.test(ingredient, item) && furnace.canPlaceItem(0, item)) {
+                        && furnace.canPlaceItem(0, item)) {
                     total += item.amount();
                 }
             }
@@ -112,10 +119,14 @@ public final class FurnaceRecipePlacement {
         if (selected == null) {
             return null;
         }
-        for (int slot = 0; slot < available.length && input.amount() < target; slot++) {
+        for (final var reference : sources) {
+            if (input.amount() >= target) {
+                break;
+            }
+            final int slot = reference.slot();
             final BedrockItem source = available[slot];
             if (source.isEmpty() || !hasServerId(source) || source.isDifferent(selected)
-                    || !matches.test(ingredient, source) || !furnace.canPlaceItem(0, source)) {
+                    || !furnace.canPlaceItem(0, source)) {
                 continue;
             }
             final int count = Math.min(source.amount(), target - input.amount());

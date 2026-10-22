@@ -184,6 +184,7 @@ public class BedrockProtocol
         user.put(new PacketSyncStorage(user));
         user.put(new ChannelStorage());
         user.put(new NativeContainerUiState());
+        user.put(new NativeCookingUiState(user));
         user.put(new NativeHudTitleState());
         user.put(new NativeHudActionbarState());
         user.put(new NativeSkinStorage(user));
@@ -232,16 +233,15 @@ public class BedrockProtocol
                                         + ByteBufUtil.hexDump(content));
                 throw CancelException.generate();
             }
-            final CustomBlockPackStorage customBlocks =
-                    wrapper.user().get(CustomBlockPackStorage.class);
-            if (customBlocks != null && packet == ClientboundBedrockPackets.START_GAME) {
+            final WorldPacketBuffer worldPackets = wrapper.user().get(WorldPacketBuffer.class);
+            if (worldPackets != null && packet == ClientboundBedrockPackets.START_GAME) {
                 throw CancelException.generate();
             }
-            if (customBlocks != null && (!BEFORE_PLAY_STATE_WHITELIST.contains(packet) || packet == ClientboundBedrockPackets.PLAY_STATUS)) {
+            if (worldPackets != null && (!BEFORE_PLAY_STATE_WHITELIST.contains(packet) || packet == ClientboundBedrockPackets.PLAY_STATUS)) {
                 final ByteBuf input = ((PacketWrapperImpl) wrapper).getInputBuffer();
                 final byte[] payload = new byte[input.readableBytes()];
                 input.getBytes(input.readerIndex(), payload);
-                customBlocks.queue(packet, payload);
+                worldPackets.queue(packet, payload);
                 throw CancelException.generate();
             }
             if (serverState != State.PLAY && (packet == ClientboundBedrockPackets.PLAYER_LIST || packet == ClientboundBedrockPackets.PLAYER_SKIN)) {

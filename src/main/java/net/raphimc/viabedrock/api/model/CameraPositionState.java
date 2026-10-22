@@ -118,7 +118,8 @@ public record CameraPositionState(
         FIRST_PERSON,
         THIRD_PERSON,
         THIRD_PERSON_FRONT,
-        FREE
+        FREE,
+        FOLLOW_ORBIT
     }
 
 }

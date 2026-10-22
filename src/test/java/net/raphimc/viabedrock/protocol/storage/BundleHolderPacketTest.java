@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
@@ -16,7 +17,6 @@ import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
-import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import io.netty.buffer.ByteBuf;
@@ -183,6 +183,7 @@ class BundleHolderPacketTest {
         final BundleContainer inner = f.register(1);
         inner.setItem(0, item(306, 4, 4));
         final InventoryRequestStorage before = f.request(inner);
+        before.capturePrediction(f.inventory);
         assertTrue(f.slot(inner, 0, item(306, 2, 40)).isCancelled());
         f.requests.restoreRejectedRequest(before);
         assertEquals(2, inner.getItem(0).amount());
@@ -190,6 +191,7 @@ class BundleHolderPacketTest {
         assertEquals(1, inner.serverRevision());
         final InventoryRequestStorage unchanged = f.request(inner);
         inner.setItem(0, item(306, 1, 40));
+        unchanged.capturePrediction(f.inventory);
         assertTrue(f.requests.restoreRejectedRequest(unchanged).contains(inner));
         assertEquals(2, inner.getItem(0).amount());
         assertEquals(40, inner.getItem(0).netId());
@@ -365,7 +367,7 @@ class BundleHolderPacketTest {
         };
         private final InventoryRequestTracker requests = new InventoryRequestTracker(this.user);
         private final Container screen = new Container(this.user, (byte) 5, ContainerType.CONTAINER, null, null, 9) { };
-        private final NetworkItemStackDescriptorType itemType = new NetworkItemStackDescriptorType(0, new Int2ObjectOpenHashMap<>(), true);
+        private final NetworkItemStackDescriptorType itemType = new NetworkItemStackDescriptorType(0, true, NetworkItemStackFixtures.CONTEXT);
         private final ArrayType<BedrockItem> itemArray = new ArrayType<>(this.itemType, BedrockTypes.UNSIGNED_VAR_INT);
         private final OptionalType<BedrockItem> optionalItem = new OptionalType<>(this.itemType);
         private final TestProtocol protocol = new TestProtocol();

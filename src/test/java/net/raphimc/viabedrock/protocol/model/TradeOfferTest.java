@@ -16,6 +16,21 @@ import static org.junit.jupiter.api.Assertions.*;
 class TradeOfferTest {
 
     @Test
+    void explicitBlockAtRuntimeZeroRemainsAnIngredientConstraint() {
+        final var required = new BedrockItem(7);
+        required.setBlockRuntimeId(0);
+        final var ingredient = new TradeOffer.Ingredient(required, false, 1);
+        final var candidate = new BedrockItem(7);
+        assertFalse(ingredient.matches(candidate));
+        candidate.setBlockRuntimeId(0);
+        assertTrue(ingredient.matches(candidate));
+        candidate.setBlockRuntimeId(1);
+        assertFalse(ingredient.matches(candidate));
+        required.setBlockRuntimeId(null);
+        assertTrue(ingredient.matches(candidate));
+    }
+
+    @Test
     void decodesDiscountedCostsWildcardDamageAndTaggedResults() {
         final CompoundTag first = item((byte) 16, Short.MAX_VALUE);
         final CompoundTag second = item((byte) 1, (short) 3);

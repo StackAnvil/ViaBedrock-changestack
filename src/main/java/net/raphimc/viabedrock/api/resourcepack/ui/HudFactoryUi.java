@@ -101,6 +101,11 @@ public abstract class HudFactoryUi implements UiBindings {
     }
 
     @Override
+    public boolean ownsCollection(final String name) {
+        return false;
+    }
+
+    @Override
     public Collection collection(final String name, final Scope parent) {
         return new Collection(List.of(), Map.of());
     }

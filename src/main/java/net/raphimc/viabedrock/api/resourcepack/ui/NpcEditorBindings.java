@@ -197,6 +197,11 @@ final class NpcEditorBindings implements UiBindings {
     }
 
     @Override
+    public boolean ownsCollection(final String name) {
+        return Set.of("actions_collection", "skins_collection", "student_buttons_collection").contains(name);
+    }
+
+    @Override
     public Collection collection(final String name, final Scope parent) {
         final var entries =
             switch (name) {

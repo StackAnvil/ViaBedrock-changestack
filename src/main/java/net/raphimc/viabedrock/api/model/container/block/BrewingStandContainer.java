@@ -46,10 +46,10 @@ public class BrewingStandContainer extends Container {
     @Override
     public FullContainerName getFullContainerName(final int slot) {
         return switch (slot) {
-            case 0 -> new FullContainerName(ContainerEnumName.BrewingStandFuelContainer, null);
+            case 0 -> new FullContainerName(ContainerEnumName.BrewingStandInputContainer, null);
             case 1, 2, 3 ->
                 new FullContainerName(ContainerEnumName.BrewingStandResultContainer, null);
-            case 4 -> new FullContainerName(ContainerEnumName.BrewingStandInputContainer, null);
+            case 4 -> new FullContainerName(ContainerEnumName.BrewingStandFuelContainer, null);
             default ->
                     throw new IllegalArgumentException(
                             "Invalid slot for Brewing Container: " + slot);
@@ -59,9 +59,9 @@ public class BrewingStandContainer extends Container {
     @Override
     public int javaSlot(final int slot) {
         return switch (slot) {
-            case 0 -> 4;
+            case 0 -> 3;
             case 1, 2, 3 -> slot - 1;
-            case 4 -> 3;
+            case 4 -> 4;
             default -> super.javaSlot(slot);
         };
     }
@@ -69,9 +69,9 @@ public class BrewingStandContainer extends Container {
     @Override
     public int bedrockSlot(final int slot) {
         return switch (slot) {
-            case 4 -> 0;
+            case 4 -> 4;
             case 0, 1, 2 -> slot + 1;
-            case 3 -> 4;
+            case 3 -> 0;
             default -> super.bedrockSlot(slot);
         };
     }

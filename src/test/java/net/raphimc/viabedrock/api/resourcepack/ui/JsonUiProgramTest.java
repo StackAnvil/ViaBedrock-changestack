@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -234,6 +235,180 @@ class JsonUiProgramTest {
         assertEquals("New", children.get(0).getAsJsonObject().get("text").getAsString());
     }
 
+    @Test
+    void descendantOverridesRemainScopedAcrossSharedTemplatesAndExport() {
+        final var ui = program("""
+                {"namespace":"example","root@base":{},
+                 "base":{"type":"panel","controls":[{"left@group":{}},{"right@group":{}}]},
+                 "group":{"type":"panel","controls":[{"leaf@icon":{}}]},
+                 "icon":{"type":"image","texture":"textures/ui/probe","size":[8,8]},
+                 "group/leaf":{"size":[17,9]},
+                 "root/left/leaf":{"alpha":0.25},"root/right/leaf":{"alpha":0.75}}
+                """);
+        final var resolved = ui.resolve("example.root", new Bindings());
+        final var children = resolved.root().getAsJsonArray("children");
+        final var left = children.get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
+        final var right = children.get(1).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals(0.25F, left.get("alpha").getAsFloat());
+        assertEquals(0.75F, right.get("alpha").getAsFloat());
+        assertEquals(JsonParser.parseString("[17,9]"), left.get("size"));
+        assertEquals(left.get("size"), right.get("size"));
+        final var exported = JsonUiProgram.fromProgram(ui.export(resolved.requiredDefinitions(), new JsonObject()));
+        assertEquals(resolved.root(), exported.resolve("example.root", new Bindings()).root());
+        final var untouched = ui.resolve("example.group", new Bindings()).root().getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals(1F, untouched.get("alpha").getAsFloat());
+    }
+
+    @Test
+    void descendantParentReplacementUsesItsNewTemplateAndRetainsLocalProperties() {
+        final var ui = new JsonUiProgram(List.of(Map.of("ui/example.json", """
+                {"namespace":"example","root":{"type":"panel","controls":[{"child@old":{"size":[3,4]}}]},
+                 "old":{"type":"label","alpha":0.4},
+                 "replacement":{"type":"image","texture":"textures/ui/~probe"}}
+                """.getBytes(StandardCharsets.UTF_8)), Map.of("ui/example.json", """
+                {"namespace":"example","root/child@replacement":{}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var child = ui.resolve("example.root", new Bindings()).root().getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals(1F, child.get("alpha").getAsFloat());
+        assertEquals(JsonParser.parseString("[3,4]"), child.get("size"));
+        assertEquals(JsonUiProgram.textureId("textures/ui/~probe"), child.get("texture").getAsString());
+    }
+
+    @Test
+    void descendantParentReplacementUsesTheReplacementNamespaceForRelativeChildren() {
+        final var ui = new JsonUiProgram(List.of(Map.of("ui/example.json", """
+                {"namespace":"example","root":{"type":"panel","controls":[{"child@old":{}}]},
+                 "old":{"type":"panel"},"leaf":{"type":"image","alpha":0.2},
+                 "root/child@other.replacement":{}}
+                """.getBytes(StandardCharsets.UTF_8), "ui/other.json", """
+                {"namespace":"other","replacement":{"type":"panel","controls":[{"leaf@leaf":{}}]},
+                 "leaf":{"type":"image","alpha":0.8}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var resolved = ui.resolve("example.root", new Bindings());
+        final var leaf = resolved.root().getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals(0.8F, leaf.get("alpha").getAsFloat());
+        final var exported = JsonUiProgram.fromProgram(ui.export(resolved.requiredDefinitions(), new JsonObject()));
+        assertEquals(resolved.root(), exported.resolve("example.root", new Bindings()).root());
+    }
+
+    @Test
+    void countedFactoriesKeepSiblingLocalScopesSeparateAcrossProgramExport() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","controls":[
+                  {"first@factory":{"$count":2}},{"second@factory":{"$count":3}}]},
+                 "factory":{"type":"collection_panel","collection_name":"local_rows",
+                   "bindings":[{"binding_name":"($count * 1)","binding_name_override":"#collection_length"}],
+                   "factory":{"control_name":"example.row"}},
+                 "row":{"type":"panel","offset":["#collection_index",0],"controls":[
+                   {"selected@leaf":{"collection_name":"local_rows","collection_index":0}}]},
+                 "leaf":{"type":"image","alpha":"(#collection_index / 10.0)"}}
+                """);
+        final var bindings = new Bindings();
+        final var resolved = ui.resolve("example.root", bindings);
+        final var factories = resolved.root().getAsJsonArray("children");
+        for (int index = 0; index < factories.size(); index++) {
+            final var rows = factories.get(index).getAsJsonObject().getAsJsonArray("children");
+            assertEquals(index + 2, rows.size());
+            for (int row = 0; row < rows.size(); row++) {
+                final var node = rows.get(row).getAsJsonObject();
+                assertEquals(row, node.getAsJsonArray("offset").get(0).getAsInt());
+                assertEquals(0F, node.getAsJsonArray("children").get(0).getAsJsonObject().get("alpha").getAsFloat());
+            }
+        }
+        assertFalse(bindings.collectionReads.containsKey("local_rows"));
+        final var exported = JsonUiProgram.fromProgram(ui.export(resolved.requiredDefinitions(), new JsonObject()));
+        assertEquals(resolved.root(), exported.resolve("example.root", new Bindings()).root());
+    }
+
+    @Test
+    void localFactoryCountsUseNativeIntegerAndListTypesWithoutInheritingParentLengths() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"collection_panel","collection_name":"outer",
+                  "property_bag":{"#collection_length":3},"factory":{"control_name":"example.inner"}},
+                 "inner":{"type":"collection_panel","collection_name":"first",
+                  "factory":{"control_name":"example.leaf"}},"leaf":{"type":"image"},
+                 "typed":{"type":"collection_panel","collection_name":"local_rows",
+                  "property_bag":{"#collection_length":"$count"},"factory":{"control_name":"example.leaf"}}}
+                """);
+        final var resolved = ui.resolve("example.root", new Bindings()).root().getAsJsonArray("children");
+        assertEquals(3, resolved.size());
+        assertEquals(2, resolved.get(0).getAsJsonObject().getAsJsonArray("children").size());
+        for (final String value : List.of("0", "1", "3", "-1", "-2", "1.0", "1.5", "[]", "[\"a\",\"b\"]")) {
+            final var bindings = new Bindings();
+            final var count = JsonParser.parseString(value);
+            bindings.globals.put("$count", count);
+            final int expected = count.isJsonArray() ? count.getAsJsonArray().size()
+                    : value.contains(".") ? 0 : Math.max(0, count.getAsInt());
+            assertEquals(expected, ui.resolve("example.typed", bindings).root().getAsJsonArray("children").size());
+        }
+        final var excessive = new Bindings();
+        excessive.globals.put("$count", new JsonPrimitive(JsonUiProgram.MAX_NODES + 1));
+        assertThrows(IllegalArgumentException.class, () -> ui.resolve("example.typed", excessive));
+    }
+
+    @Test
+    void renderedPropertiesStayLocalWhileExplicitControlBindingsCanReadTheirSource() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel",
+                  "property_bag":{"#texture":"https://example.com/image.png","#text":15},"controls":[
+                    {"label":{"type":"label","text":"(3 + 4)"}},
+                    {"image":{"type":"image","texture":"textures/ui/icon"}},
+                    {"bound":{"type":"label","bindings":[{"binding_type":"view",
+                      "source_control_name":"example.root","source_property_name":"#text",
+                      "target_property_name":"#text"}]}}]}}
+                """);
+        final var root = ui.resolve("example.root", new Bindings()).root();
+        assertFalse(root.has("texture"));
+        final var children = root.getAsJsonArray("children");
+        assertFalse(children.get(0).getAsJsonObject().has("texture"));
+        assertEquals(7, children.get(0).getAsJsonObject().get("text").getAsInt());
+        assertEquals(JsonUiProgram.textureId("textures/ui/icon"), children.get(1).getAsJsonObject().get("texture").getAsString());
+        assertEquals(15, children.get(2).getAsJsonObject().get("text").getAsInt());
+    }
+
+    @Test
+    void generatedControlIdListsPreserveIndicesAcrossMissingTemplates() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"collection_panel","collection_name":"local_rows",
+                  "property_bag":{"#collection_length":["image","unused","image"]},
+                  "factory":{"control_ids":{"image":"example.image"}}},
+                 "image":{"type":"image","offset":["#collection_index",0]}}
+                """);
+        final var resolved = ui.resolve("example.root", new Bindings());
+        final var rows = resolved.root().getAsJsonArray("children");
+        assertEquals(2, rows.size());
+        assertEquals(0, rows.get(0).getAsJsonObject().getAsJsonArray("offset").get(0).getAsInt());
+        assertEquals(2, rows.get(1).getAsJsonObject().getAsJsonArray("offset").get(0).getAsInt());
+        final var imported = JsonUiProgram.fromProgram(ui.export(resolved.requiredDefinitions(), new JsonObject()));
+        assertEquals(resolved.root(), imported.resolve("example.root", new Bindings()).root());
+    }
+
+    @Test
+    void controllerFactoryEventsRemainAvailableWithoutLocalCountBinding() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","collection_name":"first",
+                  "factory":{"control_ids":{"image":"example.image"}}},"image":{"type":"image"}}
+                """);
+        final var bindings = new Bindings();
+        bindings.globals.put("#collection_length", JsonParser.parseString("[\"image\"]"));
+        assertEquals(1, ui.resolve("example.root", bindings).root().getAsJsonArray("children").size());
+    }
+
+    @Test
+    void dynamicControlArraysReceiveTheSameDescendantOverrides() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","controls":"$rows"},
+                 "icon":{"type":"image","texture":"textures/ui/probe","size":[8,8]},
+                 "root/leaf":{"alpha":0.3}}
+                """);
+        final var bindings = new Bindings();
+        bindings.globals().put("$rows", JsonParser.parseString("[{\"leaf@example.icon\":{}}]"));
+        final var child = ui.resolve("example.root", bindings).root().getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals(0.3F, child.get("alpha").getAsFloat());
+        assertEquals(JsonParser.parseString("[8,8]"), child.get("size"));
+    }
+
     private static final class Bindings implements UiBindings {
 
         private final Map<String, Integer> collectionReads = new HashMap<>();
@@ -247,6 +422,11 @@ class JsonUiProgramTest {
         @Override
         public String defaultCollection() {
             return "first";
+        }
+
+        @Override
+        public boolean ownsCollection(final String name) {
+            return Set.of("first", "second", "options").contains(name);
         }
 
         @Override

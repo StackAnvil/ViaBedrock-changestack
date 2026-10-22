@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import com.viaversion.viaversion.libs.gson.*;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -64,6 +65,77 @@ class ServerFormUiTest {
         assertEquals("One", first.getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
         assertEquals(80, first.getAsJsonArray("size").get(0).getAsInt());
         assertEquals(3, scene.getAsJsonObject("fallback").getAsJsonArray("buttons").size());
+    }
+
+    @Test
+    void descendantFactoryOverrideSelectsTheAuthoredResponses() {
+        final var ui = new ServerFormUi(List.of(definitions("""
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"panel","controls":[{"server_form_factory":{"type":"factory",
+                   "control_ids":{"long_form":"@server_form.ordinary"}}}]},
+                 "ordinary":{"type":"grid","collection_name":"form_buttons","grid_item_template":"server_form.row"},
+                 "authored":{"type":"grid","size":[160,100],"grid_dimensions":[2,2],
+                   "collection_name":"form_buttons","grid_item_template":"server_form.row"},
+                 "row":{"type":"button","size":[80,50],"$pressed_button_name":"button.form_button_click"}}
+                """), definitions("""
+                {"namespace":"server_form","main_screen_content/server_form_factory":{
+                  "control_ids":{"long_form":"@server_form.authored"}}}
+                """)));
+        final var scene = ui.resolve(form("one", "two", "three"));
+        assertNotNull(scene);
+        final var factory = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject();
+        final var grid = factory.getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals(JsonParser.parseString("[160,100]"), grid.get("size"));
+        assertEquals(JsonParser.parseString("[2,2]"), grid.get("grid_dimensions"));
+        final var rows = grid.getAsJsonArray("children");
+        assertEquals(3, rows.size());
+        for (int index = 0; index < rows.size(); index++) {
+            assertEquals(index, rows.get(index).getAsJsonObject().get("action").getAsInt());
+        }
+    }
+
+    @Test
+    void localFactoryIndicesDoNotReplaceTheEnclosingFormResponse() {
+        final var ui = new ServerFormUi(List.of(definitions("""
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"grid","collection_name":"form_buttons",
+                   "grid_item_template":"server_form.decorations"},
+                 "decorations":{"type":"collection_panel","collection_name":"local_rows",
+                   "property_bag":{"#collection_length":3},"factory":{"control_name":"server_form.button"}},
+                 "button":{"type":"button","offset":["#collection_index",0],
+                   "$pressed_button_name":"button.form_button_click"}}
+                """)));
+        final var scene = ui.resolve(form("first", "second"));
+        assertNotNull(scene);
+        final var rows = scene.getAsJsonObject("root").getAsJsonArray("children");
+        assertEquals(2, rows.size());
+        for (int row = 0; row < rows.size(); row++) {
+            final var buttons = rows.get(row).getAsJsonObject().getAsJsonArray("children");
+            assertEquals(3, buttons.size());
+            for (int index = 0; index < buttons.size(); index++) {
+                final var button = buttons.get(index).getAsJsonObject();
+                assertEquals(row, button.get("action").getAsInt());
+                assertEquals(index, button.getAsJsonArray("offset").get(0).getAsInt());
+            }
+        }
+    }
+
+    @Test
+    void countedControllerRowsBeyondItsDataHaveNoResponseIdentity() {
+        final var ui = new ServerFormUi(List.of(definitions("""
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"collection_panel","collection_name":"form_buttons",
+                   "property_bag":{"#collection_length":4},"factory":{"control_name":"server_form.button"}},
+                 "button":{"type":"button","$pressed_button_name":"button.form_button_click"}}
+                """)));
+        final var scene = ui.resolve(form("first", "second"));
+        assertNotNull(scene);
+        final var rows = scene.getAsJsonObject("root").getAsJsonArray("children");
+        assertEquals(4, rows.size());
+        assertEquals(0, rows.get(0).getAsJsonObject().get("action").getAsInt());
+        assertEquals(1, rows.get(1).getAsJsonObject().get("action").getAsInt());
+        assertFalse(rows.get(2).getAsJsonObject().has("action"));
+        assertFalse(rows.get(3).getAsJsonObject().has("action"));
     }
 
     @Test
@@ -226,6 +298,26 @@ class ServerFormUiTest {
         assertEquals(JsonUiProgram.textureId("textures/ui/card"), button.get("texture").getAsString());
         assertArrayEquals(png, program.textures().get("textures/ui/card.png"));
         assertNull(new ServerFormUi(List.of(base, Map.of("textures/ui/card.json", "{".getBytes(StandardCharsets.UTF_8)))).resolve(form("tile:One")));
+    }
+
+    @Test
+    void tildeNamedTexturesRetainTheirPixelsAndMetadata() throws Exception {
+        final var image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, 0xA0123456);
+        final var bytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "PNG", bytes);
+        final var files = new HashMap<>(definitions(UI.replace("\"type\":\"button\"",
+                "\"type\":\"button\",\"texture\":\"textures/ui/~border\"")));
+        files.put("textures/ui/~border.png", bytes.toByteArray());
+        files.put("textures/ui/~border.json", "{\"nineslice_size\":2}".getBytes(StandardCharsets.UTF_8));
+        final var program = new JsonUiProgram(List.of(files));
+        final var scene = new ServerFormUi(program).resolve(form("tile:One"));
+        assertNotNull(scene);
+        final var button = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals(2, button.get("nineslice_size").getAsInt());
+        final var decoded = ImageIO.read(new ByteArrayInputStream(program.textures().get("textures/ui/~border.png")));
+        assertEquals(image.getRGB(0, 0), decoded.getRGB(0, 0));
     }
 
     @Test

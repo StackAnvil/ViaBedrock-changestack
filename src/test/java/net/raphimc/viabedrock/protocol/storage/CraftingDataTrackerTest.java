@@ -10,24 +10,30 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.google.common.collect.HashBiMap;
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
-import com.viaversion.viaversion.libs.fastutil.ints.IntSortedSet;
-import com.viaversion.viaversion.libs.fastutil.ints.IntSortedSets;
-import io.netty.buffer.Unpooled;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
+import net.raphimc.viabedrock.api.model.BedrockBlockState;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ItemCookingProperties;
+import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptorType;
 import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
-import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
 import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -37,56 +43,68 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class CraftingDataTrackerTest {
 
+    private static BedrockBlockState blockState(final String identifier, final String axis) {
+        final var tag = new CompoundTag();
+        tag.putString("name", identifier);
+        final var properties = new CompoundTag();
+        properties.putString("pillar_axis", axis);
+        tag.put("states", properties);
+        return BedrockBlockState.fromNbt(tag);
+    }
+
     @Test
-    void blockItemWireMetadataMatchesPlayerGridIngredients() {
-        // Native protocol 2193 PoF sends stripped oak wood with aux 8 and requires aux 8 for planks.
+    void wireMetadataResolvesToCanonicalBlockRecipeIdentity() throws Exception {
+        // PoF's aux-8 ingredient and canonical aux-0 inventory state resolve to the same native Block.
         final int itemId = -819;
-        final var states = new Int2ObjectOpenHashMap<IntSortedSet>();
-        states.put(itemId, IntSortedSets.singleton(123));
         final var user = Mockito.mock(UserConnection.class);
-        final var rewriter = Mockito.mock(ItemRewriter.class);
-        final var names = HashBiMap.<String, Integer>create();
-        names.put("minecraft:stripped_oak_wood", itemId);
+        final var rewriter = Mockito.mock(ItemRewriter.class, Mockito.CALLS_REAL_METHODS);
+        final var blocks = Mockito.mock(BlockStateRewriter.class);
+        final String identifier = "minecraft:stripped_oak_wood";
+        final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry(identifier, itemId, false, ItemVersion.Legacy, null)});
+        for (final var fieldValue : Map.of(
+                "registry", registry,
+                "items", registry.ids(),
+                "cookingProperties", Map.of(identifier, new ItemCookingProperties(false, identifier, false))).entrySet()) {
+            final var field = ItemRewriter.class.getDeclaredField(fieldValue.getKey());
+            field.setAccessible(true);
+            field.set(rewriter, fieldValue.getValue());
+        }
+        final var defaultBlock = blockState(identifier, "y");
+        final var variantBlock = blockState(identifier, "x");
+        Mockito.when(blocks.blockState(123)).thenReturn(defaultBlock);
+        Mockito.when(blocks.blockState(124)).thenReturn(variantBlock);
+        Mockito.when(blocks.blockItemNumericId(123)).thenReturn(itemId & 0xFFFF);
+        Mockito.when(blocks.blockItemNumericId(124)).thenReturn(itemId & 0xFFFF);
+        Mockito.doReturn(user).when(rewriter).user();
         Mockito.when(user.get(ItemRewriter.class)).thenReturn(rewriter);
-        Mockito.when(rewriter.getItems()).thenReturn(names);
+        Mockito.when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
+        Mockito.when(blocks.blockItemState(Mockito.eq(identifier), Mockito.anyShort()))
+                .thenAnswer(call -> (short) call.getArgument(1) == 1 ? variantBlock : defaultBlock);
+        Mockito.when(blocks.blockItemRecipeDescriptor(123)).thenReturn(
+                new BlockItemDescriptor(1074, (short) 0));
+        Mockito.when(blocks.blockItemRecipeDescriptor(124)).thenReturn(
+                new BlockItemDescriptor(1074, (short) 1));
+        Mockito.when(blocks.blockItemRecipeDescriptor(Mockito.eq(identifier), Mockito.anyShort())).thenReturn(
+                new BlockItemDescriptor(1074, (short) 0));
         final var ingredient = new ItemDescriptor.ItemNameDescriptor("minecraft:stripped_oak_wood", 8);
-        for (final var codec : List.of(
-                new BedrockItemType(0, states, false),
-                new NetworkItemStackDescriptorType(0, states, true))) {
-            final var wire = Unpooled.buffer();
-            try {
-                if (codec instanceof BedrockItemType) {
-                    BedrockTypes.VAR_INT.write(wire, itemId);
-                } else {
-                    wire.writeShortLE(itemId);
-                }
-                wire.writeShortLE(1);
-                BedrockTypes.UNSIGNED_VAR_INT.write(wire, 8);
-                if (codec instanceof NetworkItemStackDescriptorType) {
-                    wire.writeBoolean(false);
-                }
-                if (codec instanceof BedrockItemType) {
-                    BedrockTypes.VAR_INT.write(wire, 123);
-                } else {
-                    BedrockTypes.UNSIGNED_VAR_INT.write(wire, 123);
-                }
-                BedrockTypes.UNSIGNED_VAR_INT.write(wire, 2);
-                wire.writeShortLE(0);
-                final BedrockItem decoded = codec.read(wire);
-                assertEquals(8, decoded.data());
+        for (final var codec : List.of(new BedrockItemType(0, false, rewriter),
+                new NetworkItemStackDescriptorType(0, true, rewriter))) {
+            for (final int auxiliary : new int[]{0, 8}) {
+                final BedrockItem decoded = NetworkItemStackFixtures.decode(codec, itemId, 1, auxiliary, 123);
+                assertEquals(0, decoded.data());
                 assertEquals(123, decoded.blockRuntimeId());
                 final BedrockItem[] grid = BedrockItem.emptyArray(4);
                 grid[2] = decoded;
                 assertArrayEquals(new int[]{0, 0, 1, 0}, CraftingDataTracker.matchShapeless(
                         List.of(ingredient), grid, (descriptor, item) -> descriptor.matchesItem(user, item)));
-                decoded.setData(0);
+                decoded.setBlockRuntimeId(124);
                 assertNull(CraftingDataTracker.matchShapeless(List.of(ingredient), grid,
                         (descriptor, item) -> descriptor.matchesItem(user, item)));
-            } finally {
-                wire.release();
             }
         }
     }
@@ -157,7 +175,8 @@ class CraftingDataTrackerTest {
         final CraftingDataStorage replacement = recipe("second", UUID.randomUUID(), 10, false);
 
         final int firstId = tracker.displayIdFor(first);
-        assertEquals(firstId, tracker.displayIdFor(updated));
+        assertEquals(firstId, tracker.displayIdFor(first));
+        assertNotEquals(firstId, tracker.displayIdFor(updated));
         assertNotEquals(firstId, tracker.displayIdFor(replacement));
     }
 
@@ -172,7 +191,7 @@ class CraftingDataTrackerTest {
                 new ShapelessRecipe("cooking", id, "smoker", 0,
                         List.of(new TestDescriptor(1, 1)), List.of(new BedrockItem(2))), true);
         assertNotEquals(tracker.displayIdFor(furnace), tracker.displayIdFor(smoker));
-        assertEquals(tracker.displayIdFor(furnace), tracker.displayIdFor(
+        assertNotEquals(tracker.displayIdFor(furnace), tracker.displayIdFor(
                 new CraftingDataStorage(furnace.type(), 9, furnace.recipe(), true)));
     }
 
@@ -195,10 +214,155 @@ class CraftingDataTrackerTest {
     }
 
     @Test
+    void nativeCatalogKeepsUndisplayedRecipesAndRejectsStaleOrForeignOwnership() {
+        final var tracker = new CraftingDataTracker(user());
+        final var locked = recipe("locked", UUID.randomUUID(), 1, false);
+        final var automatic = recipe("automatic", UUID.randomUUID(), 2, true);
+        tracker.updateCraftingDataList(List.of(locked, automatic), true);
+        final var catalog = tracker.recipeCatalog(data -> true);
+        final int lockedId = catalog.entries().get(0).id();
+        final int automaticId = catalog.entries().get(1).id();
+        assertTrue(catalog.current(tracker));
+        assertFalse(catalog.current(new CraftingDataTracker(user())));
+        assertNull(tracker.getDisplayedRecipe(automaticId));
+        assertSame(automatic, catalog.recipe(automaticId));
+        assertNull(catalog.recipe(lockedId));
+        assertNull(catalog.recipe(-1));
+        assertThrows(UnsupportedOperationException.class, () -> catalog.entries().clear());
+
+        tracker.updateUnlockedRecipes(2, List.of(locked.recipe().getUniqueId()));
+        assertFalse(catalog.current(tracker));
+        assertNull(catalog.recipe(automaticId));
+        final var unlocked = tracker.recipeCatalog(data -> true);
+        assertSame(locked, unlocked.recipe(lockedId));
+        assertSame(automatic, unlocked.recipe(automaticId));
+        tracker.updateUnlockedRecipes(0, List.of());
+        assertTrue(unlocked.current(tracker));
+        tracker.updateUnlockedRecipes(3, List.of(locked.recipe().getUniqueId()));
+        assertNull(unlocked.recipe(lockedId));
+        assertNull(tracker.recipeCatalog(data -> true).recipe(lockedId));
+    }
+
+    @Test
+    void nativeCatalogRefreshKeepsIdentitiesButNeverRetargetsAnOlderSnapshot() {
+        final var tracker = new CraftingDataTracker(user());
+        final UUID id = UUID.randomUUID();
+        final var original = recipe("first", id, 1, true);
+        final var replaced = recipe("first", id, 2, true);
+        tracker.updateCraftingDataList(List.of(original), true);
+        final var catalog = tracker.recipeCatalog(data -> true);
+        final int identity = catalog.entries().getFirst().id();
+        tracker.updateCraftingDataList(List.of(replaced), true);
+        final var refreshed = tracker.recipeCatalog(data -> true);
+        assertNotEquals(identity, refreshed.entries().getFirst().id());
+        assertNull(catalog.recipe(identity));
+        assertSame(replaced, refreshed.recipe(refreshed.entries().getFirst().id()));
+        tracker.updateCraftingDataList(List.of(), true);
+        assertNull(refreshed.recipe(identity));
+        final var newRecipe = recipe("new", UUID.randomUUID(), 1, true);
+        tracker.updateCraftingDataList(List.of(newRecipe), false);
+        assertNotEquals(identity, tracker.recipeCatalog(data -> true).entries().getFirst().id());
+    }
+
+    @Test
+    void nativeRegistrationKeepsFirstStationIdentityBeforeControllerFiltering() {
+        final var tracker = new CraftingDataTracker(user());
+        final var first = recipe("duplicate", UUID.randomUUID(), 1, false);
+        final var duplicate = recipe("duplicate", UUID.randomUUID(), 2, true);
+        final var sameDisplayIdentity = recipe("duplicate", first.recipe().getRecipeId(), 3, true);
+        final var otherStation = new CraftingDataStorage(RecipeType.SHAPELESS, 4,
+                new ShapelessRecipe(first.recipe().getUniqueId(), first.recipe().getRecipeId(), "furnace", 0,
+                        List.of(new TestDescriptor(1, 1)), List.of(new BedrockItem(3))), true);
+        tracker.updateCraftingDataList(List.of(first, duplicate, sameDisplayIdentity, otherStation), true);
+
+        assertEquals(List.of(first, otherStation), tracker.getCraftingDataList());
+        final var catalog = tracker.recipeCatalog(data -> true);
+        assertEquals(2, catalog.entries().size());
+        final int identity = catalog.entries().getFirst().id();
+        assertSame(first, catalog.entries().getFirst().data());
+        assertNull(catalog.recipe(identity));
+        assertSame(otherStation, catalog.recipe(catalog.entries().getLast().id()));
+        // A controller cannot select a later duplicate simply because it does not
+        // support the first entry, or because the duplicate is always unlocked.
+        assertTrue(tracker.recipeCatalog(data -> data == duplicate).entries().isEmpty());
+        tracker.updateUnlockedRecipes(2, List.of(first.recipe().getUniqueId()));
+        assertFalse(catalog.current(tracker));
+        assertSame(first, tracker.recipeCatalog(data -> true).recipe(identity));
+
+        tracker.updateCraftingDataList(List.of(duplicate), false);
+        assertSame(first, tracker.recipeCatalog(data -> true).recipe(identity));
+        tracker.updateCraftingDataList(List.of(sameDisplayIdentity), true);
+        assertNull(tracker.recipeCatalog(data -> true).recipe(identity));
+        assertSame(sameDisplayIdentity, tracker.recipeCatalog(data -> true).recipe(tracker.displayIdFor(sameDisplayIdentity)));
+    }
+
+    @Test
+    void registrationRejectsConflictsWithoutReservingEitherUnusedKey() {
+        final var tracker = new CraftingDataTracker(user());
+        final var first = recipe("first", UUID.randomUUID(), 1, true);
+        final var conflictingName = recipe("first", UUID.randomUUID(), 2, true);
+        final var afterRejectedName = recipe("second", UUID.randomUUID(), 2, true);
+        final var conflictingNetworkId = new CraftingDataStorage(RecipeType.SHAPELESS, 1,
+                new ShapelessRecipe("third", UUID.randomUUID(), "furnace", 0,
+                        List.of(new TestDescriptor(1, 1)), List.of(new BedrockItem(3))), true);
+        final var afterRejectedNetworkId = new CraftingDataStorage(RecipeType.SHAPELESS, Integer.MIN_VALUE,
+                conflictingNetworkId.recipe(), true);
+        final var zero = recipe("zero", UUID.randomUUID(), 0, true);
+        final var afterZero = recipe("zero", UUID.randomUUID(), -1, true);
+        tracker.updateCraftingDataList(List.of(first, conflictingName, afterRejectedName,
+                conflictingNetworkId, afterRejectedNetworkId, zero, afterZero), true);
+        assertEquals(List.of(first, afterRejectedName, afterRejectedNetworkId, afterZero), tracker.getCraftingDataList());
+        assertThrows(UnsupportedOperationException.class, () -> tracker.getCraftingDataList().clear());
+
+        final var replacement = recipe("replacement", UUID.randomUUID(), 2, true);
+        tracker.updateCraftingDataList(List.of(replacement), false);
+        assertEquals(4, tracker.getCraftingDataList().size());
+        tracker.updateCraftingDataList(List.of(replacement), true);
+        assertEquals(List.of(replacement), tracker.getCraftingDataList());
+        tracker.updateCraftingDataList(List.of(afterRejectedName), false);
+        assertEquals(List.of(replacement), tracker.getCraftingDataList());
+    }
+
+    @Test
     void recipeDisplayUsesDefaultMetadataForWildcardIngredients() {
         assertEquals(0, CraftingDataTracker.javaDisplayAuxValue(-1));
         assertEquals(0, CraftingDataTracker.javaDisplayAuxValue(Short.MAX_VALUE));
         assertEquals(7, CraftingDataTracker.javaDisplayAuxValue(7));
+    }
+
+    @Test
+    void nativeCatalogDimensionsRemainSeparateFromJavaGridEligibility() {
+        final var user = Mockito.mock(UserConnection.class);
+        final var rewriter = Mockito.mock(ItemRewriter.class);
+        final var names = HashBiMap.<String, Integer>create();
+        names.put("minecraft:crafting_table", 100);
+        Mockito.when(rewriter.getItems()).thenReturn(names);
+        final var javaItem = Mockito.mock(com.viaversion.viaversion.api.minecraft.item.Item.class);
+        Mockito.when(javaItem.identifier()).thenReturn(1);
+        Mockito.when(rewriter.javaItem(Mockito.any(BedrockItem.class))).thenReturn(javaItem);
+        final var tracker = new CraftingDataTracker(user);
+        final int[][] dimensions = {{0, Integer.MAX_VALUE}, {Integer.MAX_VALUE, 0}, {4, 4}, {1, 1}};
+        final var recipes = new ArrayList<CraftingDataStorage>();
+        for (int index = 0; index < dimensions.length; index++) {
+            final int width = dimensions[index][0];
+            final int height = dimensions[index][1];
+            final var ingredients = java.util.Collections.<ItemDescriptor>nCopies(
+                    Math.toIntExact((long) width * height), new ItemDescriptor.InvalidDescriptor());
+            final var shaped = new ShapedRecipe("dimension:" + index, UUID.randomUUID(),
+                    "crafting_table", 0, width, height, ingredients, List.of(new BedrockItem(20)), false);
+            recipes.add(new CraftingDataStorage(RecipeType.SHAPED, index + 1, shaped, true));
+            if (width != 1 || height != 1) {
+                assertNull(CraftingDataTracker.matchShaped(shaped, BedrockItem.emptyArray(9),
+                        (descriptor, item) -> {
+                            throw new AssertionError("Ineligible Java grid attempted matching");
+                        }));
+            }
+        }
+        tracker.updateCraftingDataList(recipes, true);
+        assertEquals(dimensions.length, tracker.recipeCatalog(recipe -> true).entries().size());
+        final var displays = tracker.recipeBookDisplays(rewriter);
+        assertEquals(1, displays.size());
+        assertSame(recipes.getLast(), displays.getFirst().data());
     }
 
     private static CraftingDataStorage recipe(final String name, final UUID id,

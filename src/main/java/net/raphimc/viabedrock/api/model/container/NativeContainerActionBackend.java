@@ -60,6 +60,7 @@ public final class NativeContainerActionBackend implements NativeContainerUiStat
             case HOPPER -> menu.type() == net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType.HOPPER
                     || menu.type() == net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType.MINECART_HOPPER;
             case DISPENSER -> menu.type() == net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType.DISPENSER;
+            case BREWING_STAND -> false;
             case DROPPER -> menu.type() == net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType.DROPPER;
         };
     }
@@ -115,7 +116,7 @@ public final class NativeContainerActionBackend implements NativeContainerUiStat
                                 kind,
                                 title,
                                 slots,
-                                presentation(tracker.getHudContainer().getItem(0))));
+                                presentation(tracker.getHudContainer().getItem(0)), kind.initialData()));
         if (scene == null || !scene.getAsJsonArray("missing_templates").isEmpty()) {
             return Set.of();
         }

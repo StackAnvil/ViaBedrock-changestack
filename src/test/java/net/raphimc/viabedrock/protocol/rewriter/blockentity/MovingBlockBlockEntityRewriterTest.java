@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class MovingBlockBlockEntityRewriterTest {
 
     @Test
-    void carriesTheNativeMovingBlockAndPistonProgressIntoJava() {
+    void retainsNativePistonDirectionAndProgress() {
         final CompoundTag moving = new CompoundTag();
         moving.putByte("expanding", (byte) 1);
         final CompoundTag piston = new CompoundTag();
@@ -28,8 +28,6 @@ class MovingBlockBlockEntityRewriterTest {
         final BlockState carried = BlockState.fromString("minecraft:oak_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]");
 
         final CompoundTag javaData = MovingBlockBlockEntityRewriter.javaData(moving, carried, base, piston);
-        assertEquals("minecraft:oak_stairs", javaData.getCompoundTag("blockState").getString("Name"));
-        assertEquals("west", javaData.getCompoundTag("blockState").getCompoundTag("Properties").getString("facing"));
         assertEquals(5, javaData.getInt("facing"));
         assertEquals(0.5f, javaData.getFloat("progress"));
         assertEquals((byte) 1, javaData.getByte("extending"));

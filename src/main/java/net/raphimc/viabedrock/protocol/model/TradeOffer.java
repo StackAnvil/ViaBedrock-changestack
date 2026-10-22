@@ -81,7 +81,7 @@ public record TradeOffer(int networkId, int tier, Ingredient first, Ingredient s
         public boolean matches(final BedrockItem candidate) {
             return !candidate.isEmpty() && candidate.identifier() == this.item.identifier()
                     && (this.wildcardDamage || candidate.data() == this.item.data())
-                    && (this.item.blockRuntimeId() == 0 || candidate.blockRuntimeId() == this.item.blockRuntimeId())
+                    && (!this.item.hasBlockState() || candidate.hasBlockState() && candidate.blockRuntimeId() == this.item.blockRuntimeId())
                     && includes(candidate.tag(), this.item.tag());
         }
 

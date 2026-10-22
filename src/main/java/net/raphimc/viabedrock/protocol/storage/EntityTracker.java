@@ -349,6 +349,10 @@ public class EntityTracker extends StoredObject {
         }
     }
 
+    public List<Entity> getEntities() {
+        return List.copyOf(this.entities.values());
+    }
+
     public void sendNativeActorSnapshots() {
         this.entities.values().forEach(entity -> entity.sendNativeActorSnapshot(true));
     }

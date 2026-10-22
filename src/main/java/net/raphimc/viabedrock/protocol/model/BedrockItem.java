@@ -37,7 +37,7 @@ public class BedrockItem implements Item {
     private String[] canPlace;
     private String[] canBreak;
     private long blockingTicks;
-    private int blockRuntimeId;
+    private Integer blockRuntimeId;
     private Integer netId;
 
     public BedrockItem(final int id) {
@@ -49,10 +49,10 @@ public class BedrockItem implements Item {
     }
 
     public BedrockItem(final int id, final short data, final byte amount, final CompoundTag tag) {
-        this(id, data, amount, tag, new String[0], new String[0], 0, 0, null);
+        this(id, data, amount, tag, new String[0], new String[0], 0, null, null);
     }
 
-    public BedrockItem(final int id, final short data, final byte amount, final CompoundTag tag, final String[] canPlace, final String[] canBreak, final long blockingTicks, final int blockRuntimeId, final Integer netId) {
+    public BedrockItem(final int id, final short data, final byte amount, final CompoundTag tag, final String[] canPlace, final String[] canBreak, final long blockingTicks, final Integer blockRuntimeId, final Integer netId) {
         this.setIdentifier(id);
         this.setData(data);
         this.amount = amount;
@@ -168,11 +168,16 @@ public class BedrockItem implements Item {
         this.blockingTicks = blockingTicks;
     }
 
+    /** The network representation uses zero for an absent Block. */
     public int blockRuntimeId() {
-        return this.blockRuntimeId;
+        return this.blockRuntimeId != null ? this.blockRuntimeId : 0;
     }
 
-    public void setBlockRuntimeId(final int blockRuntimeId) {
+    public boolean hasBlockState() {
+        return this.blockRuntimeId != null;
+    }
+
+    public void setBlockRuntimeId(final Integer blockRuntimeId) {
         this.blockRuntimeId = blockRuntimeId;
     }
 
@@ -186,14 +191,14 @@ public class BedrockItem implements Item {
 
     @Override
     public boolean isEmpty() {
-        return this.id == 0 || this.id == -1 || this.amount <= 0;
+        return this.id == 0 || this.id == -1 || this.amount == 0;
     }
 
     public boolean isDifferent(final BedrockItem o) {
         if (o == null) {
             return true;
         }
-        return this.id != o.id || this.data != o.data || this.blockRuntimeId != o.blockRuntimeId || !Objects.equals(this.tag, o.tag);
+        return this.id != o.id || this.data != o.data || !Objects.equals(this.blockRuntimeId, o.blockRuntimeId) || !Objects.equals(this.tag, o.tag);
     }
 
     @Override
@@ -210,7 +215,7 @@ public class BedrockItem implements Item {
             return false;
         }
         final BedrockItem that = (BedrockItem) o;
-        return this.id == that.id && this.data == that.data && this.amount == that.amount && this.blockingTicks == that.blockingTicks && this.blockRuntimeId == that.blockRuntimeId && Objects.equals(this.tag, that.tag) && Objects.deepEquals(this.canPlace, that.canPlace) && Objects.deepEquals(this.canBreak, that.canBreak) && Objects.equals(this.netId, that.netId);
+        return this.id == that.id && this.data == that.data && this.amount == that.amount && this.blockingTicks == that.blockingTicks && Objects.equals(this.blockRuntimeId, that.blockRuntimeId) && Objects.equals(this.tag, that.tag) && Objects.deepEquals(this.canPlace, that.canPlace) && Objects.deepEquals(this.canBreak, that.canBreak) && Objects.equals(this.netId, that.netId);
     }
 
     @Override

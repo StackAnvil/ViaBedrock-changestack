@@ -53,7 +53,7 @@ class NativeItemStackDataTest {
         final CompoundTag tag = new CompoundTag();
         tag.putInt("Damage", 17);
         final String[] restrictions = {"minecraft:stone"};
-        final var source = new BedrockItem(17, (short) 3, (byte) 1, tag, restrictions, new String[0], 9, 0, null);
+        final var source = new BedrockItem(17, (short) 3, (byte) 1, tag, restrictions, new String[0], 9, null, null);
         final var snapshot = NativeItemStackData.fromItem(source);
         final var encoded = snapshot.toTag();
         final var decoded = NativeItemStackData.fromTag(encoded);
@@ -68,6 +68,30 @@ class NativeItemStackDataTest {
         assertEquals(3, snapshot.auxiliaryValue());
         assertEquals(List.of("minecraft:stone"), snapshot.canPlace());
         assertThrows(UnsupportedOperationException.class, () -> snapshot.canPlace().add("minecraft:dirt"));
+    }
+
+    @Test
+    void retainsBlockPresenceAtRuntimeZeroThroughCopiesAndJavaNbt() {
+        final var absent = new BedrockItem(1);
+        final var present = absent.copy();
+        present.setBlockRuntimeId(0);
+        assertFalse(absent.hasBlockState());
+        assertTrue(present.hasBlockState());
+        assertTrue(absent.isDifferent(present));
+        assertTrue(present.copy().hasBlockState());
+        final var buffer = Unpooled.buffer();
+        try {
+            for (final var item : List.of(absent, present)) {
+                final var snapshot = NativeItemStackData.fromItem(item);
+                Types.TAG.write(buffer, snapshot.toTag());
+                assertEquals(snapshot, NativeItemStackData.fromTag((CompoundTag) Types.TAG.read(buffer)));
+            }
+        } finally {
+            buffer.release();
+        }
+        assertNotEquals(NativeItemStackData.fromItem(absent), NativeItemStackData.fromItem(present));
+        present.setBlockRuntimeId(null);
+        assertEquals(absent, present);
     }
 
     @Test
@@ -88,7 +112,7 @@ class NativeItemStackDataTest {
         final var source = NativeItemStackData.fromItem(new BedrockItem(1));
         assertNull(NativeItemStackData.fromTag(null));
         final var unknown = source.toTag();
-        unknown.putInt("version", 3);
+        unknown.putInt("version", NativeItemStackData.VERSION + 1);
         assertNull(NativeItemStackData.fromTag(unknown));
         final var wrongWidth = source.toTag();
         wrongWidth.putInt("auxiliary_value", 0);
@@ -99,6 +123,15 @@ class NativeItemStackDataTest {
         final var wrongRestrictions = source.toTag();
         wrongRestrictions.put("can_place", new ListTag<>(List.of(new IntTag(17))));
         assertNull(NativeItemStackData.fromTag(wrongRestrictions));
+        final var missingPresence = source.toTag();
+        missingPresence.remove("has_block_state");
+        assertNull(NativeItemStackData.fromTag(missingPresence));
+        final var invalidPresence = source.toTag();
+        invalidPresence.putByte("has_block_state", (byte) 2);
+        assertNull(NativeItemStackData.fromTag(invalidPresence));
+        final var absentBlock = source.toTag();
+        absentBlock.putInt("block_runtime_id", 1);
+        assertNull(NativeItemStackData.fromTag(absentBlock));
         final var missing = source.toTag();
         missing.remove("blocking_ticks");
         assertNull(NativeItemStackData.fromTag(missing));
@@ -114,7 +147,7 @@ class NativeItemStackDataTest {
         data.put("lists", new ListTag<>(List.of(new ListTag<>(IntTag.class), new ListTag<>(CompoundTag.class))));
         data.put("compounds", new ListTag<>(List.of(nested.copy())));
         data.put("unspecified", new ListTag<>());
-        final var source = new NativeItemStackData(1, (short) 0, 0, 0, List.of(), List.of(), data);
+        final var source = new NativeItemStackData(1, (short) 0, 0, false, 0, List.of(), List.of(), data);
         final var buffer = Unpooled.buffer();
         try {
             Types.TAG.write(buffer, source.toTag());
@@ -135,11 +168,11 @@ class NativeItemStackDataTest {
         data.put("empty", new ListTag<>(FloatTag.class));
         data.put("full", new ListTag<>(List.of(new FloatTag(1))));
         data.put("nested", new ListTag<>(List.of(new ListTag<>(FloatTag.class))));
-        final var source = new NativeItemStackData(1, (short) 0, 0, 0, List.of(), List.of(), data);
+        final var source = new NativeItemStackData(1, (short) 0, 0, false, 0, List.of(), List.of(), data);
         final var previousVersion = source.toTag();
         previousVersion.putInt("version", 1);
         assertNull(NativeItemStackData.fromTag(previousVersion));
-        final var absent = new NativeItemStackData(1, (short) 0, 0, 0, List.of(), List.of(), null).toTag();
+        final var absent = new NativeItemStackData(1, (short) 0, 0, false, 0, List.of(), List.of(), null).toTag();
         absent.put("user_data_list_types", source.toTag().get("user_data_list_types"));
         assertNull(NativeItemStackData.fromTag(absent));
         for (final int type : List.of(0, -1, 127, IntTag.ID)) {

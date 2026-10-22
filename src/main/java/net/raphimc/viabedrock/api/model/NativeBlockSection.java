@@ -10,7 +10,7 @@ import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
 import java.util.Arrays;
 import java.util.function.IntUnaryOperator;
 
-/** Primary-layer identities retain distinctions lost by the Java block mapping. */
+/** Native layer identities retain distinctions lost by the Java block mapping. */
 public final class NativeBlockSection {
 
     public static final int CELLS = 4096;

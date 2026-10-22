@@ -45,13 +45,13 @@ class CookingRecipeBookTest {
         });
         final CraftingDataTracker tracker = new CraftingDataTracker(user);
         final var input = new ItemDescriptor.ItemNameDescriptor("minecraft:input", 0);
-        final var locked = recipe("locked", "furnace", List.of(input), false);
+        final var locked = recipe(1, "locked", "furnace", List.of(input), false);
         tracker.updateCraftingDataList(List.of(
-                recipe("furnace", "furnace", List.of(input), true),
-                recipe("blast", "blast_furnace", List.of(input), true),
-                recipe("smoker", "smoker", List.of(input), true), locked,
-                recipe("multiple", "furnace", List.of(input, input), true),
-                recipe("unsupported", "campfire", List.of(input), true)), true);
+                recipe(2, "furnace", "furnace", List.of(input), true),
+                recipe(3, "blast", "blast_furnace", List.of(input), true),
+                recipe(4, "smoker", "smoker", List.of(input), true), locked,
+                recipe(5, "multiple", "furnace", List.of(input, input), true),
+                recipe(6, "unsupported", "campfire", List.of(input), true)), true);
         final var displays = tracker.recipeBookDisplays(items);
         assertEquals(List.of(111, 112, 113), displays.stream()
                 .map(CraftingDataTracker.RecipeDisplay::craftingStationId).toList());
@@ -62,6 +62,42 @@ class CookingRecipeBookTest {
         assertEquals(4, tracker.recipeBookDisplays(items).size());
         tracker.updateUnlockedRecipes(3, List.of(locked.recipe().getUniqueId()));
         assertEquals(3, tracker.recipeBookDisplays(items).size());
+    }
+
+    @Test
+    void publishedBookRejectsRetiredIdsAndUnlockSnapshots() throws ClassNotFoundException {
+        Class.forName(StructuredDataKey.class.getName());
+        final var items = mock(ItemRewriter.class);
+        when(items.getItems()).thenReturn(HashBiMap.create(Map.of("minecraft:furnace", 11, "minecraft:input", 2)));
+        when(items.javaItem(any(BedrockItem.class))).thenAnswer(call -> {
+            final BedrockItem item = call.getArgument(0);
+            return item.isEmpty() ? StructuredItem.empty() : new StructuredItem(item.identifier() + 100, item.amount());
+        });
+        final var tracker = new CraftingDataTracker(mock(UserConnection.class));
+        final var original = recipe(1, "cook", "furnace",
+                List.of(new ItemDescriptor.ItemNameDescriptor("minecraft:input", 0)), false);
+        tracker.updateCraftingDataList(List.of(original), true);
+        tracker.updateUnlockedRecipes(2, List.of("cook"));
+        final int oldId = tracker.prepareJavaRecipeBook(items).keySet().iterator().next();
+        assertSame(original, tracker.getDisplayedRecipe(oldId));
+        tracker.updateUnlockedRecipes(3, List.of("cook"));
+        assertNull(tracker.getDisplayedRecipe(oldId));
+        assertTrue(tracker.prepareJavaRecipeBook(items).isEmpty());
+        tracker.updateUnlockedRecipes(2, List.of("cook"));
+        assertEquals(oldId, tracker.prepareJavaRecipeBook(items).keySet().iterator().next());
+        final var replacement = new CraftingDataStorage(RecipeType.SHAPELESS, 2,
+                new ShapelessRecipe("cook", original.recipe().getRecipeId(), "furnace", 0,
+                        List.of(new ItemDescriptor.ItemNameDescriptor("minecraft:input", 0)), List.of(new BedrockItem(4))), false);
+        tracker.updateCraftingDataList(List.of(replacement), true);
+        assertNull(tracker.getDisplayedRecipe(oldId));
+        final int newId = tracker.prepareJavaRecipeBook(items).keySet().iterator().next();
+        assertNotEquals(oldId, newId);
+        assertNull(tracker.getDisplayedRecipe(oldId));
+        assertSame(replacement, tracker.getDisplayedRecipe(newId));
+        tracker.updateUnlockedRecipes(0, List.of());
+        assertSame(replacement, tracker.getDisplayedRecipe(newId));
+        tracker.updateCraftingDataList(List.of(), true);
+        assertNull(tracker.getDisplayedRecipe(newId));
     }
 
     @Test
@@ -109,9 +145,9 @@ class CookingRecipeBookTest {
         }
     }
 
-    private static CraftingDataStorage recipe(final String name, final String tag,
+    private static CraftingDataStorage recipe(final int networkId, final String name, final String tag,
             final List<ItemDescriptor> inputs, final boolean unlocked) {
-        return new CraftingDataStorage(RecipeType.SHAPELESS, 7,
+        return new CraftingDataStorage(RecipeType.SHAPELESS, networkId,
                 new ShapelessRecipe(name, UUID.randomUUID(), tag, 0, inputs, List.of(new BedrockItem(3))), unlocked);
     }
 

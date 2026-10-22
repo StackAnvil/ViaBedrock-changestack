@@ -471,7 +471,7 @@ public final class JoinPackets {
             for (String identifier : itemRewriter.getComponentItems()) {
                 itemDefinitions.remove(identifier);
             }
-            for (ItemEntry itemEntry : itemEntries) {
+            for (ItemEntry itemEntry : itemRewriter.getItemRegistry().registrations()) {
                 if (itemEntry.componentData() != null && itemEntry.version() == ItemVersion.DataDriven && itemRewriter.getComponentItems().contains(itemEntry.identifier())) {
                     itemDefinitions.addFromNetworkTag(itemEntry.identifier(), itemEntry.componentData());
                 }
@@ -665,6 +665,7 @@ public final class JoinPackets {
             initialDayTime(joinGameStorage.dayCycleStopTime(), gameSession.getLevelTime()),
             user.get(GameRulesStorage.class).getGameRule("doDayLightCycle"));
         setTime.send(BedrockProtocol.class);
+        new WorldPacketBuffer().awaitClient(user);
     }
 
     static IntIntImmutablePair readDimensionHeight(final PacketWrapper wrapper) {

@@ -25,6 +25,26 @@ The Java data generator and its setup steps are in [generator/README.md](generat
 
 [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser/blob/50115039af4cd92e50545075d3a13eea6880cf88/core/src/main/resources/bedrock/block_palette.26_50.nbt)
 
+### data/bedrock/block_item_states.json
+
+This file records defaults, auxiliary variants, and legacy serialization names for Bedrock 1.26.51.1, protocol 2193.
+A pinned BDS Script API 2.9.0 fixture obtains defaults for all 1,477 registered blocks.
+The query removes virtual legacy accessor fields before comparing registered state properties.
+Exactly 26 defaults differ from canonical palette slot zero.
+
+A separate inventory fixture compares 4,950 numeric-data cases across 75 command-available block item types.
+It corrects the previous all-zero glow-lichen table, including the legacy face-bit remapping.
+The remaining curated auxiliary entries and serialization names retain the target reference data.
+These server checks do not independently verify the Windows client's cold auxiliary cache or custom archetype constructors.
+
+### data/bedrock/block_property_values.json
+
+The property values come from the original property serializers in Bedrock 1.26.51.1, build 51061372, protocol 2193.
+The private executable reference runs the complete property initializer and serializes all 708 observed ordinals across 118 property names.
+`direction` has a declared count of four, but chalkboards register sixteen values.
+The bundled block palette supplies each block's legacy ID, property set, domain count, and canonical order.
+These inputs reconstruct sparse descriptor metadata without a second per-block ID or offset table.
+
 ### data/bedrock/block_sounds.json
 
 This file has been generated using `./gradlew generateBedrockSoundLists` from the official bedrock client's assets folder.
@@ -115,3 +135,18 @@ These files have been generated using `./gradlew generateBedrockPacks` from the 
 ### skin_packs/*
 
 These files have been generated using `./gradlew generateBedrockPacks` from the official bedrock client's assets folder.
+
+### data/bedrock/block_registry_aliases.json
+
+Curated native block aliases for Bedrock 1.26.51.1, build 51061372, protocol 2193.
+The matching executable and private registry lookup probes supply these identities.
+Keep primary registrations ahead of alias lookup.
+Namespace fallback and complete runtime registration still need native comparison.
+
+### data/bedrock/item_factories.json
+
+Curated constructor defaults and cooking traits for Bedrock 1.26.51.1, build 51061372, protocol 2193.
+The matching native executable has SHA-256 `537c0aee2e79afbdc94b44b28e00f466ae62bc50e2733d953b430db9dbaa9ee7`.
+Private constructor and typed component-loader probes supply the values.
+The table retains factory identity separately from advertised runtime IDs.
+It covers stacking state and cooking categories; it does not define icons, use actions or equipment behavior.

@@ -18,6 +18,9 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
+import net.raphimc.viabedrock.protocol.storage.NativeCookingUiState;
+import net.raphimc.viabedrock.api.model.NativeCookingMessage;
+import net.raphimc.viabedrock.api.model.NativeCookingProgress;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
 import net.raphimc.viabedrock.api.model.NativeFurnaceOptions;
 import net.raphimc.viabedrock.protocol.storage.FurnaceOptionsStorage;
@@ -34,6 +37,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.util.Key;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
+import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CommandBlockEdit;
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
@@ -160,6 +164,19 @@ public final class MultiStatePackets {
     public static final PacketHandler CUSTOM_PAYLOAD_HANDLER = wrapper -> {
         wrapper.cancel();
         final String channel = Key.namespaced(wrapper.read(Types.STRING)); // channel
+        if (channel.equals(CameraAimAssistActivation.Control.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
+                final var input = io.netty.buffer.Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
+                try {
+                    wrapper.user().get(CameraEffectsStorage.class).activateAimAssist(CameraAimAssistActivation.Control.TYPE.read(input));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Malformed or stale controls never become a native activation request.
+                } finally {
+                    input.release();
+                }
+            }
+            return;
+        }
         if (channel.equals(CommandBlockEdit.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
                 try {
@@ -223,6 +240,11 @@ public final class MultiStatePackets {
                     || channels.contains(NativeContainerStatus.CHANNEL))
                     && wrapper.user().has(NativeContainerUiState.class)) {
                 wrapper.user().get(NativeContainerUiState.class).clearActions();
+            }
+            if ((channels.contains(NativeCookingMessage.CHANNEL)
+                    || channels.contains(NativeCookingProgress.CHANNEL))
+                    && wrapper.user().has(NativeCookingUiState.class)) {
+                wrapper.user().get(NativeCookingUiState.class).clear();
             }
             if (wrapper.user().has(VehiclePredictionStorage.class)) {
                 wrapper.user().get(VehiclePredictionStorage.class).refresh();

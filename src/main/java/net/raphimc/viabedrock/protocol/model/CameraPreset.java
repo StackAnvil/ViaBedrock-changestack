@@ -39,7 +39,7 @@ public record CameraPreset(String name, String parent, Float posX, Float posY, F
                     optional(b, ByteBuf::readFloatLE), optional(b, ByteBuf::readFloatLE),
                     optional(b, ByteBuf::readFloatLE), optional(b, v -> (int) v.readUnsignedByte()),
                     optional(b, ByteBuf::readBoolean), optional(b, v -> new AimAssist(
-                            optional(v, CameraPreset::string), optional(v, ByteBuf::readIntLE),
+                            optional(v, CameraPreset::string), optional(v, b1 -> (int) b1.readUnsignedByte()),
                             optional(v, CameraPreset::vec2), optional(v, ByteBuf::readFloatLE))),
                     optional(b, v -> (int) v.readUnsignedByte()), b.readBoolean(), optional(b, CameraPreset::vec2));
         }
@@ -68,7 +68,7 @@ public record CameraPreset(String name, String parent, Float posX, Float posY, F
             optional(b, p.playerEffects, ByteBuf::writeBoolean);
             optional(b, p.aimAssist, (v, a) -> {
                 optional(v, a.preset, (out, value) -> BedrockTypes.STRING.write(out, value));
-                optional(v, a.targetMode, ByteBuf::writeIntLE);
+                optional(v, a.targetMode, ByteBuf::writeByte);
                 optional(v, a.angle, CameraPreset::vec2);
                 optional(v, a.distance, ByteBuf::writeFloatLE);
             });
@@ -158,6 +158,12 @@ public record CameraPreset(String name, String parent, Float posX, Float posY, F
         }
     }
 
-    public record AimAssist(String preset, Integer targetMode, Vec2 angle, Float distance) { }
+    public record AimAssist(String preset, Integer targetMode, Vec2 angle, Float distance) {
+        public AimAssist {
+            if (targetMode != null && (targetMode < 0 || targetMode > 255)) {
+                throw new IllegalArgumentException("Invalid aim-assist target mode byte");
+            }
+        }
+    }
 
 }

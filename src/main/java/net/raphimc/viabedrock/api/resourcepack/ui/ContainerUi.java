@@ -175,7 +175,7 @@ public final class ContainerUi {
         return value.getAsBoolean();
     }
 
-    private static Map<String, JsonElement> copy(final Map<String, JsonElement> values) {
+    static Map<String, JsonElement> copy(final Map<String, JsonElement> values) {
         final Map<String, JsonElement> result = new HashMap<>();
         values.forEach((key, value) -> result.put(key, value.deepCopy()));
         return Map.copyOf(result);
@@ -190,7 +190,8 @@ public final class ContainerUi {
         BARREL(4, 27, "chest.barrel_screen", "chest.barrel_panel"),
         HOPPER(5, 5, "redstone.hopper_screen", "redstone.panel"),
         DISPENSER(6, 9, "redstone.dispenser_screen", "redstone.panel"),
-        DROPPER(7, 9, "redstone.dropper_screen", "redstone.panel");
+        DROPPER(7, 9, "redstone.dropper_screen", "redstone.panel"),
+        BREWING_STAND(8, 5, "brewing_stand.brewing_stand_screen", "brewing_stand.brewing_stand_panel");
 
         private final int wireId;
         private final int containerSlots;
@@ -214,6 +215,20 @@ public final class ContainerUi {
 
         public boolean legacy() {
             return this == CHEST_3_ROWS || this == CHEST_6_ROWS;
+        }
+
+        public int minimumFormat() {
+            return this == BREWING_STAND ? 4 : this.legacy() ? 1 : 3;
+        }
+
+        public List<Integer> initialData() {
+            return this == BREWING_STAND ? List.of(0, 0, 0) : List.of();
+        }
+
+        public void validateData(final List<Integer> data) {
+            if (data == null || data.size() != this.initialData().size()) {
+                throw new IllegalArgumentException("Invalid native container data shape");
+            }
         }
 
         public static Kind fromWireId(final int wireId) {
@@ -248,7 +263,8 @@ public final class ContainerUi {
         }
     }
 
-    public record MenuView(int menuId, Kind kind, String title, List<Slot> slots, Map<String, JsonElement> cursor) {
+    public record MenuView(int menuId, Kind kind, String title, List<Slot> slots, Map<String, JsonElement> cursor,
+                           List<Integer> data) {
 
         public MenuView {
             if (menuId < 0 || kind == null || title == null || title.length() > 8192) {
@@ -256,6 +272,8 @@ public final class ContainerUi {
             }
             slots = List.copyOf(slots);
             cursor = copy(cursor);
+            data = List.copyOf(data);
+            kind.validateData(data);
             final Set<Integer> ids = new HashSet<>();
             for (final Slot slot : slots) {
                 if (!ids.add(slot.javaSlot)) {
@@ -273,22 +291,35 @@ public final class ContainerUi {
         }
     }
 
-    private static final class Controller implements UiBindings {
+    static class Controller implements UiBindings {
 
         private static final Set<String> ACTIONS = Set.of("button.container_take_all_place_all", "button.container_take_half_place_one",
                 "button.container_auto_place", "button.drop_one", "button.drop_all", "button.coalesce_stack", "button.shape_drawing",
                 "button.container_slot_hovered");
         private final boolean nativeActions;
-        private final Map<String, Collection> collections = new HashMap<>();
-        private final Map<String, JsonElement> globals = new HashMap<>();
+        protected final Map<String, Collection> collections = new HashMap<>();
+        protected final Map<String, JsonElement> globals = new HashMap<>();
+
+        private final Set<String> singletonCollections = new HashSet<>();
+        private final Map<Integer, Slot> slots = new HashMap<>();
 
         private Controller(final MenuView menu, final Title title, final boolean nativeActions) {
+            this(menu.kind.containerSlots, menu.slots, menu.cursor, title, nativeActions);
+            if (menu.kind == Kind.BREWING_STAND) {
+                this.collections.put("brewing_result_items", collection(this.slots, 0, 3));
+                this.registerSingleton("brewing_input_item", 3, "");
+                this.registerSingleton("brewing_fuel_item", 4, "#empty_fuel_image_visible");
+                this.globals.putAll(BrewingStandUi.bindings(menu.data));
+            }
+        }
+
+        Controller(final int containerSize, final List<Slot> menuSlots, final Map<String, JsonElement> cursor,
+                   final Title title, final boolean nativeActions) {
             this.nativeActions = nativeActions;
-            final Map<Integer, Slot> slots = new HashMap<>();
-            menu.slots.forEach(slot -> slots.put(slot.javaSlot, slot));
-            this.collections.put("container_items", collection(slots, 0, menu.kind.containerSlots));
-            this.collections.put("inventory_items", collection(slots, menu.kind.containerSlots, 27));
-            this.collections.put("hotbar_items", collection(slots, menu.kind.containerSlots + 27, 9));
+            menuSlots.forEach(slot -> this.slots.put(slot.javaSlot, slot));
+            this.collections.put("container_items", collection(this.slots, 0, containerSize));
+            this.collections.put("inventory_items", collection(this.slots, containerSize, 27));
+            this.collections.put("hotbar_items", collection(this.slots, containerSize + 27, 9));
             this.globals.put("$container_title", new JsonPrimitive(title.raw));
             this.globals.put("$localize_title", new JsonPrimitive(title.localize));
             this.globals.put("$thistext", new JsonPrimitive(title.raw));
@@ -296,13 +327,18 @@ public final class ContainerUi {
             this.globals.put("$pocket_screen", new JsonPrimitive(false));
             this.globals.put("#is_using_gamepad", new JsonPrimitive(false));
             this.globals.put("#is_using_touch", new JsonPrimitive(false));
-            this.globals.putAll(menu.cursor);
+            this.globals.putAll(cursor);
             final JsonObject cursorReference = new JsonObject();
             cursorReference.addProperty("cursor", true);
             this.globals.put("#inventory_selected_item", cursorReference);
         }
 
-        private static Collection collection(final Map<Integer, Slot> slots, final int first, final int size) {
+        protected final void registerSingleton(final String name, final int slot, final String emptyBinding) {
+            this.collections.put(name, singleton(this.slots, slot, emptyBinding));
+            this.singletonCollections.add(name);
+        }
+
+        static Collection collection(final Map<Integer, Slot> slots, final int first, final int size) {
             final List<Map<String, JsonElement>> entries = new ArrayList<>();
             for (int index = 0; index < size; index++) {
                 final Slot slot = slots.get(first + index);
@@ -316,6 +352,20 @@ public final class ContainerUi {
             return new Collection(entries, Map.of("#collection_total_items", new JsonPrimitive(size)));
         }
 
+        private static Collection singleton(final Map<Integer, Slot> slots, final int slot, final String emptyBinding) {
+            final var collection = collection(slots, slot, 1);
+            final var details = new HashMap<>(collection.details());
+            details.putAll(collection.entries().getFirst());
+            if (!emptyBinding.isEmpty()) {
+                final var count = details.get("#inventory_stack_count");
+                if (count == null || !count.isJsonPrimitive() || !count.getAsJsonPrimitive().isNumber()) {
+                    throw new IllegalArgumentException("Brewing slot count is unavailable");
+                }
+                details.put(emptyBinding, new JsonPrimitive(count.getAsInt() == 0));
+            }
+            return new Collection(collection.entries(), details);
+        }
+
         @Override
         public Map<String, JsonElement> globals() {
             return this.globals;
@@ -324,6 +374,11 @@ public final class ContainerUi {
         @Override
         public String defaultCollection() {
             return "container_items";
+        }
+
+        @Override
+        public boolean ownsCollection(final String name) {
+            return this.collections.containsKey(name) || Set.of("form_buttons", "custom_form").contains(name);
         }
 
         @Override
@@ -349,6 +404,14 @@ public final class ContainerUi {
         public Map<String, JsonElement> bindings(final Scope scope) {
             final Map<String, JsonElement> values = new HashMap<>(this.globals);
             values.putAll(this.variables(scope));
+            if (scope != null && Set.of("brewing_result_items", "brewing_fuel_item").contains(scope.collection())) {
+                final JsonElement count = values.get("#inventory_stack_count");
+                if (count == null || !count.isJsonPrimitive() || !count.getAsJsonPrimitive().isNumber()) {
+                    throw new IllegalArgumentException("Brewing slot count is unavailable");
+                }
+                values.put(scope.collection().equals("brewing_result_items")
+                        ? "#empty_bottle_image_visible" : "#empty_fuel_image_visible", new JsonPrimitive(count.getAsInt() == 0));
+            }
             return values;
         }
 
@@ -364,17 +427,24 @@ public final class ContainerUi {
                 node.addProperty("inventory_manual", true);
             }
             if (scope != null) {
-                final JsonObject reference = this.variables(scope).get("#item_renderer_data").getAsJsonObject();
-                node.addProperty("inventory_slot", reference.get("java_slot").getAsInt());
                 node.addProperty("collection", scope.collection());
                 node.addProperty("collection_index", scope.index());
+                if (this.variables(scope).get("#item_renderer_data") instanceof JsonObject reference && reference.has("java_slot")) {
+                    node.addProperty("inventory_slot", reference.get("java_slot").getAsInt());
+                }
+            } else if (this.singletonCollections.contains(UiExpression.text(resolved.get("$item_collection_name")))) {
+                final String collection = UiExpression.text(resolved.get("$item_collection_name"));
+                final var reference = this.collections.get(collection).details().get("#item_renderer_data").getAsJsonObject();
+                node.addProperty("inventory_slot", reference.get("java_slot").getAsInt());
+                node.addProperty("collection", collection);
+                node.addProperty("collection_index", 0);
             } else if ("inventory_item_renderer".equals(JsonUiProgram.string(node, "renderer"))
                     && resolved.get("#item_id_aux") instanceof JsonObject reference && reference.has("cursor")) {
                 node.addProperty("inventory_cursor", true);
             }
             if ("label".equals(JsonUiProgram.string(node, "type"))) {
                 final String countSource = countSource(control, resolved);
-                if (scope != null && "#inventory_stack_count".equals(countSource)) {
+                if (node.has("inventory_slot") && "#inventory_stack_count".equals(countSource)) {
                     node.addProperty("inventory_count", "slot");
                 } else if ("#inventory_selected_item_stack_count".equals(countSource)) {
                     node.addProperty("inventory_count", "cursor");
@@ -399,7 +469,7 @@ public final class ContainerUi {
                     continue;
                 }
                 final String action = JsonUiProgram.string(mapping, "to_button_id");
-                if (scope != null && (ACTIONS.contains(action)
+                if (node.has("inventory_slot") && (ACTIONS.contains(action)
                         || this.nativeActions && "button.container_auto_place_one".equals(action))) {
                     final JsonObject translated = mapping.deepCopy();
                     translated.addProperty("to_button_id", action);

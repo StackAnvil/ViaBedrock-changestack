@@ -26,6 +26,52 @@ import static org.junit.jupiter.api.Assertions.*;
 class MoLangEngineTest {
 
     @Test
+    void resolvesDottedResourceAliasesAsOneNameWithoutChangingNumericExpressions() throws Exception {
+        final Scope scope = scope();
+        for (final String namespace : List.of("texture", "geometry", "material")) {
+            final var resources = new MutableObjectBinding();
+            resources.set("num.0", Value.of(7));
+            resources.set("num.00", Value.of(8));
+            resources.set("num.1.5", Value.of(9));
+            resources.set("num.0f", Value.of(10));
+            resources.set("num.1a", Value.of(11));
+            resources.set("num..0", Value.of(12));
+            resources.block();
+            scope.set(namespace, resources);
+            assertEquals(7, MoLangEngine.eval(scope, namespace + ".num.0").getAsNumber());
+            assertEquals(8, MoLangEngine.eval(scope, namespace + ".num.00").getAsNumber());
+            assertEquals(9, MoLangEngine.eval(scope, namespace + ".num.1.5").getAsNumber());
+            assertEquals(10, MoLangEngine.eval(scope, namespace + ".num.0f").getAsNumber());
+            assertEquals(11, MoLangEngine.eval(scope, namespace + ".num.1a").getAsNumber());
+            assertEquals(12, MoLangEngine.eval(scope, namespace + ".num..0").getAsNumber());
+            assertEquals(8, MoLangEngine.eval(scope, "0 ? " + namespace + ".num.0 : " + namespace + ".num.00").getAsNumber());
+            assertEquals(9.5F, MoLangEngine.eval(scope, namespace + ".num.0 + 2.5").getAsNumber());
+            assertEquals(7.5F, MoLangEngine.eval(scope, namespace + ".num.0 + .5").getAsNumber());
+            assertEquals(9, MoLangEngine.eval(scope, namespace + ".num.0 + 2f").getAsNumber());
+        }
+        assertEquals(7, MoLangEngine.eval(scope, "Texture.num.0").getAsNumber());
+        assertEquals("Texture.num.0", MoLangEngine.eval(scope, "'Texture.num.0'").getAsString());
+        assertThrows(ParseException.class, () -> MoLangParser.parse("texture.0"));
+        assertThrows(ParseException.class, () -> MoLangParser.parse("t.a.0"));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_RESOURCE_ALIASES", matches = ".+")
+    void matchesNativeResourceAliasAdmission() throws Exception {
+        final var fixture = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_NATIVE_RESOURCE_ALIASES")))).getAsJsonObject();
+        for (final var element : fixture.getAsJsonArray("cases")) {
+            final var row = element.getAsJsonObject();
+            final String source = row.get("source").getAsString();
+            if (row.get("accepted").getAsBoolean()) {
+                assertDoesNotThrow(() -> MoLangParser.parse(source), source);
+            } else {
+                assertThrows(IOException.class, () -> MoLangParser.parse(source), source);
+            }
+        }
+        assertFalse(fixture.getAsJsonArray("cases").isEmpty());
+    }
+
+    @Test
     void abortsUnsetTemporaryReadsWithoutUndoingEarlierWrites() throws Exception {
         final var group = MoLangEngine.createEvaluation(scope());
         assertEquals(0, group.eval("t.a=2;t.b=t.missing+1;t.a=9;return t.a;").getAsNumber());

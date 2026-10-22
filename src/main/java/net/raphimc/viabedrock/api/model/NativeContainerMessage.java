@@ -14,13 +14,16 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /** Presentation for an existing Java menu; ordinary inventory packets retain item authority. */
-public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind kind, String conditionTitle, String program) {
+public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind kind, String conditionTitle, String program,
+                                     List<Integer> data) {
 
     public static final String CHANNEL = "viabedrock:native_container";
     public static final String CURRENT_CHANNEL = "viabedrock:native_container_v2";
     public static final String FAMILIES_CHANNEL = "viabedrock:native_container_v3";
+    public static final String WORKSTATIONS_CHANNEL = "viabedrock:native_container_v4";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int MAX_TITLE_BYTES = 8192;
     private static final int HEADER_RESERVE = 64;
@@ -28,6 +31,7 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
     public static final Type<NativeContainerMessage> CURRENT_TYPE = codec(2);
 
     public static final Type<NativeContainerMessage> FAMILIES_TYPE = codec(3);
+    public static final Type<NativeContainerMessage> WORKSTATIONS_TYPE = codec(4);
 
     private static Type<NativeContainerMessage> codec(final int format) {
         return new Type<>(NativeContainerMessage.class) {
@@ -46,10 +50,11 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
                 requireFamily(format, kind);
                 final String title = readString(buffer, MAX_TITLE_BYTES);
                 final String program = readString(buffer, MAX_PAYLOAD_BYTES - HEADER_RESERVE);
+                final List<Integer> data = format >= 4 ? NativeContainerData.readData(buffer, kind) : List.of();
                 if (buffer.isReadable()) {
                     throw new IllegalArgumentException("Trailing native container data");
                 }
-                return new NativeContainerMessage(menuId, sequence, kind, title, program);
+                return new NativeContainerMessage(menuId, sequence, kind, title, program, data);
             }
 
             @Override
@@ -64,6 +69,9 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
                 buffer.writeByte(value.kind.wireId());
                 writeString(buffer, title);
                 writeString(buffer, program);
+                if (format >= 4) {
+                    NativeContainerData.writeData(buffer, value.data);
+                }
             }
         };
     }
@@ -72,6 +80,8 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
         if (menuId < 0 || menuId > 255 || sequence <= 0 || kind == null || conditionTitle == null || program == null) {
             throw new IllegalArgumentException("Invalid native container identity");
         }
+        data = List.copyOf(data);
+        kind.validateData(data);
         final int titleBytes = conditionTitle.getBytes(StandardCharsets.UTF_8).length;
         final int programBytes = program.getBytes(StandardCharsets.UTF_8).length;
         if (titleBytes > MAX_TITLE_BYTES || programBytes > MAX_PAYLOAD_BYTES - HEADER_RESERVE - titleBytes) {
@@ -81,8 +91,8 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
     }
 
     private static void requireFamily(final int format, final ContainerUi.Kind kind) {
-        if (format < 3 && !kind.legacy()) {
-            throw new IllegalArgumentException("Native container family requires version 3");
+        if (format < kind.minimumFormat()) {
+            throw new IllegalArgumentException("Native container family requires a newer channel");
         }
     }
 

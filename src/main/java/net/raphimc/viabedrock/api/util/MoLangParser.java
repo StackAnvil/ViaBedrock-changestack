@@ -36,18 +36,21 @@ public final class MoLangParser {
     private static final Pattern FLOAT_SUFFIX =
             Pattern.compile("(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?[fF](?![\\w.])");
     private final MolangLexer lexer;
+    private final String source;
     private int depth;
     private boolean complex;
     private TokenKind previous;
 
-    private MoLangParser(final MolangLexer lexer) {
+    private MoLangParser(final MolangLexer lexer, final String source) {
         this.lexer = lexer;
+        this.source = source;
     }
 
     public static List<Expression> parse(final String source) throws IOException {
-        try (MolangLexer lexer = MolangLexer.lexer(numericSuffixes(source))) {
+        final String expression = numericSuffixes(source);
+        try (MolangLexer lexer = MolangLexer.lexer(expression)) {
             lexer.next();
-            final MoLangParser parser = new MoLangParser(lexer);
+            final MoLangParser parser = new MoLangParser(lexer, expression);
             if (parser.kind() == TokenKind.SEMICOLON) {
                 throw parser.error("An expression cannot begin with a semicolon");
             }
@@ -127,10 +130,7 @@ public final class MoLangParser {
             Expression left = this.prefix();
             while (true) {
                 if (this.kind() == TokenKind.DOT) {
-                    this.next();
-                    final String property = this.lexer.current().value();
-                    this.expect(TokenKind.IDENTIFIER);
-                    left = new AccessExpression(left, property);
+                    left = this.member(left);
                 } else if (this.kind() == TokenKind.LPAREN) {
                     this.next();
                     final List<Expression> arguments = new ArrayList<>();
@@ -191,6 +191,37 @@ public final class MoLangParser {
         } finally {
             this.depth--;
         }
+    }
+
+    private Expression member(final Expression object) throws IOException {
+        this.next();
+        if (this.kind() != TokenKind.IDENTIFIER) {
+            throw this.error("Expected " + TokenKind.IDENTIFIER);
+        }
+        if (object instanceof IdentifierExpression identifier
+                && (identifier.name().equalsIgnoreCase("texture") || identifier.name().equalsIgnoreCase("geometry")
+                        || identifier.name().equalsIgnoreCase("material"))) {
+            // Resource namespaces bind flat aliases. Later dots and numeric
+            // segments belong to that name, including their original spelling.
+            final int start = this.lexer.current().start();
+            int end = this.lexer.current().end();
+            while (end < this.source.length() && resourceNamePart(this.source.charAt(end))) {
+                end++;
+            }
+            final String property = this.source.substring(start, end);
+            do {
+                this.next();
+            } while (this.kind() != TokenKind.EOF && this.lexer.current().start() < end);
+            return new AccessExpression(object, property);
+        }
+        final String property = this.lexer.current().value();
+        this.next();
+        return new AccessExpression(object, property);
+    }
+
+    private static boolean resourceNamePart(final char value) {
+        return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'
+                || value >= '0' && value <= '9' || value == '_' || value == '.';
     }
 
     private Expression prefix() throws IOException {

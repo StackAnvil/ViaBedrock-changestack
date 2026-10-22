@@ -26,8 +26,8 @@ final class UiTextures {
         final Set<String> images = new LinkedHashSet<>();
         for (final var entry : files.entrySet()) {
             final String path = entry.getKey();
-            if (!path.startsWith("textures/") || !path.matches("[A-Za-z0-9_./-]{1,256}")
-                    || path.contains("..") || entry.getValue().length > 16 * 1024 * 1024) {
+            if (!path.startsWith("textures/") || !JsonUiProgram.safePath(path)
+                    || entry.getValue().length > 16 * 1024 * 1024) {
                 continue;
             }
             if (path.endsWith(".json")) {

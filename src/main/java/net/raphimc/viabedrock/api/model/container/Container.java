@@ -247,7 +247,7 @@ public abstract class Container {
             final int bedrockSlot,
             final byte button,
             final BedrockItem item) {
-        final int amountToTake = button == 0 ? item.amount() : (item.amount() + 1) / 2;
+        final int amountToTake = (button == 0 ? NativeTransferQuantity.ALL : NativeTransferQuantity.HALF).count(item.amount());
 
         final BedrockItem finalCursorItem = this.copyStackWithAmount(item, amountToTake);
         clickContext.inventoryTracker.getHudContainer().setItem(0, finalCursorItem);
@@ -271,7 +271,7 @@ public abstract class Container {
         if (!container.canPlaceItem(bedrockSlot, cursorItem)) {
             return null;
         }
-        final int amt = button == 0 ? cursorItem.amount() : 1;
+        final int amt = (button == 0 ? NativeTransferQuantity.ALL : NativeTransferQuantity.ONE).count(cursorItem.amount());
         final int amountToPlace =
                 item.isDifferent(cursorItem)
                         ? Math.min(amt, this.user.get(ItemRewriter.class).maxStackSize(cursorItem))

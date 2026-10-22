@@ -22,12 +22,17 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.CookingRecipeAvailability;
+import net.raphimc.viabedrock.api.model.container.CookingRecipeCatalog;
+import net.raphimc.viabedrock.api.model.container.CookingRecipeSources;
+import net.raphimc.viabedrock.api.model.container.CookingRecipeInputs;
 import net.raphimc.viabedrock.api.model.container.FurnaceRecipePlacement;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -37,8 +42,11 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnu
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 
 public class FurnaceContainer extends Container {
 
@@ -86,10 +94,15 @@ public class FurnaceContainer extends Container {
                 || !inventory.getHudContainer().getItem(0).isEmpty()) {
             return false;
         }
+        final List<BedrockItem> inputs = this.recipeInputs(data);
+        if (inputs == null || this.recipeAvailability(inputs, false, false) >= 2) {
+            return false;
+        }
         final InventoryContainer player = inventory.getInventoryContainer();
         final var items = this.user.get(ItemRewriter.class);
         final var plan = FurnaceRecipePlacement.plan(data, this, player, maxItems,
-                items::maxStackSize, (descriptor, item) -> descriptor.matchesItem(this.user, item));
+                items::maxStackSize, items::recipeKey,
+                candidate -> inputs.stream().anyMatch(input -> items.matchesRecipeStack(input, candidate)));
         if (plan == null) {
             return false;
         }
@@ -106,6 +119,48 @@ public class FurnaceContainer extends Container {
         PacketFactory.sendJavaContainerSetContent(this.user, player);
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{request});
         return true;
+    }
+
+    public CookingRecipeCatalog recipeCatalog() {
+        return new CookingRecipeCatalog(this.user, this);
+    }
+
+    /** Native output availability includes all matching unlocked alternatives at this station. */
+    public int recipeAvailability(final CraftingDataStorage data, final boolean filtering, final boolean includeCursor) {
+        return this.recipeAvailability(this.recipeCatalog(), data, filtering, includeCursor);
+    }
+
+    public int recipeAvailability(final CookingRecipeCatalog catalog, final CraftingDataStorage data,
+                                  final boolean filtering, final boolean includeCursor) {
+        final List<BedrockItem> inputs = this.acceptsRecipe(data) && catalog.current(this.user.get(CraftingDataTracker.class))
+                ? catalog.inputs(data) : null;
+        return inputs != null ? this.recipeAvailability(inputs, filtering, includeCursor) : filtering ? 3 : 2;
+    }
+
+    private List<BedrockItem> recipeInputs(final CraftingDataStorage data) {
+        if (!this.acceptsRecipe(data)) {
+            return null;
+        }
+        final var recipe = (ShapelessRecipe) data.recipe();
+        final var items = this.user.get(ItemRewriter.class);
+        final BedrockItem output = recipe.getResults().getFirst();
+        final var definition = items.getItemRegistry().definition(output.identifier());
+        if (output.isEmpty() || definition == null || "minecraft:air".equals(definition.identifier())) {
+            return null;
+        }
+        return CookingRecipeInputs.expand(this.user, recipe.getIngredients().getFirst());
+    }
+
+    private int recipeAvailability(final List<BedrockItem> inputs, final boolean filtering, final boolean includeCursor) {
+        final var items = this.user.get(ItemRewriter.class);
+        final var inventory = this.user.get(InventoryTracker.class);
+        final BedrockItem[] player = inventory.getInventoryContainer().getItems();
+        final var providers = List.of(new BedrockItem[]{this.getItem(0)}, new BedrockItem[]{this.getItem(1)},
+                Arrays.copyOfRange(player, 0, 9), Arrays.copyOfRange(player, 9, 36),
+                includeCursor ? new BedrockItem[]{inventory.getHudContainer().getItem(0)} : new BedrockItem[0]);
+        return CookingRecipeAvailability.evaluate(true, filtering, inputs, input ->
+                CookingRecipeSources.collect(providers, Function.identity(), items::recipeKey,
+                        item -> items.matchesRecipeStack(input, item)));
     }
 
     @Override

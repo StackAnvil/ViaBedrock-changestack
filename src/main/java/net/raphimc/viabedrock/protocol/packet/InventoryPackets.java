@@ -21,6 +21,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+import net.raphimc.viabedrock.api.model.NativeContainerData;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 
@@ -143,14 +144,29 @@ public final class InventoryPackets {
         // Preserve the native int32 values before the Java compatibility projection.
         // Progress updates must not change the item revision used for request recovery.
         container.setData(id, value);
+        if (container instanceof BrewingStandContainer && wrapper.user().get(InventoryTracker.class).getCurrentContainer() == container) {
+            final var channels = wrapper.user().get(ChannelStorage.class);
+            if (channels.hasChannel(NativeContainerMessage.WORKSTATIONS_CHANNEL) && channels.hasChannel(NativeContainerData.CHANNEL)) {
+                final var update = wrapper.user().get(NativeContainerUiState.class).updateData(
+                        Byte.toUnsignedInt(container.javaContainerId()), ContainerUi.Kind.BREWING_STAND, nativeContainerData(container));
+                if (update != null) {
+                    final var data = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    data.write(Types.STRING, NativeContainerData.CHANNEL);
+                    data.write(NativeContainerData.TYPE, update);
+                    data.send(BedrockProtocol.class);
+                }
+            }
+        }
         final short javaId = container.translateContainerData(id);
         if (javaId < 0) {
             wrapper.cancel();
+            NativeCookingUiState.after(wrapper);
             return;
         }
         wrapper.write(Types.VAR_INT, Byte.toUnsignedInt(container.javaContainerId()));
         wrapper.write(Types.SHORT, javaId);
         wrapper.write(Types.SHORT, (short) value);
+        NativeCookingUiState.after(wrapper);
     }
 
     static void handleFurnaceOptions(final PacketWrapper wrapper) {
@@ -162,6 +178,7 @@ public final class InventoryPackets {
             wrapper.cancel();
         }
         FurnaceOptionsStorage.sendNativeUpdate(wrapper.user(), options);
+        NativeCookingUiState.after(wrapper);
     }
 
     static void handleJavaRecipeBookSettings(final PacketWrapper wrapper) {
@@ -175,6 +192,7 @@ public final class InventoryPackets {
         } else {
             wrapper.write(BedrockTypes.FURNACE_OPTIONS, options);
             FurnaceOptionsStorage.sendNativeUpdate(wrapper.user(), options);
+            NativeCookingUiState.sendUpdate(wrapper.user());
         }
     }
 
@@ -189,6 +207,7 @@ public final class InventoryPackets {
             javaSettings.send(BedrockProtocol.class);
         }
         FurnaceOptionsStorage.sendNativeUpdate(user, options);
+        NativeCookingUiState.sendUpdate(user);
     }
 
     static void handleContainerClose(final PacketWrapper wrapper) {
@@ -564,7 +583,13 @@ public final class InventoryPackets {
                     if (container instanceof LecternContainer lectern) {
                         lectern.sendInitialState();
                     }
-                    sendNativeContainerPresentation(wrapper, nativeContainerKind(screenType, blockTag, container.size()), openingTitle.presentation());
+                    if (container instanceof FurnaceContainer && NativeCookingUiState.enabled(wrapper.user())) {
+                        wrapper.send(BedrockProtocol.class);
+                        wrapper.cancel();
+                        NativeCookingUiState.sendOpening(wrapper.user(), openingTitle.presentation());
+                    } else {
+                        sendNativeContainerPresentation(wrapper, nativeContainerKind(screenType, blockTag, container.size()), openingTitle.presentation());
+                    }
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_CLOSE,
@@ -621,6 +646,7 @@ public final class InventoryPackets {
                         }
                         PacketFactory.writeJavaContainerSetContent(wrapper, container);
                         PacketFactory.sendJavaCursorForHudUpdate(wrapper.user(), container);
+                        NativeCookingUiState.after(wrapper);
                     } else {
                         wrapper.cancel();
                     }
@@ -691,6 +717,7 @@ public final class InventoryPackets {
                         }
                         wrapper.write(
                                 VersionedTypes.V26_3.item, container.getJavaItem(slot)); // item
+                        NativeCookingUiState.after(wrapper);
                     } else {
                         wrapper.cancel();
                     }
@@ -768,6 +795,7 @@ public final class InventoryPackets {
                     wrapper.user().get(InventoryTracker.class).getInventoryContainer()
                             .refreshCraftingOutput();
                     tracker.sendJavaUpdateRecipes(wrapper.user());
+                    NativeCookingUiState.sendUpdate(wrapper.user());
                     if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {
                         cartography.refresh();
                     }
@@ -787,6 +815,7 @@ public final class InventoryPackets {
                             wrapper.user().get(CraftingDataTracker.class);
                     tracker.updateUnlockedRecipes(type, ids);
                     tracker.sendJavaUpdateRecipes(wrapper.user());
+                    NativeCookingUiState.sendUpdate(wrapper.user());
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_SET_DATA,
@@ -1394,38 +1423,50 @@ public final class InventoryPackets {
             case HOPPER, MINECART_HOPPER -> size == 5 ? ContainerUi.Kind.HOPPER : null;
             case DISPENSER -> size == 9 ? ContainerUi.Kind.DISPENSER : null;
             case DROPPER -> size == 9 ? ContainerUi.Kind.DROPPER : null;
+            case BREWING_STAND -> size == 5 ? ContainerUi.Kind.BREWING_STAND : null;
             default -> null;
         };
     }
 
     static void sendNativeContainerPresentation(final PacketWrapper wrapper, final ContainerUi.Kind kind, final ContainerUi.Title title) {
         final var channels = wrapper.user().get(ChannelStorage.class);
+        final boolean workstations = kind == ContainerUi.Kind.BREWING_STAND;
         final boolean families = channels.hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
-        if (kind == null || !families && !kind.legacy()) {
+        if (kind == null || workstations && (!channels.hasChannel(NativeContainerMessage.WORKSTATIONS_CHANNEL)
+                || !channels.hasChannel(NativeContainerData.CHANNEL)) || !workstations && !families && !kind.legacy()) {
             return;
         }
-        final boolean nativeActions = channels.hasChannel(NativeContainerMessage.CURRENT_CHANNEL)
+        final boolean nativeActions = !workstations && channels.hasChannel(NativeContainerMessage.CURRENT_CHANNEL)
                 && channels.hasChannel(net.raphimc.viabedrock.api.model.NativeContainerStatus.CHANNEL)
                 && wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative();
-        if (!families && !nativeActions && !channels.hasChannel(NativeContainerMessage.CHANNEL)) {
+        if (!workstations && !families && !nativeActions && !channels.hasChannel(NativeContainerMessage.CHANNEL)) {
             return;
         }
         final var state = wrapper.user().get(NativeContainerUiState.class);
         final var ui = wrapper.user().get(ResourcePackStorage.class).getContainerUi();
+        final Container container = workstations ? wrapper.user().get(InventoryTracker.class).getCurrentContainer() : null;
+        if (workstations && (!(container instanceof BrewingStandContainer)
+                || Byte.toUnsignedInt(container.javaContainerId()) != wrapper.get(Types.VAR_INT, 0))) {
+            return;
+        }
         final var message = nativeActions ? state.prepareActions(wrapper.get(Types.VAR_INT, 0), kind, title, ui,
                 value -> net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(wrapper.user(), value))
-                : state.prepare(wrapper.get(Types.VAR_INT, 0), kind, title, ui);
+                : state.prepare(wrapper.get(Types.VAR_INT, 0), kind, title, ui, workstations ? nativeContainerData(container) : List.of());
         if (message == null) {
             return;
         }
         wrapper.send(BedrockProtocol.class);
         wrapper.cancel();
         final PacketWrapper presentation = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
-        presentation.write(Types.STRING, families ? NativeContainerMessage.FAMILIES_CHANNEL
+        presentation.write(Types.STRING, workstations ? NativeContainerMessage.WORKSTATIONS_CHANNEL : families ? NativeContainerMessage.FAMILIES_CHANNEL
                 : nativeActions ? NativeContainerMessage.CURRENT_CHANNEL : NativeContainerMessage.CHANNEL);
-        presentation.write(families ? NativeContainerMessage.FAMILIES_TYPE
+        presentation.write(workstations ? NativeContainerMessage.WORKSTATIONS_TYPE : families ? NativeContainerMessage.FAMILIES_TYPE
                 : nativeActions ? NativeContainerMessage.CURRENT_TYPE : NativeContainerMessage.TYPE, message);
         presentation.send(BedrockProtocol.class);
+    }
+
+    private static List<Integer> nativeContainerData(final Container container) {
+        return List.of(container.getData().getOrDefault(0, 0), container.getData().getOrDefault(1, 0), container.getData().getOrDefault(2, 0));
     }
 
     private static Dialog createFormDialog(final UserConnection user, final int id, final Form form,

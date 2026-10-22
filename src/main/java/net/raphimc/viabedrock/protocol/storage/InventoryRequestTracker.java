@@ -532,12 +532,19 @@ public class InventoryRequestTracker extends StoredObject {
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
         final Set<Container> changed = new HashSet<>();
         if (tracker.getHudContainer().serverRevision() == request.prevCursorContainer().serverRevision()) {
-            tracker.getHudContainer().setItems(request.prevCursorContainer().getItems());
+            if (request.hasCurrentMenu(tracker)) {
+                tracker.getHudContainer().setItems(request.prevCursorContainer().getItems());
+            } else {
+                // The cursor survives a screen transition; temporary crafting cells do not.
+                tracker.getHudContainer().setItem(0, request.prevCursorContainer().getItem(0).copy());
+            }
         }
         changed.add(tracker.getInventoryContainer());
         for (final Container snapshot : request.prevContainers()) {
             final Container container = InventoryRequestStorage.resolveSnapshotContainer(tracker, snapshot);
-            if (container != null && container.serverRevision() == snapshot.serverRevision()) {
+            if (container != null && request.acceptsResponse(tracker, container)
+                    && container.serverRevision() == snapshot.serverRevision()
+                    && (container != tracker.getHudContainer() || request.hasCurrentMenu(tracker))) {
                 container.setItems(snapshot.getItems());
                 changed.add(container);
             }
@@ -548,12 +555,18 @@ public class InventoryRequestTracker extends StoredObject {
     Set<Container> applySuccessfulResponse(final ItemStackResponseInfo response,
                                            final InventoryRequestStorage request) {
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
-        final Set<Container> changed = new HashSet<>();
+        final Set<Container> changed = new HashSet<>(request.restoreUnconfirmedPredictions(tracker, response));
+        if (!changed.isEmpty()) {
+            this.clearQueuedInteractions();
+        }
         for (ItemStackResponseContainerInfo containerInfo : response.containers()) {
             for (ItemStackResponseSlotInfo slotInfo : containerInfo.slots()) {
                 final int requestSlot = Byte.toUnsignedInt(slotInfo.slot());
                 final Container container =
                         tracker.getContainerFromName(containerInfo.containerName(), requestSlot);
+                if (container != null && !request.acceptsResponse(tracker, container)) {
+                    continue;
+                }
                 if (container == null
                         || !container.ownsBedrockSlot(containerInfo.containerName(), requestSlot)) {
                     ViaBedrock.getPlatform()
@@ -566,6 +579,9 @@ public class InventoryRequestTracker extends StoredObject {
                     continue;
                 }
                 final int slot = container.slotFromRequest(requestSlot);
+                if (!request.acceptsResponse(tracker, container, slot)) {
+                    continue;
+                }
                 final BedrockItem current = container.getItem(slot);
                 final BedrockItem predicted = request.predictedItem(container, slot);
                 // A full slot update with this network ID carries metadata absent from the response.

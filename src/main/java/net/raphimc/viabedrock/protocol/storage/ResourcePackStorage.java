@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import com.viaversion.viaversion.api.connection.StorableObject;
@@ -51,6 +52,7 @@ public class ResourcePackStorage implements StorableObject {
     private JsonUiProgram jsonUiProgram;
     private ServerFormUi serverFormUi;
     private ContainerUi containerUi;
+    private CookingUi cookingUi;
     private final BlockDefinitions blocks;
     private final BlockCullingDefinitions blockCulling;
     private VoxelShapeRegistry.Snapshot voxelShapes = new VoxelShapeRegistry.Snapshot(List.of(), Map.of(), 0);
@@ -206,6 +208,13 @@ public class ResourcePackStorage implements StorableObject {
             this.jsonUiProgram = new JsonUiProgram(this);
         }
         return this.jsonUiProgram;
+    }
+
+    public synchronized CookingUi getCookingUi() {
+        if (this.cookingUi == null) {
+            this.cookingUi = new CookingUi(this.getJsonUiProgram());
+        }
+        return this.cookingUi;
     }
 
     public synchronized ContainerUi getContainerUi() {

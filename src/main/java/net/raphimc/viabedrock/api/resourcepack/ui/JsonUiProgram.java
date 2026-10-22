@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
 import java.util.zip.ZipInputStream;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -377,7 +379,9 @@ public final class JsonUiProgram {
             declarations(screen, values);
         }
         final String selected = UiExpression.text(resolveValue(new JsonPrimitive("$screen_content"), values, 0));
-        final JsonObject root = session.expand(selected.isEmpty() ? fallback : selected, new JsonObject(), values, null, null, 0);
+        final String content = selected.isEmpty() ? fallback : selected;
+        final String reference = content.contains("@") ? content : content + "@" + content;
+        final JsonObject root = session.expand(reference, new JsonObject(), values, null, null, 0);
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
     }
 
@@ -392,6 +396,7 @@ public final class JsonUiProgram {
             }
             final Set<String> referenced = new LinkedHashSet<>();
             referenced.add(definition.parent);
+            this.definitions.keySet().stream().filter(candidate -> candidate.startsWith(name + "/")).forEach(referenced::add);
             this.references(definition.value, name.substring(0, name.indexOf('.')), referenced);
             for (final String reference : referenced) {
                 if (this.definitions.containsKey(reference) && closure.add(reference)) {
@@ -505,24 +510,7 @@ public final class JsonUiProgram {
                     if (!entry.getValue().isJsonObject()) {
                         continue;
                     }
-                    final String[] name = entry.getKey().split("@", 2);
-                    final String identity = namespace + "." + name[0];
-                    final Definition lower = this.definitions.get(identity);
-                    if (lower == null && this.definitions.size() >= MAX_NODES) {
-                        throw new IllegalArgumentException("Too many UI definitions");
-                    }
-                    final JsonObject value = lower == null ? new JsonObject() : lower.value.deepCopy();
-                    merge(value, entry.getValue().getAsJsonObject());
-                    final String parent = name.length == 2 ? (name[1].contains(".") ? name[1] : namespace + "." + name[1])
-                            : lower == null ? "" : lower.parent;
-                    this.definitions.put(identity, new Definition(value, parent));
-                    if (!server) {
-                        final Definition nativeLower = this.nativeDefinitions.get(identity);
-                        final JsonObject nativeValue = nativeLower == null ? new JsonObject() : nativeLower.value.deepCopy();
-                        merge(nativeValue, entry.getValue().getAsJsonObject());
-                        final String nativeParent = name.length == 2 ? parent : nativeLower == null ? "" : nativeLower.parent;
-                        this.nativeDefinitions.put(identity, new Definition(nativeValue, nativeParent));
-                    }
+                    this.loadDefinition(namespace, entry.getKey(), entry.getValue().getAsJsonObject(), server);
                 }
                 if (server) {
                     this.customizedFiles.add(file.getKey());
@@ -531,6 +519,41 @@ public final class JsonUiProgram {
                 // A malformed unrelated UI file cannot activate an unused control.
             }
         }
+    }
+
+    private void loadDefinition(final String namespace, final String reference, final JsonObject declaration,
+                                final boolean server) {
+        final String[] name = reference.split("@", 2);
+        final String identity = namespace + "." + name[0];
+        final String parent = name.length == 2 ? (name[1].contains(".") ? name[1] : namespace + "." + name[1]) : null;
+        overlayDefinition(this.definitions, identity, parent, declaration);
+        if (!server) {
+            overlayDefinition(this.nativeDefinitions, identity, parent, declaration);
+        }
+    }
+
+    private static void overlayDefinition(final Map<String, Definition> definitions, final String identity,
+                                          final String parent, final JsonObject declaration) {
+        final Definition lower = definitions.get(identity);
+        if (lower == null && definitions.size() >= MAX_NODES) {
+            throw new IllegalArgumentException("Too many UI definitions");
+        }
+        final JsonObject value = lower == null ? new JsonObject() : lower.value.deepCopy();
+        merge(value, declaration);
+        definitions.put(identity, new Definition(value, parent != null ? parent : lower == null ? "" : lower.parent));
+    }
+
+    private List<String> definitionPaths(final String name) {
+        final List<String> paths = new ArrayList<>();
+        String current = name;
+        while (this.definitions.containsKey(current)) {
+            if (paths.size() >= 64 || paths.contains(current)) {
+                throw new IllegalArgumentException("Recursive UI inheritance");
+            }
+            paths.addFirst(current);
+            current = this.definitions.get(current).parent;
+        }
+        return paths;
     }
 
     private JsonObject template(final String name, final Set<String> active, final Set<String> required) {
@@ -725,22 +748,31 @@ public final class JsonUiProgram {
     }
 
     private static List<String> loadedPaths(final ResourcePack pack) {
-        final Set<String> result = new LinkedHashSet<>(HOST_FILES);
-        if (pack.content().contains("ui/_ui_defs.json") && pack.content().get("ui/_ui_defs.json").length <= MAX_FILE_BYTES) {
-            try {
-                final JsonArray paths = pack.content().getJson("ui/_ui_defs.json").getAsJsonArray("ui_defs");
-                if (paths != null && paths.size() <= 512) {
-                    for (final JsonElement path : paths) {
-                        if (path.isJsonPrimitive() && safePath(path.getAsString()) && path.getAsString().startsWith("ui/")) {
-                            result.add(path.getAsString());
-                        }
-                    }
-                }
-            } catch (final RuntimeException malformed) {
-                // Invalid definitions never activate files through a directory scan.
-            }
-        }
+        final Set<String> result = new LinkedHashSet<>(Builtins.PATHS);
+        result.addAll(HOST_FILES);
+        addDeclaredPaths(result, pack.content().get("ui/_ui_defs.json"));
         return List.copyOf(result);
+    }
+
+    private static void addDeclaredPaths(final Set<String> result, final byte[] definitions) {
+        if (definitions == null || definitions.length > MAX_FILE_BYTES) {
+            return;
+        }
+        try {
+            final JsonArray paths = JsonParser.parseString(new String(definitions, StandardCharsets.UTF_8))
+                    .getAsJsonObject().getAsJsonArray("ui_defs");
+            if (paths == null || paths.size() > 512) {
+                return;
+            }
+            for (final JsonElement path : paths) {
+                if (path.isJsonPrimitive() && path.getAsJsonPrimitive().isString()
+                        && safePath(path.getAsString()) && path.getAsString().startsWith("ui/")) {
+                    result.add(path.getAsString());
+                }
+            }
+        } catch (final RuntimeException malformed) {
+            // Invalid declarations never activate files through a directory scan.
+        }
     }
 
     private static Map<String, byte[]> builtinFiles() {
@@ -771,7 +803,7 @@ public final class JsonUiProgram {
     }
 
     static boolean safePath(final String path) {
-        return path.matches("[A-Za-z0-9_./-]{1,256}") && !path.contains("..") && !path.startsWith("/");
+        return path.matches("[A-Za-z0-9_./~-]{1,256}") && !path.contains("..") && !path.startsWith("/");
     }
 
     static String string(final JsonObject object, final String key) {
@@ -787,6 +819,7 @@ public final class JsonUiProgram {
         private final Map<String, JsonElement> initial = new HashMap<>(JsonUiProgram.this.globals);
         private final Map<String, Map<String, JsonElement>> controls = new HashMap<>();
         private final Map<CollectionKey, UiBindings.Collection> collections = new HashMap<>();
+        private final Map<UiBindings.Scope, UiBindings.Collection> generatedCollections = new IdentityHashMap<>();
         private int nodes;
 
         private Session(final UiBindings bindings) {
@@ -795,22 +828,60 @@ public final class JsonUiProgram {
         }
 
         private UiBindings.Collection collection(final String name, final UiBindings.Scope parent) {
+            for (UiBindings.Scope candidate = parent; candidate != null; candidate = candidate.parent()) {
+                if (name.equals(candidate.collection()) && this.generatedCollections.containsKey(candidate)) {
+                    return this.generatedCollections.get(candidate);
+                }
+            }
+            return this.controllerCollection(name, this.controllerScope(parent));
+        }
+
+        private UiBindings.Collection controllerCollection(final String name, final UiBindings.Scope parent) {
             return this.collections.computeIfAbsent(new CollectionKey(name, parent), key -> this.bindings.collection(key.name, key.parent));
         }
 
-        private UiBindings.Scope scope(final String collection, final int index, final UiBindings.Scope parent) {
+        private UiBindings.Scope controllerScope(final UiBindings.Scope scope) {
+            if (scope == null) {
+                return null;
+            }
+            final UiBindings.Scope parent = this.controllerScope(scope.parent());
+            if (this.generatedCollections.containsKey(scope)) {
+                return parent;
+            }
+            final UiBindings.Collection entries = this.controllerCollection(scope.collection(), parent);
+            return scope.index() >= 0 && scope.index() < entries.entries().size()
+                    ? new UiBindings.Scope(scope.collection(), scope.index(), parent) : null;
+        }
+
+        private UiBindings.Scope scope(final String collection, final int index, final UiBindings.Scope parent, final UiBindings.Scope context) {
             final String name = collection.isEmpty() ? this.bindings.defaultCollection() : collection;
-            return index >= 0 && index < this.collection(name, parent).entries().size()
-                    ? new UiBindings.Scope(name, index, parent) : null;
+            final UiBindings.Collection entries = this.collection(name, this.bindings.ownsCollection(name) ? parent : context);
+            if (index < 0 || index >= entries.entries().size()) {
+                return null;
+            }
+            final UiBindings.Scope selected = new UiBindings.Scope(name, index, parent);
+            if (!this.bindings.ownsCollection(name)) {
+                this.generatedCollections.put(selected, entries);
+            }
+            return selected;
         }
 
         private Map<String, JsonElement> engine(final UiBindings.Scope scope, final String collection, final boolean details) {
             if (collection.isEmpty()) {
-                return this.bindings.bindings(scope);
+                final Map<String, JsonElement> values = new HashMap<>(this.bindings.bindings(this.controllerScope(scope)));
+                if (scope != null && this.generatedCollections.containsKey(scope)) {
+                    values.put("#collection_index", new JsonPrimitive(scope.index()));
+                }
+                return values;
             }
             for (UiBindings.Scope candidate = scope; !details && candidate != null; candidate = candidate.parent()) {
                 if (candidate.collection().equals(collection)) {
-                    return this.bindings.bindings(candidate);
+                    if (this.generatedCollections.containsKey(candidate)) {
+                        final Map<String, JsonElement> values = new HashMap<>(this.bindings.globals());
+                        values.putAll(this.generatedCollections.get(candidate).entries().get(candidate.index()));
+                        return values;
+                    }
+                    return this.bindings.bindings(this.controllerScope(candidate));
                 }
             }
             final UiBindings.Collection entries = this.collection(collection, scope);
@@ -834,12 +905,44 @@ public final class JsonUiProgram {
             if (base == null && parts.length == 2) {
                 throw new MissingControlException(baseName);
             }
-            final JsonObject control = base == null ? new JsonObject() : base;
+            JsonObject control = base == null ? new JsonObject() : base;
             merge(control, overrides);
+            String namespace = base != null && baseName.contains(".") ? baseName.substring(0, baseName.indexOf('.')) : "";
+            List<String> templatePaths = JsonUiProgram.this.definitionPaths(baseName);
+            final Set<String> instancePaths = new LinkedHashSet<>();
+            final JsonElement ancestors = inherited.get("$__definition_paths");
+            if (!name.isEmpty() && ancestors != null && ancestors.isJsonArray()) {
+                for (final JsonElement ancestor : ancestors.getAsJsonArray()) {
+                    final String path = ancestor.getAsString() + "/" + name;
+                    instancePaths.add(path);
+                    final Definition definition = JsonUiProgram.this.definitions.get(path);
+                    if (definition == null) {
+                        continue;
+                    }
+                    this.requiredDefinitions.add(path);
+                    if (definition.parent.isEmpty()) {
+                        merge(control, definition.value);
+                    } else {
+                        control = JsonUiProgram.this.template(definition.parent, new HashSet<>(), this.requiredDefinitions);
+                        merge(control, overrides);
+                        merge(control, definition.value);
+                        templatePaths = JsonUiProgram.this.definitionPaths(definition.parent);
+                        namespace = definition.parent.substring(0, definition.parent.indexOf('.'));
+                    }
+                }
+            }
             applyModifications(control);
             final Map<String, JsonElement> values = new HashMap<>(inherited);
-            if (base != null && baseName.contains(".")) {
-                values.put("$__namespace", new JsonPrimitive(baseName.substring(0, baseName.indexOf('.'))));
+            final Set<String> paths = new LinkedHashSet<>(templatePaths);
+            paths.addAll(instancePaths);
+            if (paths.size() > MAX_NODES) {
+                throw new IllegalArgumentException("UI definition path scope exceeds limits");
+            }
+            final JsonArray pathScope = new JsonArray();
+            paths.forEach(pathScope::add);
+            values.put("$__definition_paths", pathScope);
+            if (!namespace.isEmpty()) {
+                values.put("$__namespace", new JsonPrimitive(namespace));
             }
             values.put("#visible", new JsonPrimitive(true));
             final boolean parentVisible = !inherited.containsKey("$__effective_visible")
@@ -860,7 +963,7 @@ public final class JsonUiProgram {
                     throw new IllegalArgumentException("UI grid index exceeds its range", overflow);
                 }
                 final UiBindings.Scope parent = scope != null && parentGrid.collection.equals(scope.collection()) ? scope.parent() : scope;
-                selectedScope = this.scope(parentGrid.collection, index, parent);
+                selectedScope = this.scope(parentGrid.collection, index, parent, scope);
                 if (selectedScope == null) {
                     throw new IllegalArgumentException("Manual UI grid index is outside its collection");
                 }
@@ -873,18 +976,25 @@ public final class JsonUiProgram {
                         ? UiExpression.text(resolveValue(control.get("collection_name"), values, 0))
                         : scope == null ? this.bindings.defaultCollection() : scope.collection();
                 final UiBindings.Scope parent = scope != null && collection.equals(scope.collection()) ? scope.parent() : scope;
-                selectedScope = this.scope(collection, collectionIndex.getAsInt(), parent);
+                selectedScope = this.scope(collection, collectionIndex.getAsInt(), parent, scope);
             } else {
                 selectedScope = scope;
             }
-            values.putAll(this.bindings.variables(selectedScope));
+            this.bindings.variables(this.controllerScope(scope)).keySet().forEach(values::remove);
+            values.putAll(this.bindings.variables(this.controllerScope(selectedScope)));
+            if (selectedScope != null && this.generatedCollections.containsKey(selectedScope)) {
+                values.put("#collection_index", new JsonPrimitive(selectedScope.index()));
+            }
+            if (control.has("collection_length")) {
+                values.put("#collection_length", resolveValue(control.get("collection_length"), values, 0));
+            }
             values.put("#visible", control.has("visible") ? resolveValue(control.get("visible"), values, 0) : new JsonPrimitive(true));
             values.put("#enabled", control.has("enabled") ? resolveValue(control.get("enabled"), values, 0) : new JsonPrimitive(true));
             // Native render bindings belong to the current control, not the inherited binding scope.
             values.put("#alpha", control.has("alpha") ? resolveValue(control.get("alpha"), values, 0) : new JsonPrimitive(1));
             values.put("#propagateAlpha", control.has("propagate_alpha")
                     ? resolveValue(control.get("propagate_alpha"), values, 0) : new JsonPrimitive(false));
-            this.bind(control, values, selectedScope);
+            final Set<String> bound = this.bind(control, values, selectedScope);
             this.controls.put(name, new HashMap<>(values));
             if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
                 return null;
@@ -900,8 +1010,10 @@ public final class JsonUiProgram {
                 }
                 node.add(entry.getKey(), resolveValue(entry.getValue(), values, 0));
             }
-            for (final String property : List.of("text", "hover_text", "texture", "texture_file_system", "visible", "enabled", "alpha", "collection_length", "maximum_grid_items", "toggle_state", "slider_value", "slider_steps", "slider_text", "text_edit_box_text", "item_id_aux", "touch_progress_bar_visible", "progress_bar_visible", "progress_bar_total_amount", "progress_bar_current_amount", "disabled_filter_visible")) {
-                if (values.containsKey("#" + property)) {
+            for (final String property : List.of("text", "hover_text", "texture", "texture_file_system", "visible", "enabled", "alpha", "clip_ratio", "collection_length", "maximum_grid_items", "toggle_state", "slider_value", "slider_steps", "slider_text", "text_edit_box_text", "item_id_aux", "touch_progress_bar_visible", "progress_bar_visible", "progress_bar_total_amount", "progress_bar_current_amount", "disabled_filter_visible")) {
+                if (values.containsKey("#" + property) && (bound.contains("#" + property)
+                        || property.equals("collection_length") && control.has(property)
+                        || Set.of("visible", "enabled", "alpha").contains(property))) {
                     final JsonElement value = values.get("#" + property);
                     node.add(property, property.equals("collection_length") && value.isJsonArray()
                             ? new JsonPrimitive(value.getAsJsonArray().size()) : value);
@@ -917,6 +1029,10 @@ public final class JsonUiProgram {
             }
             if (!node.has("type")) {
                 node.addProperty("type", "panel");
+            }
+            if (!Set.of("image", "button", "toggle").contains(string(node, "type"))) {
+                node.remove("texture");
+                node.remove("texture_file_system");
             }
             if ("grid".equals(string(node, "type")) && control.has("grid_dimension_binding")) {
                 final JsonElement dimensions = resolveValue(control.get("grid_dimension_binding"), values, 0);
@@ -1016,7 +1132,7 @@ public final class JsonUiProgram {
                     node.addProperty("font_line_height", lineHeight);
                 }
             }
-            this.bindings.decorate(node, control, values, selectedScope);
+            this.bindings.decorate(node, control, values, this.controllerScope(selectedScope));
             final JsonArray children = new JsonArray();
             if (!visible && !stateBranch) {
                 // Ordinary hidden controls do not activate their descendants.
@@ -1176,7 +1292,7 @@ public final class JsonUiProgram {
 
         private void factory(final JsonObject factory, final JsonObject node, final JsonArray children,
                              final Map<String, JsonElement> values, final UiBindings.Scope scope, final int depth) {
-            node.addProperty("factory_name", string(factory, "name"));
+            node.addProperty("factory_name", UiExpression.text(resolveValue(factory.get("name"), values, 0)));
             if (factory.has("control_name")) {
                 final String reference = UiExpression.text(resolveValue(factory.get("control_name"), values, 0));
                 if ("factory".equals(string(node, "type"))) {
@@ -1185,7 +1301,10 @@ public final class JsonUiProgram {
                         children.add(child);
                     }
                 } else {
-                    this.collection(reference, children, values, scope, string(node, "collection_name"), depth);
+                    final JsonElement length = node.has("collection_length") ? values.get("#collection_length")
+                            : this.bindings.globals().get("#collection_length");
+                    this.collection(reference, children, values, scope, string(node, "collection_name"), depth,
+                            length == null ? null : collectionCount(length));
                 }
             } else if (factory.has("control_ids") && factory.get("control_ids").isJsonObject()) {
                 final JsonObject ids = factory.getAsJsonObject("control_ids");
@@ -1198,16 +1317,20 @@ public final class JsonUiProgram {
                         }
                     }
                 } else {
-                    final JsonElement collection = values.get("#collection_length");
+                    final JsonElement collection = node.has("collection_length") ? values.get("#collection_length")
+                            : this.bindings.globals().get("#collection_length");
                     final JsonElement entries = collection != null && collection.isJsonArray() ? collection
                             : values.get(UiExpression.text(collection));
                     if (entries != null && entries.isJsonArray()) {
+                        final List<UiBindings.Scope> rows = this.collectionScopes(string(node, "collection_name"), scope, entries.getAsJsonArray().size());
                         int index = 0;
                         for (final JsonElement entry : entries.getAsJsonArray()) {
                             final int elementIndex = index++;
                             final JsonElement selected = ids.get(UiExpression.text(entry));
                             if (selected != null) {
-                                final JsonObject child = this.expandChild(UiExpression.text(resolveValue(selected, values, 0)), new JsonObject(), values, this.scope(string(node, "collection_name"), elementIndex, scope), null, depth + 1);
+                                final Map<String, JsonElement> context = new HashMap<>(values);
+                                context.put("#collection_index", new JsonPrimitive(elementIndex));
+                                final JsonObject child = this.expandChild(UiExpression.text(resolveValue(selected, values, 0)), new JsonObject(), context, rows.get(elementIndex), null, depth + 1);
                                 if (child != null) {
                                     children.add(child);
                                 }
@@ -1220,18 +1343,32 @@ public final class JsonUiProgram {
 
         private void collection(final String template, final JsonArray children, final Map<String, JsonElement> values,
                                 final UiBindings.Scope scope, final String collection, final int depth) {
+            this.collection(template, children, values, scope, collection, depth, null);
+        }
+
+        private static int collectionCount(final JsonElement value) {
+            if (value.isJsonArray()) {
+                return value.getAsJsonArray().size();
+            }
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()
+                    || !value.getAsString().matches("-?(0|[1-9][0-9]*)")) {
+                return 0;
+            }
+            try {
+                return Math.max(0, value.getAsBigDecimal().intValueExact());
+            } catch (final ArithmeticException overflow) {
+                throw new IllegalArgumentException("UI collection count exceeds its range", overflow);
+            }
+        }
+
+        private void collection(final String template, final JsonArray children, final Map<String, JsonElement> values,
+                                final UiBindings.Scope scope, final String collection, final int depth, final Integer count) {
             if (template.isEmpty()) {
                 throw new IllegalArgumentException("Empty UI collection template");
             }
-            final String name = collection.isEmpty() ? this.bindings.defaultCollection() : collection;
-            final UiBindings.Collection entries = this.collection(name, scope);
-            if (entries.entries().size() > MAX_NODES) {
-                throw new IllegalArgumentException("UI collection exceeds limits");
-            }
-            for (int index = 0; index < entries.entries().size(); index++) {
+            for (final UiBindings.Scope childScope : this.collectionScopes(collection, scope, count)) {
                 final Map<String, JsonElement> context = new HashMap<>(values);
-                context.put("#collection_index", new JsonPrimitive(index));
-                final UiBindings.Scope childScope = new UiBindings.Scope(name, index, scope);
+                context.put("#collection_index", new JsonPrimitive(childScope.index()));
                 final JsonObject child = this.expandChild(template, new JsonObject(), context, childScope, null, depth + 1);
                 if (child != null) {
                     children.add(child);
@@ -1239,17 +1376,50 @@ public final class JsonUiProgram {
             }
         }
 
-        private void bind(final JsonObject control, final Map<String, JsonElement> values, final UiBindings.Scope scope) {
+        private List<UiBindings.Scope> collectionScopes(final String collection, final UiBindings.Scope scope, final Integer count) {
+            final String name = collection.isEmpty() ? this.bindings.defaultCollection() : collection;
+            final boolean generated = count != null && !this.bindings.ownsCollection(name);
+            final UiBindings.Collection entries;
+            if (generated) {
+                if (count > MAX_NODES) {
+                    throw new IllegalArgumentException("UI collection exceeds limits");
+                }
+                entries = new UiBindings.Collection(IntStream.range(0, count)
+                        .mapToObj(index -> Map.<String, JsonElement>of("#collection_index", new JsonPrimitive(index))).toList(), Map.of());
+            } else {
+                entries = this.collection(name, scope);
+            }
+            if (entries.entries().size() > MAX_NODES) {
+                throw new IllegalArgumentException("UI collection exceeds limits");
+            }
+            final int size = count == null ? entries.entries().size() : count;
+            if (size > MAX_NODES) {
+                throw new IllegalArgumentException("UI collection exceeds limits");
+            }
+            final List<UiBindings.Scope> rows = new ArrayList<>(size);
+            for (int index = 0; index < size; index++) {
+                final UiBindings.Scope childScope = new UiBindings.Scope(name, index, scope);
+                if (generated) {
+                    this.generatedCollections.put(childScope, entries);
+                }
+                rows.add(childScope);
+            }
+            return rows;
+        }
+
+        private Set<String> bind(final JsonObject control, final Map<String, JsonElement> values, final UiBindings.Scope scope) {
+            final Set<String> bound = new HashSet<>();
             final JsonElement propertyBag = resolveValue(control.get("property_bag"), values, 0);
             if (propertyBag.isJsonObject()) {
                 for (final Map.Entry<String, JsonElement> entry : propertyBag.getAsJsonObject().entrySet()) {
                     values.put(entry.getKey(), resolveValue(entry.getValue(), values, 0));
+                    bound.add(entry.getKey());
                 }
             }
             final JsonElement bindings = control.has("bindings") && control.get("bindings").isJsonArray()
                     ? control.get("bindings") : resolveValue(control.get("bindings"), values, 0);
             if (!bindings.isJsonArray()) {
-                return;
+                return bound;
             }
             for (final JsonElement element : bindings.getAsJsonArray()) {
                 final JsonObject binding = element.getAsJsonObject();
@@ -1271,15 +1441,24 @@ public final class JsonUiProgram {
                         : binding.has("binding_name_override") ? bindingName(binding, "binding_name_override", values) : expression;
                 if (target.startsWith("#") && value != null) {
                     values.put(target, value);
+                    bound.add(target);
                 }
             }
+            return bound;
         }
     }
 
     private static final class Builtins {
 
         private static final Map<String, byte[]> FILES = Collections.unmodifiableMap(builtinFiles());
+        private static final List<String> PATHS = declaredPaths();
         private static final String IDENTITY = identity();
+
+        private static List<String> declaredPaths() {
+            final Set<String> paths = new LinkedHashSet<>();
+            addDeclaredPaths(paths, FILES.get("ui/_ui_defs.json"));
+            return List.copyOf(paths);
+        }
 
         private static String identity() {
             try {

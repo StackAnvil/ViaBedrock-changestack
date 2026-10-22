@@ -268,7 +268,7 @@ public class BundleContainer extends Container {
             return weight == null ? null : Fraction.getFraction(1, 16).add(weight);
         }
         final int stackSize = this.user.get(ItemRewriter.class).maxStackSize(item);
-        return stackSize <= 64 && 64 % stackSize == 0 ? Fraction.getFraction(1, stackSize) : null;
+        return stackSize > 0 && stackSize <= 64 && 64 % stackSize == 0 ? Fraction.getFraction(1, stackSize) : null;
     }
 
     public static FullContainerName storageContainerName(final BedrockItem item) {

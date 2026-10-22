@@ -37,6 +37,77 @@ class CameraPresetTest {
     }
 
     @Test
+    void aimTargetModeUsesOneUnsignedByteAndKeepsFollowingFieldsAligned() {
+        for (int mode = 0; mode <= 255; mode++) {
+            final var wire = Unpooled.buffer();
+            final var encoded = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(wire, 2);
+                BedrockTypes.STRING.write(wire, "example:aim");
+                BedrockTypes.STRING.write(wire, "minecraft:free");
+                wire.writeZero(18); // Optional preset fields 2 through 19 are absent.
+                wire.writeBoolean(true); // Aim object.
+                wire.writeBoolean(false); // Preset identifier absent.
+                wire.writeBoolean(true).writeByte(mode);
+                wire.writeBoolean(true).writeFloatLE(30).writeFloatLE(40);
+                wire.writeBoolean(true).writeFloatLE(8.5F);
+                wire.writeBoolean(true).writeByte(4); // Control scheme follows aim.
+                wire.writeBoolean(true); // Inherited rotation flag.
+                wire.writeBoolean(true).writeFloatLE(5).writeFloatLE(6);
+                final var next = empty("minecraft:free", "");
+                CameraPreset.TYPE.write(wire, next);
+                final byte[] expected = new byte[wire.readableBytes()];
+                wire.getBytes(0, expected);
+                final var presets = CameraPreset.LIST_TYPE.read(wire);
+                assertFalse(wire.isReadable());
+                assertEquals(new CameraPreset.AimAssist(null, mode, new Vec2(30, 40), 8.5F), presets.getFirst().aimAssist());
+                assertEquals(4, presets.getFirst().controlScheme());
+                assertTrue(presets.getFirst().applyInheritedStartingRotation());
+                assertEquals(new Vec2(5, 6), presets.getFirst().startingRotation());
+                assertEquals(next, presets.get(1));
+                CameraPreset.LIST_TYPE.write(encoded, presets);
+                final byte[] actual = new byte[encoded.readableBytes()];
+                encoded.readBytes(actual);
+                assertArrayEquals(expected, actual);
+            } finally {
+                wire.release();
+                encoded.release();
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> new CameraPreset.AimAssist(null, -1, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new CameraPreset.AimAssist(null, 256, null, null));
+    }
+
+    @Test
+    void capturedAimPresetTableConsumesAndReproducesEveryByte() throws Exception {
+        final String source = System.getenv("STACKANVIL_NATIVE_CAMERA_AIM_ASSIST");
+        assumeTrue(source != null);
+        final byte[] bytes = Files.readAllBytes(Path.of(source).resolve("camera-aim-presets.bin"));
+        final var input = Unpooled.wrappedBuffer(bytes);
+        final var output = Unpooled.buffer();
+        try {
+            final var presets = CameraPreset.LIST_TYPE.read(input);
+            assertFalse(input.isReadable());
+            final var registry = new CameraPresetRegistry(presets);
+            final var aims = presets.stream().filter(preset -> preset.aimAssist() != null).toList();
+            assertEquals(3, aims.size());
+            final var defined = aims.stream().filter(preset -> preset.name().equals("stackanvil:aim_override")).findFirst().orElseThrow();
+            assertEquals(new CameraPreset.AimAssist("minecraft:aim_assist_default", 1, new Vec2(20, 60), 6F), defined.aimAssist());
+            final var partial = aims.stream().filter(preset -> preset.name().equals("stackanvil:aim_child")).findFirst().orElseThrow();
+            final var expected = new CameraPreset.AimAssist(null, null, new Vec2(30, 40), null);
+            assertEquals(expected, partial.aimAssist());
+            assertEquals(expected, registry.get(presets.indexOf(partial)).preset().aimAssist());
+            CameraPreset.LIST_TYPE.write(output, presets);
+            final byte[] encoded = new byte[output.readableBytes()];
+            output.readBytes(encoded);
+            assertArrayEquals(bytes, encoded);
+        } finally {
+            input.release();
+            output.release();
+        }
+    }
+
+    @Test
     void inheritanceResolvesForwardParentsAndPreservesWireIndexes() {
         final var child = empty("example:child", "example:parent");
         final var parent = full("example:parent", "minecraft:free");
@@ -172,7 +243,7 @@ class CameraPresetTest {
         return new CameraPreset(name, parent, -3.5F, 80F, 5F, 15F, -170F, .75F, true,
                 new Vec2(-180, 180), new Vec2(-90, 90), true, 50F, new Vec2(1, 2),
                 new Vec3(3, 4, 5), 10F, -170F, 170F, 255, true,
-                new CameraPreset.AimAssist("example:assist", Integer.MIN_VALUE, new Vec2(30, 40), 5F),
+                new CameraPreset.AimAssist("example:assist", 255, new Vec2(30, 40), 5F),
                 255, true, new Vec2(25, 35));
     }
 

@@ -222,6 +222,11 @@ public final class NpcDialogueUi {
         }
 
         @Override
+        public boolean ownsCollection(final String name) {
+            return BUTTONS.equals(name) || SKINS.equals(name);
+        }
+
+        @Override
         public Collection collection(final String name, final Scope parent) {
             final List<Map<String, JsonElement>> entries =
                 switch (name) {

@@ -174,7 +174,7 @@ public final class InteractionPackets {
 
         BedrockItem predictedToItem = usedItem.copy();
         // This is not entirely correct, but at least it's more accurate than not sending actions or sending the original item data.
-        if (predictedToItem.blockRuntimeId() != 0 && clientPlayer.javaGameMode() != GameMode.CREATIVE) {
+        if (predictedToItem.hasBlockState() && clientPlayer.javaGameMode() != GameMode.CREATIVE) {
             predictedToItem.setAmount(predictedToItem.amount() - 1);
         }
         if (predictedToItem.amount() <= 0) {
@@ -307,7 +307,7 @@ public final class InteractionPackets {
                     BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(chunkTracker.getJavaBlockState(position)));
             final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
             final BedrockItem usedItem = inventoryTracker.getInventoryContainer().getSelectedHotbarItem();
-            if (usedItem.blockRuntimeId() != 0) {
+            if (usedItem.hasBlockState()) {
                 wrapper.user().get(BlockInteractionSoundTracker.class).recordPlacement(position, placedPosition);
             }
             chunkTracker.trackBlockPrediction(sequence, position, placedPosition);

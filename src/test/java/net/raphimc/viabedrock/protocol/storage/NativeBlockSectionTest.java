@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class NativeBlockSectionTest {
 
     @Test
-    void samplesEveryNativeCoordinateFromThePrimaryLayer() {
+    void samplesEveryNativeCoordinateFromBothLayers() {
         final var section = new BedrockChunkSectionImpl();
         final var primary = new BedrockDataPalette();
         primary.addId(0);
@@ -28,14 +28,18 @@ class NativeBlockSectionTest {
             for (int z = 0; z < 16; z++) {
                 for (int x = 0; x < 16; x++) {
                     primary.setIdAt(x, y, z, x * 10000 + y * 100 + z);
+                    secondary.setIdAt(x, y, z, -(z * 10000 + x * 100 + y));
                 }
             }
         }
-        final var blocks = ChunkTracker.nativeBlockSection(section, 23);
-        for (int y = 0; y < 16; y++) {
-            for (int z = 0; z < 16; z++) {
-                for (int x = 0; x < 16; x++) {
-                    assertEquals(primary.idAt(x, y, z), blocks.state(NativeBlockSection.index(x, y, z)));
+        for (int layer = 0; layer < 2; layer++) {
+            final var blocks = ChunkTracker.nativeBlockSection(section, 23, layer);
+            final var expected = layer == 0 ? primary : secondary;
+            for (int y = 0; y < 16; y++) {
+                for (int z = 0; z < 16; z++) {
+                    for (int x = 0; x < 16; x++) {
+                        assertEquals(expected.idAt(x, y, z), blocks.state(NativeBlockSection.index(x, y, z)));
+                    }
                 }
             }
         }
@@ -44,10 +48,12 @@ class NativeBlockSectionTest {
     @Test
     void retainsNativeAirForMissingSectionsAndPalettes() {
         for (final var section : new BedrockChunkSectionImpl[]{null, new BedrockChunkSectionImpl()}) {
-            final var blocks = ChunkTracker.nativeBlockSection(section, 23);
-            assertEquals(23, blocks.state(0));
-            assertEquals(23, blocks.state(4095));
-            assertEquals(0, blocks.data().length);
+            for (int layer = 0; layer < 2; layer++) {
+                final var blocks = ChunkTracker.nativeBlockSection(section, 23, layer);
+                assertEquals(23, blocks.state(0));
+                assertEquals(23, blocks.state(4095));
+                assertEquals(0, blocks.data().length);
+            }
         }
     }
 

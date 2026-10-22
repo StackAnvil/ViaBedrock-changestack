@@ -68,6 +68,19 @@ final class NativeContainerActionSessionTest {
         org.mockito.Mockito.when(game.isInventoryServerAuthoritative()).thenReturn(false);
         check(!session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, sender));
         org.mockito.Mockito.when(game.isInventoryServerAuthoritative()).thenReturn(true);
+        for (final Integer networkId : java.util.Arrays.asList(null, 0, -3)) {
+            final var unresolved = item(4, 1008);
+            unresolved.setNetId(networkId);
+            requests.setPredictingClick(true);
+            menu.setItem(9, unresolved);
+            requests.setPredictingClick(false);
+            check(!session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, sender));
+            check(sent.get() == 0 && !requests.hasPending() && !requests.isPredictingClick());
+            check(menu.getItem(9).amount() == 4 && inventory.getInventoryContainer().getItem(0).isEmpty());
+        }
+        requests.setPredictingClick(true);
+        menu.setItem(9, item(4, 1008));
+        requests.setPredictingClick(false);
         check(session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, sender));
         check(
                 menu.getItem(9).amount() == 3

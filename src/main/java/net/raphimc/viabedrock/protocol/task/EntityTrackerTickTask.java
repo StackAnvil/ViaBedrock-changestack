@@ -39,7 +39,8 @@ public class EntityTrackerTickTask implements Runnable {
                         entityTracker.tick();
                         final CameraEffectsStorage camera = info.get(CameraEffectsStorage.class);
                         if (camera != null) {
-                            camera.tickShake();
+                            camera.tick();
+                            camera.tickAimAssist();
                         }
                     } catch (final Throwable e) {
                         BedrockProtocol.kickForIllegalState(info, "Error ticking entity tracker. See console for details.", e);

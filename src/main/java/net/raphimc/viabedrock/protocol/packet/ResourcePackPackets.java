@@ -40,6 +40,7 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackDownloadTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackLoadStateTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.storage.CustomBlockPackStorage;
+import net.raphimc.viabedrock.protocol.storage.WorldPacketBuffer;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.net.MalformedURLException;
@@ -347,13 +348,15 @@ public final class ResourcePackPackets {
     }
 
     public static void loadCustomBlocks(final UserConnection user, final Consumer<Boolean> joined) {
+        final WorldPacketBuffer buffered = new WorldPacketBuffer();
         final CustomBlockPackStorage gate = new CustomBlockPackStorage(loaded -> {
-            final CustomBlockPackStorage finished = user.get(CustomBlockPackStorage.class);
             user.remove(CustomBlockPackStorage.class);
+            user.remove(WorldPacketBuffer.class);
             joined.accept(loaded);
-            finished.drain(user);
+            buffered.drain(user);
         });
         user.put(gate);
+        user.put(buffered);
         ViaBedrock.getResourcePackServer().prepare(user.get(ResourcePackStorage.class)).thenAccept(pack ->
                 user.getChannel().eventLoop().execute(() -> {
                     if (!user.getChannel().isActive() || user.get(CustomBlockPackStorage.class) != gate) {

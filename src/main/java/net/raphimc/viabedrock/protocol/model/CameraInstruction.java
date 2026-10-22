@@ -8,6 +8,10 @@ package net.raphimc.viabedrock.protocol.model;
 import com.viaversion.viaversion.api.type.Type;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.api.model.CameraEase;
+import net.raphimc.viabedrock.api.model.CameraPose.Vector;
+import net.raphimc.viabedrock.api.model.CameraSplineProgram;
+import net.raphimc.viabedrock.api.model.CameraSplineProgram.Keyframe;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +52,39 @@ public record CameraInstruction(SetCamera set, Boolean clear, Fade fade, Target 
         }
     };
 
+    /** Native camera actions are mutually exclusive, even when several optional fields are present. */
+    public Action action() {
+        if (this.set != null) {
+            return Action.SET;
+        }
+        if (this.attachToEntity != null) {
+            return Action.ATTACH;
+        }
+        if (Boolean.TRUE.equals(this.detachFromEntity)) {
+            return Action.DETACH;
+        }
+        if (Boolean.TRUE.equals(this.removeTarget)) {
+            return Action.REMOVE_TARGET;
+        }
+        if (this.target != null) {
+            return Action.TARGET;
+        }
+        if (this.fieldOfView != null) {
+            return Action.FIELD_OF_VIEW;
+        }
+        if (this.spline != null) {
+            return Action.SPLINE;
+        }
+        if (Boolean.TRUE.equals(this.clear)) {
+            return Action.CLEAR;
+        }
+        return Action.NONE;
+    }
+
+    public enum Action {
+        SET, ATTACH, DETACH, REMOVE_TARGET, TARGET, FIELD_OF_VIEW, SPLINE, CLEAR, NONE
+    }
+
     private static SetCamera readSet(final ByteBuf b) {
         return new SetCamera(b.readUnsignedIntLE(), optional(b, v -> new Ease(v.readUnsignedByte(), v.readFloatLE())),
                 optional(b, CameraInstruction::readVec3), optional(b, CameraInstruction::readVec2), optional(b, CameraInstruction::readVec3),
@@ -77,16 +114,16 @@ public record CameraInstruction(SetCamera set, Boolean clear, Fade fade, Target 
 
     private static Spline readSpline(final ByteBuf b) {
         final float time = b.readFloatLE();
-        final Integer type = optional(b, v -> (int) v.readUnsignedByte());
+        final int type = b.readUnsignedByte();
         final List<Vec3> curve = list(b, CameraInstruction::readVec3);
         final List<Progress> progress = list(b, v -> new Progress(v.readFloatLE(), v.readFloatLE(), string(v)));
         final List<Rotation> rotation = list(b, v -> new Rotation(readVec3(v), v.readFloatLE(), string(v)));
-        return new Spline(time, type, curve, progress, rotation, optional(b, CameraInstruction::string), optional(b, ByteBuf::readBoolean));
+        return new Spline(time, type, curve, progress, rotation, string(b), b.readBoolean());
     }
 
     private static void writeSpline(final ByteBuf b, final Spline value) {
         b.writeFloatLE(value.totalTime);
-        optional(b, value.type, ByteBuf::writeByte);
+        b.writeByte(value.type);
         list(b, value.curve, CameraInstruction::writeVec3);
         list(b, value.progress, (v, frame) -> {
             v.writeFloatLE(frame.value).writeFloatLE(frame.time);
@@ -97,8 +134,8 @@ public record CameraInstruction(SetCamera set, Boolean clear, Fade fade, Target 
             v.writeFloatLE(frame.time);
             BedrockTypes.STRING.write(v, frame.easeType);
         });
-        optional(b, value.identifier, (v, identifier) -> BedrockTypes.STRING.write(v, identifier));
-        optional(b, value.loadFromJson, ByteBuf::writeBoolean);
+        BedrockTypes.STRING.write(b, value.identifier);
+        b.writeBoolean(value.loadFromJson);
     }
 
     private static String string(final ByteBuf b) {
@@ -176,8 +213,8 @@ public record CameraInstruction(SetCamera set, Boolean clear, Fade fade, Target 
 
     public record Rotation(Vec3 value, float time, String easeType) { }
 
-    public record Spline(float totalTime, Integer type, List<Vec3> curve, List<Progress> progress,
-                         List<Rotation> rotations, String identifier, Boolean loadFromJson) {
+    public record Spline(float totalTime, int type, List<Vec3> curve, List<Progress> progress,
+                         List<Rotation> rotations, String identifier, boolean loadFromJson) {
         public Spline {
             curve = List.copyOf(curve);
             progress = List.copyOf(progress);
@@ -185,6 +222,26 @@ public record CameraInstruction(SetCamera set, Boolean clear, Fade fade, Target 
             if (curve.size() > 4096 || progress.size() > 4096 || rotations.size() > 4096) {
                 throw new IllegalArgumentException("Too many camera spline entries");
             }
+            if (type < 0 || type > 255 || identifier == null || identifier.length() > 1024) {
+                throw new IllegalArgumentException("Invalid camera spline fields");
+            }
+        }
+
+        public CameraSplineProgram compile() {
+            if (this.loadFromJson) {
+                throw new IllegalArgumentException("Unresolved named camera spline " + this.identifier);
+            }
+            if (this.type != 0 && this.type != 1) {
+                throw new IllegalArgumentException("Unsupported camera spline type " + this.type);
+            }
+            return new CameraSplineProgram(this.totalTime, this.type == 1,
+                    this.curve.stream().map(v -> new Vector(v.x, v.y, v.z)).toList(),
+                    this.progress.stream().map(f -> new Keyframe(
+                            new Vector(f.value, 0, 0), f.time,
+                            CameraEase.fromName(f.easeType))).toList(),
+                    this.rotations.stream().map(f -> new Keyframe(
+                            new Vector(f.value.x * .017453292F, f.value.y * .017453292F, f.value.z * .017453292F),
+                            f.time, CameraEase.fromName(f.easeType))).toList());
         }
     }
 

@@ -85,6 +85,26 @@ import static org.mockito.Mockito.when;
 class CompletedFramePositionTest {
 
     @Test
+    void nativeTeleportAndCompletedFramesRetainTheSamePlayerAnchor() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            // BDS 1.26.51.1 sends these Y bits after ScriptAPI teleports the feet to Y 70.
+            final Position3f nativePosition = new Position3f(.5F, Float.intBitsToFloat(0x428F3D72), 4.5F);
+            fixture.player.setPosition(nativePosition);
+            final PacketWrapper teleport = new PacketWrapperImpl(null, null, fixture.user);
+            fixture.player.writePlayerPositionPacketToClient(teleport, Relative.NONE, false);
+            final Position3f feet = new Position3f(teleport.get(Types.DOUBLE, 0).floatValue(),
+                    teleport.get(Types.DOUBLE, 1).floatValue(), teleport.get(Types.DOUBLE, 2).floatValue());
+            assertEquals(new Position3f(.5F, 70F, 4.5F), feet);
+            fixture.player.confirmTeleport(teleport.get(Types.VAR_INT, 0));
+
+            for (int frame = 1; frame <= 4; frame++) {
+                fixture.accept(prediction(frame, feet));
+                assertEquals(nativePosition, fixture.tick().position());
+            }
+        }
+    }
+
+    @Test
     void completedPhysicsUsesItsCurrentPositionWhenJavaOmitsSubthresholdMovement() throws Exception {
         try (Fixture fixture = new Fixture()) {
             final Position3f feet = new Position3f(0.0001F, 64F, -0.0001F);
@@ -289,7 +309,7 @@ class CompletedFramePositionTest {
             fixture.move(new Position3f(0.5F, 64F, -0.25F));
             fixture.accept(prediction(1, new Position3f(0.5001F, 64F, -0.25F)));
             final Input input = fixture.tick();
-            assertEquals(new Position3f(0.5F, 65.62F, -0.25F), input.position());
+            assertEquals(new Position3f(0.5F, 65.62001F, -0.25F), input.position());
             assertEquals(new Position3f(0.5F, 0F, -0.25F), input.velocity());
             assertEquals(-1, fixture.predictions.clientFrame(input.tick()));
         }

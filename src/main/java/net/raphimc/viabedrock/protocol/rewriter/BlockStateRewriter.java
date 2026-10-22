@@ -18,25 +18,27 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
-import com.google.common.collect.BiMap;
-import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.*;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.libs.fastutil.ints.*;
 import com.viaversion.viaversion.libs.fastutil.objects.Object2ObjectMap;
 import com.viaversion.viaversion.libs.fastutil.objects.Object2ObjectOpenHashMap;
-import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockStateSanitizer;
+import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
+import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptors;
+import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemStates;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.chunk.blockstate.BlockRegistryNames;
+import net.raphimc.viabedrock.api.chunk.blockstate.RuntimeBlockPalette;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.definition.CustomBlockDefinition;
 import net.raphimc.viabedrock.api.util.BlockStateHasher;
-import net.raphimc.viabedrock.api.util.CombinationUtil;
 import net.raphimc.viabedrock.api.util.HashedPaletteComparator;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.BlockProperties;
+import net.raphimc.viabedrock.protocol.model.CustomBlockStates;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockModel;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -49,10 +51,14 @@ public class BlockStateRewriter implements StorableObject {
 
     private final Int2IntMap blockStateIdMappings = new Int2IntOpenHashMap(); // Bedrock -> Java
     private final Int2IntMap legacyBlockStateIdMappings = new Int2IntOpenHashMap(); // Bedrock -> Bedrock
-    private final BiMap<BlockState, Integer> blockStateMappings = HashBiMap.create(); // Bedrock -> Bedrock
+    private final RuntimeBlockPalette palette;
+    private final BlockItemDescriptors blockItemDescriptors;
+    private final BlockItemStates blockItemStates;
+    private final Map<BedrockBlockState, Integer> customBlockItemOwners = new IdentityHashMap<>();
     private final Object2ObjectMap<String, IntSortedSet> validBlockStates = new Object2ObjectOpenHashMap<>(); // Bedrock -> Bedrock
     private final Int2ObjectMap<String> blockStateTags = new Int2ObjectOpenHashMap<>(); // Bedrock
     private final BlockStateSanitizer blockStateSanitizer;
+    private final BlockRegistryNames registryNames;
 
     public BlockStateRewriter(final BlockProperties[] blockProperties, final boolean hashedRuntimeBlockIds, final ResourcePackStorage resourcePackStorage) {
         this.blockStateIdMappings.defaultReturnValue(-1);
@@ -64,9 +70,10 @@ public class BlockStateRewriter implements StorableObject {
         final Map<String, String> blockTags = BedrockProtocol.MAPPINGS.getBedrockCustomBlockTags();
         final Set<String> bedrockBlockIdentifiers = bedrockBlockStates.stream().map(BedrockBlockState::namespacedIdentifier).collect(Collectors.toSet());
         final List<BedrockBlockState> customBlockStates = new ArrayList<>();
+        final Map<BlockState, BlockItemDescriptor> customDescriptors = new IdentityHashMap<>();
         final Map<BlockState, Integer> customJavaStates = new HashMap<>();
 
-        final Map<String, CompoundTag> effectiveBlockProperties = new HashMap<>();
+        final Map<String, BlockProperties> effectiveBlockProperties = new HashMap<>();
         for (BlockProperties blockProperty : blockProperties) {
             final String identifier = blockProperty.name().toLowerCase(Locale.ROOT);
             if (bedrockBlockIdentifiers.contains(identifier)) {
@@ -74,92 +81,36 @@ public class BlockStateRewriter implements StorableObject {
             }
 
             if (!effectiveBlockProperties.containsKey(identifier)) {
-                effectiveBlockProperties.put(identifier, blockProperty.properties());
+                effectiveBlockProperties.put(identifier, blockProperty);
             }
         }
 
-        for (Map.Entry<String, CompoundTag> blockProperty : effectiveBlockProperties.entrySet()) {
-            if (!(blockProperty.getValue().get("vanilla_block_data") instanceof CompoundTag)) { // Bedrock client ignores blocks without this tag
+        for (Map.Entry<String, BlockProperties> blockProperty : effectiveBlockProperties.entrySet()) {
+            if (blockProperty.getValue().legacyId() == null) { // Bedrock client ignores blocks without this tag
                 continue;
             }
-            if (!(blockProperty.getValue().get("menu_category") instanceof CompoundTag)) { // Bedrock client crashes if this tag is missing
+            if (!(blockProperty.getValue().properties().get("menu_category") instanceof CompoundTag)) { // Bedrock client crashes if this tag is missing
                 throw new IllegalStateException("Missing menu_category tag for " + blockProperty.getKey());
             }
 
-            final Map<String, Set<Tag>> propertiesMap = new LinkedHashMap<>();
-            final ListTag<CompoundTag> properties = blockProperty.getValue().getListTag("properties", CompoundTag.class);
-            if (properties != null) { // https://wiki.bedrock.dev/blocks/block-states.html
-                for (CompoundTag property : properties) {
-                    if (property.get("name") instanceof StringTag nameTag) {
-                        final String name = nameTag.getValue();
-                        if (property.get("enum") instanceof ListTag<?> enumTag) {
-                            final Set<Tag> values = new LinkedHashSet<>();
-                            for (Tag tag : enumTag) {
-                                values.add(tag);
-                            }
-                            propertiesMap.put(name, values);
-                        }
-                    }
-                }
-            }
-            final ListTag<CompoundTag> traits = blockProperty.getValue().getListTag("traits", CompoundTag.class);
-            if (traits != null) { // https://wiki.bedrock.dev/blocks/block-traits.html
-                for (CompoundTag trait : traits) {
-                    if (trait.get("name") instanceof StringTag nameTag) {
-                        final String name = Key.namespaced(nameTag.getValue());
-                        final Map<String, Map<String, Set<String>>> traitStateProperties = BedrockProtocol.MAPPINGS.getBedrockBlockTraits().get(name);
-                        if (traitStateProperties == null) {
-                            throw new RuntimeException("Missing block trait state properties for " + name);
-                        }
-
-                        if (trait.get("enabled_states") instanceof CompoundTag enabledStatesTag) {
-                            for (Map.Entry<String, Tag> tag : enabledStatesTag) {
-                                final String key = Key.namespaced(tag.getKey());
-                                final boolean enabled = tag.getValue() instanceof ByteTag && ((ByteTag) tag.getValue()).asByte() != 0;
-                                if (enabled) {
-                                    if (traitStateProperties.containsKey(key)) {
-                                        for (Map.Entry<String, Set<String>> propertiesEntry : traitStateProperties.get(key).entrySet()) {
-                                            final Set<Tag> values = new LinkedHashSet<>();
-                                            for (String value : propertiesEntry.getValue()) {
-                                                values.add(new StringTag(value));
-                                            }
-                                            propertiesMap.put(propertiesEntry.getKey(), values);
-                                        }
-                                    } else {
-                                        throw new RuntimeException("Missing block trait state properties for trait " + name + " and enabled state " + key);
-                                    }
-                                }
-                            }
-                        } else {
-                            throw new RuntimeException("Missing enabled_states tag for trait " + name);
-                        }
-                    }
-                }
-            }
-
-            final List<CompoundTag> combinations = CombinationUtil.generateCombinations(propertiesMap).stream()
-                .map(stringTagMap -> {
-                    final CompoundTag combination = new CompoundTag();
-                    for (Map.Entry<String, Tag> entry : stringTagMap.entrySet()) {
-                        combination.put(entry.getKey(), entry.getValue().copy());
-                    }
-                    return combination;
-                }).collect(Collectors.toList());
-            if (combinations.isEmpty()) {
-                combinations.add(new CompoundTag());
-            }
-
-            for (CompoundTag combination : combinations) {
+            final boolean generic = !(blockProperty.getValue().properties().getCompoundTag("vanilla_block_data").get("block_archetype") instanceof CompoundTag);
+            for (final CustomBlockStates.State state : CustomBlockStates.expandWithMetadata(blockProperty.getValue().properties())) {
                 final CompoundTag blockStateTag = new CompoundTag();
                 blockStateTag.putString("name", blockProperty.getKey());
-                blockStateTag.put("states", combination);
+                blockStateTag.put("states", state.properties());
                 blockStateTag.putInt("network_id", BlockStateHasher.hash(blockStateTag));
 
-                customBlockStates.add(BedrockBlockState.fromNbt(blockStateTag));
+                final BedrockBlockState blockState = BedrockBlockState.fromNbt(blockStateTag);
+                customBlockStates.add(blockState);
+                this.customBlockItemOwners.put(blockState, BlockItemDescriptor.numericItemId(blockProperty.getValue().legacyId()));
+                if (generic) {
+                    customDescriptors.put(blockState, new BlockItemDescriptor(blockProperty.getValue().legacyId(), state.metadata()));
+                }
             }
         }
 
         bedrockBlockStates.addAll(customBlockStates);
+        this.blockItemDescriptors = new BlockItemDescriptors(bedrockBlockStates, customDescriptors);
         if (resourcePackStorage.isLoadedOnJavaClient()) {
             final List<Integer> carriers = CustomBlockResourceRewriter.availableStates();
             final Map<Integer, CustomBlockVisual> visuals = new LinkedHashMap<>();
@@ -167,9 +118,9 @@ public class BlockStateRewriter implements StorableObject {
             final List<BedrockBlockState> orderedCustomStates = customBlockStates.stream()
                     .sorted(Comparator.comparing(BlockState::toBlockStateString)).toList();
             final Map<String, CustomBlockDefinition> compiledDefinitions = new HashMap<>();
-            for (Map.Entry<String, CompoundTag> entry : effectiveBlockProperties.entrySet()) {
+            for (Map.Entry<String, BlockProperties> entry : effectiveBlockProperties.entrySet()) {
                 try {
-                    compiledDefinitions.put(entry.getKey(), new CustomBlockDefinition(entry.getValue()));
+                    compiledDefinitions.put(entry.getKey(), new CustomBlockDefinition(entry.getValue().properties()));
                 } catch (final Exception e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to compile custom block " + entry.getKey(), e);
                 }
@@ -210,14 +161,10 @@ public class BlockStateRewriter implements StorableObject {
         }
         bedrockBlockStates.sort((a, b) -> HashedPaletteComparator.INSTANCE.compare(a.namespacedIdentifier(), b.namespacedIdentifier()));
 
-        for (int i = 0; i < bedrockBlockStates.size(); i++) {
-            final BedrockBlockState bedrockBlockState = bedrockBlockStates.get(i);
-            int bedrockId = hashedRuntimeBlockIds ? bedrockBlockState.blockStateTag().getIntTag("network_id").asInt() : i;
-            if (hashedRuntimeBlockIds && this.blockStateMappings.containsValue(bedrockId)) {
-                bedrockId++; // Bedrock client increments the hash in case a collision occurs
-            }
-
-            this.blockStateMappings.put(bedrockBlockState, bedrockId);
+        this.palette = new RuntimeBlockPalette(bedrockBlockStates, hashedRuntimeBlockIds);
+        for (final RuntimeBlockPalette.Registration registration : this.palette.registrations()) {
+            final BedrockBlockState bedrockBlockState = registration.state();
+            final int bedrockId = registration.identifier();
             this.validBlockStates.computeIfAbsent(bedrockBlockState.namespacedIdentifier(), k -> new IntLinkedOpenHashSet()).add(bedrockId);
 
             if (blockTags.containsKey(bedrockBlockState.namespacedIdentifier())) {
@@ -243,10 +190,21 @@ public class BlockStateRewriter implements StorableObject {
                 continue; // Dirty hack Mojang did in 1.12. Can be ignored safely as those values can't be used in chunk packets.
             }
 
-            this.legacyBlockStateIdMappings.put(legacyId << 4 | legacyData & 15, this.blockStateMappings.getOrDefault(entry.getValue(), -1).intValue());
+            this.legacyBlockStateIdMappings.put(legacyId << 4 | legacyData & 15, this.palette.identifier(entry.getValue()));
         }
 
         this.blockStateSanitizer = new BlockStateSanitizer(bedrockBlockStates);
+        this.registryNames = new BlockRegistryNames(this.validBlockStates.keySet());
+        this.blockItemStates = new BlockItemStates(bedrockBlockStates, this.registryNames, this.blockItemDescriptors,
+                BedrockProtocol.MAPPINGS.getBedrockLegacyBlocks(), BedrockProtocol.MAPPINGS.getBedrockLegacyBlockStates());
+    }
+
+    public String registeredBlockIdentifier(final String identifier) {
+        return this.registryNames.resolve(identifier);
+    }
+
+    public Set<String> restrictionBlocks(final String[] identifiers) {
+        return this.registryNames.restrictionBlocks(identifiers);
     }
 
     public int bedrockId(final CompoundTag bedrockBlockStateTag) {
@@ -263,11 +221,37 @@ public class BlockStateRewriter implements StorableObject {
     }
 
     public int bedrockId(final BlockState bedrockBlockState) {
-        return this.blockStateMappings.getOrDefault(bedrockBlockState, -1);
+        return this.palette.identifier(bedrockBlockState);
     }
 
     public BlockState blockState(final int bedrockBlockStateId) {
-        return this.blockStateMappings.inverse().get(bedrockBlockStateId);
+        return this.palette.state(bedrockBlockStateId);
+    }
+
+    public BlockItemDescriptor blockItemRecipeDescriptor(final int runtimeId) {
+        return this.blockItemDescriptors.resolve(this.palette.state(runtimeId));
+    }
+
+    /** Runtime ownership remains known even when an archetype's descriptor is unverified. */
+    public Integer blockItemNumericId(final int runtimeId) {
+        final BedrockBlockState state = this.palette.state(runtimeId);
+        if (state == null) {
+            return null;
+        }
+        return state.blockStateTag().get("block_id") instanceof IntTag id
+                ? BlockItemDescriptor.numericItemId(id.asInt()) : this.customBlockItemOwners.get(state);
+    }
+
+    public BedrockBlockState blockItemState(final String identifier, final short metadata) {
+        return this.blockItemStates.resolve(identifier, metadata);
+    }
+
+    public BlockItemDescriptor blockItemRecipeDescriptor(final String identifier, final short metadata) {
+        return this.blockItemDescriptors.resolve(this.blockItemStates.resolve(identifier, metadata));
+    }
+
+    public int registeredRuntimeId(final BedrockBlockState state) {
+        return this.palette.registeredIdentifier(state);
     }
 
     public int bedrockId(final int legacyBlockStateId) {

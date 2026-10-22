@@ -40,7 +40,7 @@ public final class NativeContainerAutoPlacement {
             throw new IllegalArgumentException("Unsupported native container action provider");
         }
         final BedrockItem source = current.getItem(sourceSlot);
-        if (source.isEmpty()) {
+        if (source.isEmpty() || !hasServerIdentity(source)) {
             return null;
         }
         requireUnlocked(source);
@@ -54,6 +54,7 @@ public final class NativeContainerAutoPlacement {
                 }
                 if (merge) {
                     if (destination.isEmpty()
+                            || !hasServerIdentity(destination)
                             || destination.isDifferent(source)
                             || destination.amount() >= maximumStackSize) {
                         continue;
@@ -64,7 +65,7 @@ public final class NativeContainerAutoPlacement {
                 requireUnlocked(destination);
                 final var action =
                         new ItemStackRequestAction.PlaceAction(
-                                1,
+                                NativeTransferQuantity.ONE.count(source.amount()),
                                 current.requestSlotInfo(sourceSlot, source.netId()),
                                 inventory.requestSlotInfo(
                                         destinationSlot,
@@ -105,6 +106,10 @@ public final class NativeContainerAutoPlacement {
         }
     }
 
+    private static boolean hasServerIdentity(final BedrockItem item) {
+        return item.netId() != null && item.netId() > 0;
+    }
+
     public record Binding(Container menu, long generation, long presentationSequence) {
 
         public Binding {
@@ -129,11 +134,11 @@ public final class NativeContainerAutoPlacement {
             ItemStackRequestAction.PlaceAction action) {
 
         public BedrockItem sourceAfter() {
-            if (this.sourceBefore.amount() == 1) {
+            if (this.sourceBefore.amount() == this.action.count()) {
                 return BedrockItem.empty();
             }
             final BedrockItem result = this.sourceBefore.copy();
-            result.setAmount(result.amount() - 1);
+            result.setAmount(result.amount() - this.action.count());
             return result;
         }
 
@@ -142,7 +147,7 @@ public final class NativeContainerAutoPlacement {
                     this.destinationBefore.isEmpty()
                             ? this.sourceBefore.copy()
                             : this.destinationBefore.copy();
-            result.setAmount(this.destinationBefore.amount() + 1);
+            result.setAmount(this.destinationBefore.amount() + this.action.count());
             return result;
         }
     }

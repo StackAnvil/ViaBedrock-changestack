@@ -122,6 +122,11 @@ final class UiFontsTest {
             }
 
             @Override
+            public boolean ownsCollection(final String name) {
+                return false;
+            }
+
+            @Override
             public Collection collection(final String name, final Scope parent) {
                 return new Collection(java.util.List.of(), Map.of());
             }
