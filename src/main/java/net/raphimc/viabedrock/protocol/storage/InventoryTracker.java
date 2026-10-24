@@ -199,6 +199,7 @@ public class InventoryTracker extends StoredObject {
             this.currentContainerOpenContext = null;
         }
         this.pendingCloseContainer = container;
+        this.updateInventoryOptions();
     }
 
     public void setCurrentContainerClosed(final boolean serverInitiated) {
@@ -214,13 +215,22 @@ public class InventoryTracker extends StoredObject {
         this.pendingCloseContainerGeneration = 0;
         this.currentContainerOpenContext = null;
         this.pendingCloseContainerOpenContext = null;
+        this.updateInventoryOptions();
         final InventoryRequestTracker requests = this.user().get(InventoryRequestTracker.class);
         if (requests != null) {
             requests.drainQueuedInteractions();
         }
+        final var screens = this.user().get(PlayerInventoryScreenTracker.class);
+        if (screens != null) {
+            screens.closed(serverInitiated);
+        }
     }
 
     public void closeScreenForInventoryRecovery() {
+        final var screens = this.user().get(PlayerInventoryScreenTracker.class);
+        if (screens != null) {
+            screens.recovering();
+        }
         this.clearQueuedInteractions();
         if (this.currentContainer != null) {
             if (this.currentContainer.type() != ContainerType.INVENTORY) {
@@ -237,6 +247,7 @@ public class InventoryTracker extends StoredObject {
         this.pendingCloseContainerGeneration = 0;
         this.currentContainerOpenContext = null;
         this.pendingCloseContainerOpenContext = null;
+        this.updateInventoryOptions();
     }
 
     private void clearQueuedScreenInteractions() {
@@ -266,6 +277,10 @@ public class InventoryTracker extends StoredObject {
 
     /** A server form replaces the inventory screen before its close acknowledgement arrives. */
     public void closeContainerForForm() {
+        final var screens = this.user().get(PlayerInventoryScreenTracker.class);
+        if (screens != null) {
+            screens.retire();
+        }
         if (this.currentContainer != null) {
             this.forceCloseCurrentContainer();
         }
@@ -287,6 +302,10 @@ public class InventoryTracker extends StoredObject {
     }
 
     public void tick() {
+        final var screens = this.user().get(PlayerInventoryScreenTracker.class);
+        if (screens != null) {
+            screens.tick(System.nanoTime());
+        }
         this.user().get(InventoryRequestTracker.class).tick();
         if (this.currentContainer instanceof InputContainer temporary && temporary.isClosing()) {
             return;
@@ -399,6 +418,15 @@ public class InventoryTracker extends StoredObject {
         this.lastContainerGeneration = generation;
         this.currentContainerGeneration = generation;
         this.currentContainerOpenContext = openContext;
+        this.updateInventoryOptions();
+    }
+
+    private void updateInventoryOptions() {
+        final var preferences = this.user() == null ? null : this.user().get(InventoryOptionsStorage.class);
+        if (preferences != null && preferences.projectInventory(
+                this.currentContainer != null && this.currentContainer.type() == ContainerType.WORKBENCH)) {
+            preferences.sendJavaSettings(this.user());
+        }
     }
 
     private void clearNativeContainerActions() {
@@ -459,8 +487,11 @@ public class InventoryTracker extends StoredObject {
             return;
         }
         this.markPendingClose(this.currentContainer);
-        PacketFactory.sendJavaContainerClose(
-                this.user(), this.pendingCloseContainer.javaContainerId());
+        final var screens = this.user().get(PlayerInventoryScreenTracker.class);
+        if (!(this.pendingCloseContainer instanceof InventoryContainer) || screens == null || !screens.ownsClose()) {
+            PacketFactory.sendJavaContainerClose(
+                    this.user(), this.pendingCloseContainer.javaContainerId());
+        }
         PacketFactory.sendBedrockContainerClose(
                 this.user(), this.pendingCloseContainer.containerId(), ContainerType.NONE);
     }

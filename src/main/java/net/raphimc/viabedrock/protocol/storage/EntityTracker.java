@@ -45,6 +45,7 @@ import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
 import net.raphimc.viabedrock.api.model.entity.*;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.packet.NpcDialoguePackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -172,6 +173,12 @@ public class EntityTracker extends StoredObject {
     }
 
     public void applyEntityLink(final EntityLink link) {
+        if (link.type() == null) {
+            return;
+        }
+        if (link.type() != ActorLinkType.None && link.fromEntityUniqueId() == link.toEntityUniqueId()) {
+            return;
+        }
         final LinkKey key = new LinkKey(link.fromEntityUniqueId(), link.toEntityUniqueId());
         this.pendingEntityLinks.remove(key);
         if (link.type() == ActorLinkType.None) {
@@ -199,7 +206,7 @@ public class EntityTracker extends StoredObject {
             this.pendingEntityLinks.put(key, link);
             return;
         }
-        this.applyResolvedEntityLink(vehicle, passenger, link.type());
+        this.applyResolvedEntityLink(vehicle, passenger);
     }
 
     public List<Entity> drainPassengerUpdates() {
@@ -222,27 +229,27 @@ public class EntityTracker extends StoredObject {
             final Entity passenger = this.getEntityByUid(link.toEntityUniqueId());
             if (vehicle != null && passenger != null) {
                 links.remove();
-                this.applyResolvedEntityLink(vehicle, passenger, link.type());
+                this.applyResolvedEntityLink(vehicle, passenger);
             }
         }
     }
 
-    private void applyResolvedEntityLink(final Entity vehicle, final Entity passenger,
-                                         final ActorLinkType type) {
+    private void applyResolvedEntityLink(final Entity vehicle, final Entity passenger) {
+        if (vehicle.passengers().contains(passenger.uniqueId())) {
+            return;
+        }
         final Entity previousVehicle = this.getEntityByRid(passenger.mountEntityRuntimeId());
         if (previousVehicle != null && previousVehicle != vehicle) {
             previousVehicle.removePassenger(passenger.uniqueId());
             this.passengerUpdates.add(previousVehicle.uniqueId());
         }
-        final List<Long> previousPassengers = List.copyOf(vehicle.passengers());
-        if (type == ActorLinkType.Riding) {
+        final Entity firstPassenger = vehicle.passengers().isEmpty() ? null : this.getEntityByUid(vehicle.passengers().getFirst());
+        if (passenger instanceof PlayerEntity && firstPassenger != null && !(firstPassenger instanceof PlayerEntity)) {
             vehicle.addPrimaryPassenger(passenger.uniqueId());
         } else {
             vehicle.addPassenger(passenger.uniqueId());
         }
-        if (!vehicle.passengers().equals(previousPassengers)) {
-            this.passengerUpdates.add(vehicle.uniqueId());
-        }
+        this.passengerUpdates.add(vehicle.uniqueId());
         passenger.setMountEntityRuntimeId(vehicle.runtimeId());
     }
 
@@ -497,6 +504,23 @@ public class EntityTracker extends StoredObject {
 
     public ItemFrame getItemFrameByJid(final int javaId) {
         return this.itemFramesByJavaId.get(javaId);
+    }
+
+    /** Native vehicle control follows the first passenger, with saddle and tame gates for horses. */
+    public boolean isLocallyControlledVehicle(final Entity vehicle) {
+        if (!(vehicle instanceof BoatEntity || vehicle instanceof AbstractHorseEntity)
+                || this.getEntityByRid(vehicle.runtimeId()) != vehicle || vehicle.passengers().isEmpty()) {
+            return false;
+        }
+        if (vehicle instanceof AbstractHorseEntity) {
+            final Set<ActorFlags> flags = vehicle.entityFlags();
+            if (!(flags.contains(ActorFlags.SADDLED) && flags.contains(ActorFlags.TAMED))) {
+                return false;
+            }
+        }
+        final Entity controller = this.getEntityByUid(vehicle.passengers().getFirst());
+        return controller != null && controller == this.getClientPlayer()
+                && this.getEntityByRid(controller.runtimeId()) == controller;
     }
 
     public ClientPlayerEntity getClientPlayer() {

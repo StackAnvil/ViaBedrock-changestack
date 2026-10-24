@@ -28,6 +28,7 @@ import net.raphimc.viabedrock.api.chunk.blockstate.BlockStateSanitizer;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptors;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemStates;
+import net.raphimc.viabedrock.api.chunk.blockstate.BuiltinBlockNames;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockRegistryNames;
@@ -125,17 +126,16 @@ public class BlockStateRewriter implements StorableObject {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to compile custom block " + entry.getKey(), e);
                 }
             }
+            int exhaustedStates = 0;
             for (BedrockBlockState customState : orderedCustomStates) {
-                if (visuals.size() == carriers.size()) {
-                    break;
-                }
                 try {
                     final CustomBlockDefinition definition = compiledDefinitions.get(customState.namespacedIdentifier());
                     if (definition == null) {
                         continue;
                     }
                     final CompoundTag components = definition.resolve(customState.blockStateTag().getCompoundTag("states"));
-                    final int carrier = carriers.get(visuals.size());
+                    // Continue checking shared visuals after capacity is reached.
+                    final int carrier = carriers.get(Math.min(visuals.size(), carriers.size() - 1));
                     final CustomBlockVisual visual = CustomBlockModel.compile(resourcePackStorage, customState.toBlockStateString(), carrier, components);
                     if (visual != null) {
                         final VisualKey key = new VisualKey(visual.textures(),
@@ -144,15 +144,21 @@ public class BlockStateRewriter implements StorableObject {
                         final Integer sharedCarrier = sharedVisuals.get(key);
                         if (sharedCarrier != null) {
                             customJavaStates.put(customState, sharedCarrier);
-                        } else {
+                        } else if (visuals.size() < carriers.size()) {
                             visuals.put(carrier, visual);
                             sharedVisuals.put(key, carrier);
                             customJavaStates.put(customState, carrier);
+                        } else {
+                            exhaustedStates++;
                         }
                     }
                 } catch (final Exception e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to resolve custom block " + customState.toBlockStateString(), e);
                 }
+            }
+            if (exhaustedStates != 0) {
+                ViaBedrock.getPlatform().getLogger().warning("Custom block carrier capacity exhausted: " + exhaustedStates
+                        + " states could not be assigned after filling " + carriers.size() + " carriers");
             }
             resourcePackStorage.setCustomBlockVisuals(visuals);
             final Map<String, Integer> stateMappings = new LinkedHashMap<>();
@@ -246,6 +252,12 @@ public class BlockStateRewriter implements StorableObject {
         return this.blockItemStates.resolve(identifier, metadata);
     }
 
+    /** Resolve the canonical block before selecting its compiled native name. Null metadata selects its default. */
+    public String blockItemNameKey(final String identifier, final Short metadata) {
+        final BedrockBlockState state = this.blockItemStates.resolve(identifier, metadata == null ? Short.MAX_VALUE : metadata);
+        return state == null ? null : BuiltinBlockNames.get(state.namespacedIdentifier());
+    }
+
     public BlockItemDescriptor blockItemRecipeDescriptor(final String identifier, final short metadata) {
         return this.blockItemDescriptors.resolve(this.blockItemStates.resolve(identifier, metadata));
     }
@@ -260,6 +272,18 @@ public class BlockStateRewriter implements StorableObject {
 
     public int javaId(final int bedrockBlockStateId) {
         return this.blockStateIdMappings.get(bedrockBlockStateId);
+    }
+
+    /** Forward liquid state, preserving its mapped depth/falling properties; -1 for nonliquid or unknown IDs. */
+    public int fluidJavaId(final int bedrockBlockStateId) {
+        final BlockState state = this.blockState(bedrockBlockStateId);
+        if (state == null) {
+            return -1;
+        }
+        return switch (state.namespacedIdentifier()) {
+            case "minecraft:water", "minecraft:flowing_water", "minecraft:lava", "minecraft:flowing_lava" -> this.javaId(bedrockBlockStateId);
+            default -> -1;
+        };
     }
 
     public void disableCustomBlocks(final ResourcePackStorage storage) {

@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
+import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.VehiclePrediction;
@@ -363,23 +364,35 @@ public final class ClientPlayerPackets {
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
             final Position3f correctedVelocity = wrapper.read(BedrockTypes.POSITION_3F); // corrected velocity
             final Position2f vehicleRotation = wrapper.read(BedrockTypes.POSITION_2F);
-            if (wrapper.read(Types.BOOLEAN)) {
-                wrapper.read(BedrockTypes.FLOAT_LE); // vehicle angular velocity
-            }
+            final Float angularVelocity = wrapper.read(Types.BOOLEAN) ? wrapper.read(BedrockTypes.FLOAT_LE) : null;
             final boolean onGround = wrapper.read(Types.BOOLEAN);
             final long correctionTick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+            if (!wrapper.user().get(PlayerPredictionStorage.class).acceptsCorrectionTick(correctionTick)) {
+                wrapper.cancel();
+                return;
+            }
             final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            final PlayerPredictionStorage predictions = wrapper.user().get(PlayerPredictionStorage.class);
+            final boolean replay = predictions.inputFrame() >= 0 && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerCorrection.CHANNEL);
+            final MovementCorrectionTiming timing = replay ? new MovementCorrectionTiming(correctionTick, predictions.inputTick(),
+                    predictions.inputFrame(), predictions.oldestInputTick(), predictions.clientFrame(correctionTick + 1)) : null;
             switch (rewindType) {
                 case Player -> {
+                    if (replay) {
+                        clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.ROTATION, true, correctedVelocity, position);
+                        final PacketWrapper state = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                        state.write(Types.STRING, PlayerCorrection.CHANNEL);
+                        state.write(PlayerCorrection.TYPE, new PlayerCorrection(clientPlayer.javaId(), clientPlayer.javaUuid(),
+                                clientPlayer.nativeActorSnapshot().lifetime(), wrapper.get(Types.VAR_INT, 0), -1, timing,
+                                position, correctedVelocity, new Position2f(0F, 0F), null, clientPlayer.eyeOffset(), 0F, onGround));
+                        state.send(BedrockProtocol.class);
+                        predictions.discardPending();
+                        break;
+                    }
                     clientPlayer.setPosition(position);
                     clientPlayer.setOnGround(onGround);
                     clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.ROTATION, true, correctedVelocity);
-                    if (wrapper.user().get(ChannelStorage.class).hasChannel(PlayerCorrection.CHANNEL)) {
-                        final PacketWrapper state = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
-                        state.write(Types.STRING, PlayerCorrection.CHANNEL);
-                        state.write(PlayerCorrection.TYPE, new PlayerCorrection(clientPlayer.javaId(), wrapper.get(Types.VAR_INT, 0), correctionTick, onGround));
-                        state.send(BedrockProtocol.class);
-                    }
+
                 }
                 case Vehicle -> {
                     final Entity vehicle = predictedVehicle(wrapper.user().get(EntityTracker.class), clientPlayer);
@@ -387,10 +400,34 @@ public final class ClientPlayerPackets {
                         wrapper.cancel();
                         return;
                     }
+                    final VehiclePredictionStorage vehiclePredictions = wrapper.user().get(VehiclePredictionStorage.class);
+                    if (replay && vehiclePredictions != null && vehiclePredictions.context().vehicle() != null
+                            && vehiclePredictions.context().vehicle().javaUuid().equals(vehicle.javaUuid())) {
+                        final float yawOffset = vehicle.rotation().y() - vehicle.javaRotation().y();
+                        final PlayerCorrection correction = new PlayerCorrection(vehicle.javaId(), vehicle.javaUuid(),
+                                vehicle.nativeActorSnapshot().lifetime(), 0, vehiclePredictions.context().epoch(), timing,
+                                position, correctedVelocity, vehicleRotation, angularVelocity, vehicle.eyeOffset(), yawOffset, onGround);
+                        final PacketWrapper state = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                        state.write(Types.STRING, PlayerCorrection.CHANNEL);
+                        state.write(PlayerCorrection.TYPE, correction);
+                        state.send(BedrockProtocol.class);
+                        wrapper.setPacketType(ClientboundPackets26_3.MOVE_VEHICLE);
+                        wrapper.write(Types.DOUBLE, (double) correction.javaPosition().x());
+                        wrapper.write(Types.DOUBLE, (double) correction.javaPosition().y());
+                        wrapper.write(Types.DOUBLE, (double) correction.javaPosition().z());
+                        wrapper.write(Types.FLOAT, correction.javaYaw());
+                        wrapper.write(Types.FLOAT, vehicleRotation.x());
+                        vehiclePredictions.discardPending();
+                        break;
+                    }
                     vehicle.setPosition(position);
                     vehicle.setRotation(new Position3f(vehicleRotation.x(), vehicleRotation.y(), vehicleRotation.y()));
                     vehicle.setOnGround(onGround);
                     clientPlayer.vehiclePositionDelta(vehicle);
+                    final PacketWrapper motion = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_MOTION, wrapper.user());
+                    motion.write(Types.VAR_INT, vehicle.javaId());
+                    motion.write(Types.LOW_PRECISION_VECTOR, new Vector3d(correctedVelocity.x(), correctedVelocity.y(), correctedVelocity.z()));
+                    motion.send(BedrockProtocol.class);
                     wrapper.setPacketType(ClientboundPackets26_3.MOVE_VEHICLE);
                     wrapper.write(Types.DOUBLE, (double) position.x());
                     wrapper.write(Types.DOUBLE, (double) vehicle.javaPosition().y());
@@ -745,13 +782,14 @@ public final class ClientPlayerPackets {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
             final PlayerPredictionStorage predictionStorage = wrapper.user().get(PlayerPredictionStorage.class);
-            final PlayerPrediction prediction = predictionStorage.take(clientPlayer.javaPosition());
             final Position3f prevPosition = clientPlayer.prevPosition();
             final boolean prevOnGround = clientPlayer.prevOnGround();
             final Set<InputFlag> prevInputFlags = clientPlayer.prevInputFlags();
             final Entity vehicle = predictedVehicle(entityTracker, clientPlayer);
             final VehiclePredictionStorage vehicleStorage = wrapper.user().get(VehiclePredictionStorage.class);
-            final VehiclePrediction vehiclePrediction = vehicleStorage != null ? vehicleStorage.take(vehicle, prediction) : null;
+            final CompletedPredictions predictions = completedPredictions(predictionStorage, vehicleStorage, vehicle, clientPlayer.javaPosition());
+            final PlayerPrediction prediction = predictions.player();
+            final VehiclePrediction vehiclePrediction = predictions.vehicle();
             if (vehiclePrediction != null) {
                 vehicle.setPredictedJavaPosition(vehiclePrediction.position());
             }
@@ -904,7 +942,7 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.VAR_INT, NewInteractionModel.Touch.getValue()); // interaction mode
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().x()); // interact pitch
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().y()); // interact yaw
-            predictionStorage.remember(clientPlayer.age(), prediction);
+            predictionStorage.remember(clientPlayer.age(), predictions.clockFrame());
             wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, (long) clientPlayer.age()); // tick
             wrapper.write(BedrockTypes.POSITION_3F, velocity); // delta
             final BedrockInventoryTransaction itemInteraction = clientPlayer.authInputItemInteraction();
@@ -1011,6 +1049,16 @@ public final class ClientPlayerPackets {
         });
     }
 
+    static CompletedPredictions completedPredictions(final PlayerPredictionStorage players, final VehiclePredictionStorage vehicles,
+                                                    final Entity vehicle, final Position3f playerPosition) {
+        final PlayerPrediction frame = players.take();
+        final PlayerPrediction player = frame != null && frame.matches(playerPosition) ? frame : null;
+        // Passenger position packets update the vehicle, so the tracked rider position can be stale.
+        // Validate the vehicle itself while retaining the shared frame identity for the input clock.
+        final VehiclePrediction mounted = vehicles != null ? vehicles.take(vehicle, frame) : null;
+        return new CompletedPredictions(player, mounted, vehicle == null ? player : mounted != null ? frame : null);
+    }
+
     private static void swapOffhand(final PacketWrapper wrapper) {
         if (wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()) {
             InventoryPackets.swapOffhand(wrapper.user());
@@ -1045,6 +1093,9 @@ public final class ClientPlayerPackets {
     }
 
     private ClientPlayerPackets() {
+    }
+
+    record CompletedPredictions(PlayerPrediction player, VehiclePrediction vehicle, PlayerPrediction clockFrame) {
     }
 
 }

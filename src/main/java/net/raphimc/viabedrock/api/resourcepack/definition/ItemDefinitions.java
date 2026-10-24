@@ -129,11 +129,6 @@ public class ItemDefinitions {
                     }
                 }
             }
-            if (components.get("minecraft:display_name") instanceof CompoundTag displayName) {
-                if (displayName.get("value") instanceof StringTag value) {
-                    itemDefinition.displayNameComponent = value.getValue();
-                }
-            }
         }
         this.items.put(identifier, itemDefinition);
     }
@@ -167,7 +162,8 @@ public class ItemDefinitions {
         }
 
         public String displayNameComponent() {
-            return this.displayNameComponent;
+            // ComponentItem's native description getter ignores an empty override.
+            return this.displayNameComponent == null || this.displayNameComponent.isEmpty() ? null : this.displayNameComponent;
         }
 
         public ItemUseModifiers useModifiers() {

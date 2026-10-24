@@ -56,8 +56,8 @@ class NativeBlockViewTest {
         assertNull(view.block(-31, -63, -47));
         view.accept(new NativeBlockIdentifiers.Reset(0, -64, 384, 0));
         view.accept(new NativeBlockIdentifiers.Dictionary(0, List.of(
-                new NativeBlockIdentifiers.Name(1, "test:native_carrier_a", Map.of("variant", "a")),
-                new NativeBlockIdentifiers.Name(2, "test:native_carrier_b", Map.of("variant", "b")))));
+                new NativeBlockIdentifiers.Name(1, "test:native_carrier_a", Map.of("variant", "a"), -1),
+                new NativeBlockIdentifiers.Name(2, "test:native_carrier_b", Map.of("variant", "b"), -1))));
         view.accept(new NativeBlockIdentifiers.Section(0, -2, -4, -3, 0, NativeBlockSection.create(index -> 1)));
         final BlockPosition position = new BlockPosition(-31, -63, -47);
         view.accept(new NativeBlockIdentifiers.Update(1, position, 0, 2));
@@ -85,7 +85,7 @@ class NativeBlockViewTest {
         final var section = NativeBlockSection.create(index -> index * 17 - 4096);
         final List<NativeBlockIdentifiers> messages = List.of(
                 new NativeBlockIdentifiers.Reset(0, -64, 384, 0),
-                new NativeBlockIdentifiers.Dictionary(0, List.of(new NativeBlockIdentifiers.Name(Integer.MIN_VALUE, "test:custom", Map.of("test:mode", "mixed_α")))),
+                new NativeBlockIdentifiers.Dictionary(0, List.of(new NativeBlockIdentifiers.Name(Integer.MIN_VALUE, "test:custom", Map.of("test:mode", "mixed_α"), 1234))),
                 new NativeBlockIdentifiers.Section(0, -5, -4, 7, 1, section),
                 new NativeBlockIdentifiers.Update(0, new BlockPosition(-79, -62, 115), 1, Integer.MAX_VALUE),
                 new NativeBlockIdentifiers.Forget(0, -5, 7));
@@ -117,9 +117,9 @@ class NativeBlockViewTest {
     @Test
     void keepsLayersAndSameNamedStatesIndependentAcrossSnapshotsAndChanges() {
         final var view = new NativeBlockView();
-        final var primary = new NativeBlockIdentifiers.Name(-17, "test:state", Map.of("variant", "primary"));
-        final var extra = new NativeBlockIdentifiers.Name(41, "test:state", Map.of("variant", "extra", "liquid_depth", "0"));
-        final var changed = new NativeBlockIdentifiers.Name(43, "test:state", Map.of("variant", "changed"));
+        final var primary = new NativeBlockIdentifiers.Name(-17, "test:state", Map.of("variant", "primary"), -1);
+        final var extra = new NativeBlockIdentifiers.Name(41, "test:state", Map.of("variant", "extra", "liquid_depth", "0"), -1);
+        final var changed = new NativeBlockIdentifiers.Name(43, "test:state", Map.of("variant", "changed"), -1);
         final var position = new BlockPosition(-31, -63, -47);
         view.accept(new NativeBlockIdentifiers.Reset(0, -64, 384, Integer.MIN_VALUE));
         view.accept(new NativeBlockIdentifiers.Dictionary(0, List.of(primary, extra, changed)));
@@ -148,12 +148,50 @@ class NativeBlockViewTest {
     }
 
     @Test
+    void selectsTheNativeFluidLayerWithoutInferringFromTheJavaCarrier() {
+        final var view = new NativeBlockView();
+        final var position = new BlockPosition(-17, -1, -33);
+        final var definitions = List.of(
+                new NativeBlockIdentifiers.Name(0, "minecraft:air", Map.of(), -1),
+                new NativeBlockIdentifiers.Name(1, "minecraft:bedrock", Map.of(), -1),
+                new NativeBlockIdentifiers.Name(2, "minecraft:water", Map.of("liquid_depth", "0"), 100),
+                new NativeBlockIdentifiers.Name(3, "minecraft:flowing_water", Map.of("liquid_depth", "5"), 105),
+                new NativeBlockIdentifiers.Name(4, "minecraft:lava", Map.of("liquid_depth", "8"), 208),
+                new NativeBlockIdentifiers.Name(5, "minecraft:snow_layer", Map.of(), -1),
+                new NativeBlockIdentifiers.Name(6, "minecraft:air", Map.of(), -1));
+        assertNull(view.fluidJavaId(position.x(), position.y(), position.z()));
+        view.accept(new NativeBlockIdentifiers.Reset(0, -64, 384, 0));
+        view.accept(new NativeBlockIdentifiers.Dictionary(0, definitions));
+        view.accept(new NativeBlockIdentifiers.Section(0, -2, -1, -3, 0, NativeBlockSection.create(index -> 0)));
+        for (final var primary : definitions) {
+            for (final var secondary : definitions) {
+                view.accept(new NativeBlockIdentifiers.Update(0, position, 0, primary.state()));
+                view.accept(new NativeBlockIdentifiers.Update(0, position, 1, secondary.state()));
+                final var selected = secondary.identifier().equals("minecraft:air") ? primary : secondary;
+                assertEquals(selected.fluidJavaId(), view.fluidJavaId(position.x(), position.y(), position.z()));
+                assertEquals(-1, view.fluidJavaId(position.x(), -65, position.z()));
+                assertEquals(-1, view.fluidJavaId(position.x(), 320, position.z()));
+                assertEquals(-1, view.fluidJavaId(0, position.y(), 0));
+            }
+        }
+        view.accept(new NativeBlockIdentifiers.Update(0, position, 1, Integer.MIN_VALUE));
+        assertNull(view.fluidJavaId(position.x(), position.y(), position.z()));
+        view.accept(new NativeBlockIdentifiers.Dictionary(0, List.of(
+                new NativeBlockIdentifiers.Name(Integer.MIN_VALUE, "", Map.of(), -1))));
+        assertNull(view.fluidJavaId(position.x(), position.y(), position.z()));
+        view.accept(new NativeBlockIdentifiers.Forget(0, -2, -3));
+        assertEquals(-1, view.fluidJavaId(position.x(), position.y(), position.z()));
+        view.clear();
+        assertNull(view.fluidJavaId(position.x(), position.y(), position.z()));
+    }
+
+    @Test
     void boundsDictionaryBytesAndCopiesStateProperties() {
         final Map<String, String> properties = new HashMap<>();
         for (int index = 0; index < 64; index++) {
             properties.put("€".repeat(250) + index, "€".repeat(256));
         }
-        final var name = new NativeBlockIdentifiers.Name(17, "test:block", properties);
+        final var name = new NativeBlockIdentifiers.Name(17, "test:block", properties, -1);
         properties.clear();
         assertEquals(64, name.properties().size());
         final var buffer = Unpooled.buffer();
@@ -164,13 +202,14 @@ class NativeBlockViewTest {
             assertTrue(name.encodedSize() * 3 > NativeBlockIdentifiers.MAX_DICTIONARY_BYTES);
             assertThrows(IllegalArgumentException.class, () -> new NativeBlockIdentifiers.Dictionary(0, List.of(name, name, name)));
             buffer.clear();
-            Types.VAR_INT.writePrimitive(buffer, 2);
+            Types.VAR_INT.writePrimitive(buffer, 3);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             buffer.writeByte(4);
             Types.VAR_INT.writePrimitive(buffer, 0);
             Types.VAR_INT.writePrimitive(buffer, 1);
             buffer.writeInt(17);
             Types.STRING.write(buffer, "test:block");
+            buffer.writeInt(-1);
             Types.VAR_INT.writePrimitive(buffer, 65);
             assertThrows(IllegalArgumentException.class, () -> NativeBlockIdentifiers.TYPE.read(buffer));
         } finally {
@@ -192,11 +231,11 @@ class NativeBlockViewTest {
         assertThrows(IllegalArgumentException.class, () -> new NativeBlockIdentifiers.Update(0, new BlockPosition(0, 0, 0), -1, 0));
         final var buffer = Unpooled.buffer();
         try {
-            Types.VAR_INT.writePrimitive(buffer, 2);
+            Types.VAR_INT.writePrimitive(buffer, 3);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION + 1);
             assertThrows(IllegalArgumentException.class, () -> NativeBlockIdentifiers.TYPE.read(buffer));
             buffer.clear();
-            Types.VAR_INT.writePrimitive(buffer, 2);
+            Types.VAR_INT.writePrimitive(buffer, 3);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             buffer.writeByte(1);
             Types.VAR_INT.writePrimitive(buffer, 0);

@@ -18,12 +18,12 @@ import java.util.List;
 public record CameraFollowState(long sequence, long epoch, long positionSequence, long activePreset,
                                 long attachmentSequence, Long actorUniqueId, float playerOriginOffset, List<Preset> presets) {
 
-    public static final String CHANNEL = "viabedrock:camera_follow";
+    public static final String CHANNEL = "viabedrock:camera_follow_v2";
     public static final int MAX_PRESETS = 4096;
     public static final Type<CameraFollowState> TYPE = new Type<>(CameraFollowState.class) {
         @Override
         public CameraFollowState read(final ByteBuf b) {
-            if (b.readableBytes() > 1 << 20 || Types.VAR_INT.readPrimitive(b) != 1) {
+            if (b.readableBytes() > 1 << 20 || Types.VAR_INT.readPrimitive(b) != 2) {
                 throw new IllegalArgumentException("Unsupported camera follow state");
             }
             final long sequence = b.readLong();
@@ -40,7 +40,7 @@ public record CameraFollowState(long sequence, long epoch, long positionSequence
             final var presets = new ArrayList<Preset>(count);
             for (int i = 0; i < count; i++) {
                 presets.add(new Preset(b.readLong(), b.readLong(), b.readFloat(), b.readFloat(), b.readFloat(),
-                        b.readFloat(), b.readFloat(), new Vector(b.readFloat(), b.readFloat(), b.readFloat()), b.readFloat(), b.readFloat()));
+                        b.readFloat(), b.readFloat(), new Vector(b.readFloat(), b.readFloat(), b.readFloat()), b.readFloat(), b.readFloat(), b.readBoolean()));
             }
             if (b.isReadable()) {
                 throw new IllegalArgumentException("Trailing camera follow fields");
@@ -50,7 +50,7 @@ public record CameraFollowState(long sequence, long epoch, long positionSequence
 
         @Override
         public void write(final ByteBuf b, final CameraFollowState s) {
-            Types.VAR_INT.writePrimitive(b, 1);
+            Types.VAR_INT.writePrimitive(b, 2);
             b.writeLong(s.sequence).writeLong(s.epoch).writeLong(s.positionSequence).writeLong(s.activePreset).writeLong(s.attachmentSequence);
             b.writeBoolean(s.actorUniqueId != null);
             if (s.actorUniqueId != null) {
@@ -61,7 +61,7 @@ public record CameraFollowState(long sequence, long epoch, long positionSequence
             for (final var p : s.presets) {
                 b.writeLong(p.id).writeLong(p.rotationSequence).writeFloat(p.radius).writeFloat(p.pitch).writeFloat(p.yaw)
                         .writeFloat(p.viewX).writeFloat(p.viewY).writeFloat(p.entityOffset.x()).writeFloat(p.entityOffset.y()).writeFloat(p.entityOffset.z())
-                        .writeFloat(p.minYaw).writeFloat(p.maxYaw);
+                        .writeFloat(p.minYaw).writeFloat(p.maxYaw).writeBoolean(p.fixed);
             }
         }
     };
@@ -84,7 +84,7 @@ public record CameraFollowState(long sequence, long epoch, long positionSequence
     }
 
     public record Preset(long id, long rotationSequence, float radius, float pitch, float yaw, float viewX, float viewY,
-                         Vector entityOffset, float minYaw, float maxYaw) {
+                         Vector entityOffset, float minYaw, float maxYaw, boolean fixed) {
         public Preset {
             if (id < 0 || rotationSequence < 0 || !Float.isFinite(radius) || radius < 0 || !Float.isFinite(pitch) || !Float.isFinite(yaw)
                     || !Float.isFinite(viewX) || !Float.isFinite(viewY) || entityOffset == null || !Float.isFinite(minYaw) || !Float.isFinite(maxYaw) || minYaw > maxYaw) {

@@ -37,10 +37,13 @@ public final class CookingUi {
         this.title = title;
     }
 
-    public JsonObject exportProgram(final Family family, final ContainerUi.Title title) {
-        Objects.requireNonNull(family);
-        Objects.requireNonNull(title);
-        final JsonObject exported = this.program.export(Set.of(family.host, "furnace.furnace_panel"), new JsonPrimitive(title.raw()));
+    public JsonObject exportProgram(final MenuView menu) {
+        final Family family = menu.family;
+        final ContainerUi.Title title = menu.title;
+        final JsonObject controller = new JsonObject();
+        controller.addProperty("$container_title", title.raw());
+        controller.addProperty("#tab_label_text", menu.book.tabLabel);
+        final JsonObject exported = this.program.export(Set.of(family.host, "furnace.furnace_panel"), controller);
         if (!exported.getAsJsonObject("definitions").has(family.host)) {
             throw new IllegalArgumentException("Missing native cooking host");
         }
@@ -76,9 +79,10 @@ public final class CookingUi {
         if (this.family != null && menu.family != this.family) {
             throw new IllegalArgumentException("Cooking program belongs to another family");
         }
-        final var resolved = this.program.resolveScreen(menu.family.host, "furnace.furnace_panel",
+        final var resolved = this.program.resolve(menu.family.host,
                 new Controller(menu, this.title == null ? menu.title : this.title));
-        if (resolved.root() == null || !resolved.requiredDefinitions().contains(menu.family.host) || !resolved.missingTemplates().isEmpty()) {
+        if (resolved.root() == null || !"screen".equals(UiExpression.text(resolved.root().get("type")))
+                || !resolved.requiredDefinitions().contains(menu.family.host) || !resolved.missingTemplates().isEmpty()) {
             throw new IllegalArgumentException("Incomplete native cooking program");
         }
         final JsonObject scene = new JsonObject();
@@ -103,7 +107,7 @@ public final class CookingUi {
                 || !scene.getAsJsonArray("missing_templates").isEmpty()) {
             throw new IllegalArgumentException("Incomplete native cooking scene");
         }
-        final Set<Integer> available = new HashSet<>();
+        final List<Integer> available = new ArrayList<>();
         for (final Recipe recipe : book.recipes()) {
             if (book.visibleRecipes.contains(recipe.id)) {
                 available.add(recipe.id);
@@ -130,7 +134,7 @@ public final class CookingUi {
     }
 
     private static void collectActions(final JsonObject node, final boolean parentVisible, final boolean parentEnabled,
-                                       final Set<Integer> available, final Map<Integer, Set<String>> actions, final Set<JsonObject> owners) {
+                                       final List<Integer> available, final Map<Integer, Set<String>> actions, final Set<JsonObject> owners) {
         if (!owners.contains(node)) {
             return;
         }
@@ -147,9 +151,10 @@ public final class CookingUi {
                     || node.has("inventory_slot") || node.has("inventory_actions") || !node.get("recipe_actions").isJsonArray()) {
                 throw new IllegalArgumentException("Unbound native cooking recipe control");
             }
-            final int id = node.get("recipe_id").getAsBigDecimal().intValueExact();
-            if (!available.contains(id)) {
-                throw new IllegalArgumentException("Native cooking control refers to an unavailable recipe");
+            final int id = recipeInteger(node.get("recipe_id"));
+            final int index = recipeInteger(node.get("collection_index"));
+            if (index < 0 || index >= available.size() || available.get(index) != id) {
+                throw new IllegalArgumentException("Native cooking control does not match its collection cell");
             }
             for (final JsonElement value : node.getAsJsonArray("recipe_actions")) {
                 final JsonObject mapping = value.getAsJsonObject();
@@ -167,6 +172,22 @@ public final class CookingUi {
             for (final JsonElement child : node.getAsJsonArray("children")) {
                 collectActions(child.getAsJsonObject(), visible, enabled, available, actions, owners);
             }
+        }
+    }
+
+    private static int recipeInteger(final JsonElement value) {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+            throw new IllegalArgumentException("Invalid native cooking control integer");
+        }
+        // JsonCpp distinguishes integer values from integral reals such as 7.0.
+        final String encoded = value.getAsString();
+        if (encoded.indexOf('.') >= 0 || encoded.indexOf('e') >= 0 || encoded.indexOf('E') >= 0) {
+            throw new IllegalArgumentException("Invalid native cooking control integer");
+        }
+        try {
+            return value.getAsBigDecimal().intValueExact();
+        } catch (final ArithmeticException invalid) {
+            throw new IllegalArgumentException("Native cooking control integer is out of range", invalid);
         }
     }
 
@@ -307,6 +328,13 @@ public final class CookingUi {
         private Controller(final MenuView menu, final ContainerUi.Title title) {
             super(3, menu.slots, menu.cursor, title, true);
             this.selection = menu.book.selection;
+            this.globals.put("$food_index", new JsonPrimitive(1));
+            this.globals.put("$items_index", new JsonPrimitive(2));
+            this.globals.put("$blocks_index", new JsonPrimitive(3));
+            this.globals.put("$search_index", new JsonPrimitive(4));
+            this.globals.put("$inventory_index", new JsonPrimitive(5));
+            this.globals.put("$survival_layout_index", new JsonPrimitive(1));
+            this.globals.put("$recipe_book_layout_index", new JsonPrimitive(2));
             this.registerSingleton("furnace_ingredient_items", 0, "");
             this.registerSingleton("furnace_fuel_items", 1, "");
             this.registerSingleton("furnace_output_items", 2, "");

@@ -36,6 +36,8 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.ActorMotionCommand;
+import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
 import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -68,6 +70,8 @@ import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
+import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -262,11 +266,15 @@ public final class EntityPackets {
                 return;
             }
 
+            entity.retainSpatialUpdate(position, new Position3f(pitch, yaw, headYaw), flags, 0);
+
+            if (!teleported && !forceMoveLocalEntity
+                    && (entity == entityTracker.getClientPlayer() || entityTracker.isLocallyControlledVehicle(entity))) {
+                wrapper.cancel();
+                return;
+            }
             if (entity == entityTracker.getClientPlayer()) {
-                if (!teleported && !forceMoveLocalEntity) {
-                    wrapper.cancel();
-                    return;
-                }
+                entity.admitSpatialUpdate(position, flags, 0);
                 entity.setPosition(position);
 
                 if (teleported) {
@@ -287,6 +295,7 @@ public final class EntityPackets {
                 return;
             }
 
+            entity.admitSpatialUpdate(position, flags, 0);
             entity.setPosition(position);
             entity.setRotation(new Position3f(pitch, yaw, headYaw));
             entity.setOnGround(onGround);
@@ -323,8 +332,8 @@ public final class EntityPackets {
             final boolean onGround = wrapper.read(Types.BOOLEAN);
             final boolean teleported = wrapper.read(Types.BOOLEAN); // If the position shouldn't be interpolated
             final boolean forceMoveLocalEntity = wrapper.read(Types.BOOLEAN);
-            wrapper.read(Types.BOOLEAN); // force completion
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // ticks
+            final boolean forceCompletion = wrapper.read(Types.BOOLEAN);
+            final long interpolationTicks = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
             if (entity == null) {
@@ -332,12 +341,25 @@ public final class EntityPackets {
                 return;
             }
 
+            final Position3f position = mergePosition(entity.lastReceivedPosition(), hasX, x, hasY, y, hasZ, z);
+            final Position3f previousRotation = entity.lastReceivedRotation();
+            final Position3f rotation = new Position3f(
+                    hasPitch ? MathUtil.byte2Float(pitch) : previousRotation.x(),
+                    hasYaw ? MathUtil.byte2Float(yaw) : previousRotation.y(),
+                    hasHeadYaw ? MathUtil.byte2Float(headYaw) : previousRotation.z());
+            // The native delta handler builds an absolute payload with its reserved flag bits set.
+            final short flags = (short) (0xF0 | (onGround ? 1 : 0) | (teleported ? 2 : 0)
+                    | (forceMoveLocalEntity ? 4 : 0) | (forceCompletion ? 8 : 0));
+            entity.retainSpatialUpdate(position, rotation, flags, interpolationTicks);
+
+            if (!teleported && !forceMoveLocalEntity
+                    && (entity == entityTracker.getClientPlayer() || entityTracker.isLocallyControlledVehicle(entity))) {
+                wrapper.cancel();
+                return;
+            }
             if (entity == entityTracker.getClientPlayer()) {
-                if (!teleported && !forceMoveLocalEntity) {
-                    wrapper.cancel();
-                    return;
-                }
-                entity.setPosition(mergePosition(entity.position(), hasX, x, hasY, y, hasZ, z));
+                entity.admitSpatialUpdate(position, flags, interpolationTicks);
+                entity.setPosition(position);
                 if (teleported) {
                     wrapper.setPacketType(ClientboundPackets26_3.PLAYER_POSITION);
                     entityTracker.getClientPlayer().writePlayerPositionPacketToClient(wrapper, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
@@ -356,15 +378,10 @@ public final class EntityPackets {
                 return;
             }
 
-            entity.setPosition(mergePosition(entity.position(), hasX, x, hasY, y, hasZ, z));
-            if (hasPitch) {
-                entity.setRotation(new Position3f(MathUtil.byte2Float(pitch), entity.rotation().y(), entity.rotation().z()));
-            }
-            if (hasYaw) {
-                entity.setRotation(new Position3f(entity.rotation().x(), MathUtil.byte2Float(yaw), entity.rotation().z()));
-            }
+            entity.admitSpatialUpdate(position, flags, interpolationTicks);
+            entity.setPosition(position);
+            entity.setRotation(rotation);
             if (hasHeadYaw) {
-                entity.setRotation(new Position3f(entity.rotation().x(), entity.rotation().y(), MathUtil.byte2Float(headYaw)));
                 PacketFactory.sendJavaRotateHead(wrapper.user(), entity);
             }
             entity.setOnGround(onGround);
@@ -383,8 +400,8 @@ public final class EntityPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_MOTION, ClientboundPackets26_3.SET_ENTITY_MOTION, wrapper -> {
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
             final Position3f motion = wrapper.read(BedrockTypes.POSITION_3F); // motion
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
-            writeEntityMotion(wrapper, entityRuntimeId, motion);
+            final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+            writeTickedEntityMotion(wrapper, entityRuntimeId, motion, tick);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.MOTION_PREDICTION_HINTS, ClientboundPackets26_3.SET_ENTITY_MOTION, wrapper -> {
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
@@ -761,6 +778,39 @@ public final class EntityPackets {
             State.CONFIGURATION, SYNC_ENTITY_PROPERTY_HANDLER,
             State.PLAY, SYNC_ENTITY_PROPERTY_HANDLER
         );
+    }
+
+    private static void writeTickedEntityMotion(final PacketWrapper wrapper, final long runtimeId, final Position3f motion, final long tick) {
+        final EntityTracker tracker = wrapper.user().get(EntityTracker.class);
+        final Entity entity = tracker.getEntityByRid(runtimeId);
+        final PlayerPredictionStorage predictions = wrapper.user().get(PlayerPredictionStorage.class);
+        final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+        if (entity == null || tick == 0 || predictions == null || predictions.inputFrame() < 0
+                || channels == null || !channels.hasChannel(ActorMotionCommand.CHANNEL)
+                || entity != tracker.getClientPlayer() && !tracker.isLocallyControlledVehicle(entity)) {
+            writeEntityMotion(wrapper, runtimeId, motion);
+            return;
+        }
+        long vehicleEpoch = -1;
+        if (entity != tracker.getClientPlayer()) {
+            final VehiclePredictionStorage vehicles = wrapper.user().get(VehiclePredictionStorage.class);
+            final var context = vehicles == null ? null : vehicles.context();
+            if (context == null || context.vehicle() == null || context.vehicle().javaId() != entity.javaId()
+                    || context.vehicle().runtimeId() != entity.runtimeId() || context.vehicle().uniqueId() != entity.uniqueId()
+                    || !context.vehicle().javaUuid().equals(entity.javaUuid())
+                    || !context.vehicle().lifetime().equals(entity.nativeActorSnapshot().lifetime())) {
+                writeEntityMotion(wrapper, runtimeId, motion);
+                return;
+            }
+            vehicleEpoch = context.epoch();
+        }
+        final long retainedTick = Long.compareUnsigned(tick, predictions.oldestInputTick()) < 0 ? predictions.oldestInputTick() : tick;
+        final var timing = new MovementCorrectionTiming(tick, predictions.inputTick(), predictions.inputFrame(),
+                predictions.oldestInputTick(), predictions.clientFrame(retainedTick + 1));
+        wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+        wrapper.write(Types.STRING, ActorMotionCommand.CHANNEL);
+        wrapper.write(ActorMotionCommand.TYPE, new ActorMotionCommand(entity.javaId(), entity.javaUuid(),
+                entity.nativeActorSnapshot().lifetime(), vehicleEpoch, timing, motion));
     }
 
     private static Entity writeEntityMotion(final PacketWrapper wrapper, final long runtimeId, final Position3f motion) {

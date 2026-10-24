@@ -199,8 +199,9 @@ public class BedrockProtocol
         user.put(new InventoryTracker(user));
         user.put(new NpcDialogueStorage());
         user.put(new InventoryRequestTracker(user));
+        user.put(new PlayerInventoryScreenTracker(user));
         user.put(new CraftingDataTracker(user));
-        user.put(new FurnaceOptionsStorage());
+        user.put(new InventoryOptionsStorage());
         user.put(new BreakingTracker(user));
 
         user.put(new InventoryTransactionRewriter(user));

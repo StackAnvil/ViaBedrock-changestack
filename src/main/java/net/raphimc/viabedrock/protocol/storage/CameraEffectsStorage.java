@@ -344,7 +344,7 @@ public final class CameraEffectsStorage extends StoredObject {
             return;
         }
         final CameraPositionState state = this.position.state();
-        if (state.mode() == CameraPositionState.Mode.FOLLOW_ORBIT && !this.canSend(CameraFollowState.CHANNEL)) {
+        if (state.mode() == CameraPositionState.Mode.BOOM && !this.canSend(CameraFollowState.CHANNEL)) {
             return;
         }
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());

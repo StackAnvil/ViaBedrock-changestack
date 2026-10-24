@@ -40,9 +40,9 @@ public class ModelDefinitions {
                     for (BedrockGeometryModel bedrockGeometry : BedrockGeometryParser.parse(pack.content().getString(modelPath))) {
                         if (modelPath.startsWith("models/entity/")) {
                             this.entityModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
-                        } else if (modelPath.startsWith("models/blocks/") || modelPath.startsWith("models/block/")) {
-                            this.blockModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
                         }
+                        // Blocks resolve geometry by identifier, including models stored with entities.
+                        this.blockModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
                     }
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse model definition " + modelPath + " in pack " + pack.key(), e);

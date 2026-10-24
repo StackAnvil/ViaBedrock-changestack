@@ -31,17 +31,22 @@ public final class CameraFollowRuntime {
         }
         if (this.state == null || next.attachmentSequence() != this.state.attachmentSequence()) {
             this.attachmentLifetime = null;
+            this.instances.values().forEach(instance -> instance.attachmentRetired = false);
         }
         final var ids = new HashSet<Long>();
         for (final var preset : next.presets()) {
             ids.add(preset.id());
             final var instance = this.instances.computeIfAbsent(preset.id(), id -> new Instance(preset));
-            if (!instance.preset.equals(preset)) {
+            if (instance.preset.fixed() != preset.fixed()) {
+                this.instances.put(preset.id(), new Instance(preset));
+                continue;
+            }
+            if (!instance.preset.equals(preset) && !preset.fixed()) {
                 final var target = instance.preset.rotationSequence() == preset.rotationSequence()
                         ? new CameraOrbit.Target(preset.radius(), instance.orbit.target().yaw(), instance.orbit.target().polar()) : target(preset);
                 instance.orbit = new CameraOrbit(settings(preset), instance.orbit.state(), target);
-                instance.preset = preset;
             }
+            instance.preset = preset;
         }
         this.instances.keySet().retainAll(ids);
         this.state = next;
@@ -52,7 +57,7 @@ public final class CameraFollowRuntime {
             return false;
         }
         final var active = this.instances.get(this.state.activePreset());
-        if (active == null) {
+        if (active == null || active.preset.fixed()) {
             return false;
         }
         active.orbit.input(pitchDelta, yawDelta);
@@ -64,25 +69,35 @@ public final class CameraFollowRuntime {
             return;
         }
         final boolean attached = this.state.actorUniqueId() != null;
-        final Actor actor = attached ? actors.apply(this.state.actorUniqueId()) : localPlayer;
-        if (actor == null) {
-            return;
-        }
-        if (attached) {
-            if (this.attachmentLifetime == null) {
-                this.attachmentLifetime = actor.lifetime;
-            }
-            if (!this.attachmentLifetime.equals(actor.lifetime)) {
-                return;
-            }
+        final Actor attachedActor = attached ? actors.apply(this.state.actorUniqueId()) : null;
+        final boolean lost = attached && this.attachmentLifetime != null
+                && (attachedActor == null || !this.attachmentLifetime.equals(attachedActor.lifetime));
+        if (attached && attachedActor != null && this.attachmentLifetime == null) {
+            this.attachmentLifetime = attachedActor.lifetime;
         }
         for (final var instance : this.instances.values()) {
             final var p = instance.preset;
-            final Vector origin = attached ? actor.origin : actor.origin.add(new Vector(0, this.state.playerOriginOffset(), 0));
-            final var localPoint = attached ? actor.center.subtract(origin) : Vector.ZERO;
-            final Vector pivot = origin.add(attachment(localPoint, p.entityOffset(), actor.yaw));
-            instance.orbit.input(0, 0);
-            final Vector position = instance.orbit.advance(delta, pivot, instance.renderedPosition != null ? instance.renderedPosition : pivot, Float.MAX_VALUE);
+            // Fixed-boom drops its failed weak attachment. Orbit retains its component and previous pose.
+            if (lost && p.fixed()) {
+                instance.attachmentRetired = true;
+            }
+            final boolean useAttachment = attached && !instance.attachmentRetired;
+            final Actor actor = useAttachment ? attachedActor : localPlayer;
+            if (actor == null || actor.sample == null || useAttachment && lost) {
+                continue;
+            }
+            final Sample sample = actor.sample;
+            final Vector origin = useAttachment ? sample.origin : sample.origin.add(new Vector(0, this.state.playerOriginOffset(), 0));
+            final var localPoint = useAttachment ? sample.center.subtract(origin) : Vector.ZERO;
+            final float attachmentYaw = p.fixed() ? CameraFixedBoom.attachmentYaw(p.yaw()) : sample.yaw;
+            final Vector pivot = origin.add(attachment(localPoint, p.entityOffset(), attachmentYaw));
+            final Vector position;
+            if (p.fixed()) {
+                position = pivot.add(CameraFixedBoom.offset(p.radius(), p.pitch(), p.yaw()));
+            } else {
+                instance.orbit.input(0, 0);
+                position = instance.orbit.advance(delta, pivot, instance.renderedPosition != null ? instance.renderedPosition : pivot, Float.MAX_VALUE);
+            }
             final Vector boom = position.subtract(pivot);
             final float squared = boom.x() * boom.x() + boom.y() * boom.y() + boom.z() * boom.z();
             if (squared < Math.ulp(1F)) {
@@ -95,7 +110,7 @@ public final class CameraFollowRuntime {
             instance.orientation = CameraTargetTracker.lookAt(direction, instance.orientation);
             // The pinned camera definition's near plane supplies avoidance clearance.
             // Native samples the subject origin, then avoids around the pivot including its view offset.
-            instance.renderedPosition = instance.avoidance.advance(delta, shiftedPivot, target, p.radius(), .025F,
+            instance.renderedPosition = instance.avoidance.advance(delta, shiftedPivot, target, p.fixed() ? null : p.radius(), .025F,
                     world.insideSolidBlock(origin), null, world);
         }
     }
@@ -146,11 +161,20 @@ public final class CameraFollowRuntime {
         return new CameraOrbit.Target(p.radius(), p.yaw() * CameraPose.DEGREES, -(p.pitch() * CameraPose.DEGREES - CameraPose.PI * .5F));
     }
 
-    /** Translated entity position and native physical center, sampled at the same render time. */
-    public record Actor(UUID lifetime, Vector origin, Vector center, float yaw) {
+    /** Native actor identity stays available while its render entity or physical bounds are pending. */
+    public record Actor(UUID lifetime, Sample sample) {
         public Actor {
-            if (lifetime == null || origin == null || center == null || !Float.isFinite(yaw)) {
+            if (lifetime == null) {
                 throw new IllegalArgumentException("Invalid follow actor");
+            }
+        }
+    }
+
+    /** Translated entity position and native physical center, sampled at the same render time. */
+    public record Sample(Vector origin, Vector center, float yaw) {
+        public Sample {
+            if (origin == null || center == null || !Float.isFinite(yaw)) {
+                throw new IllegalArgumentException("Invalid follow actor sample");
             }
         }
     }
@@ -165,6 +189,7 @@ public final class CameraFollowRuntime {
         private final CameraAvoidance avoidance;
         private Vector renderedPosition;
         private Quaternion orientation;
+        private boolean attachmentRetired;
 
         private CameraPose pose(final float fov, final int renderingMode) {
             return this.renderedPosition == null ? null : new CameraPose(this.renderedPosition, this.orientation, fov, renderingMode);
@@ -173,8 +198,8 @@ public final class CameraFollowRuntime {
         private Instance(final CameraFollowState.Preset preset) {
             this.preset = preset;
             final var target = target(preset);
-            this.orbit = new CameraOrbit(settings(preset), new CameraOrbit.State(target.radius(), target.yaw(), target.polar(), 0, 0, 0), target);
-            this.avoidance = new CameraAvoidance(CameraAvoidance.Settings.followOrbit(), new CameraAvoidance.State(target.radius(), 0));
+            this.orbit = preset.fixed() ? null : new CameraOrbit(settings(preset), new CameraOrbit.State(target.radius(), target.yaw(), target.polar(), 0, 0, 0), target);
+            this.avoidance = new CameraAvoidance(CameraAvoidance.Settings.boom(), new CameraAvoidance.State(target.radius(), 0));
             this.orientation = CameraPose.fromDegrees(Vector.ZERO, preset.pitch(), preset.yaw() + 90, 0, 0).orientation();
         }
     }

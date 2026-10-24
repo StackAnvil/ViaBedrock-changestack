@@ -20,7 +20,8 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
-import net.raphimc.viabedrock.protocol.storage.FurnaceOptionsStorage;
+import net.raphimc.viabedrock.protocol.model.InventoryOptions;
+import net.raphimc.viabedrock.protocol.storage.InventoryOptionsStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -44,7 +45,7 @@ class FurnaceOptionsPacketTest {
         assertSame(ServerboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS,
                 ServerboundBedrockPackets.getPacket(351));
         final var fixture = new Fixture();
-        fixture.preferences.changeJavaBook(0, true, true);
+        fixture.preferences.changeJavaInventoryBook(false, true, true);
         fixture.preferences.apply(new FurnaceOptions(2, 3, true, 1));
         fixture.preferences.apply(new FurnaceOptions(3, 1, false, 2));
         final var packet = fixture.nativePacket(new FurnaceOptions(1, 4, true, 2));
@@ -74,8 +75,8 @@ class FurnaceOptionsPacketTest {
     @Test
     void unknownEnumsStayNativeAndDoNotResetUnrelatedJavaPreferences() {
         final var fixture = new Fixture();
-        fixture.preferences.changeJavaBook(0, true, false);
-        fixture.preferences.changeJavaBook(1, true, false);
+        fixture.preferences.changeJavaInventoryBook(false, true, false);
+        fixture.preferences.changeJavaFurnaceBook(1, true, false);
         final var none = fixture.nativePacket(new FurnaceOptions(0, 0, true, 0));
         InventoryPackets.handleFurnaceOptions(none);
         assertTrue(none.isCancelled());
@@ -95,7 +96,10 @@ class FurnaceOptionsPacketTest {
         assertTrue(invalid.isCancelled());
         final var crafting = fixture.javaPacket(0, true, true);
         InventoryPackets.handleJavaRecipeBookSettings(crafting);
-        assertTrue(crafting.isCancelled());
+        assertFalse(crafting.isCancelled());
+        assertSame(ServerboundBedrockPackets.SET_PLAYER_INVENTORY_OPTIONS, crafting.getPacketType());
+        assertEquals(new InventoryOptions(0, 0, true, 2, 0),
+                crafting.get(BedrockTypes.INVENTORY_OPTIONS, 0));
         assertEquals(new FurnaceOptions(0, 0, true, 0), fixture.preferences.options(0));
     }
 
@@ -113,7 +117,7 @@ class FurnaceOptionsPacketTest {
         final var reopened = fixture.nativePacket(new FurnaceOptions(2, 1, false, 2));
         InventoryPackets.handleFurnaceOptions(reopened);
         assertArrayEquals(new boolean[]{false, false, false, false, true, false, false, false}, snapshot(reopened));
-        assertNull(new FurnaceOptionsStorage().options(2));
+        assertNull(new InventoryOptionsStorage().options(2));
     }
 
     private static boolean[] snapshot(final PacketWrapper packet) {
@@ -125,11 +129,13 @@ class FurnaceOptionsPacketTest {
     }
 
     private static final class Fixture {
-        private final FurnaceOptionsStorage preferences = new FurnaceOptionsStorage();
+        private final InventoryOptionsStorage preferences = new InventoryOptionsStorage();
         private final UserConnection user = mock(UserConnection.class);
 
         private Fixture() {
-            when(this.user.get(FurnaceOptionsStorage.class)).thenReturn(this.preferences);
+            when(this.user.get(InventoryOptionsStorage.class)).thenReturn(this.preferences);
+            when(this.user.get(net.raphimc.viabedrock.protocol.storage.InventoryTracker.class))
+                    .thenReturn(mock(net.raphimc.viabedrock.protocol.storage.InventoryTracker.class));
             when(this.user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
             final var info = mock(com.viaversion.viaversion.api.connection.ProtocolInfo.class);
             when(this.user.getProtocolInfo()).thenReturn(info);

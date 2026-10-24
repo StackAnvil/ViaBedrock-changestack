@@ -5,6 +5,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import java.util.Set;
+import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;
 import com.viaversion.viaversion.api.connection.UserConnection;
 
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
@@ -54,7 +56,7 @@ final class NativeAutoPlacementRecoveryTest {
                         1,
                         9,
                         inventory.getInventoryContainer(),
-                        64);
+                        64, NativeAutoPlacementRecoveryTest::matches);
         final var previous =
                 new InventoryRequestStorage(
                         new ItemStackRequestInfo(
@@ -65,8 +67,8 @@ final class NativeAutoPlacementRecoveryTest {
                         7,
                         inventory.getHudContainer().copy(),
                         List.of(menu.copy(), inventory.getInventoryContainer().copy()));
-        menu.setItem(9, plan.sourceAfter());
-        inventory.getInventoryContainer().setItem(plan.destinationSlot(), plan.destinationAfter());
+        menu.setItem(9, plan.transfer().sourceAfter());
+        inventory.getInventoryContainer().setItem(plan.transfer().destinationSlot(), plan.transfer().destinationAfter());
         previous.capturePrediction(inventory);
         menu.setData(0, 13);
         requests.restoreRejectedRequest(previous);
@@ -78,8 +80,8 @@ final class NativeAutoPlacementRecoveryTest {
         check(
                 inventory.getHudContainer().getItem(0).amount() == 4
                         && inventory.getHudContainer().getItem(0).netId() == 5001);
-        menu.setItem(9, plan.sourceAfter());
-        inventory.getInventoryContainer().setItem(0, plan.destinationAfter());
+        menu.setItem(9, plan.transfer().sourceAfter());
+        inventory.getInventoryContainer().setItem(0, plan.transfer().destinationAfter());
         requests.applySuccessfulResponse(
                 new ItemStackResponseInfo(
                         ItemStackNetResult.Success,
@@ -104,6 +106,10 @@ final class NativeAutoPlacementRecoveryTest {
         check(
                 inventory.getHudContainer().getItem(0).amount() == 4
                         && inventory.getHudContainer().getItem(0).netId() == 5001);
+    }
+
+    private static boolean matches(final BedrockItem query, final BedrockItem candidate) {
+        return NativeItemStackMatcher.matches(query, candidate, ignored -> null, ignored -> Set.of());
     }
 
     private static BedrockItem item(final int count, final int netId) {

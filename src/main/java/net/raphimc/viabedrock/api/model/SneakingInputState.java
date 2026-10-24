@@ -18,4 +18,16 @@ public final class SneakingInputState {
         return inputScale;
     }
 
+    public State snapshot() {
+        return new State(this.swiftSneak.level(), this.scale);
+    }
+
+    public void restore(final State state) {
+        this.swiftSneak.restore(state.swiftSneakLevel());
+        this.scale = state.scale();
+    }
+
+    public record State(int swiftSneakLevel, float scale) {
+    }
+
 }

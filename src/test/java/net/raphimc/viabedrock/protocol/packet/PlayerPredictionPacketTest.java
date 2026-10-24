@@ -45,13 +45,13 @@ class PlayerPredictionPacketTest {
         final PlayerPrediction previous = new PlayerPrediction(42, Position3f.ZERO, new Position3f(0F, -0.022315647F, 0F),
                 new PlayerPosture(true, false, false), false, false, false, true, 1F);
         accept(user, previous);
-        final PlayerPrediction consumed = predictions.take(Position3f.ZERO);
+        final PlayerPrediction consumed = predictions.take();
         assertEquals(previous, consumed);
         predictions.remember(91, consumed);
         assertEquals(42, predictions.clientFrame(91));
 
         accept(user, previous);
-        final PlayerPrediction replay = predictions.take(Position3f.ZERO);
+        final PlayerPrediction replay = predictions.take();
         assertNull(replay);
         predictions.remember(92, replay);
         assertEquals(-1, predictions.clientFrame(92));
@@ -63,7 +63,7 @@ class PlayerPredictionPacketTest {
                 PlayerPosture.STANDING, true, true, true, false, 1F);
         accept(user, current);
         accept(user, previous);
-        final PlayerPrediction next = predictions.take(Position3f.ZERO);
+        final PlayerPrediction next = predictions.take();
         assertEquals(current, next);
         predictions.remember(93, next);
         assertEquals(43, predictions.clientFrame(93));

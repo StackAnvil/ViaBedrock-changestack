@@ -17,6 +17,16 @@ public final class FluidCurrent {
     private float y;
     private float z;
 
+    public State snapshot() {
+        return new State(this.x, this.y, this.z);
+    }
+
+    public void restore(final State state) {
+        this.x = state.x();
+        this.y = state.y();
+        this.z = state.z();
+    }
+
     public void reset() {
         this.x = this.y = this.z = 0F;
     }
@@ -39,6 +49,9 @@ public final class FluidCurrent {
         final float normalizedY = normalize ? this.y / length : 0F;
         final float normalizedZ = normalize ? this.z / length : 0F;
         return new Position3f(normalizedX * strength + motion.x(), normalizedY * strength + motion.y(), normalizedZ * strength + motion.z());
+    }
+
+    public record State(float x, float y, float z) {
     }
 
 }

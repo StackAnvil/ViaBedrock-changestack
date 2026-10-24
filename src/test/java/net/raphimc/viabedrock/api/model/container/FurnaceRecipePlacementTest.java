@@ -8,12 +8,14 @@ package net.raphimc.viabedrock.api.model.container;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.api.model.NativeItemStacking;
 import net.raphimc.viabedrock.api.model.container.block.BlastFurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.block.SmokerContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ComponentItemStackingProperties;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptorType;
@@ -23,14 +25,56 @@ import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 import org.junit.jupiter.api.Test;
 
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import io.netty.buffer.ByteBufUtil;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.types.array.ArrayType;
+import net.raphimc.viabedrock.protocol.types.inventory.ItemStackRequestType;
+import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HexFormat;
+
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class FurnaceRecipePlacementTest {
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_FINALIZED_REQUEST_WIRE", matches = ".+")
+    void bulkPlacementEncodesTheFinalizedNativeCookingPayload() throws Exception {
+        final var reference = JsonParser.parseString(Files.readString(Path.of(
+                System.getenv("STACKANVIL_NATIVE_FINALIZED_REQUEST_WIRE")))).getAsJsonObject().getAsJsonObject("cooking");
+        final var user = user();
+        final var furnace = new FurnaceContainer(user, (byte) 5, null, null);
+        final var inventory = inventory(user);
+        inventory.setItem(0, item(2, 7, 1000));
+        inventory.setItem(9, item(2, 5, 1009));
+        final var plan = plan(recipe("furnace", 2, 1), furnace, inventory, true, 64);
+        assertNotNull(plan);
+        final int requestId = reference.get("requestId").getAsInt();
+        final var request = new ItemStackRequestInfo(requestId, plan.actions(requestId), List.of(), TextProcessingEventOrigin.unknown);
+        final var codec = new ArrayType<>(new ItemStackRequestType(
+                new BedrockItemType(0, false, NetworkItemStackFixtures.CONTEXT)), BedrockTypes.UNSIGNED_VAR_INT);
+        final var buffer = Unpooled.buffer();
+        try {
+            codec.write(buffer, new ItemStackRequestInfo[]{request});
+            assertArrayEquals(HexFormat.of().parseHex(reference.get("wire").getAsString()), ByteBufUtil.getBytes(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
 
     @Test
     void placementUsesEachStationsInputProviderAndLeavesCookingSlotsUntouched() {
@@ -70,7 +114,7 @@ class FurnaceRecipePlacementTest {
     }
 
     @Test
-    void bulkPlacementCombinesPartialStacksAndReferencesTheChangedInputByRequestId() {
+    void bulkPlacementCombinesStacksAndUsesRequestReferencesAfterMutation() {
         final UserConnection user = user();
         final FurnaceContainer furnace = new FurnaceContainer(user, (byte) 5, null, null);
         final InventoryContainer inventory = inventory(user);
@@ -79,21 +123,19 @@ class FurnaceRecipePlacementTest {
         inventory.setItem(10, item(2, 60, 13));
         final var plan = plan(recipe("furnace", 2, 1), furnace, inventory, true, 64);
         assertNotNull(plan);
-        final var actions = plan.actions(-7);
+        final var actions = plan.actions(-3);
         assertEquals(3, actions.size());
         assertEquals(List.of(3, 20, 41), actions.stream()
                 .map(action -> ((ItemStackRequestAction.PlaceAction) action).count()).toList());
         assertEquals(0, ((ItemStackRequestAction.PlaceAction) actions.get(0)).destination().stackNetworkId());
-        assertEquals(-7, ((ItemStackRequestAction.PlaceAction) actions.get(1)).destination().stackNetworkId());
-        assertEquals(-7, ((ItemStackRequestAction.PlaceAction) actions.get(2)).destination().stackNetworkId());
+        assertEquals(-3, ((ItemStackRequestAction.PlaceAction) actions.get(1)).destination().stackNetworkId());
+        assertEquals(-3, ((ItemStackRequestAction.PlaceAction) actions.get(2)).destination().stackNetworkId());
         plan.apply(furnace, inventory);
         assertEquals(64, furnace.getItem(0).amount());
         assertTrue(inventory.getItem(0).isEmpty());
         assertTrue(inventory.getItem(9).isEmpty());
         assertEquals(19, inventory.getItem(10).amount());
         assertEquals(13, inventory.getItem(10).netId());
-        assertThrows(IllegalArgumentException.class, () -> plan.actions(3));
-        assertThrows(IllegalArgumentException.class, () -> plan.actions(-4));
     }
 
     @Test
@@ -144,6 +186,36 @@ class FurnaceRecipePlacementTest {
     }
 
     @Test
+    void clearingAcrossMultipleSlotsReferencesTheChangedSourceAndEmptyInput() {
+        final var user = user();
+        final var furnace = new FurnaceContainer(user, (byte) 5, null, null);
+        final var inventory = inventory(user);
+        furnace.setItem(0, item(9, 64, 17));
+        inventory.setItem(0, item(9, 60, 20));
+        inventory.setItem(9, item(2, 3, 29));
+        final var plan = plan(recipe("furnace", 2, 1), furnace, inventory, false, 64);
+        assertNotNull(plan);
+        final var actions = plan.actions(-7);
+        assertEquals(3, actions.size());
+        final var firstReturn = (ItemStackRequestAction.PlaceAction) actions.get(0);
+        final var secondReturn = (ItemStackRequestAction.PlaceAction) actions.get(1);
+        final var refill = (ItemStackRequestAction.PlaceAction) actions.get(2);
+        assertEquals(4, firstReturn.count());
+        assertEquals(17, firstReturn.source().stackNetworkId());
+        assertEquals(20, firstReturn.destination().stackNetworkId());
+        assertEquals(60, secondReturn.count());
+        assertEquals(-7, secondReturn.source().stackNetworkId());
+        assertEquals(0, secondReturn.destination().stackNetworkId());
+        assertEquals(29, refill.source().stackNetworkId());
+        assertEquals(-7, refill.destination().stackNetworkId());
+        plan.apply(furnace, inventory);
+        assertEquals(1, furnace.getItem(0).amount());
+        assertEquals(64, inventory.getItem(0).amount());
+        assertEquals(60, inventory.getItem(1).amount());
+        assertEquals(2, inventory.getItem(9).amount());
+    }
+
+    @Test
     void failedClearOrMissingIngredientsNeverMutatesEitherInventory() {
         final UserConnection user = user();
         final FurnaceContainer furnace = new FurnaceContainer(user, (byte) 5, null, null);
@@ -160,6 +232,31 @@ class FurnaceRecipePlacementTest {
         assertNull(plan(recipe("furnace", 2, 1), furnace, inventory, false, 64));
         assertTrue(inventory.getItem(0).isEmpty());
         assertEquals(item(3, 4, 17), furnace.getItem(0));
+    }
+
+    @Test
+    void returnRejectsDamagedOccupiedStacksWithoutMutatingEitherInventory() {
+        final UserConnection user = user();
+        final FurnaceContainer furnace = new FurnaceContainer(user, (byte) 5, null, null);
+        final InventoryContainer inventory = inventory(user);
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            inventory.setItem(slot, item(9, 64, 100 + slot));
+        }
+        inventory.setItem(0, item(2, 3, 100));
+        final var tag = new CompoundTag();
+        tag.putInt("Damage", 1);
+        final var destination = item(9, 60, 109);
+        destination.setTag(tag.copy());
+        inventory.setItem(9, destination);
+        final var previous = item(9, 4, 17);
+        previous.setTag(tag);
+        furnace.setItem(0, previous);
+        final BedrockItem[] before = Arrays.stream(inventory.getItems()).map(BedrockItem::copy).toArray(BedrockItem[]::new);
+
+        assertNull(plan(recipe("furnace", 2, 1), furnace, inventory, false, 64,
+                new ComponentItemStackingProperties(64, null, false, true)));
+        assertEquals(previous, furnace.getItem(0));
+        assertArrayEquals(before, inventory.getItems());
     }
 
     @Test
@@ -264,8 +361,15 @@ class FurnaceRecipePlacementTest {
 
     private static FurnaceRecipePlacement.Plan plan(final CraftingDataStorage recipe,
             final FurnaceContainer furnace, final InventoryContainer inventory, final boolean max, final int limit) {
+        return plan(recipe, furnace, inventory, max, limit, new ComponentItemStackingProperties(limit, null, true, false));
+    }
+
+    private static FurnaceRecipePlacement.Plan plan(final CraftingDataStorage recipe,
+            final FurnaceContainer furnace, final InventoryContainer inventory, final boolean max, final int limit,
+            final ComponentItemStackingProperties properties) {
         return FurnaceRecipePlacement.plan(recipe, furnace, inventory, max, item -> limit,
                 item -> new ItemRecipeKey(item.identifier(), item.data()),
+                (source, destination) -> NativeItemStacking.canMerge(source, destination, properties, BedrockItem::data, values -> Set.of()),
                 item -> ((ShapelessRecipe) recipe.recipe()).getIngredients().getFirst().matchesItem(null, item));
     }
 

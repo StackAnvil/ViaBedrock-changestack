@@ -141,7 +141,10 @@ public final class PacketFactory {
         // Callers register requests before or during prediction; capture the final state before sending.
         final InventoryRequestTracker tracker = user.get(InventoryRequestTracker.class);
         for (final ItemStackRequestInfo request : requests) {
-            tracker.getRequest(request.requestId()).capturePrediction(user.get(InventoryTracker.class));
+            final var storage = tracker.getRequest(request.requestId());
+            if (!storage.hasPrediction()) {
+                storage.capturePrediction(user.get(InventoryTracker.class));
+            }
         }
         final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.ITEM_STACK_REQUEST, user);
         packet.write(new ArrayType<>(new ItemStackRequestType(user.get(ItemRewriter.class).stackRequestResultType()), BedrockTypes.UNSIGNED_VAR_INT), requests);

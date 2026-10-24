@@ -72,6 +72,10 @@ public final class InventoryRequestStorage {
         return this.prevContainers;
     }
 
+    public boolean hasPrediction() {
+        return this.prediction != null;
+    }
+
     public void capturePrediction(final InventoryTracker tracker) {
         if (this.prediction != null) {
             throw new IllegalStateException("Inventory request prediction was already captured");
@@ -91,6 +95,32 @@ public final class InventoryRequestStorage {
         this.prediction = new Prediction(
                 new ContainerPrediction(tracker.getHudContainer(), this.prevCursorContainer, tracker.getHudContainer().copy()),
                 List.copyOf(containers), tracker.getCurrentContainer(), tracker.latestContainerGeneration());
+    }
+
+    /** Replay only this request's delta after restoring the batch's initial snapshot. */
+    Set<Container> applyPrediction(final InventoryTracker tracker) {
+        final Set<Container> changed = new HashSet<>();
+        this.applyPrediction(tracker, this.prediction.cursor(), changed);
+        for (final ContainerPrediction snapshot : this.prediction.containers()) {
+            this.applyPrediction(tracker, snapshot, changed);
+        }
+        return changed;
+    }
+
+    private void applyPrediction(final InventoryTracker tracker, final ContainerPrediction snapshot,
+                                 final Set<Container> changed) {
+        final Container owner = snapshot.owner();
+        if (resolveSnapshotContainer(tracker, owner) != owner || !this.acceptsResponse(tracker, owner)
+                || owner.serverRevision() != snapshot.before().serverRevision()) {
+            return;
+        }
+        for (int slot = 0; slot < owner.size(); slot++) {
+            if (this.acceptsResponse(tracker, owner, slot)
+                    && !snapshot.before().getItem(slot).equals(snapshot.after().getItem(slot))) {
+                owner.setItem(slot, snapshot.after().getItem(slot).copy());
+                changed.add(owner);
+            }
+        }
     }
 
     public BedrockItem predictedItem(final Container target, final int slot) {

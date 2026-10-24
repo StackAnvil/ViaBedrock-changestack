@@ -34,6 +34,39 @@ import static org.junit.jupiter.api.Assertions.*;
 class ItemRegistryTest {
 
     @Test
+    void customNamesFollowTheConstructedBookClassAcrossOrderedUpdates() {
+        final String book = "minecraft:written_book";
+        final List<ItemEntry[]> updates = List.of(
+                new ItemEntry[]{entry(book, 20, false, ItemVersion.Legacy)},
+                new ItemEntry[]{entry(book, 20, true, ItemVersion.None)},
+                new ItemEntry[]{entry(book, 20, false, ItemVersion.Legacy), entry(book, 21, true, ItemVersion.DataDriven)},
+                new ItemEntry[]{entry(book, 20, true, ItemVersion.DataDriven), entry(book, 21, false, ItemVersion.Legacy)},
+                new ItemEntry[]{entry(book, 20, true, ItemVersion.DataDriven), entry(book, 21, false, ItemVersion.None)});
+        for (int index = 0; index < updates.size(); index++) {
+            final var registry = new ItemRegistry(updates.get(index));
+            final boolean nativeBook = index < 3;
+            final var data = new CompoundTag();
+            data.putString("title", "Title");
+            data.putString("filteredTitle", "Filtered");
+            assertEquals(nativeBook ? "Title" : null, registry.customName(book, data));
+            final var display = new CompoundTag();
+            display.putInt("Name", 7);
+            data.put("display", display);
+            assertEquals(nativeBook ? "Title" : "", registry.customName(book, data));
+            display.putString("Name", "Named");
+            assertEquals("Named", registry.customName(book, data));
+        }
+        final var removed = new ItemRegistry(new ItemEntry[]{entry(book, 20, false, ItemVersion.Legacy),
+                entry("test:replacement", 20, false, ItemVersion.Legacy)});
+        final var data = new CompoundTag();
+        data.putString("title", "Title");
+        assertNull(removed.customName(book, data));
+        assertNull(removed.customName("test:replacement", data));
+        data.putInt("title", 7);
+        assertEquals("", new ItemRegistry(updates.getFirst()).customName(book, data));
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_NAMED_MATCHING", matches = ".+")
     void namedRecipeMatchingAgreesWithNativeResolutionAndBlockComparison() throws Exception {
         final var registry = new ItemRegistry(new ItemEntry[]{

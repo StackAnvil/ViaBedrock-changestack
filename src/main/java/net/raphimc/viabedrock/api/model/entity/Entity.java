@@ -28,9 +28,11 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.MovementEffect;
+import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.api.util.EnumUtil;
+import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -69,6 +71,16 @@ public class Entity {
      * x, y, z
      */
     protected Position3f position;
+    private Position3f lastReceivedPosition;
+    private Position3f lastReceivedRotation;
+    private short lastReceivedMovementFlags = 0xFF;
+    private long lastReceivedInterpolationTicks;
+    private Position3f admittedPosition;
+    private ActorSpatialCommand.Action spatialAction = ActorSpatialCommand.Action.MOVE;
+    private short admittedMovementFlags = 0xFF;
+    private long admittedInterpolationTicks;
+    private long spatialRevision;
+    private ActorSpatialCommand publishedSpatialCommand;
     /**
      * pitch, yaw, headYaw
      */
@@ -150,6 +162,8 @@ public class Entity {
         if (this.publishedNativeState != null && this.nativeStateAvailable()) {
             this.sendNativeActorMessage(new NativeActorMessage.Remove(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity));
             this.publishedNativeState = null;
+            this.publishedNativeBounds = null;
+            this.publishedSpatialCommand = null;
         }
         if (this.hasBossBar) {
             this.hasBossBar = false;
@@ -304,6 +318,48 @@ public class Entity {
         return this.position;
     }
 
+    /** Packet state is independent of later prediction and live actor updates. */
+    public Position3f lastReceivedPosition() {
+        return this.lastReceivedPosition;
+    }
+
+    public Position3f lastReceivedRotation() {
+        return this.lastReceivedRotation == null ? Position3f.ZERO : this.lastReceivedRotation;
+    }
+
+    public short lastReceivedMovementFlags() {
+        return this.lastReceivedMovementFlags;
+    }
+
+    /** The native packet carries an unsigned 64-bit duration; preserve its complete bit pattern. */
+    public long lastReceivedInterpolationTicks() {
+        return this.lastReceivedInterpolationTicks;
+    }
+
+    public void retainSpatialUpdate(final Position3f position, final Position3f rotation, final short flags, final long interpolationTicks) {
+        this.lastReceivedPosition = position;
+        this.lastReceivedRotation = rotation;
+        this.lastReceivedMovementFlags = flags;
+        this.lastReceivedInterpolationTicks = interpolationTicks;
+    }
+
+    /** Retain admitted network movement independently of ignored updates and live simulation. */
+    public void admitSpatialUpdate(final Position3f position, final short flags, final long interpolationTicks) {
+        this.spatialAction = ActorSpatialCommand.Action.MOVE;
+        this.admittedPosition = position;
+        this.admittedMovementFlags = flags;
+        this.admittedInterpolationTicks = interpolationTicks;
+        this.spatialRevision = Math.incrementExact(this.spatialRevision);
+        this.sendNativeSpatialCommand(false);
+    }
+
+    /** Retire interpolation independently of the absolute/delta receive cache and admitted history. */
+    public final void clearSpatialInterpolation() {
+        this.spatialAction = ActorSpatialCommand.Action.CLEAR_INTERPOLATION;
+        this.spatialRevision = Math.incrementExact(this.spatialRevision);
+        this.sendNativeSpatialCommand(false);
+    }
+
     public Position3f javaPosition() {
         return this.position.subtract(0F, this.eyeOffset(), 0F);
     }
@@ -318,6 +374,10 @@ public class Entity {
     }
 
     public void setPosition(final Position3f position) {
+        if (this.lastReceivedPosition == null) {
+            this.lastReceivedPosition = position;
+            this.admittedPosition = position;
+        }
         this.updatePosition(position);
         final VehiclePredictionStorage vehicles = this.user != null ? this.user.get(VehiclePredictionStorage.class) : null;
         if (vehicles != null) {
@@ -343,7 +403,19 @@ public class Entity {
     }
 
     public void setRotation(final Position3f rotation) {
+        if (this.lastReceivedRotation == null) {
+            this.lastReceivedRotation = new Position3f(receivedAngle(rotation.x()), receivedAngle(rotation.y()), receivedAngle(rotation.z()));
+        }
         this.rotation = rotation;
+    }
+
+    private static float receivedAngle(final float angle) {
+        float wrapped = (angle + 180F) % 360F;
+        if (wrapped < 0F) {
+            wrapped += 360F;
+        }
+        // The native spawn cache packs normalized angles with division before multiplication.
+        return MathUtil.byte2Float((byte) ((wrapped - 180F) / 360F * 256F));
     }
 
     public boolean isOnGround() {
@@ -424,6 +496,7 @@ public class Entity {
         if (vehicles != null) {
             vehicles.refresh();
         }
+        this.sendNativeSpatialCommand(false);
     }
 
     public long mountEntityRuntimeId() {
@@ -503,6 +576,33 @@ public class Entity {
                 this.publishedNativeBounds = bounds;
             }
         }
+        this.sendNativeSpatialCommand(force);
+    }
+
+    public final void sendNativeSpatialCommand(final boolean force) {
+        if (this.publishedNativeState == null || !this.nativeStateAvailable() || this.admittedPosition == null
+                || !this.user.get(ChannelStorage.class).hasChannel(ActorSpatialCommand.CHANNEL)
+                || this.user.get(EntityTracker.class).getEntityByUid(this.uniqueId()) != this) {
+            return;
+        }
+        final var command = this.nativeSpatialCommand();
+        if (force || !command.equals(this.publishedSpatialCommand)) {
+            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            payload.write(Types.STRING, ActorSpatialCommand.CHANNEL);
+            payload.write(ActorSpatialCommand.TYPE, command);
+            payload.send(BedrockProtocol.class);
+            this.publishedSpatialCommand = command;
+        }
+    }
+
+    public final ActorSpatialCommand nativeSpatialCommand() {
+        final var tracker = this.user == null ? null : this.user.get(EntityTracker.class);
+        // The horse writer sets VehicleInputIntent.mIsClientPredicted only for a saddled, tamed local controller.
+        final boolean clientPredicted = tracker != null && this instanceof AbstractHorseEntity && tracker.isLocallyControlledVehicle(this);
+        return new ActorSpatialCommand(this.spatialAction, this.javaId(), this.javaUuid(), this.nativeLifetime,
+                this instanceof ClientPlayerEntity, this.spatialRevision, this.admittedPosition,
+                this.admittedMovementFlags, this.admittedInterpolationTicks, !(this instanceof PlayerEntity),
+                this instanceof LivingEntity, clientPredicted, this.eyeOffset());
     }
 
     public final NativeActorBoundsMessage nativeActorBounds() {

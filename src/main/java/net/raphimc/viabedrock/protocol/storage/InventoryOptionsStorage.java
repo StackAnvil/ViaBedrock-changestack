@@ -14,24 +14,75 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import net.raphimc.viabedrock.api.model.NativeFurnaceOptions;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.FurnaceLayout;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventoryLayout;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.FurnaceLeftTabIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetPlayerFurnaceOptionsPacketPayload_FurnaceType;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
+import net.raphimc.viabedrock.protocol.model.InventoryOptions;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** Connection-local native options and the separate Java recipe-book projection. */
-public final class FurnaceOptionsStorage implements StorableObject {
+public final class InventoryOptionsStorage implements StorableObject {
 
     private final Map<Integer, FurnaceOptions> options = new HashMap<>();
+    private InventoryOptions inventoryOptions;
     private final BookSettings[] javaBooks = {
         new BookSettings(false, false), new BookSettings(false, false),
         new BookSettings(false, false), new BookSettings(false, false)
     };
+
+    public InventoryOptions inventoryOptions() {
+        return this.inventoryOptions;
+    }
+
+    public void applyInventory(final InventoryOptions value, final boolean crafting) {
+        this.inventoryOptions = Objects.requireNonNull(value);
+        this.projectInventory(crafting);
+    }
+
+    /** Java uses one crafting book for two independent native screen layouts. */
+    public boolean projectInventory(final boolean crafting) {
+        if (this.inventoryOptions == null) {
+            return false;
+        }
+        final int layout = crafting ? this.inventoryOptions.craftingLayout() : this.inventoryOptions.inventoryLayout();
+        final boolean open = switch (InventoryLayout.getByValue(layout, InventoryLayout.None)) {
+            case Default, RecipeBookOnly -> true;
+            case InventoryOnly -> false;
+            case None -> this.javaBooks[0].open();
+        };
+        final var settings = new BookSettings(open, this.inventoryOptions.filtering());
+        final boolean changed = !settings.equals(this.javaBooks[0]);
+        this.javaBooks[0] = settings;
+        return changed;
+    }
+
+    public InventoryOptions changeJavaInventoryBook(final boolean crafting, final boolean open, final boolean filtering) {
+        final int requestedLayout = (open ? InventoryLayout.Default : InventoryLayout.InventoryOnly).getValue();
+        final boolean unseen = this.inventoryOptions == null;
+        final var previous = unseen ? new InventoryOptions(0, 0, false, 0, 0) : this.inventoryOptions;
+        final int oldLayout = crafting ? previous.craftingLayout() : previous.inventoryLayout();
+        final int layout = unseen || this.javaBooks[0].open() != open ? requestedLayout : oldLayout;
+        this.inventoryOptions = new InventoryOptions(previous.leftTab(), previous.rightTab(), filtering,
+                crafting ? previous.inventoryLayout() : layout, crafting ? layout : previous.craftingLayout());
+        this.javaBooks[0] = new BookSettings(open, filtering);
+        return this.inventoryOptions;
+    }
+
+    public void sendJavaSettings(final UserConnection user) {
+        if (user.getProtocolInfo().getClientState() != State.PLAY) {
+            return;
+        }
+        final var packet = PacketWrapper.create(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS, user);
+        this.writeJavaSettings(packet);
+        packet.send(BedrockProtocol.class);
+    }
 
     public FurnaceOptions options(final int furnaceType) {
         return this.options.get(furnaceType);
@@ -92,11 +143,7 @@ public final class FurnaceOptionsStorage implements StorableObject {
     }
 
     /** Java can express layout and filtering, but not native tab selection. */
-    public FurnaceOptions changeJavaBook(final int bookType, final boolean open, final boolean filtering) {
-        if (bookType < 0 || bookType >= this.javaBooks.length) {
-            return null;
-        }
-        this.javaBooks[bookType] = new BookSettings(open, filtering);
+    public FurnaceOptions changeJavaFurnaceBook(final int bookType, final boolean open, final boolean filtering) {
         final var type = switch (bookType) {
             case 1 -> SetPlayerFurnaceOptionsPacketPayload_FurnaceType.Furnace;
             case 2 -> SetPlayerFurnaceOptionsPacketPayload_FurnaceType.BlastFurnace;
@@ -106,6 +153,7 @@ public final class FurnaceOptionsStorage implements StorableObject {
         if (type == null) {
             return null;
         }
+        this.javaBooks[bookType] = new BookSettings(open, filtering);
         final FurnaceOptions previous = this.options(type.getValue());
         final FurnaceOptions value = new FurnaceOptions(type.getValue(),
                 previous == null ? FurnaceLeftTabIndex.None.getValue() : previous.leftTab(), filtering,

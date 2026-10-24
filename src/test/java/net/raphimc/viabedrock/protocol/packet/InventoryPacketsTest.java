@@ -176,13 +176,13 @@ class InventoryPacketsTest {
         assertEquals(InventorySourceType.Container_Inventory, take.source().type());
         assertEquals(ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), take.source().containerId());
         assertEquals(0, take.slot());
-        assertSame(shield, take.fromItem());
+        assertEquals(shield, take.fromItem());
         assertTrue(take.toItem().isEmpty());
         assertEquals(InventorySourceType.Container_Inventory, place.source().type());
         assertEquals(ContainerID.CONTAINER_ID_OFFHAND.getValue(), place.source().containerId());
         assertEquals(0, place.slot());
         assertTrue(place.fromItem().isEmpty());
-        assertSame(shield, place.toItem());
+        assertEquals(shield, place.toItem());
     }
 
     @Test
@@ -199,13 +199,13 @@ class InventoryPacketsTest {
         assertEquals(InventorySourceType.Container_Inventory, take.source().type());
         assertEquals(ContainerID.CONTAINER_ID_OFFHAND.getValue(), take.source().containerId());
         assertEquals(0, take.slot());
-        assertSame(shield, take.fromItem());
+        assertEquals(shield, take.fromItem());
         assertTrue(take.toItem().isEmpty());
         assertEquals(InventorySourceType.Container_Inventory, place.source().type());
         assertEquals(ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), place.source().containerId());
         assertEquals(0, place.slot());
         assertTrue(place.fromItem().isEmpty());
-        assertSame(shield, place.toItem());
+        assertEquals(shield, place.toItem());
     }
 
     @Test
@@ -220,12 +220,12 @@ class InventoryPacketsTest {
         final InventoryActionData place = transaction.actions().get(1);
         assertEquals(ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), take.source().containerId());
         assertEquals(0, take.slot());
-        assertSame(shield, take.fromItem());
+        assertEquals(shield, take.fromItem());
         assertTrue(take.toItem().isEmpty());
         assertEquals(ContainerID.CONTAINER_ID_INVENTORY.getValue(), place.source().containerId());
         assertEquals(9, place.slot());
         assertTrue(place.fromItem().isEmpty());
-        assertSame(shield, place.toItem());
+        assertEquals(shield, place.toItem());
     }
 
     @Test

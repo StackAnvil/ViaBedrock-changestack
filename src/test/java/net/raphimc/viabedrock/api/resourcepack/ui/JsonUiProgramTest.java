@@ -193,6 +193,87 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void selfReferencingDefinitionsPreserveTheirControlsAcrossExport() {
+        final var ui = program("""
+                {"namespace":"example","root@example.root":{"type":"panel","size":[80,40],"controls":[
+                  {"caption":{"type":"label","text":"Ready"}}]}}
+                """);
+        final var scene = ui.resolve("example.root", new Bindings());
+        assertEquals(80, scene.root().getAsJsonArray("size").get(0).getAsInt());
+        assertEquals("Ready", scene.root().getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
+        assertEquals(Set.of("example.root"), scene.requiredDefinitions());
+        assertEquals(scene.root(), JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()))
+                .resolve("example.root", new Bindings()).root());
+    }
+
+    @Test
+    void cyclicInheritanceRetainsEachDefinitionsNearestValues() {
+        final var ui = program("""
+                {"namespace":"example","first@second":{"type":"panel","alpha":0.25},
+                 "second@third":{"alpha":0.75},"third@first":{"size":[80,40]}}
+                """);
+        for (final var expected : Map.of("first", 0.25, "second", 0.75, "third", 0.25).entrySet()) {
+            final String name = "example." + expected.getKey();
+            final var scene = ui.resolve(name, new Bindings());
+            assertEquals(expected.getValue(), scene.root().get("alpha").getAsDouble());
+            assertEquals(80, scene.root().getAsJsonArray("size").get(0).getAsInt());
+            assertEquals(Set.of("example.first", "example.second", "example.third"), scene.requiredDefinitions());
+            assertEquals(scene.root(), JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()))
+                    .resolve(name, new Bindings()).root());
+        }
+    }
+
+    @Test
+    void absentParentsAndAncestorNullsDoNotDiscardDeclaredControls() {
+        final var ui = program("""
+                {"namespace":"example","first@absent":{"type":"label","text":"Inherited"},
+                 "second@first":{"text":null},"third@second":{}}
+                """);
+        assertEquals("Inherited", ui.resolve("example.first", new Bindings()).root().get("text").getAsString());
+        assertTrue(ui.resolve("example.second", new Bindings()).root().get("text").isJsonNull());
+        final var scene = ui.resolve("example.third", new Bindings());
+        assertFalse(scene.root().has("text"));
+        assertEquals(Set.of("example.first", "example.second", "example.third"), scene.requiredDefinitions());
+        assertEquals(scene.root(), JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()))
+                .resolve("example.third", new Bindings()).root());
+        final var reversed = program("""
+                {"namespace":"example","third@second":{},"second@first":{"text":null},
+                 "first@absent":{"type":"label","text":"Inherited"}}
+                """);
+        final var forward = reversed.resolve("example.third", new Bindings());
+        assertEquals("Inherited", forward.root().get("text").getAsString());
+        assertEquals(forward.root(), JsonUiProgram.fromProgram(reversed.export(forward.requiredDefinitions(), new JsonObject()))
+                .resolve("example.third", new Bindings()).root());
+    }
+
+    @Test
+    void longInheritanceChainsResolveWithoutAllowingRecursiveControlExpansion() {
+        final JsonObject document = new JsonObject();
+        document.addProperty("namespace", "example");
+        final JsonObject base = new JsonObject();
+        base.addProperty("type", "label");
+        base.addProperty("text", "Inherited");
+        document.add("base", base);
+        String parent = "base";
+        for (int depth = 0; depth < 96; depth++) {
+            final String name = "ancestor_" + depth;
+            document.add(name + "@" + parent, new JsonObject());
+            parent = name;
+        }
+        final var ui = program(document.toString());
+        final String root = "example." + parent;
+        final var scene = ui.resolve(root, new Bindings());
+        assertEquals("Inherited", scene.root().get("text").getAsString());
+        assertEquals(97, scene.requiredDefinitions().size());
+        assertEquals(scene.root(), JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()))
+                .resolve(root, new Bindings()).root());
+        final var recursive = program("""
+                {"namespace":"example","root":{"type":"panel","controls":[{"child@example.root":{}}]}}
+                """);
+        assertThrows(IllegalArgumentException.class, () -> recursive.resolve("example.root", new Bindings()));
+    }
+
+    @Test
     void partialDefinitionsPreserveTheirParentUntilAnExplicitParentChangesIt() {
         final String lower = """
                 {"namespace":"example","first":{"type":"label","text":"First","size":[10,10]},

@@ -47,6 +47,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+import net.raphimc.viabedrock.api.model.NativeContainerStatus;
+import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.block.HopperContainer;
+import net.raphimc.viabedrock.api.model.container.block.Generic3x3Container;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -107,7 +112,43 @@ class NativeContainerOpeningPacketTest {
                  "large_chest_panel@chest.small_chest_panel":{}}
                 """);
         content.putString("texts/en_US.lang", "actor.key=Social Menu\n");
-        return new ResourcePackStorage(List.of(new ResourcePack(content)));
+        final var resources = new ResourcePackStorage(List.of(new ResourcePack(content)));
+        resources.setLoadedOnJavaClient();
+        return resources;
+    }
+
+    @Test
+    void withholdsNativePresentationUntilItsConvertedResourcesLoad() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeContainerMessage.CHANNEL));
+        final var resources = spy(packs);
+        when(resources.isLoadedOnJavaClient()).thenReturn(false);
+        final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels,
+                NativeContainerUiState.class, new NativeContainerUiState(), ResourcePackStorage.class, resources);
+        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        final var sent = new ArrayList<byte[]>();
+        final var open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+        open.write(Types.VAR_INT, 7);
+        try (var factory = mockStatic(PacketWrapper.class)) {
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user))
+                    .thenAnswer(call -> outbound(ClientboundPackets26_3.CUSTOM_PAYLOAD, user, sent));
+            InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("", false));
+            assertFalse(open.isCancelled());
+            assertTrue(sent.isEmpty());
+            when(resources.isLoadedOnJavaClient()).thenReturn(true);
+            InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("", false));
+            assertTrue(open.isCancelled());
+            assertEquals(2, sent.size());
+            final var payload = Unpooled.wrappedBuffer(sent.get(1));
+            try {
+                Types.VAR_INT.readPrimitive(payload);
+                Types.STRING.read(payload);
+                assertEquals(1, NativeContainerMessage.TYPE.read(payload).sequence());
+            } finally {
+                payload.release();
+            }
+        }
     }
 
     @Test
@@ -133,8 +174,10 @@ class NativeContainerOpeningPacketTest {
         org.junit.jupiter.api.Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var user = mock(UserConnection.class);
         final var channels = new ChannelStorage();
+        final var resources = new ResourcePackStorage(List.of());
+        resources.setLoadedOnJavaClient();
         final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels,
-                NativeContainerUiState.class, new NativeContainerUiState(), ResourcePackStorage.class, new ResourcePackStorage(List.of()));
+                NativeContainerUiState.class, new NativeContainerUiState(), ResourcePackStorage.class, resources);
         when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
         final var sent = new ArrayList<byte[]>();
         try (var factory = mockStatic(PacketWrapper.class)) {
@@ -188,8 +231,10 @@ class NativeContainerOpeningPacketTest {
         brewing.setData(0, 400);
         brewing.setData(1, 65536);
         brewing.setData(2, Integer.MAX_VALUE);
+        final var resources = new ResourcePackStorage(List.of());
+        resources.setLoadedOnJavaClient();
         final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels, InventoryTracker.class, tracker,
-                NativeContainerUiState.class, state, ResourcePackStorage.class, new ResourcePackStorage(List.of()));
+                NativeContainerUiState.class, state, ResourcePackStorage.class, resources);
         when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
         final var sent = new ArrayList<byte[]>();
         try (var factory = mockStatic(PacketWrapper.class)) {
@@ -312,6 +357,55 @@ class NativeContainerOpeningPacketTest {
         InventoryPackets.sendNativeContainerPresentation(open, null, new ContainerUi.Title("Actual", false));
         assertFalse(open.isCancelled());
         assertTrue(sent.isEmpty());
+    }
+
+    @Test
+    void requiresFamilyNegotiationBeforeOfferingRedstoneStorageActions() throws Exception {
+        for (final var type : List.of(ContainerType.HOPPER, ContainerType.DISPENSER, ContainerType.DROPPER)) {
+            final var user = mock(UserConnection.class);
+            final var tracker = mock(InventoryTracker.class);
+            final var channels = new ChannelStorage();
+            channels.addChannels(List.of(NativeContainerMessage.CURRENT_CHANNEL, NativeContainerStatus.CHANNEL));
+            final var state = new NativeContainerUiState();
+            final Container menu = type == ContainerType.HOPPER ? new HopperContainer(user, (byte) 7, null, null)
+                    : new Generic3x3Container(user, (byte) 7, type, null, null);
+            final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels, NativeContainerUiState.class, state,
+                    ResourcePackStorage.class, packs, InventoryTracker.class, tracker, GameSessionStorage.class, mock(GameSessionStorage.class));
+            when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+            when(tracker.getCurrentContainer()).thenReturn(menu);
+            final var kind = InventoryPackets.nativeContainerKind(type, null, menu.size());
+            assertNotNull(kind);
+            final List<byte[]> sent = new ArrayList<>();
+            final var open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+            open.write(Types.VAR_INT, 7);
+            open.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaMenuId(type == ContainerType.HOPPER ? "minecraft:hopper" : "minecraft:generic_3x3"));
+            open.write(Types.TAG, new StringTag("Storage"));
+            try (var factory = mockStatic(PacketWrapper.class)) {
+                factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenAnswer(call -> outbound(
+                        ClientboundPackets26_3.CUSTOM_PAYLOAD, user, sent));
+                InventoryPackets.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("Storage", false));
+                assertFalse(open.isCancelled());
+                assertTrue(sent.isEmpty());
+                channels.addChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL));
+                InventoryPackets.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("Storage", false));
+                assertTrue(open.isCancelled());
+            }
+            assertEquals(2, sent.size());
+            final var payload = Unpooled.wrappedBuffer(sent.get(1));
+            try {
+                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                assertEquals(NativeContainerMessage.FAMILIES_CHANNEL, Types.STRING.read(payload));
+                final var message = NativeContainerMessage.FAMILIES_TYPE.read(payload);
+                assertEquals(kind, message.kind());
+                assertEquals(7, message.menuId());
+                assertEquals(1, message.sequence());
+                assertTrue(JsonParser.parseString(message.program()).getAsJsonObject().get("awaiting_contents").getAsBoolean());
+                assertFalse(payload.isReadable());
+                assertFalse(state.blocksVanillaClicks());
+            } finally {
+                payload.release();
+            }
+        }
     }
 
     @Test

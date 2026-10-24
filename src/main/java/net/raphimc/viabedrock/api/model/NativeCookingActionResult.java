@@ -12,11 +12,11 @@ import java.util.Objects;
 /** A completed selection can resume only while its exact inventory snapshot remains current. */
 public record NativeCookingActionResult(NativeCookingAction action, boolean accepted, boolean current) {
 
-    public static final String CHANNEL = "viabedrock:native_cooking_action_result_v3";
+    public static final String CHANNEL = "viabedrock:native_cooking_action_result_v5";
     public static final Type<NativeCookingActionResult> TYPE = new Type<>(NativeCookingActionResult.class) {
         @Override
         public NativeCookingActionResult read(final ByteBuf buffer) {
-            if (buffer.readableBytes() < 3 || buffer.readableBytes() > 83) {
+            if (buffer.readableBytes() < 3 || buffer.readableBytes() > NativeCookingAction.MAX_ENCODED_BYTES + 2) {
                 throw new IllegalArgumentException("Invalid native cooking action result length");
             }
             final var action = NativeCookingAction.TYPE.read(buffer.readSlice(buffer.readableBytes() - 2));

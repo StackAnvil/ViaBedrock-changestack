@@ -15,6 +15,8 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.model.NativeCookingControl;
+import net.raphimc.viabedrock.api.model.NativeCookingAction;
+import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
 import net.raphimc.viabedrock.api.model.NativeCookingProgress;
 import net.raphimc.viabedrock.api.model.container.CookingRecipeCatalog;
@@ -31,6 +33,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.ViaBedrock;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -59,6 +62,14 @@ public final class NativeCookingUiState extends StoredObject {
     private BedrockItem[] cursorItems;
     private long dataRevision;
     private boolean publishing;
+    private boolean handlingAction;
+    private NativeCookingAction gesture;
+    private NativeCookingAction focus;
+    private Set<String> gestureCommands = Set.of();
+    private long lastRequestSequence;
+    private CookingUi.Selection selection = new CookingUi.Selection("", -1);
+    private CookingUi.Selection publishedSelection;
+    private boolean actionsAdvertised;
 
     public NativeCookingUiState(final UserConnection user) {
         super(user);
@@ -71,9 +82,45 @@ public final class NativeCookingUiState extends StoredObject {
                 && user.get(GameSessionStorage.class).isInventoryServerAuthoritative();
     }
 
+    /** The client receives results; the core receives actions on a separate channel. */
+    public static boolean actionsEnabled(final UserConnection user) {
+        return enabled(user) && user.get(ChannelStorage.class).hasChannel(NativeCookingActionResult.CHANNEL);
+    }
+
+    public void refreshActionCapability() {
+        if (this.user().getProtocolInfo().getClientState() != State.PLAY) {
+            this.actionsAdvertised = false;
+            this.clearActions();
+            return;
+        }
+        final boolean available = actionsEnabled(this.user());
+        if (!available) {
+            this.clearActions();
+        }
+        if (available == this.actionsAdvertised) {
+            return;
+        }
+        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        packet.write(Types.STRING, available ? "minecraft:register" : "minecraft:unregister");
+        packet.write(Types.REMAINING_BYTES, NativeCookingAction.CHANNEL.getBytes(StandardCharsets.UTF_8));
+        packet.send(BedrockProtocol.class);
+        this.actionsAdvertised = available;
+    }
+
+    private void clearActions() {
+        this.gesture = null;
+        this.focus = null;
+        this.gestureCommands = Set.of();
+        this.selection = new CookingUi.Selection("", -1);
+    }
+
     public static void sendOpening(final UserConnection user, final ContainerUi.Title title) {
         final var state = user.get(NativeCookingUiState.class);
-        if (state != null && enabled(user)) {
+        if (state == null) {
+            return;
+        }
+        state.refreshActionCapability();
+        if (enabled(user)) {
             state.publish(() -> state.begin(title));
         }
     }
@@ -86,6 +133,7 @@ public final class NativeCookingUiState extends StoredObject {
         if (enabled(user)) {
             state.publish(state::update);
         } else {
+            state.refreshActionCapability();
             state.clear();
         }
     }
@@ -104,7 +152,7 @@ public final class NativeCookingUiState extends StoredObject {
     }
 
     private void publish(final Supplier<Publication> update) {
-        if (this.publishing) {
+        if (this.publishing || this.handlingAction) {
             return;
         }
         this.publishing = true;
@@ -174,6 +222,103 @@ public final class NativeCookingUiState extends StoredObject {
                 && NativeCookingControl.forMessage(this.message, control.mode()).equals(control);
     }
 
+    public boolean current(final NativeCookingAction action) {
+        return this.current(new NativeCookingControl(action.menuId(), action.sequence(), action.updateSequence(),
+                action.menuRevision(), action.inventoryRevision(), action.cursorRevision(), NativeCookingControl.Mode.ACTIVATE));
+    }
+
+    /** Admit one exact authored cell. Follow-up phases retire the original gesture without transferring again. */
+    public boolean handleAction(final NativeCookingAction action) {
+        if (this.handlingAction || this.publishing) {
+            return false;
+        }
+        this.handlingAction = true;
+        try {
+            return this.applyAction(action);
+        } finally {
+            this.handlingAction = false;
+        }
+    }
+
+    private boolean applyAction(final NativeCookingAction action) {
+        if (!this.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()
+                || !this.ownsMenu() || action.requestSequence() <= this.lastRequestSequence) {
+            return false;
+        }
+        if (action.eventPhase() == 2 && this.focus != null && action.mode() == NativeCookingAction.Mode.PRIMARY) {
+            if (!sameGesture(this.focus, action)) {
+                return false;
+            }
+            this.focus = null;
+            this.lastRequestSequence = action.requestSequence();
+            return true;
+        }
+        if (action.eventPhase() != 0 && this.gesture != null && sameGesture(this.gesture, action)
+                && this.gestureCommands.contains(action.mode().button())) {
+            this.lastRequestSequence = action.requestSequence();
+            if (action.eventPhase() == 2 && action.mode() != NativeCookingAction.Mode.TERTIARY) {
+                this.gesture = null;
+                this.gestureCommands = Set.of();
+                this.selection = new CookingUi.Selection("", -1);
+            }
+            return true;
+        }
+        if (!this.current(action)) {
+            return false;
+        }
+        final var view = this.message.view();
+        final var scope = CookingUi.actionScope(this.ui.resolve(view), view.book());
+        if (!scope.actions().getOrDefault(action.recipeId(), Set.of()).contains(action.mode().button())) {
+            return false;
+        }
+        final var requests = this.user().get(InventoryRequestTracker.class);
+        if (!requests.canStartRecipePlacement() || requests.isPredictingClick()) {
+            return false;
+        }
+        if (action.mode() != NativeCookingAction.Mode.PRIMARY || action.eventPhase() != 0) {
+            // The mode-two focus entry precedes selection and does not transfer the carried Item.
+            if (this.gesture == null && this.focus == null && action.mode() == NativeCookingAction.Mode.PRIMARY
+                    && action.controllerInputMode() == 2 && action.eventPhase() == 1) {
+                this.focus = action;
+            }
+            this.lastRequestSequence = action.requestSequence();
+            return true;
+        }
+        if (this.focus == null && !this.user().get(InventoryTracker.class).getHudContainer().getItem(0).isEmpty()) {
+            return false;
+        }
+        final var expectedContainer = this.container;
+        final long expectedGeneration = this.generation;
+        final long expectedSequence = this.sequence;
+        if (this.gesture != null || !this.container.handleNativeRecipeSelection(this.catalog, this.catalog.recipe(action.recipeId()), this.focus != null)) {
+            return false;
+        }
+        if (!this.ownsMenu() || this.container != expectedContainer || this.generation != expectedGeneration
+                || this.sequence != expectedSequence) {
+            return false;
+        }
+        final List<CookingUi.Recipe> visible = view.book().recipes().stream()
+                .filter(recipe -> view.book().visibleRecipes().contains(recipe.id())).toList();
+        for (int index = 0; index < visible.size(); index++) {
+            if (visible.get(index).id() == action.recipeId()) {
+                this.selection = new CookingUi.Selection("recipe_book", index);
+                break;
+            }
+        }
+        this.focus = null;
+        this.gesture = action;
+        this.gestureCommands = scope.actions().get(action.recipeId());
+        this.lastRequestSequence = action.requestSequence();
+        return true;
+    }
+
+    private static boolean sameGesture(final NativeCookingAction original, final NativeCookingAction action) {
+        return original.menuId() == action.menuId() && original.sequence() == action.sequence()
+                && original.updateSequence() == action.updateSequence() && original.menuRevision() == action.menuRevision()
+                && original.inventoryRevision() == action.inventoryRevision() && original.cursorRevision() == action.cursorRevision()
+                && original.recipeId() == action.recipeId() && original.controllerInputMode() == action.controllerInputMode();
+    }
+
     private boolean ownsMenu() {
         final var inventory = this.user().get(InventoryTracker.class);
         return this.container != null && inventory == this.inventoryOwner && inventory.getCurrentContainer() == this.container
@@ -191,6 +336,7 @@ public final class NativeCookingUiState extends StoredObject {
                 && Arrays.equals(this.stationItems, this.container.getItems())
                 && Arrays.equals(this.playerItems, inventory.getInventoryContainer().getItems())
                 && Arrays.equals(this.cursorItems, inventory.getHudContainer().getItems())
+                && Objects.equals(this.publishedSelection, this.selection)
                 && Objects.equals(this.options, this.preferences())
                 && this.ui == this.user().get(ResourcePackStorage.class).getCookingUi();
     }
@@ -204,6 +350,8 @@ public final class NativeCookingUiState extends StoredObject {
         final var catalog = this.container.recipeCatalog();
         final var ui = this.user().get(ResourcePackStorage.class).getCookingUi();
         final var options = this.preferences();
+        final var selectionBefore = this.selection;
+        final var gesture = this.gesture;
         final BedrockItem[] stationItems = copy(this.container.getItems());
         final BedrockItem[] playerItems = copy(inventory.getInventoryContainer().getItems());
         final BedrockItem[] cursorItems = copy(inventory.getHudContainer().getItems());
@@ -241,8 +389,19 @@ public final class NativeCookingUiState extends StoredObject {
                 visible.add(recipe.id());
             }
         }
+        final List<CookingUi.Recipe> displayed = CookingRecipeOrder.visibleOrder(ordered, CookingUi.Recipe::evaluation, filtering)
+                .stream().filter(recipe -> visible.contains(recipe.id())).toList();
+        CookingUi.Selection selection = new CookingUi.Selection("", -1);
+        if (gesture != null) {
+            for (int index = 0; index < displayed.size(); index++) {
+                if (displayed.get(index).id() == gesture.recipeId()) {
+                    selection = new CookingUi.Selection("recipe_book", index);
+                    break;
+                }
+            }
+        }
         final var book = new CookingUi.Book(options == null ? 2 : options.layout(), false, tab, filtering,
-                food, ordinary, blocks, tabLabel(tab, family), "", new CookingUi.Selection("", -1), recipes, visible);
+                food, ordinary, blocks, CookingNavigation.tabLabel(tab, family, filtering), "", selection, recipes, visible);
         final List<ContainerUi.Slot> slots = new ArrayList<>(39);
         for (int slot = 0; slot < 3; slot++) {
             slots.add(new ContainerUi.Slot(slot, count(stationItems[slot], false)));
@@ -260,6 +419,7 @@ public final class NativeCookingUiState extends StoredObject {
                 || cursorRevision != inventory.getHudContainer().serverRevision()
                 || !Arrays.equals(stationItems, this.container.getItems()) || !Arrays.equals(playerItems, inventory.getInventoryContainer().getItems())
                 || !Arrays.equals(cursorItems, inventory.getHudContainer().getItems()) || !Objects.equals(options, this.preferences())
+                || gesture != this.gesture || !selectionBefore.equals(this.selection)
                 || ui != this.user().get(ResourcePackStorage.class).getCookingUi()) {
             throw new IllegalStateException("Cooking authority changed during item conversion");
         }
@@ -267,6 +427,8 @@ public final class NativeCookingUiState extends StoredObject {
         this.catalog = catalog;
         this.ui = ui;
         this.options = options;
+        this.selection = selection;
+        this.publishedSelection = selection;
         this.playerItems = playerItems;
         this.cursorItems = cursorItems;
         this.dataRevision = this.container.serverDataRevision();
@@ -275,7 +437,7 @@ public final class NativeCookingUiState extends StoredObject {
     }
 
     private FurnaceOptions preferences() {
-        return this.user().get(FurnaceOptionsStorage.class).options(switch (this.family()) {
+        return this.user().get(InventoryOptionsStorage.class).options(switch (this.family()) {
             case FURNACE -> 1;
             case BLAST_FURNACE -> 2;
             case SMOKER -> 3;
@@ -312,17 +474,6 @@ public final class NativeCookingUiState extends StoredObject {
         return Map.of(cursor ? "#inventory_selected_item_stack_count" : "#inventory_stack_count", new JsonPrimitive(item.amount()));
     }
 
-    private static String tabLabel(final int tab, final CookingUi.Family family) {
-        return switch (tab) {
-            case 1 -> "furnaceScreen.tab.food";
-            case 2 -> "furnaceScreen.tab.items";
-            case 3 -> "furnaceScreen.tab.blocks";
-            case 4 -> family == CookingUi.Family.SMOKER ? "furnaceScreen.tab.search.filterSmoker" : "furnaceScreen.tab.search.filterFurnace";
-            case 5 -> "furnaceScreen.tab.inventory";
-            default -> "";
-        };
-    }
-
     public void clear() {
         this.inventoryOwner = null;
         this.container = null;
@@ -334,6 +485,9 @@ public final class NativeCookingUiState extends StoredObject {
         this.stationItems = null;
         this.playerItems = null;
         this.cursorItems = null;
+        this.clearActions();
+        this.lastRequestSequence = 0;
+        this.publishedSelection = null;
     }
 
     public record Publication(NativeCookingMessage message, NativeCookingProgress progress) {

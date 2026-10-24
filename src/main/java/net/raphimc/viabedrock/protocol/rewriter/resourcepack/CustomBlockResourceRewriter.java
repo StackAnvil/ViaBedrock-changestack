@@ -70,7 +70,11 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
         return BedrockProtocol.MAPPINGS.getJavaBlockStates().entrySet().stream()
                 .filter(entry -> CustomBlockStateDefinitions.carrier(entry.getKey()))
                 .filter(entry -> !occupied.contains(entry.getKey()))
-                .sorted(Comparator.<Map.Entry<BlockState, Integer>, Boolean>comparing(entry -> !entry.getKey().namespacedIdentifier().equals("minecraft:note_block"))
+                .sorted(Comparator.<Map.Entry<BlockState, Integer>>comparingInt(entry -> switch (entry.getKey().namespacedIdentifier()) {
+                    case "minecraft:note_block" -> 0;
+                    case "minecraft:redstone_wire" -> 1;
+                    default -> 2;
+                })
                         .thenComparingInt(Map.Entry::getValue))
                 .map(Map.Entry::getValue).toList();
     }

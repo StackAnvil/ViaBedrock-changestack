@@ -45,6 +45,8 @@ public final class JsonUiProgram {
     private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/redstone_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/hud_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
     private final Map<String, Definition> nativeDefinitions = new LinkedHashMap<>();
+    private volatile Map<String, JsonObject> templates;
+    private volatile Map<String, JsonObject> nativeTemplates;
     private final Map<String, JsonElement> globals = new HashMap<>();
     private final Map<String, byte[]> textureFiles = new LinkedHashMap<>();
     private final UiFonts fonts = new UiFonts();
@@ -209,7 +211,7 @@ public final class JsonUiProgram {
         final String declared = parts.length == 2 ? parts[1] : parts[0];
         final String base = parts.length == 2 && !declared.contains(".")
                 ? UiExpression.text(inherited.get("$__namespace")) + "." + declared : declared;
-        final JsonObject template = this.template(base, new HashSet<>(), required);
+        final JsonObject template = this.template(base, required);
         if (template == null && parts.length == 2) {
             return null;
         }
@@ -235,7 +237,7 @@ public final class JsonUiProgram {
         if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
             return null;
         }
-        JsonObject original = nativeOverrides == null ? null : this.nativeTemplate(base, new HashSet<>());
+        JsonObject original = nativeOverrides == null ? null : this.nativeTemplate(base);
         if (nativeOverrides != null) {
             if (original == null) {
                 original = new JsonObject();
@@ -292,25 +294,11 @@ public final class JsonUiProgram {
         return true;
     }
 
-    private JsonObject nativeTemplate(final String name, final Set<String> active) {
-        final Definition definition = this.nativeDefinitions.get(name);
-        if (definition == null) {
-            return null;
+    private JsonObject nativeTemplate(final String name) {
+        if (this.nativeTemplates == null) {
+            this.nativeTemplates = inheritDefinitions(this.nativeDefinitions);
         }
-        if (!active.add(name) || active.size() > 64) {
-            throw new IllegalArgumentException("Recursive native HUD inheritance");
-        }
-        try {
-            final JsonObject result = definition.parent.isEmpty() ? new JsonObject() : this.nativeTemplate(definition.parent, active);
-            if (result == null) {
-                return null;
-            }
-            merge(result, definition.value);
-            applyModifications(result);
-            return result;
-        } finally {
-            active.remove(name);
-        }
+        return templateCopy(this.nativeTemplates.get(name));
     }
 
     /** Selects authored factory hosts before expansion, so unrelated HUD collections need no controller data. */
@@ -333,7 +321,7 @@ public final class JsonUiProgram {
         final String declared = parts.length == 2 ? parts[1] : parts[0];
         final String base = parts.length == 2 && !declared.contains(".")
                 ? UiExpression.text(inherited.get("$__namespace")) + "." + declared : declared;
-        final JsonObject template = this.template(base, new HashSet<>(), required);
+        final JsonObject template = this.template(base, required);
         final JsonObject control = template == null ? new JsonObject() : template;
         merge(control, overrides);
         applyModifications(control);
@@ -373,7 +361,7 @@ public final class JsonUiProgram {
 
     public Resolution resolveScreen(final String host, final String fallback, final UiBindings bindings) {
         final Session session = new Session(bindings);
-        final JsonObject screen = this.template(host, new HashSet<>(), session.requiredDefinitions);
+        final JsonObject screen = this.template(host, session.requiredDefinitions);
         final Map<String, JsonElement> values = new HashMap<>(session.initial);
         if (screen != null) {
             declarations(screen, values);
@@ -409,13 +397,13 @@ public final class JsonUiProgram {
         }
         final JsonObject result = new JsonObject();
         final JsonObject definitions = new JsonObject();
-        for (final String name : closure) {
-            final Definition definition = this.definitions.get(name);
-            if (definition != null) {
+        for (final var entry : this.definitions.entrySet()) {
+            if (closure.contains(entry.getKey())) {
+                final Definition definition = entry.getValue();
                 final JsonObject value = new JsonObject();
                 value.add("value", definition.value.deepCopy());
                 value.addProperty("parent", definition.parent);
-                definitions.add(name, value);
+                definitions.add(entry.getKey(), value);
             }
         }
         result.add("definitions", definitions);
@@ -545,45 +533,60 @@ public final class JsonUiProgram {
 
     private List<String> definitionPaths(final String name) {
         final List<String> paths = new ArrayList<>();
+        final Set<String> visited = new HashSet<>();
         String current = name;
-        while (this.definitions.containsKey(current)) {
-            if (paths.size() >= 64 || paths.contains(current)) {
-                throw new IllegalArgumentException("Recursive UI inheritance");
-            }
-            paths.addFirst(current);
+        // Native inheritance stops at visited declarations, including self references.
+        while (this.definitions.containsKey(current) && visited.add(current)) {
+            paths.add(current);
             current = this.definitions.get(current).parent;
         }
+        Collections.reverse(paths);
         return paths;
     }
 
-    private JsonObject template(final String name, final Set<String> active, final Set<String> required) {
-        final Definition definition = this.definitions.get(name);
+    private JsonObject template(final String name, final Set<String> required) {
+        if (this.templates == null) {
+            this.templates = inheritDefinitions(this.definitions);
+        }
+        if (required != null) {
+            required.addAll(this.definitionPaths(name));
+        }
+        return templateCopy(this.templates.get(name));
+    }
+
+    private static Map<String, JsonObject> inheritDefinitions(final Map<String, Definition> definitions) {
+        final Map<String, JsonObject> resolved = new LinkedHashMap<>();
+        for (final var entry : definitions.entrySet()) {
+            final JsonObject value = entry.getValue().value.deepCopy();
+            final Set<String> visited = new HashSet<>();
+            visited.add(entry.getKey());
+            String parent = entry.getValue().parent;
+            while (definitions.containsKey(parent) && visited.add(parent)) {
+                final Definition ancestor = definitions.get(parent);
+                final JsonObject inherited = resolved.getOrDefault(parent, ancestor.value);
+                for (final var member : inherited.entrySet()) {
+                    if (!member.getValue().isJsonNull() && !value.has(member.getKey())) {
+                        value.add(member.getKey(), member.getValue().deepCopy());
+                    }
+                }
+                // Native finalization reuses earlier completed declarations, including their nulls.
+                if (resolved.containsKey(parent)) {
+                    break;
+                }
+                parent = ancestor.parent;
+            }
+            resolved.put(entry.getKey(), value);
+        }
+        return Map.copyOf(resolved);
+    }
+
+    private static JsonObject templateCopy(final JsonObject definition) {
         if (definition == null) {
             return null;
         }
-        if (required != null) {
-            required.add(name);
-        }
-        if (!active.add(name) || active.size() > 64) {
-            throw new IllegalArgumentException("Recursive UI inheritance");
-        }
-        try {
-            final JsonObject result;
-            if (definition.parent.isEmpty()) {
-                result = new JsonObject();
-            } else {
-                final JsonObject parent = this.template(definition.parent, active, required);
-                if (parent == null) {
-                    throw new MissingControlException(definition.parent);
-                }
-                result = parent.deepCopy();
-            }
-            merge(result, definition.value);
-            applyModifications(result);
-            return result;
-        } finally {
-            active.remove(name);
-        }
+        final JsonObject result = definition.deepCopy();
+        applyModifications(result);
+        return result;
     }
 
     private static void merge(final JsonObject target, final JsonObject source) {
@@ -901,7 +904,7 @@ public final class JsonUiProgram {
             final String declaredBase = parts.length == 2 ? parts[1] : name;
             final String baseName = parts.length == 2 && !declaredBase.contains(".")
                     ? UiExpression.text(inherited.get("$__namespace")) + "." + declaredBase : declaredBase;
-            final JsonObject base = JsonUiProgram.this.template(baseName, new HashSet<>(), this.requiredDefinitions);
+            final JsonObject base = JsonUiProgram.this.template(baseName, this.requiredDefinitions);
             if (base == null && parts.length == 2) {
                 throw new MissingControlException(baseName);
             }
@@ -923,7 +926,7 @@ public final class JsonUiProgram {
                     if (definition.parent.isEmpty()) {
                         merge(control, definition.value);
                     } else {
-                        control = JsonUiProgram.this.template(definition.parent, new HashSet<>(), this.requiredDefinitions);
+                        control = JsonUiProgram.this.template(definition.parent, this.requiredDefinitions);
                         merge(control, overrides);
                         merge(control, definition.value);
                         templatePaths = JsonUiProgram.this.definitionPaths(definition.parent);
@@ -1174,7 +1177,7 @@ public final class JsonUiProgram {
                 if (tracks.size() >= 256) {
                     throw new IllegalArgumentException("UI animation graph exceeds track limit");
                 }
-                final JsonObject definition = JsonUiProgram.this.template(next, new HashSet<>(), this.requiredDefinitions);
+                final JsonObject definition = JsonUiProgram.this.template(next, this.requiredDefinitions);
                 if (definition == null) {
                     throw new MissingControlException(next);
                 }

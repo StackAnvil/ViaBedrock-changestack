@@ -17,6 +17,7 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
@@ -57,6 +58,7 @@ public final class NativeContainerActionSession {
                 revision,
                 sourceSlot,
                 user.get(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class)::maxStackSize,
+                user.get(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class)::canMerge,
                 request ->
                         net.raphimc.viabedrock.api.util.PacketFactory.sendBedrockInventoryRequest(
                                 user, new ItemStackRequestInfo[] {request}));
@@ -69,6 +71,7 @@ public final class NativeContainerActionSession {
             final int revision,
             final int sourceSlot,
             final ToIntFunction<BedrockItem> maximumStackSize,
+            final BiPredicate<BedrockItem, BedrockItem> canMerge,
             final Consumer<ItemStackRequestInfo> sender) {
         final InventoryTracker inventory = user.get(InventoryTracker.class);
         final InventoryRequestTracker requests = user.get(InventoryRequestTracker.class);
@@ -94,7 +97,7 @@ public final class NativeContainerActionSession {
                         sequence,
                         sourceSlot,
                         player,
-                        maximumStackSize.applyAsInt(source.getItem(sourceSlot)));
+                        maximumStackSize.applyAsInt(source.getItem(sourceSlot)), canMerge);
         if (plan == null) {
             return false;
         }
@@ -109,8 +112,8 @@ public final class NativeContainerActionSession {
                         TextProcessingEventOrigin.unknown);
         requests.setPredictingClick(true);
         try {
-            source.setItem(plan.sourceSlot(), plan.sourceAfter());
-            player.setItem(plan.destinationSlot(), plan.destinationAfter());
+            source.setItem(plan.sourceSlot(), plan.transfer().sourceAfter());
+            player.setItem(plan.transfer().destinationSlot(), plan.transfer().destinationAfter());
             requests.addRequest(
                     new InventoryRequestStorage(
                             request,

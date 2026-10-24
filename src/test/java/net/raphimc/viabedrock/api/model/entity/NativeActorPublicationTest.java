@@ -16,6 +16,9 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeActorStates;
+import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -30,12 +33,67 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class NativeActorPublicationTest {
+
+    @Test
+    void metadataPublishesBeforeSpatialBootstrapAndRemovalRetiresItsDependencies() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var info = mock(ProtocolInfo.class);
+        final var tracker = spy(new EntityTracker(user));
+        final var channels = new ChannelStorage();
+        when(user.get(any())).thenAnswer(call -> mock((Class<?>) call.getArgument(0)));
+        when(user.getProtocolInfo()).thenReturn(info);
+        when(info.getServerState()).thenReturn(State.PLAY);
+        when(user.get(EntityTracker.class)).thenReturn(tracker);
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        when(tracker.nativeActorsJoined()).thenReturn(true);
+        channels.addChannels(Set.of(NativeActorMessage.CURRENT_CHANNEL, NativeActorBoundsMessage.CHANNEL, ActorSpatialCommand.CHANNEL));
+        final var actor = new BoatEntity(user, 170, 91, "minecraft:boat", 7, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        when(tracker.getEntityByUid(actor.uniqueId())).thenReturn(actor);
+        actor.setPosition(new Position3f(.5F, 70.375F, .5F));
+        actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 1.4F));
+        actor.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, .455F));
+        final var registry = new NativeActorStates();
+        try (var factory = mockStatic(PacketWrapper.class)) {
+            factory.when(() -> PacketWrapper.create(any(PacketType.class), eq(user))).thenAnswer(call -> {
+                final var packet = spy(new PacketWrapperImpl(call.getArgument(0), null, user));
+                doAnswer(_ -> {
+                    final var bytes = Unpooled.buffer();
+                    try {
+                        packet.writeToBuffer(bytes);
+                        assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(bytes));
+                        final String channel = Types.STRING.read(bytes);
+                        if (channel.equals(ActorSpatialCommand.CHANNEL)) {
+                            registry.apply(ActorSpatialCommand.TYPE.read(bytes), null);
+                        } else if (channel.equals(NativeActorBoundsMessage.CHANNEL)) {
+                            registry.apply(NativeActorBoundsMessage.TYPE.read(bytes), null);
+                        } else {
+                            registry.apply(NativeActorMessage.CURRENT_TYPE.read(bytes), null);
+                        }
+                        assertFalse(bytes.isReadable());
+                    } finally {
+                        bytes.release();
+                    }
+                    return null;
+                }).when(packet).send(eq(BedrockProtocol.class), eq(true));
+                return packet;
+            });
+            actor.onEntityDataChanged();
+            assertNotNull(registry.movement(actor.javaUuid()));
+            assertEquals(actor.position(), registry.movement(actor.javaUuid()).position(registry.movement(actor.javaUuid()).interpolation()));
+            actor.remove();
+            assertNull(registry.movement(actor.javaUuid()));
+            actor.sendNativeActorSnapshot();
+            assertNotNull(registry.movement(actor.javaUuid()));
+            assertNotNull(registry.bounds(actor.javaUuid()));
+        }
+    }
 
     @Test
     void registrationUpgradeAndDowngradeReemitEqualStateWithTheSelectedCodec() throws Exception {

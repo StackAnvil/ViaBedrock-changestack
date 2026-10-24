@@ -25,6 +25,7 @@ import com.viaversion.viaversion.libs.fastutil.ints.IntIntImmutablePair;
 import com.viaversion.viaversion.libs.fastutil.ints.IntIntPair;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.model.BaseGameVersion;
 import net.raphimc.viabedrock.protocol.data.JavaRegistries;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ChatRestrictionLevel;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
@@ -41,6 +42,7 @@ public class GameSessionStorage extends StoredObject {
     private final Map<String, IntIntPair> bedrockDimensionDefinitions = new HashMap<>();
     private final Set<String> availableEntityIdentifiers = new HashSet<>(BedrockProtocol.MAPPINGS.getBedrockEntities().keySet());
     private Semver bedrockVanillaVersion;
+    private BaseGameVersion bedrockBaseGameVersion = BaseGameVersion.INVALID;
     private boolean flatGenerator;
     private int movementRewindHistorySize;
     private GameType levelGameType;
@@ -100,6 +102,14 @@ public class GameSessionStorage extends StoredObject {
 
     public void addEntityIdentifier(final String entityIdentifier) {
         this.availableEntityIdentifiers.add(entityIdentifier);
+    }
+
+    public BaseGameVersion getBedrockBaseGameVersion() {
+        return this.bedrockBaseGameVersion;
+    }
+
+    public void setBedrockBaseGameVersion(final BaseGameVersion bedrockBaseGameVersion) {
+        this.bedrockBaseGameVersion = bedrockBaseGameVersion;
     }
 
     public Semver getBedrockVanillaVersion() {

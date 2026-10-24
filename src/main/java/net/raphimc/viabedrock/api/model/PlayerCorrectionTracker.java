@@ -5,6 +5,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.raphimc.viabedrock.protocol.model.Position3f;
+
 /** Connection-scoped pairing for a correction payload followed by its standard Java position packet. */
 public final class PlayerCorrectionTracker {
 
@@ -14,10 +16,17 @@ public final class PlayerCorrectionTracker {
         this.pending = correction;
     }
 
-    public PlayerCorrection consume(final int entityId, final int teleportId) {
+    public PlayerCorrection consumePlayer(final int teleportId) {
         final PlayerCorrection correction = this.pending;
         this.clear();
-        return correction != null && correction.entityId() == entityId && correction.teleportId() == teleportId ? correction : null;
+        return correction != null && !correction.vehicle() && correction.teleportId() == teleportId ? correction : null;
+    }
+
+    public PlayerCorrection consumeVehicle(final Position3f position, final float yaw, final float pitch) {
+        final PlayerCorrection correction = this.pending;
+        this.clear();
+        return correction != null && correction.vehicle() && correction.javaPosition().equals(position)
+                && correction.javaYaw() == yaw && correction.rotation().x() == pitch ? correction : null;
     }
 
     public void clear() {

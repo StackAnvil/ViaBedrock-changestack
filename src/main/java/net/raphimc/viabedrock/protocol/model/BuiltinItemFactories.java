@@ -37,6 +37,27 @@ final class BuiltinItemFactories {
             if (data.get("format").getAsInt() != 1 || data.get("protocol").getAsInt() != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                 throw new IllegalStateException("Native item factories do not match the target protocol");
             }
+            final var componentDescriptions = data.getAsJsonObject("componentDescriptions");
+            final var ordinaryNames = data.getAsJsonObject("ordinaryNames");
+            final Map<String, BuiltinItemName> names = new HashMap<>();
+            ordinaryNames.entrySet().forEach(entry -> names.put(entry.getKey(), new BuiltinItemName.Fixed(entry.getValue().getAsString())));
+            data.getAsJsonObject("descriptorNames").entrySet().forEach(entry -> {
+                final var definition = entry.getValue().getAsJsonObject();
+                names.put(entry.getKey(), new BuiltinItemName.Descriptor(BuiltinItemName.Kind.valueOf(definition.get("kind").getAsString()),
+                        definition.get("description").getAsString(), definition.get("variant").getAsInt()));
+            });
+            data.getAsJsonObject("blockNames").entrySet().forEach(entry -> {
+                final var definition = entry.getValue().getAsJsonObject();
+                names.put(entry.getKey(), new BuiltinItemName.Block(BuiltinItemName.BlockKind.valueOf(definition.get("kind").getAsString()),
+                        definition.get("block").getAsString(), definition.has("description") ? definition.get("description").getAsString() : null,
+                        definition.has("fallback") ? definition.get("fallback").getAsString() : null));
+            });
+            data.getAsJsonObject("potionNames").entrySet().forEach(entry ->
+                    names.put(entry.getKey(), new BuiltinItemName.Potion(entry.getValue().getAsInt())));
+            data.getAsJsonObject("arrowNames").entrySet().forEach(entry ->
+                    names.put(entry.getKey(), new BuiltinItemName.Arrow(entry.getValue().getAsString())));
+            data.getAsJsonArray("compoundNames").forEach(entry ->
+                    names.put(entry.getAsString(), new BuiltinItemName.Compound()));
             final var cooking = data.getAsJsonObject("cooking");
             final Set<String> food = identifiers(cooking.getAsJsonArray("food"));
             final Set<String> blocks = identifiers(cooking.getAsJsonArray("blocks"));
@@ -57,10 +78,11 @@ final class BuiltinItemFactories {
                 };
                 for (final var name : factory.getAsJsonArray("identifiers")) {
                     final String identifier = name.getAsString();
+                    final String description = componentDescriptions.has(identifier) ? componentDescriptions.get(identifier).getAsString() : null;
                     final String block = blocks.contains(identifier) ? identifier
                             : blockAliases.has(identifier) ? blockAliases.get(identifier).getAsString() : null;
                     final var traits = new ItemCookingProperties(food.contains(identifier), block, replacements.contains(identifier));
-                    if (factories.putIfAbsent(identifier, new Definition(version, stacking, traits)) != null) {
+                    if (factories.putIfAbsent(identifier, new Definition(version, stacking, description, names.get(identifier), traits)) != null) {
                         throw new IllegalStateException("Duplicate native item factory: " + identifier);
                     }
                 }
@@ -83,6 +105,6 @@ final class BuiltinItemFactories {
 
     private BuiltinItemFactories() { }
 
-    record Definition(ItemVersion version, ItemStackingProperties stacking, ItemCookingProperties cooking) { }
+    record Definition(ItemVersion version, ItemStackingProperties stacking, String componentDescription, BuiltinItemName ordinaryName, ItemCookingProperties cooking) { }
 
 }

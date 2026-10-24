@@ -58,13 +58,40 @@ class CameraPositionControllerTest {
     }
 
     @Test
+    void fixedBoomCommandsResolveDefaultsOverridesAndAttachmentWithoutOrbitInput() {
+        final var registry = new CameraPresetRegistry(List.of(preset("minecraft:fixed_boom", "", 0),
+                preset("example:fixed", "minecraft:fixed_boom", 0), preset("minecraft:follow_orbit", "", 0)));
+        final var controller = new CameraPositionController();
+        controller.resetPresets(registry);
+        assertTrue(controller.apply(set(1, null, null, null), registry));
+        assertEquals(CameraPositionState.Mode.BOOM, controller.state().mode());
+        var selected = controller.follow(1.62F).presets().get(1);
+        assertTrue(selected.fixed());
+        assertEquals(10, selected.radius());
+        assertEquals(45, selected.pitch());
+        assertEquals(45, selected.yaw());
+        assertFalse(controller.follow(1.62F).presets().get(2).fixed());
+        controller.apply(set(1, null, new CameraInstruction.Vec2(100, 720), null), registry);
+        selected = controller.follow(1.62F).presets().get(1);
+        assertEquals(100, selected.pitch());
+        assertEquals(720, selected.yaw());
+        assertTrue(selected.rotationSequence() > 0);
+        controller.apply(new CameraInstruction(null, null, null, null, null, null, null, -9L, null), registry);
+        assertEquals(-9, controller.follow(1.62F).actorUniqueId());
+        controller.apply(set(1, null, null, true), registry);
+        selected = controller.follow(1.62F).presets().get(1);
+        assertEquals(45, selected.pitch());
+        assertEquals(45, selected.yaw());
+    }
+
+    @Test
     void followOverridesAndAttachmentsKeepIndependentPresetState() {
         final var registry = new CameraPresetRegistry(List.of(preset("minecraft:free", "", 0),
                 preset("minecraft:follow_orbit", "", 0), preset("example:follow", "minecraft:follow_orbit", 0)));
         final var controller = new CameraPositionController();
         controller.apply(new CameraInstruction(new CameraInstruction.SetCamera(1, null, null, new CameraInstruction.Vec2(30, 60), null,
                 new CameraInstruction.Vec2(2, 3), new CameraInstruction.Vec3(1, 2, 3), null, false), null, null, null, null, null, null, null, null), registry);
-        assertEquals(CameraPositionState.Mode.FOLLOW_ORBIT, controller.state().mode());
+        assertEquals(CameraPositionState.Mode.BOOM, controller.state().mode());
         assertTrue(controller.state().playerEffects());
         final long positionSequence = controller.state().sequence();
         controller.apply(new CameraInstruction(null, true, null, null, null, null, null, -9L, null), registry);

@@ -80,6 +80,7 @@ public final class BedrockTypes {
     public static final Type<GameRule> GAME_RULE = new GameRuleType();
     public static final Type<GameRule[]> GAME_RULE_ARRAY = new ArrayType<>(GAME_RULE, UNSIGNED_VAR_INT);
     public static final Type<FurnaceOptions> FURNACE_OPTIONS = new FurnaceOptionsType();
+    public static final Type<InventoryOptions> INVENTORY_OPTIONS = new InventoryOptionsType();
     public static final Type<Experiment> EXPERIMENT = new ExperimentType();
     public static final Type<Experiment[]> EXPERIMENT_ARRAY = new ArrayType<>(EXPERIMENT, UNSIGNED_INT_LE);
     public static final Type<EducationUriResource> EDUCATION_URI_RESOURCE = new EducationUriResourceType();

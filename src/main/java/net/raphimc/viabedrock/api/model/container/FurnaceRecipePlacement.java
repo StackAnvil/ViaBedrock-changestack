@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.api.model.container;
 
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
@@ -23,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
@@ -35,6 +37,7 @@ public final class FurnaceRecipePlacement {
     public static Plan plan(final CraftingDataStorage data, final FurnaceContainer furnace,
             final InventoryContainer inventory, final boolean maxItems,
             final ToIntFunction<BedrockItem> maximum, final Function<BedrockItem, ItemRecipeKey> identity,
+            final BiPredicate<BedrockItem, BedrockItem> canMerge,
             final Predicate<BedrockItem> matches) {
         if (!furnace.acceptsRecipe(data) || inventory.size() != 36) {
             return null;
@@ -61,7 +64,7 @@ public final class FurnaceRecipePlacement {
                 for (int slot = 0; slot < available.length && !input.isEmpty(); slot++) {
                     final BedrockItem destination = available[slot];
                     if (!inventory.canPlaceItem(slot, input) || (merge
-                            ? destination.isEmpty() || !hasServerId(destination) || destination.isDifferent(input)
+                            ? destination.isEmpty() || !hasServerId(destination) || !canMerge.test(input, destination)
                             : !destination.isEmpty())) {
                         continue;
                     }
@@ -131,7 +134,9 @@ public final class FurnaceRecipePlacement {
             }
             final int count = Math.min(source.amount(), target - input.amount());
             actions.add(new ItemStackRequestAction.PlaceAction(count,
-                    inventory.requestSlotInfo(slot, source.netId()),
+                    new ItemStackRequestSlotInfo(new FullContainerName(slot < 9
+                            ? ContainerEnumName.HotbarContainer : ContainerEnumName.InventoryContainer, null),
+                            (byte) slot, source.netId()),
                     furnace.requestSlotInfo(0, input.isEmpty() ? 0 : input.netId())));
             final BedrockItem moved = input.isEmpty() ? source.copy() : input.copy();
             moved.setAmount(input.amount() + count);
@@ -173,33 +178,42 @@ public final class FurnaceRecipePlacement {
         }
 
         public List<ItemStackRequestAction> actions(final int requestId) {
-            if (requestId >= 0 || (requestId & 1) == 0) {
-                throw new IllegalArgumentException("Expected a negative odd client request ID");
-            }
             final Set<SlotKey> changed = new HashSet<>();
             final List<ItemStackRequestAction> result = new ArrayList<>(this.actions.size());
-            for (final ItemStackRequestAction.PlaceAction action : this.actions) {
-                final SlotKey source = new SlotKey(action.source().container(), action.source().slot());
-                final SlotKey destination = new SlotKey(action.destination().container(), action.destination().slot());
-                result.add(new ItemStackRequestAction.PlaceAction(action.count(),
-                        changed.contains(source) ? requestSlot(action.source(), requestId) : action.source(),
-                        changed.contains(destination) ? requestSlot(action.destination(), requestId) : action.destination()));
-                changed.add(source);
-                changed.add(destination);
+            for (final ItemStackRequestAction.PlaceAction transfer : this.actions) {
+                result.add(new ItemStackRequestAction.PlaceAction(transfer.count(),
+                        requestSlot(transfer.source(), changed, requestId),
+                        requestSlot(transfer.destination(), changed, requestId)));
+                changed.add(SlotKey.of(transfer.source()));
+                changed.add(SlotKey.of(transfer.destination()));
             }
             return List.copyOf(result);
         }
 
-        private static ItemStackRequestSlotInfo requestSlot(final ItemStackRequestSlotInfo slot, final int requestId) {
-            return new ItemStackRequestSlotInfo(slot.container(), slot.slot(), requestId);
+        private static ItemStackRequestSlotInfo requestSlot(final ItemStackRequestSlotInfo slot,
+                final Set<SlotKey> changed, final int requestId) {
+            // Native predicted-container callbacks assign the request ID even to emptied slots.
+            return changed.contains(SlotKey.of(slot))
+                    ? new ItemStackRequestSlotInfo(slot.container(), slot.slot(), requestId) : slot;
         }
 
         public void apply(final FurnaceContainer furnace, final InventoryContainer inventory) {
             furnace.setItem(0, this.input.copy());
             this.inventoryUpdates.forEach((slot, item) -> inventory.setItem(slot, item.copy()));
         }
-    }
 
-    private record SlotKey(FullContainerName container, byte slot) { }
+        private record SlotKey(FullContainerName container, byte slot) {
+
+            private static SlotKey of(final ItemStackRequestSlotInfo slot) {
+                final FullContainerName container = switch (slot.container().name()) {
+                    case HotbarContainer, InventoryContainer, CombinedHotbarAndInventoryContainer ->
+                        new FullContainerName(ContainerEnumName.CombinedHotbarAndInventoryContainer,
+                                    slot.container().dynamicId());
+                    default -> slot.container();
+                };
+                return new SlotKey(container, slot.slot());
+            }
+        }
+    }
 
 }

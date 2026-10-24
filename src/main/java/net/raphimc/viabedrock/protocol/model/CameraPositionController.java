@@ -61,7 +61,8 @@ public final class CameraPositionController {
         long active = -1;
         for (int i = 0; i < this.registry.presets().size(); i++) {
             final var resolved = this.registry.get(i);
-            if (resolved == null || resolved.base() != CameraPresetRegistry.Base.FOLLOW_ORBIT) {
+            if (resolved == null || resolved.base() != CameraPresetRegistry.Base.FOLLOW_ORBIT
+                    && resolved.base() != CameraPresetRegistry.Base.FIXED_BOOM) {
                 continue;
             }
             final var p = resolved.preset();
@@ -71,7 +72,8 @@ public final class CameraPositionController {
             final var offset = override.entityOffset != null ? override.entityOffset : p.entityOffset();
             presets.add(new CameraFollowState.Preset(i, this.rotationSequences.getOrDefault((long) i, 0L), p.radius() == null ? 10 : p.radius(),
                     rotation.x(), rotation.y(), view == null ? 0 : view.x(), view == null ? 0 : view.y(),
-                    offset == null ? CameraPose.Vector.ZERO : vector(offset), p.minYawLimit() == null ? -180 : p.minYawLimit(), p.maxYawLimit() == null ? 180 : p.maxYawLimit()));
+                    offset == null ? CameraPose.Vector.ZERO : vector(offset), p.minYawLimit() == null ? -180 : p.minYawLimit(), p.maxYawLimit() == null ? 180 : p.maxYawLimit(),
+                    resolved.base() == CameraPresetRegistry.Base.FIXED_BOOM));
             if (this.activePreset == i) {
                 active = i;
             }
@@ -122,7 +124,7 @@ public final class CameraPositionController {
                     case THIRD_PERSON -> Mode.THIRD_PERSON;
                     case THIRD_PERSON_FRONT -> Mode.THIRD_PERSON_FRONT;
                     case FREE -> Mode.FREE;
-                    case FOLLOW_ORBIT -> Mode.FOLLOW_ORBIT;
+                    case FOLLOW_ORBIT, FIXED_BOOM -> Mode.BOOM;
                     default ->
                             throw new IllegalArgumentException(
                                     "Unsupported camera base " + resolved.base());
@@ -145,7 +147,7 @@ public final class CameraPositionController {
                     new CameraPose.Vector(
                             value(preset.posX()), value(preset.posY()), value(preset.posZ()));
             final CameraInstruction.Vec2 defaultRotation =
-                    mode == Mode.FOLLOW_ORBIT ? followRotation(preset) : new CameraInstruction.Vec2(value(preset.rotX()), value(preset.rotY()));
+                    mode == Mode.BOOM ? followRotation(preset) : new CameraInstruction.Vec2(value(preset.rotX()), value(preset.rotY()));
             if (set.facing() != null) {
                 final CameraPose.Vector from =
                         values.position != null ? values.position : defaultPosition;

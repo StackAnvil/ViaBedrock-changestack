@@ -27,12 +27,16 @@ import net.raphimc.viabedrock.api.model.container.CookingRecipeCatalog;
 import net.raphimc.viabedrock.api.model.container.CookingRecipeSources;
 import net.raphimc.viabedrock.api.model.container.CookingRecipeInputs;
 import net.raphimc.viabedrock.api.model.container.FurnaceRecipePlacement;
+import net.raphimc.viabedrock.api.model.container.NativeCookingRecipeSelection;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -45,10 +49,14 @@ import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.function.Function;
 
 public class FurnaceContainer extends Container {
+
+    private NativeCookingRecipeSelection.Selection nativeSelection = new NativeCookingRecipeSelection.Selection();
 
     public FurnaceContainer(
             final UserConnection user, final byte containerId, final TextComponent title, final BlockPosition position) {
@@ -101,7 +109,7 @@ public class FurnaceContainer extends Container {
         final InventoryContainer player = inventory.getInventoryContainer();
         final var items = this.user.get(ItemRewriter.class);
         final var plan = FurnaceRecipePlacement.plan(data, this, player, maxItems,
-                items::maxStackSize, items::recipeKey,
+                items::maxStackSize, items::recipeKey, items::canMerge,
                 candidate -> inputs.stream().anyMatch(input -> items.matchesRecipeStack(input, candidate)));
         if (plan == null) {
             return false;
@@ -123,6 +131,93 @@ public class FurnaceContainer extends Container {
 
     public CookingRecipeCatalog recipeCatalog() {
         return new CookingRecipeCatalog(this.user, this);
+    }
+
+    /** Execute the authored primary selection independently of Java's recipe-book quantity mode. */
+    public boolean handleNativeRecipeSelection(final CookingRecipeCatalog catalog, final CraftingDataStorage data, final boolean focused) {
+        final var inventory = this.user.get(InventoryTracker.class);
+        final var requests = this.user.get(InventoryRequestTracker.class);
+        final var session = this.user.get(GameSessionStorage.class);
+        if (session == null || !session.isInventoryServerAuthoritative()
+                || inventory.getCurrentContainer() != this || inventory.getPendingCloseContainer() != null
+                || !requests.canStartRecipePlacement() || requests.isPredictingClick()
+                || !focused && !inventory.getHudContainer().getItem(0).isEmpty() || !this.acceptsRecipe(data)) {
+            return false;
+        }
+        final var inputs = catalog.inputs(data);
+        final var items = this.user.get(ItemRewriter.class);
+        final var output = ((ShapelessRecipe) data.recipe()).getResults().getFirst();
+        final var player = inventory.getInventoryContainer();
+        final var stationBefore = Arrays.stream(this.getItems()).map(BedrockItem::copy).toArray(BedrockItem[]::new);
+        final var playerBefore = Arrays.stream(player.getItems()).map(BedrockItem::copy).toArray(BedrockItem[]::new);
+        final var cursor = inventory.getHudContainer();
+        final long cursorRevision = cursor.serverRevision();
+        final var cursorBefore = Arrays.stream(cursor.getItems()).map(BedrockItem::copy).toArray(BedrockItem[]::new);
+        final var plan = NativeCookingRecipeSelection.plan(this, player, inputs, output, this.nativeSelection,
+                items::maxStackSize, items::recipeKey, items::matchesRecipeStack, items::matchesStackQuery, items::canMerge);
+        if (plan == null || !catalog.current(this.user.get(CraftingDataTracker.class))
+                || inventory != this.user.get(InventoryTracker.class) || inventory.getCurrentContainer() != this
+                || inventory.getPendingCloseContainer() != null || !requests.canStartRecipePlacement()
+                || !Arrays.equals(stationBefore, this.getItems()) || !Arrays.equals(playerBefore, player.getItems())
+                || cursor.serverRevision() != cursorRevision || !Arrays.equals(cursorBefore, cursor.getItems())) {
+            return false;
+        }
+        for (final var transfer : plan.transfers()) {
+            for (final var slot : List.of(transfer.source(), transfer.destination())) {
+                final var item = slot.owner().getItem(slot.index());
+                if (!item.isEmpty() && (item.netId() == null || item.netId() <= 0)) {
+                    return false;
+                }
+            }
+        }
+        if (!plan.transfers().isEmpty()) {
+            final var batch = new ArrayList<InventoryRequestStorage>();
+            final var changed = new HashMap<PhysicalSlot, Integer>();
+            requests.setPredictingClick(true);
+            try {
+                for (final var transfer : plan.transfers()) {
+                    final int id = requests.nextRequestId();
+                    final var source = transfer.source();
+                    final var destination = transfer.destination();
+                    final var from = source.owner().getItem(source.index());
+                    final var to = destination.owner().getItem(destination.index());
+                    final var action = new ItemStackRequestAction.PlaceAction(transfer.count(),
+                            nativeSlot(source, changed.get(new PhysicalSlot(source.owner(), source.index()))),
+                            nativeSlot(destination, changed.get(new PhysicalSlot(destination.owner(), destination.index()))));
+                    final var request = new InventoryRequestStorage(new ItemStackRequestInfo(id, List.of(action),
+                            List.of(), TextProcessingEventOrigin.unknown), 0, inventory.getHudContainer().copy(),
+                            List.of(this.copy(), player.copy()));
+                    final var moved = to.isEmpty() ? from.copy() : to.copy();
+                    moved.setAmount(to.amount() + transfer.count());
+                    moved.setNetId(id);
+                    final var remaining = NativeCookingRecipeSelection.remainder(from, transfer.count());
+                    remaining.setNetId(id);
+                    source.owner().setItem(source.index(), remaining);
+                    destination.owner().setItem(destination.index(), moved);
+                    changed.put(new PhysicalSlot(source.owner(), source.index()), id);
+                    changed.put(new PhysicalSlot(destination.owner(), destination.index()), id);
+                    request.capturePrediction(inventory);
+                    batch.add(request);
+                }
+                requests.sendTransferBatch(batch);
+            } catch (final RuntimeException error) {
+                this.setItems(stationBefore);
+                player.setItems(playerBefore);
+                throw error;
+            } finally {
+                requests.setPredictingClick(false);
+            }
+            PacketFactory.sendJavaContainerSetContent(this.user, this);
+            PacketFactory.sendJavaContainerSetContent(this.user, player);
+        }
+        this.nativeSelection = plan.selection();
+        return true;
+    }
+
+    private static ItemStackRequestSlotInfo nativeSlot(final NativeCookingRecipeSelection.Slot slot, final Integer changedId) {
+        final var item = slot.owner().getItem(slot.index());
+        return new ItemStackRequestSlotInfo(new FullContainerName(slot.collection(), null), (byte) slot.index(),
+                changedId != null ? changedId : item.isEmpty() ? 0 : item.netId());
     }
 
     /** Native output availability includes all matching unlocked alternatives at this station. */
@@ -185,5 +280,7 @@ public class FurnaceContainer extends Container {
             default -> -1; // Unknown
         };
     }
+
+    private record PhysicalSlot(Container owner, int slot) { }
 
 }

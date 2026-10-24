@@ -57,19 +57,7 @@ public final class CookingRecipeOrder {
     /** Native ungrouped collections expose a stable prefix of evaluator buckets 0, 1 and 2. */
     public static <T> List<T> visibleOrder(final List<T> entries, final ToIntFunction<T> evaluation,
                                          final boolean filtering) {
-        final List<List<T>> buckets = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
-        for (final T entry : entries) {
-            final int state = evaluation.applyAsInt(entry);
-            if (state < 0 || state > 3) {
-                throw new IllegalArgumentException("Invalid native cooking evaluator state");
-            }
-            if (state != 3) {
-                // Without filtering, states 1 and 2 share one bucket. State 0
-                // remains first and state 3 stays outside the visible prefix.
-                buckets.get(filtering || state == 0 ? state : 1).add(entry);
-            }
-        }
-        return buckets.stream().flatMap(List::stream).toList();
+        return RecipeCollection.visibleOrder(entries, evaluation, filtering);
     }
 
     private static <T> void sort(final List<T> entries, final ToIntFunction<T> priority,

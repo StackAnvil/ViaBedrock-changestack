@@ -273,6 +273,10 @@ public class ChunkTracker extends StoredObject {
             }
         }
         if (isUpperDoor(state)) {
+            final ResourcePackStorage resourcePacks = this.user().get(ResourcePackStorage.class);
+            if (resourcePacks != null && resourcePacks.getCustomBlockVisuals().containsKey(javaId)) {
+                return javaId;
+            }
             final BlockPosition lowerPosition = new BlockPosition(blockPosition.x(), blockPosition.y() - 1, blockPosition.z());
             final BlockState lowerState = this.getUnconnectedJavaBlockStateModel(lowerPosition);
             final BlockState connected = connectUpperDoor(state, lowerState);
@@ -293,7 +297,8 @@ public class ChunkTracker extends StoredObject {
     static BlockState connectUpperDoor(final BlockState upper, final BlockState lower) {
         if (!isUpperDoor(upper) || lower == null || !lower.hasProperty("half", "lower")
                 || !lower.properties().containsKey("open")
-                || !upper.namespacedIdentifier().equals(lower.namespacedIdentifier())) {
+                || !upper.namespacedIdentifier().equals(lower.namespacedIdentifier())
+                || !Objects.equals(upper.properties().get("powered"), lower.properties().get("powered"))) {
             return upper;
         }
         // Bedrock's upper half can retain a closed open_bit while the lower half opens.
@@ -341,10 +346,15 @@ public class ChunkTracker extends StoredObject {
             remappedBlockState = ProtocolConstants.JAVA_AIR_ID;
         }
 
-        if (blockState0 != this.bedrockAirId() && blockPalettes.size() > 1) {
+        if (blockPalettes.size() > 1) {
             final int blockState1 = blockPalettes.get(1).idAt(sectionX, sectionY, sectionZ);
             if (blockState1 != this.bedrockAirId()) {
-                if (CustomBlockTags.WATER.equals(blockStateRewriter.tag(blockState1))) { // Waterlogging
+                if (blockState0 == this.bedrockAirId()) {
+                    final int fluid = blockStateRewriter.fluidJavaId(blockState1);
+                    if (fluid != -1) {
+                        remappedBlockState = fluid;
+                    }
+                } else if (CustomBlockTags.WATER.equals(blockStateRewriter.tag(blockState1))) { // Waterlogging
                     final int waterloggedBlockState = blockStateRewriter.waterlog(remappedBlockState);
                     if (waterloggedBlockState != -1) {
                         remappedBlockState = waterloggedBlockState;
@@ -735,7 +745,7 @@ public class ChunkTracker extends StoredObject {
             }
             final var block = this.user().get(BlockStateRewriter.class).blockState(state);
             final var name = new NativeBlockIdentifiers.Name(state, block == null ? "" : block.namespacedIdentifier(),
-                    block == null ? Map.of() : block.properties());
+                    block == null ? Map.of() : block.properties(), this.user().get(BlockStateRewriter.class).fluidJavaId(state));
             final int size = name.encodedSize();
             if (!names.isEmpty() && (names.size() == 256 || bytes + size > NativeBlockIdentifiers.MAX_DICTIONARY_BYTES)) {
                 this.sendNativeBlocks(new NativeBlockIdentifiers.Dictionary(this.dimension.ordinal(), names));
@@ -1435,6 +1445,10 @@ public class ChunkTracker extends StoredObject {
                                     }
                                     final int blockState0 = layer0.idAt(x, y, z);
                                     if (blockState0 == airId) {
+                                        final int fluid = blockStateRewriter.fluidJavaId(blockState1);
+                                        if (fluid != -1) {
+                                            remappedBlockPalette.setIdAt(x, y, z, fluid);
+                                        }
                                         continue;
                                     }
 

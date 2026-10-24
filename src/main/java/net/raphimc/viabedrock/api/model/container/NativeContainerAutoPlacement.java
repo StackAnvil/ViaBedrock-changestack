@@ -5,11 +5,8 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
-import com.viaversion.nbt.tag.ByteTag;
-
+import java.util.function.BiPredicate;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
-import net.raphimc.viabedrock.api.model.container.block.Generic3x3Container;
-import net.raphimc.viabedrock.api.model.container.block.HopperContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -27,7 +24,8 @@ public final class NativeContainerAutoPlacement {
             final long presentationSequence,
             final int sourceSlot,
             final InventoryContainer inventory,
-            final int maximumStackSize) {
+            final int maximumStackSize,
+            final BiPredicate<BedrockItem, BedrockItem> canMerge) {
         if (!binding.current(current, generation, presentationSequence)) {
             throw new IllegalArgumentException("Native container action belongs to a stale menu");
         }
@@ -43,67 +41,28 @@ public final class NativeContainerAutoPlacement {
         if (source.isEmpty() || !hasServerIdentity(source)) {
             return null;
         }
-        requireUnlocked(source);
-        // Original combined provider is Bedrock hotbar 0..8, then inventory 9..35.
-        // Try compatible occupied slots before empty slots, in ascending provider ordinal.
-        for (final boolean merge : new boolean[] {true, false}) {
-            for (int destinationSlot = 0; destinationSlot < 36; destinationSlot++) {
-                final BedrockItem destination = inventory.getItem(destinationSlot);
-                if (!inventory.canPlaceItem(destinationSlot, source)) {
-                    continue;
-                }
-                if (merge) {
-                    if (destination.isEmpty()
-                            || !hasServerIdentity(destination)
-                            || destination.isDifferent(source)
-                            || destination.amount() >= maximumStackSize) {
-                        continue;
-                    }
-                } else if (!destination.isEmpty()) {
-                    continue;
-                }
-                requireUnlocked(destination);
-                final var action =
-                        new ItemStackRequestAction.PlaceAction(
-                                NativeTransferQuantity.ONE.count(source.amount()),
-                                current.requestSlotInfo(sourceSlot, source.netId()),
-                                inventory.requestSlotInfo(
-                                        destinationSlot,
-                                        destination.isEmpty() ? 0 : destination.netId()));
-                return new Plan(
-                        sourceSlot, destinationSlot, source.copy(), destination.copy(), action);
-            }
+        final var transfer = NativeContainerTransfer.plan(source, inventory.getItems(), maximumStackSize, canMerge,
+                slot -> inventory.canPlaceItem(slot, source)
+                        && (inventory.getItem(slot).isEmpty() || hasServerIdentity(inventory.getItem(slot))));
+        if (transfer == null) {
+            return null;
         }
-        return null;
+        final var action = new ItemStackRequestAction.PlaceAction(
+                NativeTransferQuantity.ONE.count(source.amount()),
+                current.requestSlotInfo(sourceSlot, source.netId()),
+                inventory.requestSlotInfo(transfer.destinationSlot(), transfer.destinationBefore().isEmpty()
+                        ? 0 : transfer.destinationBefore().netId()));
+        return new Plan(sourceSlot, transfer, action);
     }
 
     static boolean supported(final Container container) {
-        if (container == null) {
-            return false;
-        }
-        final boolean provider = switch (container.type()) {
-            case CONTAINER, MINECART_CHEST, CHEST_BOAT -> container.getClass() == ChestContainer.class
-                    && (container.size() == 27 || container.size() == 54);
-            case HOPPER, MINECART_HOPPER -> container.getClass() == HopperContainer.class && container.size() == 5;
-            case DISPENSER, DROPPER -> container.getClass() == Generic3x3Container.class && container.size() == 9;
-            default -> false;
-        };
-        if (!provider) {
+        if (!NativeStorageContainers.supported(container)) {
             return false;
         }
         final ContainerEnumName requestName = container.getFullContainerName(0).name();
         return requestName == ContainerEnumName.LevelEntityContainer
                 || container.type() == ContainerType.CONTAINER
                 && (requestName == ContainerEnumName.BarrelContainer || requestName == ContainerEnumName.ShulkerBoxContainer);
-    }
-
-    private static void requireUnlocked(final BedrockItem item) {
-        if (item.tag() != null
-                && item.tag().get("minecraft:item_lock") instanceof final ByteTag value
-                && value.asByte() != 0) {
-            throw new IllegalArgumentException(
-                    "Native locked-item transfer permission is not supported");
-        }
     }
 
     private static boolean hasServerIdentity(final BedrockItem item) {
@@ -126,30 +85,7 @@ public final class NativeContainerAutoPlacement {
         }
     }
 
-    public record Plan(
-            int sourceSlot,
-            int destinationSlot,
-            BedrockItem sourceBefore,
-            BedrockItem destinationBefore,
-            ItemStackRequestAction.PlaceAction action) {
-
-        public BedrockItem sourceAfter() {
-            if (this.sourceBefore.amount() == this.action.count()) {
-                return BedrockItem.empty();
-            }
-            final BedrockItem result = this.sourceBefore.copy();
-            result.setAmount(result.amount() - this.action.count());
-            return result;
-        }
-
-        public BedrockItem destinationAfter() {
-            final BedrockItem result =
-                    this.destinationBefore.isEmpty()
-                            ? this.sourceBefore.copy()
-                            : this.destinationBefore.copy();
-            result.setAmount(this.destinationBefore.amount() + this.action.count());
-            return result;
-        }
-    }
+    public record Plan(int sourceSlot, NativeContainerTransfer.Plan transfer,
+                       ItemStackRequestAction.PlaceAction action) { }
 
 }

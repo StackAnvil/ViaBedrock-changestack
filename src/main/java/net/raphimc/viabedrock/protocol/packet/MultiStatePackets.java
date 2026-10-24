@@ -17,13 +17,21 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
+import net.raphimc.viabedrock.protocol.storage.PlayerInventoryScreenTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
+
 import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
 import net.raphimc.viabedrock.protocol.storage.NativeCookingUiState;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
 import net.raphimc.viabedrock.api.model.NativeCookingProgress;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
+import net.raphimc.viabedrock.api.model.NativeCookingAction;
+import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.model.NativeFurnaceOptions;
-import net.raphimc.viabedrock.protocol.storage.FurnaceOptionsStorage;
+import net.raphimc.viabedrock.protocol.storage.InventoryOptionsStorage;
 import net.raphimc.viabedrock.api.model.NativeContainerStatus;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -36,7 +44,6 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigu
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.util.Key;
-import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CommandBlockEdit;
@@ -44,6 +51,7 @@ import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
@@ -70,6 +78,7 @@ import net.raphimc.viabedrock.protocol.storage.PlayerWaypointTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
+import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.protocol.storage.ChunkRadiusNegotiation;
 import net.raphimc.viabedrock.protocol.storage.PacketSyncStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
@@ -82,8 +91,6 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
 import java.util.logging.Level;
 
 public final class MultiStatePackets {
@@ -92,11 +99,11 @@ public final class MultiStatePackets {
         final DisconnectFailReason disconnectReason = DisconnectFailReason.getByValue(wrapper.read(BedrockTypes.VAR_INT), DisconnectFailReason.Unknown); // reason
         final boolean hasMessage = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT) == 0; // has message
         if (hasMessage) {
-            final Map<String, String> translations = BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY).content().getLang("texts/en_US.lang");
-            final Function<String, String> translator = k -> translations.getOrDefault(k, k);
+            final TextDefinitions translations = new TextDefinitions(List.of(
+                    BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY)));
             final String rawMessage = wrapper.read(BedrockTypes.STRING); // message
             wrapper.read(BedrockTypes.STRING); // filtered message
-            final String translatedMessage = BedrockTranslator.translate(rawMessage, translator, new Object[0]);
+            final String translatedMessage = translations.translate(rawMessage);
             PacketFactory.writeJavaDisconnect(wrapper, translatedMessage + " §r(Reason: " + disconnectReason + ")");
         } else {
             PacketFactory.writeJavaDisconnect(wrapper, null);
@@ -164,6 +171,34 @@ public final class MultiStatePackets {
     public static final PacketHandler CUSTOM_PAYLOAD_HANDLER = wrapper -> {
         wrapper.cancel();
         final String channel = Key.namespaced(wrapper.read(Types.STRING)); // channel
+        if (channel.equals(PlayerInventoryScreenRequest.CHANNEL)) {
+            final var screens = wrapper.user().get(PlayerInventoryScreenTracker.class);
+            if (screens != null && screens.enabled()) {
+                try {
+                    screens.request(wrapper.read(PlayerInventoryScreenRequest.TYPE));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid messages cannot own a native opening or close another screen.
+                }
+            }
+            return;
+        }
+        if (channel.equals(NativeCookingAction.CHANNEL)) {
+            if (NativeCookingUiState.actionsEnabled(wrapper.user())) {
+                try {
+                    final var action = wrapper.read(NativeCookingAction.TYPE);
+                    final var state = wrapper.user().get(NativeCookingUiState.class);
+                    final boolean accepted = state.handleAction(action);
+                    NativeCookingUiState.sendUpdate(wrapper.user());
+                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    result.write(Types.STRING, NativeCookingActionResult.CHANNEL);
+                    result.write(NativeCookingActionResult.TYPE, new NativeCookingActionResult(action, accepted, state.current(action)));
+                    result.send(BedrockProtocol.class);
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Malformed or unsupported controls cannot authorize an ordinary Java recipe click.
+                }
+            }
+            return;
+        }
         if (channel.equals(CameraAimAssistActivation.Control.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
                 final var input = io.netty.buffer.Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
@@ -208,8 +243,18 @@ public final class MultiStatePackets {
                     && wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerStatus.CHANNEL)) {
                 try {
                     final var action = wrapper.read(NativeContainerAction.TYPE);
-                    final boolean accepted = wrapper.user().get(NativeContainerUiState.class)
-                            .handleAction(action);
+                    final var state = wrapper.user().get(NativeContainerUiState.class);
+                    final var requests = wrapper.user().get(InventoryRequestTracker.class);
+                    final var session = wrapper.user().get(GameSessionStorage.class);
+                    final boolean ready = session != null && requests != null
+                            && (session.isInventoryServerAuthoritative()
+                                || requests.canStartRecipePlacement() && !requests.isPredictingClick());
+                    if (!ready && action.mode() == NativeContainerAction.Mode.ACTIVATE) {
+                        state.handleAction(new NativeContainerAction(action.menuId(), action.sequence(), action.revision(),
+                                NativeContainerAction.Mode.DEACTIVATE, -1));
+                    }
+                    final boolean accepted = (ready || action.mode() == NativeContainerAction.Mode.DEACTIVATE)
+                            && state.handleAction(action);
                     if (action.mode() == NativeContainerAction.Mode.ACTIVATE) {
                         final var status = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
                         status.write(Types.STRING, NativeContainerStatus.CHANNEL);
@@ -226,8 +271,15 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            final var screens = wrapper.user().get(PlayerInventoryScreenTracker.class);
+            if (screens != null) {
+                screens.refreshCapability();
+            }
+            if (wrapper.user().has(NativeCookingUiState.class)) {
+                wrapper.user().get(NativeCookingUiState.class).refreshActionCapability();
+            }
             if (channels.contains(NativeFurnaceOptions.CHANNEL)) {
-                FurnaceOptionsStorage.sendNativeCapability(wrapper.user(), false);
+                InventoryOptionsStorage.sendNativeCapability(wrapper.user(), false);
             }
             if (channels.contains(PlayerInputPermissions.CHANNEL) && wrapper.user().has(PlayerInputStorage.class)) {
                 wrapper.user().get(PlayerInputStorage.class).withdrawRawInput();
@@ -292,8 +344,15 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:register")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).addChannels(channels);
-            if (channels.contains(NativeFurnaceOptions.CHANNEL) && wrapper.user().has(FurnaceOptionsStorage.class)) {
-                wrapper.user().get(FurnaceOptionsStorage.class).sendNativeSnapshot(wrapper.user());
+            final var screens = wrapper.user().get(PlayerInventoryScreenTracker.class);
+            if (screens != null) {
+                screens.refreshCapability();
+            }
+            if (wrapper.user().has(NativeCookingUiState.class)) {
+                wrapper.user().get(NativeCookingUiState.class).refreshActionCapability();
+            }
+            if (channels.contains(NativeFurnaceOptions.CHANNEL) && wrapper.user().has(InventoryOptionsStorage.class)) {
+                wrapper.user().get(InventoryOptionsStorage.class).sendNativeSnapshot(wrapper.user());
             }
             WorldPackets.sendNativeCommandCapability(wrapper.user());
             if (channels.contains(LocatorBarSnapshot.CHANNEL) && wrapper.user().has(PlayerWaypointTracker.class)) {
@@ -301,7 +360,8 @@ public final class MultiStatePackets {
             }
             wrapper.user().get(NativeSkinStorage.class).flush();
             if ((channels.contains(NativeActorMessage.CHANNEL) || channels.contains(NativeActorMessage.CURRENT_CHANNEL)
-                    || channels.contains(NativeActorBoundsMessage.CHANNEL)) && wrapper.user().has(EntityTracker.class)) {
+                    || channels.contains(NativeActorBoundsMessage.CHANNEL)
+                    || channels.contains(ActorSpatialCommand.CHANNEL)) && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
             }
             if ((channels.contains(NativeActorPickingMessage.CHANNEL) || channels.contains(NativeActorMessage.CHANNEL) || channels.contains(NativeActorMessage.CURRENT_CHANNEL))

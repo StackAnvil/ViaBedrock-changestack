@@ -11,6 +11,8 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -84,22 +86,22 @@ class PlayerPredictionTest {
     }
 
     @Test
-    void consumesOnlyOneMatchingFrameAndDiscardsTeleportStaleness() {
+    void consumesTheNewestFrameOnceAndDiscardsAuthoritativePositionStaleness() {
         final var storage = new PlayerPredictionStorage();
         final var frame = new PlayerPrediction(42, new Position3f(0.5F, 101F, 0.5F), Position3f.ZERO,
                 PlayerPosture.STANDING, false, false, true, false, 1F);
         storage.record(frame);
-        assertEquals(frame, storage.take(frame.position().add(0F, 0.00001F, 0F)));
-        assertNull(storage.take(frame.position()));
+        assertEquals(frame, storage.take());
+        assertNull(storage.take());
         final var misplaced = new PlayerPrediction(43, frame.position(), frame.motion(), frame.posture(), false, false, true, false, 1F);
         storage.record(misplaced);
-        assertNull(storage.take(misplaced.position().add(0F, 5F, 0F)));
-        assertNull(storage.take(frame.position()));
+        storage.discardPending();
+        assertNull(storage.take());
         final var next = new PlayerPrediction(44, frame.position(), frame.motion(), frame.posture(), false, false, false, false, 1F);
         final var replacement = new PlayerPrediction(45, frame.position(), Position3f.ZERO, frame.posture(), false, false, false, false, 1F);
         storage.record(next);
         storage.record(replacement);
-        assertEquals(replacement, storage.take(frame.position()));
+        assertEquals(replacement, storage.take());
     }
 
     @Test
@@ -111,27 +113,27 @@ class PlayerPredictionTest {
         storage.record(older);
         storage.record(newer);
         storage.record(older);
-        assertEquals(newer, storage.take(Position3f.ZERO));
+        assertEquals(newer, storage.take());
         storage.record(newer);
-        assertNull(storage.take(Position3f.ZERO));
+        assertNull(storage.take());
     }
 
     @Test
-    void retainsFrameIdentityAfterPositionRejectionAndResetsOnNewConnection() {
+    void retainsFrameIdentityAfterDiscardAndResetsOnNewConnection() {
         final var storage = new PlayerPredictionStorage();
         final var frame = new PlayerPrediction(Long.MAX_VALUE, Position3f.ZERO, Position3f.ZERO,
                 PlayerPosture.STANDING, false, false, false, false, 1F);
         storage.record(frame);
-        assertNull(storage.take(new Position3f(1F, 0F, 0F)));
+        storage.discardPending();
         storage.record(frame);
         storage.record(new PlayerPrediction(0, Position3f.ZERO, Position3f.ZERO,
                 PlayerPosture.STANDING, false, false, false, false, 1F));
-        assertNull(storage.take(Position3f.ZERO));
+        assertNull(storage.take());
         final var reconnected = new PlayerPredictionStorage();
         final var first = new PlayerPrediction(0, Position3f.ZERO, Position3f.ZERO,
                 PlayerPosture.STANDING, false, false, false, false, 1F);
         reconnected.record(first);
-        assertEquals(first, reconnected.take(Position3f.ZERO));
+        assertEquals(first, reconnected.take());
     }
 
     @Test
@@ -151,9 +153,84 @@ class PlayerPredictionTest {
         assertEquals(-1, storage.inputFrame());
         assertEquals(1513, storage.clientFrame(513));
         assertEquals(-1, storage.clientFrame(1));
-        assertEquals(1002, storage.clientFrame(2));
+        assertEquals(-1, storage.clientFrame(2));
+        assertEquals(1003, storage.clientFrame(3));
         assertEquals(-1, storage.clientFrame(514));
         assertEquals(-1, new PlayerPredictionStorage().clientFrame(513));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 512, 1000, 1001, 65535})
+    void boundsHistoryByTheServerLimitAndRetainsMissingPredictionClocks(final int capacity) {
+        final var storage = new PlayerPredictionStorage();
+        storage.configureHistory(capacity);
+        final int size = Math.clamp(capacity, 1, 1000);
+        final var prediction = frame(Position3f.ZERO, false);
+        for (long tick = 100; tick <= 100 + size; tick++) {
+            storage.remember(tick, prediction);
+        }
+        assertFalse(storage.acceptsCorrectionTick(100));
+        assertTrue(storage.acceptsCorrectionTick(101));
+        assertTrue(storage.acceptsCorrectionTick(101 + size));
+        assertTrue(storage.acceptsCorrectionTick(-1));
+        assertEquals(-1, storage.clientFrame(100));
+        assertEquals(prediction.frameId(), storage.clientFrame(101));
+        storage.remember(101 + size, null);
+        assertFalse(storage.acceptsCorrectionTick(101));
+        assertTrue(storage.acceptsCorrectionTick(102));
+        assertEquals(-1, storage.clientFrame(101));
+        assertEquals(-1, storage.inputFrame());
+    }
+
+    @Test
+    void startsNewHistoryOnClockGapsDuplicatesAndRewindsWithoutResettingFrameIdentity() {
+        final var storage = new PlayerPredictionStorage();
+        storage.configureHistory(3);
+        final var prediction = frame(Position3f.ZERO, false);
+        storage.record(prediction);
+        storage.remember(100, prediction);
+        storage.remember(101, null);
+        assertEquals(prediction.frameId(), storage.clientFrame(100));
+        storage.remember(105, prediction);
+        assertEquals(-1, storage.clientFrame(100));
+        assertFalse(storage.acceptsCorrectionTick(104));
+        storage.remember(106, null);
+        assertEquals(prediction.frameId(), storage.clientFrame(105));
+        storage.remember(106, null);
+        assertEquals(-1, storage.clientFrame(105));
+        assertFalse(storage.acceptsCorrectionTick(105));
+        storage.remember(104, null);
+        assertFalse(storage.acceptsCorrectionTick(103));
+        assertTrue(storage.acceptsCorrectionTick(104));
+        storage.configureHistory(2);
+        assertEquals(-1, storage.inputFrame());
+        assertFalse(storage.acceptsCorrectionTick(1));
+        storage.remember(1, null);
+        assertTrue(storage.acceptsCorrectionTick(1));
+        storage.record(prediction);
+        assertNull(storage.take());
+    }
+
+    @Test
+    void preservesUnsignedClockBoundariesAndReservesZeroEvenWhenCaptured() {
+        final var storage = new PlayerPredictionStorage();
+        storage.configureHistory(3);
+        final var prediction = frame(Position3f.ZERO, false);
+        storage.remember(Long.MAX_VALUE, prediction);
+        storage.remember(Long.MIN_VALUE, null);
+        assertEquals(prediction.frameId(), storage.clientFrame(Long.MAX_VALUE));
+        assertFalse(storage.acceptsCorrectionTick(Long.MAX_VALUE - 1));
+        assertTrue(storage.acceptsCorrectionTick(Long.MIN_VALUE));
+        storage.remember(-1, prediction);
+        assertEquals(-1, storage.clientFrame(Long.MAX_VALUE));
+        storage.remember(0, null);
+        storage.remember(1, null);
+        assertEquals(prediction.frameId(), storage.clientFrame(-1));
+        assertFalse(storage.acceptsCorrectionTick(0));
+        assertFalse(storage.acceptsCorrectionTick(1));
+        storage.remember(2, null);
+        assertTrue(storage.acceptsCorrectionTick(1));
+        assertFalse(storage.acceptsCorrectionTick(0));
     }
 
     @Test

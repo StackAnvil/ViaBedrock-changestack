@@ -1,0 +1,271 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2026 RK_01/RaphiMC and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.protocol.storage;
+
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import net.raphimc.viabedrock.api.model.PlayerInventoryScreenClose;
+import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
+import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class PlayerInventoryScreenTrackerTest {
+
+    @Test
+    void retiresAnEarlyCloseBeforeOpeningTheNewScreen() throws Exception {
+        try (var f = new Fixture()) {
+            f.request(1, true);
+            f.request(1, false);
+            f.request(2, true);
+            assertEquals(1, f.opens());
+            assertFalse(f.screens.acceptsClicks());
+            f.acknowledge();
+            assertNotNull(f.inventory.getPendingCloseContainer());
+            assertEquals(1, f.opens());
+            f.inventory.setCurrentContainerClosed(false);
+            assertEquals(2, f.opens());
+            f.acknowledge();
+            f.request(1, false);
+            assertTrue(f.screens.acceptsClicks());
+            assertNull(f.inventory.getPendingCloseContainer());
+        }
+    }
+
+    @Test
+    void serializesReopeningTheSameJavaMenuAfterNativeClose() throws Exception {
+        try (var f = new Fixture()) {
+            f.request(1, true);
+            f.acknowledge();
+            final long oldGeneration = f.inventory.currentContainerGeneration();
+            f.request(1, true);
+            assertEquals(1, f.opens());
+            f.request(1, false);
+            f.request(2, true);
+            assertEquals(1, f.opens());
+            f.inventory.setCurrentContainerClosed(false);
+            assertEquals(2, f.opens());
+            f.acknowledge();
+            assertTrue(f.inventory.currentContainerGeneration() > oldGeneration);
+        }
+    }
+
+    @Test
+    void timeoutRetainsTheUncorrelatedAcknowledgmentTombstone() throws Exception {
+        try (var f = new Fixture()) {
+            f.request(1, true);
+            f.screens.tick(System.nanoTime() + TimeUnit.SECONDS.toNanos(6));
+            assertEquals(List.of(1L), f.closedScreens());
+            f.request(2, true);
+            assertEquals(1, f.opens());
+            f.acknowledge();
+            f.inventory.setCurrentContainerClosed(false);
+            assertEquals(2, f.opens());
+            f.acknowledge();
+        }
+    }
+
+    @Test
+    void adoptsAnExistingTemporaryInventoryWithoutSendingAnotherOpen() throws Exception {
+        try (var f = new Fixture()) {
+            f.inventory.setCurrentContainer(f.newInventory());
+            f.requests.openPlayerInventoryTemporarily();
+            f.request(1, true);
+            assertEquals(0, f.opens());
+            assertTrue(f.screens.acceptsClicks());
+            f.requests.handleInventoryOpen(f.inventory.getCurrentContainer());
+            assertNotNull(f.inventory.getCurrentContainer());
+            f.request(1, false);
+            assertNotNull(f.inventory.getPendingCloseContainer());
+        }
+    }
+
+    @Test
+    void serverCloseTargetsOnlyTheOwningClientOpening() throws Exception {
+        try (var f = new Fixture()) {
+            f.request(1, true);
+            f.acknowledge();
+            f.inventory.setCurrentContainerClosed(true);
+            assertEquals(List.of(1L), f.closedScreens());
+            assertFalse(f.screens.ownsClose());
+            f.request(2, true);
+            f.acknowledge();
+            f.request(1, false);
+            assertTrue(f.screens.acceptsClicks());
+        }
+    }
+
+    @Test
+    void anUnrelatedNativeMenuRejectsThePlayerScreenWithoutClosingTheMenu() throws Exception {
+        try (var f = new Fixture()) {
+            final var chest = mock(Container.class);
+            when(chest.type()).thenReturn(ContainerType.CONTAINER);
+            f.inventory.setCurrentContainer(chest);
+            f.request(1, true);
+            assertEquals(List.of(1L), f.closedScreens());
+            assertSame(chest, f.inventory.getCurrentContainer());
+            assertEquals(0, f.opens());
+        }
+    }
+
+    @Test
+    void retainsTheNativeWaitAcrossScreenRetirementAndRunsLaterGlobalActions() throws Exception {
+        try (var f = new Fixture()) {
+            f.request(1, true);
+            f.request(1, false);
+            assertTrue(f.requests.isWaitingForInventoryOpen());
+            assertFalse(f.requests.beginInventoryOpen());
+            final var applied = new ArrayList<Integer>();
+            assertTrue(f.requests.queueInteraction(new InventoryRequestTracker.QueuedInteraction() {
+
+                @Override
+                public Container container() {
+                    return f.inventory.getInventoryContainer();
+                }
+
+                @Override
+                public boolean isScreenInteraction() {
+                    return false;
+                }
+
+                @Override
+                public boolean isValid(final InventoryTracker tracker) {
+                    return tracker.getCurrentContainer() instanceof InventoryContainer;
+                }
+
+                @Override
+                public boolean apply() {
+                    applied.add(1);
+                    return true;
+                }
+            }));
+            f.acknowledge();
+            assertEquals(List.of(1), applied);
+            assertEquals(1, f.opens());
+            assertNotNull(f.inventory.getPendingCloseContainer());
+        }
+    }
+
+    @Test
+    void formReplacementUsesOnlyTheCorrelatedPlayerCloseWhileAnActionIsPending() throws Exception {
+        try (var f = new Fixture()) {
+            f.request(1, true);
+            f.acknowledge();
+            doReturn(true).when(f.requests).hasPending();
+            f.inventory.closeContainerForForm();
+            assertEquals(List.of(1L), f.closedScreens());
+            assertNotNull(f.inventory.getPendingCloseContainer());
+        }
+    }
+
+    @Test
+    void reconfigurationRetiresTheScreenWithoutSendingPlayPayloadsDuringConfiguration() throws Exception {
+        try (var f = new Fixture()) {
+            f.screens.refreshCapability();
+            f.request(1, true);
+            assertEquals(2, f.sent.size());
+            when(f.user.getProtocolInfo().getClientState()).thenReturn(State.CONFIGURATION);
+            f.screens.refreshCapability();
+            assertEquals(2, f.sent.size());
+            assertTrue(f.screens.hasPendingOpen());
+            assertFalse(f.screens.acceptsClicks());
+            when(f.user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
+            f.screens.refreshCapability();
+            f.request(2, true);
+            assertEquals(1, f.opens());
+            f.acknowledge();
+            f.inventory.setCurrentContainerClosed(false);
+            assertEquals(2, f.opens());
+        }
+    }
+
+    private static final class Fixture implements AutoCloseable {
+        private final Map<Class<?>, Object> storage = new HashMap<>();
+        private final UserConnection user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        private final InventoryTracker inventory;
+        private final InventoryRequestTracker requests;
+        private final PlayerInventoryScreenTracker screens;
+        private final List<PacketWrapper> sent = new ArrayList<>();
+        private final MockedStatic<PacketWrapper> packets = mockStatic(PacketWrapper.class);
+
+        private Fixture() throws Exception {
+            when(this.user.get(any())).thenAnswer(call -> this.storage.get(call.getArgument(0)));
+            when(this.user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
+            final var channels = new ChannelStorage();
+            channels.addChannels(List.of(PlayerInventoryScreenClose.CHANNEL));
+            this.storage.put(ChannelStorage.class, channels);
+            this.inventory = new InventoryTracker(this.user);
+            this.requests = spy(new InventoryRequestTracker(this.user));
+            this.screens = new PlayerInventoryScreenTracker(this.user);
+            this.storage.put(InventoryTracker.class, this.inventory);
+            this.storage.put(InventoryRequestTracker.class, this.requests);
+            this.storage.put(PlayerInventoryScreenTracker.class, this.screens);
+            final var entities = mock(EntityTracker.class);
+            final var player = mock(ClientPlayerEntity.class);
+            when(player.runtimeId()).thenReturn(101L);
+            when(entities.getClientPlayer()).thenReturn(player);
+            this.storage.put(EntityTracker.class, entities);
+            this.packets.when(() -> PacketWrapper.create(any(PacketType.class), eq(this.user))).thenAnswer(call -> {
+                final var packet = spy(new PacketWrapperImpl(call.getArgument(0, PacketType.class), null, this.user));
+                doAnswer(send -> {
+                    this.sent.add(packet);
+                    return null;
+                }).when(packet).send(BedrockProtocol.class);
+                doAnswer(send -> {
+                    this.sent.add(packet);
+                    return null;
+                }).when(packet).sendToServer(BedrockProtocol.class);
+                return packet;
+            });
+        }
+
+        private void request(final long opening, final boolean open) {
+            this.screens.request(new PlayerInventoryScreenRequest(opening, open));
+        }
+
+        private InventoryContainer newInventory() {
+            return new InventoryContainer(this.user, (byte) 0, null, this.inventory.getInventoryContainer());
+        }
+
+        private void acknowledge() {
+            final var inventory = this.newInventory();
+            this.inventory.setCurrentContainer(inventory);
+            this.screens.opened();
+            this.requests.handleInventoryOpen(inventory);
+        }
+
+        private long opens() {
+            return this.sent.stream().filter(p -> p.getPacketType() == ServerboundBedrockPackets.INTERACT).count();
+        }
+
+        private List<Long> closedScreens() {
+            return this.sent.stream().filter(p -> p.getPacketType() != ServerboundBedrockPackets.CONTAINER_CLOSE
+                            && p.getPacketType() != ServerboundBedrockPackets.INTERACT)
+                    .map(p -> p.get(PlayerInventoryScreenClose.TYPE, 0).opening()).toList();
+        }
+
+        @Override
+        public void close() {
+            this.packets.close();
+        }
+    }
+
+}

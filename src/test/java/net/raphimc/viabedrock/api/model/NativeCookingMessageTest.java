@@ -107,9 +107,11 @@ class NativeCookingMessageTest {
         final var ui = new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
         final var message = NativeCookingMessage.create(ui, view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
         assertThrows(IllegalArgumentException.class, () -> copy(message, 8, message.program(), message.snapshot()));
-        final var foreign = ui.exportProgram(CookingUi.Family.SMOKER, message.view().title());
+        final var foreign = ui.exportProgram(view(CookingUi.Family.SMOKER));
         assertThrows(IllegalArgumentException.class, () -> copy(message, message.menuId(), foreign.toString(), message.snapshot()));
-        final var renamed = ui.exportProgram(CookingUi.Family.FURNACE, new ContainerUi.Title("Another title", false));
+        final var source = message.view();
+        final var renamed = ui.exportProgram(new CookingUi.MenuView(source.menuId(), source.family(),
+                new ContainerUi.Title("Another title", false), source.slots(), source.cursor(), source.progress(), source.book()));
         assertThrows(IllegalArgumentException.class, () -> copy(message, message.menuId(), renamed.toString(), message.snapshot()));
         final var incomplete = JsonParser.parseString(message.snapshot()).getAsJsonObject();
         incomplete.getAsJsonArray("slots").remove(0);
@@ -119,7 +121,7 @@ class NativeCookingMessageTest {
     @Test
     void rejectsTruncationTrailingBytesIncompatibleProtocolAndInvalidIdentities() {
         final var program = new JsonUiProgram(List.of(Map.of("ui/cooking.json", """
-                {"namespace":"furnace","furnace_screen":{"$screen_content":"furnace.custom"},
+                {"namespace":"furnace","furnace_screen":{"type":"screen","$screen_content":"furnace.custom","controls":[{"root_screen_panel@$screen_content":{}}]},
                  "custom":{"type":"panel"}}
                 """.getBytes(StandardCharsets.UTF_8))));
         final var source = Unpooled.buffer();

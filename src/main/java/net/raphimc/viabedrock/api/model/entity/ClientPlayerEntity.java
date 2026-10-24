@@ -161,6 +161,11 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void writePlayerPositionPacketToClient(final PacketWrapper wrapper, final Set<Relative> relatives,
                                                   final boolean fakeTeleport, final Position3f velocity) {
+        this.writePlayerPositionPacketToClient(wrapper, relatives, fakeTeleport, velocity, this.position);
+    }
+
+    public void writePlayerPositionPacketToClient(final PacketWrapper wrapper, final Set<Relative> relatives,
+                                                  final boolean fakeTeleport, final Position3f velocity, final Position3f position) {
         this.serverSideTeleportConfirmed = false;
         this.pendingTeleportId = this.teleportId.getAndIncrement() * (fakeTeleport ? -1 : 1);
         if (!fakeTeleport) {
@@ -168,9 +173,9 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
 
         wrapper.write(Types.VAR_INT, this.pendingTeleportId); // teleport id
-        wrapper.write(Types.DOUBLE, relatives.contains(Relative.X) ? 0D : (double) this.position.x()); // x
-        wrapper.write(Types.DOUBLE, relatives.contains(Relative.Y) ? 0D : (double) (this.position.y() - this.eyeOffset())); // y
-        wrapper.write(Types.DOUBLE, relatives.contains(Relative.Z) ? 0D : (double) this.position.z()); // z
+        wrapper.write(Types.DOUBLE, relatives.contains(Relative.X) ? 0D : (double) position.x()); // x
+        wrapper.write(Types.DOUBLE, relatives.contains(Relative.Y) ? 0D : (double) (position.y() - this.eyeOffset())); // y
+        wrapper.write(Types.DOUBLE, relatives.contains(Relative.Z) ? 0D : (double) position.z()); // z
         wrapper.write(Types.DOUBLE, (double) velocity.x()); // velocity x
         wrapper.write(Types.DOUBLE, (double) velocity.y()); // velocity y
         wrapper.write(Types.DOUBLE, (double) velocity.z()); // velocity z

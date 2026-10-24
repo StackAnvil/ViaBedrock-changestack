@@ -9,11 +9,15 @@ import com.google.common.collect.BiMap;
 import com.google.common.collect.HashBiMap;
 import com.google.common.collect.ImmutableBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viaversion.util.Key;
+import net.raphimc.viabedrock.api.model.NativeItemNames;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +33,8 @@ public final class ItemRegistry {
     private final Map<String, ItemEntry> definitions;
     private final List<ItemEntry> entries;
     private final List<ItemEntry> registrations;
+    private final boolean writtenBookNames;
+    private final Map<String, String> componentDescriptions;
 
     public ItemRegistry(final ItemEntry[] entries) {
         final BiMap<String, Integer> ids = HashBiMap.create(entries.length);
@@ -50,6 +56,8 @@ public final class ItemRegistry {
         this.ids = ImmutableBiMap.copyOf(ids);
         this.definitions = Map.copyOf(definitions);
         this.entries = List.copyOf(definitions.values());
+        this.writtenBookNames = this.factories().get("minecraft:written_book") == ItemVersion.Legacy;
+        this.componentDescriptions = this.resolveComponentDescriptions();
     }
 
     public BiMap<String, Integer> ids() {
@@ -141,6 +149,92 @@ public final class ItemRegistry {
             result.put(entry.identifier(), properties.getOrDefault(entry.identifier(), ItemCookingProperties.NONE));
         }
         return Map.copyOf(result);
+    }
+
+    /** The constructed item class owns custom-name dispatch, independently of its final network flags. */
+    public String customName(final String identifier, final CompoundTag data) {
+        if (!this.ids.containsKey(identifier)) {
+            return null;
+        }
+        return NativeItemNames.customName(data, this.writtenBookNames && identifier.equals("minecraft:written_book"));
+    }
+
+    /** Null selects a different native key method; component descriptions are already complete keys. */
+    public String componentDescription(final String identifier) {
+        return this.componentDescriptions.get(identifier);
+    }
+
+    /** Component construction replaces builtin dispatch; other names retain their native receiver's key. */
+    public String ordinaryNameKey(final String identifier, final Short auxiliaryData, final CompoundTag data,
+                                  final ItemNameContext context) {
+        if (!this.ids.containsKey(identifier)) {
+            return null;
+        }
+        final String component = this.componentDescriptions.get(identifier);
+        if (component != null) {
+            return component;
+        }
+        final BuiltinItemFactories.Definition builtin = BuiltinItemFactories.get(identifier);
+        return builtin != null && builtin.ordinaryName() != null ? builtin.ordinaryName().key(identifier, auxiliaryData, data, context) : null;
+    }
+
+    private Map<String, String> resolveComponentDescriptions() {
+        final Map<String, String> descriptions = new HashMap<>();
+        for (final ItemEntry entry : this.registrations) {
+            final BuiltinItemFactories.Definition builtin = BuiltinItemFactories.get(entry.identifier());
+            if (builtin != null && builtin.componentDescription() != null) {
+                descriptions.putIfAbsent(entry.identifier(), builtin.componentDescription());
+            }
+        }
+        final Set<String> networkDefinitions = new HashSet<>();
+        for (final var construction : this.constructionVersions().entrySet()) {
+            if (construction.getValue() == ItemVersion.DataDriven) {
+                networkDefinitions.add(construction.getKey());
+                descriptions.put(construction.getKey(), ordinaryDescription(construction.getKey()));
+            }
+        }
+        // All construction runs before the ordered component readers. The entry's
+        // version does not restrict updates to a constructed ComponentItem.
+        for (final ItemEntry entry : this.registrations) {
+            if (!networkDefinitions.contains(entry.identifier())) {
+                continue;
+            }
+            final CompoundTag data = entry.componentData();
+            if (data != null && data.get("components") instanceof CompoundTag components
+                    && components.get("minecraft:display_name") instanceof CompoundTag displayName
+                    && displayName.get("value") instanceof StringTag value) {
+                descriptions.put(entry.identifier(), value.getValue().isEmpty()
+                        ? ordinaryDescription(entry.identifier()) : value.getValue());
+            }
+        }
+        final Map<String, ItemVersion> factories = this.factories();
+        for (final ItemEntry entry : this.entries) {
+            if (BuiltinItemFactories.get(entry.identifier()) == null && factories.get(entry.identifier()) == ItemVersion.DataDriven) {
+                // Unknown None entries receive their fallback class after all
+                // component readers. Their earlier metadata cannot name it.
+                descriptions.putIfAbsent(entry.identifier(), ordinaryDescription(entry.identifier()));
+            }
+        }
+        descriptions.keySet().retainAll(this.ids.keySet());
+        return Map.copyOf(descriptions);
+    }
+
+    private static String ordinaryDescription(final String identifier) {
+        return "item." + Key.stripMinecraftNamespace(identifier);
+    }
+
+    /** Food component updates retain omitted components and resolve through the current registry identity. */
+    public Map<String, ItemFoodProperties> foodProperties() {
+        final Map<String, ItemFoodProperties> properties = new HashMap<>();
+        for (final ItemEntry entry : this.registrations) {
+            final CompoundTag data = entry.componentData();
+            if (data != null && data.get("components") instanceof CompoundTag components) {
+                properties.compute(entry.identifier(), (identifier, previous) ->
+                        (previous == null ? ItemFoodProperties.NONE : previous).withComponentData(components));
+            }
+        }
+        properties.keySet().retainAll(this.ids.keySet());
+        return Map.copyOf(properties);
     }
 
     public Set<String> componentItems() {

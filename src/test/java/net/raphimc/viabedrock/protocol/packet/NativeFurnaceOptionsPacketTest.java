@@ -64,7 +64,7 @@ class NativeFurnaceOptionsPacketTest {
     void nativeChangesForwardAllFieldsAndSynchronizeJavaWithoutResettingOtherBooks() throws Exception {
         try (var fixture = new Fixture()) {
             fixture.channels.addChannels(List.of(NativeFurnaceOptions.CHANNEL));
-            fixture.preferences.changeJavaBook(0, true, true);
+            fixture.preferences.changeJavaInventoryBook(false, true, true);
             fixture.preferences.apply(new FurnaceOptions(3, 1, true, 1));
             final var change = new FurnaceOptions(2, 3, false, 2);
             fixture.nativeInput(change);
@@ -147,7 +147,7 @@ class NativeFurnaceOptionsPacketTest {
         private final UserConnection user = mock(UserConnection.class);
         private final ProtocolInfo info = mock(ProtocolInfo.class);
         private final ChannelStorage channels = new ChannelStorage();
-        private final FurnaceOptionsStorage preferences = new FurnaceOptionsStorage();
+        private final InventoryOptionsStorage preferences = new InventoryOptionsStorage();
         private final List<PacketWrapper> sent = new ArrayList<>();
         private final MockedStatic<PacketWrapper> factory = mockStatic(PacketWrapper.class);
 
@@ -155,8 +155,8 @@ class NativeFurnaceOptionsPacketTest {
             when(this.user.getProtocolInfo()).thenReturn(this.info);
             when(this.info.getClientState()).thenReturn(State.PLAY);
             when(this.user.get(ChannelStorage.class)).thenReturn(this.channels);
-            when(this.user.get(FurnaceOptionsStorage.class)).thenReturn(this.preferences);
-            when(this.user.has(FurnaceOptionsStorage.class)).thenReturn(true);
+            when(this.user.get(InventoryOptionsStorage.class)).thenReturn(this.preferences);
+            when(this.user.has(InventoryOptionsStorage.class)).thenReturn(true);
             when(this.user.get(NativeSkinStorage.class)).thenReturn(mock(NativeSkinStorage.class));
             when(this.user.get(PlayerInputStorage.class)).thenReturn(mock(PlayerInputStorage.class));
             when(this.user.get(HudVisibilityStorage.class)).thenReturn(mock(HudVisibilityStorage.class));

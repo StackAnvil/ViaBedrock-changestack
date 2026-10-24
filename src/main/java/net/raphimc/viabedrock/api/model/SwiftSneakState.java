@@ -18,6 +18,13 @@ public final class SwiftSneakState {
         }
     }
 
+    public void restore(final int level) {
+        if (level < 0) {
+            throw new IllegalArgumentException("Negative Swift Sneak level");
+        }
+        this.level = level;
+    }
+
     public int level() {
         return this.level;
     }

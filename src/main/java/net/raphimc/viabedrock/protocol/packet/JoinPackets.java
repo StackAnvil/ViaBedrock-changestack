@@ -39,6 +39,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.resourcepack.definition.ItemDefinitions;
+import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.api.util.BitSets;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.StringUtil;
@@ -266,6 +267,7 @@ public final class JoinPackets {
                 wrapper.read(Types.BOOLEAN); // disable custom skins
                 final boolean emoteChatMuted = wrapper.read(Types.BOOLEAN); // mute emote chat
                 final String vanillaVersion = wrapper.read(BedrockTypes.STRING); // vanilla version
+                gameSession.setBedrockBaseGameVersion(BaseGameVersion.parse(vanillaVersion));
                 wrapper.read(BedrockTypes.INT_LE); // limited world width
                 wrapper.read(BedrockTypes.INT_LE); // limited world height
                 wrapper.read(Types.BOOLEAN); // nether type
@@ -364,12 +366,13 @@ public final class JoinPackets {
                 }
 
                 if (!inventoryServerAuthoritative) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.INFO, "This server uses client authoritative inventories. This is not supported yet.");
+                    ViaBedrock.getPlatform().getLogger().log(Level.INFO, "This server uses client-authoritative inventory with limited action support.");
                 }
 
                 gameSession.setBedrockVanillaVersion(version);
                 gameSession.setFlatGenerator(generatorType == GeneratorType.Flat);
                 gameSession.setMovementRewindHistorySize(rewindHistorySize);
+                wrapper.user().get(PlayerPredictionStorage.class).configureHistory(rewindHistorySize);
                 gameSession.setLevelGameType(levelGameType);
                 gameSession.setLevelTime(levelTime);
                 gameSession.setHardcoreMode(hardcore);
@@ -500,7 +503,8 @@ public final class JoinPackets {
     }
 
     private static void writePlayStatusKickMessage(final PacketWrapper wrapper, final PlayStatus status) {
-        final Map<String, String> translations = BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY).content().getLang("texts/en_US.lang");
+        final TextDefinitions translations = new TextDefinitions(List.of(
+                BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY)));
 
         switch (status) {
             case LoginFailed_ClientOld -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.outdatedClient"));
@@ -592,7 +596,7 @@ public final class JoinPackets {
         user.get(EntityTracker.class).sendNativeCustomEntitySnapshot();
         user.get(PlayerInputStorage.class).markJoined();
         user.get(PlayerInputStorage.class).sendSnapshot();
-        user.get(net.raphimc.viabedrock.protocol.storage.FurnaceOptionsStorage.class).sendNativeSnapshot(user);
+        user.get(net.raphimc.viabedrock.protocol.storage.InventoryOptionsStorage.class).sendNativeSnapshot(user);
         HudPackets.sendNativeRoot(user);
         user.get(HudVisibilityStorage.class).markJoined();
         user.get(HudVisibilityStorage.class).sendSnapshot();

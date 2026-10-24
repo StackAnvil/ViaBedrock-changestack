@@ -96,14 +96,14 @@ public final class VehiclePredictionStorage extends StoredObject {
     private Entity eligibleVehicle() {
         final EntityTracker tracker = this.user().get(EntityTracker.class);
         final ClientPlayerEntity player = tracker != null ? tracker.getClientPlayer() : null;
-        if (!this.enabled() || this.exhausted || player == null || !player.isInitiallySpawned() || player.isDead()
+        if (!this.enabled() || this.exhausted || player == null || player.position() == null || !player.isInitiallySpawned() || player.isDead()
                 || player.dimensionChangeInfo() != null || !player.canReportVehiclePrediction()
                 || player.javaGameMode() == GameMode.SPECTATOR
                 || this.user().get(ChunkTracker.class).isInUnloadedChunkSection(player.position())) {
             return null;
         }
         final Entity candidate = tracker.getEntityByRid(player.mountEntityRuntimeId());
-        if (candidate == null || tracker.getEntityByUid(candidate.uniqueId()) != candidate || candidate.mountEntityRuntimeId() != -1
+        if (candidate == null || candidate.position() == null || tracker.getEntityByUid(candidate.uniqueId()) != candidate || candidate.mountEntityRuntimeId() != -1
                 || candidate.passengers().isEmpty() || candidate.passengers().getFirst() != player.uniqueId()
                 || !(candidate.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)
                 || candidate.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE))) {
@@ -124,6 +124,10 @@ public final class VehiclePredictionStorage extends StoredObject {
         }
         this.lastFrame = prediction.frameId();
         this.pending = prediction;
+    }
+
+    public void discardPending() {
+        this.pending = null;
     }
 
     public VehiclePrediction take(final Entity vehicle, final PlayerPrediction playerFrame) {

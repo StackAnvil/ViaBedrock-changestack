@@ -136,7 +136,7 @@ public record NativeCookingMessage(int menuId, long sequence, long updateSequenc
                                               final long updateSequence, final long menuRevision,
                                               final long inventoryRevision, final long cursorRevision, final Map<Integer, Item> recipeItems) {
         return new NativeCookingMessage(view.menuId(), sequence, updateSequence, menuRevision, inventoryRevision, cursorRevision,
-                ui.exportProgram(view.family(), view.title()).toString(), GsonUtil.getGson().toJson(view), recipeItems);
+                ui.exportProgram(view).toString(), GsonUtil.getGson().toJson(view), recipeItems);
     }
 
     @Override

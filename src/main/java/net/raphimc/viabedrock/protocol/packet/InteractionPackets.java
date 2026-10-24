@@ -49,6 +49,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerActionAction;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ItemFoodProperties;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
@@ -255,6 +256,11 @@ public final class InteractionPackets {
                 openBook.send(BedrockProtocol.class);
                 return;
             }
+            if (hand == InteractionHand.MAIN_HAND && !canStartFoodUse(clientPlayer, itemRewriter.foodProperties(usedItem))) {
+                // Java sends USE_ITEM before its local food check. Native clients admit eating before sending.
+                wrapper.cancel();
+                return;
+            }
             final BedrockInventoryTransaction transaction = beginItemUse(clientPlayer,
                     wrapper.user().get(InventoryRequestTracker.class), hand,
                     inventoryContainer.getSelectedHotbarSlot(), usedItem, itemIdentifier,
@@ -374,6 +380,11 @@ public final class InteractionPackets {
             sendPassengerUpdates(wrapper, entityTracker);
         });
 
+    }
+
+    static boolean canStartFoodUse(final ClientPlayerEntity player, final ItemFoodProperties food) {
+        final var hunger = player.attributes().get("minecraft:player.hunger");
+        return hunger == null || food.allowsUse(hunger.computeClampedValue(), hunger.computeMaxValue(), player.javaGameMode() == GameMode.CREATIVE);
     }
 
     static BedrockInventoryTransaction beginItemUse(final ClientPlayerEntity player,

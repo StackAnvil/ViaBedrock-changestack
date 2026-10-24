@@ -147,8 +147,8 @@ public final class CameraAvoidance {
             vertical = List.copyOf(vertical);
         }
 
-        /** The pinned follow_orbit definition overrides the native constructor's spring and minimum. */
-        public static Settings followOrbit() {
+        /** The pinned follow_orbit and fixed_boom definitions share these constructor overrides. */
+        public static Settings boom() {
             return new Settings(0, .25F, List.of(), List.of());
         }
     }

@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,9 +30,49 @@ import static org.junit.jupiter.api.Assertions.*;
 class CookingUiTest {
 
     @Test
+    void exportsTranslationsFromTheCurrentControllerAlongsideStaticDeclarations() {
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID()
+                + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
+        content.putString("texts/en_US.lang", "controller.title=Localized title\ncontroller.tab=Localized tab\n");
+        final var ui = new ResourcePackStorage(List.of(new ResourcePack(content))).getCookingUi();
+        for (final var family : CookingUi.Family.values()) {
+            final var initial = menu(family);
+            final var source = initial.book();
+            final var book = new CookingUi.Book(source.layout(), source.forcedRecipeBookLayout(), 4, source.filtering(),
+                    source.foodCount(), source.itemCount(), source.blockCount(), "controller.tab", source.searchText(),
+                    source.selection(), source.catalog(), source.visibleRecipes());
+            final var view = new CookingUi.MenuView(initial.menuId(), family, new ContainerUi.Title("controller.title", true),
+                    initial.slots(), initial.cursor(), initial.progress(), book);
+            final var direct = ui.resolve(view);
+            final var roundTrip = CookingUi.fromProgram(ui.exportProgram(view)).resolve(view);
+            assertEquals(direct, roundTrip);
+            assertEquals(CookingUi.actionScope(direct, book), CookingUi.actionScope(roundTrip, book));
+        }
+    }
+
+    @Test
+    void nativeToggleGroupsRetainTheirIndicesThroughProgramReplay() {
+        final var ui = new ResourcePackStorage(List.of()).getCookingUi();
+        for (final var family : CookingUi.Family.values()) {
+            final var view = menu(family);
+            final var restored = CookingUi.fromProgram(ui.exportProgram(view));
+            final var scene = ui.resolve(view);
+            assertEquals(scene, restored.resolve(view));
+            final var toggles = nodes(scene.getAsJsonObject("root")).stream()
+                    .filter(node -> "toggle".equals(node.get("type").getAsString()) && node.get("visible").getAsBoolean()).toList();
+            final var navigation = toggles.stream().filter(node -> "navigation_tab".equals(node.get("toggle_name").getAsString()))
+                    .map(node -> node.get("toggle_group_forced_index").getAsInt()).collect(Collectors.toSet());
+            assertEquals(family == CookingUi.Family.FURNACE ? Set.of(1, 2, 3, 4) : Set.of(4), navigation);
+            assertEquals(Set.of(1, 2), toggles.stream().filter(node -> "layout_toggle".equals(node.get("toggle_name").getAsString()))
+                    .map(node -> node.get("toggle_group_forced_index").getAsInt()).collect(Collectors.toSet()));
+        }
+    }
+
+    @Test
     void desktopInventoryBackgroundsRemainIndependentOfRecipeAndSelectionState() {
         final var ui = new CookingUi(new JsonUiProgram(List.of(Map.of("ui/furnace_backgrounds.json", """
-                {"namespace":"furnace","furnace_screen":{"$screen_content":"furnace.background_probe"},
+                {"namespace":"furnace","furnace_screen":{"type":"screen","$screen_content":"furnace.background_probe","controls":[{"root_screen_panel@$screen_content":{}}]},
                  "background_probe":{"type":"panel","controls":[
                    {"inventory":{"type":"grid","collection_name":"inventory_items","grid_item_template":"furnace.cell"}},
                    {"hotbar":{"type":"grid","collection_name":"hotbar_items","grid_item_template":"furnace.cell"}},
@@ -58,7 +99,7 @@ class CookingUiTest {
                         new CookingUi.Selection(selected, 0), catalog, source.visibleRecipes());
                 final var view = new CookingUi.MenuView(initial.menuId(), initial.family(), initial.title(), slots,
                         presentation, initial.progress(), book);
-                final var scene = CookingUi.fromProgram(ui.exportProgram(view.family(), view.title())).resolve(view);
+                final var scene = CookingUi.fromProgram(ui.exportProgram(view)).resolve(view);
                 int cells = 0;
                 for (final var node : nodes(scene.getAsJsonObject("root"))) {
                     if (!node.has("layer")) {
@@ -81,9 +122,16 @@ class CookingUiTest {
         final var ui = new ResourcePackStorage(List.of()).getCookingUi();
         for (final var family : CookingUi.Family.values()) {
             final var view = menu(family);
-            final var exported = ui.exportProgram(family, view.title());
+            final var exported = ui.exportProgram(view);
             final var replay = CookingUi.fromProgram(exported);
-            assertEquals(ui.resolve(view), replay.resolve(view));
+            final var scene = replay.resolve(view);
+            assertEquals(ui.resolve(view), scene);
+            final var root = scene.getAsJsonObject("root");
+            assertEquals("screen", root.get("type").getAsString());
+            assertTrue(root.get("close_on_player_hurt").getAsBoolean());
+            assertTrue(root.getAsJsonArray("button_mappings").asList().stream().map(JsonElement::getAsJsonObject)
+                    .anyMatch(mapping -> mapping.get("from_button_id").getAsString().equals("button.menu_tab_left")
+                            && mapping.get("to_button_id").getAsString().equals("button.left_panel_tab_decrement")));
             final var renamed = new CookingUi.MenuView(view.menuId(), family, new ContainerUi.Title("Java caption", false),
                     view.slots(), view.cursor(), view.progress(), view.book());
             assertEquals(replay.resolve(view), replay.resolve(renamed));
@@ -101,10 +149,10 @@ class CookingUiTest {
             final var upper = cookingPack(namespace, nativePath, 251, false);
             final var storage = new ResourcePackStorage(List.of(upper, lower));
             final var scene = storage.getCookingUi().resolve(menu(family));
-            assertEquals(251, scene.getAsJsonObject("root").getAsJsonArray("size").get(0).getAsInt());
+            assertEquals(251, content(scene).getAsJsonArray("size").get(0).getAsInt());
             final var reversed = new ResourcePackStorage(List.of(lower, upper));
-            assertEquals(173, reversed.getCookingUi().resolve(menu(family))
-                    .getAsJsonObject("root").getAsJsonArray("size").get(0).getAsInt());
+            assertEquals(173, content(reversed.getCookingUi().resolve(menu(family)))
+                    .getAsJsonArray("size").get(0).getAsInt());
         }
     }
 
@@ -117,8 +165,8 @@ class CookingUiTest {
             final var unlisted = new ResourcePackStorage(List.of(cookingPack(namespace, path, 317, false)));
             assertEquals(baseline, unlisted.getCookingUi().resolve(menu(family)));
             final var declared = new ResourcePackStorage(List.of(cookingPack(namespace, path, 317, true)));
-            assertEquals(317, declared.getCookingUi().resolve(menu(family))
-                    .getAsJsonObject("root").getAsJsonArray("size").get(0).getAsInt());
+            assertEquals(317, content(declared.getCookingUi().resolve(menu(family)))
+                    .getAsJsonArray("size").get(0).getAsInt());
         }
     }
 
@@ -148,14 +196,14 @@ class CookingUiTest {
     @Test
     void independentPackRootsRoundTripWithoutInventingMissingDefaultPanels() {
         final var override = new JsonUiProgram(List.of(Map.of("ui/furnace_override.json", """
-                {"namespace":"furnace","furnace_screen":{"$screen_content":"furnace.custom"},
+                {"namespace":"furnace","furnace_screen":{"type":"screen","$screen_content":"furnace.custom","controls":[{"root_screen_panel@$screen_content":{}}]},
                  "custom":{"type":"panel","controls":[{"caption":{"type":"label","text":"$container_title"}}]}}
                 """.getBytes(StandardCharsets.UTF_8))));
         final var ui = new CookingUi(override);
         final var initial = menu(CookingUi.Family.FURNACE);
         final var view = new CookingUi.MenuView(initial.menuId(), initial.family(), new ContainerUi.Title("Authored caption", false),
                 initial.slots(), initial.cursor(), initial.progress(), initial.book());
-        final var exported = ui.exportProgram(view.family(), view.title());
+        final var exported = ui.exportProgram(view);
         assertEquals(ui.resolve(view), CookingUi.fromProgram(exported).resolve(view));
         assertEquals(view.title().raw(), nodes(ui.resolve(view).getAsJsonObject("root")).getLast().get("text").getAsString());
         exported.getAsJsonObject("globals").addProperty("$localize_title", "false");
@@ -163,13 +211,13 @@ class CookingUiTest {
         final var missingPanel = new JsonUiProgram(List.of(Map.of("ui/furnace_override.json", """
                 {"namespace":"furnace","furnace_screen":{"type":"screen"}}
                 """.getBytes(StandardCharsets.UTF_8))));
-        assertThrows(IllegalArgumentException.class, () -> new CookingUi(missingPanel).resolve(view));
+        assertTrue(new CookingUi(missingPanel).resolve(view).getAsJsonObject("root").getAsJsonArray("children").isEmpty());
     }
 
     @Test
     void authoredLayoutBindingsUseNativeDefaultsAndForcedRecipeBookState() {
         final var program = new JsonUiProgram(List.of(Map.of("ui/furnace_layout.json", """
-                {"namespace":"furnace","furnace_screen":{"$screen_content":"furnace.layout_probe"},
+                {"namespace":"furnace","furnace_screen":{"type":"screen","$screen_content":"furnace.layout_probe","controls":[{"root_screen_panel@$screen_content":{}}]},
                  "layout_probe":{"type":"panel","controls":[
                    {"inventory":{"type":"panel","bindings":[{"binding_name":"#is_survival_layout","binding_name_override":"#visible"}]}},
                    {"recipes":{"type":"panel","bindings":[{"binding_name":"#is_recipe_book_layout","binding_name_override":"#visible"}]}}
@@ -184,7 +232,7 @@ class CookingUiTest {
                 final var view = new CookingUi.MenuView(initial.menuId(), initial.family(), initial.title(), initial.slots(),
                         initial.cursor(), initial.progress(), book);
                 final var scene = new CookingUi(program).resolve(view);
-                final var children = scene.getAsJsonObject("root").getAsJsonArray("children");
+                final var children = content(scene).getAsJsonArray("children");
                 assertEquals(layout, book.layout());
                 assertEquals(!forced && layout == 1, children.get(0).getAsJsonObject().get("visible").getAsBoolean());
                 assertEquals(forced || layout == 0 || layout >= 2, children.get(1).getAsJsonObject().get("visible").getAsBoolean());
@@ -195,7 +243,7 @@ class CookingUiTest {
     @Test
     void authoredSearchBoxesRetainNativeTextThroughProgramReplay() {
         final var program = new JsonUiProgram(List.of(Map.of("ui/furnace_search.json", """
-                {"namespace":"furnace","furnace_screen":{"$screen_content":"furnace.search_probe"},
+                {"namespace":"furnace","furnace_screen":{"type":"screen","$screen_content":"furnace.search_probe","controls":[{"root_screen_panel@$screen_content":{}}]},
                  "search_probe":{"type":"edit_box","bindings":[
                    {"binding_name":"#text_box_item_name","binding_name_override":"#text_edit_box_text"}
                  ]}}
@@ -209,15 +257,15 @@ class CookingUiTest {
                     source.catalog(), source.visibleRecipes());
             final var view = new CookingUi.MenuView(initial.menuId(), CookingUi.Family.FURNACE, initial.title(), initial.slots(),
                     initial.cursor(), initial.progress(), book);
-            final var replay = CookingUi.fromProgram(ui.exportProgram(view.family(), view.title()));
-            assertEquals(query, replay.resolve(view).getAsJsonObject("root").get("text_edit_box_text").getAsString());
+            final var replay = CookingUi.fromProgram(ui.exportProgram(view));
+            assertEquals(query, content(replay.resolve(view)).get("text_edit_box_text").getAsString());
         }
     }
 
     @Test
     void selectionFollowsResolvedCollectionIndicesAfterSortingAndFiltering() {
         final var program = new JsonUiProgram(List.of(Map.of("ui/furnace_selection.json", """
-                {"namespace":"furnace","furnace_screen":{"$screen_content":"furnace.selection_probe"},
+                {"namespace":"furnace","furnace_screen":{"type":"screen","$screen_content":"furnace.selection_probe","controls":[{"root_screen_panel@$screen_content":{}}]},
                  "selection_probe":{"type":"panel","controls":[
                    {"recipes":{"type":"grid","collection_name":"recipe_book","grid_item_template":"furnace.cell"}},
                    {"inventory":{"type":"grid","collection_name":"inventory_items","grid_item_template":"furnace.cell"}},
@@ -242,7 +290,7 @@ class CookingUiTest {
                             new CookingUi.Selection(collection, index), source.catalog(), visible);
                     final var view = new CookingUi.MenuView(initial.menuId(), initial.family(), initial.title(), initial.slots(),
                             initial.cursor(), initial.progress(), book);
-                    final var replay = CookingUi.fromProgram(ui.exportProgram(view.family(), view.title()));
+                    final var replay = CookingUi.fromProgram(ui.exportProgram(view));
                     final var cells = nodes(replay.resolve(view).getAsJsonObject("root")).stream()
                             .filter(node -> node.has("collection_index") && node.has("visible")).toList();
                     assertEquals(39 + visible.size(), cells.size());
@@ -262,7 +310,7 @@ class CookingUiTest {
     @Test
     void categoryTabsCloseEmptyGapsAlongTheNativeLayoutAxis() {
         final var program = new JsonUiProgram(List.of(Map.of("ui/furnace_tabs.json", """
-                {"namespace":"furnace","furnace_screen":{"$screen_content":"furnace.tab_probe"},
+                {"namespace":"furnace","furnace_screen":{"type":"screen","$screen_content":"furnace.tab_probe","controls":[{"root_screen_panel@$screen_content":{}}]},
                  "tab_probe":{"type":"panel","controls":[
                    {"food":{"type":"panel","offset":"#offset","bindings":[{"binding_name":"#food_tab_offset","binding_name_override":"#offset"}]}},
                    {"items":{"type":"panel","offset":"#offset","bindings":[{"binding_name":"#items_tab_offset","binding_name_override":"#offset"}]}},
@@ -279,7 +327,7 @@ class CookingUiTest {
                             source.tabLabel(), source.searchText(), source.selection(), source.catalog(), source.visibleRecipes());
                     final var view = new CookingUi.MenuView(initial.menuId(), initial.family(), initial.title(), initial.slots(),
                             initial.cursor(), initial.progress(), book);
-                    final var children = new CookingUi(program).resolve(view).getAsJsonObject("root").getAsJsonArray("children");
+                    final var children = content(new CookingUi(program).resolve(view)).getAsJsonArray("children");
                     for (int category = 0; category < 3; category++) {
                         final var offset = children.get(category).getAsJsonObject().getAsJsonArray("offset");
                         final int distance = expectedShifts[food * 2 + items][category] * (forced ? 29 : 25);
@@ -306,7 +354,7 @@ class CookingUiTest {
                         && node.get("collection_index").getAsInt() == 0));
             }
             final var recipes = nodes.stream().filter(node -> node.has("recipe_id")).toList();
-            assertEquals(Set.of(7, 19), recipes.stream().map(node -> node.get("recipe_id").getAsInt()).collect(java.util.stream.Collectors.toSet()));
+            assertEquals(Set.of(7, 19), recipes.stream().map(node -> node.get("recipe_id").getAsInt()).collect(Collectors.toSet()));
             assertTrue(recipes.stream().allMatch(node -> !node.has("inventory_slot") && !node.has("inventory_actions")));
             assertTrue(recipes.stream().anyMatch(node -> node.has("recipe_actions") && node.get("recipe_id").getAsInt() == 7));
             assertTrue(recipes.stream().filter(node -> node.get("collection_index").getAsInt() == 0)
@@ -334,6 +382,49 @@ class CookingUiTest {
             scene.getAsJsonObject("root").addProperty("enabled", false);
             assertTrue(CookingUi.actionScope(scene, menu.book()).actions().isEmpty());
         }
+    }
+
+    @Test
+    void recipeAuthorityRequiresTheRecipeAtItsVisibleCollectionIndex() {
+        final var ui = new ResourcePackStorage(List.of()).getCookingUi();
+        final var menu = menu(CookingUi.Family.FURNACE);
+        for (final boolean changeRecipe : new boolean[]{false, true}) {
+            final var scene = ui.resolve(menu);
+            final var control = nodes(scene.getAsJsonObject("root")).stream()
+                    .filter(node -> node.has("recipe_actions") && node.get("collection_index").getAsInt() == 0)
+                    .findFirst().orElseThrow();
+            assertEquals(19, control.get("recipe_id").getAsInt());
+            control.addProperty(changeRecipe ? "recipe_id" : "collection_index", changeRecipe ? 7 : 1);
+            assertThrows(IllegalArgumentException.class, () -> CookingUi.actionScope(scene, menu.book()));
+        }
+        final var source = menu.book();
+        final var book = new CookingUi.Book(source.layout(), source.forcedRecipeBookLayout(), source.tab(), source.filtering(),
+                source.foodCount(), source.itemCount(), source.blockCount(), source.tabLabel(), source.searchText(),
+                source.selection(), source.catalog(), Set.of(7));
+        final var view = new CookingUi.MenuView(menu.menuId(), menu.family(), menu.title(), menu.slots(), menu.cursor(), menu.progress(), book);
+        final var scene = ui.resolve(view);
+        assertEquals(Set.of(7), CookingUi.actionScope(scene, book).actions().keySet());
+        final var control = nodes(scene.getAsJsonObject("root")).stream().filter(node -> node.has("recipe_actions")).findFirst().orElseThrow();
+        assertEquals(0, control.get("collection_index").getAsInt());
+        control.addProperty("collection_index", 1);
+        assertThrows(IllegalArgumentException.class, () -> CookingUi.actionScope(scene, book));
+    }
+
+    @Test
+    void recipeAuthorityRejectsMissingAndNonIntegerCollectionIndices() {
+        final var menu = menu(CookingUi.Family.FURNACE);
+        final var ui = new ResourcePackStorage(List.of()).getCookingUi();
+        final var original = ui.resolve(menu);
+        for (final JsonElement index : List.of(new JsonPrimitive(0.0), new JsonPrimitive("0"), new JsonPrimitive(true),
+                JsonNull.INSTANCE, new JsonPrimitive(-1), new JsonPrimitive(Integer.MAX_VALUE), new JsonPrimitive(2147483648L))) {
+            final var scene = original.deepCopy();
+            final var control = nodes(scene.getAsJsonObject("root")).stream().filter(node -> node.has("recipe_actions")).findFirst().orElseThrow();
+            control.add("collection_index", index);
+            assertThrows(IllegalArgumentException.class, () -> CookingUi.actionScope(scene, menu.book()));
+        }
+        final var control = nodes(original.getAsJsonObject("root")).stream().filter(node -> node.has("recipe_actions")).findFirst().orElseThrow();
+        control.remove("collection_index");
+        assertThrows(IllegalArgumentException.class, () -> CookingUi.actionScope(original, menu.book()));
     }
 
     @Test
@@ -403,7 +494,7 @@ class CookingUiTest {
         for (final boolean filtering : new boolean[]{false, true}) {
             final var book = new CookingUi.Book(source.layout(), source.forcedRecipeBookLayout(), source.tab(), filtering,
                     evaluations.length, 0, 0, source.tabLabel(), source.searchText(), source.selection(), catalog,
-                    IntStream.range(0, evaluations.length).boxed().collect(java.util.stream.Collectors.toSet()));
+                    IntStream.range(0, evaluations.length).boxed().collect(Collectors.toSet()));
             final var expected = filtering ? List.of(1, 5, 3, 6, 0, 4) : List.of(1, 5, 0, 3, 4, 6);
             assertEquals(expected, book.recipes().stream().map(CookingUi.Recipe::id).toList());
             assertEquals(catalog, book.catalog());
@@ -521,7 +612,7 @@ class CookingUiTest {
         assertThrows(IllegalArgumentException.class, () -> new CookingUi.Book(2, false, 1, false, 1, 1, 1, "", "", new CookingUi.Selection("", -1), List.of(recipe, recipe), Set.of(recipe.id())));
         assertThrows(IllegalArgumentException.class, () -> new CookingUi.Book(2, false, 1, false, 1, 1, 1, "", "", new CookingUi.Selection("", -1), List.of(recipe), Set.of(999)));
         final var brokenOverride = new JsonUiProgram(List.of(Map.of("ui/furnace_override.json", """
-                {"namespace":"furnace","furnace_screen":{"$screen_content":"furnace.broken"},
+                {"namespace":"furnace","furnace_screen":{"type":"screen","$screen_content":"furnace.broken","controls":[{"root_screen_panel@$screen_content":{}}]},
                  "broken":{"type":"panel","controls":[{"missing@furnace.missing":{}}]}}
                 """.getBytes(StandardCharsets.UTF_8))));
         assertThrows(IllegalArgumentException.class, () -> new CookingUi(brokenOverride).resolve(valid));
@@ -535,6 +626,12 @@ class CookingUiTest {
                 List.of(new CookingUi.Recipe(7, "first", 10, true, "first_output", 1, Map.of()), new CookingUi.Recipe(19, "second", -10, true, "second_output", 1, Map.of())), Set.of(7, 19));
         return new CookingUi.MenuView(7, family, new ContainerUi.Title("", true), slots, Map.of(),
                 new CookingUi.Progress(100, 100, 0, Integer.MAX_VALUE), book);
+    }
+
+    private static JsonObject content(final JsonObject scene) {
+        return nodes(scene.getAsJsonObject("root")).stream()
+                .filter(node -> node.has("name") && node.get("name").getAsString().equals("root_screen_panel"))
+                .findFirst().orElseThrow();
     }
 
     private static List<JsonObject> nodes(final JsonObject root) {

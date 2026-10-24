@@ -37,6 +37,8 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -52,7 +54,9 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
@@ -75,6 +79,8 @@ public class InventoryRequestTracker extends StoredObject {
     private boolean closeTemporaryInventory;
     private boolean predictingClick;
     private CraftedItemSynchronization craftedItemSynchronization;
+    private TransferBatch transferBatch;
+    private Set<Container> batchChanges;
     private MineBlockRequest mineBlockRequest;
     private PendingLegacyOffhand pendingLegacyOffhand;
     private PendingLegacyCursorPlacement pendingLegacyCursorPlacement;
@@ -103,8 +109,68 @@ public class InventoryRequestTracker extends StoredObject {
         this.recovery.reset();
     }
 
+    /** Send one input's separately scoped transfers, each with its intermediate prediction captured. */
+    public void sendTransferBatch(final List<InventoryRequestStorage> batch) {
+        this.addTransferBatch(batch);
+        try {
+            PacketFactory.sendBedrockInventoryRequest(this.user(), batch.stream()
+                    .map(InventoryRequestStorage::requestInfo)
+                    .toArray(ItemStackRequestInfo[]::new));
+        } catch (final RuntimeException error) {
+            final boolean wasPredicting = this.predictingClick;
+            this.predictingClick = true;
+            try {
+                for (final var request : batch.reversed()) {
+                    this.restoreRejectedRequest(request);
+                }
+            } finally {
+                this.predictingClick = wasPredicting;
+                this.requests.clear();
+                this.transferBatch = null;
+                this.resetRecovery();
+                this.clearQueuedInteractions();
+            }
+            throw error;
+        }
+    }
+
+    void addTransferBatch(final List<InventoryRequestStorage> batch) {
+        if (this.hasPending() || batch.isEmpty()) {
+            throw new IllegalStateException("An inventory transfer batch cannot start");
+        }
+        final Set<Integer> ids = new HashSet<>();
+        for (final var request : batch) {
+            if (!request.hasPrediction() || !request.hasCurrentMenu(this.user().get(InventoryTracker.class))
+                    || !ids.add(request.requestInfo().requestId())
+                    || request.requestInfo().actions().isEmpty()
+                    || !request.requestInfo().actions().stream().allMatch(InventoryRequestTracker::ordinaryTransfer)) {
+                throw new IllegalArgumentException("A transfer batch requires distinct, predicted ordinary requests");
+            }
+        }
+        this.transferBatch = new TransferBatch(List.copyOf(batch), new Int2ObjectOpenHashMap<>());
+        for (final var request : batch) {
+            this.requests.put(request.requestInfo().requestId(), request);
+        }
+        this.pendingSinceNanos = System.nanoTime();
+        this.recovery.reset();
+    }
+
+    private static boolean ordinaryTransfer(final ItemStackRequestAction action) {
+        if (action instanceof ItemStackRequestAction.TakeAction take) {
+            return take.source().container().name() != ContainerEnumName.CreatedOutputContainer
+                    && take.destination().container().name() != ContainerEnumName.CreatedOutputContainer;
+        }
+        if (action instanceof ItemStackRequestAction.PlaceAction place) {
+            return place.source().container().name() != ContainerEnumName.CreatedOutputContainer
+                    && place.destination().container().name() != ContainerEnumName.CreatedOutputContainer;
+        }
+        return action instanceof ItemStackRequestAction.SwapAction swap
+                && swap.source().container().name() != ContainerEnumName.CreatedOutputContainer
+                && swap.destination().container().name() != ContainerEnumName.CreatedOutputContainer;
+    }
+
     public boolean hasPending() {
-        return !this.requests.isEmpty() || this.craftedItemSynchronization != null;
+        return !this.requests.isEmpty() || this.craftedItemSynchronization != null || this.batchChanges != null;
     }
 
     public boolean canStartRecipePlacement() {
@@ -210,11 +276,18 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public boolean isWaitingForInventoryOpen() {
-        return this.pendingInventoryOpenClicks.isWaiting();
+        final var screens = this.user().get(PlayerInventoryScreenTracker.class);
+        return this.pendingInventoryOpenClicks.isWaiting() || screens != null && screens.hasPendingOpen();
     }
 
     public boolean beginInventoryOpen() {
-        return this.pendingInventoryOpenClicks.begin(System.nanoTime());
+        final var screens = this.user().get(PlayerInventoryScreenTracker.class);
+        return (screens == null || !screens.hasPendingOpen())
+                && this.pendingInventoryOpenClicks.begin(System.nanoTime());
+    }
+
+    public boolean isRecovering() {
+        return this.recovery.isActive();
     }
 
     public boolean queueInventoryOpenClick(final int revision, final short slot,
@@ -231,7 +304,7 @@ public class InventoryRequestTracker extends StoredObject {
         this.closeTemporaryInventory = false;
     }
 
-    private void closeTemporaryInventoryIfIdle() {
+    void closeTemporaryInventoryIfIdle() {
         if (!this.closeTemporaryInventory || this.hasPending()
                 || this.isWaitingForInventoryOpen() || !this.queuedInteractions.isEmpty()) {
             return;
@@ -322,6 +395,9 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public void removeRequest(final int requestId) {
+        if (this.transferBatch != null || this.batchChanges != null) {
+            throw new IllegalStateException("A transfer batch must complete as a whole");
+        }
         this.requests.remove(requestId);
         if (!this.hasPending()) {
             this.resetRecovery();
@@ -342,13 +418,16 @@ public class InventoryRequestTracker extends StoredObject {
             this.recoveringLegacyOffhand = true;
             this.recovery.begin(System.nanoTime(), false, true);
             tracker.closeScreenForInventoryRecovery();
-            final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user());
-            interact.write(Types.UNSIGNED_BYTE,
-                    (short) InteractPacketPayload_Action.OpenInventory.getValue());
-            interact.write(BedrockTypes.UNSIGNED_VAR_LONG,
-                    this.user().get(EntityTracker.class).getClientPlayer().runtimeId());
-            interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
-            interact.sendToServer(BedrockProtocol.class);
+            final var screens = this.user().get(PlayerInventoryScreenTracker.class);
+            if (screens == null || !screens.hasPendingOpen()) {
+                final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user());
+                interact.write(Types.UNSIGNED_BYTE,
+                        (short) InteractPacketPayload_Action.OpenInventory.getValue());
+                interact.write(BedrockTypes.UNSIGNED_VAR_LONG,
+                        this.user().get(EntityTracker.class).getClientPlayer().runtimeId());
+                interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
+                interact.sendToServer(BedrockProtocol.class);
+            }
             this.requestInventoryRefresh();
         }
         if (this.pendingInventoryOpenClicks.expire(
@@ -385,22 +464,25 @@ public class InventoryRequestTracker extends StoredObject {
         ViaBedrock.getPlatform().getLogger().log(Level.WARNING,
                 "Inventory request timed out; reopening player inventory for authoritative state");
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
-        final InventoryRequestStorage request = this.requests.isEmpty() ? null
-                : this.requests.values().iterator().next();
-        final boolean armorTouched = request == null || request.prevContainers().stream()
+        final boolean armorTouched = this.requests.isEmpty() || this.requests.values().stream()
+                .flatMap(request -> request.prevContainers().stream())
                 .anyMatch(container -> container.containerId() == tracker.getArmorContainer().containerId());
-        final boolean offhandTouched = request == null || request.prevContainers().stream()
+        final boolean offhandTouched = this.requests.isEmpty() || this.requests.values().stream()
+                .flatMap(request -> request.prevContainers().stream())
                 .anyMatch(container -> container.containerId() == tracker.getOffhandContainer().containerId());
         this.recovery.begin(now, armorTouched, offhandTouched);
         this.clearQueuedInteractions();
         tracker.closeScreenForInventoryRecovery();
-        final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user());
-        interact.write(Types.UNSIGNED_BYTE,
-                (short) InteractPacketPayload_Action.OpenInventory.getValue());
-        interact.write(BedrockTypes.UNSIGNED_VAR_LONG,
-                this.user().get(EntityTracker.class).getClientPlayer().runtimeId());
-        interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
-        interact.sendToServer(BedrockProtocol.class);
+        final var screens = this.user().get(PlayerInventoryScreenTracker.class);
+        if (screens == null || !screens.hasPendingOpen()) {
+            final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user());
+            interact.write(Types.UNSIGNED_BYTE,
+                    (short) InteractPacketPayload_Action.OpenInventory.getValue());
+            interact.write(BedrockTypes.UNSIGNED_VAR_LONG,
+                    this.user().get(EntityTracker.class).getClientPlayer().runtimeId());
+            interact.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
+            interact.sendToServer(BedrockProtocol.class);
+        }
         this.requestInventoryRefresh();
     }
 
@@ -429,6 +511,7 @@ public class InventoryRequestTracker extends StoredObject {
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
         if (this.recovery.observe(container, tracker.getHudContainer(), fullContent, slot)) {
             this.requests.clear();
+            this.transferBatch = null;
             this.craftedItemSynchronization = null;
             this.recoveringLegacyOffhand = false;
             this.legacyOffhandCursor = null;
@@ -456,6 +539,13 @@ public class InventoryRequestTracker extends StoredObject {
             // player inventory or cursor, and its slot IDs may now refer to another screen.
             return;
         }
+        if (this.transferBatch != null && this.requests.containsKey(response.requestId())) {
+            this.transferBatch.responses().putIfAbsent(response.requestId(), this.captureTransferResponse(response));
+            if (this.transferBatch.responses().size() == this.transferBatch.requests().size()) {
+                this.completeTransferBatch();
+            }
+            return;
+        }
         final InventoryRequestStorage request = this.requests.remove(response.requestId());
         if (request == null) {
             ViaBedrock.getPlatform()
@@ -477,7 +567,9 @@ public class InventoryRequestTracker extends StoredObject {
                                     + response.requestId()
                                     + " failed: "
                                     + response.result());
-            changed.addAll(this.restoreRejectedRequest(request));
+            if (this.batchChanges == null) {
+                changed.addAll(this.restoreRejectedRequest(request));
+            }
         } else {
             changed.addAll(this.applySuccessfulResponse(response, request));
             if (this.synchronizeCraftedItems(request, response)) {
@@ -495,6 +587,10 @@ public class InventoryRequestTracker extends StoredObject {
                 changed.add(temporary);
             }
         }
+        if (this.batchChanges != null) {
+            this.batchChanges.addAll(changed);
+            return;
+        }
         tracker.getInventoryContainer().updateCraftingOutput();
         if (response.result() == ItemStackNetResult.Success) {
             this.drainQueuedInteractions();
@@ -505,6 +601,56 @@ public class InventoryRequestTracker extends StoredObject {
         }
         PacketFactory.sendJavaContainerSetContent(this.user(), tracker.getInventoryContainer());
         this.closeTemporaryInventoryIfIdle();
+    }
+
+    private void completeTransferBatch() {
+        final TransferBatch batch = this.transferBatch;
+        final InventoryTracker inventory = this.user().get(InventoryTracker.class);
+        final Set<Container> changed = new HashSet<>();
+        this.transferBatch = null;
+        this.batchChanges = changed;
+        final boolean wasPredicting = this.predictingClick;
+        this.predictingClick = true;
+        try {
+            // Restore the oldest snapshot of each touched container, then replay accepted deltas.
+            // A rejected later request must not restore an intermediate, unconfirmed network ID.
+            for (final var request : batch.requests().reversed()) {
+                changed.addAll(this.restoreRejectedRequest(request));
+            }
+            for (final var request : batch.requests()) {
+                final var response = batch.responses().get(request.requestInfo().requestId()).current(inventory);
+                if (response.result() == ItemStackNetResult.Success) {
+                    changed.addAll(request.applyPrediction(inventory));
+                }
+                this.handleResponse(response);
+            }
+        } finally {
+            this.predictingClick = wasPredicting;
+            this.batchChanges = null;
+        }
+        inventory.getInventoryContainer().updateCraftingOutput();
+        if (batch.responses().values().stream().allMatch(response -> response.response().result() == ItemStackNetResult.Success)) {
+            this.drainQueuedInteractions();
+        }
+        for (final var container : changed) {
+            PacketFactory.sendJavaContainerSetContent(this.user(), container);
+        }
+        PacketFactory.sendJavaContainerSetContent(this.user(), inventory.getInventoryContainer());
+        this.closeTemporaryInventoryIfIdle();
+    }
+
+    private BufferedTransferResponse captureTransferResponse(final ItemStackResponseInfo response) {
+        final InventoryTracker inventory = this.user().get(InventoryTracker.class);
+        final Map<Container, Long> revisions = new HashMap<>();
+        for (final var info : response.containers()) {
+            for (final var slot : info.slots()) {
+                final var owner = inventory.getContainerFromName(info.containerName(), Byte.toUnsignedInt(slot.slot()));
+                if (owner != null) {
+                    revisions.put(owner, owner.serverRevision());
+                }
+            }
+        }
+        return new BufferedTransferResponse(response, Map.copyOf(revisions));
     }
 
     private void requestInventoryRefresh() {
@@ -773,6 +919,24 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     record InventoryOpenClick(int revision, short slot, byte button, ContainerInput action) { }
+
+    private record TransferBatch(List<InventoryRequestStorage> requests,
+                                 Int2ObjectOpenHashMap<BufferedTransferResponse> responses) { }
+
+    private record BufferedTransferResponse(ItemStackResponseInfo response, Map<Container, Long> revisions) {
+
+        private ItemStackResponseInfo current(final InventoryTracker inventory) {
+            final List<ItemStackResponseContainerInfo> containers = this.response.containers().stream().map(info ->
+                    new ItemStackResponseContainerInfo(info.containerName(), info.slots().stream().filter(slot -> {
+                        final var owner = inventory.getContainerFromName(info.containerName(), Byte.toUnsignedInt(slot.slot()));
+                        // Keep unknown slots for the normal response diagnostic. A new owner or
+                        // a later contents update supersedes an earlier buffered acknowledgment.
+                        return owner == null || Long.valueOf(owner.serverRevision()).equals(this.revisions.get(owner));
+                    }).toList())).filter(info -> !info.slots().isEmpty()).toList();
+            return new ItemStackResponseInfo(this.response.result(), this.response.requestId(), containers);
+        }
+
+    }
 
     interface QueuedInteraction {
 

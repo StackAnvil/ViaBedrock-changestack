@@ -30,6 +30,9 @@ import org.cube.converter.model.element.Parent;
 /** Compiles static Bedrock block components in block units, without item-display fitting. */
 public final class CustomBlockModel {
 
+    public static final String EXTENDED_BOUNDS = "viabedrock_extended_bounds";
+    public static final float MAX_COORDINATE = 1024F;
+
     private CustomBlockModel() {
     }
 
@@ -137,6 +140,7 @@ public final class CustomBlockModel {
         transformModel(model, transformation);
         applyFaceMaterials(model, faceLighting, directionMethods);
         omitInvisibleFaces(model, visibleSprites);
+        markExtendedBounds(model);
         final boolean occluding = fullCube && opaque && transformation.identity();
         return new CustomBlockVisual(state, javaState, textureBindings.values().iterator().next(), JsonUtil.sort(model, Comparator.naturalOrder()).toString(), renderMethod,
                 boxes(components.getCompoundTag("minecraft:collision_box"), false, transformation),
@@ -144,6 +148,25 @@ public final class CustomBlockModel {
                 byteLight(components, "minecraft:light_emission", "emission", 0),
                 light(components, "minecraft:block_light_filter", "lightLevel",
                         byteLight(components, "minecraft:light_dampening", "lightLevel", 15)), textureBindings, textureMethods, CustomBlockOffset.fromComponent(components.getCompoundTag("minecraft:random_offset")));
+    }
+
+    private static void markExtendedBounds(final JsonObject model) {
+        for (JsonElement value : model.getAsJsonArray("elements")) {
+            final JsonObject element = value.getAsJsonObject();
+            boolean extended = false;
+            for (String key : List.of("from", "to")) {
+                for (JsonElement coordinate : element.getAsJsonArray(key)) {
+                    final double number = coordinate.getAsDouble();
+                    if (!Double.isFinite(number) || Math.abs(number) > MAX_COORDINATE) {
+                        throw new IllegalArgumentException("Custom block geometry exceeds supported bounds");
+                    }
+                    extended |= number < -16 || number > 32;
+                }
+            }
+            if (extended) {
+                element.addProperty(EXTENDED_BOUNDS, true);
+            }
+        }
     }
 
     private static void omitInvisibleFaces(final JsonObject model, final Map<String, Boolean> visibleSprites) {
@@ -301,9 +324,8 @@ public final class CustomBlockModel {
                     break;
                 }
                 bone = bones.get(bone.getParent());
-                if (bone == null) {
-                    throw new IllegalArgumentException("Missing geometry parent bone");
-                }
+                // Exported packs can retain a parent name after removing that bone.
+                // The remaining chain still supplies its own model-space transforms.
             }
         }
         return model;

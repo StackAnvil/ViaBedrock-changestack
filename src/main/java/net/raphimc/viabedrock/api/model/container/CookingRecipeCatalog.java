@@ -40,7 +40,7 @@ public final class CookingRecipeCatalog {
             final List<BedrockItem> alternatives = new ArrayList<>();
             for (final var candidate : this.entries) {
                 final BedrockItem result = output(items, candidate.data());
-                if (candidate.unlocked() && result != null && items.matchesCookingOutput(output, result)) {
+                if (candidate.unlocked() && result != null && items.matchesStackQuery(output, result)) {
                     alternatives.addAll(CookingRecipeInputs.expand(user,
                             ((ShapelessRecipe) candidate.data().recipe()).getIngredients().getFirst()));
                 }

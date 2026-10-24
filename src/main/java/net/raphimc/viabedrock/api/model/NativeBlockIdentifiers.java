@@ -21,12 +21,12 @@ import java.util.Map;
 public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Reset, NativeBlockIdentifiers.Section,
         NativeBlockIdentifiers.Update, NativeBlockIdentifiers.Dictionary, NativeBlockIdentifiers.Forget {
 
-    String CHANNEL = "viabedrock:block_identifiers_v2";
+    String CHANNEL = "viabedrock:block_identifiers_v3";
     int MAX_DICTIONARY_BYTES = 256 * 1024;
     Type<NativeBlockIdentifiers> TYPE = new Type<>(NativeBlockIdentifiers.class) {
         @Override
         public NativeBlockIdentifiers read(final ByteBuf buffer) {
-            if (Types.VAR_INT.readPrimitive(buffer) != 2
+            if (Types.VAR_INT.readPrimitive(buffer) != 3
                     || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                 throw new IllegalArgumentException("Unsupported native block identity message");
             }
@@ -70,6 +70,7 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
                     for (int index = 0; index < count; index++) {
                         final int state = buffer.readInt();
                         final String identifier = text(buffer);
+                        final int fluidJavaId = buffer.readInt();
                         final int propertyCount = Types.VAR_INT.readPrimitive(buffer);
                         if (propertyCount < 0 || propertyCount > 64) {
                             throw new IllegalArgumentException("Invalid native block property count");
@@ -81,7 +82,7 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
                                 throw new IllegalArgumentException("Duplicate native block property");
                             }
                         }
-                        names.add(new Name(state, identifier, properties));
+                        names.add(new Name(state, identifier, properties, fluidJavaId));
                         if (buffer.readerIndex() - start > MAX_DICTIONARY_BYTES) {
                             throw new IllegalArgumentException("Native block dictionary exceeds its byte limit");
                         }
@@ -94,7 +95,7 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
 
         @Override
         public void write(final ByteBuf buffer, final NativeBlockIdentifiers value) {
-            Types.VAR_INT.writePrimitive(buffer, 2);
+            Types.VAR_INT.writePrimitive(buffer, 3);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             buffer.writeByte(value instanceof Reset ? 0 : value instanceof Section ? 1 : value instanceof Update ? 2 : value instanceof Forget ? 3 : 4);
             Types.VAR_INT.writePrimitive(buffer, value.dimension());
@@ -124,6 +125,7 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
                 for (final Name name : dictionary.names()) {
                     buffer.writeInt(name.state());
                     Types.STRING.write(buffer, name.identifier());
+                    buffer.writeInt(name.fluidJavaId());
                     Types.VAR_INT.writePrimitive(buffer, name.properties().size());
                     for (final var property : name.properties().entrySet()) {
                         Types.STRING.write(buffer, property.getKey());
@@ -191,9 +193,12 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
         }
     }
 
-    record Name(int state, String identifier, Map<String, String> properties) {
+    record Name(int state, String identifier, Map<String, String> properties, int fluidJavaId) {
         public Name {
             checkText(identifier);
+            if (fluidJavaId < -1) {
+                throw new IllegalArgumentException("Invalid native fluid Java state");
+            }
             properties = Map.copyOf(properties);
             if (properties.size() > 64) {
                 throw new IllegalArgumentException("Native block properties exceed limits");
@@ -205,7 +210,7 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
         }
 
         public int encodedSize() {
-            int size = 4 + textSize(this.identifier) + varIntSize(this.properties.size());
+            int size = 8 + textSize(this.identifier) + varIntSize(this.properties.size());
             for (final var property : this.properties.entrySet()) {
                 size += textSize(property.getKey()) + textSize(property.getValue());
             }

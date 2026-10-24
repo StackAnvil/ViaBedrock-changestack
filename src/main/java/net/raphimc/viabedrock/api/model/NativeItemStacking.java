@@ -3,7 +3,7 @@
  * Copyright (C) 2026 RK_01/RaphiMC and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package net.raphimc.viabedrock.api.model.container;
+package net.raphimc.viabedrock.api.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.DoubleTag;
@@ -11,36 +11,38 @@ import com.viaversion.nbt.tag.FloatTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.Tag;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ItemStackingProperties;
 
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
-/** Output queries compare network-loaded items in one stable connection registry. */
-public final class CookingRecipeOutputs {
+/** Native occupied-slot merge eligibility, separate from transfer identity and capacity. */
+public final class NativeItemStacking {
 
-    public static boolean matches(final BedrockItem query, final BedrockItem candidate,
-                                  final Function<Integer, ?> blocks, final Function<String[], Set<String>> restrictions) {
-        if (query == null || candidate == null || query.isEmpty() || candidate.isEmpty()
-                || query.identifier() != candidate.identifier()
-                || query.data() != candidate.data() && query.data() != Short.MAX_VALUE && candidate.data() != Short.MAX_VALUE) {
+    public static boolean canMerge(final BedrockItem source, final BedrockItem destination,
+                                   final ItemStackingProperties properties,
+                                   final Function<BedrockItem, Short> auxiliary,
+                                   final Function<String[], Set<String>> restrictions) {
+        if (source == null || destination == null || source.isEmpty() || destination.isEmpty()
+                || source.identifier() != destination.identifier() || properties == null
+                || !properties.stackable(destination)) {
             return false;
         }
-        if (query.hasBlockState()) {
-            final Object block = blocks.apply(query.blockRuntimeId());
-            if (!candidate.hasBlockState() || block == null || block != blocks.apply(candidate.blockRuntimeId())) {
+        if (properties.stackedByData()) {
+            final Short sourceAuxiliary = auxiliary.apply(source);
+            final Short destinationAuxiliary = auxiliary.apply(destination);
+            if (sourceAuxiliary == null || !sourceAuxiliary.equals(destinationAuxiliary)) {
                 return false;
             }
         }
-        // The full network userdata also determines chargedItem construction in the same registry.
-        // Do not use this comparison for native stacks whose child has been mutated independently.
-        return userDataEqual(query.tag(), candidate.tag())
-                && query.blockingTicks() == candidate.blockingTicks()
-                && restrictions.apply(query.canPlace()).equals(restrictions.apply(candidate.canPlace()))
-                && restrictions.apply(query.canBreak()).equals(restrictions.apply(candidate.canBreak()));
+        return userDataEqual(source.tag(), destination.tag())
+                && source.blockingTicks() == destination.blockingTicks()
+                && restrictions.apply(source.canPlace()).equals(restrictions.apply(destination.canPlace()))
+                && restrictions.apply(source.canBreak()).equals(restrictions.apply(destination.canBreak()));
     }
 
-    static boolean userDataEqual(final CompoundTag first, final CompoundTag second) {
+    public static boolean userDataEqual(final CompoundTag first, final CompoundTag second) {
         if (first == null) {
             return second == null || second.isEmpty();
         }
@@ -48,7 +50,7 @@ public final class CookingRecipeOutputs {
     }
 
     /** Native Tag equality uses numeric floating comparison and retains empty-list element types. */
-    static boolean tagsEqual(final Tag first, final Tag second) {
+    public static boolean tagsEqual(final Tag first, final Tag second) {
         if (first == null || second == null || first.getClass() != second.getClass()) {
             return false;
         }
@@ -78,7 +80,6 @@ public final class CookingRecipeOutputs {
         };
     }
 
-    private CookingRecipeOutputs() {
-    }
+    private NativeItemStacking() { }
 
 }

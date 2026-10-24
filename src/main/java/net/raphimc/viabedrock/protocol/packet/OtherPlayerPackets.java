@@ -159,7 +159,7 @@ public final class OtherPlayerPackets {
             final Position3f rotation = wrapper.read(BedrockTypes.POSITION_3F); // rotation
             final PositionMode mode = PositionMode.getByValue(wrapper.read(Types.BYTE), PositionMode.OnlyHeadRot); // mode
             final boolean onGround = wrapper.read(Types.BOOLEAN); // on ground
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // riding entity runtime id
+            final long ridingEntityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // riding entity runtime id
             if (wrapper.read(Types.BOOLEAN) && mode == PositionMode.Teleport) {
                 wrapper.read(BedrockTypes.INT_LE); // teleportation cause
                 wrapper.read(BedrockTypes.INT_LE); // entity type
@@ -189,6 +189,10 @@ public final class OtherPlayerPackets {
             entity.setPosition(position);
             entity.setRotation(rotation);
             entity.setOnGround(onGround);
+            if (entity instanceof PlayerEntity && !(entity instanceof ClientPlayerEntity) && (mode == PositionMode.Teleport || mode == PositionMode.Respawn)
+                    && (ridingEntityRuntimeId == 0 || entityTracker.getEntityByRid(ridingEntityRuntimeId) == null)) {
+                entity.clearSpatialInterpolation();
+            }
 
             if ((mode == PositionMode.Teleport || mode == PositionMode.Respawn) && entity instanceof ClientPlayerEntity clientPlayer) {
                 wrapper.setPacketType(ClientboundPackets26_3.PLAYER_POSITION);

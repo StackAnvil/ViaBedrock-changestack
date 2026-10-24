@@ -22,7 +22,13 @@ final class CustomBlockStateDefinitions {
     }
 
     static boolean carrier(final BlockState state) {
-        return state.namespacedIdentifier().equals("minecraft:note_block") || state.namespacedIdentifier().equals("minecraft:redstone_wire");
+        return state.namespacedIdentifier().equals("minecraft:note_block") || state.namespacedIdentifier().equals("minecraft:redstone_wire")
+                || state.identifier().endsWith("_door") && state.hasProperty("powered", "true")
+                || mushroom(state);
+    }
+
+    private static boolean mushroom(final BlockState state) {
+        return List.of("mushroom_stem", "red_mushroom_block", "brown_mushroom_block").contains(state.identifier());
     }
 
     static Map<String, JsonObject> create(final Map<BlockState, Integer> states, final Map<Integer, String> assignments) {
@@ -30,6 +36,10 @@ final class CustomBlockStateDefinitions {
         final JsonObject variants = new JsonObject();
         final List<BlockState> vanillaWire = new ArrayList<>();
         final Map<BlockState, String> customWire = new LinkedHashMap<>();
+        final Map<String, JsonObject> doors = new LinkedHashMap<>();
+        final var assignedDoors = states.entrySet().stream()
+                .filter(entry -> entry.getKey().identifier().endsWith("_door") && assignments.containsKey(entry.getValue()))
+                .map(entry -> entry.getKey().identifier()).collect(java.util.stream.Collectors.toSet());
         for (Map.Entry<BlockState, Integer> state : states.entrySet()) {
             if (state.getKey().namespacedIdentifier().equals("minecraft:note_block")) {
                 final String serialized = state.getKey().toBlockStateString();
@@ -42,8 +52,36 @@ final class CustomBlockStateDefinitions {
                 } else {
                     customWire.put(state.getKey(), custom);
                 }
+            } else if (assignedDoors.contains(state.getKey().identifier())) {
+                final BlockState door = state.getKey();
+                final JsonObject doorVariants = doors.computeIfAbsent(door.identifier(), ignored -> new JsonObject());
+                final String serialized = door.toBlockStateString();
+                final String selector = serialized.substring(serialized.indexOf('[') + 1, serialized.length() - 1);
+                final String custom = assignments.get(state.getValue());
+                if (custom != null) {
+                    doorVariants.add(selector, model(custom, 0));
+                } else {
+                    final boolean open = door.hasProperty("open", "true");
+                    final boolean right = door.hasProperty("hinge", "right");
+                    final int facing = switch (door.properties().get("facing")) {
+                        case "east" -> 0;
+                        case "south" -> 90;
+                        case "west" -> 180;
+                        case "north" -> 270;
+                        default -> throw new IllegalArgumentException("Unknown door facing");
+                    };
+                    final String name = "minecraft:block/" + (door.identifier().startsWith("waxed_") ? door.identifier().substring(6) : door.identifier())
+                            + (door.hasProperty("half", "upper") ? "_top" : "_bottom")
+                            + (right ? "_right" : "_left") + (open ? "_open" : "");
+                    doorVariants.add(selector, model(name, Math.floorMod(facing + (open ? right ? -90 : 90 : 0), 360)));
+                }
             }
         }
+        doors.forEach((name, doorVariants) -> {
+            final JsonObject definition = new JsonObject();
+            definition.add("variants", doorVariants);
+            result.put(name, definition);
+        });
         if (!variants.isEmpty()) {
             final JsonObject note = new JsonObject();
             note.add("variants", variants);
@@ -75,6 +113,40 @@ final class CustomBlockStateDefinitions {
             wire.add("multipart", parts);
             result.put("redstone_wire", wire);
         }
+        states.keySet().stream().filter(CustomBlockStateDefinitions::mushroom).map(BlockState::identifier).distinct().forEach(name -> {
+            final var blockStates = states.entrySet().stream().filter(entry -> entry.getKey().identifier().equals(name)).toList();
+            if (blockStates.stream().noneMatch(entry -> assignments.containsKey(entry.getValue()))) {
+                return;
+            }
+            final JsonArray parts = new JsonArray();
+            final JsonObject vanilla = condition(blockStates.stream().filter(entry -> !assignments.containsKey(entry.getValue())).map(Map.Entry::getKey).toList());
+            if (vanilla != null) {
+                final List<String> directions = List.of("north", "east", "south", "west", "up", "down");
+                for (int index = 0; index < directions.size(); index++) {
+                    for (boolean outside : List.of(false, true)) {
+                        final JsonObject face = part(and(vanilla, properties(Map.of(directions.get(index), Boolean.toString(outside)))),
+                                "minecraft:block/" + (outside ? name : "mushroom_block_inside"), index < 4 ? index * 90 : 0);
+                        final JsonObject applied = face.getAsJsonObject("apply");
+                        if (index >= 4) {
+                            applied.addProperty("x", index == 4 ? 270 : 90);
+                        }
+                        if (outside && index != 0) {
+                            applied.addProperty("uvlock", true);
+                        }
+                        parts.add(face);
+                    }
+                }
+            }
+            blockStates.forEach(entry -> {
+                final String custom = assignments.get(entry.getValue());
+                if (custom != null) {
+                    parts.add(part(properties(entry.getKey().properties()), custom, 0));
+                }
+            });
+            final JsonObject definition = new JsonObject();
+            definition.add("multipart", parts);
+            result.put(name, definition);
+        });
         return result;
     }
 

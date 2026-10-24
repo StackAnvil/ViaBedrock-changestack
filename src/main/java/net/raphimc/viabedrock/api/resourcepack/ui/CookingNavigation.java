@@ -14,6 +14,19 @@ public final class CookingNavigation {
 
     private CookingNavigation() { }
 
+    public static String tabLabel(final int tab, final CookingUi.Family family, final boolean filtering) {
+        Objects.requireNonNull(family);
+        return switch (tab) {
+            case 1 -> "furnaceScreen.tab.food";
+            case 2 -> "furnaceScreen.tab.items";
+            case 3 -> "furnaceScreen.tab.blocks";
+            case 4 -> !filtering ? "craftingScreen.tab.allRecipes"
+                    : family == CookingUi.Family.SMOKER ? "furnaceScreen.tab.search.filterSmoker" : "furnaceScreen.tab.search.filterFurnace";
+            case 5 -> "craftingScreen.tab.survival";
+            default -> "";
+        };
+    }
+
     public static List<Integer> tabs(final boolean forcedRecipeBook, final int food, final int items, final int blocks) {
         final List<Integer> tabs = new ArrayList<>(5);
         if (forcedRecipeBook) {

@@ -11,6 +11,7 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockRegistryNames;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.api.model.NativeItemStacking;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -28,10 +29,10 @@ import java.util.ArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class CookingRecipeOutputsTest {
+class NativeItemStackMatcherTest {
 
     @Test
-    void outputQueriesIgnoreRootQuantityAndNetworkIdButRetainNativeItemState() {
+    void queriesIgnoreRootQuantityAndNetworkIdButRetainNativeItemState() {
         final Object block = new Object();
         final var blocks = Map.of(0, block, 1, new Object());
         final var registry = new BlockRegistryNames(List.of("minecraft:stone", "minecraft:dirt"));
@@ -39,37 +40,37 @@ class CookingRecipeOutputsTest {
         final var result = new BedrockItem(321, Short.MAX_VALUE, (byte) 64);
         result.setNetId(55);
         result.setBlockRuntimeId(0);
-        assertTrue(CookingRecipeOutputs.matches(query, result, blocks::get, registry::restrictionBlocks));
-        assertFalse(CookingRecipeOutputs.matches(result, query, blocks::get, registry::restrictionBlocks));
+        assertTrue(NativeItemStackMatcher.matches(query, result, blocks::get, registry::restrictionBlocks));
+        assertFalse(NativeItemStackMatcher.matches(result, query, blocks::get, registry::restrictionBlocks));
         query.setBlockRuntimeId(0);
         query.setCanPlace(new String[]{"stone", "dirt", "stone", "missing"});
         result.setCanPlace(new String[]{"minecraft:dirt", "minecraft:stone"});
-        assertTrue(CookingRecipeOutputs.matches(query, result, blocks::get, registry::restrictionBlocks));
+        assertTrue(NativeItemStackMatcher.matches(query, result, blocks::get, registry::restrictionBlocks));
         result.setBlockRuntimeId(1);
-        assertFalse(CookingRecipeOutputs.matches(query, result, blocks::get, registry::restrictionBlocks));
+        assertFalse(NativeItemStackMatcher.matches(query, result, blocks::get, registry::restrictionBlocks));
         result.setBlockRuntimeId(0);
         result.setCanBreak(new String[]{"stone"});
-        assertFalse(CookingRecipeOutputs.matches(query, result, blocks::get, registry::restrictionBlocks));
+        assertFalse(NativeItemStackMatcher.matches(query, result, blocks::get, registry::restrictionBlocks));
         result.setCanBreak(new String[0]);
         result.setBlockingTicks(1);
-        assertFalse(CookingRecipeOutputs.matches(query, result, blocks::get, registry::restrictionBlocks));
+        assertFalse(NativeItemStackMatcher.matches(query, result, blocks::get, registry::restrictionBlocks));
     }
 
     @Test
     void userdataPreservesNativeFloatingAndTypedListEqualityWithoutReferenceShortcuts() {
         final var first = new CompoundTag();
         final var second = new CompoundTag();
-        assertTrue(CookingRecipeOutputs.userDataEqual(null, first));
+        assertTrue(NativeItemStacking.userDataEqual(null, first));
         first.putFloat("value", 0F);
         second.putFloat("value", -0F);
-        assertTrue(CookingRecipeOutputs.userDataEqual(first, second));
+        assertTrue(NativeItemStacking.userDataEqual(first, second));
         first.putFloat("value", Float.NaN);
-        assertFalse(CookingRecipeOutputs.userDataEqual(first, first));
+        assertFalse(NativeItemStacking.userDataEqual(first, first));
         first.put("value", new ListTag<>(IntTag.class));
         second.put("value", new ListTag<>(FloatTag.class));
-        assertFalse(CookingRecipeOutputs.userDataEqual(first, second));
+        assertFalse(NativeItemStacking.userDataEqual(first, second));
         second.put("value", new ListTag<>(IntTag.class));
-        assertTrue(CookingRecipeOutputs.userDataEqual(first, second));
+        assertTrue(NativeItemStacking.userDataEqual(first, second));
     }
 
     @Test
@@ -83,7 +84,7 @@ class CookingRecipeOutputsTest {
             try {
                 final Tag first = tag(row.getAsJsonArray("left"));
                 final Tag second = row.get("sameReference").getAsBoolean() ? first : tag(row.getAsJsonArray("right"));
-                assertEquals(row.get("result").getAsBoolean(), CookingRecipeOutputs.tagsEqual(first, second), row::toString);
+                assertEquals(row.get("result").getAsBoolean(), NativeItemStacking.tagsEqual(first, second), row::toString);
                 compared++;
             } catch (final CharacterCodingException ignored) {
                 // Java's decoded strings cannot retain malformed native UTF-8 bytes.
@@ -104,7 +105,7 @@ class CookingRecipeOutputsTest {
             final var result = new BedrockItem(585);
             query.setTag(row.get("left").isJsonNull() ? null : (CompoundTag) tag(row.getAsJsonArray("left")));
             result.setTag(row.get("right").isJsonNull() ? null : (CompoundTag) tag(row.getAsJsonArray("right")));
-            assertEquals(row.get("result").getAsBoolean(), CookingRecipeOutputs.matches(
+            assertEquals(row.get("result").getAsBoolean(), NativeItemStackMatcher.matches(
                     query, result, ignored -> null, ignored -> Set.of()), row::toString);
         }
     }
@@ -120,11 +121,11 @@ class CookingRecipeOutputsTest {
             final var query = new BedrockItem(row.get("queryId").getAsInt(),
                     row.get("queryAuxiliary").getAsShort(), row.get("queryCount").getAsByte());
             final List<Integer> actual = new ArrayList<>();
-            if (CookingRecipeOutputs.matches(query,
+            if (NativeItemStackMatcher.matches(query,
                     new BedrockItem(100, row.get("resultAuxiliary").getAsShort(), (byte) 1), ignored -> null, ignored -> Set.of())) {
                 actual.addAll(List.of(1, 2));
             }
-            if (CookingRecipeOutputs.matches(query, new BedrockItem(321), ignored -> null, ignored -> Set.of())) {
+            if (NativeItemStackMatcher.matches(query, new BedrockItem(321), ignored -> null, ignored -> Set.of())) {
                 actual.add(-303);
             }
             assertEquals(row.getAsJsonArray("expanded").asList().stream()

@@ -121,12 +121,44 @@ class CustomBlockBoneGeometryTest {
     }
 
     @Test
-    void rejectsInvalidBoneHierarchiesWithoutDroppingTransforms() {
-        for (String parents : List.of("\"parent\":\"root\"", "\"parent\":\"missing\"")) {
-            final ResourcePackStorage storage = storage("{\"name\":\"root\"," + parents
-                    + ",\"cubes\":[{\"origin\":[0,0,0],\"size\":[1,1,1],\"uv\":[0,0]}]}");
-            assertThrows(IllegalArgumentException.class, () -> compile(storage));
+    void preservesOrphanTransformsAndStillRejectsCycles() {
+        final String cube = "\"pivot\":[1,0,0],\"rotation\":[0,90,0],"
+                + "\"cubes\":[{\"origin\":[0,0,0],\"size\":[2,4,6],\"uv\":[0,0]}]}";
+        final var orphan = storage("{\"name\":\"child\",\"parent\":\"removed\"," + cube);
+        final var root = storage("{\"name\":\"child\"," + cube);
+        assertEquals(compile(root), compile(orphan));
+        for (String bones : List.of("{\"name\":\"child\",\"parent\":\"child\"," + cube,
+                "{\"name\":\"parent\",\"parent\":\"child\"},{\"name\":\"child\",\"parent\":\"parent\"," + cube)) {
+            assertThrows(IllegalArgumentException.class, () -> compile(storage(bones)));
         }
+    }
+
+    @Test
+    void resolvesBlockGeometryFromEntityAndSharedModelDirectories() {
+        final String bones = "{\"name\":\"root\",\"cubes\":[{\"origin\":[-4,0,-4],\"size\":[8,8,8],\"uv\":[0,0]}]}";
+        final var expected = compile(storage(bones));
+        for (String path : List.of("models/entity/test.json", "models/shared/test.json")) {
+            assertEquals(expected, compile(storage(bones, path)));
+        }
+    }
+
+    @Test
+    void marksExtendedCoordinatesWithoutCroppingOrScalingTheAuthoredGeometry() {
+        final var model = compile(storage("""
+                {"name":"root","cubes":[{"origin":[-4,2,-25],"size":[8,3,50],"uv":[0,0]}]}
+                """));
+        final var element = model.getAsJsonArray("elements").get(0).getAsJsonObject();
+        assertTrue(element.get(CustomBlockModel.EXTENDED_BOUNDS).getAsBoolean());
+        final double[][] expected = {{4, 2, -17}, {12, 5, 33}};
+        for (int bound = 0; bound < 2; bound++) {
+            final var coordinates = element.getAsJsonArray(bound == 0 ? "from" : "to");
+            for (int axis = 0; axis < 3; axis++) {
+                assertEquals(expected[bound][axis], coordinates.get(axis).getAsDouble(), 1E-5);
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> compile(storage("""
+                {"name":"root","cubes":[{"origin":[0,0,0],"size":[4096,1,1],"uv":[0,0]}]}
+                """)));
     }
 
     private static double[] rotated(final JsonObject rotation, final double x, final double y, final double z) {
@@ -166,11 +198,15 @@ class CustomBlockBoneGeometryTest {
     }
 
     private static ResourcePackStorage storage(final String bones) {
+        return storage(bones, "models/blocks/test.json");
+    }
+
+    private static ResourcePackStorage storage(final String bones, final String modelPath) {
         final InMemoryContent content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":\"1.0.0\",\"name\":\"test\"}}");
         content.putString("textures/terrain_texture.json", "{\"texture_data\":{\"skin\":{\"textures\":\"textures/blocks/skin\"}}}");
         content.putPngImage("textures/blocks/skin.png", new BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB));
-        content.putString("models/blocks/test.json", "{\"format_version\":\"1.12.0\",\"minecraft:geometry\":[{\"description\":{\"identifier\":\"geometry.test\",\"texture_width\":64,\"texture_height\":64},\"bones\":[" + bones + "]}]}");
+        content.putString(modelPath, "{\"format_version\":\"1.12.0\",\"minecraft:geometry\":[{\"description\":{\"identifier\":\"geometry.test\",\"texture_width\":64,\"texture_height\":64},\"bones\":[" + bones + "]}]}");
         return new ResourcePackStorage(List.of(new ResourcePack(content)));
     }
 

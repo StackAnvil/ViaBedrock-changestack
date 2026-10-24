@@ -190,7 +190,7 @@ class CameraEffectsStorageTest {
         when(user.getProtocolInfo()).thenReturn(info);
         when(info.getServerState()).thenReturn(State.PLAY);
         final var channels = new ChannelStorage();
-        channels.addChannels(List.of(CameraPositionState.CHANNEL));
+        channels.addChannels(List.of(CameraPositionState.CHANNEL, "viabedrock:camera_follow"));
         when(user.get(ChannelStorage.class)).thenReturn(channels);
         final var entities = mock(EntityTracker.class);
         final var player = mock(ClientPlayerEntity.class);
@@ -211,7 +211,7 @@ class CameraEffectsStorageTest {
             storage.sendSnapshot();
             final var positions = ArgumentCaptor.forClass(CameraPositionState.class);
             verify(packet).write(eq(CameraPositionState.TYPE), positions.capture());
-            assertEquals(CameraPositionState.Mode.FOLLOW_ORBIT, positions.getValue().mode());
+            assertEquals(CameraPositionState.Mode.BOOM, positions.getValue().mode());
             final var follow = ArgumentCaptor.forClass(CameraFollowState.class);
             verify(packet).write(eq(CameraFollowState.TYPE), follow.capture());
             assertEquals(positions.getValue().sequence(), follow.getValue().positionSequence());

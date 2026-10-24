@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -14,6 +15,27 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 final class CookingNavigationTest {
+
+    @Test
+    void captionsMatchTheNativeGetterAcrossFamiliesTabsAndFiltering() throws Exception {
+        final String fixture = System.getenv("STACKANVIL_NATIVE_COOKING_LABELS");
+        assumeTrue(fixture != null && Files.isRegularFile(Path.of(fixture)));
+        final var reference = JsonParser.parseString(Files.readString(Path.of(fixture))).getAsJsonObject();
+        assertEquals(51061372, reference.get("build").getAsInt());
+        assertEquals(60, reference.getAsJsonArray("rows").size());
+        for (final var element : reference.getAsJsonArray("rows")) {
+            final var row = element.getAsJsonObject();
+            final var family = CookingUi.Family.valueOf(row.get("family").getAsString());
+            final var ingredient = switch (family) {
+                case FURNACE -> ContainerEnumName.FurnaceIngredientContainer;
+                case BLAST_FURNACE -> ContainerEnumName.BlastFurnaceIngredientContainer;
+                case SMOKER -> ContainerEnumName.SmokerIngredientContainer;
+            };
+            assertEquals(ingredient.getValue(), row.get("nativeIngredientContainer").getAsInt());
+            assertEquals(row.get("label").getAsString(), CookingNavigation.tabLabel(row.get("tab").getAsInt(),
+                    family, row.get("filtering").getAsBoolean()));
+        }
+    }
 
     @Test
     void categoryAvailabilityAndForcedLayoutRetainNativeNavigationOrder() {

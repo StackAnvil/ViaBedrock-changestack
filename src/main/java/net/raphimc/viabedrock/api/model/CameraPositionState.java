@@ -119,7 +119,7 @@ public record CameraPositionState(
         THIRD_PERSON,
         THIRD_PERSON_FRONT,
         FREE,
-        FOLLOW_ORBIT
+        BOOM
     }
 
 }

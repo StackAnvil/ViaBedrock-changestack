@@ -62,11 +62,11 @@ final class NativeContainerActionSessionTest {
                             sent.incrementAndGet();
                             requests.getRequest(request.requestId()).capturePrediction(inventory);
                         };
-        check(!session.autoPlaceOne(user, 7, 8, 0, 9, item -> 64, sender));
-        check(!session.autoPlaceOne(user, 6, 9, 0, 9, item -> 64, sender));
-        check(!session.autoPlaceOne(user, 6, 8, 0, 26, item -> 64, sender));
+        check(!session.autoPlaceOne(user, 7, 8, 0, 9, item -> 64, NativeContainerActionSessionTest::matches, sender));
+        check(!session.autoPlaceOne(user, 6, 9, 0, 9, item -> 64, NativeContainerActionSessionTest::matches, sender));
+        check(!session.autoPlaceOne(user, 6, 8, 0, 26, item -> 64, NativeContainerActionSessionTest::matches, sender));
         org.mockito.Mockito.when(game.isInventoryServerAuthoritative()).thenReturn(false);
-        check(!session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, sender));
+        check(!session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, NativeContainerActionSessionTest::matches, sender));
         org.mockito.Mockito.when(game.isInventoryServerAuthoritative()).thenReturn(true);
         for (final Integer networkId : java.util.Arrays.asList(null, 0, -3)) {
             final var unresolved = item(4, 1008);
@@ -74,20 +74,20 @@ final class NativeContainerActionSessionTest {
             requests.setPredictingClick(true);
             menu.setItem(9, unresolved);
             requests.setPredictingClick(false);
-            check(!session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, sender));
+            check(!session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, NativeContainerActionSessionTest::matches, sender));
             check(sent.get() == 0 && !requests.hasPending() && !requests.isPredictingClick());
             check(menu.getItem(9).amount() == 4 && inventory.getInventoryContainer().getItem(0).isEmpty());
         }
         requests.setPredictingClick(true);
         menu.setItem(9, item(4, 1008));
         requests.setPredictingClick(false);
-        check(session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, sender));
+        check(session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, NativeContainerActionSessionTest::matches, sender));
         check(
                 menu.getItem(9).amount() == 3
                         && inventory.getInventoryContainer().getItem(0).amount() == 1
                         && inventory.getHudContainer().getItem(0).amount() == 4
                         && sent.get() == 1);
-        check(!session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, sender));
+        check(!session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, NativeContainerActionSessionTest::matches, sender));
         requests.removeRequest(-3);
         try {
             session.autoPlaceOne(
@@ -96,7 +96,7 @@ final class NativeContainerActionSessionTest {
                     8,
                     0,
                     9,
-                    item -> 64,
+                    item -> 64, NativeContainerActionSessionTest::matches,
                     request -> {
                         throw new IllegalStateException("Transport failed");
                     });
@@ -110,8 +110,12 @@ final class NativeContainerActionSessionTest {
         }
         inventory.setCurrentContainerClosed(false);
         inventory.setCurrentContainer(new ChestContainer(user, (byte) 6, null, null, 27));
-        check(!session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, sender));
+        check(!session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, NativeContainerActionSessionTest::matches, sender));
         check(sent.get() == 1 && inventory.getHudContainer().getItem(0).netId() == 5001);
+    }
+
+    private static boolean matches(final BedrockItem query, final BedrockItem candidate) {
+        return NativeItemStackMatcher.matches(query, candidate, ignored -> null, ignored -> Set.of());
     }
 
     private static BedrockItem item(final int count, final int netId) {

@@ -23,7 +23,7 @@ class CameraAvoidanceTest {
 
     @Test
     void minimumCanExpandTargetBelowItsBoundary() {
-        final var avoidance = new CameraAvoidance(CameraAvoidance.Settings.followOrbit(), new CameraAvoidance.State(10, 0));
+        final var avoidance = new CameraAvoidance(CameraAvoidance.Settings.boom(), new CameraAvoidance.State(10, 0));
         final Vector target = new Vector(.1F, 0, 0);
         assertVector(new Vector(.25F, 0, 0), avoidance.advance(.05F, Vector.ZERO, target, .1F, .1F, false, null, (start, end) -> null));
         final var calls = new AtomicInteger();

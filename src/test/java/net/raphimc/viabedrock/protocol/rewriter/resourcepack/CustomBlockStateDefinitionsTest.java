@@ -87,6 +87,74 @@ class CustomBlockStateDefinitionsTest {
         assertFalse(CustomBlockStateDefinitions.carrier(stone));
     }
 
+    @Test
+    void reservesOnlyPoweredDoorsAndPreservesEveryUnassignedDoorVariant() {
+        final Map<BlockState, Integer> states = new LinkedHashMap<>();
+        for (String facing : List.of("east", "south", "west", "north")) {
+            for (String half : List.of("lower", "upper")) {
+                for (String hinge : List.of("left", "right")) {
+                    for (String open : List.of("false", "true")) {
+                        for (String powered : List.of("false", "true")) {
+                            states.put(new BlockState("oak_door", Map.of("facing", facing, "half", half,
+                                    "hinge", hinge, "open", open, "powered", powered)), states.size());
+                        }
+                    }
+                }
+            }
+        }
+        final Map<Integer, String> assignments = new LinkedHashMap<>();
+        states.forEach((state, id) -> {
+            assertEquals(state.hasProperty("powered", "true"), CustomBlockStateDefinitions.carrier(state));
+            if (state.hasProperty("powered", "true") && id % 5 == 0) {
+                assignments.put(id, "test:custom/" + id);
+            }
+        });
+        assertTrue(CustomBlockStateDefinitions.create(states, Map.of()).isEmpty());
+        final var variants = CustomBlockStateDefinitions.create(states, assignments).get("oak_door").getAsJsonObject("variants");
+        assertEquals(states.size(), variants.size());
+        states.forEach((state, id) -> {
+            final var selected = variants.entrySet().stream().filter(entry -> matchesVariant(entry.getKey(), state)).toList();
+            assertEquals(1, selected.size());
+            final AppliedModel actual = applied(selected.getFirst().getValue().getAsJsonObject());
+            if (assignments.containsKey(id)) {
+                assertEquals(new AppliedModel(assignments.get(id), 0), actual);
+            } else {
+                final int facing = List.of("east", "south", "west", "north").indexOf(state.properties().get("facing")) * 90;
+                final boolean open = state.hasProperty("open", "true");
+                final boolean right = state.hasProperty("hinge", "right");
+                assertEquals(Math.floorMod(facing + (open ? right ? -90 : 90 : 0), 360), actual.rotation());
+                assertEquals("minecraft:block/oak_door_" + (state.hasProperty("half", "upper") ? "top" : "bottom")
+                        + (right ? "_right" : "_left") + (open ? "_open" : ""), actual.name());
+            }
+        });
+    }
+
+    @Test
+    void isolatesCustomMushroomStatesFromAllSixVanillaFaceLayers() {
+        for (String name : List.of("mushroom_stem", "red_mushroom_block", "brown_mushroom_block")) {
+            final Map<BlockState, Integer> states = new LinkedHashMap<>();
+            final var directions = List.of("north", "east", "south", "west", "up", "down");
+            for (int mask = 0; mask < 64; mask++) {
+                final Map<String, String> faces = new LinkedHashMap<>();
+                for (int index = 0; index < directions.size(); index++) {
+                    faces.put(directions.get(index), Boolean.toString((mask & 1 << index) != 0));
+                }
+                states.put(new BlockState(name, faces), mask);
+            }
+            final var definition = CustomBlockStateDefinitions.create(states, Map.of(17, "test:custom")).get(name);
+            states.forEach((state, id) -> {
+                assertTrue(CustomBlockStateDefinitions.carrier(state));
+                final var selected = models(definition, state);
+                if (id == 17) {
+                    assertEquals(List.of(new AppliedModel("test:custom", 0)), selected);
+                } else {
+                    assertEquals(6, selected.size());
+                    assertEquals(Integer.bitCount(id), selected.stream().filter(model -> model.name().equals("minecraft:block/" + name)).count());
+                }
+            });
+        }
+    }
+
     private static Map<BlockState, Integer> wireStates() {
         final Map<BlockState, Integer> states = new LinkedHashMap<>();
         for (String north : List.of("none", "side", "up")) {

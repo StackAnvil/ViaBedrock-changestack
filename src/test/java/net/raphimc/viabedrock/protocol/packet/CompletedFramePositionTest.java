@@ -16,11 +16,13 @@ import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
@@ -39,6 +41,9 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.model.EntityLink;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
+import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
@@ -230,7 +235,7 @@ class CompletedFramePositionTest {
             fixture.accept(prediction(2, new Position3f(0.0001F, 64F, 0F)));
             assertEquals(boat.position(), fixture.tick().position());
             assertEquals(original, fixture.player.position());
-            assertEquals(2, fixture.predictions.clientFrame(2));
+            assertEquals(-1, fixture.predictions.clientFrame(2));
             fixture.player.setMountEntityRuntimeId(-1);
             fixture.accept(prediction(3, new Position3f(0.0001F, 64F, 0F)));
             final Position3f corrected = new Position3f(3F, 67.62F, -1F);
@@ -359,6 +364,28 @@ class CompletedFramePositionTest {
     }
 
     @Test
+    void resolvesAnEarlyPassengerLinkWithoutGrantingPredictionBeforeTheVehicleHasCoordinates() {
+        try (Fixture fixture = new Fixture(true, true, true)) {
+            when(fixture.chunks.isInUnloadedChunkSection(any())).thenAnswer(call -> {
+                java.util.Objects.requireNonNull(call.getArgument(0));
+                return false;
+            });
+            final Entity boat = new BoatEntity(fixture.user, 2, 3, "minecraft:boat", 2,
+                    UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+            fixture.tracker.applyEntityLink(new EntityLink(boat.uniqueId(), fixture.player.uniqueId(),
+                    ActorLinkType.Riding, false, false, 0F));
+            fixture.tracker.addEntity(boat, false);
+            assertEquals(boat.runtimeId(), fixture.player.mountEntityRuntimeId());
+            assertNull(fixture.vehicles.context().vehicle());
+
+            boat.setPosition(new Position3f(6F, 62F + boat.eyeOffset(), -10F));
+            boat.updateEntityData(new EntityData[0], new ArrayList<>());
+            assertEquals(boat.javaUuid(), fixture.vehicles.context().vehicle().javaUuid());
+            assertEquals(boat.runtimeId(), fixture.vehicles.context().vehicle().runtimeId());
+        }
+    }
+
+    @Test
     void foreignVehicleIdentityCannotReplaceFreshPendingPhysics() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
             final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
@@ -386,7 +413,7 @@ class CompletedFramePositionTest {
     }
 
     @Test
-    void vehiclePhysicsRequiresMatchingAdmittedPlayerFrameAndStandardVehicleCoordinates() throws Exception {
+    void vehiclePhysicsPairsSharedFramesAndValidatesVehicleCoordinatesIndependentlyOfTheRider() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
             final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
             final var context = fixture.vehicles.context();
@@ -399,7 +426,8 @@ class CompletedFramePositionTest {
             assertEquals(Position3f.ZERO, fixture.tick().velocity());
             fixture.accept(prediction(4, fixture.player.javaPosition().add(2F, 0F, 0F)));
             fixture.acceptVehicle(new VehiclePrediction(4, context, boat.javaPosition(), motion));
-            assertEquals(Position3f.ZERO, fixture.tick().velocity());
+            assertEquals(motion, fixture.tick().velocity());
+            assertEquals(4, fixture.predictions.inputFrame());
             fixture.accept(prediction(5, fixture.player.javaPosition()));
             fixture.acceptVehicle(new VehiclePrediction(5, context, boat.javaPosition().add(2F, 0F, 0F), motion));
             assertEquals(Position3f.ZERO, fixture.tick().velocity());
@@ -407,6 +435,100 @@ class CompletedFramePositionTest {
             fixture.acceptVehicle(new VehiclePrediction(6, context, boat.javaPosition().add(0.0001F, 0F, 0F), motion));
             assertEquals(motion, fixture.tick().velocity());
             assertEquals(6.0001F, boat.javaPosition().x());
+        }
+    }
+
+    @Test
+    void preservesAuthoritativeVehicleVelocityIncludingZeroResets() throws Exception {
+        for (final EntityTypes26_3 type : new EntityTypes26_3[]{EntityTypes26_3.OAK_BOAT, EntityTypes26_3.HORSE}) {
+            try (Fixture fixture = new Fixture(true, true, true)) {
+                final Entity vehicle = fixture.mount(type);
+                fixture.tick();
+                for (final Position3f velocity : new Position3f[]{new Position3f(-0.25F, 0.5F, 1.5F), Position3f.ZERO}) {
+                    fixture.corrections.clear();
+                    final Position3f position = vehicle.position().add(1F, 0F, 0F);
+                    final PacketWrapper corrected = fixture.correct(position, 1, velocity);
+                    assertEquals(ClientboundPackets26_3.MOVE_VEHICLE, corrected.getPacketType());
+                    assertEquals(position, vehicle.position());
+                    final var motions = fixture.corrections.stream()
+                            .filter(packet -> packet.getPacketType() == ClientboundPackets26_3.SET_ENTITY_MOTION).toList();
+                    assertEquals(1, motions.size());
+                    final var bytes = Unpooled.buffer();
+                    try {
+                        motions.getFirst().writeToBuffer(bytes);
+                        assertEquals(ClientboundPackets26_3.SET_ENTITY_MOTION.getId(), Types.VAR_INT.readPrimitive(bytes));
+                        assertEquals(vehicle.javaId(), Types.VAR_INT.readPrimitive(bytes));
+                        final var actual = Types.LOW_PRECISION_VECTOR.read(bytes);
+                        assertEquals(velocity.x(), actual.x(), 0.001);
+                        assertEquals(velocity.y(), actual.y(), 0.001);
+                        assertEquals(velocity.z(), actual.z(), 0.001);
+                        assertFalse(bytes.isReadable());
+                    } finally {
+                        bytes.release();
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void negotiatedVehicleCorrectionQueuesExactKinematicsWithoutSnappingOrReplacingControl() throws Exception {
+        for (var type : List.of(EntityTypes26_3.OAK_BOAT, EntityTypes26_3.HORSE)) {
+            try (Fixture fixture = new Fixture(true, true, true)) {
+                final Entity vehicle = fixture.mount(type);
+                fixture.channels.addChannels(List.of(PlayerCorrection.CHANNEL));
+                fixture.accept(prediction(0, fixture.player.javaPosition()));
+                fixture.acceptVehicle(new VehiclePrediction(0, fixture.vehicles.context(), vehicle.javaPosition(), Position3f.ZERO));
+                fixture.tick();
+                final var context = fixture.vehicles.context();
+                final var before = vehicle.position();
+                final var rotation = new Position2f(5F, 60F);
+                final var motion = new Position3f(0.123456F, -0.7654321F, 1.25F);
+                vehicle.setOnGround(true);
+                fixture.corrections.clear();
+                final var packet = fixture.correct(before.add(1F, 2F, -3F), 1, motion, rotation, 0.75F);
+                assertEquals(ClientboundPackets26_3.MOVE_VEHICLE, packet.getPacketType());
+                assertEquals(before, vehicle.position());
+                assertTrue(vehicle.isOnGround());
+                assertEquals(context, fixture.vehicles.context());
+                assertEquals(1, fixture.corrections.size());
+                final var correction = fixture.corrections.getFirst().get(PlayerCorrection.TYPE, 0);
+                assertEquals(context.epoch(), correction.vehicleEpoch());
+                assertEquals(vehicle.javaId(), correction.entityId());
+                assertEquals(vehicle.javaUuid(), correction.uuid());
+                assertEquals(vehicle.nativeActorSnapshot().lifetime(), correction.lifetime());
+                assertEquals(before.add(1F, 2F, -3F), correction.position());
+                assertEquals(motion, correction.motion());
+                assertEquals(rotation, correction.rotation());
+                assertEquals(0.75F, correction.angularVelocity());
+                assertEquals(1, correction.timing().inputTick());
+                assertEquals(0, correction.timing().inputFrame());
+                assertEquals(vehicle.eyeOffset(), correction.originOffset());
+                assertEquals(type == EntityTypes26_3.OAK_BOAT ? 90F : 0F, correction.yawOffset());
+            }
+        }
+    }
+
+    @Test
+    void expiredVehicleCorrectionCannotChangePositionGroundMotionOrMountIdentity() throws Exception {
+        for (var type : List.of(EntityTypes26_3.OAK_BOAT, EntityTypes26_3.HORSE)) {
+            try (Fixture fixture = new Fixture(true, true, true)) {
+                fixture.predictions.configureHistory(2);
+                final Entity vehicle = fixture.mount(type);
+                vehicle.setOnGround(true);
+                fixture.tick();
+                fixture.tick();
+                fixture.tick();
+                final Position3f position = vehicle.position();
+                final var context = fixture.vehicles.context();
+                fixture.corrections.clear();
+                final PacketWrapper rejected = fixture.correct(position.add(1F, 1F, 1F), 1, new Position3f(1F, 2F, 3F));
+                assertTrue(rejected.isCancelled());
+                assertEquals(position, vehicle.position());
+                assertTrue(vehicle.isOnGround());
+                assertEquals(context, fixture.vehicles.context());
+                assertTrue(fixture.corrections.isEmpty());
+            }
         }
     }
 
@@ -921,18 +1043,31 @@ class CompletedFramePositionTest {
         }
 
         private void correct(final Position3f position, final int rewindType) throws Exception {
+            this.correct(position, rewindType, Position3f.ZERO);
+        }
+
+        private PacketWrapper correct(final Position3f position, final int rewindType, final Position3f velocity) throws Exception {
+            return this.correct(position, rewindType, velocity, new Position2f(0F, 0F), null);
+        }
+
+        private PacketWrapper correct(final Position3f position, final int rewindType, final Position3f velocity,
+                                      final Position2f rotation, final Float angular) throws Exception {
             final var bytes = Unpooled.buffer();
             try {
                 Types.BYTE.write(bytes, (byte) rewindType);
                 BedrockTypes.POSITION_3F.write(bytes, position);
-                BedrockTypes.POSITION_3F.write(bytes, Position3f.ZERO);
-                BedrockTypes.POSITION_2F.write(bytes, new Position2f(0F, 0F));
-                Types.BOOLEAN.write(bytes, false);
+                BedrockTypes.POSITION_3F.write(bytes, velocity);
+                BedrockTypes.POSITION_2F.write(bytes, rotation);
+                Types.BOOLEAN.write(bytes, angular != null);
+                if (angular != null) {
+                    BedrockTypes.FLOAT_LE.write(bytes, angular);
+                }
                 Types.BOOLEAN.write(bytes, false);
                 BedrockTypes.UNSIGNED_VAR_LONG.write(bytes, 1L);
                 final PacketWrapper wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.CORRECT_PLAYER_MOVE_PREDICTION, bytes, this.user);
                 this.protocol.correct(wrapper);
                 assertFalse(bytes.isReadable());
+                return wrapper;
             } finally {
                 bytes.release();
             }
