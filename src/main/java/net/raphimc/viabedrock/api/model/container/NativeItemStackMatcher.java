@@ -16,7 +16,14 @@ public final class NativeItemStackMatcher {
 
     public static boolean matches(final BedrockItem query, final BedrockItem candidate,
                                   final Function<Integer, ?> blocks, final Function<String[], Set<String>> restrictions) {
-        if (query == null || candidate == null || query.isEmpty() || candidate.isEmpty()
+        return query != null && candidate != null && !query.isEmpty() && !candidate.isEmpty()
+                && matchesIdentity(query, candidate, blocks, restrictions);
+    }
+
+    /** Compare defined stack values, including zero-quantity catalog icons, independently of root quantity. */
+    public static boolean matchesIdentity(final BedrockItem query, final BedrockItem candidate,
+                                          final Function<Integer, ?> blocks, final Function<String[], Set<String>> restrictions) {
+        if (query == null || candidate == null || query.identifier() == 0 || query.identifier() == -1
                 || query.identifier() != candidate.identifier()
                 || query.data() != candidate.data() && query.data() != Short.MAX_VALUE && candidate.data() != Short.MAX_VALUE) {
             return false;

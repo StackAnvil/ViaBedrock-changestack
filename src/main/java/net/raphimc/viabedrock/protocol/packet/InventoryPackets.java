@@ -358,7 +358,7 @@ public final class InventoryPackets {
                 final int category = wrapper.read(Types.UNSIGNED_BYTE);
                 final String name = wrapper.read(BedrockTypes.STRING);
                 final BedrockItem icon = readCreativeItem(wrapper, itemRewriter);
-                creativeGroups.add(new CreativeCatalog.Group(category, name, itemRewriter.javaItem(icon)));
+                creativeGroups.add(new CreativeCatalog.Group(category, name, icon, itemRewriter.javaItem(icon)));
             }
 
             final int entries = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);

@@ -67,7 +67,7 @@ class RecipeCollectionTest {
         final var expanded = collection.snapshot();
         assertEquals(4, expanded.rows().size());
         assertEquals(4, collection.refresh(entries.reversed(), true, true, false).rows().size());
-        collection.refresh(entries, false, false, false);
+        collection.refresh(entries, false, false, true);
         assertNull(collection.toggleHeader(first));
         assertEquals(4, collection.refresh(entries, true, false, false).rows().size());
         assertEquals(2, collection.refresh(entries, true, false, true).rows().size());
@@ -109,6 +109,82 @@ class RecipeCollectionTest {
         assertEquals(List.of(3, 1), ids(collection.refresh(entries, false, true, false).ordered()));
         assertThrows(IllegalArgumentException.class, () -> collection.refresh(List.of(entry(1, 4, null)), false, false, false));
         assertDoesNotThrow(() -> collection.refresh(List.of(entry(1, 4, null)), true, false, false));
+    }
+
+    @Test
+    void queriesCurrentFlatAvailabilityWithoutReorderingTheSnapshot() {
+        final var source = new Source();
+        final var collection = new RecipeCollection<>(source);
+        final var snapshot = collection.refresh(List.of(entry(1, 0, null), entry(2, 1, null)), false, true, false);
+        final int[] current = {0};
+        final int[] calls = {0};
+        final var eligibility = new RecipeCollection.Eligibility<Entry, Group>() {
+            @Override
+            public int evaluate(final RecipeCollection.Row<Entry, Group> row) {
+                calls[0]++;
+                return current[0];
+            }
+
+            @Override
+            public boolean represents(final Entry representative, final Group group) {
+                throw new AssertionError();
+            }
+        };
+        for (int state = 0; state < 4; state++) {
+            current[0] = state;
+            assertEquals(state >= 2, collection.disabled(0, eligibility));
+        }
+        assertEquals(4, calls[0]);
+        assertEquals(List.of(1, 2), source.evaluations);
+        assertSame(snapshot, collection.snapshot());
+        assertEquals(List.of(1, 2), ids(snapshot.ordered()));
+    }
+
+    @Test
+    void exemptsHeadersThatMatchTheirGroupRepresentativeByIconAndCount() {
+        for (final var group : List.of(new Group(1, 1), new Group(2, 1), new Group(1, 2))) {
+            final var collection = new RecipeCollection<>(new Source());
+            collection.refresh(List.of(entry(1, 2, group), entry(2, 0, group)), true, true, false);
+            final boolean exempt = group.icon == 1 && group.count == 1;
+            assertEquals(!exempt, collection.disabled(0, eligibility(2)));
+            collection.toggleHeader(group);
+            assertEquals(!exempt, collection.disabled(0, eligibility(2)));
+            assertTrue(collection.disabled(1, eligibility(2)));
+            assertTrue(collection.disabled(2, eligibility(2)));
+            for (final int state : new int[]{0, 1, 3}) {
+                assertFalse(collection.disabled(0, eligibility(state)));
+                assertFalse(collection.disabled(1, eligibility(state)));
+            }
+        }
+    }
+
+    @Test
+    void usesTheRefreshRepresentativesRatherThanRecomputingTheirAvailability() {
+        final var group = new Group(1, 1);
+        final var source = new Source();
+        final var collection = new RecipeCollection<>(source);
+        final var entries = List.of(entry(1, 3, group), entry(2, 3, group));
+        collection.refresh(entries, true, false, false);
+        assertFalse(collection.disabled(0, eligibility(2)));
+        assertTrue(source.evaluations.isEmpty());
+        collection.refresh(entries, true, true, false);
+        assertTrue(collection.disabled(0, eligibility(2)));
+        assertEquals(List.of(1, 2), source.evaluations);
+        assertFalse(collection.disabled(0, eligibility(3)));
+    }
+
+    private static RecipeCollection.Eligibility<Entry, Group> eligibility(final int state) {
+        return new RecipeCollection.Eligibility<>() {
+            @Override
+            public int evaluate(final RecipeCollection.Row<Entry, Group> row) {
+                return state;
+            }
+
+            @Override
+            public boolean represents(final Entry representative, final Group group) {
+                return representative.identity == group.icon && group.count == 1;
+            }
+        };
     }
 
     private static Entry entry(final int identity, final int state, final Group group) {

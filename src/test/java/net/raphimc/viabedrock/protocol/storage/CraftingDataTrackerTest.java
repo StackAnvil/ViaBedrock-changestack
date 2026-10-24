@@ -27,6 +27,7 @@ import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptorType;
 import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
+import net.raphimc.viabedrock.protocol.model.recipe.RecipeOutputKey;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
@@ -80,6 +81,8 @@ class CraftingDataTrackerTest {
         Mockito.when(blocks.blockState(124)).thenReturn(variantBlock);
         Mockito.when(blocks.blockItemNumericId(123)).thenReturn(itemId & 0xFFFF);
         Mockito.when(blocks.blockItemNumericId(124)).thenReturn(itemId & 0xFFFF);
+        Mockito.when(blocks.registeredRuntimeId(defaultBlock)).thenReturn(123);
+        Mockito.when(blocks.registeredRuntimeId(variantBlock)).thenReturn(124);
         Mockito.doReturn(user).when(rewriter).user();
         Mockito.when(user.get(ItemRewriter.class)).thenReturn(rewriter);
         Mockito.when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
@@ -91,6 +94,12 @@ class CraftingDataTrackerTest {
                 new BlockItemDescriptor(1074, (short) 1));
         Mockito.when(blocks.blockItemRecipeDescriptor(Mockito.eq(identifier), Mockito.anyShort())).thenReturn(
                 new BlockItemDescriptor(1074, (short) 0));
+        assertEquals(new RecipeOutputKey(itemId, (short) 8),
+                rewriter.recipeOutputKey(new BedrockItem(itemId, (short) 8, (byte) 1)));
+        assertEquals(new RecipeOutputKey(itemId, (short) 0),
+                rewriter.recipeOutputRegistrationKey(new BedrockItem(itemId, (short) 8, (byte) 1)));
+        assertEquals(new RecipeOutputKey(itemId, Short.MAX_VALUE),
+                rewriter.recipeOutputRegistrationKey(new BedrockItem(itemId, Short.MAX_VALUE, (byte) 1)));
         final var ingredient = new ItemDescriptor.ItemNameDescriptor("minecraft:stripped_oak_wood", 8);
         for (final var codec : List.of(new BedrockItemType(0, false, rewriter),
                 new NetworkItemStackDescriptorType(0, true, rewriter))) {

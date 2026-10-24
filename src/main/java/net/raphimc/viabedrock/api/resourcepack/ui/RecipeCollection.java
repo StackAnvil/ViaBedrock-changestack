@@ -165,6 +165,26 @@ public final class RecipeCollection<T, G> {
         return null;
     }
 
+    /** Query current availability without replacing the retained collection snapshot. */
+    public boolean disabled(final int index, final Eligibility<T, G> eligibility) {
+        final Row<T, G> row = this.snapshot.rows.get(index);
+        final int state = checkedState(eligibility.evaluate(row));
+        if (!this.grouping) {
+            return state >= 2;
+        }
+        if (state != 2) {
+            return false;
+        }
+        if (row instanceof Header<T, G> header) {
+            for (final T representative : this.snapshot.representatives) {
+                if (eligibility.represents(representative, header.group)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     public Snapshot<T, G> snapshot() {
         return this.snapshot;
     }
@@ -188,6 +208,13 @@ public final class RecipeCollection<T, G> {
         });
         final var partition = collection.partition(entries, false, filtering);
         return partition.ordered.subList(0, partition.eligibleCount);
+    }
+
+    /** Current evaluator results and native icon/count comparisons for an admitted view. */
+    public interface Eligibility<T, G> {
+        int evaluate(Row<T, G> row);
+
+        boolean represents(T representative, G group);
     }
 
     public interface Source<T, G> {

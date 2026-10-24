@@ -82,7 +82,7 @@ final class BuiltinItemFactories {
                     final String block = blocks.contains(identifier) ? identifier
                             : blockAliases.has(identifier) ? blockAliases.get(identifier).getAsString() : null;
                     final var traits = new ItemCookingProperties(food.contains(identifier), block, replacements.contains(identifier));
-                    if (factories.putIfAbsent(identifier, new Definition(version, stacking, description, names.get(identifier), traits)) != null) {
+                    if (factories.putIfAbsent(identifier, new Definition(version, stacking, description, names.get(identifier), factory.get("creativeCategory").getAsInt(), traits)) != null) {
                         throw new IllegalStateException("Duplicate native item factory: " + identifier);
                     }
                 }
@@ -105,6 +105,6 @@ final class BuiltinItemFactories {
 
     private BuiltinItemFactories() { }
 
-    record Definition(ItemVersion version, ItemStackingProperties stacking, String componentDescription, BuiltinItemName ordinaryName, ItemCookingProperties cooking) { }
+    record Definition(ItemVersion version, ItemStackingProperties stacking, String componentDescription, BuiltinItemName ordinaryName, int creativeCategory, ItemCookingProperties cooking) { }
 
 }

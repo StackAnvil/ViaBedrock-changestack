@@ -32,6 +32,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeItemStackMatcherTest {
 
     @Test
+    void catalogIdentityRetainsZeroQuantityWithoutAdmittingAnEmptyQuery() {
+        final var icon = new BedrockItem(321, Short.MAX_VALUE, (byte) 0);
+        final var entry = new BedrockItem(321, (short) 3, (byte) 64);
+        assertTrue(NativeItemStackMatcher.matchesIdentity(icon, entry, ignored -> null, ignored -> Set.of()));
+        assertTrue(NativeItemStackMatcher.matchesIdentity(entry, icon, ignored -> null, ignored -> Set.of()));
+        assertFalse(NativeItemStackMatcher.matches(icon, entry, ignored -> null, ignored -> Set.of()));
+        icon.setTag(new CompoundTag());
+        icon.tag().putInt("value", 1);
+        assertFalse(NativeItemStackMatcher.matchesIdentity(icon, entry, ignored -> null, ignored -> Set.of()));
+    }
+
+    @Test
     void queriesIgnoreRootQuantityAndNetworkIdButRetainNativeItemState() {
         final Object block = new Object();
         final var blocks = Map.of(0, block, 1, new Object());

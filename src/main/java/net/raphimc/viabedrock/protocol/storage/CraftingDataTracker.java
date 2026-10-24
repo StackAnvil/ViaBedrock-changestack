@@ -24,6 +24,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.recipe.*;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,6 +48,7 @@ public final class CraftingDataTracker extends StoredObject {
     private final Set<String> unlockedRecipeIds = new HashSet<>();
     private Map<Integer, RecipeDisplay> displayedRecipes = Map.of();
     private int nextDisplayId;
+    private OutputCatalog outputCatalog;
 
     public CraftingDataTracker(final UserConnection user) {
         super(user);
@@ -69,6 +71,52 @@ public final class CraftingDataTracker extends StoredObject {
     public CraftingDataStorage getDisplayedRecipe(final int displayId) {
         final RecipeDisplay display = this.displayedRecipes.get(displayId);
         return display == null || this.displayedCatalog == null ? null : this.displayedCatalog.recipe(displayId);
+    }
+
+    /** Query the current native output index without depending on displayed recipes or placement capacity. */
+    public boolean isOutputUnlocked(final BedrockItem query, final List<String> contexts) {
+        final var rules = this.user().get(GameRulesStorage.class);
+        if (rules == null || !Boolean.TRUE.equals(rules.getGameRule("recipesUnlock"))) {
+            return true;
+        }
+        final var items = this.user().get(ItemRewriter.class);
+        final RecipeOutputKey key = items.recipeOutputKey(query);
+        if (key == null) {
+            return false;
+        }
+        final var blocks = this.user().get(BlockStateRewriter.class);
+        if (this.outputCatalog == null || this.outputCatalog.revision != this.catalogRevision
+                || this.outputCatalog.items != items || this.outputCatalog.blocks != blocks) {
+            final Map<RecipeOutputKey, Map<String, OutputRecipe>> outputs = new HashMap<>();
+            for (final CraftingDataStorage data : this.recipes) {
+                final BedrockItem output = firstOutput(data.recipe());
+                final RecipeOutputKey registered = items.recipeOutputRegistrationKey(output);
+                if (registered != null) {
+                    // The native per-output map replaces the recipe pointer by ID, even across station tags.
+                    outputs.computeIfAbsent(registered, ignored -> new HashMap<>())
+                            .put(data.recipe().getUniqueId(), new OutputRecipe(data, output));
+                }
+            }
+            outputs.replaceAll((ignored, recipes) -> Map.copyOf(recipes));
+            this.outputCatalog = new OutputCatalog(this.catalogRevision, items, blocks, Map.copyOf(outputs));
+        }
+        for (final OutputRecipe recipe : this.outputCatalog.outputs.getOrDefault(key, Map.of()).values()) {
+            if (contexts.contains(recipe.data.recipe().getRecipeTag())
+                    && items.matchesStackIdentity(query, recipe.output) && this.isRecipeUnlocked(recipe.data)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static BedrockItem firstOutput(final Recipe recipe) {
+        final List<BedrockItem> outputs = switch (recipe) {
+            case ShapedRecipe shaped -> shaped.getResults();
+            case ShapelessRecipe shapeless -> shapeless.getResults();
+            case SmithingRecipe smithing -> List.of(smithing.getResult());
+            default -> List.of();
+        };
+        return outputs.isEmpty() ? null : outputs.getFirst();
     }
 
     public void sendJavaGhostRecipe(final UserConnection user,
@@ -589,6 +637,11 @@ public final class CraftingDataTracker extends StoredObject {
             return null;
         }
     }
+
+    private record OutputRecipe(CraftingDataStorage data, BedrockItem output) { }
+
+    private record OutputCatalog(long revision, ItemRewriter items, BlockStateRewriter blocks,
+                                 Map<RecipeOutputKey, Map<String, OutputRecipe>> outputs) { }
 
     public record CatalogEntry(int id, CraftingDataStorage data, boolean unlocked) { }
 

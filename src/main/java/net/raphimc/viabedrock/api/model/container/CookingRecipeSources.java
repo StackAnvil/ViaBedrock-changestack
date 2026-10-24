@@ -5,8 +5,6 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
-import com.viaversion.nbt.tag.ByteTag;
-import com.viaversion.nbt.tag.ListTag;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingRecipeOrder;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
@@ -40,7 +38,7 @@ public final class CookingRecipeSources {
                 final ItemRecipeKey key = identity.apply(item);
                 final int hash = key != null ? key.descriptorHash() : 0;
                 final Group<C> group = groups.computeIfAbsent(hash, ignored -> new Group<>(
-                        key != null && eligible(item) && matches.test(item)));
+                        key != null && RecipeIngredientMatcher.eligible(item) && matches.test(item)));
                 if (group.accepted) {
                     group.sources.add(new Source<>(container, slot));
                     group.amount += item.amount();
@@ -57,11 +55,6 @@ public final class CookingRecipeSources {
             }
         }
         return new Result<>(sources, amount);
-    }
-
-    private static boolean eligible(final BedrockItem item) {
-        return item.tag() == null || !(item.tag().get("ench") instanceof ListTag<?>)
-                && !(item.tag().get("minecraft:item_lock") instanceof ByteTag lock && lock.asByte() != 0);
     }
 
     public record Source<C>(C container, int slot) { }

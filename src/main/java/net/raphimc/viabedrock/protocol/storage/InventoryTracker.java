@@ -28,6 +28,8 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
+import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
+import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
@@ -50,7 +52,10 @@ import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.logging.Level;
@@ -401,6 +406,32 @@ public class InventoryTracker extends StoredObject {
 
     public Container getCurrentContainer() {
         return this.currentContainer;
+    }
+
+    /** Capture the native grid, hotbar, inventory and optional cursor collections in order. */
+    public List<NativeRecipeCounter.Source> craftingSources(final Container owner, final boolean includeCursor) {
+        if (owner == null || owner != this.currentContainer) {
+            throw new IllegalStateException("Recipe sources require the current container owner");
+        }
+        final List<BedrockItem> grid = new ArrayList<>();
+        if (owner instanceof CraftingTableContainer) {
+            for (int slot = 32; slot <= 40; slot++) {
+                grid.add(owner.getItem(slot));
+            }
+        } else if (owner instanceof InventoryContainer) {
+            for (int slot = 28; slot <= 31; slot++) {
+                grid.add(this.hudContainer.getItem(slot));
+            }
+        } else {
+            throw new IllegalArgumentException("Container has no native crafting input collection");
+        }
+        final List<BedrockItem> inventory = Arrays.asList(this.inventoryContainer.getItems());
+        return List.of(
+                new NativeRecipeCounter.Source(ContainerEnumName.CraftingInputContainer, grid),
+                new NativeRecipeCounter.Source(ContainerEnumName.HotbarContainer, inventory.subList(0, 9)),
+                new NativeRecipeCounter.Source(ContainerEnumName.InventoryContainer, inventory.subList(9, inventory.size())),
+                new NativeRecipeCounter.Source(ContainerEnumName.CursorContainer,
+                        includeCursor ? List.of(this.hudContainer.getItem(0)) : List.of()));
     }
 
     public void setCurrentContainer(final Container container) {

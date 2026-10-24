@@ -627,6 +627,76 @@ class ItemRegistryTest {
     }
 
     @Test
+    void creativeCategoriesFollowConstructionBeforeOrderedComponentUpdates() {
+        final String identifier = "test:category";
+        final var first = categoryEntry(identifier, 20, ItemVersion.None, 2);
+        final var constructed = categoryEntry(identifier, 21, ItemVersion.DataDriven, 259);
+        final var ignoredVersion = categoryEntry(identifier, 22, ItemVersion.Legacy, 260);
+        final var registry = new ItemRegistry(new ItemEntry[]{first, constructed, ignoredVersion});
+        assertEquals(0, registry.creativeCategory(20));
+        assertEquals(0, registry.creativeCategory(21));
+        assertEquals(4, registry.creativeCategory(22));
+        assertEquals(4, new ItemRegistry(new ItemEntry[]{first}).creativeCategory(20));
+        assertEquals(4, new ItemRegistry(new ItemEntry[]{categoryEntry(identifier, 20, ItemVersion.Legacy, 1)}).creativeCategory(20));
+        assertEquals(3, new ItemRegistry(new ItemEntry[]{first, constructed}).creativeCategory(21));
+    }
+
+    @Test
+    void categoryUpdatesRequireIntegerPropertiesAndRetainOmittedProperties() {
+        final String identifier = "test:category";
+        final var first = categoryEntry(identifier, 20, ItemVersion.DataDriven, -253);
+        for (final int type : new int[]{0, 1, 3, 4, 8, 10}) {
+            final var properties = new CompoundTag();
+            switch (type) {
+                case 1 -> properties.putByte("creative_category", (byte) 2);
+                case 3 -> properties.putInt("creative_category", 258);
+                case 4 -> properties.putLong("creative_category", 2);
+                case 8 -> properties.putString("creative_category", "2");
+                case 10 -> properties.put("creative_category", new CompoundTag());
+                default -> { }
+            }
+            final var components = new CompoundTag();
+            components.put("item_properties", properties);
+            final var data = new CompoundTag();
+            data.put("components", components);
+            final var update = new ItemEntry(identifier, 21, true, ItemVersion.None, data);
+            assertEquals(type == 3 ? 2 : 0, new ItemRegistry(new ItemEntry[]{first, update}).creativeCategory(21));
+        }
+        final var components = new CompoundTag();
+        components.putInt("item_properties", 4);
+        final var data = new CompoundTag();
+        data.put("components", components);
+        final var malformed = new ItemEntry(identifier, 21, true, ItemVersion.None, data);
+        assertEquals(3, new ItemRegistry(new ItemEntry[]{first, malformed}).creativeCategory(21));
+        assertEquals(3, new ItemRegistry(new ItemEntry[]{first, entry(identifier, 21, false, ItemVersion.None)}).creativeCategory(21));
+    }
+
+    @Test
+    void categoryLookupUsesTheFinalDefinitionAndNativeShortIdentifier() {
+        final var first = categoryEntry("test:first", -302, ItemVersion.DataDriven, 1);
+        final var replacement = categoryEntry("test:replacement", -302, ItemVersion.DataDriven, 3);
+        final var invalid = categoryEntry("test:replacement", -1, ItemVersion.None, 4);
+        final var registry = new ItemRegistry(new ItemEntry[]{first, replacement, invalid});
+        assertEquals(4, registry.creativeCategory(-302));
+        assertEquals(4, registry.creativeCategory(65536 - 302));
+        assertEquals(0, registry.creativeCategory(-1));
+        assertEquals(0, registry.creativeCategory(0));
+        assertEquals(0, registry.creativeCategory(123));
+        final var recreated = new ItemRegistry(new ItemEntry[]{first, replacement});
+        assertEquals(3, recreated.creativeCategory(-302));
+    }
+
+    private static ItemEntry categoryEntry(final String identifier, final int id, final ItemVersion version, final int category) {
+        final var properties = new CompoundTag();
+        properties.putInt("creative_category", category);
+        final var components = new CompoundTag();
+        components.put("item_properties", properties);
+        final var data = new CompoundTag();
+        data.put("components", components);
+        return new ItemEntry(identifier, id, true, version, data);
+    }
+
+    @Test
     void invalidIdEntriesCanUpdateAnExistingItemWithoutReplacingItsRuntimeId() {
         final String identifier = "test:registered";
         final var components = new CompoundTag();

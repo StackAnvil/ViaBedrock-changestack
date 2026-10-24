@@ -9,6 +9,7 @@ import com.google.common.collect.BiMap;
 import com.google.common.collect.HashBiMap;
 import com.google.common.collect.ImmutableBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.model.NativeItemNames;
@@ -35,6 +36,7 @@ public final class ItemRegistry {
     private final List<ItemEntry> registrations;
     private final boolean writtenBookNames;
     private final Map<String, String> componentDescriptions;
+    private final Map<String, Integer> creativeCategories;
 
     public ItemRegistry(final ItemEntry[] entries) {
         final BiMap<String, Integer> ids = HashBiMap.create(entries.length);
@@ -58,6 +60,7 @@ public final class ItemRegistry {
         this.entries = List.copyOf(definitions.values());
         this.writtenBookNames = this.factories().get("minecraft:written_book") == ItemVersion.Legacy;
         this.componentDescriptions = this.resolveComponentDescriptions();
+        this.creativeCategories = new HashMap<>(this.resolveCreativeCategories());
     }
 
     public BiMap<String, Integer> ids() {
@@ -80,6 +83,71 @@ public final class ItemRegistry {
     public ItemEntry definition(final int id) {
         final String identifier = this.ids.inverse().get(id);
         return identifier != null ? this.definitions.get(identifier) : null;
+    }
+
+    /** The constructed definition owns search admission, independently of creative group metadata. */
+    public int creativeCategory(final int id) {
+        final short narrowed = (short) id;
+        final String identifier = narrowed == 0 || narrowed == -1 ? null : this.ids.inverse().get((int) narrowed);
+        return identifier != null ? this.creativeCategories.get(identifier) : 0;
+    }
+
+    /** Creative membership rewrites the shared definition even when its category is already equal. */
+    boolean assignCreativeCategory(final int id, final int category) {
+        final short narrowed = (short) id;
+        final String identifier = narrowed == 0 || narrowed == -1 ? null : this.ids.inverse().get((int) narrowed);
+        if (identifier == null) {
+            return false;
+        }
+        this.creativeCategories.put(identifier, category & 0xFF);
+        return true;
+    }
+
+    private Map<String, Integer> resolveCreativeCategories() {
+        final Map<String, Integer> categories = new HashMap<>();
+        for (final ItemEntry entry : this.registrations) {
+            final BuiltinItemFactories.Definition builtin = BuiltinItemFactories.get(entry.identifier());
+            if (builtin != null) {
+                categories.putIfAbsent(entry.identifier(), builtin.creativeCategory());
+            }
+        }
+        for (final var construction : this.constructionVersions().entrySet()) {
+            if (construction.getValue() == ItemVersion.DataDriven) {
+                categories.put(construction.getKey(), 4);
+            } else {
+                categories.putIfAbsent(construction.getKey(), 4);
+            }
+        }
+        final Map<String, ItemVersion> factories = this.factories();
+        for (final ItemEntry entry : this.registrations) {
+            final CompoundTag data = entry.componentData();
+            if (categories.containsKey(entry.identifier()) && factories.get(entry.identifier()) == ItemVersion.DataDriven
+                    && data != null && data.get("components") instanceof CompoundTag components
+                    && components.get("item_properties") instanceof CompoundTag properties) {
+                categories.put(entry.identifier(), properties.get("creative_category") instanceof IntTag category ? category.asInt() & 0xFF : 0);
+            }
+        }
+        final Map<String, Integer> result = new HashMap<>();
+        for (final String identifier : this.ids.keySet()) {
+            // Unknown None entries receive their fallback definition after component updates.
+            result.put(identifier, categories.getOrDefault(identifier, 4));
+        }
+        return Map.copyOf(result);
+    }
+
+    /** Native exact-name alias admission, including one registry redirect before the complex table. */
+    public boolean hasComplexAlias(final String name) {
+        return BuiltinItemAliases.hasComplexAlias(name);
+    }
+
+    /** Ordered native member names. Definition lookup remains a separate live registry operation. */
+    public List<String> complexAliasMembers(final String name) {
+        return BuiltinItemAliases.members(name);
+    }
+
+    /** Native alias fallback for a parsed name. The caller must select component definitions first. */
+    public NativeItemName rewriteLegacyName(final NativeItemName query) {
+        return BuiltinItemAliases.rewrite(query);
     }
 
     /** Named descriptors narrow to signed-short metadata before resolving concrete identity. */
