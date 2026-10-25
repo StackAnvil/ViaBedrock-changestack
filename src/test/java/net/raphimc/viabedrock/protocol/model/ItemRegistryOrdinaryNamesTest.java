@@ -63,7 +63,7 @@ class ItemRegistryOrdinaryNamesTest {
 
         final var replaced = new ItemRegistry(new ItemEntry[]{inherited,
             new ItemEntry("minecraft:charcoal", 20, false, ItemVersion.None, null)});
-        assertNull(replaced.ordinaryNameKey(identifier, (short) 0, null, NAMES));
+        assertEquals(initial.ordinaryNameKey(identifier, (short) 0, null, NAMES), replaced.ordinaryNameKey(identifier, (short) 0, null, NAMES));
         assertNotNull(replaced.ordinaryNameKey("minecraft:charcoal", (short) 0, null, NAMES));
         assertNotEquals(initial.ordinaryNameKey(identifier, (short) 0, null, NAMES), replaced.ordinaryNameKey("minecraft:charcoal", (short) 0, null, NAMES));
         assertEquals(initial.ordinaryNameKey(identifier, (short) 0, null, NAMES), retained.ordinaryNameKey(identifier, (short) 0, null, NAMES));

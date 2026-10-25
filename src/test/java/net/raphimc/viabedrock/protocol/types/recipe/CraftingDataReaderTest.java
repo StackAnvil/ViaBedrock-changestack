@@ -11,12 +11,12 @@ import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBuf;
-import com.google.common.collect.HashBiMap;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.types.array.ArrayType;
 import net.raphimc.viabedrock.protocol.types.item.BedrockRecipeResultType;
 import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
@@ -27,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import java.util.HexFormat;
 import java.util.UUID;
 import java.util.List;
-import java.util.Map;
 
 import static org.mockito.Mockito.*;
 import java.lang.reflect.Proxy;
@@ -84,11 +83,15 @@ class CraftingDataReaderTest {
     }
 
     @Test
-    void invalidOutputsCannotReserveRegistrationKeysAndHighByteCountsSurvive() {
+    void invalidOutputsCannotReserveRegistrationKeysAndResultCountsClamp() {
         final var items = mock(ItemRewriter.class);
-        final var type = new BedrockRecipeResultType(0, NetworkItemStackFixtures.CONTEXT);
+        final var type = new BedrockRecipeResultType(0, NetworkItemStackFixtures.CONTEXT::createNetworkItem);
         when(items.recipeResultArrayType()).thenReturn(new ArrayType<>(type, BedrockTypes.UNSIGNED_VAR_INT));
-        when(items.getItems()).thenReturn(HashBiMap.create(Map.of("probe:output", 1, "minecraft:air", 999)));
+        when(items.itemIdentifier(any(BedrockItem.class))).thenAnswer(call -> switch (((BedrockItem) call.getArgument(0)).identifier()) {
+            case 1 -> "probe:output";
+            case 999 -> "minecraft:air";
+            default -> null;
+        });
         final var user = mock(UserConnection.class);
         when(user.get(ItemRewriter.class)).thenReturn(items);
         when(user.getProtocolInfo()).thenReturn(new ProtocolInfoImpl());
@@ -109,7 +112,7 @@ class CraftingDataReaderTest {
             buffer.writeBoolean(true);
             buffer.writeByte(0x5A);
             final var data = CraftingDataReader.read(new PacketWrapperImpl(0, buffer, user));
-            assertEquals(List.of(128, 255, 255), data.recipes().stream()
+            assertEquals(List.of(64, 64, 64, 1, 64), data.recipes().stream()
                     .map(recipe -> ((ShapelessRecipe) recipe.recipe()).getResults().getFirst().amount()).toList());
             final var tracker = new CraftingDataTracker(user);
             tracker.updateCraftingDataList(data.recipes(), data.clearRecipes());

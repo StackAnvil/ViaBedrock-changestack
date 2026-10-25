@@ -5,382 +5,311 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
-import com.google.common.collect.BiMap;
-import com.google.common.collect.HashBiMap;
-import com.google.common.collect.ImmutableBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
-import com.viaversion.nbt.tag.IntTag;
-import com.viaversion.nbt.tag.StringTag;
-import com.viaversion.viaversion.util.Key;
-import net.raphimc.viabedrock.api.model.NativeItemNames;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
+import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeDescriptor;
+import net.raphimc.viabedrock.api.model.NativeItemNames;
 
+import java.util.List;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Supplier;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
-/** One connection's item IDs and the complete definitions that own those IDs. */
+/** A connection's constructed definitions, raw declarations and independent lookup owners. */
 public final class ItemRegistry {
 
-    private final BiMap<String, Integer> ids;
-    private final Map<String, ItemEntry> definitions;
-    private final List<ItemEntry> entries;
+    private final NativeItemDefinitions<ItemDefinitionProperties> definitions;
     private final List<ItemEntry> registrations;
-    private final boolean writtenBookNames;
-    private final Map<String, String> componentDescriptions;
-    private final Map<String, Integer> creativeCategories;
+    private final Map<String, Integer> ids;
+    private final Map<String, Set<NativeItemDefinitions.Definition<?>>> tagIndex;
 
     public ItemRegistry(final ItemEntry[] entries) {
-        final BiMap<String, Integer> ids = HashBiMap.create(entries.length);
-        final Map<String, ItemEntry> definitions = new LinkedHashMap<>();
-        for (final ItemEntry entry : entries) {
-            // The native runtime-ID pass skips the invalid-ID sentinel, including later references.
-            if (entry.id() == -1) {
-                continue;
-            }
-            final String previousIdentifier = ids.inverse().remove(entry.id());
-            if (previousIdentifier != null) {
-                definitions.remove(previousIdentifier);
-            }
-            ids.put(entry.identifier(), entry.id());
-            definitions.remove(entry.identifier());
-            definitions.put(entry.identifier(), entry);
-        }
-        this.registrations = List.of(entries.clone());
-        this.ids = ImmutableBiMap.copyOf(ids);
-        this.definitions = Map.copyOf(definitions);
-        this.entries = List.copyOf(definitions.values());
-        this.writtenBookNames = this.factories().get("minecraft:written_book") == ItemVersion.Legacy;
-        this.componentDescriptions = this.resolveComponentDescriptions();
-        this.creativeCategories = new HashMap<>(this.resolveCreativeCategories());
+        this(entries, BuiltinItemRegistry::resolveBlock, BaseGameVersion.INVALID);
     }
 
-    public BiMap<String, Integer> ids() {
+    public ItemRegistry(final ItemEntry[] entries, final BaseGameVersion baseGameVersion) {
+        this(entries, BuiltinItemRegistry::resolveBlock, baseGameVersion);
+    }
+
+    public ItemRegistry(final ItemEntry[] entries, final Function<String, String> resolveBlock) {
+        this(entries, resolveBlock, BaseGameVersion.INVALID);
+    }
+
+    public ItemRegistry(final ItemEntry[] entries, final Function<String, String> resolveBlock, final BaseGameVersion baseGameVersion) {
+        Objects.requireNonNull(baseGameVersion);
+        this.registrations = List.of(entries.clone());
+        this.definitions = BuiltinItemRegistry.create(this.registrations, resolveBlock);
+        this.ids = this.definitions.definitions().stream().collect(Collectors.toUnmodifiableMap(
+                NativeItemDefinitions.Definition::identifier, NativeItemDefinitions.Definition::id));
+        final Map<String, Set<NativeItemDefinitions.Definition<?>>> index = new HashMap<>();
+        for (final var definition : this.definitions.ownedDefinitions()) {
+            final BaseGameVersion minimum = definition.receiver().minimumBaseGameVersion();
+            if (minimum.valid() && baseGameVersion.isLowerThan(minimum)) {
+                continue;
+            }
+            for (final String tag : definition.receiver().tags()) {
+                index.computeIfAbsent(tag, ignored -> new HashSet<>()).add(definition);
+            }
+        }
+        this.tagIndex = index.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
+                entry -> Set.copyOf(entry.getValue())));
+    }
+
+    /** Named definitions can share an ID. Numeric lookup selects its own surviving owner. */
+    public Map<String, Integer> ids() {
         return this.ids;
     }
 
-    public List<ItemEntry> entries() {
-        return this.entries;
+    public List<? extends NativeItemDefinitions.Definition<?>> definitions() {
+        return this.definitions.definitions();
     }
 
-    /** Ordered network updates, including entries whose ID or identifier was subsequently replaced. */
+    /** Raw packet declarations retain their complete data independently of factory selection. */
     public List<ItemEntry> registrations() {
         return this.registrations;
     }
 
-    public ItemEntry definition(final String identifier) {
-        return this.definitions.get(identifier);
+    public NativeItemDefinitions.Definition<?> definition(final String identifier) {
+        return this.definitions.exact(identifier);
     }
 
-    public ItemEntry definition(final int id) {
-        final String identifier = this.ids.inverse().get(id);
-        return identifier != null ? this.definitions.get(identifier) : null;
+    public NativeItemDefinitions.Definition<?> definition(final int id) {
+        return this.definitions.numeric(id);
     }
 
-    /** The constructed definition owns search admission, independently of creative group metadata. */
+    /** Raw snapshots select the numeric owner; constructed stacks retain their selected receiver. */
+    public NativeItemDefinitions.Definition<?> definition(final BedrockItem item) {
+        if (item == null) {
+            return null;
+        }
+        return item.definition() != null ? item.definition() : this.definition(item.identifier());
+    }
+
+    public String identifier(final BedrockItem item) {
+        final var definition = this.definition(item);
+        return definition != null ? definition.identifier() : null;
+    }
+
+    /** Tags belong to the selected receiver, including a retained definition after ID collisions. */
+    public List<String> tags(final NativeItemDefinitions.Definition<?> definition) {
+        return definition != null ? ((ItemDefinitionProperties) definition.receiver()).tags() : List.of();
+    }
+
+    public List<String> tags(final BedrockItem item) {
+        return this.tags(this.definition(item));
+    }
+
+    public BaseGameVersion minimumBaseGameVersion(final NativeItemDefinitions.Definition<?> definition) {
+        return ((ItemDefinitionProperties) definition.receiver()).minimumBaseGameVersion();
+    }
+
+    /** Admission uses this version-filtered index; matching reads the converted receiver's own tags. */
+    public Set<NativeItemDefinitions.Definition<?>> tagMembers(final String tag) {
+        return tag.isEmpty() ? Set.of() : this.tagIndex.getOrDefault(tag, Set.of());
+    }
+
+    public Map<String, Set<NativeItemDefinitions.Definition<?>>> tagIndex() {
+        return this.tagIndex;
+    }
+
+    /** Occupied-slot merging requires the same native Item object. */
+    public boolean sameDefinition(final BedrockItem first, final BedrockItem second) {
+        final var definition = this.definition(first);
+        return definition != null && definition == this.definition(second);
+    }
+
+    /** Full stack queries compare the native Item name and ID independently of pointer identity. */
+    public boolean sameItem(final BedrockItem first, final BedrockItem second) {
+        final var a = this.definition(first);
+        final var b = this.definition(second);
+        return a != null && b != null && a.id() == b.id() && a.identifier().equals(b.identifier());
+    }
+
+    /** Parse a saved name and select a definition without metadata alias rewriting. */
+    public NativeItemDefinitions.Definition<?> directDefinition(final String name) {
+        return this.definitions.direct(name);
+    }
+
+    /** The caller retains the constructed definition selected by this registry. */
+    public String associatedBlock(final NativeItemDefinitions.Definition<?> definition) {
+        return ((ItemDefinitionProperties) definition.receiver()).cooking().blockIdentifier();
+    }
+
+    public String identifier(final int id) {
+        final var definition = this.definitions.numeric(id);
+        return definition != null ? definition.identifier() : null;
+    }
+
+    /** Actual named lookup, before class-specific ItemStack construction and metadata normalization. */
+    public NativeItemDefinitions.Lookup<?> lookup(final String name, final int auxiliary) {
+        return this.definitions.lookup(name, auxiliary);
+    }
+
+    public NativeItemDefinitions.Lookup<?> lookup(final NativeItemName name) {
+        return this.definitions.lookup(name);
+    }
+
+    /** Armor admission follows the selected Item receiver and its associated Block definition. */
+    public Integer armorSlot(final BedrockItem item) {
+        final var definition = this.definition(item);
+        return definition != null ? ((ItemDefinitionProperties) definition.receiver()).armorSlot() : null;
+    }
+
+    public boolean allowsOffhand(final BedrockItem item) {
+        final var definition = this.definition(item);
+        return definition != null && ((ItemDefinitionProperties) definition.receiver()).offhand();
+    }
+
+    public ItemStackingProperties stackingProperties(final BedrockItem item) {
+        final var definition = this.definition(item);
+        return definition != null ? ((ItemDefinitionProperties) definition.receiver()).stacking() : null;
+    }
+
     public int creativeCategory(final int id) {
-        final short narrowed = (short) id;
-        final String identifier = narrowed == 0 || narrowed == -1 ? null : this.ids.inverse().get((int) narrowed);
-        return identifier != null ? this.creativeCategories.get(identifier) : 0;
+        final var definition = this.definitions.numeric(id);
+        return definition != null ? definition.receiver().category() : 0;
     }
 
-    /** Creative membership rewrites the shared definition even when its category is already equal. */
+    /** Creative membership writes to the numeric owner's shared definition. */
     boolean assignCreativeCategory(final int id, final int category) {
-        final short narrowed = (short) id;
-        final String identifier = narrowed == 0 || narrowed == -1 ? null : this.ids.inverse().get((int) narrowed);
-        if (identifier == null) {
+        final var definition = this.definitions.numeric(id);
+        if (definition == null) {
             return false;
         }
-        this.creativeCategories.put(identifier, category & 0xFF);
+        definition.receiver().category(category);
         return true;
     }
 
-    private Map<String, Integer> resolveCreativeCategories() {
-        final Map<String, Integer> categories = new HashMap<>();
-        for (final ItemEntry entry : this.registrations) {
-            final BuiltinItemFactories.Definition builtin = BuiltinItemFactories.get(entry.identifier());
-            if (builtin != null) {
-                categories.putIfAbsent(entry.identifier(), builtin.creativeCategory());
-            }
-        }
-        for (final var construction : this.constructionVersions().entrySet()) {
-            if (construction.getValue() == ItemVersion.DataDriven) {
-                categories.put(construction.getKey(), 4);
-            } else {
-                categories.putIfAbsent(construction.getKey(), 4);
-            }
-        }
-        final Map<String, ItemVersion> factories = this.factories();
-        for (final ItemEntry entry : this.registrations) {
-            final CompoundTag data = entry.componentData();
-            if (categories.containsKey(entry.identifier()) && factories.get(entry.identifier()) == ItemVersion.DataDriven
-                    && data != null && data.get("components") instanceof CompoundTag components
-                    && components.get("item_properties") instanceof CompoundTag properties) {
-                categories.put(entry.identifier(), properties.get("creative_category") instanceof IntTag category ? category.asInt() & 0xFF : 0);
-            }
-        }
-        final Map<String, Integer> result = new HashMap<>();
-        for (final String identifier : this.ids.keySet()) {
-            // Unknown None entries receive their fallback definition after component updates.
-            result.put(identifier, categories.getOrDefault(identifier, 4));
-        }
-        return Map.copyOf(result);
-    }
-
-    /** Native exact-name alias admission, including one registry redirect before the complex table. */
     public boolean hasComplexAlias(final String name) {
         return BuiltinItemAliases.hasComplexAlias(name);
     }
 
-    /** Ordered native member names. Definition lookup remains a separate live registry operation. */
     public List<String> complexAliasMembers(final String name) {
         return BuiltinItemAliases.members(name);
     }
 
-    /** Native alias fallback for a parsed name. The caller must select component definitions first. */
+    /** Native fallback rewriting follows the priority-name lookup. */
     public NativeItemName rewriteLegacyName(final NativeItemName query) {
         return BuiltinItemAliases.rewrite(query);
     }
 
-    /** Named descriptors narrow to signed-short metadata before resolving concrete identity. */
-    public ItemRecipeKey namedRecipeKey(final String identifier, final int metadata) {
-        final ItemEntry entry = this.definition(identifier);
-        return entry != null ? new ItemRecipeKey(entry.id() & 0xFFFF, (short) Math.max(0, (short) metadata)) : null;
-    }
-
     /** Convert an already constructed native stack with its exact block ownership. */
     public ItemRecipeKey recipeKey(final BedrockItem item, final BlockItemDescriptor block) {
+        final ItemRecipeDescriptor descriptor = this.recipeDescriptor(item, block);
+        return descriptor != null ? descriptor.key() : null;
+    }
+
+    public ItemRecipeDescriptor recipeDescriptor(final BedrockItem item, final BlockItemDescriptor block) {
         if (item == null || item.isEmpty()) {
             return null;
         }
-        return ItemRecipeKey.fromDefinition(item.identifier(), item.data(), block, this::numericItemId);
+        return ItemRecipeDescriptor.fromDefinition(item.identifier(), item.data(), block, this::numericRecipeDefinition);
     }
 
     /** Raw metadata reaches associated-block resolution before the native constructor normalizes it. */
     public BedrockItem createNetworkItem(final int identifier, final short metadata, final byte amount,
-                                         final ItemStackHeader.Block runtimeBlock, final Supplier<ItemStackHeader.Block> associatedBlock) {
-        final ItemStackHeader header = ItemStackHeader.fromNetwork(identifier, metadata, amount, runtimeBlock, associatedBlock, this::numericItemId);
+                                         final ItemStackHeader.Block runtimeBlock,
+                                         final BiFunction<NativeItemDefinitions.Definition<?>, Short, ItemStackHeader.Block> associatedBlock) {
+        return construct(ItemStackHeader.fromNetwork(identifier, metadata, amount, runtimeBlock, associatedBlock,
+                this::definition, this::canonicalDefinition));
+    }
+
+    /** Recipe descriptors discard auxiliary data on the selected Item's own Block association. */
+    public BedrockItem createRecipeResult(final int identifier, final short metadata, final byte amount,
+                                          final ItemStackHeader.Block runtimeBlock,
+                                          final BiFunction<NativeItemDefinitions.Definition<?>, Short, ItemStackHeader.Block> associatedBlock) {
+        final var selected = this.definition(identifier);
+        if (selected == null) {
+            return BedrockItem.empty();
+        }
+        final short auxiliary = this.associatedBlock(selected) != null ? 0 : (short) Math.max(0, metadata);
+        return this.createNetworkItem(identifier, auxiliary, amount, runtimeBlock, associatedBlock);
+    }
+
+    public BedrockItem createDefinitionItem(final NativeItemDefinitions.Definition<?> definition, final int metadata, final int amount,
+                                             final BiFunction<NativeItemDefinitions.Definition<?>, Short, ItemStackHeader.Block> associatedBlock) {
+        return construct(ItemStackHeader.fromDefinition(definition, metadata, amount, associatedBlock, this::definition, this::canonicalDefinition));
+    }
+
+    public BedrockItem createNamedItem(final String name, final int metadata, final int amount,
+                                        final BiFunction<NativeItemDefinitions.Definition<?>, Short, ItemStackHeader.Block> associatedBlock) {
+        return construct(ItemStackHeader.fromNamed(this.lookup(name, metadata), amount, associatedBlock, this::definition, this::canonicalDefinition));
+    }
+
+    static BedrockItem construct(final ItemStackHeader header) {
         if (header == null) {
             return BedrockItem.empty();
         }
-        final BedrockItem item = new BedrockItem((short) header.identifier(), header.metadata(), header.amount());
+        final BedrockItem item = header.definition() != null
+                ? new BedrockItem(header.definition(), header.metadata(), header.amount())
+                : new BedrockItem(0, header.metadata(), header.amount());
         if (header.block() != null) {
             item.setBlockRuntimeId(header.block().runtimeId());
         }
         return item;
     }
 
-    private Integer numericItemId(final int id) {
+    NativeItemDefinitions.Definition<?> canonicalDefinition(final NativeItemDefinitions.Definition<?> selected, final Short auxiliary) {
+        if (auxiliary == null && this.definitions.priority(selected.identifier()) == null
+                && !BuiltinItemAliases.metadataIndependent(selected.identifier())) {
+            throw new IllegalArgumentException("Missing native block auxiliary for metadata-dependent Item " + selected.identifier());
+        }
+        // With no metadata rewrite, the placeholder auxiliary cannot change the selected definition.
+        return this.lookup(new NativeItemName(selected.identifier(), auxiliary != null ? auxiliary : 0)).definition();
+    }
+
+    private NativeItemDefinitions.Definition<?> numericRecipeDefinition(final int id) {
         final short narrowed = (short) id;
-        final ItemEntry entry = narrowed == 0 || narrowed == -1 ? null : this.definition(narrowed);
-        return entry != null ? entry.id() : null;
+        final var entry = narrowed == 0 || narrowed == -1 ? null : this.definition(narrowed);
+        return entry;
     }
 
-    /** Construction precedes all component updates; runtime-ID fallback construction follows them. */
-    public Map<String, ItemCookingProperties> cookingProperties(final Function<String, String> resolveBlock) {
-        final Map<String, ItemVersion> factories = this.factories();
-        final Map<String, ItemCookingProperties> properties = new HashMap<>();
-        for (final ItemEntry entry : this.registrations) {
-            final BuiltinItemFactories.Definition builtin = BuiltinItemFactories.get(entry.identifier());
-            if (builtin != null) {
-                properties.putIfAbsent(entry.identifier(), builtin.cooking());
-            }
-        }
-        for (final Map.Entry<String, ItemVersion> construction : this.constructionVersions().entrySet()) {
-            if (construction.getValue() == ItemVersion.DataDriven) {
-                properties.put(construction.getKey(), ItemCookingProperties.NONE);
-            } else {
-                properties.putIfAbsent(construction.getKey(), ItemCookingProperties.NONE);
-            }
-        }
-        for (final ItemEntry entry : this.registrations) {
-            final String identifier = entry.identifier();
-            final ItemCookingProperties previous = properties.get(identifier);
-            final CompoundTag data = entry.componentData();
-            if (previous != null && data != null && data.get("components") instanceof CompoundTag components) {
-                properties.put(identifier, factories.get(identifier) == ItemVersion.DataDriven
-                        ? previous.withComponentItemData(components, identifier, resolveBlock)
-                        : previous.withLegacyItemData(components, resolveBlock));
-            }
-        }
-        // Unknown None entries are constructed during ID assignment, after component updates.
-        final Map<String, ItemCookingProperties> result = new HashMap<>();
-        for (final ItemEntry entry : this.entries) {
-            result.put(entry.identifier(), properties.getOrDefault(entry.identifier(), ItemCookingProperties.NONE));
-        }
-        return Map.copyOf(result);
+    public ItemCookingProperties cookingProperties(final BedrockItem item) {
+        final var definition = this.definition(item);
+        return definition != null ? ((ItemDefinitionProperties) definition.receiver()).cooking() : ItemCookingProperties.NONE;
     }
 
-    /** The constructed item class owns custom-name dispatch, independently of its final network flags. */
+    public Map<String, ItemCookingProperties> cookingProperties() {
+        return this.definitions.definitions().stream().collect(Collectors.toUnmodifiableMap(
+                NativeItemDefinitions.Definition::identifier, definition -> definition.receiver().cooking()));
+    }
+
     public String customName(final String identifier, final CompoundTag data) {
-        if (!this.ids.containsKey(identifier)) {
-            return null;
-        }
-        return NativeItemNames.customName(data, this.writtenBookNames && identifier.equals("minecraft:written_book"));
+        final var definition = this.definitions.exact(identifier);
+        return definition != null ? NativeItemNames.customName(data, definition.receiver().writtenBook()) : null;
     }
 
-    /** Null selects a different native key method; component descriptions are already complete keys. */
     public String componentDescription(final String identifier) {
-        return this.componentDescriptions.get(identifier);
+        final var definition = this.definitions.exact(identifier);
+        return definition != null ? definition.receiver().description() : null;
     }
 
-    /** Component construction replaces builtin dispatch; other names retain their native receiver's key. */
     public String ordinaryNameKey(final String identifier, final Short auxiliaryData, final CompoundTag data,
                                   final ItemNameContext context) {
-        if (!this.ids.containsKey(identifier)) {
-            return null;
-        }
-        final String component = this.componentDescriptions.get(identifier);
-        if (component != null) {
-            return component;
-        }
-        final BuiltinItemFactories.Definition builtin = BuiltinItemFactories.get(identifier);
-        return builtin != null && builtin.ordinaryName() != null ? builtin.ordinaryName().key(identifier, auxiliaryData, data, context) : null;
-    }
-
-    private Map<String, String> resolveComponentDescriptions() {
-        final Map<String, String> descriptions = new HashMap<>();
-        for (final ItemEntry entry : this.registrations) {
-            final BuiltinItemFactories.Definition builtin = BuiltinItemFactories.get(entry.identifier());
-            if (builtin != null && builtin.componentDescription() != null) {
-                descriptions.putIfAbsent(entry.identifier(), builtin.componentDescription());
-            }
-        }
-        final Set<String> networkDefinitions = new HashSet<>();
-        for (final var construction : this.constructionVersions().entrySet()) {
-            if (construction.getValue() == ItemVersion.DataDriven) {
-                networkDefinitions.add(construction.getKey());
-                descriptions.put(construction.getKey(), ordinaryDescription(construction.getKey()));
-            }
-        }
-        // All construction runs before the ordered component readers. The entry's
-        // version does not restrict updates to a constructed ComponentItem.
-        for (final ItemEntry entry : this.registrations) {
-            if (!networkDefinitions.contains(entry.identifier())) {
-                continue;
-            }
-            final CompoundTag data = entry.componentData();
-            if (data != null && data.get("components") instanceof CompoundTag components
-                    && components.get("minecraft:display_name") instanceof CompoundTag displayName
-                    && displayName.get("value") instanceof StringTag value) {
-                descriptions.put(entry.identifier(), value.getValue().isEmpty()
-                        ? ordinaryDescription(entry.identifier()) : value.getValue());
-            }
-        }
-        final Map<String, ItemVersion> factories = this.factories();
-        for (final ItemEntry entry : this.entries) {
-            if (BuiltinItemFactories.get(entry.identifier()) == null && factories.get(entry.identifier()) == ItemVersion.DataDriven) {
-                // Unknown None entries receive their fallback class after all
-                // component readers. Their earlier metadata cannot name it.
-                descriptions.putIfAbsent(entry.identifier(), ordinaryDescription(entry.identifier()));
-            }
-        }
-        descriptions.keySet().retainAll(this.ids.keySet());
-        return Map.copyOf(descriptions);
-    }
-
-    private static String ordinaryDescription(final String identifier) {
-        return "item." + Key.stripMinecraftNamespace(identifier);
+        final var definition = this.definitions.exact(identifier);
+        return definition != null ? definition.receiver().ordinaryName(auxiliaryData, data, context) : null;
     }
 
     /** Food component updates retain omitted components and resolve through the current registry identity. */
     public Map<String, ItemFoodProperties> foodProperties() {
-        final Map<String, ItemFoodProperties> properties = new HashMap<>();
-        for (final ItemEntry entry : this.registrations) {
-            final CompoundTag data = entry.componentData();
-            if (data != null && data.get("components") instanceof CompoundTag components) {
-                properties.compute(entry.identifier(), (identifier, previous) ->
-                        (previous == null ? ItemFoodProperties.NONE : previous).withComponentData(components));
-            }
-        }
-        properties.keySet().retainAll(this.ids.keySet());
-        return Map.copyOf(properties);
+        return this.definitions.definitions().stream().collect(Collectors.toUnmodifiableMap(
+                NativeItemDefinitions.Definition::identifier, definition -> definition.receiver().food()));
     }
 
     public Set<String> componentItems() {
-        final Map<String, ItemVersion> factories = this.factories();
-        return this.ids.keySet().stream().filter(identifier -> factories.get(identifier) == ItemVersion.DataDriven)
-                .collect(Collectors.toUnmodifiableSet());
+        return this.definitions.definitions().stream().filter(definition -> definition.receiver().component())
+                .map(NativeItemDefinitions.Definition::identifier).collect(Collectors.toUnmodifiableSet());
     }
 
-    /** Constructor-owned defaults precede every ordered network update, including None entries. */
     public Map<String, ItemStackingProperties> stackingProperties() {
-        final Map<String, ItemVersion> factories = this.factories();
-        final Map<String, ItemStackingProperties> properties = new HashMap<>();
-        for (final ItemEntry entry : this.registrations) {
-            final BuiltinItemFactories.Definition builtin = BuiltinItemFactories.get(entry.identifier());
-            if (builtin != null) {
-                properties.putIfAbsent(entry.identifier(), builtin.stacking());
-            }
-        }
-        for (final Map.Entry<String, ItemVersion> construction : this.constructionVersions().entrySet()) {
-            if (construction.getValue() == ItemVersion.DataDriven) {
-                properties.put(construction.getKey(), ComponentItemStackingProperties.DEFAULT);
-            } else {
-                properties.putIfAbsent(construction.getKey(), LegacyItemStackingProperties.DEFAULT);
-            }
-        }
-        for (final ItemEntry entry : this.registrations) {
-            final ItemStackingProperties previous = properties.get(entry.identifier());
-            final CompoundTag data = entry.componentData();
-            if (previous != null && data != null && data.get("components") instanceof CompoundTag components) {
-                properties.put(entry.identifier(), previous.withComponentData(components));
-            }
-        }
-        final Map<String, ItemStackingProperties> result = new HashMap<>();
-        for (final String identifier : this.ids.keySet()) {
-            final ItemStackingProperties state = properties.get(identifier);
-            if (state != null) {
-                result.put(identifier, state);
-            } else {
-                // Unknown None entries are constructed after updates.
-                result.put(identifier, factories.get(identifier) == ItemVersion.DataDriven
-                        ? ComponentItemStackingProperties.DEFAULT : LegacyItemStackingProperties.DEFAULT);
-            }
-        }
-        return Map.copyOf(result);
-    }
-
-    /** The first explicit registration selects the named factory; subsequent entries only update it. */
-    private Map<String, ItemVersion> constructionVersions() {
-        final Map<String, ItemVersion> versions = new LinkedHashMap<>();
-        for (final ItemEntry entry : this.registrations) {
-            if (entry.version() != ItemVersion.None) {
-                versions.putIfAbsent(entry.identifier(), entry.version());
-            }
-        }
-        return versions;
-    }
-
-    private Map<String, ItemVersion> factories() {
-        final Map<String, ItemVersion> factories = new HashMap<>();
-        for (final ItemEntry entry : this.registrations) {
-            final BuiltinItemFactories.Definition builtin = BuiltinItemFactories.get(entry.identifier());
-            if (builtin != null) {
-                factories.putIfAbsent(entry.identifier(), builtin.version());
-            }
-        }
-        for (final Map.Entry<String, ItemVersion> construction : this.constructionVersions().entrySet()) {
-            if (construction.getValue() == ItemVersion.DataDriven) {
-                factories.put(construction.getKey(), ItemVersion.DataDriven);
-            } else {
-                factories.putIfAbsent(construction.getKey(), ItemVersion.Legacy);
-            }
-        }
-        for (final ItemEntry entry : this.registrations) {
-            if (entry.id() != -1) {
-                factories.putIfAbsent(entry.identifier(), entry.componentBased() ? ItemVersion.DataDriven : ItemVersion.Legacy);
-            }
-        }
-        return factories;
+        return this.definitions.definitions().stream().collect(Collectors.toUnmodifiableMap(
+                NativeItemDefinitions.Definition::identifier, definition -> definition.receiver().stacking()));
     }
 
 }

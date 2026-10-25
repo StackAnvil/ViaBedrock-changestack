@@ -15,6 +15,8 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
+import net.raphimc.viabedrock.protocol.model.NativeItemDefinitions;
+import net.raphimc.viabedrock.protocol.model.NativeItemName;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.Recipe;
 import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
@@ -49,13 +51,15 @@ class NativeRecipeOutputUnlockTest {
 
     static int verify(final JsonObject fixture) throws Exception {
         assertFalse(fixture.getAsJsonArray("rows").isEmpty());
+        // All cases declare the same stable definitions; only tracker state changes.
+        final var registry = registry();
         int controls = 0;
         for (final var element : fixture.getAsJsonArray("rows")) {
             final var row = element.getAsJsonObject();
             if (!row.get("component").getAsString().equals("present")) {
                 continue; // Missing native actor components belong to screen ownership, not this tracker instance.
             }
-            final var tracker = tracker(row.get("ruleCount").getAsInt() > 4 ? row.get("enabled").getAsBoolean() : null);
+            final var tracker = tracker(row.get("ruleCount").getAsInt() > 4 ? row.get("enabled").getAsBoolean() : null, registry);
             final List<CraftingDataStorage> recipes = recipes(row.getAsJsonArray("recipes"), 1);
             final List<String> allIds = recipes.stream().map(data -> data.recipe().getUniqueId()).toList();
             tracker.updateCraftingDataList(recipes, true);
@@ -71,7 +75,7 @@ class NativeRecipeOutputUnlockTest {
             controls += 3;
         }
         for (final var flow : fixture.getAsJsonArray("flows")) {
-            final var tracker = tracker(true);
+            final var tracker = tracker(true, registry);
             int nextNetworkId = 1;
             for (final var element : flow.getAsJsonArray()) {
                 final var step = element.getAsJsonObject();
@@ -87,18 +91,28 @@ class NativeRecipeOutputUnlockTest {
         return controls;
     }
 
-    private static CraftingDataTracker tracker(final Boolean enabled) throws Exception {
-        final var user = Mockito.mock(UserConnection.class);
-        final var items = Mockito.mock(ItemRewriter.class, Mockito.CALLS_REAL_METHODS);
-        final var blocks = Mockito.mock(BlockStateRewriter.class);
-        final var rules = Mockito.mock(GameRulesStorage.class);
-        final var registry = new ItemRegistry(new ItemEntry[]{
+    private static ItemRegistry registry() {
+        final var registry = Mockito.mock(ItemRegistry.class, Mockito.withSettings().spiedInstance(new ItemRegistry(new ItemEntry[]{
             new ItemEntry("test:ordinary_1", 1, false, ItemVersion.Legacy, null),
             new ItemEntry("test:ordinary_2", 2, false, ItemVersion.Legacy, null),
             new ItemEntry("test:ordinary_3", 3, false, ItemVersion.Legacy, null),
             new ItemEntry("test:ordinary_4", 4, false, ItemVersion.Legacy, null)
-        });
-        for (final var fieldValue : Map.of("registry", registry, "items", registry.ids(), "cookingProperties", Map.of()).entrySet()) {
+        })).defaultAnswer(Mockito.CALLS_REAL_METHODS).stubOnly());
+        // This original output-index control supplies stable ordinary definitions and empty alias tables.
+        Mockito.doReturn(null).when(registry).associatedBlock(Mockito.any());
+        Mockito.doAnswer(call -> {
+            final var name = (NativeItemName) call.getArgument(0);
+            return new NativeItemDefinitions.Lookup<>(registry.definition(name.identifier()), name.auxiliary());
+        }).when(registry).lookup(Mockito.any(NativeItemName.class));
+        return registry;
+    }
+
+    private static CraftingDataTracker tracker(final Boolean enabled, final ItemRegistry registry) throws Exception {
+        final var user = Mockito.mock(UserConnection.class, Mockito.withSettings().stubOnly());
+        final var items = Mockito.mock(ItemRewriter.class, Mockito.withSettings().defaultAnswer(Mockito.CALLS_REAL_METHODS).stubOnly());
+        final var blocks = Mockito.mock(BlockStateRewriter.class, Mockito.withSettings().stubOnly());
+        final var rules = Mockito.mock(GameRulesStorage.class, Mockito.withSettings().stubOnly());
+        for (final var fieldValue : Map.of("registry", registry, "items", registry.ids()).entrySet()) {
             final var field = ItemRewriter.class.getDeclaredField(fieldValue.getKey());
             field.setAccessible(true);
             field.set(items, fieldValue.getValue());
@@ -109,7 +123,7 @@ class NativeRecipeOutputUnlockTest {
         Mockito.when(user.get(GameRulesStorage.class)).thenReturn(rules);
         Mockito.when(rules.getGameRule("recipesUnlock")).thenReturn(enabled);
         final Map<Integer, BlockState> states = new HashMap<>();
-        Mockito.when(blocks.blockState(Mockito.anyInt())).thenAnswer(call -> states.computeIfAbsent(call.getArgument(0), ignored -> Mockito.mock(BlockState.class)));
+        Mockito.when(blocks.blockState(Mockito.anyInt())).thenAnswer(call -> states.computeIfAbsent(call.getArgument(0), ignored -> Mockito.mock(BlockState.class, Mockito.withSettings().stubOnly())));
         Mockito.when(blocks.blockItemRecipeDescriptor(Mockito.anyInt())).thenAnswer(call -> new BlockItemDescriptor(1, (short) ((int) call.getArgument(0) - 1000)));
         Mockito.when(blocks.restrictionBlocks(Mockito.any(String[].class))).thenReturn(Set.of());
         return new CraftingDataTracker(user);

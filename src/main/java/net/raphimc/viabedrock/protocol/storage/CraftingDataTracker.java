@@ -9,6 +9,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.HolderSet;
@@ -19,9 +20,14 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.util.Fnv1;
+import net.raphimc.viabedrock.api.util.NativeStringMap;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.NativeRecipeRegistry;
+import net.raphimc.viabedrock.protocol.model.NativeCraftingContext;
 import net.raphimc.viabedrock.protocol.model.recipe.*;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
@@ -35,13 +41,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.IdentityHashMap;
 import java.util.Collections;
-import java.util.function.BiPredicate;
+import java.util.Collection;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 
 public final class CraftingDataTracker extends StoredObject {
 
     private List<CraftingDataStorage> recipes = List.of();
+    private Map<CraftingDataStorage, List<NativeRecipeDescriptor>> recipeIngredients = new IdentityHashMap<>();
     private final Map<CraftingDataStorage, Integer> displayIds = new IdentityHashMap<>();
     private long catalogRevision;
     private RecipeCatalog displayedCatalog;
@@ -79,34 +86,45 @@ public final class CraftingDataTracker extends StoredObject {
         if (rules == null || !Boolean.TRUE.equals(rules.getGameRule("recipesUnlock"))) {
             return true;
         }
+        return this.outputCandidates(query, contexts).stream().anyMatch(this::isRecipeUnlocked);
+    }
+
+    /** Retain native output-index order, context order and recipe-ID deduplication before caller filtering. */
+    public List<CraftingDataStorage> outputCandidates(final BedrockItem query, final List<String> contexts) {
         final var items = this.user().get(ItemRewriter.class);
         final RecipeOutputKey key = items.recipeOutputKey(query);
         if (key == null) {
-            return false;
+            return List.of();
         }
         final var blocks = this.user().get(BlockStateRewriter.class);
         if (this.outputCatalog == null || this.outputCatalog.revision != this.catalogRevision
                 || this.outputCatalog.items != items || this.outputCatalog.blocks != blocks) {
-            final Map<RecipeOutputKey, Map<String, OutputRecipe>> outputs = new HashMap<>();
+            final Map<RecipeOutputKey, NativeStringMap<OutputRecipe>> outputs = new HashMap<>();
             for (final CraftingDataStorage data : this.recipes) {
                 final BedrockItem output = firstOutput(data.recipe());
                 final RecipeOutputKey registered = items.recipeOutputRegistrationKey(output);
                 if (registered != null) {
                     // The native per-output map replaces the recipe pointer by ID, even across station tags.
-                    outputs.computeIfAbsent(registered, ignored -> new HashMap<>())
+                    outputs.computeIfAbsent(registered, ignored -> new NativeStringMap<>(Fnv1::fnv1a_64))
                             .put(data.recipe().getUniqueId(), new OutputRecipe(data, output));
                 }
             }
-            outputs.replaceAll((ignored, recipes) -> Map.copyOf(recipes));
-            this.outputCatalog = new OutputCatalog(this.catalogRevision, items, blocks, Map.copyOf(outputs));
+            final Map<RecipeOutputKey, List<OutputRecipe>> ordered = new HashMap<>();
+            outputs.forEach((bucket, recipes) -> ordered.put(bucket, recipes.values()));
+            this.outputCatalog = new OutputCatalog(this.catalogRevision, items, blocks, Map.copyOf(ordered));
         }
-        for (final OutputRecipe recipe : this.outputCatalog.outputs.getOrDefault(key, Map.of()).values()) {
-            if (contexts.contains(recipe.data.recipe().getRecipeTag())
-                    && items.matchesStackIdentity(query, recipe.output) && this.isRecipeUnlocked(recipe.data)) {
-                return true;
+        final List<CraftingDataStorage> result = new ArrayList<>();
+        final Set<String> identities = new HashSet<>();
+        for (final String context : contexts) {
+            for (final OutputRecipe recipe : this.outputCatalog.outputs.getOrDefault(key, List.of())) {
+                if (context.equals(recipe.data.recipe().getRecipeTag())
+                        && items.matchesStackIdentity(query, recipe.output)
+                        && identities.add(recipe.data.recipe().getUniqueId())) {
+                    result.add(recipe.data);
+                }
             }
         }
-        return false;
+        return List.copyOf(result);
     }
 
     private static BedrockItem firstOutput(final Recipe recipe) {
@@ -137,7 +155,9 @@ public final class CraftingDataTracker extends StoredObject {
         final List<CraftingDataStorage> registered = new ArrayList<>();
         final Set<RecipeRegistrationKey> identities = new HashSet<>();
         final Set<Integer> networkIds = new HashSet<>();
+        final Map<CraftingDataStorage, List<NativeRecipeDescriptor>> ingredients = new IdentityHashMap<>();
         if (!clear) {
+            ingredients.putAll(this.recipeIngredients);
             for (final CraftingDataStorage data : this.recipes) {
                 registered.add(data);
                 identities.add(registrationKey(data));
@@ -151,15 +171,39 @@ public final class CraftingDataTracker extends StoredObject {
             if (data.networkId() == 0 || identities.contains(identity) || networkIds.contains(data.networkId())) {
                 continue;
             }
+            final List<ItemDescriptor> inputs = switch (data.type()) {
+                case SHAPED -> ((ShapedRecipe) data.recipe()).getIngredients();
+                case SHAPELESS, USER_DATA_SHAPELESS -> ((ShapelessRecipe) data.recipe()).getIngredients();
+                default -> null;
+            };
+            if (inputs != null) {
+                ingredients.put(data, inputs.stream()
+                        .map(input -> NativeRecipeDescriptor.resolve(input, this::recipeRegistry)).toList());
+            }
             identities.add(identity);
             networkIds.add(data.networkId());
             registered.add(data);
         }
         this.recipes = List.copyOf(registered);
+        this.recipeIngredients = ingredients;
         final Set<CraftingDataStorage> retained = Collections.newSetFromMap(new IdentityHashMap<>());
         retained.addAll(registered);
         this.displayIds.keySet().retainAll(retained);
         this.catalogRevision = revision;
+    }
+
+    /** Return this registration's owned ingredient positions, including retained lazy name resolution. */
+    public List<NativeRecipeDescriptor> recipeIngredients(final CraftingDataStorage data) {
+        final List<NativeRecipeDescriptor> ingredients = this.recipeIngredients.get(data);
+        if (ingredients == null) {
+            throw new IllegalArgumentException("Recipe does not own registered crafting ingredients");
+        }
+        return ingredients;
+    }
+
+    private NativeRecipeRegistry recipeRegistry() {
+        return new NativeRecipeRegistry(this.user().get(ItemRewriter.class).getItemRegistry(),
+                this.user().get(BlockStateRewriter.class));
     }
 
     private static RecipeRegistrationKey registrationKey(final CraftingDataStorage data) {
@@ -200,7 +244,8 @@ public final class CraftingDataTracker extends StoredObject {
 
     public CraftingDataStorage getRecipeData(final Container container, final String tag) {
         if (!"smithing_table".equals(tag)) {
-            final RecipeMatch craft = this.getRecipeMatch(container, tag);
+            final RecipeMatch craft = "crafting_table".equals(tag) ? this.getRecipeMatch(container)
+                    : this.getRecipeMatch(container, List.of(tag));
             return craft == null ? null : craft.data();
         }
         for (final CraftingDataStorage data : this.recipes) {
@@ -214,7 +259,22 @@ public final class CraftingDataTracker extends StoredObject {
         return null;
     }
 
-    public RecipeMatch getRecipeMatch(final Container container, final String tag) {
+    /** Query the current block at the owning screen's position, rather than deriving tags from its Java type. */
+    public List<String> recipeContexts(final Container container) {
+        if (container.position() == null) {
+            return NativeCraftingContext.DEFAULT_TAGS;
+        }
+        final int state = this.user().get(ChunkTracker.class).getBlockState(container.position());
+        final var components = this.user().get(BlockStateRewriter.class).blockComponents(state);
+        return components != null && components.get("minecraft:crafting_table") instanceof CompoundTag crafting
+                ? NativeCraftingContext.read(crafting).tags() : NativeCraftingContext.DEFAULT_TAGS;
+    }
+
+    public RecipeMatch getRecipeMatch(final Container container) {
+        return this.getRecipeMatch(container, this.recipeContexts(container));
+    }
+
+    private RecipeMatch getRecipeMatch(final Container container, final List<String> contexts) {
         final int gridWidth = container instanceof InventoryContainer ? 2 : 3;
         final BedrockItem[] inputs = new BedrockItem[gridWidth * gridWidth];
         for (int slot = 0; slot < inputs.length; slot++) {
@@ -222,14 +282,16 @@ public final class CraftingDataTracker extends StoredObject {
         }
         RecipeMatch selected = null;
         for (final CraftingDataStorage data : this.recipes) {
-            if (!data.recipe().getRecipeTag().equals(tag)) {
+            if (!contexts.contains(data.recipe().getRecipeTag())) {
                 continue;
             }
             final int[] amounts = switch (data.type()) {
                 case SHAPELESS, USER_DATA_SHAPELESS -> matchShapeless(
-                        ((ShapelessRecipe) data.recipe()).getIngredients(), inputs, this::matches);
+                        ((ShapelessRecipe) data.recipe()).getIngredients(), inputs,
+                        (index, descriptor, item) -> this.matchesRegisteredIngredient(data, index, descriptor, item));
                 case SHAPED -> matchShaped(
-                        (ShapedRecipe) data.recipe(), inputs, gridWidth, this::matches);
+                        (ShapedRecipe) data.recipe(), inputs, gridWidth,
+                        (index, descriptor, item) -> this.matchesRegisteredIngredient(data, index, descriptor, item));
                 default -> null;
             };
             if (amounts != null && (selected == null
@@ -248,7 +310,7 @@ public final class CraftingDataTracker extends StoredObject {
 
     static int[] matchShapeless(final List<ItemDescriptor> ingredients,
             final BedrockItem[] inputs,
-            final BiPredicate<ItemDescriptor, BedrockItem> matches) {
+            final IngredientMatcher matches) {
         if (ingredients.size() > inputs.length) {
             return null;
         }
@@ -258,7 +320,7 @@ public final class CraftingDataTracker extends StoredObject {
 
     private static boolean assignIngredient(final List<ItemDescriptor> ingredients,
             final BedrockItem[] inputs,
-            final BiPredicate<ItemDescriptor, BedrockItem> matches,
+            final IngredientMatcher matches,
             final int[] amounts,
             final int index) {
         if (index == ingredients.size()) {
@@ -272,7 +334,7 @@ public final class CraftingDataTracker extends StoredObject {
         final ItemDescriptor ingredient = ingredients.get(index);
         for (int slot = 0; slot < inputs.length; slot++) {
             if (amounts[slot] == 0 && !inputs[slot].isEmpty()
-                    && ingredient.amount() > 0 && matches.test(ingredient, inputs[slot])) {
+                    && ingredient.amount() > 0 && matches.matches(index, ingredient, inputs[slot])) {
                 amounts[slot] = ingredient.amount();
                 if (assignIngredient(ingredients, inputs, matches, amounts, index + 1)) {
                     return true;
@@ -285,13 +347,13 @@ public final class CraftingDataTracker extends StoredObject {
 
     static int[] matchShaped(final ShapedRecipe recipe,
             final BedrockItem[] inputs,
-            final BiPredicate<ItemDescriptor, BedrockItem> matches) {
+            final IngredientMatcher matches) {
         return matchShaped(recipe, inputs, 3, matches);
     }
 
     static int[] matchShaped(final ShapedRecipe recipe,
             final BedrockItem[] inputs, final int gridWidth,
-            final BiPredicate<ItemDescriptor, BedrockItem> matches) {
+            final IngredientMatcher matches) {
         final int height = recipe.getHeight();
         final int width = recipe.getWidth();
         if (width == 0 || height == 0 || width > gridWidth || height > gridWidth) {
@@ -321,7 +383,7 @@ public final class CraftingDataTracker extends StoredObject {
             final int startY,
             final boolean mirror,
             final int gridWidth,
-            final BiPredicate<ItemDescriptor, BedrockItem> matches) {
+            final IngredientMatcher matches) {
         final int[] amounts = new int[inputs.length];
         for (int y = 0; y < gridWidth; y++) {
             for (int x = 0; x < gridWidth; x++) {
@@ -335,8 +397,9 @@ public final class CraftingDataTracker extends StoredObject {
                     }
                 } else {
                     final int column = mirror ? recipe.getWidth() - 1 - px : px;
-                    final ItemDescriptor ingredient = recipe.getIngredients().get(py * recipe.getWidth() + column);
-                    if (!matches.test(ingredient, item)) {
+                    final int index = py * recipe.getWidth() + column;
+                    final ItemDescriptor ingredient = recipe.getIngredients().get(index);
+                    if (!matches.matches(index, ingredient, item)) {
                         return null;
                     }
                     amounts[slot] = item.isEmpty() ? 0 : ingredient.amount();
@@ -351,6 +414,13 @@ public final class CraftingDataTracker extends StoredObject {
             return this.user().get(InventoryTracker.class).getHudContainer().getItem(28 + index);
         }
         return container.getItem(container.bedrockSlot(index + 1));
+    }
+
+    private boolean matchesRegisteredIngredient(final CraftingDataStorage data, final int index,
+                                                final ItemDescriptor descriptor, final BedrockItem item) {
+        final var items = this.user().get(ItemRewriter.class);
+        return this.recipeIngredients(data).get(index).matchesSource(item, this.recipeRegistry(), items::recipeDescriptor)
+                && (item.isEmpty() || item.amount() >= descriptor.amount());
     }
 
     private boolean matches(final ItemDescriptor descriptor, final BedrockItem item) {
@@ -552,11 +622,11 @@ public final class CraftingDataTracker extends StoredObject {
             final Item javaItem = rewriter.javaItem(new BedrockItem(id, data, (byte) 1));
             return javaItem.isEmpty() ? null : HolderSet.of(new int[] {javaItem.identifier()});
         }
-        final Predicate<Set<String>> tagMatcher;
+        final Predicate<Collection<String>> tagMatcher;
         if (ingredient instanceof ItemDescriptor.ItemTagDescriptor tagged) {
             tagMatcher = tags -> tags.contains(tagged.itemTag());
         } else if (ingredient instanceof ItemDescriptor.MolangDescriptor molang) {
-            final MolangTagQuery query = MolangTagQuery.parse(molang.tagExpression()).orElse(null);
+            final RecipeMolangExpression query = RecipeMolangExpression.compile(molang.tagExpression()).orElse(null);
             if (query == null) {
                 return null;
             }
@@ -564,14 +634,12 @@ public final class CraftingDataTracker extends StoredObject {
         } else {
             return null;
         }
-        final int[] ids = rewriter.getItems().entrySet().stream()
-                .filter(entry -> {
-                    final Set<String> tags = BedrockProtocol.MAPPINGS
-                            .getBedrockItemTags().get(entry.getKey());
-                    return tags != null && tagMatcher.test(tags);
-                })
-                .map(Map.Entry::getValue)
-                .mapToInt(id -> rewriter.javaItem(new BedrockItem(id)).identifier())
+        final var registry = rewriter.getItemRegistry();
+        final int[] ids = registry.definitions().stream()
+                .filter(definition -> tagMatcher.test(registry.tags(definition)))
+                .map(definition -> rewriter.createDefinitionItem(definition, 0, 1))
+                .filter(item -> !item.isEmpty())
+                .mapToInt(item -> rewriter.javaItem(item).identifier())
                 .filter(id -> id > 0)
                 .distinct()
                 .sorted()
@@ -641,7 +709,7 @@ public final class CraftingDataTracker extends StoredObject {
     private record OutputRecipe(CraftingDataStorage data, BedrockItem output) { }
 
     private record OutputCatalog(long revision, ItemRewriter items, BlockStateRewriter blocks,
-                                 Map<RecipeOutputKey, Map<String, OutputRecipe>> outputs) { }
+                                 Map<RecipeOutputKey, List<OutputRecipe>> outputs) { }
 
     public record CatalogEntry(int id, CraftingDataStorage data, boolean unlocked) { }
 
@@ -686,6 +754,11 @@ public final class CraftingDataTracker extends StoredObject {
     }
 
     private record RecipeRegistrationKey(String name, String tag) { }
+
+    @FunctionalInterface
+    interface IngredientMatcher {
+        boolean matches(int index, ItemDescriptor descriptor, BedrockItem item);
+    }
 
     public record RecipeMatch(CraftingDataStorage data, int[] amounts) { }
 

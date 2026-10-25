@@ -140,7 +140,7 @@ class CraftingCursorTest {
             amounts[0] = 1;
             final var match = new CraftingDataTracker.RecipeMatch(
                     new CraftingDataStorage(RecipeType.SHAPELESS, 37, recipe, true), amounts);
-            when(recipes.getRecipeMatch(any(), eq("crafting_table")))
+            when(recipes.getRecipeMatch(any()))
                     .thenAnswer(_ -> this.ingredient().isEmpty() ? null : match);
             this.grid.setItem(this.gridSlot, item(1, 2, 19));
         }

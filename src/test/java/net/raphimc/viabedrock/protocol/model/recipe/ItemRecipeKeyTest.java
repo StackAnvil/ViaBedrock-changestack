@@ -7,6 +7,9 @@ package net.raphimc.viabedrock.protocol.model.recipe;
 
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
+import net.raphimc.viabedrock.protocol.model.NativeItemDefinitions;
+import org.mockito.Mockito;
+import java.util.function.IntFunction;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -42,13 +45,13 @@ class ItemRecipeKeyTest {
     @Test
     void descriptorIdentityDiffersFromRawMetadataAndNumericLookupKeys() {
         final var block = new BlockItemDescriptor(256, (short) 7);
-        assertEquals(new ItemRecipeKey(42, (short) 7), ItemRecipeKey.fromDefinition(42, (short) 3, block, id -> 42));
+        assertEquals(new ItemRecipeKey(42, (short) 7), descriptorKey(42, (short) 3, block, id -> 42));
         assertEquals(new ItemRecipeKey(55, Short.MAX_VALUE),
-                ItemRecipeKey.fromDefinition(42, Short.MAX_VALUE, block, id -> 55));
+                descriptorKey(42, Short.MAX_VALUE, block, id -> 55));
         assertEquals(new ItemRecipeKey(42, (short) 0),
-                ItemRecipeKey.fromDefinition(42, (short) -1, block, id -> id == 42 ? 42 : 55));
-        assertNull(ItemRecipeKey.fromDefinition(42, Short.MAX_VALUE, block, id -> null));
-        assertNull(ItemRecipeKey.fromDefinition(-1, (short) 1, block, id -> null));
+                descriptorKey(42, (short) -1, block, id -> id == 42 ? 42 : 55));
+        assertNull(descriptorKey(42, Short.MAX_VALUE, block, id -> null));
+        assertNull(descriptorKey(-1, (short) 1, block, id -> null));
         assertNotEquals(new ItemRecipeKey(1, (short) 0), new ItemRecipeKey(0, (short) 1));
     }
 
@@ -70,7 +73,7 @@ class ItemRecipeKeyTest {
                     registry.put(original, original);
                 }
                 final List<Integer> lookups = new ArrayList<>();
-                final var actual = ItemRecipeKey.fromDefinition(original, (short) row.get("rawAux").getAsInt(), block, id -> {
+                final var actual = descriptorKey(original, (short) row.get("rawAux").getAsInt(), block, id -> {
                     lookups.add(id);
                     return registry.get(id);
                 });
@@ -86,6 +89,34 @@ class ItemRecipeKeyTest {
                 }
             }
         }
+    }
+
+    @Test
+    void retainsTheSelectedReceiverWhenNumericIdsCollide() {
+        final var block = new BlockItemDescriptor(256, (short) 7);
+        final var blockOwner = definition(42);
+        final var numericOwner = definition(42);
+        final var resolved = ItemRecipeDescriptor.fromDefinition(42, (short) 3, block,
+                id -> id == block.numericItemId() ? blockOwner : numericOwner);
+        assertSame(blockOwner, resolved.definition());
+        assertEquals((short) 7, resolved.metadata());
+        assertSame(numericOwner, ItemRecipeDescriptor.fromDefinition(42, (short) 3, null, id -> numericOwner).definition());
+        assertEquals(resolved.key(), new ItemRecipeDescriptor(numericOwner, (short) 7).key());
+    }
+
+    private static ItemRecipeKey descriptorKey(final int identifier, final short metadata,
+                                               final BlockItemDescriptor block, final IntFunction<Integer> lookup) {
+        final var descriptor = ItemRecipeDescriptor.fromDefinition(identifier, metadata, block, id -> {
+            final Integer resolved = lookup.apply(id);
+            return resolved != null ? definition(resolved) : null;
+        });
+        return descriptor != null ? descriptor.key() : null;
+    }
+
+    private static NativeItemDefinitions.Definition<?> definition(final int id) {
+        final var definition = Mockito.mock(NativeItemDefinitions.Definition.class);
+        Mockito.when(definition.id()).thenReturn(id);
+        return definition;
     }
 
 }

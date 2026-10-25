@@ -52,11 +52,10 @@ public final class InventoryOptionsStorage implements StorableObject {
             return false;
         }
         final int layout = crafting ? this.inventoryOptions.craftingLayout() : this.inventoryOptions.inventoryLayout();
-        final boolean open = switch (InventoryLayout.getByValue(layout, InventoryLayout.None)) {
-            case Default, RecipeBookOnly -> true;
-            case InventoryOnly -> false;
-            case None -> this.javaBooks[0].open();
-        };
+        // Native construction maps zero and positive out-of-range layouts to its default.
+        // Both native defaults (recipe-book and creative) show the book. Negative layouts
+        // have no supported native projection, so keep the previous Java visibility.
+        final boolean open = layout < 0 ? this.javaBooks[0].open() : layout != InventoryLayout.InventoryOnly.getValue();
         final var settings = new BookSettings(open, this.inventoryOptions.filtering());
         final boolean changed = !settings.equals(this.javaBooks[0]);
         this.javaBooks[0] = settings;

@@ -231,7 +231,7 @@ public final class CreativeCatalog {
 
         @Override
         public boolean valid(final CollectionEntry entry) {
-            return !entry.item().isEmpty() && CreativeCatalog.this.registry.definition(entry.item().identifier()) != null;
+            return !entry.item().isEmpty() && CreativeCatalog.this.registry.definition(entry.item()) != null;
         }
 
         @Override
@@ -243,7 +243,7 @@ public final class CreativeCatalog {
             }
             final Group group = CreativeCatalog.this.groups.get(index);
             // Native header admission tests the definition, not the icon quantity.
-            return CreativeCatalog.this.registry.definition(group.bedrockIcon().identifier()) != null ? group : null;
+            return CreativeCatalog.this.registry.definition(group.bedrockIcon()) != null ? group : null;
         }
 
         @Override

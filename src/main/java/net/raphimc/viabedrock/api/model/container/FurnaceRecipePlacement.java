@@ -63,13 +63,13 @@ public final class FurnaceRecipePlacement {
             for (final boolean merge : new boolean[]{true, false}) {
                 for (int slot = 0; slot < available.length && !input.isEmpty(); slot++) {
                     final BedrockItem destination = available[slot];
-                    if (!inventory.canPlaceItem(slot, input) || (merge
+                    if (merge
                             ? destination.isEmpty() || !hasServerId(destination) || !canMerge.test(input, destination)
-                            : !destination.isEmpty())) {
+                            : !destination.isEmpty()) {
                         continue;
                     }
                     final int count = Math.min(input.amount(), limit - destination.amount());
-                    if (count < 1) {
+                    if (count < 1 || !inventory.canPlaceItem(slot, input, count)) {
                         continue;
                     }
                     actions.add(new ItemStackRequestAction.PlaceAction(count,
@@ -94,7 +94,7 @@ public final class FurnaceRecipePlacement {
         int target = 0;
         for (final BedrockItem candidate : candidates) {
             if (candidate.isEmpty() || !hasServerId(candidate) || !matches.test(candidate)
-                    || !furnace.canPlaceItem(0, candidate)) {
+                    || !furnace.canPlaceItem(0, candidate, 1)) {
                 continue;
             }
             final int limit = Math.min(255, maximum.applyAsInt(candidate));
@@ -102,7 +102,7 @@ public final class FurnaceRecipePlacement {
             for (final var source : sources) {
                 final BedrockItem item = available[source.slot()];
                 if (!item.isEmpty() && hasServerId(item) && !item.isDifferent(candidate)
-                        && furnace.canPlaceItem(0, item)) {
+                        && furnace.canPlaceItem(0, item, 1)) {
                     total += item.amount();
                 }
             }
@@ -128,11 +128,13 @@ public final class FurnaceRecipePlacement {
             }
             final int slot = reference.slot();
             final BedrockItem source = available[slot];
-            if (source.isEmpty() || !hasServerId(source) || source.isDifferent(selected)
-                    || !furnace.canPlaceItem(0, source)) {
+            if (source.isEmpty() || !hasServerId(source) || source.isDifferent(selected)) {
                 continue;
             }
             final int count = Math.min(source.amount(), target - input.amount());
+            if (!furnace.canPlaceItem(0, source, count)) {
+                continue;
+            }
             actions.add(new ItemStackRequestAction.PlaceAction(count,
                     new ItemStackRequestSlotInfo(new FullContainerName(slot < 9
                             ? ContainerEnumName.HotbarContainer : ContainerEnumName.InventoryContainer, null),

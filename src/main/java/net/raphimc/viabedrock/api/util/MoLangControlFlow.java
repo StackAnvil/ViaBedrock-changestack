@@ -11,6 +11,7 @@ import org.redlance.mocha.parser.ast.BinaryExpression;
 import org.redlance.mocha.parser.ast.CallExpression;
 import org.redlance.mocha.parser.ast.ExecutionScopeExpression;
 import org.redlance.mocha.parser.ast.Expression;
+import org.redlance.mocha.parser.ast.FloatExpression;
 import org.redlance.mocha.parser.ast.IdentifierExpression;
 import org.redlance.mocha.parser.ast.StatementExpression;
 import org.redlance.mocha.parser.ast.StringExpression;
@@ -18,6 +19,7 @@ import org.redlance.mocha.parser.ast.TernaryConditionalExpression;
 import org.redlance.mocha.parser.ast.UnaryExpression;
 import org.redlance.mocha.runtime.ExecutionContext;
 import org.redlance.mocha.runtime.ExpressionInterpreter;
+import org.redlance.mocha.runtime.MolangInterpreter;
 import org.redlance.mocha.runtime.Scope;
 import org.redlance.mocha.runtime.value.ArrayValue;
 import org.redlance.mocha.runtime.value.Function;
@@ -30,8 +32,10 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.function.Supplier;
 
-/** Compiles Molang jumps into host functions that unwind every nested expression frame. */
+/** Compiles native Molang result slots and control flow into bounded host evaluation. */
 final class MoLangControlFlow {
 
     private static final String READ = "\0viabedrock_read";
@@ -42,9 +46,20 @@ final class MoLangControlFlow {
     static final String CONTINUE = "\0viabedrock_continue";
     private static final String RETURN = "\0viabedrock_return";
     private static final String BREAK = "\0viabedrock_break";
+    private static final String LOAD = "\0viabedrock_load";
+    private static final String STORE = "\0viabedrock_store";
+    private static final String EXECUTE_SCOPE = "\0viabedrock_scope";
+    private static final Set<String> RANDOM_MATH = Set.of("random", "random_integer", "die_roll", "die_roll_integer");
+    private static final ObjectValue CONSTANT_MATH = MoLangMath.extend((ObjectValue) MolangInterpreter.standard().scope().get("math"));
     private int remaining = 16384;
 
+    private MoLangControlFlow() {
+    }
+
     static List<Expression> lower(final List<Expression> expressions) throws IOException {
+        if (expressions.size() == 1 && constantNumber(expressions.getFirst(), 0)) {
+            return List.of(quiet(expressions.getFirst()));
+        }
         return lower(expressions, 0);
     }
 
@@ -60,51 +75,145 @@ final class MoLangControlFlow {
         if (depth > 64) {
             throw new IOException("The Molang expression is too deeply nested");
         }
+        if (constantNumber(expression, depth)) {
+            return load(quiet(expression));
+        }
         if (expression instanceof UnaryExpression unary) {
             final Expression value = lower(unary.expression(), depth + 1);
-            return unary.op() == UnaryExpression.Op.RETURN ? call(RETURN, List.of(value)) : new UnaryExpression(unary.op(), value);
+            return unary.op() == UnaryExpression.Op.RETURN ? call(RETURN, List.of(value)) : load(new UnaryExpression(unary.op(), value));
         } else if (expression instanceof StatementExpression statement) {
             return call(statement.op() == StatementExpression.Op.BREAK ? BREAK : CONTINUE, List.of());
         } else if (expression instanceof CallExpression function) {
             final List<Expression> arguments = new ArrayList<>();
+            final String control = function.function() instanceof IdentifierExpression identifier ? identifier.name().toLowerCase(Locale.ROOT) : "";
+            final boolean math = math(function.function());
             for (int index = 0; index < function.arguments().size(); index++) {
                 final Expression argument = function.arguments().get(index);
-                final boolean assignmentTarget = index == 0 && function.function() instanceof IdentifierExpression identifier
-                    && identifier.name().equalsIgnoreCase("for_each");
-                arguments.add(assignmentTarget ? target(argument, depth + 1) : lower(argument, depth + 1));
-            }
-            if (function.function() instanceof IdentifierExpression identifier) {
-                if (identifier.name().equalsIgnoreCase("loop")) {
-                    return call(LOOP, arguments);
-                } else if (identifier.name().equalsIgnoreCase("for_each")) {
-                    return call(FOR_EACH, arguments);
+                if (control.equals("for_each") && index == 0) {
+                    arguments.add(target(argument, depth + 1));
+                } else if ((control.equals("loop") && index == 1 || control.equals("for_each") && index == 2)
+                        && argument instanceof ExecutionScopeExpression body) {
+                    arguments.add(block(body, depth + 1));
+                } else if (!math && !control.equals("loop") && !control.equals("for_each") && (constantNumber(argument, depth + 1) || argument instanceof StringExpression)) {
+                    arguments.add(quiet(argument));
+                } else {
+                    arguments.add(lower(argument, depth + 1));
                 }
             }
-            return new CallExpression(lower(function.function(), depth + 1), List.copyOf(arguments));
-        } else if (expression instanceof BinaryExpression binary) {
-            final Expression left = binary.op() == BinaryExpression.Op.ASSIGN
-                ? target(binary.left(), depth + 1) : lower(binary.left(), depth + 1);
-            final Expression right = lower(binary.right(), depth + 1);
-            if (binary.op() == BinaryExpression.Op.NULL_COALESCE) {
-                return call(COALESCE, List.of(left, right));
+            if (control.equals("loop")) {
+                // A counted loop leaves the result pointer selected by its count or body.
+                return call(LOOP, arguments);
+            } else if (control.equals("for_each")) {
+                return load(call(FOR_EACH, arguments));
             }
+            return load(new CallExpression(callee(function.function(), depth + 1), List.copyOf(arguments)));
+        } else if (expression instanceof BinaryExpression binary) {
+            if (binary.op() == BinaryExpression.Op.ASSIGN) {
+                final Expression value = temporary(binary.left()) && constantNumber(binary.right(), depth + 1)
+                    ? quiet(binary.right()) : lower(binary.right(), depth + 1);
+                return call(STORE, List.of(target(binary.left(), depth + 1), value));
+            }
+            if (binary.op() == BinaryExpression.Op.NULL_COALESCE) {
+                return call(COALESCE, List.of(lower(binary.left(), depth + 1), lower(binary.right(), depth + 1)));
+            }
+            if (binary.op() == BinaryExpression.Op.CONDITIONAL) {
+                return new BinaryExpression(binary.op(), lower(binary.left(), depth + 1), lower(binary.right(), depth + 1));
+            }
+            final boolean inline = binary.op() != BinaryExpression.Op.AND && binary.op() != BinaryExpression.Op.OR;
+            final Expression left = inline && constantNumber(binary.left(), depth + 1) ? quiet(binary.left()) : lower(binary.left(), depth + 1);
+            final Expression right = inline && constantNumber(binary.right(), depth + 1) ? quiet(binary.right()) : lower(binary.right(), depth + 1);
             if (binary.op() == BinaryExpression.Op.EQ || binary.op() == BinaryExpression.Op.NEQ) {
                 final Expression equality = call(EQUAL, List.of(left, right));
-                return binary.op() == BinaryExpression.Op.EQ ? equality : new UnaryExpression(UnaryExpression.Op.LOGICAL_NEGATION, equality);
+                return load(binary.op() == BinaryExpression.Op.EQ ? equality : new UnaryExpression(UnaryExpression.Op.LOGICAL_NEGATION, equality));
             }
-            return new BinaryExpression(binary.op(), left, right);
+            return load(new BinaryExpression(binary.op(), left, right));
         } else if (expression instanceof TernaryConditionalExpression ternary) {
             return new TernaryConditionalExpression(lower(ternary.condition(), depth + 1), lower(ternary.trueExpression(), depth + 1), lower(ternary.falseExpression(), depth + 1));
-        } else if (expression instanceof ExecutionScopeExpression scope) {
-            return new ExecutionScopeExpression(lower(scope.expressions(), depth + 1));
+        } else if (expression instanceof ExecutionScopeExpression body) {
+            return call(EXECUTE_SCOPE, List.of(block(body, depth + 1)));
         } else if (expression instanceof AccessExpression access) {
             final Expression object = lower(access.object(), depth + 1);
             return variable(access.object()) ? call(READ, List.of(object, new StringExpression(access.property())))
-                : new AccessExpression(object, access.property());
+                : load(new AccessExpression(object, access.property()));
         } else if (expression instanceof ArrayAccessExpression array) {
-            return new ArrayAccessExpression(lower(array.array(), depth + 1), lower(array.index(), depth + 1));
+            return load(new ArrayAccessExpression(lower(array.array(), depth + 1), lower(array.index(), depth + 1)));
+        } else if (expression instanceof StringExpression || expression instanceof IdentifierExpression identifier && identifier.name().equalsIgnoreCase("this")) {
+            return load(expression);
         }
         return expression;
+    }
+
+    private static ExecutionScopeExpression block(final ExecutionScopeExpression body, final int depth) throws IOException {
+        final List<Expression> expressions = new ArrayList<>(lower(body.expressions(), depth));
+        expressions.add(load(FloatExpression.ZERO));
+        return new ExecutionScopeExpression(List.copyOf(expressions));
+    }
+
+    private static Expression callee(final Expression expression, final int depth) throws IOException {
+        return expression instanceof AccessExpression access
+            ? new AccessExpression(lower(access.object(), depth), access.property()) : expression;
+    }
+
+    private static boolean temporary(final Expression expression) {
+        if (expression instanceof AccessExpression access) {
+            if (access.object() instanceof IdentifierExpression identifier) {
+                return identifier.name().equalsIgnoreCase("temp") || identifier.name().equalsIgnoreCase("t");
+            }
+            return temporary(access.object());
+        }
+        return false;
+    }
+
+    private static boolean math(final Expression expression) {
+        return expression instanceof AccessExpression access && access.object() instanceof IdentifierExpression identifier
+            && identifier.name().equalsIgnoreCase("math");
+    }
+
+    /** Numeric compiler constants can be embedded in temporary-store and operator payloads. */
+    private static boolean constantNumber(final Expression expression, final int depth) {
+        if (depth > 64) {
+            return false;
+        }
+        return switch (expression) {
+            case FloatExpression _ -> true;
+            case AccessExpression access -> math(access) && access.property().equalsIgnoreCase("pi");
+            case UnaryExpression unary -> unary.op() != UnaryExpression.Op.RETURN && constantNumber(unary.expression(), depth + 1);
+            case BinaryExpression binary -> binary.op() != BinaryExpression.Op.ASSIGN && binary.op() != BinaryExpression.Op.ARROW
+                && binary.op() != BinaryExpression.Op.NULL_COALESCE
+                && constantNumber(binary.left(), depth + 1) && constantNumber(binary.right(), depth + 1);
+            case TernaryConditionalExpression conditional -> constantNumber(conditional.condition(), depth + 1)
+                && constantNumber(conditional.trueExpression(), depth + 1) && constantNumber(conditional.falseExpression(), depth + 1);
+            case CallExpression function -> math(function.function())
+                && function.function() instanceof AccessExpression access
+                && !RANDOM_MATH.contains(access.property().toLowerCase(Locale.ROOT))
+                && CONSTANT_MATH.get(access.property()) instanceof Function
+                && function.arguments().stream().allMatch(argument -> constantNumber(argument, depth + 1));
+            default -> false;
+        };
+    }
+
+    /** Evaluate native numeric constants without changing the result pointer. */
+    private static Expression quiet(final Expression expression) {
+        return switch (expression) {
+            case BinaryExpression binary -> {
+                final Expression left = quiet(binary.left());
+                final Expression right = quiet(binary.right());
+                if (binary.op() == BinaryExpression.Op.EQ || binary.op() == BinaryExpression.Op.NEQ) {
+                    final Expression equality = call(EQUAL, List.of(left, right));
+                    yield binary.op() == BinaryExpression.Op.EQ ? equality : new UnaryExpression(UnaryExpression.Op.LOGICAL_NEGATION, equality);
+                }
+                yield new BinaryExpression(binary.op(), left, right);
+            }
+            case UnaryExpression unary -> new UnaryExpression(unary.op(), quiet(unary.expression()));
+            case TernaryConditionalExpression conditional -> new TernaryConditionalExpression(quiet(conditional.condition()),
+                quiet(conditional.trueExpression()), quiet(conditional.falseExpression()));
+            case CallExpression function -> new CallExpression(function.function(), function.arguments().stream().map(MoLangControlFlow::quiet).toList());
+            default -> expression;
+        };
+    }
+
+    private static Expression load(final Expression expression) {
+        return call(LOAD, List.of(expression));
     }
 
     private static Expression target(final Expression expression, final int depth) throws IOException {
@@ -130,15 +239,41 @@ final class MoLangControlFlow {
         return new CallExpression(new IdentifierExpression(name), arguments);
     }
 
-    static Value evaluate(final Scope scope, final List<Expression> expressions) {
+    static Value evaluate(final Scope scope, final List<Expression> expressions, final Result result) {
         final MoLangControlFlow runtime = new MoLangControlFlow();
+        scope.set(LOAD, (Function<Object>) (_, arguments) -> {
+            final Value value = arguments.next().eval();
+            result.set(value);
+            return value;
+        });
         scope.set(READ, (Function<Object>) (_, arguments) -> {
             final Value object = arguments.next().eval();
             final String name = arguments.next().eval().getAsString();
             if (!(object instanceof ObjectValue binding)) {
+                result.set(NumberValue.zero());
                 throw FlowSignal.UNDEFINED;
             }
-            return requireProperty(binding, name);
+            final var property = binding.getProperty(name);
+            if (property == null) {
+                result.set(NumberValue.zero());
+                throw FlowSignal.UNDEFINED;
+            }
+            final Value value = property.value();
+            result.reference = () -> requireProperty(binding, name);
+            return value;
+        });
+        scope.set(STORE, (Function<Object>) (context, arguments) -> {
+            final AccessExpression target = (AccessExpression) arguments.next().expression();
+            final Value value = arguments.next().eval();
+            if (context.eval(target.object()) instanceof ObjectValue binding) {
+                binding.set(target.property(), value instanceof NumberValue && !Float.isFinite(value.getAsNumber()) ? NumberValue.zero() : value);
+            }
+            return result.value();
+        });
+        scope.set(EXECUTE_SCOPE, (Function<Object>) (context, arguments) -> {
+            @SuppressWarnings("unchecked")
+            final Function<Object> body = (Function<Object>) arguments.next().eval();
+            return body.evaluate(context);
         });
         scope.set(COALESCE, (Function<Object>) (_, arguments) -> {
             final Function.Argument left = arguments.next();
@@ -149,6 +284,7 @@ final class MoLangControlFlow {
                 if (signal.kind != FlowKind.UNDEFINED) {
                     throw signal;
                 }
+                result.set(NumberValue.zero());
                 return right.eval();
             }
         });
@@ -171,7 +307,7 @@ final class MoLangControlFlow {
                 // The native VM compares the float remainder with zero and subtracts one.
                 remaining -= 1F;
             }
-            return NumberValue.zero();
+            return result.value();
         });
         scope.set(FOR_EACH, (Function<Object>) (context, arguments) -> {
             final AccessExpression target = (AccessExpression) arguments.next().expression();
@@ -192,13 +328,16 @@ final class MoLangControlFlow {
         scope.readOnly(true);
         final ExpressionInterpreter<Void> evaluator = new ExpressionInterpreter<>(null, scope);
         evaluator.warnOnReflectiveFunctionUsage(false);
-        Value result = NumberValue.zero();
+        Value value = NumberValue.zero();
         try {
             for (final Expression expression : expressions) {
-                result = expression.visit(evaluator);
+                value = expression.visit(evaluator);
             }
-            return result;
+            return value;
         } catch (final FlowSignal signal) {
+            if (signal.kind == FlowKind.UNDEFINED || signal.kind == FlowKind.LIMIT) {
+                result.set(NumberValue.zero());
+            }
             return signal.value;
         }
     }
@@ -229,7 +368,19 @@ final class MoLangControlFlow {
         }
     }
 
-    private MoLangControlFlow() {
+    /** Keep the selected variable slot live while expression operands receive value snapshots. */
+    static final class Result {
+
+        private Supplier<Value> reference = NumberValue::zero;
+
+        private void set(final Value value) {
+            this.reference = () -> value;
+        }
+
+        private Value value() {
+            return this.reference.get();
+        }
+
     }
 
     private enum FlowKind {

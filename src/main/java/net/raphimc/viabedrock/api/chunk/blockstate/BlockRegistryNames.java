@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 
 /** Resolves native primary registrations before aliases and namespace fallback. */
 public final class BlockRegistryNames {
@@ -45,6 +46,11 @@ public final class BlockRegistryNames {
             }
         }
         this.namespaces = java.util.Collections.unmodifiableSet(namespaces);
+    }
+
+    /** Legacy group names use their exact qualified spelling before individual Block lookup. */
+    public boolean isRestrictionGroup(final String identifier) {
+        return RESTRICTION_GROUPS.containsKey(identifier);
     }
 
     public String resolve(final String identifier) {
@@ -77,36 +83,32 @@ public final class BlockRegistryNames {
         return null;
     }
 
-    /** Restriction strings use case-sensitive Minecraft qualification and expand groups before aliases. */
+    /** Exact legacy groups precede normal registered Block lookup, including its name normalization. */
     public Set<String> restrictionBlocks(final String[] identifiers) {
+        return this.restrictionBlocks(identifiers, this::resolve);
+    }
+
+    Set<String> restrictionBlocks(final String[] identifiers, final Function<String, String> lookup) {
         final Set<String> result = new HashSet<>();
         for (final String identifier : identifiers) {
             final String qualified = identifier.indexOf(':') >= 0 ? identifier : "minecraft:" + identifier;
             final List<String> group = RESTRICTION_GROUPS.get(qualified);
             if (group != null) {
                 for (final String member : group) {
-                    final String resolved = this.exact(member);
+                    final String resolved = lookup.apply(member);
                     if (resolved == null) {
                         break;
                     }
                     result.add(resolved);
                 }
             } else {
-                final String resolved = this.exact(qualified);
+                final String resolved = lookup.apply(qualified);
                 if (resolved != null) {
                     result.add(resolved);
                 }
             }
         }
         return Set.copyOf(result);
-    }
-
-    private String exact(final String identifier) {
-        if (this.primary.contains(identifier)) {
-            return identifier;
-        }
-        final String alias = this.aliases.get(identifier);
-        return alias != null && this.primary.contains(alias) ? alias : null;
     }
 
     private static Map<String, List<String>> loadRestrictionGroups() {

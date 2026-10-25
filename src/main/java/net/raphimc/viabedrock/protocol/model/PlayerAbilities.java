@@ -20,12 +20,18 @@ package net.raphimc.viabedrock.protocol.model;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
 
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 public record PlayerAbilities(long entityUniqueId, byte playerPermission, byte commandPermission, Map<SerializedAbilitiesData_SerializedAbilitiesLayer, AbilitiesLayer> abilityLayers) {
+
+    private static final List<SerializedAbilitiesData_SerializedAbilitiesLayer> LAYER_PRIORITY = Arrays.stream(SerializedAbilitiesData_SerializedAbilitiesLayer.values())
+            .sorted(Comparator.comparingInt(SerializedAbilitiesData_SerializedAbilitiesLayer::getValue).reversed()).toList();
 
     public PlayerAbilities(final long entityUniqueId, final byte playerPermission, final byte commandPermission) {
         this(entityUniqueId, playerPermission, commandPermission, new EnumMap<>(SerializedAbilitiesData_SerializedAbilitiesLayer.class));
@@ -40,32 +46,35 @@ public record PlayerAbilities(long entityUniqueId, byte playerPermission, byte c
     }
 
     public boolean getBooleanValue(final AbilitiesIndex ability) {
-        for (SerializedAbilitiesData_SerializedAbilitiesLayer layer : SerializedAbilitiesData_SerializedAbilitiesLayer.values()) {
-            final AbilitiesLayer abilitiesLayer = this.abilityLayers.get(layer);
-            if (abilitiesLayer != null && abilitiesLayer.abilitiesSet().contains(ability)) {
-                return abilitiesLayer.abilityValues().contains(ability);
-            }
-        }
-        return false;
+        final AbilitiesLayer layer = this.layer(ability);
+        return layer != null && layer.abilityValues().contains(ability);
     }
 
     public float getFloatValue(final AbilitiesIndex ability) {
-        for (SerializedAbilitiesData_SerializedAbilitiesLayer layer : SerializedAbilitiesData_SerializedAbilitiesLayer.values()) {
-            final AbilitiesLayer abilitiesLayer = this.abilityLayers.get(layer);
-            if (abilitiesLayer != null && abilitiesLayer.abilitiesSet().contains(ability)) {
-                return switch (ability) {
-                    case WalkSpeed -> abilitiesLayer.walkSpeed();
-                    case FlySpeed -> abilitiesLayer.flySpeed();
-                    case VerticalFlySpeed -> abilitiesLayer.verticalFlySpeed();
-                    default -> throw new IllegalArgumentException("Ability " + ability + " is not a float value");
-                };
-            }
+        final AbilitiesLayer layer = this.layer(ability);
+        if (layer == null) {
+            return 0F;
         }
-        return 0F;
+        return switch (ability) {
+            case WalkSpeed -> layer.walkSpeed();
+            case FlySpeed -> layer.flySpeed();
+            case VerticalFlySpeed -> layer.verticalFlySpeed();
+            default -> throw new IllegalArgumentException("Ability " + ability + " is not a float value");
+        };
     }
 
-    public AbilitiesLayer getOrCreateCacheLayer() {
-        return this.abilityLayers.computeIfAbsent(SerializedAbilitiesData_SerializedAbilitiesLayer.CustomCache, layer -> new PlayerAbilities.AbilitiesLayer(EnumSet.noneOf(AbilitiesIndex.class), EnumSet.noneOf(AbilitiesIndex.class), 0F, 0F, 0F));
+    private AbilitiesLayer layer(final AbilitiesIndex ability) {
+        for (final var priority : LAYER_PRIORITY) {
+            final AbilitiesLayer layer = this.abilityLayers.get(priority);
+            if (layer != null && layer.abilitiesSet().contains(ability)) {
+                return layer;
+            }
+        }
+        return null;
+    }
+
+    public AbilitiesLayer getOrCreateLayer(final SerializedAbilitiesData_SerializedAbilitiesLayer layer) {
+        return this.abilityLayers.computeIfAbsent(layer, key -> new PlayerAbilities.AbilitiesLayer(EnumSet.noneOf(AbilitiesIndex.class), EnumSet.noneOf(AbilitiesIndex.class), 0F, 0F, 0F));
     }
 
     public record AbilitiesLayer(Set<AbilitiesIndex> abilitiesSet, Set<AbilitiesIndex> abilityValues, float walkSpeed, float flySpeed, float verticalFlySpeed) {

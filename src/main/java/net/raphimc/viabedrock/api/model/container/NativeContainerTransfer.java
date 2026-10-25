@@ -5,7 +5,6 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
-import com.viaversion.nbt.tag.ByteTag;
 import java.util.function.BiPredicate;
 import java.util.function.IntPredicate;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -22,7 +21,6 @@ public final class NativeContainerTransfer {
         if (source.isEmpty()) {
             return null;
         }
-        requireUnlocked(source);
         // Native combined provider order is hotbar 0..8, then inventory 9..35.
         for (final boolean merge : new boolean[] {true, false}) {
             for (int slot = 0; slot < inventory.length; slot++) {
@@ -34,18 +32,10 @@ public final class NativeContainerTransfer {
                         || destination.amount() >= maximumStackSize : !destination.isEmpty()) {
                     continue;
                 }
-                requireUnlocked(destination);
                 return new Plan(slot, source.copy(), destination.copy());
             }
         }
         return null;
-    }
-
-    private static void requireUnlocked(final BedrockItem item) {
-        if (item.tag() != null && item.tag().get("minecraft:item_lock") instanceof ByteTag value
-                && value.asByte() != 0) {
-            throw new IllegalArgumentException("Native locked-item transfer permission is not supported");
-        }
     }
 
     private NativeContainerTransfer() { }

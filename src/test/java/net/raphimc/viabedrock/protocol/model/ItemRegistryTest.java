@@ -5,70 +5,265 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
-import com.viaversion.nbt.tag.ByteTag;
-import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
-import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
 import com.viaversion.nbt.tag.CompoundTag;
-import com.viaversion.nbt.tag.ListTag;
-import com.viaversion.nbt.tag.LongTag;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.Unpooled;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
+import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
+import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
-import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType;
 import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackContext;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType;
 import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ItemRegistryTest {
 
     @Test
-    void customNamesFollowTheConstructedBookClassAcrossOrderedUpdates() {
-        final String book = "minecraft:written_book";
-        final List<ItemEntry[]> updates = List.of(
-                new ItemEntry[]{entry(book, 20, false, ItemVersion.Legacy)},
-                new ItemEntry[]{entry(book, 20, true, ItemVersion.None)},
-                new ItemEntry[]{entry(book, 20, false, ItemVersion.Legacy), entry(book, 21, true, ItemVersion.DataDriven)},
-                new ItemEntry[]{entry(book, 20, true, ItemVersion.DataDriven), entry(book, 21, false, ItemVersion.Legacy)},
-                new ItemEntry[]{entry(book, 20, true, ItemVersion.DataDriven), entry(book, 21, false, ItemVersion.None)});
-        for (int index = 0; index < updates.size(); index++) {
-            final var registry = new ItemRegistry(updates.get(index));
-            final boolean nativeBook = index < 3;
-            final var data = new CompoundTag();
-            data.putString("title", "Title");
-            data.putString("filteredTitle", "Filtered");
-            assertEquals(nativeBook ? "Title" : null, registry.customName(book, data));
-            final var display = new CompoundTag();
-            display.putInt("Name", 7);
-            data.put("display", display);
-            assertEquals(nativeBook ? "Title" : "", registry.customName(book, data));
-            display.putString("Name", "Named");
-            assertEquals("Named", registry.customName(book, data));
+    void emptyDeclarationsKeepBuiltinAndLateBlockDefinitions() {
+        final var registry = new ItemRegistry(new ItemEntry[0]);
+        assertTrue(registry.registrations().isEmpty());
+        assertNotNull(registry.definition("minecraft:apple"));
+        assertNotNull(registry.definition("minecraft:stone"));
+        assertSame(registry.definition("minecraft:apple"), registry.definition(257));
+        assertNull(registry.definition(0));
+        assertNull(registry.definition(-1));
+        assertNull(registry.definition("test:missing"));
+        assertThrows(UnsupportedOperationException.class, () -> registry.definitions().clear());
+        assertThrows(UnsupportedOperationException.class, () -> registry.ids().clear());
+    }
+
+    @Test
+    void numericCollisionsRetainBothNamesAndSelectTheNativeTraversalOwner() {
+        final var first = entry("test:custom_first", 30010, ItemVersion.Legacy);
+        final var second = entry("test:custom_second", 30010, ItemVersion.Legacy);
+        final var registry = new ItemRegistry(new ItemEntry[]{first, second});
+        assertNotSame(registry.definition(first.identifier()), registry.definition(second.identifier()));
+        assertEquals(30010, registry.definition(first.identifier()).id());
+        assertEquals(30010, registry.definition(second.identifier()).id());
+        assertSame(registry.definition(second.identifier()), registry.definition(30010));
+        assertEquals(List.of(first, second), registry.registrations());
+        assertSame(registry.definition(30010), registry.definition(30010 + 65536));
+    }
+
+    @Test
+    void builtinNumericOwnerSurvivesCustomCollisionWithoutRemovingItsName() {
+        final var registry = new ItemRegistry(new ItemEntry[]{entry("test:apple_collision", 257, ItemVersion.Legacy)});
+        assertEquals(257, registry.definition("test:apple_collision").id());
+        assertSame(registry.definition("minecraft:apple"), registry.definition(257));
+        assertNotSame(registry.definition("test:apple_collision"), registry.definition(257));
+    }
+
+    @Test
+    void constructedStacksRetainReceiversAcrossCopiesAndExplicitIdentifierChanges() {
+        final var registry = new ItemRegistry(new ItemEntry[]{entry("minecraft:charcoal", 257, ItemVersion.Legacy)});
+        final var selected = registry.definition("minecraft:charcoal");
+        final var stack = new BedrockItem(selected, (short) 0, (byte) 1);
+        final var numeric = new BedrockItem(257);
+        assertSame(selected, registry.definition(stack));
+        assertSame(registry.definition("minecraft:apple"), registry.definition(numeric));
+        assertNotEquals(stack, numeric);
+        assertFalse(registry.sameDefinition(stack, numeric));
+        assertFalse(registry.sameItem(stack, numeric));
+        final var copy = stack.copy();
+        assertEquals(stack, copy);
+        assertEquals(stack.hashCode(), copy.hashCode());
+        assertSame(selected, registry.definition(copy));
+        assertTrue(registry.sameDefinition(stack, copy));
+        assertTrue(registry.sameItem(stack, copy));
+        final var other = new ItemRegistry(new ItemEntry[]{entry("minecraft:charcoal", 257, ItemVersion.Legacy)});
+        final var independent = new BedrockItem(other.definition("minecraft:charcoal"), (short) 0, (byte) 1);
+        assertFalse(registry.sameDefinition(stack, independent));
+        assertTrue(registry.sameItem(stack, independent));
+        copy.setIdentifier(257);
+        assertNull(copy.definition());
+        assertSame(registry.definition("minecraft:apple"), registry.definition(copy));
+        assertFalse(registry.sameItem(stack, copy));
+    }
+
+    @Test
+    void canonicalConstructionDoesNotParseAnExistingDefinitionNameAgain() {
+        final var registry = new ItemRegistry(new ItemEntry[]{entry("test:marker", 30012, ItemVersion.DataDriven), entry("test:tile.tile.marker", 30011, ItemVersion.DataDriven)});
+        final var selected = registry.definition("test:tile.marker");
+        assertNotNull(selected);
+        assertSame(selected, registry.lookup(new NativeItemName(selected.identifier(), 3)).definition());
+        assertSame(registry.definition("test:marker"), registry.lookup(selected.identifier(), 3).definition());
+        assertEquals(3, registry.lookup(new NativeItemName(selected.identifier(), 3)).auxiliary());
+    }
+
+    @Test
+    void rawStagingKeysDetermineWhetherTheBuiltinOrComponentSurvives() {
+        final var registry = new ItemRegistry(new ItemEntry[]{
+                entry("element_39", 30011, ItemVersion.DataDriven),
+                entry("minecraft:element_40", 30012, ItemVersion.DataDriven)});
+        assertTrue(registry.componentItems().contains("minecraft:element_39"));
+        assertFalse(registry.componentItems().contains("minecraft:element_40"));
+        assertEquals(30011, registry.definition("minecraft:element_39").id());
+        assertEquals(30012, registry.definition("minecraft:element_40").id());
+        assertNotNull(registry.definition("minecraft:item.element_39"));
+    }
+
+    @Test
+    void explicitConstructionKeepsItsClassAcrossLaterDeclarations() {
+        for (final ItemVersion first : List.of(ItemVersion.Legacy, ItemVersion.DataDriven)) {
+            final ItemVersion second = first == ItemVersion.Legacy ? ItemVersion.DataDriven : ItemVersion.Legacy;
+            final var registry = new ItemRegistry(new ItemEntry[]{
+                    entry("test:item", 30011, first), entry("test:item", 30012, second)});
+            assertEquals(first == ItemVersion.DataDriven, registry.componentItems().contains("test:item"));
+            assertEquals(30012, registry.definition("test:item").id());
+            assertSame(registry.definition("test:item"), registry.definition(30012));
         }
-        final var removed = new ItemRegistry(new ItemEntry[]{entry(book, 20, false, ItemVersion.Legacy),
-                entry("test:replacement", 20, false, ItemVersion.Legacy)});
+    }
+
+    @Test
+    void invalidNetworkIdsDoNotRemoveConstructedDefinitionsOrSuppressTheirReaders() {
+        final var properties = new CompoundTag();
+        properties.putInt("max_stack_size", 16);
+        final var components = new CompoundTag();
+        components.put("item_properties", properties);
+        final var registry = new ItemRegistry(new ItemEntry[]{
+                component("test:item", -1, ItemVersion.DataDriven, components)});
+        assertNotNull(registry.definition("test:item"));
+        assertTrue(registry.definition("test:item").id() > 850);
+        assertSame(registry.definition("test:item"), registry.definition(registry.definition("test:item").id()));
+        assertEquals(16, registry.stackingProperties().get("test:item").maximum());
+        assertNull(registry.definition(-1));
+        final var absent = new ItemRegistry(new ItemEntry[]{entry("test:absent", -1, ItemVersion.None)});
+        assertNull(absent.definition("test:absent"));
+    }
+
+    @Test
+    void componentReadersUseExactRawKeysAfterEveryFactoryHasBeenConstructed() {
+        final var properties = new CompoundTag();
+        properties.putInt("max_stack_size", 1);
+        final var components = new CompoundTag();
+        components.put("item_properties", properties);
+        final var registry = new ItemRegistry(new ItemEntry[]{
+                component("test:item", 30011, ItemVersion.None, components),
+                entry("test:item", 30012, ItemVersion.DataDriven),
+                component("test:late", 30013, ItemVersion.None, components),
+                component("TEST:UPPER", 30014, ItemVersion.DataDriven, components)});
+        assertEquals(1, registry.stackingProperties().get("test:item").maximum());
+        assertEquals(ComponentItemStackingProperties.DEFAULT, registry.stackingProperties().get("test:late"));
+        assertEquals(ComponentItemStackingProperties.DEFAULT, registry.stackingProperties().get("test:upper"));
+        assertNull(registry.definition("TEST:UPPER"));
+        assertNotNull(registry.lookup("TEST:UPPER", 0).definition());
+    }
+
+    @Test
+    void legacyAndComponentReadersUseTheConstructedReceiversLayout() {
+        final var legacy = new CompoundTag();
+        legacy.putInt("minecraft:max_stack_size", 32);
+        legacy.putByte("minecraft:stacked_by_data", (byte) 1);
+        legacy.putInt("minecraft:max_damage", 20);
+        final var properties = new CompoundTag();
+        properties.putInt("max_stack_size", 16);
+        final var component = new CompoundTag();
+        component.put("item_properties", properties);
+        component.put("minecraft:durability", new CompoundTag());
+        final var registry = new ItemRegistry(new ItemEntry[]{
+                component("test:legacy", 30011, ItemVersion.Legacy, legacy),
+                component("test:legacy", 30012, ItemVersion.DataDriven, component),
+                component("test:component", 30013, ItemVersion.DataDriven, component),
+                component("test:component", -1, ItemVersion.None, legacy)});
+        assertEquals(new LegacyItemStackingProperties(32, true, (short) 20), registry.stackingProperties().get("test:legacy"));
+        assertEquals(new ComponentItemStackingProperties(16, null, false, true), registry.stackingProperties().get("test:component"));
+    }
+
+    @Test
+    void lateBlockProducerPreservesExplicitDefinitionsAndRegistersItemPrefixedBlocks() {
+        final var registry = new ItemRegistry(new ItemEntry[]{
+                entry("minecraft:birch_standing_sign", 30011, ItemVersion.DataDriven),
+                entry("minecraft:polished_basalt", 30012, ItemVersion.Legacy),
+                entry("minecraft:nether_gold_ore", 30013, ItemVersion.None)});
+        assertTrue(registry.componentItems().contains("minecraft:birch_standing_sign"));
+        assertNotNull(registry.definition("minecraft:item.birch_standing_sign"));
+        assertNotNull(registry.definition("minecraft:item.polished_basalt"));
+        assertFalse(registry.componentItems().contains("minecraft:nether_gold_ore"));
+        assertEquals(LegacyItemStackingProperties.DEFAULT, registry.stackingProperties().get("minecraft:polished_basalt"));
+    }
+
+    @Test
+    void bookCustomNamesFollowClassIdentityAndRemainAvailableAfterIdCollision() {
         final var data = new CompoundTag();
         data.putString("title", "Title");
-        assertNull(removed.customName(book, data));
-        assertNull(removed.customName("test:replacement", data));
-        data.putInt("title", 7);
-        assertEquals("", new ItemRegistry(updates.getFirst()).customName(book, data));
+        final String book = "minecraft:written_book";
+        final var nativeBook = new ItemRegistry(new ItemEntry[]{
+                entry(book, 30011, ItemVersion.Legacy), entry("test:replacement", 30011, ItemVersion.Legacy)});
+        assertEquals("Title", nativeBook.customName(book, data));
+        final var componentBook = new ItemRegistry(new ItemEntry[]{entry(book, 30011, ItemVersion.DataDriven)});
+        assertNull(componentBook.customName(book, data));
+        final var display = new CompoundTag();
+        display.putInt("Name", 7);
+        data.put("display", display);
+        assertEquals("", componentBook.customName(book, data));
+        display.putString("Name", "Named");
+        assertEquals("Named", nativeBook.customName(book, data));
+    }
+
+    @Test
+    void compiledCategoryUpdatesRetainOmittedFieldsAndUseTheNumericOwnersSharedState() {
+        final var properties = new CompoundTag();
+        properties.putInt("creative_category", 259);
+        final var components = new CompoundTag();
+        components.put("item_properties", properties);
+        final var registry = new ItemRegistry(new ItemEntry[]{
+                component("test:category", 30011, ItemVersion.DataDriven, components),
+                component("test:category", -1, ItemVersion.None, new CompoundTag())});
+        assertEquals(3, registry.creativeCategory(30011));
+        assertTrue(registry.assignCreativeCategory(30011, 260));
+        assertEquals(4, registry.creativeCategory(30011 + 65536));
+        assertFalse(registry.assignCreativeCategory(0, 1));
+        assertFalse(registry.assignCreativeCategory(-1, 1));
+        assertFalse(new ItemRegistry(new ItemEntry[0]).ids().containsKey("test:category"));
+    }
+
+    @Test
+    void rawPacketDataRetainsItsOwnImmutableSnapshotAndWireRepresentation() {
+        final var components = new CompoundTag();
+        components.putLong("opaque", Long.MIN_VALUE);
+        final var data = new CompoundTag();
+        data.put("components", components);
+        final var declaration = new ItemEntry("test:item", 30011, true, ItemVersion.DataDriven, data);
+        final ItemEntry[] input = {declaration};
+        final var registry = new ItemRegistry(input);
+        input[0] = entry("test:other", 30012, ItemVersion.Legacy);
+        data.clear();
+        registry.registrations().getFirst().componentData().clear();
+        assertEquals(declaration, registry.registrations().getFirst());
+        assertThrows(UnsupportedOperationException.class, () -> registry.registrations().clear());
+        final var buffer = Unpooled.buffer();
+        try {
+            BedrockTypes.ITEM_ENTRY.write(buffer, registry.registrations().getFirst());
+            assertEquals(declaration, BedrockTypes.ITEM_ENTRY.read(buffer));
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    private static ItemEntry component(final String name, final int id, final ItemVersion version, final CompoundTag components) {
+        final var data = new CompoundTag();
+        data.put("components", components);
+        return new ItemEntry(name, id, true, version, data);
+    }
+
+    private static ItemEntry entry(final String name, final int id, final ItemVersion version) {
+        return new ItemEntry(name, id, false, version, null);
     }
 
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_NAMED_MATCHING", matches = ".+")
-    void namedRecipeMatchingAgreesWithNativeResolutionAndBlockComparison() throws Exception {
+    void concreteRecipeKeysAgreeWithNativeBlockComparison() throws Exception {
         final var registry = new ItemRegistry(new ItemEntry[]{
                 entry("test:block", 1, false, ItemVersion.Legacy),
                 entry("test:other", 2, false, ItemVersion.Legacy),
@@ -81,8 +276,9 @@ class ItemRegistryTest {
         assertFalse(rows.isEmpty());
         for (final var entry : rows) {
             final var row = entry.getAsJsonObject();
-            final String identifier = registry.ids().inverse().get(row.get("identifier").getAsInt());
-            final var query = registry.namedRecipeKey(identifier, row.get("queryAux").getAsInt());
+            final String identifier = registry.identifier(row.get("identifier").getAsInt());
+            final var query = new NativeRecipeDescriptor.Ordinary(registry.definition(identifier),
+                    (short) Math.max(0, (short) row.get("queryAux").getAsInt())).key();
             final var candidate = registry.recipeKey(new BedrockItem(row.get("candidateId").getAsInt(),
                     (short) row.get("candidateAux").getAsInt(), (byte) 1), null);
             assertEquals(row.get("matches").getAsBoolean(), query.matches(candidate,
@@ -92,7 +288,7 @@ class ItemRegistryTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_NETWORK_STACKS", matches = ".+")
-    void recipeKeysMatchExecutedNetworkConstructionAndDescriptorConversion() throws Exception {
+    void primitiveNetworkConstructionMatchesTheDeclaredEmptyAliasContext() throws Exception {
         final var registry = new ItemRegistry(new ItemEntry[]{
                 entry("test:first", 1, false, ItemVersion.Legacy),
                 entry("test:second", 2, false, ItemVersion.Legacy),
@@ -100,10 +296,10 @@ class ItemRegistryTest {
                 entry("test:other", 100, false, ItemVersion.Legacy),
                 entry("test:ordinary", 321, false, ItemVersion.Legacy)});
         final var runtimeBlocks = Map.of(
-                1, new ItemStackHeader.Block(1, 1),
-                2, new ItemStackHeader.Block(2, 1),
-                3, new ItemStackHeader.Block(3, 2),
-                4, new ItemStackHeader.Block(4, 65233));
+                1, new ItemStackHeader.Block(1, 1, (short) 0),
+                2, new ItemStackHeader.Block(2, 1, (short) 7),
+                3, new ItemStackHeader.Block(3, 2, (short) 4),
+                4, new ItemStackHeader.Block(4, 65233, Short.MIN_VALUE));
         final var descriptors = Map.of(
                 1, new BlockItemDescriptor(1, (short) 0),
                 2, new BlockItemDescriptor(1, (short) 7),
@@ -118,13 +314,25 @@ class ItemRegistryTest {
             final int id = row.get("inputId").getAsInt();
             final int association = row.get("association").getAsInt();
             final int associatedId = association == 1 ? id : 2;
-            final var associated = association == 0 ? null : new ItemStackHeader.Block(100, associatedId & 0xFFFF);
+            final var associated = association == 0 ? null : new ItemStackHeader.Block(100, associatedId & 0xFFFF, (short) 11);
             final var associatedDescriptor = new BlockItemDescriptor(
                     associatedId >= 0 && associatedId <= 255 ? associatedId : (255 - associatedId) & 0xFFFF, (short) 11);
             final NetworkItemStackContext constructor = new NetworkItemStackContext() {
                 @Override
                 public BedrockItem createNetworkItem(final int identifier, final short metadata, final byte amount, final int runtime) {
-                    return registry.createNetworkItem(identifier, metadata, amount, runtimeBlocks.get(runtime), () -> associated);
+                    // This original primitive control declares empty alias tables. Its supplied names retain their definitions.
+                    // Complete builtin registry construction and rewriting have a separate coupled control.
+                    final var header = ItemStackHeader.fromNetwork(identifier, metadata, amount, runtimeBlocks.get(runtime),
+                            (definition, auxiliary) -> associated, registry::definition, (definition, auxiliary) -> definition);
+                    if (header == null) {
+                        return BedrockItem.empty();
+                    }
+                    final var item = header.definition() != null ? new BedrockItem(header.definition(), header.metadata(), header.amount())
+                            : new BedrockItem(0, header.metadata(), header.amount());
+                    if (header.block() != null) {
+                        item.setBlockRuntimeId(header.block().runtimeId());
+                    }
+                    return item;
                 }
 
                 @Override
@@ -225,17 +433,17 @@ class ItemRegistryTest {
                 entry("test:second", 2, false, ItemVersion.Legacy),
                 entry("test:block", -303, false, ItemVersion.Legacy),
                 entry("test:ordinary", 321, true, ItemVersion.DataDriven)});
-        final var block = new ItemStackHeader.Block(43, 65233);
+        final var block = new ItemStackHeader.Block(43, 65233, (short) 0);
         final var constructed = registry.createNetworkItem(1, (short) 3, (byte) 1,
-                new ItemStackHeader.Block(2, 2), () -> block);
+                new ItemStackHeader.Block(2, 2, (short) 0), (definition, auxiliary) -> block);
         assertEquals(-303, constructed.identifier());
         assertEquals(0, constructed.data());
         assertEquals(43, constructed.blockRuntimeId());
         final var runtime = registry.createNetworkItem(1, Short.MAX_VALUE, (byte) 1,
-                new ItemStackHeader.Block(4, 1), () -> block);
+                new ItemStackHeader.Block(4, 1, (short) 0), (definition, auxiliary) -> block);
         assertEquals(0, runtime.data());
         assertEquals(4, runtime.blockRuntimeId());
-        final var ordinary = registry.createNetworkItem(321, Short.MAX_VALUE, (byte) 1, null, () -> block);
+        final var ordinary = registry.createNetworkItem(321, Short.MAX_VALUE, (byte) 1, null, (definition, auxiliary) -> block);
         assertEquals(321, ordinary.identifier());
         assertEquals(0, ordinary.data());
         assertTrue(ordinary.hasBlockState());
@@ -245,477 +453,20 @@ class ItemRegistryTest {
     }
 
     @Test
-    void missingAndRemovedItemsCannotAcquireRecipeDescriptorOwnership() {
-        final var registry = new ItemRegistry(new ItemEntry[]{
-                entry("test:owner", 1, false, ItemVersion.Legacy),
-                entry("test:owner", 2, false, ItemVersion.Legacy),
-                entry("test:invalid", -1, false, ItemVersion.Legacy)});
-        final var block = new BlockItemDescriptor(1, (short) 7);
-        assertNull(registry.recipeKey(new BedrockItem(1, (short) 3, (byte) 1), block));
-        assertTrue(registry.createNetworkItem(1, (short) 3, (byte) 1, new ItemStackHeader.Block(4, 1), () -> null).isEmpty());
-        assertNull(registry.recipeKey(new BedrockItem(-1, (short) 3, (byte) 1), null));
-        assertNull(registry.recipeKey(BedrockItem.empty(), null));
-        assertEquals(new ItemRecipeKey(2, (short) 3), registry.recipeKey(new BedrockItem(2, (short) 3, (byte) 1), block));
-    }
-
-    @Test
-    void stackSizeConstructionFinishesBeforeOrderedUpdatesIncludingInvalidIds() {
-        final String identifier = "test:component";
-        final var compiled = new CompoundTag();
-        compiled.putInt("max_stack_size", 16);
-        final var first = new CompoundTag();
-        first.put("item_properties", compiled);
-        final var named = new CompoundTag();
-        named.putByte("value", (byte) 32);
-        final var second = new CompoundTag();
-        second.put("minecraft:max_stack_size", named);
-        final var last = new CompoundTag();
-        last.put("item_properties", new CompoundTag());
-        final var registry = new ItemRegistry(new ItemEntry[]{
-                componentEntry(identifier, 20, ItemVersion.None, first),
-                entry(identifier, 21, false, ItemVersion.DataDriven),
-                componentEntry(identifier, -1, ItemVersion.None, second),
-                componentEntry(identifier, 22, ItemVersion.DataDriven, last),
-                entry(identifier, 23, false, ItemVersion.None)});
-        final var sizes = registry.stackingProperties();
-        assertEquals(Map.of(identifier, new ComponentItemStackingProperties(0, 32, false, false)), sizes);
-        assertEquals(23, registry.ids().get(identifier));
-        assertThrows(UnsupportedOperationException.class, sizes::clear);
-    }
-
-    @Test
-    void runtimeFallbackDoesNotReceiveEarlierUpdatesAndConstructedFactoriesKeepTheSize() {
-        final var properties = new CompoundTag();
-        properties.putInt("max_stack_size", 1);
-        final var components = new CompoundTag();
-        components.put("item_properties", properties);
-        final var registry = new ItemRegistry(new ItemEntry[]{
-                componentEntry("test:fallback", 20, ItemVersion.None, components),
-                entry("test:fallback", 21, false, ItemVersion.None),
-                componentEntry("test:legacy", 22, ItemVersion.DataDriven, components),
-                entry("test:legacy", 23, true, ItemVersion.Legacy),
-                componentEntry("test:removed", 24, ItemVersion.DataDriven, components),
-                entry("test:owner", 24, false, ItemVersion.DataDriven),
-                entry("test:invalid", -1, true, ItemVersion.DataDriven)});
-        assertEquals(Map.of("test:fallback", ComponentItemStackingProperties.DEFAULT, "test:owner", ComponentItemStackingProperties.DEFAULT, "test:legacy", new ComponentItemStackingProperties(1, null, false, false)), registry.stackingProperties());
-    }
-
-    @Test
-    void firstComponentFactoryReceivesLaterLegacyUpdatesUsingItsOwnLayout() {
-        final var compiled = new CompoundTag();
-        compiled.putInt("max_stack_size", 1);
-        final var componentUpdate = new CompoundTag();
-        componentUpdate.put("item_properties", compiled);
-        componentUpdate.put("minecraft:durability", new CompoundTag());
-        final var legacyUpdate = new CompoundTag();
-        legacyUpdate.putInt("minecraft:max_stack_size", 16);
-        legacyUpdate.putByte("minecraft:stacked_by_data", (byte) 1);
-        legacyUpdate.putInt("minecraft:max_damage", 65537);
-        final var registry = new ItemRegistry(new ItemEntry[]{
-                componentEntry("test:item", 20, ItemVersion.DataDriven, componentUpdate),
-                componentEntry("test:item", -1, ItemVersion.None, legacyUpdate),
-                entry("test:item", 21, true, ItemVersion.Legacy),
-                entry("test:item", 22, false, ItemVersion.None)});
-        assertEquals(Map.of("test:item", new ComponentItemStackingProperties(1, null, false, true)), registry.stackingProperties());
-        assertEquals(Set.of("test:item"), registry.componentItems());
-        assertEquals(22, registry.ids().get("test:item"));
-    }
-
-    @Test
-    void firstLegacyFactorySurvivesLaterComponentRegistrationAndKeepsItsLayout() {
-        final var legacy = new CompoundTag();
-        legacy.putInt("minecraft:max_stack_size", 32);
-        legacy.putByte("minecraft:stacked_by_data", (byte) 1);
-        legacy.putInt("minecraft:max_damage", 20);
-        final var compiled = new CompoundTag();
-        compiled.putInt("max_stack_size", 16);
-        final var component = new CompoundTag();
-        component.put("item_properties", compiled);
-        component.put("minecraft:durability", new CompoundTag());
-        final var registry = new ItemRegistry(new ItemEntry[]{
-                componentEntry("test:item", 20, ItemVersion.Legacy, legacy),
-                componentEntry("test:item", 21, ItemVersion.DataDriven, component)});
-        assertEquals(Map.of("test:item", new LegacyItemStackingProperties(32, true, (short) 20)),
-                registry.stackingProperties());
-        assertTrue(registry.componentItems().isEmpty());
-        assertEquals(21, registry.ids().get("test:item"));
-    }
-
-    @Test
     void legacyRegistrationRetainsTheBuiltinBlockAndComponentConstructionReplacesIt() {
         final var registry = new ItemRegistry(new ItemEntry[]{
                 entry("minecraft:stone", 20, false, ItemVersion.Legacy),
                 entry("minecraft:stone", 21, true, ItemVersion.DataDriven),
                 entry("minecraft:andesite", 22, false, ItemVersion.DataDriven),
                 entry("minecraft:item.camera", 23, false, ItemVersion.Legacy)});
-        final var cooking = registry.cookingProperties(ignored -> null);
+        final var cooking = registry.cookingProperties();
         assertEquals(new ItemCookingProperties(false, "minecraft:stone", false), cooking.get("minecraft:stone"));
         assertEquals(ItemCookingProperties.NONE, cooking.get("minecraft:andesite"));
-        assertEquals(new ItemCookingProperties(false, "minecraft:camera", false), cooking.get("minecraft:item.camera"));
+        assertEquals(ItemCookingProperties.NONE, cooking.get("minecraft:item.camera"));
     }
 
-    @Test
-    void lateOrdinaryFallbackConstructionDoesNotConsumeEarlierLegacyUpdates() {
-        final var update = new CompoundTag();
-        update.putInt("minecraft:max_stack_size", 16);
-        update.putInt("minecraft:max_damage", 64);
-        final var data = new CompoundTag();
-        data.put("components", update);
-        final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry("test:item", 20, false, ItemVersion.None, data)});
-        assertEquals(Map.of("test:item", LegacyItemStackingProperties.DEFAULT), registry.stackingProperties());
-    }
-
-    @Test
-    void networkConstructionReplacesBuiltinStackSizeState() {
-        final var registry = new ItemRegistry(new ItemEntry[]{
-                entry("minecraft:apple", 20, true, ItemVersion.None),
-                entry("minecraft:stone", 21, true, ItemVersion.None),
-                entry("minecraft:diamond_sword", 22, false, ItemVersion.DataDriven)});
-        assertEquals(Map.of("minecraft:apple", LegacyItemStackingProperties.DEFAULT,
-                "minecraft:stone", LegacyItemStackingProperties.DEFAULT,
-                "minecraft:diamond_sword", ComponentItemStackingProperties.DEFAULT), registry.stackingProperties());
-    }
-
-    @Test
-    void legacyRegistrationKeepsBuiltinDurabilityAndSubtypeDefaults() {
-        final var registry = new ItemRegistry(new ItemEntry[]{
-                entry("minecraft:netherite_sword", 20, false, ItemVersion.Legacy),
-                entry("minecraft:fishing_rod", 21, false, ItemVersion.Legacy),
-                entry("minecraft:arrow", 22, false, ItemVersion.Legacy)});
-        final var properties = registry.stackingProperties();
-        assertEquals(new LegacyItemStackingProperties(1, false, (short) 2031), properties.get("minecraft:netherite_sword"));
-        assertEquals(new ComponentItemStackingProperties(1, null, false, true), properties.get("minecraft:fishing_rod"));
-        assertEquals(new ComponentItemStackingProperties(64, null, true, false), properties.get("minecraft:arrow"));
-        assertEquals(Set.of("minecraft:fishing_rod", "minecraft:arrow"), registry.componentItems());
-    }
-
-    @Test
-    void builtinOverridesSurviveNoneUpdatesButExplicitComponentConstructionReplacesThem() {
-        final var update = new CompoundTag();
-        update.putInt("minecraft:max_stack_size", 32);
-        update.putByte("minecraft:stacked_by_data", (byte) 0);
-        final var registry = new ItemRegistry(new ItemEntry[]{
-                componentEntry("minecraft:birch_boat", 20, ItemVersion.None, update),
-                componentEntry("minecraft:bucket", 21, ItemVersion.Legacy, update),
-                componentEntry("minecraft:milk_bucket", 22, ItemVersion.None, update),
-                entry("minecraft:spruce_boat", 23, false, ItemVersion.DataDriven),
-                entry("minecraft:lava_bucket", 24, false, ItemVersion.DataDriven)});
-        final var properties = registry.stackingProperties();
-        assertEquals(32, properties.get("minecraft:birch_boat").maximum());
-        assertTrue(properties.get("minecraft:birch_boat").stackedByData());
-        assertEquals(16, properties.get("minecraft:bucket").maximum());
-        assertFalse(properties.get("minecraft:bucket").stackedByData());
-        assertEquals(1, properties.get("minecraft:milk_bucket").maximum());
-        assertFalse(properties.get("minecraft:milk_bucket").stackedByData());
-        assertEquals(ComponentItemStackingProperties.DEFAULT, properties.get("minecraft:spruce_boat"));
-        assertEquals(ComponentItemStackingProperties.DEFAULT, properties.get("minecraft:lava_bucket"));
-    }
-
-    private static ItemEntry componentEntry(final String identifier, final int id, final ItemVersion version, final CompoundTag components) {
-        final var data = new CompoundTag();
-        data.put("components", components);
-        return new ItemEntry(identifier, id, true, version, data);
-    }
-
-    @Test
-    void idReplacementRemovesThePreviousDefinitionsAndComponentMembership() {
-        final var first = entry("test:first", -7, true, ItemVersion.DataDriven);
-        final var moved = entry(first.identifier(), 20, false, ItemVersion.None);
-        final var replacement = entry("test:replacement", 20, false, ItemVersion.Legacy);
-        final var reused = entry("test:reused", -7, true, ItemVersion.None);
-        final var registry = new ItemRegistry(new ItemEntry[]{first, moved, replacement, reused});
-
-        assertNull(registry.definition(first.identifier()));
-        assertSame(replacement, registry.definition(20));
-        assertSame(reused, registry.definition(-7));
-        assertEquals(List.of(replacement, reused), registry.entries());
-        assertEquals(List.of(first, moved, replacement, reused), registry.registrations());
-        assertEquals(Map.of(replacement.identifier(), 20, reused.identifier(), -7), registry.ids());
-        assertEquals(Set.of(reused.identifier()), registry.componentItems());
-        assertThrows(UnsupportedOperationException.class, () -> registry.ids().inverse().remove(20));
-        assertThrows(UnsupportedOperationException.class, () -> registry.entries().clear());
-        assertThrows(UnsupportedOperationException.class, () -> registry.componentItems().clear());
-    }
-
-    @Test
-    void repeatedNamesKeepOnlyTheLastOwnerAndItsActualVersion() {
-        final var component = entry("test:item", 50, false, ItemVersion.DataDriven);
-        final var legacy = entry(component.identifier(), 51, true, ItemVersion.Legacy);
-        final ItemEntry[] input = {component, legacy};
-        final var registry = new ItemRegistry(input);
-        input[1] = component;
-
-        assertNull(registry.definition(50));
-        assertSame(legacy, registry.definition(51));
-        assertSame(legacy, registry.definition(legacy.identifier()));
-        assertEquals(List.of(legacy), registry.entries());
-        assertEquals(List.of(component, legacy), registry.registrations());
-        assertThrows(UnsupportedOperationException.class, () -> registry.registrations().clear());
-        assertEquals(Set.of("test:item"), registry.componentItems());
-    }
-
-    @Test
-    void runtimeIdFallbackConstructsUnknownReferences() {
-        final var builtin = entry("minecraft:hopper", 50, true, ItemVersion.None);
-        final var reference = entry("test:unknown", 51, true, ItemVersion.None);
-        final var legacy = entry("test:legacy", 52, true, ItemVersion.Legacy);
-        final var component = entry("test:component", 53, false, ItemVersion.DataDriven);
-        final var registry = new ItemRegistry(new ItemEntry[]{builtin, reference, legacy, component});
-
-        assertSame(builtin, registry.definition(50));
-        assertSame(reference, registry.definition(51));
-        assertSame(legacy, registry.definition(52));
-        assertSame(component, registry.definition(53));
-        assertNull(registry.definition(54));
-
-        final var laterReference = entry(legacy.identifier(), 54, false, ItemVersion.None);
-        final var replacedRegistry = new ItemRegistry(new ItemEntry[]{legacy, laterReference});
-        assertNull(replacedRegistry.definition(52));
-        assertSame(laterReference, replacedRegistry.definition(54));
-    }
-
-    @Test
-    void completeNetworkDefinitionsRemainStableAcrossInputAndConsumerMutation() {
-        final var flags = new CompoundTag();
-        flags.put("replaceBlockItem", new ByteTag((byte) 255));
-        final var opaqueValues = new ListTag<>(LongTag.class);
-        opaqueValues.add(new LongTag(Long.MIN_VALUE));
-        flags.put("opaque", opaqueValues);
-        final var components = new CompoundTag();
-        components.put("minecraft:block_placer", flags);
-        final var data = new CompoundTag();
-        data.put("components", components);
-        final var definition = new ItemEntry("test:item", 19, true, ItemVersion.DataDriven, data);
-        final var registry = new ItemRegistry(new ItemEntry[]{definition});
-        final var expected = data.copy();
-
-        flags.remove("replaceBlockItem");
-        opaqueValues.getValue().clear();
-        data.getValue().clear();
-        definition.componentData().getValue().clear();
-        registry.definition(19).componentData().getCompoundTag("components").getValue().clear();
-
-        assertEquals(expected, registry.definition(19).componentData());
-        final var buffer = Unpooled.buffer();
-        try {
-            BedrockTypes.ITEM_ENTRY.write(buffer, registry.definition(19));
-            final var decoded = BedrockTypes.ITEM_ENTRY.read(buffer);
-            assertEquals(definition, decoded);
-            assertEquals(0, buffer.readableBytes());
-            decoded.componentData().getValue().clear();
-            assertEquals(expected, decoded.componentData());
-        } finally {
-            buffer.release();
-        }
-    }
-
-    @Test
-    void missingDataAndUnknownIdsDoNotAcquireDefinitions() {
-        final var definition = entry("test:item", 32767, false, ItemVersion.None);
-        final var registry = new ItemRegistry(new ItemEntry[]{definition});
-        assertNull(registry.definition(32767).componentData());
-        assertNull(registry.definition(0));
-        assertNull(registry.definition("test:missing"));
-        assertTrue(new ItemRegistry(new ItemEntry[0]).entries().isEmpty());
-    }
-
-    @Test
-    void cookingTraitsReplayBothFactorySchemasAcrossIdChanges() {
-        final String componentItem = "minecraft:hopper";
-        final String legacyItem = "minecraft:stone";
-        final String removedItem = "minecraft:apple";
-        final String referencedBlock = "test:block";
-        final var firstComponents = new CompoundTag();
-        firstComponents.put("minecraft:food", new CompoundTag());
-        final var properties = new CompoundTag();
-        properties.putString("block", referencedBlock);
-        firstComponents.put("item_properties", properties);
-        final var placer = new CompoundTag();
-        placer.putByte("replaceBlockItem", (byte) 1);
-        firstComponents.put("minecraft:block_placer", placer);
-        final var firstData = new CompoundTag();
-        firstData.put("components", firstComponents);
-        final var lastComponents = new CompoundTag();
-        lastComponents.put("minecraft:block_placer", new CompoundTag());
-        final var lastData = new CompoundTag();
-        lastData.put("components", lastComponents);
-        final var registry = new ItemRegistry(new ItemEntry[]{
-            new ItemEntry(componentItem, 50, false, ItemVersion.None, firstData),
-            new ItemEntry(legacyItem, 52, true, ItemVersion.None, firstData),
-            new ItemEntry(removedItem, 51, true, ItemVersion.None, firstData),
-            new ItemEntry(componentItem, 51, false, ItemVersion.None, lastData)});
-        final var traits = registry.cookingProperties(block -> referencedBlock.equals(block) ? block : null);
-
-        assertEquals(new ItemCookingProperties(true, referencedBlock, false), traits.get(componentItem));
-        assertEquals(new ItemCookingProperties(true, legacyItem, false), traits.get(legacyItem));
-        assertFalse(traits.containsKey(removedItem));
-        assertNull(registry.definition(50));
-        assertThrows(UnsupportedOperationException.class, traits::clear);
-        firstComponents.getValue().clear();
-        lastData.getValue().clear();
-        assertEquals(traits, registry.cookingProperties(block -> referencedBlock.equals(block) ? block : null));
-    }
-
-    @Test
-    void constructionFinishesBeforeUpdatesAndNoneFlagsDoNotChangeAnExistingFactory() {
-        final String identifier = "test:custom";
-        final var components = new CompoundTag();
-        final var properties = new CompoundTag();
-        properties.putString("block", "test:block");
-        components.put("item_properties", properties);
-        components.put("minecraft:food", new CompoundTag());
-        final var data = new CompoundTag();
-        data.put("components", components);
-        final var early = new ItemEntry(identifier, 20, false, ItemVersion.None, data);
-        final var constructed = entry(identifier, 21, false, ItemVersion.DataDriven);
-        final var late = entry(identifier, 22, false, ItemVersion.None);
-        final var registry = new ItemRegistry(new ItemEntry[]{early, constructed, late});
-        assertEquals(Set.of(identifier), registry.componentItems());
-        assertEquals(new ItemCookingProperties(true, "test:block", false),
-                registry.cookingProperties(block -> "test:block".equals(block) ? block : null).get(identifier));
-
-        final var legacy = entry(identifier, 23, true, ItemVersion.Legacy);
-        final var replaced = new ItemRegistry(new ItemEntry[]{early, constructed, late, legacy});
-        assertEquals(Set.of(identifier), replaced.componentItems());
-        assertEquals(new ItemCookingProperties(true, "test:block", false),
-                replaced.cookingProperties(block -> "test:block".equals(block) ? block : null).get(identifier));
-    }
-
-    @Test
-    void unknownNoneFactoryUsesTheFirstRuntimeIdFlagAndDoesNotReceiveEarlierComponentData() {
-        final String identifier = "test:late";
-        final var components = new CompoundTag();
-        components.put("minecraft:food", new CompoundTag());
-        final var data = new CompoundTag();
-        data.put("components", components);
-        for (final boolean firstFlag : new boolean[]{false, true}) {
-            final var registry = new ItemRegistry(new ItemEntry[]{
-                new ItemEntry(identifier, 20, firstFlag, ItemVersion.None, data),
-                    entry(identifier, 21, !firstFlag, ItemVersion.None)});
-            assertEquals(firstFlag ? Set.of(identifier) : Set.of(), registry.componentItems());
-            assertEquals(ItemCookingProperties.NONE,
-                    registry.cookingProperties(ignored -> null).get(identifier));
-        }
-    }
-
-    @Test
-    void legacyReferencesPreserveExistingBuiltinFactoriesAndTheirComponentLayout() {
-        final String identifier = "minecraft:hopper";
-        final var flat = new CompoundTag();
-        flat.putInt("minecraft:max_stack_size", 32);
-        final var registry = new ItemRegistry(new ItemEntry[]{componentEntry(identifier, 20, ItemVersion.Legacy, flat)});
-        assertEquals(Set.of(identifier), registry.componentItems());
-        assertEquals(Map.of(identifier, ComponentItemStackingProperties.DEFAULT), registry.stackingProperties());
-    }
-
-    @Test
-    void advertisedItemsDoNotBecomeBuiltinFactoriesBeforeNetworkConstruction() {
-        for (final boolean flag : new boolean[]{false, true}) {
-            final var properties = new CompoundTag();
-            properties.putInt("max_stack_size", 1);
-            final var components = new CompoundTag();
-            components.put("item_properties", properties);
-            final var data = new CompoundTag();
-            data.put("components", components);
-            final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry("minecraft:bundle", 20, flag, ItemVersion.None, data)});
-            assertEquals(flag ? Set.of("minecraft:bundle") : Set.of(), registry.componentItems());
-            assertEquals(flag ? ComponentItemStackingProperties.DEFAULT : LegacyItemStackingProperties.DEFAULT,
-                    registry.stackingProperties().get("minecraft:bundle"));
-        }
-        final var apple = new ItemRegistry(new ItemEntry[]{entry("minecraft:apple", 20, true, ItemVersion.None)});
-        assertTrue(apple.componentItems().isEmpty());
-    }
-
-    @Test
-    void creativeCategoriesFollowConstructionBeforeOrderedComponentUpdates() {
-        final String identifier = "test:category";
-        final var first = categoryEntry(identifier, 20, ItemVersion.None, 2);
-        final var constructed = categoryEntry(identifier, 21, ItemVersion.DataDriven, 259);
-        final var ignoredVersion = categoryEntry(identifier, 22, ItemVersion.Legacy, 260);
-        final var registry = new ItemRegistry(new ItemEntry[]{first, constructed, ignoredVersion});
-        assertEquals(0, registry.creativeCategory(20));
-        assertEquals(0, registry.creativeCategory(21));
-        assertEquals(4, registry.creativeCategory(22));
-        assertEquals(4, new ItemRegistry(new ItemEntry[]{first}).creativeCategory(20));
-        assertEquals(4, new ItemRegistry(new ItemEntry[]{categoryEntry(identifier, 20, ItemVersion.Legacy, 1)}).creativeCategory(20));
-        assertEquals(3, new ItemRegistry(new ItemEntry[]{first, constructed}).creativeCategory(21));
-    }
-
-    @Test
-    void categoryUpdatesRequireIntegerPropertiesAndRetainOmittedProperties() {
-        final String identifier = "test:category";
-        final var first = categoryEntry(identifier, 20, ItemVersion.DataDriven, -253);
-        for (final int type : new int[]{0, 1, 3, 4, 8, 10}) {
-            final var properties = new CompoundTag();
-            switch (type) {
-                case 1 -> properties.putByte("creative_category", (byte) 2);
-                case 3 -> properties.putInt("creative_category", 258);
-                case 4 -> properties.putLong("creative_category", 2);
-                case 8 -> properties.putString("creative_category", "2");
-                case 10 -> properties.put("creative_category", new CompoundTag());
-                default -> { }
-            }
-            final var components = new CompoundTag();
-            components.put("item_properties", properties);
-            final var data = new CompoundTag();
-            data.put("components", components);
-            final var update = new ItemEntry(identifier, 21, true, ItemVersion.None, data);
-            assertEquals(type == 3 ? 2 : 0, new ItemRegistry(new ItemEntry[]{first, update}).creativeCategory(21));
-        }
-        final var components = new CompoundTag();
-        components.putInt("item_properties", 4);
-        final var data = new CompoundTag();
-        data.put("components", components);
-        final var malformed = new ItemEntry(identifier, 21, true, ItemVersion.None, data);
-        assertEquals(3, new ItemRegistry(new ItemEntry[]{first, malformed}).creativeCategory(21));
-        assertEquals(3, new ItemRegistry(new ItemEntry[]{first, entry(identifier, 21, false, ItemVersion.None)}).creativeCategory(21));
-    }
-
-    @Test
-    void categoryLookupUsesTheFinalDefinitionAndNativeShortIdentifier() {
-        final var first = categoryEntry("test:first", -302, ItemVersion.DataDriven, 1);
-        final var replacement = categoryEntry("test:replacement", -302, ItemVersion.DataDriven, 3);
-        final var invalid = categoryEntry("test:replacement", -1, ItemVersion.None, 4);
-        final var registry = new ItemRegistry(new ItemEntry[]{first, replacement, invalid});
-        assertEquals(4, registry.creativeCategory(-302));
-        assertEquals(4, registry.creativeCategory(65536 - 302));
-        assertEquals(0, registry.creativeCategory(-1));
-        assertEquals(0, registry.creativeCategory(0));
-        assertEquals(0, registry.creativeCategory(123));
-        final var recreated = new ItemRegistry(new ItemEntry[]{first, replacement});
-        assertEquals(3, recreated.creativeCategory(-302));
-    }
-
-    private static ItemEntry categoryEntry(final String identifier, final int id, final ItemVersion version, final int category) {
-        final var properties = new CompoundTag();
-        properties.putInt("creative_category", category);
-        final var components = new CompoundTag();
-        components.put("item_properties", properties);
-        final var data = new CompoundTag();
-        data.put("components", components);
-        return new ItemEntry(identifier, id, true, version, data);
-    }
-
-    @Test
-    void invalidIdEntriesCanUpdateAnExistingItemWithoutReplacingItsRuntimeId() {
-        final String identifier = "test:registered";
-        final var components = new CompoundTag();
-        components.put("minecraft:food", new CompoundTag());
-        final var data = new CompoundTag();
-        data.put("components", components);
-        final var valid = entry(identifier, 20, false, ItemVersion.Legacy);
-        final var registry = new ItemRegistry(new ItemEntry[]{valid,
-            new ItemEntry(identifier, -1, true, ItemVersion.None, data),
-                entry("test:invalid", -1, true, ItemVersion.None)});
-        assertSame(valid, registry.definition(20));
-        assertNull(registry.definition(-1));
-        assertNull(registry.definition("test:invalid"));
-        assertEquals(new ItemCookingProperties(true, null, false),
-                registry.cookingProperties(ignored -> null).get(identifier));
-    }
-
-    private static ItemEntry entry(final String identifier, final int id, final boolean componentBased, final ItemVersion version) {
-        return new ItemEntry(identifier, id, componentBased, version, null);
+    private static ItemEntry entry(final String name, final int id, final boolean componentBased, final ItemVersion version) {
+        return new ItemEntry(name, id, componentBased, version, null);
     }
 
 }

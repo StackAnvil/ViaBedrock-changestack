@@ -51,7 +51,7 @@ public final class CookingRecipeCatalog {
 
     private static BedrockItem output(final ItemRewriter items, final CraftingDataStorage data) {
         final BedrockItem output = ((ShapelessRecipe) data.recipe()).getResults().getFirst();
-        final var definition = items.getItemRegistry().definition(output.identifier());
+        final var definition = items.getItemRegistry().definition(output);
         return output.isEmpty() || definition == null || "minecraft:air".equals(definition.identifier()) ? null : output;
     }
 

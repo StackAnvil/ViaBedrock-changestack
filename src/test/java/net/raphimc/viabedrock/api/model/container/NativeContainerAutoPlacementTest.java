@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import java.util.Set;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
@@ -17,6 +18,33 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import java.util.Arrays;
 
 final class NativeContainerAutoPlacementTest {
+
+    @org.junit.jupiter.api.Test
+    void retainsLockedMenuItemsAndTheirNetworkIdentitiesDuringOneItemPlacement() {
+        final var source = new ChestContainer(null, (byte) 6, null, null, 27);
+        final var inventory = new Player();
+        final var binding = new NativeContainerAutoPlacement.Binding(source, 7, 8);
+        for (final int mode : new int[]{1, 2, 127, 128, 255}) {
+            final var tag = new CompoundTag();
+            tag.putByte("minecraft:item_lock", (byte) mode);
+            final var from = item(4, 1008);
+            from.setTag(tag);
+            final var to = item(3, 2012);
+            to.setTag(tag.copy());
+            source.items[0] = from;
+            inventory.put(0, to);
+            final var plan = NativeContainerAutoPlacement.plan(binding, source, 7, 8, 0, inventory, 64,
+                    NativeContainerAutoPlacementTest::matches);
+            org.junit.jupiter.api.Assertions.assertEquals(source.requestSlotInfo(0, 1008), plan.action().source());
+            org.junit.jupiter.api.Assertions.assertEquals(inventory.requestSlotInfo(0, 2012), plan.action().destination());
+            org.junit.jupiter.api.Assertions.assertEquals(3, plan.transfer().sourceAfter().amount());
+            org.junit.jupiter.api.Assertions.assertEquals(4, plan.transfer().destinationAfter().amount());
+            org.junit.jupiter.api.Assertions.assertEquals(mode, plan.transfer().sourceAfter().itemLockMode());
+            org.junit.jupiter.api.Assertions.assertEquals(mode, plan.transfer().destinationAfter().itemLockMode());
+            org.junit.jupiter.api.Assertions.assertEquals(4, from.amount());
+            org.junit.jupiter.api.Assertions.assertEquals(3, to.amount());
+        }
+    }
 
     @org.junit.jupiter.api.Test
     void plansOneItemFromRealProvidersWithoutTouchingTheCursor() {
@@ -164,7 +192,7 @@ final class NativeContainerAutoPlacementTest {
         }
 
         @Override
-        protected boolean canPlaceItem(final int slot, final BedrockItem item) {
+        public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
             return slot != this.forbidden;
         }
     }

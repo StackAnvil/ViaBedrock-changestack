@@ -565,16 +565,22 @@ class NativeCookingUiStateTest {
         storage.put(NativeCookingUiState.class, state);
         final var items = mock(ItemRewriter.class);
         storage.put(ItemRewriter.class, items);
-        final var registry = new ItemRegistry(new ItemEntry[]{entry(2, "test:input"), entry(4, "minecraft:output_food"),
-                entry(5, "test:block"), entry(6, "test:item"), entry(7, "other:output_food")});
+        final var entries = new ArrayList<>(List.of(entry(2, "test:input"), entry(4, "minecraft:output_food"),
+                entry(5, "test:block"), entry(6, "test:item"), entry(7, "other:output_food")));
+        final var defaults = new ItemRegistry(new ItemEntry[0]);
+        // Relocate builtin owners so these fixture IDs belong to the advertised custom definitions.
+        for (final int id : new int[]{2, 4, 5, 6, 7}) {
+            entries.add(new ItemEntry(defaults.identifier(id), 30000 + id, false, ItemVersion.None, null));
+        }
+        final var registry = new ItemRegistry(entries.toArray(ItemEntry[]::new));
         when(items.getItemRegistry()).thenReturn(registry);
         when(items.cookingProperties(any())).thenAnswer(call -> switch (((BedrockItem) call.getArgument(0)).identifier()) {
             case 4 -> new ItemCookingProperties(true, null, false);
             case 5 -> new ItemCookingProperties(false, "test:block", false);
             default -> ItemCookingProperties.NONE;
         });
-        when(items.createNetworkItem(anyInt(), anyShort(), anyByte(), anyInt())).thenAnswer(call -> registry.createNetworkItem(
-                call.getArgument(0), call.getArgument(1), call.getArgument(2), null, () -> null));
+        when(items.createDefinitionItem(any(), anyInt(), anyInt())).thenAnswer(call -> registry.createDefinitionItem(
+                call.getArgument(0), call.getArgument(1), call.getArgument(2), (definition, auxiliary) -> null));
         when(items.recipeKey(any())).thenAnswer(call -> registry.recipeKey(call.getArgument(0), null));
         when(items.matchesRecipeStack(any(), any())).thenAnswer(call -> registry.recipeKey(call.getArgument(0), null)
                 .matches(registry.recipeKey(call.getArgument(1), null), _ -> null));

@@ -184,17 +184,17 @@ public final class HorseContainer extends Container {
     }
 
     @Override
-    protected boolean canPlaceItem(final int slot, final BedrockItem item) {
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        if (amount < 0 || amount > item.amount() || this.javaSlot(slot) < 0) {
+            return false;
+        }
         if (item.isEmpty()) {
             return true;
-        }
-        if (this.javaSlot(slot) < 0) {
-            return false;
         }
         if (slot >= this.equipmentSlots) {
             return true;
         }
-        final String identifier = this.user.get(ItemRewriter.class).getItems().inverse().get(item.identifier());
+        final String identifier = this.user.get(ItemRewriter.class).itemIdentifier(item);
         return this.acceptsEquipment(slot, identifier, item.data());
     }
 
@@ -219,7 +219,7 @@ public final class HorseContainer extends Container {
         final List<QuickMoveRange> ranges = new ArrayList<>();
         final BedrockItem item = source.container().getItem(source.bedrockSlot());
         for (int slot = 0; slot < this.equipmentSlots; slot++) {
-            if (this.getItem(slot).isEmpty() && this.canPlaceItem(slot, item)) {
+            if (this.getItem(slot).isEmpty() && this.canPlaceItem(slot, item, Math.min(item.amount(), this.maxStackSize(slot, item)))) {
                 ranges.add(new QuickMoveRange(this, slot, slot + 1, false));
                 break;
             }

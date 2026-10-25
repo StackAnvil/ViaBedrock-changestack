@@ -41,7 +41,7 @@ class ItemFoodPropertiesTest {
     }
 
     @Test
-    void retainsFoodAcrossOmittedUpdatesAndDropsDefinitionsThatLoseTheirRegistryIdentity() {
+    void retainsFoodAcrossOmittedUpdatesAndNumericCollisions() {
         final CompoundTag components = new CompoundTag();
         final CompoundTag food = new CompoundTag();
         food.putBoolean("can_always_eat", true);
@@ -58,7 +58,8 @@ class ItemFoodPropertiesTest {
             new ItemEntry("test:first", 1, true, ItemVersion.DataDriven, data),
             new ItemEntry("test:second", 1, true, ItemVersion.DataDriven, null)
         });
-        assertFalse(replaced.foodProperties().containsKey("test:first"));
+        assertEquals(new ItemFoodProperties(true, true), replaced.foodProperties().get("test:first"));
+        assertEquals(ItemFoodProperties.NONE, replaced.foodProperties().get("test:second"));
     }
 
 }

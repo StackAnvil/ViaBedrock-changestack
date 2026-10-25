@@ -35,6 +35,7 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
@@ -127,7 +128,7 @@ class CompletedFramePositionTest {
     @Test
     void idleReversalMissingAndReplayedFramesKeepCurrentHistoryAndClockIdentity() throws Exception {
         try (Fixture fixture = new Fixture()) {
-            fixture.player.abilities().getOrCreateCacheLayer().setAbility(AbilitiesIndex.Flying, true);
+            fixture.player.abilities().abilityLayers().get(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Flying, true);
             final Position3f initial = fixture.player.position();
             final PlayerPrediction forward = prediction(10, new Position3f(0.0001F, 64F, 0F));
             fixture.accept(forward);
@@ -310,7 +311,7 @@ class CompletedFramePositionTest {
     @Test
     void ordinaryJavaWithoutNegotiationKeepsMovementAndFallbackVelocity() throws Exception {
         try (Fixture fixture = new Fixture(false)) {
-            fixture.player.abilities().getOrCreateCacheLayer().setAbility(AbilitiesIndex.Flying, true);
+            fixture.player.abilities().abilityLayers().get(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Flying, true);
             fixture.move(new Position3f(0.5F, 64F, -0.25F));
             fixture.accept(prediction(1, new Position3f(0.5001F, 64F, -0.25F)));
             final Input input = fixture.tick();
@@ -774,7 +775,7 @@ class CompletedFramePositionTest {
     void withdrawingPredictionCapabilityDiscardsPendingWithoutRebindingItsFrame() throws Exception {
         for (boolean tickWhileWithdrawn : new boolean[] {false, true}) {
             try (Fixture fixture = new Fixture()) {
-                fixture.player.abilities().getOrCreateCacheLayer().setAbility(AbilitiesIndex.Flying, true);
+                fixture.player.abilities().abilityLayers().get(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Flying, true);
                 fixture.accept(prediction(10, fixture.player.javaPosition()));
                 final Input accepted = fixture.tick();
                 assertEquals(10, fixture.predictions.clientFrame(accepted.tick()));

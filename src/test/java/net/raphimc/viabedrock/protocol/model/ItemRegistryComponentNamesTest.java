@@ -75,7 +75,7 @@ class ItemRegistryComponentNamesTest {
         final String replacement = "names:replacement";
         final var reused = new ItemRegistry(new ItemEntry[]{entry,
             new ItemEntry(replacement, 20, true, ItemVersion.None, data)});
-        assertNull(reused.componentDescription(identifier));
+        assertEquals(selected, reused.componentDescription(identifier));
         assertNotNull(reused.componentDescription(replacement));
         assertNotEquals(next.componentDescription(identifier), reused.componentDescription(replacement));
         assertEquals(selected, registry.componentDescription(identifier));

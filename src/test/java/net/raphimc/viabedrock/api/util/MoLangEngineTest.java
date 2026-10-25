@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.api.util;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.redlance.mocha.parser.ParseException;
+import org.redlance.mocha.parser.ast.CallExpression;
 import com.google.gson.JsonParser;
 import org.redlance.mocha.runtime.Scope;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
@@ -24,6 +25,50 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MoLangEngineTest {
+
+    @Test
+    void preservesTheResultPointerWhenStoringNumericConstantsInTemporaries() throws Exception {
+        final var group = MoLangEngine.createEvaluation(scope());
+        assertEquals(0, group.eval("return (t.x=3);").getAsNumber());
+        assertEquals(7, group.eval("v.seed=0;return 7;").getAsNumber());
+        assertEquals(99, group.eval("99").getAsNumber());
+        assertEquals(7, group.eval("return (t.x=1+2);").getAsNumber());
+        assertEquals(3, group.eval("t.x").getAsNumber());
+        assertEquals(4, group.eval("return (t.x=4);").getAsNumber());
+        assertEquals(1, group.eval("return (t.x='a'=='a');").getAsNumber());
+    }
+
+    @Test
+    void snapshotsOperandsWhileKeepingTheSelectedVariableSlotLive() throws Exception {
+        final var group = MoLangEngine.createEvaluation(scope());
+        assertFalse(group.eval("t.x=2;return t.x==(t.x=3);").getAsBoolean());
+        assertFalse(group.eval("t.x=2;return (t.y=t.x)==(t.x=3);").getAsBoolean());
+        assertEquals(3, group.eval("t.x=2;return t.x+(1?(t.x=3):0);").getAsNumber());
+        assertEquals(3, group.eval("t.x").getAsNumber());
+    }
+
+    @Test
+    void preservesBranchAndLoopResultsAcrossScopesAndJumps() throws Exception {
+        final var group = MoLangEngine.createEvaluation(scope());
+        assertEquals(2, group.eval("loop(2,{break;});return (t.z=4);").getAsNumber());
+        assertEquals(2, group.eval("loop(2,{continue;});return (t.z=4);").getAsNumber());
+        assertEquals(0, group.eval("t.x=2;loop(2,{t.y=(t.z=3);});return t.y;").getAsNumber());
+        assertEquals(2, group.eval("t.x=2;loop(2,{t.y=(t.z=3);continue;});return t.y;").getAsNumber());
+        assertEquals(0, group.eval("t.x=2;return (t.y={t.z=3;});").getAsNumber());
+        assertEquals(3, group.eval("t.z").getAsNumber());
+        assertEquals(3, group.eval("t.x=0;t.x?2;return (t.x=3);").getAsNumber());
+        assertEquals(0, group.eval("t.y=t.missing??(t.x=3);return t.y;").getAsNumber());
+    }
+
+    @Test
+    void retainsGroupingByOccurrenceWithoutChangingTheEvaluationTree() throws Exception {
+        final var syntax = MoLangParser.parseSyntax("first(v.a=1,(v.a=1));");
+        final var call = (CallExpression) syntax.expressions().getFirst();
+        assertEquals(call.arguments().getFirst(), call.arguments().getLast());
+        assertFalse(syntax.isParenthesized(call.arguments().getFirst()));
+        assertTrue(syntax.isParenthesized(call.arguments().getLast()));
+        assertEquals(MoLangParser.parse("first(v.a=1,(v.a=1));"), syntax.expressions());
+    }
 
     @Test
     void resolvesDottedResourceAliasesAsOneNameWithoutChangingNumericExpressions() throws Exception {
@@ -126,6 +171,14 @@ class MoLangEngineTest {
                 nativeScope.set("variable", variables);
                 nativeScope.set("v", variables);
                 final var group = MoLangEngine.createEvaluation(nativeScope);
+                final var input = row.getAsJsonObject("input");
+                final var uv = input.getAsJsonObject("uv");
+                // Native billboard sampling executes these programs before direction.
+                for (final var fields : List.of(input.getAsJsonArray("size"), uv.getAsJsonArray("uv"), uv.getAsJsonArray("uv_size"))) {
+                    for (final var field : fields) {
+                        group.eval(field.getAsString());
+                    }
+                }
                 final var expected = sample.getAsJsonObject().getAsJsonArray("direction");
                 for (int axis = 0; axis < 3; axis++) {
                     assertEquals(expected.get(axis).getAsFloat(), group.eval(expressions.get(axis).getAsString()).getAsNumber(), expressions.toString());

@@ -46,6 +46,16 @@ final class BuiltinItemAliases {
         return redirected != null && metadataRedirect ? new NativeItemName(target.identifier(), 0) : target;
     }
 
+    /** Prove that canonical Item selection does not need an unavailable Block auxiliary. */
+    static boolean metadataIndependent(final String identifier) {
+        final String redirected = TABLES.redirects.get(identifier);
+        if (redirected == null && TABLES.redirects.keySet().stream().anyMatch(key -> key.startsWith(identifier + ':'))) {
+            return false;
+        }
+        final NativeItemName target = redirected != null ? NativeItemName.parse(redirected, 0) : new NativeItemName(identifier, 0);
+        return !TABLES.callbacks.containsKey(target.identifier());
+    }
+
     private static String redirect(final String name) {
         // These getters apply one exact redirect, without legacy-name parsing or qualification.
         return TABLES.redirects.getOrDefault(name, name);

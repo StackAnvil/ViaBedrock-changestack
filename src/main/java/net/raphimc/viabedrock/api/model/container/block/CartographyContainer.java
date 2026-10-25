@@ -102,7 +102,7 @@ public final class CartographyContainer extends InputContainer {
     }
 
     private String identifier(final BedrockItem item) {
-        return this.user.get(ItemRewriter.class).getItems().inverse().get(item.identifier());
+        return this.user.get(ItemRewriter.class).itemIdentifier(item);
     }
 
     @Override

@@ -6,6 +6,8 @@
 package net.raphimc.viabedrock.api.model.container;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
@@ -25,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -92,6 +95,7 @@ class CookingRecipeInputsTest {
                     (short) call.getArgument(1) == 4 ? null : state);
             when(blocks.registeredRuntimeId(state)).thenReturn(0);
             when(blocks.blockItemNumericId(0)).thenReturn(owner);
+            when(blocks.blockItemRecipeDescriptor(0)).thenReturn(new BlockItemDescriptor(owner, (short) 11));
             final var inputs = CookingRecipeInputs.expand(user,
                     new ItemDescriptor.ItemNameDescriptor(name, row.get("metadata").getAsInt()));
             assertEquals(row.getAsJsonArray("expanded").size(), inputs.size(), row::toString);
@@ -107,9 +111,29 @@ class CookingRecipeInputsTest {
     }
 
     @Test
+    void namedDefinitionKeepsItsAssociationWhenNumericOwnershipDiffers() throws Exception {
+        final String name = "test:block_collision";
+        final String blockName = "minecraft:stone";
+        final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry(name, 4, false, ItemVersion.Legacy, null)});
+        final var user = user(registry, Map.of(name, new ItemCookingProperties(false, blockName, false)));
+        final var blocks = user.get(BlockStateRewriter.class);
+        final var state = blockState(blockName, "y");
+        when(blocks.blockItemState(eq(blockName), anyShort())).thenReturn(state);
+        when(blocks.registeredRuntimeId(state)).thenReturn(11);
+        when(blocks.blockItemNumericId(11)).thenReturn(1);
+        when(blocks.blockItemRecipeDescriptor(11)).thenReturn(new BlockItemDescriptor(1, (short) 0));
+        final var input = CookingRecipeInputs.expand(user, new ItemDescriptor.ItemNameDescriptor(name, 3)).getFirst();
+        assertSame(registry.definition(1), input.definition());
+        assertEquals(1, input.amount());
+        assertEquals(0, input.data());
+        assertEquals(11, input.blockRuntimeId());
+        assertTrue(input.hasBlockState());
+    }
+
+    @Test
     void declaredBlockVariantAdmitsTheDescriptorButTheExpandedQueryUsesItsDefaultBlock() throws Exception {
         final String name = "test:pillar";
-        final int id = -819;
+        final int id = -30000;
         final var user = user(new ItemRegistry(new ItemEntry[]{new ItemEntry(name, id, false, ItemVersion.Legacy, null)}),
                 Map.of(name, new ItemCookingProperties(false, name, false)));
         final var blocks = user.get(BlockStateRewriter.class);
@@ -119,8 +143,8 @@ class CookingRecipeInputsTest {
                 (short) call.getArgument(1) == 3 ? variantBlock : defaultBlock);
         when(blocks.registeredRuntimeId(defaultBlock)).thenReturn(0);
         when(blocks.blockItemNumericId(0)).thenReturn(id & 0xFFFF);
-        when(blocks.blockItemRecipeDescriptor(0)).thenReturn(new BlockItemDescriptor(1074, (short) 0));
-        when(blocks.blockItemRecipeDescriptor(1)).thenReturn(new BlockItemDescriptor(1074, (short) 3));
+        when(blocks.blockItemRecipeDescriptor(0)).thenReturn(new BlockItemDescriptor(30255, (short) 0));
+        when(blocks.blockItemRecipeDescriptor(1)).thenReturn(new BlockItemDescriptor(30255, (short) 3));
         final var query = CookingRecipeInputs.expand(user, new ItemDescriptor.ItemNameDescriptor(name, 3)).getFirst();
         assertTrue(query.hasBlockState());
         assertEquals(0, query.blockRuntimeId());
@@ -149,6 +173,28 @@ class CookingRecipeInputsTest {
         assertThrows(UnsupportedOperationException.class, inputs::clear);
     }
 
+    @Test
+    void tagAndRestrictedMolangExpansionFilterDefinitionsBeforeDefaultConstruction() throws Exception {
+        final var components = new CompoundTag();
+        components.put("item_tags", new ListTag<>(List.of(new StringTag("test:crafting"))));
+        final var data = new CompoundTag();
+        data.put("components", components);
+        final var registry = new ItemRegistry(new ItemEntry[]{
+            new ItemEntry("minecraft:apple", 257, false, ItemVersion.Legacy, null),
+            new ItemEntry("test:collision", 257, true, ItemVersion.DataDriven, data)});
+        final var selected = registry.definition("test:collision");
+        assertSame(selected, registry.definition(257));
+        final var user = user(registry);
+        for (final var descriptor : List.of(new ItemDescriptor.ItemTagDescriptor("test:crafting"),
+                new ItemDescriptor.MolangDescriptor("q.any_tag('test:crafting')", 13))) {
+            final var inputs = CookingRecipeInputs.expand(user, descriptor);
+            assertEquals(1, inputs.size());
+            assertSame(selected, inputs.getFirst().definition());
+            assertEquals(0, inputs.getFirst().data());
+            assertEquals(1, inputs.getFirst().amount());
+        }
+    }
+
     private static UserConnection user(final ItemRegistry registry) throws Exception {
         return user(registry, Map.of());
     }
@@ -157,7 +203,10 @@ class CookingRecipeInputsTest {
         final var user = mock(UserConnection.class);
         final var items = mock(ItemRewriter.class, CALLS_REAL_METHODS);
         final var blocks = mock(BlockStateRewriter.class);
-        for (final var fieldValue : Map.of("registry", registry, "items", registry.ids(), "cookingProperties", properties).entrySet()) {
+        final var context = spy(registry);
+        doAnswer(call -> properties.getOrDefault(((net.raphimc.viabedrock.protocol.model.NativeItemDefinitions.Definition<?>)
+                call.getArgument(0)).identifier(), ItemCookingProperties.NONE).blockIdentifier()).when(context).associatedBlock(any());
+        for (final var fieldValue : Map.of("registry", context, "items", registry.ids()).entrySet()) {
             final var field = ItemRewriter.class.getDeclaredField(fieldValue.getKey());
             field.setAccessible(true);
             field.set(items, fieldValue.getValue());

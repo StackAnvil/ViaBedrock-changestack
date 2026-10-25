@@ -52,6 +52,7 @@ public class GameSessionStorage extends StoredObject {
     private boolean emoteChatMuted;
     private boolean commandsEnabled;
     private boolean inventoryServerAuthoritative;
+    private boolean itemRegistryReceived;
     private boolean blockBreakingServerAuthoritative;
 
     private boolean immutableWorld;
@@ -174,6 +175,14 @@ public class GameSessionStorage extends StoredObject {
 
     public void setCommandsEnabled(final boolean commandsEnabled) {
         this.commandsEnabled = commandsEnabled;
+    }
+
+    public boolean isItemRegistryReceived() {
+        return this.itemRegistryReceived;
+    }
+
+    public void setItemRegistryReceived(final boolean itemRegistryReceived) {
+        this.itemRegistryReceived = itemRegistryReceived;
     }
 
     public boolean isInventoryServerAuthoritative() {

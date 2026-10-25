@@ -35,6 +35,7 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
@@ -612,7 +613,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             vehicles.invalidate(this);
         }
 
-        final PlayerAbilities.AbilitiesLayer abilitiesLayer = this.abilities.getOrCreateCacheLayer();
+        final PlayerAbilities.AbilitiesLayer abilitiesLayer = this.abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.CustomCache);
         switch (this.javaGameMode) {
             case CREATIVE -> {
                 abilitiesLayer.setAbility(AbilitiesIndex.Invulnerable, true);

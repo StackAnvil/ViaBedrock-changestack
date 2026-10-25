@@ -159,7 +159,7 @@ public final class CraftingDataReader {
             return false;
         }
         for (final BedrockItem result : results) {
-            final String identifier = items.getItems().inverse().get(result.identifier());
+            final String identifier = items.itemIdentifier(result);
             if (result.isEmpty() || identifier == null || "minecraft:air".equals(identifier)) {
                 return false;
             }

@@ -11,18 +11,21 @@ package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import org.junit.jupiter.api.Test;
 
-import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.mockito.Mockito.*;
 
 class ItemRewriterBlockEntityItemTest {
 
     @Test
-    void storedItemAuxiliaryDataSurvivesContainerAndProjectileDecoding() {
+    void storedItemAuxiliaryDataSurvivesContainerAndProjectileDecoding() throws Exception {
+        final var items = items();
         final CompoundTag stored = new CompoundTag();
         stored.putString("Name", "minecraft:arrow");
         stored.putByte("Count", (byte) 1);
@@ -31,18 +34,20 @@ class ItemRewriterBlockEntityItemTest {
         stored.put("tag", nested);
         for (short data : new short[]{0, 15, 42, Short.MAX_VALUE}) {
             stored.putShort("Damage", data);
-            final BedrockItem decoded = ItemRewriter.itemFromTag(stored, Map.of("minecraft:arrow", 357));
-            assertEquals(data, decoded.data());
+            final BedrockItem decoded = items.bedrockItemStack(stored);
+            assertEquals(data == Short.MAX_VALUE ? 0 : data, decoded.data());
             assertEquals(1, decoded.amount());
-            assertSame(nested, decoded.tag());
+            assertNotSame(nested, decoded.tag());
+            assertEquals(nested, decoded.tag());
             assertEquals(data, stored.getShort("Damage"));
         }
         stored.remove("Damage");
-        assertEquals(0, ItemRewriter.itemFromTag(stored, Map.of("minecraft:arrow", 357)).data());
+        assertEquals(0, items.bedrockItemStack(stored).data());
     }
 
     @Test
-    void lecternBookKeepsItsPagesWhenReadFromBlockEntity() {
+    void lecternBookKeepsItsPagesWhenReadFromBlockEntity() throws Exception {
+        final var items = items();
         final CompoundTag bookData = new CompoundTag();
         final ListTag<CompoundTag> pages = new ListTag<>(CompoundTag.class);
         final CompoundTag firstPage = new CompoundTag();
@@ -57,12 +62,24 @@ class ItemRewriterBlockEntityItemTest {
         book.putByte("Count", (byte) 1);
         book.put("tag", bookData);
 
-        final BedrockItem item = ItemRewriter.itemFromTag(book, Map.of("minecraft:writable_book", 244));
+        final BedrockItem item = items.bedrockItemStack(book);
 
-        assertEquals(244, item.identifier());
+        assertEquals(items.getItemRegistry().definition("minecraft:writable_book").id(), item.identifier());
         assertEquals(1, item.amount());
-        assertSame(bookData, item.tag());
+        assertNotSame(bookData, item.tag());
+        assertEquals(bookData, item.tag());
         assertEquals(2, ((ListTag<?>) item.tag().get("pages")).size());
+    }
+
+    private static ItemRewriter items() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var items = mock(ItemRewriter.class, CALLS_REAL_METHODS);
+        final var field = ItemRewriter.class.getDeclaredField("registry");
+        field.setAccessible(true);
+        field.set(items, new ItemRegistry(new ItemEntry[0]));
+        doReturn(user).when(items).user();
+        when(user.get(BlockStateRewriter.class)).thenReturn(mock(BlockStateRewriter.class));
+        return items;
     }
 
 }

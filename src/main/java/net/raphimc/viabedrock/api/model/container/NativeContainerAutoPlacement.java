@@ -42,7 +42,7 @@ public final class NativeContainerAutoPlacement {
             return null;
         }
         final var transfer = NativeContainerTransfer.plan(source, inventory.getItems(), maximumStackSize, canMerge,
-                slot -> inventory.canPlaceItem(slot, source)
+                slot -> inventory.canPlaceItem(slot, source, 1)
                         && (inventory.getItem(slot).isEmpty() || hasServerIdentity(inventory.getItem(slot))));
         if (transfer == null) {
             return null;

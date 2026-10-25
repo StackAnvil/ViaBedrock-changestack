@@ -39,6 +39,39 @@ import static org.mockito.Mockito.*;
 final class NativeContainerLegacyActionsTest {
 
     @Test
+    void transfersLockedMenuItemsWithBalancedTypedStateAndPreservesFailedSends() {
+        for (final int mode : new int[]{1, 2, 127, 128, 255}) {
+            final var fixture = new Fixture();
+            final var source = named(4);
+            source.tag().putByte("minecraft:item_lock", (byte) mode);
+            final var destination = named(3);
+            destination.setTag(source.tag().copy());
+            fixture.menu.setItem(9, source);
+            fixture.inventory.setItem(0, destination);
+            assertThrows(IllegalStateException.class, () -> fixture.actions.autoPlaceOne(9, item -> 64,
+                    NativeContainerLegacyActionsTest::matches, transaction -> {
+                        throw new IllegalStateException("Transport failed");
+                    }));
+            assertEquals(source, fixture.menu.getItem(9));
+            assertEquals(destination, fixture.inventory.getItem(0));
+            final var sent = new AtomicReference<BedrockInventoryTransaction>();
+            assertTrue(fixture.actions.autoPlaceOne(9, item -> 64, NativeContainerLegacyActionsTest::matches, sent::set));
+            final var debit = sent.get().actions().get(0);
+            final var credit = sent.get().actions().get(1);
+            assertEquals(4, debit.fromItem().amount());
+            assertEquals(3, debit.toItem().amount());
+            assertEquals(3, credit.fromItem().amount());
+            assertEquals(4, credit.toItem().amount());
+            assertEquals(mode, debit.toItem().itemLockMode());
+            assertEquals(mode, credit.toItem().itemLockMode());
+            assertEquals(3, fixture.menu.getItem(9).amount());
+            assertEquals(4, fixture.inventory.getItem(0).amount());
+            assertEquals(4, source.amount());
+            assertEquals(3, destination.amount());
+        }
+    }
+
+    @Test
     void sendsBalancedNormalTransactionAndReadsCorrectionsWithoutWaitingForModernResponses() {
         final var fixture = new Fixture();
         fixture.inventory.setItem(3, named(63));

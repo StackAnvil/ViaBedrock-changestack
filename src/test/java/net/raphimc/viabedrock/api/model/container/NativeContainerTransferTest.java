@@ -81,6 +81,31 @@ final class NativeContainerTransferTest {
         assertEquals(60, inventory[0].amount());
     }
 
+    @Test
+    void movesLockedMenuItemsIntoCompatiblePlayerStorageWithoutChangingTheInputs() {
+        final var properties = new ComponentItemStackingProperties(64, null, false, false);
+        for (final int mode : new int[]{1, 2, 127, 128, 255}) {
+            final var source = item(4);
+            final var tag = new CompoundTag();
+            tag.putByte("minecraft:item_lock", (byte) mode);
+            source.setTag(tag);
+            final var inventory = BedrockItem.emptyArray(36);
+            inventory[0] = source.copy();
+            inventory[0].setAmount(3);
+            final var plan = NativeContainerTransfer.plan(source, inventory, 64,
+                    (from, to) -> NativeItemStacking.canMerge(from, to, properties, BedrockItem::data, values -> Set.of()),
+                    slot -> true);
+            assertNotNull(plan);
+            assertEquals(0, plan.destinationSlot());
+            assertEquals(3, plan.sourceAfter().amount());
+            assertEquals(4, plan.destinationAfter().amount());
+            assertEquals(mode, plan.sourceAfter().itemLockMode());
+            assertEquals(mode, plan.destinationAfter().itemLockMode());
+            assertEquals(4, source.amount());
+            assertEquals(3, inventory[0].amount());
+        }
+    }
+
     private static BedrockItem item(final int count) {
         final var item = new BedrockItem(1);
         item.setAmount(count);

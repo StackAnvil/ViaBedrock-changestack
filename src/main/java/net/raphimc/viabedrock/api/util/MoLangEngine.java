@@ -53,7 +53,7 @@ public final class MoLangEngine {
         return createEvaluation(scope).eval(expressions);
     }
 
-    /** Creates a caller-owned evaluation group whose expressions share temporary variables. */
+    /** Creates a caller-owned group sharing temporary variables and the VM result slot. */
     public static Evaluation createEvaluation(final Scope scope) {
         return new Evaluation(scope);
     }
@@ -105,6 +105,7 @@ public final class MoLangEngine {
     public static final class Evaluation {
 
         private final Scope scope;
+        private final MoLangControlFlow.Result result = new MoLangControlFlow.Result();
 
         private Evaluation(final Scope scope) {
             this.scope = scope.copy();
@@ -129,7 +130,7 @@ public final class MoLangEngine {
         }
 
         public Value eval(final List<Expression> expressions) {
-            return MoLangControlFlow.evaluate(this.scope.copy(), expressions);
+            return MoLangControlFlow.evaluate(this.scope.copy(), expressions, this.result);
         }
 
         public Value eval(final List<Expression> expressions, final float current) {

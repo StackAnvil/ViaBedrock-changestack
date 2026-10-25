@@ -40,6 +40,17 @@ public class OffhandContainer extends InventorySubContainer {
     }
 
     @Override
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        if (!super.canPlaceItem(slot, item, amount)) {
+            return false;
+        }
+        if (this.getItem(slot).isEmpty() && amount > (item.isEmpty() ? 0 : this.maxStackSize(slot, item))) {
+            return false;
+        }
+        return item.isEmpty() || this.user.get(ItemRewriter.class).getItemRegistry().allowsOffhand(item);
+    }
+
+    @Override
     public FullContainerName getFullContainerName(final int slot) {
         return new FullContainerName(ContainerEnumName.OffhandContainer, null);
     }

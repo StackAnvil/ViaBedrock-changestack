@@ -186,13 +186,12 @@ public final class NativeCookingRecipeSelection {
             final BedrockItem from = sourceItems[source.index];
             final BedrockItem to = destinationItems[destination.index];
             if (from.isEmpty() || !unlocked(from) || !unlocked(to)
-                    || !destination.owner.canPlaceItem(destination.index, from)
                     || !to.isEmpty() && !this.canMerge.test(from, to)) {
                 return;
             }
             final int capacity = this.maximum.applyAsInt(to.isEmpty() ? from : to);
             final int count = Math.min(Math.min(requested, from.amount()), Math.min(255, capacity) - to.amount());
-            if (count <= 0) {
+            if (count <= 0 || !destination.owner.canPlaceItem(destination.index, from, count)) {
                 return;
             }
             this.transfers.add(new Transfer(source, destination, count));

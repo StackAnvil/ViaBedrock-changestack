@@ -10,6 +10,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import io.netty.buffer.Unpooled;
@@ -26,8 +27,11 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.*;
 
 class InventoryOptionsPacketTest {
@@ -94,6 +98,61 @@ class InventoryOptionsPacketTest {
             f.tracker.setCurrentContainerClosed(false);
             assertEquals(2, packets.size());
         }
+    }
+
+    @Test
+    void defaultLayoutsOpenTheBookWithoutReplacingRawPreferences() throws Exception {
+        for (final boolean crafting : new boolean[]{false, true}) {
+            for (final int layout : new int[]{0, 2, 3, 4, Integer.MAX_VALUE}) {
+                final var f = new Fixture();
+                f.preferences.applyInventory(new InventoryOptions(5, 2, false, 1, 1), crafting);
+                final var raw = new InventoryOptions(5, 2, false, crafting ? 1 : layout, crafting ? layout : 1);
+                final var packet = f.nativePacket(raw);
+                if (crafting) {
+                    f.tracker.setCurrentContainer(new CraftingTableContainer(f.user, (byte) 5, null, null));
+                }
+                InventoryPackets.handleInventoryOptions(packet);
+                assertArrayEquals(new boolean[]{true, false, false, false, false, false, false, false}, snapshot(packet));
+                assertEquals(new InventoryOptions(raw.leftTab(), raw.rightTab(), true, raw.inventoryLayout(), raw.craftingLayout()),
+                        f.preferences.changeJavaInventoryBook(crafting, true, true));
+                assertTrue(f.preferences.projectInventory(!crafting));
+                assertEquals(new InventoryOptions(raw.leftTab(), raw.rightTab(), false, raw.inventoryLayout(), raw.craftingLayout()),
+                        f.preferences.changeJavaInventoryBook(!crafting, false, false));
+            }
+        }
+    }
+
+    @Test
+    void layoutProjectionMatchesOriginalConstructorBindings() throws Exception {
+        final String fixture = System.getenv("STACKANVIL_NATIVE_PLAYER_LAYOUTS");
+        assumeTrue(fixture != null);
+        final var reference = JsonParser.parseString(Files.readString(Path.of(fixture))).getAsJsonObject();
+        int compared = 0;
+        for (final var value : reference.getAsJsonArray("rows")) {
+            final var row = value.getAsJsonObject();
+            final var input = row.getAsJsonArray("input");
+            final boolean crafting = input.get(6).getAsBoolean();
+            final int saved = input.get(crafting ? 4 : 3).getAsInt();
+            // Java projects the ordinary desktop layout, without the independent forced-layout profile.
+            // Negative values have no native layout binding; retain Java's existing projection for them.
+            if (input.get(5).getAsBoolean() || saved < 0) {
+                continue;
+            }
+            final var raw = new InventoryOptions(input.get(0).getAsInt(), input.get(1).getAsInt(),
+                    input.get(2).getAsBoolean(), input.get(3).getAsInt(), input.get(4).getAsInt());
+            for (final int previous : new int[]{1, 2}) {
+                final var preferences = new InventoryOptionsStorage();
+                preferences.applyInventory(new InventoryOptions(0, 0, false, previous, previous), crafting);
+                preferences.applyInventory(raw, crafting);
+                final var packet = new PacketWrapperImpl(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS, null, null);
+                preferences.writeJavaSettings(packet);
+                final var bindings = row.getAsJsonArray("bindings");
+                assertEquals(bindings.get(1).getAsBoolean() || bindings.get(2).getAsBoolean(), packet.get(Types.BOOLEAN, 0), input::toString);
+                assertEquals(raw, preferences.inventoryOptions());
+                compared++;
+            }
+        }
+        assertTrue(compared > 0);
     }
 
     @Test

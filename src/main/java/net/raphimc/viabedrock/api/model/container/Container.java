@@ -206,7 +206,7 @@ public abstract class Container {
                 return cursorBundle.insert(container, bedrockSlot);
             }
             final BedrockItem extracted = cursorBundle.selectedItem(false);
-            return container.canPlaceItem(bedrockSlot, extracted)
+            return container.canPlaceItem(bedrockSlot, extracted, extracted.amount())
                     ? cursorBundle.extract(container, bedrockSlot, false) : List.of();
         }
         final BundleContainer slotBundle = BundleContainer.fromItem(this.user, item);
@@ -232,8 +232,8 @@ public abstract class Container {
         final ItemRewriter itemRewriter = this.user.get(ItemRewriter.class);
 
         if (item.isEmpty()
-                || (!item.isDifferent(cursorItem)
-                        && item.amount() < itemRewriter.maxStackSize(item))) {
+                || (itemRewriter.canMerge(cursorItem, item)
+                        && item.amount() < container.maxStackSize(bedrockSlot, item))) {
             return this.singletonAction(this.handlePickupPlace(
                     clickContext, container, bedrockSlot, button, cursorItem, item));
         }
@@ -248,6 +248,9 @@ public abstract class Container {
             final byte button,
             final BedrockItem item) {
         final int amountToTake = (button == 0 ? NativeTransferQuantity.ALL : NativeTransferQuantity.HALF).count(item.amount());
+        if (!container.canTakeItem(bedrockSlot, amountToTake)) {
+            return null;
+        }
 
         final BedrockItem finalCursorItem = this.copyStackWithAmount(item, amountToTake);
         clickContext.inventoryTracker.getHudContainer().setItem(0, finalCursorItem);
@@ -268,24 +271,21 @@ public abstract class Container {
             final byte button,
             final BedrockItem cursorItem,
             final BedrockItem item) {
-        if (!container.canPlaceItem(bedrockSlot, cursorItem)) {
-            return null;
-        }
         final int amt = (button == 0 ? NativeTransferQuantity.ALL : NativeTransferQuantity.ONE).count(cursorItem.amount());
         final int amountToPlace =
-                item.isDifferent(cursorItem)
-                        ? Math.min(amt, this.user.get(ItemRewriter.class).maxStackSize(cursorItem))
+                item.isEmpty()
+                        ? Math.min(amt, container.maxStackSize(bedrockSlot, cursorItem))
                         : Math.min(
-                                this.user.get(ItemRewriter.class).maxStackSize(item)
-                                        - item.amount(),
+                                container.maxStackSize(bedrockSlot, item) - item.amount(),
                                 amt);
-        if (amountToPlace <= 0) {
+        if (amountToPlace <= 0 || !container.canPlaceItem(bedrockSlot, cursorItem, amountToPlace)
+                || !clickContext.inventoryTracker.getHudContainer().canTakeItem(0, amountToPlace)) {
             return null;
         }
 
         final int containerNetId = item.netId() != null ? item.netId() : 0;
         BedrockItem finalContainerItem = item.copy();
-        if (item.isDifferent(cursorItem)) {
+        if (item.isEmpty()) {
             finalContainerItem = cursorItem.copy();
             finalContainerItem.setAmount(amountToPlace);
         } else {
@@ -309,7 +309,11 @@ public abstract class Container {
             final int bedrockSlot,
             final BedrockItem cursorItem,
             final BedrockItem item) {
-        if (!container.canPlaceItem(bedrockSlot, cursorItem)) {
+        final Container cursor = clickContext.inventoryTracker.getHudContainer();
+        if (!container.canPlaceItem(bedrockSlot, cursorItem, cursorItem.amount())
+                || !cursor.canPlaceItem(0, item, item.amount())
+                || !container.canTakeItem(bedrockSlot, item.amount())
+                || !cursor.canTakeItem(0, cursorItem.amount())) {
             return null;
         }
         final BedrockItem cursorCopy = cursorItem.copy();
@@ -351,8 +355,10 @@ public abstract class Container {
             return null;
         }
 
-        if (!container.canPlaceItem(sourceSlot, targetItem)
-                || !targetContainer.canPlaceItem(targetSlot, item)) {
+        if (!container.canPlaceItem(sourceSlot, targetItem, targetItem.amount())
+                || !targetContainer.canPlaceItem(targetSlot, item, item.amount())
+                || !item.isEmpty() && !container.canTakeItem(sourceSlot, item.amount())
+                || !targetItem.isEmpty() && !targetContainer.canTakeItem(targetSlot, targetItem.amount())) {
             return null;
         }
         container.setItem(sourceSlot, targetItem);
@@ -389,41 +395,32 @@ public abstract class Container {
         }
 
         BedrockItem sourceItem = source.container().getItem(source.bedrockSlot());
-        if (sourceItem.isEmpty()) {
+        if (!source.container().canTakeItem(source.bedrockSlot(), sourceItem.amount())) {
             return List.of();
         }
 
         final ItemRewriter itemRewriter = this.user.get(ItemRewriter.class);
 
         final List<ItemStackRequestAction> actions = new ArrayList<>();
-        final List<QuickMoveRange> ranges = this.quickMoveRanges(javaSlot, source);
+        final List<QuickMoveDestination> destinations = quickMoveDestinations(this.quickMoveRanges(javaSlot, source));
         furnaceMove:
-        for (boolean mergePass : new boolean[] {true, false}) {
-            for (QuickMoveRange range : ranges) {
-                final int actionsBeforeRange = actions.size();
-                final int start =
-                        range.backwards() ? range.endJavaSlot() - 1 : range.startJavaSlot();
-                final int end = range.backwards() ? range.startJavaSlot() - 1 : range.endJavaSlot();
-                final int step = range.backwards() ? -1 : 1;
-                for (int javaDestSlot = start;
-                        javaDestSlot != end && !sourceItem.isEmpty();
-                        javaDestSlot += step) {
-                    final int bedrockDestSlot = range.container().bedrockSlot(javaDestSlot);
-                    if (source.container() == range.container()
+        for (final QuickMoveDestination destination : destinations) {
+            for (boolean mergePass : new boolean[] {true, false}) {
+                final int actionsBeforePass = actions.size();
+                for (final int bedrockDestSlot : destination.slots()) {
+                    if (sourceItem.isEmpty()) {
+                        break;
+                    }
+                    if (source.container() == destination.container()
                             && source.bedrockSlot() == bedrockDestSlot) {
                         continue;
                     }
-                    if (range.container().itemIndex(bedrockDestSlot) < 0
-                            || range.container().itemIndex(bedrockDestSlot) >= range.container().size()
-                            || !range.container().canPlaceItem(bedrockDestSlot, sourceItem)) {
-                        continue;
-                    }
-                    final BedrockItem destinationItem = range.container().getItem(bedrockDestSlot);
-                    final int slotMaxStackSize = itemRewriter.maxStackSize(sourceItem);
+                    final BedrockItem destinationItem = destination.container().getItem(bedrockDestSlot);
+                    final int slotMaxStackSize = destination.container().maxStackSize(bedrockDestSlot, sourceItem);
                     if (mergePass) {
                         if (destinationItem == null
                                 || destinationItem.isEmpty()
-                                || destinationItem.isDifferent(sourceItem)
+                                || !itemRewriter.canMerge(sourceItem, destinationItem)
                                 || destinationItem.amount() >= slotMaxStackSize) {
                             continue;
                         }
@@ -437,7 +434,7 @@ public abstract class Container {
                                             sourceItem.amount(),
                                             slotMaxStackSize - destinationItem.amount())
                                     : Math.min(sourceItem.amount(), slotMaxStackSize);
-                    if (amountToMove <= 0) {
+                    if (amountToMove <= 0 || !destination.container().canPlaceItem(bedrockDestSlot, sourceItem, amountToMove)) {
                         continue;
                     }
 
@@ -447,12 +444,12 @@ public abstract class Container {
                                     : 0;
 
                     clickContext.snapshot(source.container());
-                    clickContext.snapshot(range.container());
+                    clickContext.snapshot(destination.container());
                     actions.add(
                             new ItemStackRequestAction.PlaceAction(
                                     amountToMove,
                                     source.container().requestSlotInfo(source.bedrockSlot(), sourceItem.netId()),
-                                    range.container().requestSlotInfo(bedrockDestSlot, destNetId)));
+                                    destination.container().requestSlotInfo(bedrockDestSlot, destNetId)));
 
                     final BedrockItem newSourceItem =
                             this.itemAfterRemovingAmount(sourceItem, amountToMove);
@@ -460,16 +457,16 @@ public abstract class Container {
                     if (destinationItem == null || destinationItem.isEmpty()) {
                         final BedrockItem newDestinationItem = sourceItem.copy();
                         newDestinationItem.setAmount(amountToMove);
-                        range.container().setItem(bedrockDestSlot, newDestinationItem);
+                        destination.container().setItem(bedrockDestSlot, newDestinationItem);
                     } else {
                         final BedrockItem newDestinationItem = destinationItem.copy();
                         newDestinationItem.setAmount(destinationItem.amount() + amountToMove);
-                        range.container().setItem(bedrockDestSlot, newDestinationItem);
+                        destination.container().setItem(bedrockDestSlot, newDestinationItem);
                     }
                     sourceItem = newSourceItem;
                 }
-                if (this.isFurnace() && range.container() == this
-                        && actions.size() > actionsBeforeRange) {
+                if (this.isFurnace() && destination.container() == this
+                        && actions.size() > actionsBeforePass) {
                     break furnaceMove;
                 }
             }
@@ -496,15 +493,7 @@ public abstract class Container {
             return null;
         }
 
-        final int amountToDrop = button == 0 ? 1 : item.amount();
-
-        final BedrockItem finalContainerItem = this.itemAfterRemovingAmount(item, amountToDrop);
-        container.setItem(source.bedrockSlot(), finalContainerItem);
-
-        return new ItemStackRequestAction.DropAction(
-                amountToDrop,
-                container.requestSlotInfo(source.bedrockSlot(), item.netId()),
-                false);
+        return this.dropItem(container, source.bedrockSlot(), button == 0 ? 1 : item.amount());
     }
 
     private boolean handleQuickCraftPhase(final short javaSlot, final byte button) {
@@ -566,10 +555,9 @@ public abstract class Container {
             final Container container = destination.container();
             final int slot = destination.bedrockSlot();
             final BedrockItem existing = container.getItem(slot);
-            final int capacity = this.user.get(ItemRewriter.class).maxStackSize(cursor)
-                    - existing.amount();
+            final int capacity = container.maxStackSize(slot, cursor) - existing.amount();
             final int amount = Math.min(Math.min(amountPerSlot, capacity), cursor.amount());
-            if (amount <= 0) {
+            if (amount <= 0 || !container.canPlaceItem(slot, cursor, amount)) {
                 continue;
             }
 
@@ -618,6 +606,9 @@ public abstract class Container {
                 break;
             }
 
+            if (!container.canTakeItem(slot, amount)) {
+                continue;
+            }
             clickContext.snapshot(container);
             actions.add(new ItemStackRequestAction.TakeAction(
                     amount,
@@ -635,16 +626,17 @@ public abstract class Container {
     private boolean canDistributeTo(
             final ClickContext clickContext, final SlotRef destination, final BedrockItem cursor) {
         final Container container = destination.container();
-        if (!this.isOrdinaryItemSlot(clickContext, destination)) {
+        if (container != clickContext.inventoryTracker.getArmorContainer()
+                && !this.isOrdinaryItemSlot(clickContext, destination)) {
             return false;
         }
         final BedrockItem item = container.getItem(destination.bedrockSlot());
         if (!item.isEmpty() && item.netId() == null) {
             return false;
         }
-        return container.canPlaceItem(destination.bedrockSlot(), cursor)
-                && (item.isEmpty() || !item.isDifferent(cursor))
-                && item.amount() < this.user.get(ItemRewriter.class).maxStackSize(cursor);
+        return container.canPlaceItem(destination.bedrockSlot(), cursor, 1)
+                && (item.isEmpty() || this.user.get(ItemRewriter.class).canMerge(cursor, item))
+                && item.amount() < container.maxStackSize(destination.bedrockSlot(), cursor);
     }
 
     private boolean canCollectFrom(
@@ -653,7 +645,7 @@ public abstract class Container {
             return false;
         }
         final BedrockItem item = source.container().getItem(source.bedrockSlot());
-        return !item.isEmpty() && !item.isDifferent(cursor);
+        return !item.isEmpty() && this.user.get(ItemRewriter.class).canMerge(item, cursor);
     }
 
     private boolean isOrdinaryItemSlot(
@@ -687,23 +679,15 @@ public abstract class Container {
             return null;
         }
 
-        final int amountToDrop = button == 0 ? cursorItem.amount() : 1;
-        inventoryTracker
-                .getHudContainer()
-                .setItem(0, this.itemAfterRemovingAmount(cursorItem, amountToDrop));
-
-        return new ItemStackRequestAction.DropAction(
-                amountToDrop,
-                inventoryTracker.getHudContainer().requestSlotInfo(0, cursorItem.netId()),
-                false);
+        return this.dropItem(inventoryTracker.getHudContainer(), 0, button == 0 ? cursorItem.amount() : 1);
     }
 
     protected ItemStackRequestAction dropItem(
             final Container container, final int bedrockSlot, final int amountToDrop) {
-        final BedrockItem item = container.getItem(bedrockSlot);
-        if (item.isEmpty()) {
+        if (amountToDrop <= 0 || !container.canDiscardItem(bedrockSlot, amountToDrop)) {
             return null;
         }
+        final BedrockItem item = container.getItem(bedrockSlot);
 
         final BedrockItem finalContainerItem = this.itemAfterRemovingAmount(item, amountToDrop);
         container.setItem(bedrockSlot, finalContainerItem);
@@ -724,11 +708,8 @@ public abstract class Container {
         if (this instanceof InventoryContainer) {
             final List<QuickMoveRange> ranges = new ArrayList<>();
             if (javaSlot >= 9 && javaSlot < 45) {
-                final QuickMoveRange equipmentRange =
-                        this.equipmentQuickMoveRange(source, inventoryTracker);
-                if (equipmentRange != null) {
-                    ranges.add(equipmentRange);
-                }
+                ranges.add(new QuickMoveRange(inventoryTracker.getArmorContainer(), 5, 9, false));
+                ranges.add(new QuickMoveRange(inventoryTracker.getOffhandContainer(), 45, 46, false));
             }
 
             if (javaSlot >= 9 && javaSlot < 36) {
@@ -753,7 +734,7 @@ public abstract class Container {
             case FURNACE, BLAST_FURNACE, SMOKER -> {
                 final BedrockItem item = source.container().getItem(source.bedrockSlot());
                 final String identifier = this.user.get(ItemRewriter.class)
-                        .getItems().inverse().get(item.identifier());
+                        .itemIdentifier(item);
                 final Set<String> tags = BedrockProtocol.MAPPINGS.getBedrockItemTags()
                         .getOrDefault(identifier, Set.of());
                 if (isKnownFurnaceFuel(identifier, tags)) {
@@ -777,6 +758,30 @@ public abstract class Container {
         };
     }
 
+    private static List<QuickMoveDestination> quickMoveDestinations(final List<QuickMoveRange> ranges) {
+        final List<QuickMoveDestination> destinations = new ArrayList<>();
+        QuickMoveDestination current = null;
+        for (final QuickMoveRange range : ranges) {
+            final int start = range.backwards() ? range.endJavaSlot() - 1 : range.startJavaSlot();
+            final int end = range.backwards() ? range.startJavaSlot() - 1 : range.endJavaSlot();
+            final int step = range.backwards() ? -1 : 1;
+            for (int javaSlot = start; javaSlot != end; javaSlot += step) {
+                final Container container = range.container();
+                final int slot = container.bedrockSlot(javaSlot);
+                if (container.itemIndex(slot) < 0 || container.itemIndex(slot) >= container.size()) {
+                    continue;
+                }
+                final FullContainerName name = container.getFullContainerName(slot);
+                if (current == null || current.container() != container || !current.name().equals(name)) {
+                    current = new QuickMoveDestination(container, name, new ArrayList<>());
+                    destinations.add(current);
+                }
+                current.slots().add(slot);
+            }
+        }
+        return destinations;
+    }
+
     private boolean isFurnace() {
         return this.type == ContainerType.FURNACE
                 || this.type == ContainerType.BLAST_FURNACE
@@ -786,63 +791,6 @@ public abstract class Container {
     private static boolean isKnownFurnaceFuel(final String identifier, final Set<String> tags) {
         return FURNACE_FUEL_ITEMS.contains(identifier)
                 || tags.stream().anyMatch(FURNACE_FUEL_TAGS::contains);
-    }
-
-    private QuickMoveRange equipmentQuickMoveRange(
-            final SlotRef source, final InventoryTracker inventoryTracker) {
-        final BedrockItem item = source.container().getItem(source.bedrockSlot());
-        final int javaSlot = this.equipmentJavaSlot(item);
-        if (javaSlot >= 5 && javaSlot < 9) {
-            final Container armorContainer = inventoryTracker.getArmorContainer();
-            final int bedrockSlot = armorContainer.bedrockSlot(javaSlot);
-            return armorContainer.getItem(bedrockSlot).isEmpty()
-                    ? new QuickMoveRange(armorContainer, javaSlot, javaSlot + 1, false)
-                    : null;
-        }
-        if (javaSlot == 45) {
-            final Container offhandContainer = inventoryTracker.getOffhandContainer();
-            return offhandContainer.getItem(0).isEmpty()
-                    ? new QuickMoveRange(offhandContainer, 45, 46, false)
-                    : null;
-        }
-        return null;
-    }
-
-    // TODO: Delete this
-    private int equipmentJavaSlot(final BedrockItem item) {
-        if (item.isEmpty()) {
-            return -1;
-        }
-
-        final String identifier =
-                this.user.get(ItemRewriter.class).getItems().inverse().get(item.identifier());
-        if (identifier == null) {
-            return -1;
-        }
-
-        final String name =
-                identifier.startsWith("minecraft:")
-                        ? identifier.substring("minecraft:".length())
-                        : identifier;
-        if (name.endsWith("_helmet")
-                || name.endsWith("_skull")
-                || name.endsWith("_head")
-                || name.equals("carved_pumpkin")) {
-            return 5;
-        }
-        if (name.endsWith("_chestplate") || name.equals("elytra")) {
-            return 6;
-        }
-        if (name.endsWith("_leggings")) {
-            return 7;
-        }
-        if (name.endsWith("_boots")) {
-            return 8;
-        }
-        if (name.equals("shield")) {
-            return 45;
-        }
-        return -1;
     }
 
     SlotRef resolveJavaSlot(final InventoryTracker inventoryTracker, final short javaSlot) {
@@ -931,8 +879,47 @@ public abstract class Container {
         return items;
     }
 
-    protected boolean canPlaceItem(final int slot, final BedrockItem item) {
-        return true;
+    protected int maxStackSize(final int slot, final BedrockItem item) {
+        return this.user.get(ItemRewriter.class).maxStackSize(item);
+    }
+
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        if (amount < 0 || amount > item.amount() || this.itemIndex(slot) < 0 || this.itemIndex(slot) >= this.size()) {
+            return false;
+        }
+        if (item.isEmpty()) {
+            return true;
+        }
+        return switch (this.getFullContainerName(slot).name()) {
+            case ArmorContainer, CombinedHotbarAndInventoryContainer, HotbarContainer, InventoryContainer,
+                    OffhandContainer, CursorContainer, CreatedOutputContainer -> true;
+            default -> item.itemLockMode() == 0;
+        };
+    }
+
+    /** Native Drop, Destroy and explicit Consume admission, after transfer-source permission. */
+    public boolean canDiscardItem(final int slot, final int amount) {
+        return this.canTakeItem(slot, amount) && this.getItem(slot).itemLockMode() == 0;
+    }
+
+    public boolean canTakeItem(final int slot, final int amount) {
+        final int index = this.itemIndex(slot);
+        if (index < 0 || index >= this.size()) {
+            return false;
+        }
+        final BedrockItem item = this.getItem(slot);
+        if (item.isEmpty() || item.amount() < amount) {
+            return false;
+        }
+        final int requestSlot = this.requestSlot(slot);
+        return switch (this.getFullContainerName(slot).name()) {
+            case HotbarContainer -> requestSlot < 9 && item.itemLockMode() != 1;
+            case InventoryContainer -> requestSlot >= 9 && item.itemLockMode() != 1;
+            case CombinedHotbarAndInventoryContainer -> item.itemLockMode() != 1;
+            case OffhandContainer -> requestSlot == 1 && item.itemLockMode() != 1;
+            case CursorContainer -> requestSlot == 0;
+            default -> true;
+        };
     }
 
     public BedrockItem getItem(final int slot) {
@@ -1222,6 +1209,8 @@ public abstract class Container {
             Container container, int startJavaSlot, int endJavaSlot, boolean backwards) {
         public QuickMoveRange { }
     }
+
+    private record QuickMoveDestination(Container container, FullContainerName name, List<Integer> slots) { }
 
     private static final class QuickCraftState {
         private final int mode;

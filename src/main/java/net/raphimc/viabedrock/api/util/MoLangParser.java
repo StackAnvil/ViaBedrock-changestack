@@ -23,7 +23,10 @@ import org.redlance.mocha.parser.ast.UnaryExpression;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Builds Mocha expressions with assignment precedence and modern nested Molang conditionals. */
@@ -37,6 +40,7 @@ public final class MoLangParser {
             Pattern.compile("(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?[fF](?![\\w.])");
     private final MolangLexer lexer;
     private final String source;
+    private final Set<Expression> parenthesized = Collections.newSetFromMap(new IdentityHashMap<>());
     private int depth;
     private boolean complex;
     private TokenKind previous;
@@ -47,6 +51,11 @@ public final class MoLangParser {
     }
 
     public static List<Expression> parse(final String source) throws IOException {
+        return parseSyntax(source).expressions();
+    }
+
+    /** Retain compound-node grouping for consumers whose admission rules depend on it. */
+    public static Syntax parseSyntax(final String source) throws IOException {
         final String expression = numericSuffixes(source);
         try (MolangLexer lexer = MolangLexer.lexer(expression)) {
             lexer.next();
@@ -60,14 +69,14 @@ public final class MoLangParser {
             }
             if (!parser.complex && !expressions.isEmpty()
                     && expressions.getFirst() instanceof UnaryExpression unary && unary.op() == UnaryExpression.Op.RETURN) {
-                return List.of(FloatExpression.ZERO);
+                return new Syntax(List.of(FloatExpression.ZERO), parser.parenthesized);
             }
             if (parser.complex) {
                 final List<Expression> body = new ArrayList<>(expressions);
                 body.add(FloatExpression.ZERO);
-                return List.copyOf(body);
+                return new Syntax(body, parser.parenthesized);
             }
-            return expressions;
+            return new Syntax(expressions, parser.parenthesized);
         }
     }
 
@@ -245,6 +254,9 @@ public final class MoLangParser {
             case LPAREN -> {
                 final Expression value = this.expression(0);
                 this.expect(TokenKind.RPAREN);
+                if (!(value instanceof FloatExpression || value instanceof StringExpression || value instanceof IdentifierExpression)) {
+                    this.parenthesized.add(value);
+                }
                 yield value;
             }
             case LBRACE -> {
@@ -340,6 +352,29 @@ public final class MoLangParser {
             result.append(current);
         }
         return result.toString();
+    }
+
+    public static final class Syntax {
+
+        private final List<Expression> expressions;
+        private final Set<Expression> parenthesized;
+
+        private Syntax(final List<Expression> expressions, final Set<Expression> parenthesized) {
+            this.expressions = List.copyOf(expressions);
+            final Set<Expression> copy = Collections.newSetFromMap(new IdentityHashMap<>());
+            copy.addAll(parenthesized);
+            this.parenthesized = Collections.unmodifiableSet(copy);
+        }
+
+        public List<Expression> expressions() {
+            return this.expressions;
+        }
+
+        /** Literal and identifier nodes do not retain grouping metadata. */
+        public boolean isParenthesized(final Expression expression) {
+            return this.parenthesized.contains(expression);
+        }
+
     }
 
 }

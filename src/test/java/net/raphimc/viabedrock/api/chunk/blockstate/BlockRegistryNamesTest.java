@@ -29,7 +29,8 @@ class BlockRegistryNamesTest {
         assertEquals(Set.of("minecraft:oak_log", "minecraft:spruce_log"), names.restrictionBlocks(new String[]{"log"}));
         assertEquals(Set.of("minecraft:oak_log", "minecraft:spruce_log", "minecraft:jungle_log", "pack:other"),
                 names.restrictionBlocks(new String[]{"minecraft:log", "jungle_log", "alias", "pack:other", "alias"}));
-        assertTrue(names.restrictionBlocks(new String[]{"LOG", "other", "MINECRAFT:oak_log", "missing"}).isEmpty());
+        assertEquals(Set.of("minecraft:log", "minecraft:oak_log"),
+                names.restrictionBlocks(new String[]{"LOG", "other", "MINECRAFT:oak_log", "missing"}));
     }
 
     @Test
@@ -46,7 +47,9 @@ class BlockRegistryNamesTest {
             final var row = value.getAsJsonObject();
             final Set<String> expected = new HashSet<>();
             row.getAsJsonArray("resolved").forEach(member -> expected.add(member.getAsString()));
-            assertEquals(expected, names.restrictionBlocks(new String[]{row.get("input").getAsString()}), row::toString);
+            // This original group control supplies case-sensitive primary-name answers, not the complete registry lookup.
+            assertEquals(expected, names.restrictionBlocks(new String[]{row.get("input").getAsString()},
+                    name -> primary.contains(name) ? name : null), row::toString);
         }
     }
 

@@ -365,7 +365,7 @@ public final class NativeCookingUiState extends StoredObject {
         for (final var entry : catalog.entries()) {
             final var recipe = entry.data().recipe();
             final BedrockItem output = ((ShapelessRecipe) recipe).getResults().getFirst();
-            final String identifier = items.getItemRegistry().definition(output.identifier()).identifier();
+            final String identifier = items.getItemRegistry().definition(output).identifier();
             final int evaluation = this.container.recipeAvailability(catalog, entry.data(), filtering, true);
             recipes.add(new CookingUi.Recipe(entry.id(), recipe.getUniqueId(), recipe.getPriority(), entry.unlocked(),
                     identifier.substring(identifier.indexOf(':') + 1), evaluation,

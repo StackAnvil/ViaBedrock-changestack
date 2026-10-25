@@ -107,9 +107,7 @@ public class InventoryTracker extends StoredObject {
                             .get(
                                     this.user()
                                             .get(ItemRewriter.class)
-                                            .getItems()
-                                            .inverse()
-                                            .get(storageItem.identifier()));
+                                            .itemIdentifier(storageItem));
             if (!storageItem.isEmpty() && CustomItemTags.BUNDLE.equals(itemTag)) {
                 return this.dynamicContainerRegistry.computeIfAbsent(
                         containerName, cn -> new BundleContainer(this.user(), cn));

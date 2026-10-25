@@ -460,7 +460,8 @@ public final class JoinPackets {
         );
         protocol.registerClientbound(ClientboundBedrockPackets.ITEM_REGISTRY, null, wrapper -> {
             wrapper.cancel();
-            if (wrapper.user().has(ItemRewriter.class) && !wrapper.user().get(ItemRewriter.class).getItems().isEmpty()) {
+            final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
+            if (gameSession.isItemRegistryReceived()) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received ITEM_REGISTRY after item rewriter was already initialized");
                 return;
             }
@@ -468,11 +469,14 @@ public final class JoinPackets {
             final ItemEntry[] itemEntries = wrapper.read(BedrockTypes.ITEM_ENTRY_ARRAY); // items
             final ItemRewriter itemRewriter = new ItemRewriter(wrapper.user(), itemEntries);
             wrapper.user().put(itemRewriter);
+            gameSession.setItemRegistryReceived(true);
             final ItemDefinitions itemDefinitions = wrapper.user().get(ResourcePackStorage.class).getItems();
 
             // Component items are loaded from the item registry entries
-            for (String identifier : itemRewriter.getComponentItems()) {
-                itemDefinitions.remove(identifier);
+            for (final ItemEntry entry : itemEntries) {
+                if (entry.version() == ItemVersion.DataDriven && itemRewriter.getComponentItems().contains(entry.identifier())) {
+                    itemDefinitions.remove(entry.identifier());
+                }
             }
             for (ItemEntry itemEntry : itemRewriter.getItemRegistry().registrations()) {
                 if (itemEntry.componentData() != null && itemEntry.version() == ItemVersion.DataDriven && itemRewriter.getComponentItems().contains(itemEntry.identifier())) {

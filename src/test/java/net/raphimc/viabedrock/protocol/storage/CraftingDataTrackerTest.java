@@ -21,7 +21,6 @@ import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
-import net.raphimc.viabedrock.protocol.model.ItemCookingProperties;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
@@ -69,8 +68,7 @@ class CraftingDataTrackerTest {
         final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry(identifier, itemId, false, ItemVersion.Legacy, null)});
         for (final var fieldValue : Map.of(
                 "registry", registry,
-                "items", registry.ids(),
-                "cookingProperties", Map.of(identifier, new ItemCookingProperties(false, identifier, false))).entrySet()) {
+                "items", registry.ids()).entrySet()) {
             final var field = ItemRewriter.class.getDeclaredField(fieldValue.getKey());
             field.setAccessible(true);
             field.set(rewriter, fieldValue.getValue());
@@ -94,11 +92,11 @@ class CraftingDataTrackerTest {
                 new BlockItemDescriptor(1074, (short) 1));
         Mockito.when(blocks.blockItemRecipeDescriptor(Mockito.eq(identifier), Mockito.anyShort())).thenReturn(
                 new BlockItemDescriptor(1074, (short) 0));
-        assertEquals(new RecipeOutputKey(itemId, (short) 8),
+        assertEquals(new RecipeOutputKey(registry.definition(itemId), (short) 8),
                 rewriter.recipeOutputKey(new BedrockItem(itemId, (short) 8, (byte) 1)));
-        assertEquals(new RecipeOutputKey(itemId, (short) 0),
+        assertEquals(new RecipeOutputKey(registry.definition(itemId), (short) 0),
                 rewriter.recipeOutputRegistrationKey(new BedrockItem(itemId, (short) 8, (byte) 1)));
-        assertEquals(new RecipeOutputKey(itemId, Short.MAX_VALUE),
+        assertEquals(new RecipeOutputKey(registry.definition(itemId), Short.MAX_VALUE),
                 rewriter.recipeOutputRegistrationKey(new BedrockItem(itemId, Short.MAX_VALUE, (byte) 1)));
         final var ingredient = new ItemDescriptor.ItemNameDescriptor("minecraft:stripped_oak_wood", 8);
         for (final var codec : List.of(new BedrockItemType(0, false, rewriter),
@@ -110,10 +108,10 @@ class CraftingDataTrackerTest {
                 final BedrockItem[] grid = BedrockItem.emptyArray(4);
                 grid[2] = decoded;
                 assertArrayEquals(new int[]{0, 0, 1, 0}, CraftingDataTracker.matchShapeless(
-                        List.of(ingredient), grid, (descriptor, item) -> descriptor.matchesItem(user, item)));
+                        List.of(ingredient), grid, (ingredientIndex, descriptor, item) -> descriptor.matchesItem(user, item)));
                 decoded.setBlockRuntimeId(124);
                 assertNull(CraftingDataTracker.matchShapeless(List.of(ingredient), grid,
-                        (descriptor, item) -> descriptor.matchesItem(user, item)));
+                        (ingredientIndex, descriptor, item) -> descriptor.matchesItem(user, item)));
             }
         }
     }
@@ -125,7 +123,7 @@ class CraftingDataTrackerTest {
         grid[1] = new BedrockItem(2);
         final int[] amounts = CraftingDataTracker.matchShapeless(
                 List.of(new TestDescriptor(0, 1), new TestDescriptor(1, 2)),
-                grid, (descriptor, item) -> descriptor.matchesItem(null, item)
+                grid, (ingredientIndex, descriptor, item) -> descriptor.matchesItem(null, item)
                         && item.amount() >= descriptor.amount());
         assertArrayEquals(new int[] {2, 1, 0, 0, 0, 0, 0, 0, 0}, amounts);
     }
@@ -140,7 +138,7 @@ class CraftingDataTrackerTest {
                 new ItemDescriptor[][] {{new TestDescriptor(1, 3), new TestDescriptor(2, 1)}},
                 List.of(new BedrockItem(3)), true);
         final int[] amounts = CraftingDataTracker.matchShaped(
-                recipe, grid, (descriptor, item) -> descriptor.matchesItem(null, item)
+                recipe, grid, (ingredientIndex, descriptor, item) -> descriptor.matchesItem(null, item)
                         && item.amount() >= descriptor.amount());
         assertArrayEquals(new int[] {0, 0, 0, 1, 3, 0, 0, 0, 0}, amounts);
     }
@@ -155,14 +153,14 @@ class CraftingDataTrackerTest {
                 new ItemDescriptor[][] {{new TestDescriptor(1, 1), new TestDescriptor(2, 1)}},
                 List.of(new BedrockItem(3)), false);
         assertArrayEquals(new int[] {0, 0, 1, 1}, CraftingDataTracker.matchShaped(
-                twoWide, grid, 2, (descriptor, item) -> descriptor.matchesItem(null, item)));
+                twoWide, grid, 2, (ingredientIndex, descriptor, item) -> descriptor.matchesItem(null, item)));
 
         final ShapedRecipe threeWide = new ShapedRecipe(
                 "three-wide", UUID.randomUUID(), "crafting_table", 0,
                 new ItemDescriptor[][] {{new TestDescriptor(1, 1), new TestDescriptor(2, 1),
                         new TestDescriptor(1, 1)}}, List.of(new BedrockItem(3)), false);
         assertNull(CraftingDataTracker.matchShaped(
-                threeWide, grid, 2, (descriptor, item) -> descriptor.matchesItem(null, item)));
+                threeWide, grid, 2, (ingredientIndex, descriptor, item) -> descriptor.matchesItem(null, item)));
     }
 
     @Test
@@ -172,7 +170,7 @@ class CraftingDataTrackerTest {
         grid[1] = new BedrockItem(2);
         assertNull(CraftingDataTracker.matchShapeless(
                 List.of(new TestDescriptor(1, 1)), grid,
-                (descriptor, item) -> descriptor.matchesItem(null, item)));
+                (ingredientIndex, descriptor, item) -> descriptor.matchesItem(null, item)));
     }
 
     @Test
@@ -195,10 +193,10 @@ class CraftingDataTrackerTest {
         final UUID id = UUID.randomUUID();
         final var furnace = new CraftingDataStorage(RecipeType.SHAPELESS, 7,
                 new ShapelessRecipe("cooking", id, "furnace", 0,
-                        List.of(new TestDescriptor(1, 1)), List.of(new BedrockItem(2))), true);
+                        List.of(new ItemDescriptor.ItemNameDescriptor("test:input", 0)), List.of(new BedrockItem(2))), true);
         final var smoker = new CraftingDataStorage(RecipeType.SHAPELESS, 8,
                 new ShapelessRecipe("cooking", id, "smoker", 0,
-                        List.of(new TestDescriptor(1, 1)), List.of(new BedrockItem(2))), true);
+                        List.of(new ItemDescriptor.ItemNameDescriptor("test:input", 0)), List.of(new BedrockItem(2))), true);
         assertNotEquals(tracker.displayIdFor(furnace), tracker.displayIdFor(smoker));
         assertNotEquals(tracker.displayIdFor(furnace), tracker.displayIdFor(
                 new CraftingDataStorage(furnace.type(), 9, furnace.recipe(), true)));
@@ -281,7 +279,7 @@ class CraftingDataTrackerTest {
         final var sameDisplayIdentity = recipe("duplicate", first.recipe().getRecipeId(), 3, true);
         final var otherStation = new CraftingDataStorage(RecipeType.SHAPELESS, 4,
                 new ShapelessRecipe(first.recipe().getUniqueId(), first.recipe().getRecipeId(), "furnace", 0,
-                        List.of(new TestDescriptor(1, 1)), List.of(new BedrockItem(3))), true);
+                        List.of(new ItemDescriptor.ItemNameDescriptor("test:input", 0)), List.of(new BedrockItem(3))), true);
         tracker.updateCraftingDataList(List.of(first, duplicate, sameDisplayIdentity, otherStation), true);
 
         assertEquals(List.of(first, otherStation), tracker.getCraftingDataList());
@@ -313,7 +311,7 @@ class CraftingDataTrackerTest {
         final var afterRejectedName = recipe("second", UUID.randomUUID(), 2, true);
         final var conflictingNetworkId = new CraftingDataStorage(RecipeType.SHAPELESS, 1,
                 new ShapelessRecipe("third", UUID.randomUUID(), "furnace", 0,
-                        List.of(new TestDescriptor(1, 1)), List.of(new BedrockItem(3))), true);
+                        List.of(new ItemDescriptor.ItemNameDescriptor("test:input", 0)), List.of(new BedrockItem(3))), true);
         final var afterRejectedNetworkId = new CraftingDataStorage(RecipeType.SHAPELESS, Integer.MIN_VALUE,
                 conflictingNetworkId.recipe(), true);
         final var zero = recipe("zero", UUID.randomUUID(), 0, true);
@@ -362,7 +360,7 @@ class CraftingDataTrackerTest {
             recipes.add(new CraftingDataStorage(RecipeType.SHAPED, index + 1, shaped, true));
             if (width != 1 || height != 1) {
                 assertNull(CraftingDataTracker.matchShaped(shaped, BedrockItem.emptyArray(9),
-                        (descriptor, item) -> {
+                        (ingredientIndex, descriptor, item) -> {
                             throw new AssertionError("Ineligible Java grid attempted matching");
                         }));
             }
@@ -378,7 +376,7 @@ class CraftingDataTrackerTest {
             final int networkId, final boolean alwaysUnlocked) {
         return new CraftingDataStorage(RecipeType.SHAPELESS, networkId,
                 new ShapelessRecipe(name, id, "crafting_table", 0,
-                        List.of(new TestDescriptor(1, 1)), List.of(new BedrockItem(2))),
+                        List.of(new ItemDescriptor.ItemNameDescriptor("test:input", 0)), List.of(new BedrockItem(2))),
                 alwaysUnlocked);
     }
 

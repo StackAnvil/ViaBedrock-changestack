@@ -19,11 +19,8 @@ package net.raphimc.viabedrock.protocol.model.recipe;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
-
-import java.util.Set;
 
 public interface ItemDescriptor {
 
@@ -89,18 +86,7 @@ public interface ItemDescriptor {
 
         @Override
         public boolean matchesItem(final UserConnection user, final BedrockItem item) {
-            if (item.isEmpty()) {
-                return false;
-            }
-            final ItemRewriter itemRewriter = user.get(ItemRewriter.class);
-            final String itemName = itemRewriter.getItems().inverse().get(item.identifier());
-            final Set<String> tags = BedrockProtocol.MAPPINGS.getBedrockItemTags().get(itemName);
-
-            if (tags == null || tags.isEmpty()) {
-                return false;
-            }
-
-            return tags.contains(this.itemTag);
+            return user.get(ItemRewriter.class).matchesRecipeTag(this.itemTag, item);
         }
 
         @Override
@@ -123,17 +109,7 @@ public interface ItemDescriptor {
 
         @Override
         public boolean matchesItem(final UserConnection user, final BedrockItem item) {
-            if (item.isEmpty()) {
-                return false;
-            }
-            final MolangTagQuery query = MolangTagQuery.parse(this.tagExpression).orElse(null);
-            if (query == null) {
-                return false;
-            }
-            final ItemRewriter itemRewriter = user.get(ItemRewriter.class);
-            final String itemName = itemRewriter.getItems().inverse().get(item.identifier());
-            final Set<String> tags = BedrockProtocol.MAPPINGS.getBedrockItemTags().get(itemName);
-            return tags != null && query.matches(tags);
+            return user.get(ItemRewriter.class).matchesRecipeMolang(this.tagExpression, item);
         }
 
         @Override

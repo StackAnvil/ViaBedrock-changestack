@@ -117,14 +117,14 @@ class CreativeCatalogTest {
             components.put("item_properties", properties);
             final var data = new CompoundTag();
             data.put("components", components);
-            definitions.add(new ItemEntry("test:category" + category, 100 + category, true,
+            definitions.add(new ItemEntry("test:category" + category, 30000 + category, true,
                     ItemVersion.DataDriven, data));
         }
         final var registry = new ItemRegistry(definitions.toArray(ItemEntry[]::new));
         final var entries = new ArrayList<CreativeCatalog.Entry>();
-        for (final int identifier : new int[]{104, 100, 103, 101, 104, 200, 102, 105, 106}) {
+        for (final int identifier : new int[]{30004, 30000, 30003, 30001, 30004, 31000, 30002, 30005, 30006}) {
             entries.add(new CreativeCatalog.Entry(entries.size() + 1, 999,
-                    new BedrockItem(identifier, (short) 7, (byte) (identifier == 102 ? 0 : 64)), javaItem(1), true, false));
+                    new BedrockItem(identifier, (short) 7, (byte) (identifier == 30002 ? 0 : 64)), javaItem(1), true, false));
         }
         final var catalog = new CreativeCatalog(List.of(new CreativeCatalog.Group(5, "", new BedrockItem(1), javaItem(1))), entries, registry);
         assertEquals(List.of(1, 3, 4, 5, 7), catalog.searchEntries().stream().map(CreativeCatalog.Entry::netId).toList());

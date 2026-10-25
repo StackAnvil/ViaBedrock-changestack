@@ -239,7 +239,7 @@ public class FurnaceContainer extends Container {
         final var recipe = (ShapelessRecipe) data.recipe();
         final var items = this.user.get(ItemRewriter.class);
         final BedrockItem output = recipe.getResults().getFirst();
-        final var definition = items.getItemRegistry().definition(output.identifier());
+        final var definition = items.getItemRegistry().definition(output);
         if (output.isEmpty() || definition == null || "minecraft:air".equals(definition.identifier())) {
             return null;
         }

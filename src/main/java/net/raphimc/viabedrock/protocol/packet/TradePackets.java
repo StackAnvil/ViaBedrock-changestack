@@ -23,7 +23,6 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.TradeOffer;
-import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
@@ -61,7 +60,7 @@ public final class TradePackets {
             }
             final List<TradeOffer> offers;
             try {
-                offers = TradeOffer.read(update.data(), tag -> readItem(wrapper.user(), tag));
+                offers = TradeOffer.read(update.data(), wrapper.user().get(ItemRewriter.class)::bedrockItemStack);
             } catch (final IllegalArgumentException exception) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Could not read Bedrock trade offers", exception);
                 wrapper.cancel();
@@ -106,15 +105,6 @@ public final class TradePackets {
                 PacketFactory.sendJavaContainerSetContent(wrapper.user(), merchant);
             }
         });
-    }
-
-    private static BedrockItem readItem(final UserConnection user, final CompoundTag tag) {
-        final BedrockItem item = user.get(ItemRewriter.class).bedrockItemStack(tag);
-        final CompoundTag block = tag.getCompoundTag("Block");
-        if (block != null) {
-            item.setBlockRuntimeId(user.get(BlockStateRewriter.class).bedrockId(block));
-        }
-        return item;
     }
 
     public static void sendOffers(final UserConnection user, final MerchantContainer merchant) {

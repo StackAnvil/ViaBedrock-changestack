@@ -20,7 +20,11 @@ package net.raphimc.viabedrock.protocol.types.recipe;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
+
+import java.util.HexFormat;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -46,11 +50,22 @@ class NetworkItemDescriptorTypeTest {
     }
 
     @Test
-    void encodesMolangIngredientAndLargeCount() {
+    void encodesMolangIngredientWithContextVersionAndMaximumCount() {
         this.assertWire(
-                new ItemDescriptor.MolangDescriptor("q", 2, 300),
-                new byte[] {1, 6, 'm', 'o', 'l', 'a', 'n', 'g', 1, 'q', 2, 0,
-                            (byte) 0xD8, 4});
+                new ItemDescriptor.MolangDescriptor("1", 13, 64),
+                new byte[] {1, 4, 't', 'a', 'g', 's', 1, '1', (byte) 0xFE, (byte) 0xFF, 3,
+                            (byte) 0x80, 1});
+    }
+
+    @Test
+    void rejectsMolangVersionsThatThePacketContextCannotRepresent() {
+        final ByteBuf buffer = Unpooled.buffer();
+        try {
+            assertThrows(IllegalArgumentException.class, () -> this.type.write(buffer,
+                    new ItemDescriptor.MolangDescriptor("1", 2)));
+        } finally {
+            buffer.release();
+        }
     }
 
     @Test
@@ -60,22 +75,53 @@ class NetworkItemDescriptorTypeTest {
     }
 
     @Test
-    void rejectsUnknownDescriptorVariant() {
+    void rejectsTruncatedDescriptorMaps() {
         final ByteBuf buffer = Unpooled.wrappedBuffer(new byte[] {2});
         try {
-            assertThrows(IllegalArgumentException.class, () -> this.type.read(buffer));
+            assertThrows(IndexOutOfBoundsException.class, () -> this.type.read(buffer));
         } finally {
             buffer.release();
         }
     }
 
     @Test
-    void rejectsUnknownDescriptorSubtype() {
-        final ByteBuf buffer = Unpooled.wrappedBuffer(new byte[] {1, 3, 'b', 'a', 'd'});
-        try {
-            assertThrows(IllegalArgumentException.class, () -> this.type.read(buffer));
-        } finally {
-            buffer.release();
+    void readsNativeDescriptorMapsWithPrecedenceAndLastDuplicateValues() {
+        // Complete protocol-2193 native packet reads produced these ingredient frames.
+        final Map<String, ItemDescriptor> cases = Map.of(
+                "02046e616d650f746573743a696e6772656469656e74086974656d5f74616708746573743a746167feff0302", new ItemDescriptor.ItemNameDescriptor("test:ingredient", Short.MAX_VALUE),
+                "02086974656d5f74616708746573743a746167046e616d650f746573743a696e6772656469656e74feff0302", new ItemDescriptor.ItemNameDescriptor("test:ingredient", Short.MAX_VALUE),
+                "03046e616d650f746573743a696e6772656469656e74086974656d5f74616708746573743a74616704746167730131feff0302", new ItemDescriptor.MolangDescriptor("1", 13),
+                "0304746167730131086974656d5f74616708746573743a746167046e616d650f746573743a696e6772656469656e74feff0302", new ItemDescriptor.MolangDescriptor("1", 13),
+                "020474616773013004746167730131feff0302", new ItemDescriptor.MolangDescriptor("1", 13),
+                "020474616773013104746167730130feff0302", new ItemDescriptor.MolangDescriptor("0", 13),
+                "010c746573743a756e6b6e6f776e06756e75736564feff0302", new ItemDescriptor.InvalidDescriptor(),
+                "01066d6f6c616e670131feff0302", new ItemDescriptor.InvalidDescriptor());
+        for (final var entry : cases.entrySet()) {
+            final ByteBuf buffer = Unpooled.wrappedBuffer(HexFormat.of().parseHex(entry.getKey()));
+            try {
+                assertEquals(entry.getValue(), this.type.read(buffer));
+                assertEquals(0, buffer.readableBytes());
+            } finally {
+                buffer.release();
+            }
+        }
+    }
+
+    @Test
+    void rejectsCountsOutsideTheNativeRecipeRange() {
+        for (final int amount : new int[] {-1, 65, 300}) {
+            final ByteBuf input = Unpooled.buffer();
+            final ByteBuf output = Unpooled.buffer();
+            try {
+                input.writeBytes(new byte[] {1, 4, 'n', 'a', 'm', 'e', 1, 'x', 0});
+                BedrockTypes.VAR_INT.write(input, amount);
+                assertThrows(IllegalArgumentException.class, () -> this.type.read(input));
+                assertThrows(IllegalArgumentException.class, () -> this.type.write(output,
+                        new ItemDescriptor.ItemNameDescriptor("x", 0, amount)));
+            } finally {
+                input.release();
+                output.release();
+            }
         }
     }
 

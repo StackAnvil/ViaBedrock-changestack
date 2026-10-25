@@ -17,7 +17,6 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
-import net.raphimc.viabedrock.protocol.model.ItemCookingProperties;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -110,10 +109,10 @@ class ResolvedRecipeIngredientTest {
         inventory.setCurrentContainer(owner);
         inventory.getHudContainer().setItem(28, new BedrockItem(1, (short) 0, (byte) 4));
         owner.setItem(0, new BedrockItem(1, (short) 0, (byte) 7));
-        final var definition = new ItemEntry("test:ordinary_1", 1, false, ItemVersion.Legacy, null);
+        final var definition = items.getItemRegistry().definition("test:ordinary_1");
         final var registry = Mockito.mock(NativeRecipeDescriptor.Registry.class);
         Mockito.when(registry.aliasMembers("test:alias")).thenReturn(List.of());
-        Mockito.when(registry.aliasMember("member")).thenReturn(definition);
+        Mockito.doReturn(definition).when(registry).aliasMember("member");
         final List<NativeRecipeDescriptor> ingredients = List.of(
                 new NativeRecipeDescriptor.ComplexAlias("test:alias", definition),
                 new NativeRecipeDescriptor.Ordinary(definition, (short) 0));
@@ -126,9 +125,9 @@ class ResolvedRecipeIngredientTest {
     void bindsResolvedIngredientsToCanonicalAssociatedBlockOwnership() throws Exception {
         final var user = Mockito.mock(UserConnection.class);
         final var items = items(user);
-        final var properties = ItemRewriter.class.getDeclaredField("cookingProperties");
-        properties.setAccessible(true);
-        properties.set(items, Map.of("test:ordinary_1", new ItemCookingProperties(false, "test:block", false)));
+        final var registry = items.getItemRegistry();
+        final var definition = registry.definition(1);
+        Mockito.doReturn("test:block").when(registry).associatedBlock(definition);
         final var blocks = Mockito.mock(BlockStateRewriter.class);
         Mockito.when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
         final var state = Mockito.mock(BedrockBlockState.class);
@@ -233,7 +232,9 @@ class ResolvedRecipeIngredientTest {
         for (int index = 0; index < entries.length; index++) {
             entries[index] = new ItemEntry("test:ordinary_" + (index + 1), index + 1, false, ItemVersion.Legacy, null);
         }
-        for (final var value : Map.of("registry", new ItemRegistry(entries), "cookingProperties", Map.of()).entrySet()) {
+        final var registry = Mockito.spy(new ItemRegistry(entries));
+        Mockito.doReturn(null).when(registry).associatedBlock(Mockito.any());
+        for (final var value : Map.of("registry", registry).entrySet()) {
             final var field = ItemRewriter.class.getDeclaredField(value.getKey());
             field.setAccessible(true);
             field.set(result, value.getValue());

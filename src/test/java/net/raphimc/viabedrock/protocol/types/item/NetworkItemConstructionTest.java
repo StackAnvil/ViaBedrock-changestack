@@ -13,7 +13,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
-import net.raphimc.viabedrock.protocol.model.ItemCookingProperties;
+import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
@@ -137,13 +137,19 @@ class NetworkItemConstructionTest {
         final var user = mock(UserConnection.class);
         final var items = mock(ItemRewriter.class, CALLS_REAL_METHODS);
         final var blocks = mock(BlockStateRewriter.class);
-        final var registry = new ItemRegistry(new ItemEntry[]{
+        final var registry = spy(new ItemRegistry(new ItemEntry[]{
             new ItemEntry("test:first", 1, false, ItemVersion.Legacy, null),
-            new ItemEntry("test:second", 2, false, ItemVersion.Legacy, null)});
+            new ItemEntry("test:second", 2, false, ItemVersion.Legacy, null)}));
+        final var first = registry.definition(1);
+        final var second = registry.definition(2);
+        doReturn("test:block").when(registry).associatedBlock(first);
+        doReturn(null).when(registry).associatedBlock(second);
+        when(blocks.blockItemState(eq("test:block"), anyShort())).thenReturn(state());
+        when(blocks.blockItemNumericId(0)).thenReturn(2);
+        when(blocks.blockItemRecipeDescriptor(anyInt())).thenReturn(new BlockItemDescriptor(1, (short) 0));
         for (final var value : Map.of(
                 "registry", registry,
-                "items", registry.ids(),
-                "cookingProperties", Map.of("test:first", new ItemCookingProperties(false, "test:block", false))).entrySet()) {
+                "items", registry.ids()).entrySet()) {
             final var field = ItemRewriter.class.getDeclaredField(value.getKey());
             field.setAccessible(true);
             field.set(items, value.getValue());

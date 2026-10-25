@@ -57,6 +57,7 @@ import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.*;
@@ -193,7 +194,7 @@ public final class ClientPlayerPackets {
 
     private static boolean damageableMiningItem(final BedrockItem item,
                                                 final ItemRewriter itemRewriter) {
-        final String identifier = itemRewriter.getItems().inverse().get(item.identifier());
+        final String identifier = itemRewriter.itemIdentifier(item);
         final Set<String> tags = BedrockProtocol.MAPPINGS.getBedrockItemTags()
                 .getOrDefault(identifier, Set.of());
         return tags.contains("minecraft:is_tool") || tags.contains("minecraft:is_shears");
@@ -999,7 +1000,7 @@ public final class ClientPlayerPackets {
             final byte flags = wrapper.read(Types.BYTE); // flags
             final boolean flying = (flags & AbilitiesFlag.FLYING.getBit()) != 0;
             if (flying != clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying)) {
-                clientPlayer.abilities().getOrCreateCacheLayer().setAbility(AbilitiesIndex.Flying, flying);
+                clientPlayer.abilities().getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Flying, flying);
                 clientPlayer.addAuthInputData(flying ? PlayerAuthInputData.StartFlying : PlayerAuthInputData.StopFlying);
             }
         });

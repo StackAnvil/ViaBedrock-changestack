@@ -6,6 +6,12 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.google.common.collect.HashBiMap;
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.nbt.tag.StringTag;
+import net.raphimc.viabedrock.protocol.model.ItemRegistry;
+import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.HolderSet;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
@@ -20,6 +26,7 @@ import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -30,6 +37,39 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class CookingRecipeBookTest {
+
+    @Test
+    void recipeDisplaysUseOwnedTagsBeforeConstructingMatchedDefinitions() throws ClassNotFoundException {
+        Class.forName(StructuredDataKey.class.getName());
+        final var components = new CompoundTag();
+        components.put("item_tags", new ListTag<>(List.of(new StringTag("test:crafting"))));
+        final var data = new CompoundTag();
+        data.put("components", components);
+        final var registry = new ItemRegistry(new ItemEntry[]{
+            new ItemEntry("minecraft:apple", 257, false, ItemVersion.Legacy, null),
+            new ItemEntry("test:collision", 257, true, ItemVersion.DataDriven, data)});
+        final var selected = registry.definition("test:collision");
+        final var items = mock(ItemRewriter.class);
+        when(items.getItemRegistry()).thenReturn(registry);
+        when(items.getItems()).thenReturn(registry.ids());
+        when(items.createDefinitionItem(any(), eq(0), eq(1))).thenAnswer(call ->
+                registry.createDefinitionItem(call.getArgument(0), 0, 1, (definition, auxiliary) -> null));
+        when(items.javaItem(any(BedrockItem.class))).thenAnswer(call -> {
+            final BedrockItem item = call.getArgument(0);
+            return new StructuredItem(item.definition() == selected ? 1777 : 10000 + Math.abs(item.identifier()), 1);
+        });
+        final var user = mock(UserConnection.class);
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        when(user.get(BlockStateRewriter.class)).thenReturn(mock(BlockStateRewriter.class));
+        final var tracker = new CraftingDataTracker(user);
+        for (final var descriptor : List.of(new ItemDescriptor.ItemTagDescriptor("test:crafting"),
+                new ItemDescriptor.MolangDescriptor("q.all_tags('test:crafting')", 13))) {
+            tracker.updateCraftingDataList(List.of(recipe(1, "tagged", "furnace", List.of(descriptor), true)), true);
+            final var displays = tracker.recipeBookDisplays(items);
+            assertEquals(1, displays.size());
+            assertArrayEquals(new int[]{1777}, displays.getFirst().ingredients().getFirst().ids());
+        }
+    }
 
     @Test
     void catalogUsesStationItemsUnlocksAndSingleInputRecipes() throws ClassNotFoundException {

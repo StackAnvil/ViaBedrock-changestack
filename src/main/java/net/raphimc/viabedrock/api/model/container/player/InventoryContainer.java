@@ -187,7 +187,7 @@ public class InventoryContainer extends Container {
         if (recipes == null) {
             return;
         }
-        final CraftingDataTracker.RecipeMatch match = recipes.getRecipeMatch(this, "crafting_table");
+        final CraftingDataTracker.RecipeMatch match = recipes.getRecipeMatch(this);
         final BedrockItem result = match == null ? BedrockItem.empty() : craftingResult(match.data());
         this.craftingPreview = result.copy();
         final InventoryContainer inventory = this.user.get(InventoryTracker.class).getInventoryContainer();
@@ -230,7 +230,7 @@ public class InventoryContainer extends Container {
             return false;
         }
         final CraftingDataTracker.RecipeMatch match = this.user.get(CraftingDataTracker.class)
-                .getRecipeMatch(this, "crafting_table");
+                .getRecipeMatch(this);
         if (match == null) {
             return false;
         }

@@ -152,7 +152,7 @@ public class BundleContainer extends Container {
             return List.of();
         }
         final ItemRewriter rewriter = this.user.get(ItemRewriter.class);
-        final String identifier = rewriter.getItems().inverse().get(item.identifier());
+        final String identifier = rewriter.itemIdentifier(item);
         if (identifier == null || identifier.equals("minecraft:shulker_box") || identifier.endsWith("_shulker_box")) {
             return List.of();
         }

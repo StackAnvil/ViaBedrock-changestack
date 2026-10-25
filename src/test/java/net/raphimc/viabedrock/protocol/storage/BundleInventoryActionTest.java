@@ -26,6 +26,9 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNet
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.ItemRegistry;
+import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.model.inventory.*;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.Test;
@@ -115,6 +118,23 @@ class BundleInventoryActionTest {
         assertNull(f.click(-999, 6, ContainerInput.QUICK_CRAFT));
         assertTrue(f.screen.getItem(4).isEmpty());
         assertEquals(bundleItem(0), f.inventory.getHudContainer().getItem(0));
+    }
+
+    @Test
+    void bundleExtractionValidatesItsWholeStackBeforePlacingArmor() throws Exception {
+        final Fixture f = new Fixture(true);
+        final var items = (ItemRewriter) f.storage.get(ItemRewriter.class);
+        final int pumpkin = items.getItemRegistry().definition("minecraft:carved_pumpkin").id();
+        final BundleContainer bundle = f.bundle(0);
+        bundle.setItem(0, item(pumpkin, 3, 4));
+        f.inventory.getHudContainer().setItem(0, bundleItem(0));
+        assertNull(f.click(5, 1, ContainerInput.PICKUP));
+        assertEquals(3, bundle.getItem(0).amount());
+        assertTrue(f.inventory.getArmorContainer().getItem(0).isEmpty());
+        bundle.setItem(0, item(pumpkin, 1, 4));
+        assertNotNull(f.click(5, 1, ContainerInput.PICKUP));
+        assertEquals(1, f.inventory.getArmorContainer().getItem(0).amount());
+        assertTrue(bundle.getItem(0).isEmpty());
     }
 
     @Test
@@ -492,6 +512,10 @@ class BundleInventoryActionTest {
             final BiMap<String, Integer> identifiers = HashBiMap.create(Map.of("minecraft:bundle", 864, "minecraft:diamond", 306,
                     "minecraft:emerald", 523, "minecraft:egg", 500, "minecraft:shulker_box", 700));
             when(rewriter.getItems()).thenReturn(identifiers);
+            when(rewriter.getItemRegistry()).thenReturn(new ItemRegistry(identifiers.entrySet().stream()
+                    .map(entry -> new ItemEntry(entry.getKey(), entry.getValue(), false, ItemVersion.Legacy, null))
+                    .toArray(ItemEntry[]::new)));
+            when(rewriter.itemIdentifier(org.mockito.ArgumentMatchers.any(BedrockItem.class))).thenAnswer(call -> identifiers.inverse().get(((BedrockItem) call.getArgument(0)).identifier()));
             when(rewriter.isBundle(any())).thenAnswer(call -> ((BedrockItem) call.getArgument(0)).identifier() == 864);
             when(rewriter.maxStackSize(any())).thenAnswer(call -> {
                 final int identifier = ((BedrockItem) call.getArgument(0)).identifier();

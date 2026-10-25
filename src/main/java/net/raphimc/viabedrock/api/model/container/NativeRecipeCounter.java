@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.ToIntFunction;
 
 /** Native ingredient availability rounds, independent of placement and stack request authority. */
@@ -115,6 +116,40 @@ public final class NativeRecipeCounter {
                     choices[index].amount -= minimum;
                 }
             }
+        }
+    }
+
+    /** Evaluate already admitted output candidates, independently of placement capacity and authority. */
+    public static int availability(final boolean validOutput, final boolean workbench, final boolean filtering,
+                                   final List<Candidate> candidates, final List<Source> sources,
+                                   final ToIntFunction<BedrockItem> descriptorHash, final BooleanSupplier selectedOutput) {
+        if (!validOutput) {
+            return 3;
+        }
+        boolean partial = false;
+        for (final Candidate candidate : NativeSort.sorted(candidates, Comparator.comparingInt(Candidate::priority))) {
+            if (candidate.requiresCraftingTable && !workbench) {
+                continue;
+            }
+            final Result result = count(candidate.recipe, sources, descriptorHash);
+            if (result.count > 0) {
+                return filtering ? 0 : 1;
+            }
+            final List<IngredientCount> firstRound = result.rounds.getFirst();
+            for (int index = 0; index < firstRound.size(); index++) {
+                if (!candidate.recipe.emptyIngredient(index) && firstRound.get(index).amount > 0) {
+                    partial = true;
+                    break;
+                }
+            }
+        }
+        return partial || selectedOutput.getAsBoolean() ? 2 : 3;
+    }
+
+    /** Output lookup owns candidate admission, concrete grid requirements and priority. */
+    public record Candidate(int priority, boolean requiresCraftingTable, Recipe recipe) {
+        public Candidate {
+            Objects.requireNonNull(recipe);
         }
     }
 

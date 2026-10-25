@@ -5,5 +5,15 @@
  */
 package net.raphimc.viabedrock.protocol.model.recipe;
 
+import net.raphimc.viabedrock.protocol.model.NativeItemDefinitions;
+
+import java.util.Objects;
+
 /** Exact Item-definition and auxiliary bucket used before full output-stack matching. */
-public record RecipeOutputKey(int identifier, short metadata) { }
+public record RecipeOutputKey(NativeItemDefinitions.Definition<?> definition, short metadata) {
+
+    public RecipeOutputKey {
+        Objects.requireNonNull(definition);
+    }
+
+}

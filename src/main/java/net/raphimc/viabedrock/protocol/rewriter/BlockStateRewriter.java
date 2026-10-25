@@ -55,7 +55,9 @@ public class BlockStateRewriter implements StorableObject {
     private final RuntimeBlockPalette palette;
     private final BlockItemDescriptors blockItemDescriptors;
     private final BlockItemStates blockItemStates;
+    private final Map<BedrockBlockState, CompoundTag> customBlockComponents = new IdentityHashMap<>();
     private final Map<BedrockBlockState, Integer> customBlockItemOwners = new IdentityHashMap<>();
+    private final Map<String, Integer> registeredBlockItemIds = new HashMap<>();
     private final Object2ObjectMap<String, IntSortedSet> validBlockStates = new Object2ObjectOpenHashMap<>(); // Bedrock -> Bedrock
     private final Int2ObjectMap<String> blockStateTags = new Int2ObjectOpenHashMap<>(); // Bedrock
     private final BlockStateSanitizer blockStateSanitizer;
@@ -73,6 +75,16 @@ public class BlockStateRewriter implements StorableObject {
         final List<BedrockBlockState> customBlockStates = new ArrayList<>();
         final Map<BlockState, BlockItemDescriptor> customDescriptors = new IdentityHashMap<>();
         final Map<BlockState, Integer> customJavaStates = new HashMap<>();
+
+        for (final BedrockBlockState state : bedrockBlockStates) {
+            if (state.blockStateTag().get("block_id") instanceof IntTag id) {
+                final int numericId = BlockItemDescriptor.numericItemId(id.asInt());
+                final Integer previous = this.registeredBlockItemIds.putIfAbsent(state.namespacedIdentifier(), numericId);
+                if (previous != null && previous != numericId) {
+                    throw new IllegalStateException("Inconsistent registered block item identity: " + state.namespacedIdentifier());
+                }
+            }
+        }
 
         final Map<String, BlockProperties> effectiveBlockProperties = new HashMap<>();
         for (BlockProperties blockProperty : blockProperties) {
@@ -94,6 +106,7 @@ public class BlockStateRewriter implements StorableObject {
                 throw new IllegalStateException("Missing menu_category tag for " + blockProperty.getKey());
             }
 
+            this.registeredBlockItemIds.put(blockProperty.getKey(), BlockItemDescriptor.numericItemId(blockProperty.getValue().legacyId()));
             final boolean generic = !(blockProperty.getValue().properties().getCompoundTag("vanilla_block_data").get("block_archetype") instanceof CompoundTag);
             for (final CustomBlockStates.State state : CustomBlockStates.expandWithMetadata(blockProperty.getValue().properties())) {
                 final CompoundTag blockStateTag = new CompoundTag();
@@ -112,28 +125,38 @@ public class BlockStateRewriter implements StorableObject {
 
         bedrockBlockStates.addAll(customBlockStates);
         this.blockItemDescriptors = new BlockItemDescriptors(bedrockBlockStates, customDescriptors);
+        // Gameplay and visual consumers share one resolved snapshot, independent of Java pack loading.
+        final Map<String, CustomBlockDefinition> compiledDefinitions = new HashMap<>();
+        for (Map.Entry<String, BlockProperties> entry : effectiveBlockProperties.entrySet()) {
+            try {
+                compiledDefinitions.put(entry.getKey(), new CustomBlockDefinition(entry.getValue().properties()));
+            } catch (final Exception e) {
+                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to compile custom block " + entry.getKey(), e);
+            }
+        }
+        for (final BedrockBlockState state : customBlockStates) {
+            final CustomBlockDefinition definition = compiledDefinitions.get(state.namespacedIdentifier());
+            if (definition != null) {
+                try {
+                    this.customBlockComponents.put(state, definition.resolve(state.blockStateTag().getCompoundTag("states")));
+                } catch (final Exception e) {
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to resolve custom block " + state.toBlockStateString(), e);
+                }
+            }
+        }
         if (resourcePackStorage.isLoadedOnJavaClient()) {
             final List<Integer> carriers = CustomBlockResourceRewriter.availableStates();
             final Map<Integer, CustomBlockVisual> visuals = new LinkedHashMap<>();
             final Map<VisualKey, Integer> sharedVisuals = new HashMap<>();
             final List<BedrockBlockState> orderedCustomStates = customBlockStates.stream()
                     .sorted(Comparator.comparing(BlockState::toBlockStateString)).toList();
-            final Map<String, CustomBlockDefinition> compiledDefinitions = new HashMap<>();
-            for (Map.Entry<String, BlockProperties> entry : effectiveBlockProperties.entrySet()) {
-                try {
-                    compiledDefinitions.put(entry.getKey(), new CustomBlockDefinition(entry.getValue().properties()));
-                } catch (final Exception e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to compile custom block " + entry.getKey(), e);
-                }
-            }
             int exhaustedStates = 0;
             for (BedrockBlockState customState : orderedCustomStates) {
                 try {
-                    final CustomBlockDefinition definition = compiledDefinitions.get(customState.namespacedIdentifier());
-                    if (definition == null) {
+                    final CompoundTag components = this.customBlockComponents.get(customState);
+                    if (components == null) {
                         continue;
                     }
-                    final CompoundTag components = definition.resolve(customState.blockStateTag().getCompoundTag("states"));
                     // Continue checking shared visuals after capacity is reached.
                     final int carrier = carriers.get(Math.min(visuals.size(), carriers.size() - 1));
                     final CustomBlockVisual visual = CustomBlockModel.compile(resourcePackStorage, customState.toBlockStateString(), carrier, components);
@@ -205,8 +228,24 @@ public class BlockStateRewriter implements StorableObject {
                 BedrockProtocol.MAPPINGS.getBedrockLegacyBlocks(), BedrockProtocol.MAPPINGS.getBedrockLegacyBlockStates());
     }
 
+    /** Return an isolated snapshot for this registered runtime-state owner. */
+    public CompoundTag blockComponents(final int runtimeId) {
+        final CompoundTag components = this.customBlockComponents.get(this.blockState(runtimeId));
+        return components != null ? components.copy() : null;
+    }
+
+    public boolean isRestrictionGroup(final String identifier) {
+        return this.registryNames.isRestrictionGroup(identifier);
+    }
+
     public String registeredBlockIdentifier(final String identifier) {
         return this.registryNames.resolve(identifier);
+    }
+
+    /** Registered BlockLegacy ownership does not require an auxiliary converter for its archetype. */
+    public Integer registeredBlockItemId(final String identifier) {
+        final String registered = this.registryNames.resolve(identifier);
+        return registered != null ? this.registeredBlockItemIds.get(registered) : null;
     }
 
     public Set<String> restrictionBlocks(final String[] identifiers) {

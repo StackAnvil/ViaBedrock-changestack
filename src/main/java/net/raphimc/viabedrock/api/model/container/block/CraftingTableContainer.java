@@ -113,7 +113,7 @@ public final class CraftingTableContainer extends Container {
         }
 
         final RecipeMatch match =
-                this.user.get(CraftingDataTracker.class).getRecipeMatch(this, "crafting_table");
+                this.user.get(CraftingDataTracker.class).getRecipeMatch(this);
         if (match == null) {
             return false;
         }

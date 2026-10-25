@@ -343,6 +343,7 @@ class InventoryPacketsTest {
         final var player = org.mockito.Mockito.mock(net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity.class);
         org.mockito.Mockito.when(entities.getClientPlayer()).thenReturn(player);
         org.mockito.Mockito.when(player.javaGameMode()).thenReturn(net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode.CREATIVE);
+        org.mockito.Mockito.when(player.gameType()).thenReturn(net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType.Creative);
         fixture.storage.put(net.raphimc.viabedrock.protocol.storage.EntityTracker.class, entities);
         final var rewriter = org.mockito.Mockito.mock(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class);
         final var catalog = org.mockito.Mockito.mock(net.raphimc.viabedrock.protocol.model.CreativeCatalog.class);
@@ -369,6 +370,7 @@ class InventoryPacketsTest {
                 final var player = mock(net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity.class);
                 when(entities.getClientPlayer()).thenReturn(player);
                 when(player.javaGameMode()).thenReturn(net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode.CREATIVE);
+                when(player.gameType()).thenReturn(net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType.Creative);
                 fixture.storage.put(net.raphimc.viabedrock.protocol.storage.EntityTracker.class, entities);
                 final var rewriter = mock(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class);
                 final var catalog = mock(CreativeCatalog.class);

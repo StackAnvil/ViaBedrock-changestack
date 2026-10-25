@@ -718,7 +718,7 @@ class FurnaceRecipeRequestTest {
         inventory.setCurrentContainer(station);
         inventory.getInventoryContainer().setItem(0, item(2, 8, 20));
         try (var packets = mockStatic(PacketFactory.class)) {
-            for (final var output : List.of(BedrockItem.empty(), item(99, 1, 0), item(7, 1, 0))) {
+            for (final var output : List.of(BedrockItem.empty(), item(30099, 1, 0), item(30007, 1, 0))) {
                 final var recipe = recipe("furnace", output);
                 fixture.user().get(CraftingDataTracker.class).updateCraftingDataList(List.of(recipe), true);
                 assertTrue(station.recipeCatalog().entries().isEmpty());
@@ -750,11 +750,11 @@ class FurnaceRecipeRequestTest {
             new ItemEntry("test:input", 2, false, ItemVersion.Legacy, null),
             new ItemEntry("test:previous", 3, false, ItemVersion.Legacy, null),
             new ItemEntry("test:output", 4, false, ItemVersion.Legacy, null),
-            new ItemEntry("minecraft:air", 7, false, ItemVersion.Legacy, null)});
+            new ItemEntry("minecraft:air", 30007, false, ItemVersion.Legacy, null)});
         when(items.getItemRegistry()).thenReturn(registry);
         when(items.cookingProperties(any())).thenReturn(ItemCookingProperties.NONE);
-        when(items.createNetworkItem(anyInt(), anyShort(), anyByte(), anyInt())).thenAnswer(call -> registry.createNetworkItem(
-                call.getArgument(0), call.getArgument(1), call.getArgument(2), null, () -> null));
+        when(items.createDefinitionItem(any(), anyInt(), anyInt())).thenAnswer(call -> registry.createDefinitionItem(
+                call.getArgument(0), call.getArgument(1), call.getArgument(2), (definition, auxiliary) -> null));
         when(items.recipeKey(any())).thenAnswer(call -> registry.recipeKey(call.getArgument(0), null));
         when(items.maxStackSize(any())).thenReturn(64);
         when(items.canMerge(any(), any())).thenAnswer(call -> NativeItemStacking.canMerge(
