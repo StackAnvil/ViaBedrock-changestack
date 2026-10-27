@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 
 /** Native ingredient availability rounds, independent of placement and stack request authority. */
@@ -119,9 +120,12 @@ public final class NativeRecipeCounter {
         }
     }
 
-    /** Evaluate already admitted output candidates, independently of placement capacity and authority. */
+    /**
+     * Evaluate admitted output candidates, independently of placement capacity and authority.
+     * Capture sources separately for each eligible candidate, as the native counter does.
+     */
     public static int availability(final boolean validOutput, final boolean workbench, final boolean filtering,
-                                   final List<Candidate> candidates, final List<Source> sources,
+                                   final List<Candidate> candidates, final Supplier<List<Source>> sources,
                                    final ToIntFunction<BedrockItem> descriptorHash, final BooleanSupplier selectedOutput) {
         if (!validOutput) {
             return 3;
@@ -131,7 +135,7 @@ public final class NativeRecipeCounter {
             if (candidate.requiresCraftingTable && !workbench) {
                 continue;
             }
-            final Result result = count(candidate.recipe, sources, descriptorHash);
+            final Result result = count(candidate.recipe, sources.get(), descriptorHash);
             if (result.count > 0) {
                 return filtering ? 0 : 1;
             }

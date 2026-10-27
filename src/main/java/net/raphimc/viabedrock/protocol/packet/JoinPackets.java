@@ -608,6 +608,7 @@ public final class JoinPackets {
         user.get(CameraEffectsStorage.class).sendSnapshot();
 
         WorldPackets.sendNativeCommandCapability(user);
+        SkinChangeStorage.refreshCapability(user);
 
         clientPlayer.createTeam();
         clientPlayer.sendInitialEntityData();

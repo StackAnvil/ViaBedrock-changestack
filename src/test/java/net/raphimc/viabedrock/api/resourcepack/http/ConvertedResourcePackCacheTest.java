@@ -292,7 +292,8 @@ class ConvertedResourcePackCacheTest {
     @Test
     void restoresConverterMetadataAcrossMissesAndSharedMemoryAndDiskHits() {
         final Map<String, Object> expected = Map.of("ce_example:actor_default_scale", 2.5F, "ca_example:armor_default", true,
-                "model_missing_entities/example:actor/default_unused", "missing texture textures/unused");
+                "model_missing_entities/example:actor/default_unused", "missing texture textures/unused",
+                "model_missing_item_textures/example:icon/0", "missing texture textures/absent_icon");
         for (ViaBedrockConfig.PackCacheMode mode : List.of(ViaBedrockConfig.PackCacheMode.MEMORY, ViaBedrockConfig.PackCacheMode.DISK)) {
             final AtomicInteger conversions = new AtomicInteger();
             final Path cachePath = this.directory.resolve(mode.name());

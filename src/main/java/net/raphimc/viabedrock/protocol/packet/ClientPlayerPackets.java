@@ -98,10 +98,17 @@ public final class ClientPlayerPackets {
         playerInfoUpdate.send(BedrockProtocol.class);
     };
 
-    private static final PacketHandler CLIENT_PLAYER_GAME_MODE_UPDATE = wrapper -> {
+    private static final PacketHandler CLIENT_PLAYER_GAME_MODE_UPDATE = wrapper -> sendGameModeUpdate(wrapper, 0);
+
+    private static void sendGameModeUpdate(final PacketWrapper wrapper, final long tick) {
         final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
         PacketFactory.sendJavaGameEvent(wrapper.user(), GameEventType.CHANGE_GAME_MODE, clientPlayer.javaGameMode().ordinal());
-    };
+        // Java's game event writes its own spectator abilities. Apply native owners afterwards.
+        final PlayerModeStorage modes = wrapper.user().get(PlayerModeStorage.class);
+        if (modes != null) {
+            modes.send(wrapper.user(), true, tick);
+        }
+    }
 
     static void updateDestroyDirection(final ClientPlayerEntity clientPlayer, final BlockPosition position,
                                        final Direction direction, final boolean serverAuthoritative) {
@@ -455,8 +462,24 @@ public final class ClientPlayerPackets {
             protected void register() {
                 handler(wrapper -> {
                     wrapper.cancel();
-                    wrapper.user().get(GameSessionStorage.class).setLevelGameType(GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined)); // game type
-                    wrapper.user().get(EntityTracker.class).getClientPlayer().updateJavaGameMode();
+                    final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
+                    final GameType previousDefault = gameSession.getLevelGameType();
+                    final GameType nextDefault = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined); // game type
+                    gameSession.setLevelGameType(nextDefault);
+                    final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
+                    clientPlayer.updateJavaGameMode();
+                    final var updates = wrapper.user().get(PlayerListStorage.class).getGameModeUpdates(previousDefault, nextDefault);
+                    updates.remove(clientPlayer.javaUuid());
+                    if (!updates.isEmpty()) {
+                        final PacketWrapper playerInfoUpdate = PacketWrapper.create(ClientboundPackets26_3.PLAYER_INFO_UPDATE, wrapper.user());
+                        playerInfoUpdate.write(Types.PROFILE_ACTIONS_ENUM1_21_4, BitSets.create(8, PlayerInfoUpdateAction.UPDATE_GAME_MODE)); // actions
+                        playerInfoUpdate.write(Types.VAR_INT, updates.size()); // length
+                        updates.forEach((uuid, mode) -> {
+                            playerInfoUpdate.write(Types.UUID, uuid);
+                            playerInfoUpdate.write(Types.VAR_INT, mode.ordinal());
+                        });
+                        playerInfoUpdate.send(BedrockProtocol.class);
+                    }
                 });
                 handler(CLIENT_PLAYER_GAME_MODE_INFO_UPDATE);
                 handler(CLIENT_PLAYER_GAME_MODE_UPDATE);
@@ -469,7 +492,7 @@ public final class ClientPlayerPackets {
 
             final GameType gameType = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined); // game type
             final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
+            final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
 
             final Pair<UUID, String> playerListEntry = playerList.getPlayer(entityUniqueId);
             // The local actor can receive game mode updates without a player list entry.
@@ -481,6 +504,8 @@ public final class ClientPlayerPackets {
             }
             if (localPlayer) {
                 clientPlayer.setGameType(gameType);
+            } else {
+                playerList.setGameType(playerListEntry.key(), entityUniqueId, gameType);
             }
 
             wrapper.write(Types.PROFILE_ACTIONS_ENUM1_21_4, BitSets.create(8, PlayerInfoUpdateAction.UPDATE_GAME_MODE)); // actions
@@ -490,7 +515,7 @@ public final class ClientPlayerPackets {
                 : GameTypeRewriter.getEffectiveGameMode(gameType, gameSession.getLevelGameType()).ordinal()); // game mode
 
             if (localPlayer) {
-                CLIENT_PLAYER_GAME_MODE_UPDATE.handle(wrapper);
+                sendGameModeUpdate(wrapper, tick);
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_ADVENTURE_SETTINGS, null, wrapper -> {

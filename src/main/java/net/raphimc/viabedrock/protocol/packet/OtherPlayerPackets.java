@@ -109,6 +109,7 @@ public final class OtherPlayerPackets {
             entity.setPosition(position);
             entity.setRotation(rotation);
             entity.updateName(username);
+            wrapper.user().get(PlayerListStorage.class).setGameType(uuid, abilities.entityUniqueId(), gameType);
 
             final PacketWrapper playerInfoUpdate = PacketWrapper.create(ClientboundPackets26_3.PLAYER_INFO_UPDATE, wrapper.user());
             playerInfoUpdate.write(Types.PROFILE_ACTIONS_ENUM1_21_4, BitSets.create(8, PlayerInfoUpdateAction.ADD_PLAYER, PlayerInfoUpdateAction.UPDATE_GAME_MODE)); // actions
@@ -226,7 +227,7 @@ public final class OtherPlayerPackets {
             wrapper.cancel();
             final var emote = wrapper.read(BedrockTypes.EMOTE);
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(emote.runtimeId());
-            if (!(entity instanceof PlayerEntity) || emote.lengthTicks() > 12000) {
+            if (!(entity instanceof PlayerEntity) || Long.compareUnsigned(emote.lengthTicks(), 12000) > 0) {
                 return;
             }
             Via.getManager().getProviders().get(EmoteProvider.class).play(wrapper.user(), entity.javaUuid(), emote.emoteId(), emote.lengthTicks(), emote.flags());

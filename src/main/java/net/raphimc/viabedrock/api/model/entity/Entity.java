@@ -548,7 +548,7 @@ public class Entity {
                 && spell.value() instanceof Integer color ? color : null;
         return new NativeActorMessage.Snapshot(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity,
                 this.runtimeId(), this.type == null ? "" : this.type, nativeName, this.scale(), this.entityFlags(),
-                this.nativeMetadataInt(ActorDataIds.VARIANT), this.nativeMetadataInt(ActorDataIds.MARK_VARIANT), spellColor, this.entityProperties(), this.uniqueId());
+                this.nativeMetadataInt(ActorDataIds.VARIANT), this.nativeMetadataInt(ActorDataIds.MARK_VARIANT), spellColor, this.entityProperties(), this.uniqueId(), this.nativeTargetId(), this.nativeIntegerMetadata());
     }
 
     public final void sendNativeActorSnapshot() {
@@ -625,8 +625,25 @@ public class Entity {
 
     private String nativeActorChannel() {
         final var channels = this.user.get(ChannelStorage.class);
-        return channels.hasChannel(NativeActorMessage.CURRENT_CHANNEL) ? NativeActorMessage.CURRENT_CHANNEL
-                : channels.hasChannel(NativeActorMessage.CHANNEL) ? NativeActorMessage.CHANNEL : null;
+        return NativeActorMessage.preferredChannel(channels::hasChannel);
+    }
+
+    /** Molang has_target reads a typed LONG slot, independently of target actor availability. */
+    public final long nativeTargetId() {
+        final var target = this.entityData.get(ActorDataIds.TARGET);
+        return target != null && target.dataType() == EntityDataTypesBedrock.LONG
+                && target.value() instanceof Long id ? id : 0L;
+    }
+
+    /** Retain raw signed values only when the native metadata entry is actually an INT. */
+    protected final java.util.Map<ActorDataIds, Integer> nativeIntegerMetadata() {
+        final java.util.Map<ActorDataIds, Integer> values = new java.util.EnumMap<>(ActorDataIds.class);
+        this.entityData.forEach((id, data) -> {
+            if (data.dataType() == EntityDataTypesBedrock.INT && data.value() instanceof Integer value) {
+                values.put(id, value);
+            }
+        });
+        return java.util.Map.copyOf(values);
     }
 
     private int nativeMetadataInt(final ActorDataIds id) {
@@ -638,7 +655,7 @@ public class Entity {
         final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
         final String channel = this.nativeActorChannel();
         payload.write(Types.STRING, channel);
-        payload.write(channel.equals(NativeActorMessage.CURRENT_CHANNEL) ? NativeActorMessage.CURRENT_TYPE : NativeActorMessage.TYPE, message);
+        payload.write(NativeActorMessage.type(channel), message);
         payload.send(BedrockProtocol.class);
     }
 

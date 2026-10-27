@@ -1,0 +1,231 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2026 RK_01/RaphiMC and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.protocol.rewriter;
+
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.data.FullMappings;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.api.io.NbtUtf8;
+import net.raphimc.viabedrock.api.resourcepack.ui.RecipeCollection;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
+import net.raphimc.viabedrock.protocol.model.CreativeInventoryModel;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.PlayerRecipeModel;
+import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
+import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
+import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
+import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.GZIPInputStream;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class PlayerRecipeModelTest {
+
+    private static final int IDENTIFIER = 30001;
+
+    @Test
+    void rawChangesClearOwnedSelectionAndImmediatelyRefreshOnlySearch() throws Exception {
+        final var context = context(false, false);
+        final var model = context.model;
+        populate(model);
+        final var category = model.collections().collection(CreativeInventoryModel.View.CONSTRUCTION).snapshot();
+        final var selected = new BedrockItem(IDENTIFIER);
+        model.selectOutput(selected);
+        selected.setAmount(9);
+        assertEquals(1, model.selectedOutput().amount());
+        final var copy = model.selectedOutput();
+        copy.setAmount(12);
+        assertEquals(1, model.selectedOutput().amount());
+        assertFalse(model.updateQuery(new byte[0]));
+        assertFalse(model.selectedOutput().isEmpty());
+        assertEquals(0, context.primary.get());
+        assertTrue(model.updateQuery("sto"));
+        assertTrue(model.selectedOutput().isEmpty());
+        assertEquals(4, context.primary.get());
+        assertSame(category, model.collections().collection(CreativeInventoryModel.View.CONSTRUCTION).snapshot());
+        model.selectOutput(new BedrockItem(IDENTIFIER));
+        assertTrue(model.updateQuery("STO"));
+        assertTrue(model.selectedOutput().isEmpty());
+        assertEquals(8, context.primary.get());
+        model.selectOutput(new BedrockItem(IDENTIFIER));
+        final byte[] query = NbtUtf8.encode("STO\0suffix");
+        assertTrue(model.updateQuery(query));
+        query[0] = 'x';
+        model.query()[0] = 'y';
+        assertEquals('S', model.query()[0]);
+        assertTrue(model.selectedOutput().isEmpty());
+        assertEquals(12, context.primary.get());
+        assertEquals(1, model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().eligibleCount());
+        assertTrue(model.tick(5));
+        assertFalse(model.tick(5));
+    }
+
+    @Test
+    void constructionCapturesCategoryGroupingWhileQueryEditsKeepInstalledSearchPolicy() throws Exception {
+        final var context = context(true, false);
+        final var model = context.model;
+        populate(model);
+        context.abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Instabuild, false);
+        model.refresh(CreativeInventoryModel.View.CONSTRUCTION, false);
+        final var collection = model.collections().collection(CreativeInventoryModel.View.CONSTRUCTION);
+        assertInstanceOf(RecipeCollection.Header.class, collection.snapshot().rows().getFirst());
+        collection.toggleHeader(context.items.creativeCatalog().groups().getFirst());
+        assertEquals(5, collection.snapshot().rows().size());
+        model.updateQuery("on");
+        assertEquals(4, model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().eligibleCount());
+        assertTrue(model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().rows().stream().allMatch(RecipeCollection.Item.class::isInstance));
+        model.reinstallPolicies(false);
+        model.refresh(CreativeInventoryModel.View.SEARCH, false);
+        assertEquals(0, model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().eligibleCount());
+        model.refresh(CreativeInventoryModel.View.CONSTRUCTION, false);
+        assertEquals(5, collection.snapshot().rows().size());
+        context.inventory.inventory().setCurrentContainerClosed(false);
+        context.inventory.inventory().setCurrentContainer(context.inventory.owner());
+        assertThrows(IllegalStateException.class, () -> model.updateQuery("stone"));
+        assertThrows(IllegalStateException.class, () -> model.tick(5));
+        assertThrows(IllegalStateException.class, () -> model.reinstallPolicies(false));
+        assertNotNull(context.items.playerRecipeModel(context.inventory.owner(), false, true, new byte[0]));
+    }
+
+    @Test
+    void categoryEvaluationReadsCurrentAbilitiesWithoutRecapturingGrouping() throws Exception {
+        final var context = context(false, false);
+        populate(context.model);
+        context.model.refresh(CreativeInventoryModel.View.CONSTRUCTION, false);
+        final var category = context.model.collections().collection(CreativeInventoryModel.View.CONSTRUCTION);
+        assertEquals(1, category.snapshot().eligibleCount());
+        context.abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Instabuild, true);
+        context.model.refresh(CreativeInventoryModel.View.CONSTRUCTION, false);
+        assertEquals(4, category.snapshot().eligibleCount());
+        assertTrue(category.snapshot().rows().stream().allMatch(RecipeCollection.Item.class::isInstance));
+        assertEquals(0, context.primary.get());
+        assertEquals(0, context.secondary.get());
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_QUERY_COLLECTIONS", matches = ".+")
+    void matchesOriginalQuerySetterThroughRealCollectionRefresh() throws Exception {
+        try (var input = new InputStreamReader(new GZIPInputStream(Files.newInputStream(
+                Path.of(System.getenv("STACKANVIL_NATIVE_QUERY_COLLECTIONS")))), StandardCharsets.UTF_8)) {
+            verify(JsonParser.parseReader(input).getAsJsonObject());
+        }
+    }
+
+    static int verify(final JsonObject fixture) throws Exception {
+        int count = 0;
+        for (final var value : fixture.getAsJsonArray("cases")) {
+            final var test = value.getAsJsonObject();
+            final var context = context(test.get("installed").getAsBoolean(), test.get("filtering").getAsBoolean());
+            final var model = context.model;
+            populate(model);
+            model.refresh(CreativeInventoryModel.View.SEARCH, false);
+            context.abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base)
+                    .setAbility(AbilitiesIndex.Instabuild, test.get("current").getAsBoolean());
+            for (final var step : test.getAsJsonArray("rows")) {
+                final var row = step.getAsJsonObject();
+                if (row.get("reinstall").getAsBoolean()) {
+                    model.reinstallPolicies(test.get("filtering").getAsBoolean());
+                }
+                model.selectOutput(new BedrockItem(IDENTIFIER));
+                context.primary.set(0);
+                context.secondary.set(0);
+                final byte[] query = HexFormat.of().parseHex(row.get("query").getAsString());
+                final boolean changed = (count & 1) == 0 ? model.updateQuery(query) : model.updateQuery(NbtUtf8.decode(query));
+                final String description = test.get("installed") + "/" + test.get("current") + "/" + test.get("filtering") + "/" + row;
+                assertEquals(!row.getAsJsonArray("refreshes").isEmpty(), changed, description);
+                assertArrayEquals(HexFormat.of().parseHex(row.get("raw").getAsString()), model.query(), description);
+                assertEquals(row.get("selectionRetained").getAsBoolean(), !model.selectedOutput().isEmpty(), description);
+                final var snapshot = model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot();
+                assertEquals(row.get("count").getAsInt(), snapshot.eligibleCount(), description);
+                final var order = new ArrayList<Integer>();
+                for (final var metadata : row.getAsJsonArray("ordered")) {
+                    order.add(metadata.getAsInt());
+                }
+                assertEquals(order, snapshot.ordered().stream().map(entry -> (int) entry.item().data()).toList(), description);
+                assertEquals(row.get("primaryCalls").getAsInt(), context.primary.get(), description);
+                assertEquals(row.get("secondaryCalls").getAsInt(), context.secondary.get(), description);
+                count++;
+            }
+        }
+        assertTrue(count > 0);
+        return count;
+    }
+
+    private static void populate(final PlayerRecipeModel model) {
+        for (int frame = 0; frame < 20 && !model.collections().ready(); frame++) {
+            model.tick(6);
+        }
+        assertTrue(model.collections().ready());
+    }
+
+    private static Context context(final boolean instabuild, final boolean filtering) throws Exception {
+        final var inventory = PlayerRecipeAvailabilityTest.context(false, IDENTIFIER - 1);
+        final var items = inventory.items();
+        final var recipes = new CraftingDataTracker(items.user());
+        when(items.user().get(CraftingDataTracker.class)).thenReturn(recipes);
+        final var abilities = RegisteredPlayerRecipeAvailabilityTest.playerAbilities(inventory);
+        abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Instabuild, instabuild);
+        final var rules = mock(GameRulesStorage.class);
+        when(items.user().get(GameRulesStorage.class)).thenReturn(rules);
+        when(rules.getGameRule("recipesUnlock")).thenReturn(true);
+        recipes.updateCraftingDataList(List.of(new CraftingDataStorage(RecipeType.SHAPED, 1,
+                new ShapedRecipe("a", new UUID(0, 1), "crafting_table", 0, 1, 1,
+                        List.of(new ItemDescriptor.ItemNameDescriptor("test:ordinary_1", 0, 1)),
+                        List.of(new BedrockItem(IDENTIFIER)), false), false)), true);
+        recipes.updateUnlockedRecipes(1, List.of("a"));
+        inventory.inventory().getInventoryContainer().setItem(9, new BedrockItem(IDENTIFIER, (short) 0, (byte) 3));
+        final var entries = new ArrayList<CreativeCatalog.Entry>();
+        for (int metadata = 0; metadata < 4; metadata++) {
+            entries.add(new CreativeCatalog.Entry(metadata + 1, 0,
+                    new BedrockItem(IDENTIFIER, (short) metadata, (byte) 1), javaItem(), false, false));
+        }
+        items.setCreativeCatalog(List.of(new CreativeCatalog.Group(1, "g", new BedrockItem(IDENTIFIER), javaItem())), entries);
+        final var primary = new AtomicInteger();
+        final var secondary = new AtomicInteger();
+        doAnswer(call -> {
+            primary.incrementAndGet();
+            return "stone";
+        }).when(items).itemPrimaryName(any());
+        doAnswer(call -> {
+            secondary.incrementAndGet();
+            return "other";
+        }).when(items).itemSecondaryDescription(any());
+        final var model = items.playerRecipeModel(inventory.owner(), filtering, true, new byte[0]);
+        return new Context(inventory, items, abilities, model, primary, secondary);
+    }
+
+    private static StructuredItem javaItem() throws ReflectiveOperationException {
+        final var data = new StructuredDataContainer();
+        final var lookup = StructuredDataContainer.class.getDeclaredField("lookup");
+        lookup.setAccessible(true);
+        lookup.set(data, mock(FullMappings.class));
+        return new StructuredItem(1, 1, data);
+    }
+
+    private record Context(PlayerRecipeAvailabilityTest.Context inventory, ItemRewriter items, PlayerAbilities abilities,
+                           PlayerRecipeModel model, AtomicInteger primary, AtomicInteger secondary) { }
+
+}

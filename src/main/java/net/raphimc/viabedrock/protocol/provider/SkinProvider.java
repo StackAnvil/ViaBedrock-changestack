@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.NativeSkinStorage;
+import net.raphimc.viabedrock.protocol.storage.SkinChangeStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.HandshakeStorage;
@@ -129,6 +130,10 @@ public class SkinProvider implements Provider {
         final boolean local = isLocalPlayer(playerUuid, user.getProtocolInfo().getUuid(),
                 entry == null ? null : entry.key(), entities == null ? null : entities.getClientPlayer().abilities().entityUniqueId());
         user.get(NativeSkinStorage.class).update(playerUuid, local, skin);
+        final SkinChangeStorage changes = user.get(SkinChangeStorage.class);
+        if (changes != null) {
+            changes.confirm(playerUuid, skin);
+        }
         final ChannelStorage channelStorage = user.get(ChannelStorage.class);
         if (channelStorage.hasChannel(NativeSkinFragment.CHANNEL)) {
             return;

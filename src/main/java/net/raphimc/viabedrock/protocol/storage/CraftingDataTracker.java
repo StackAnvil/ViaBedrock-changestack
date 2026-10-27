@@ -21,10 +21,15 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
+import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.Fnv1;
 import net.raphimc.viabedrock.api.util.NativeStringMap;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
+import net.raphimc.viabedrock.api.resourcepack.ui.NativeRecipeSearch;
+import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.NativeRecipeRegistry;
 import net.raphimc.viabedrock.protocol.model.NativeCraftingContext;
@@ -44,6 +49,7 @@ import java.util.Collections;
 import java.util.Collection;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
+import java.util.function.Supplier;
 
 public final class CraftingDataTracker extends StoredObject {
 
@@ -82,11 +88,15 @@ public final class CraftingDataTracker extends StoredObject {
 
     /** Query the current native output index without depending on displayed recipes or placement capacity. */
     public boolean isOutputUnlocked(final BedrockItem query, final List<String> contexts) {
+        return this.isOutputUnlocked(query, () -> contexts);
+    }
+
+    private boolean isOutputUnlocked(final BedrockItem query, final Supplier<List<String>> contexts) {
         final var rules = this.user().get(GameRulesStorage.class);
         if (rules == null || !Boolean.TRUE.equals(rules.getGameRule("recipesUnlock"))) {
             return true;
         }
-        return this.outputCandidates(query, contexts).stream().anyMatch(this::isRecipeUnlocked);
+        return this.outputCandidates(query, contexts.get()).stream().anyMatch(this::isRecipeUnlocked);
     }
 
     /** Retain native output-index order, context order and recipe-ID deduplication before caller filtering. */
@@ -125,6 +135,78 @@ public final class CraftingDataTracker extends StoredObject {
             }
         }
         return List.copyOf(result);
+    }
+
+    /**
+     * Count retained output recipes against the current native source collections.
+     * Search, unlock and Instabuild policies belong to the owning player collection.
+     */
+    public int playerRecipeAvailability(final BedrockItem output, final BedrockItem selectedOutput,
+                                        final Container owner, final boolean filtering, final boolean includeCursor) {
+        return this.user().get(ItemRewriter.class).playerRecipeAvailability(
+                () -> this.playerRecipeCandidates(output, owner), output, selectedOutput, owner, filtering, includeCursor);
+    }
+
+    /** Evaluate a player category using current abilities, unlocks and every output candidate's grid requirement. */
+    public int playerRecipeCategoryAvailability(final BedrockItem output, final BedrockItem selectedOutput,
+                                                final Container owner, final boolean filtering, final boolean includeCursor) {
+        if (!this.isInstabuild()) {
+            if (!this.isOutputUnlocked(output, () -> this.recipeContexts(owner))) {
+                return 3;
+            }
+            if (!filtering && !this.playerRecipeCandidatesFit(output, owner)) {
+                return 3;
+            }
+        }
+        final int state = this.playerRecipeAvailability(output, selectedOutput, owner, filtering, includeCursor);
+        return !filtering && state == 3 ? 2 : state;
+    }
+
+    /** Install the search policy with the player's current Instabuild ability. */
+    public PlayerRecipeSearch playerRecipeSearch(final String query) {
+        return this.playerRecipeSearch(NbtUtf8.encode(query));
+    }
+
+    public PlayerRecipeSearch playerRecipeSearch(final byte[] query) {
+        return new PlayerRecipeSearch(query);
+    }
+
+    private boolean isInstabuild() {
+        return this.user().get(EntityTracker.class).getClientPlayer().abilities().getBooleanValue(AbilitiesIndex.Instabuild);
+    }
+
+    private boolean playerRecipeCandidatesFit(final BedrockItem output, final Container owner) {
+        final List<CraftingDataStorage> candidates = this.outputCandidates(output, this.recipeContexts(owner));
+        return !candidates.isEmpty() && (owner instanceof CraftingTableContainer || candidates.stream().noneMatch(this::requiresCraftingTable));
+    }
+
+    private boolean requiresCraftingTable(final CraftingDataStorage data) {
+        return data.recipe() instanceof ShapedRecipe shaped
+                ? shaped.getWidth() >= 3 || shaped.getHeight() >= 3 : this.recipeIngredients(data).size() >= 5;
+    }
+
+    private List<NativeRecipeCounter.Candidate> playerRecipeCandidates(final BedrockItem output, final Container owner) {
+        final List<NativeRecipeCounter.Candidate> candidates = new ArrayList<>();
+        for (final CraftingDataStorage data : this.outputCandidates(output, this.recipeContexts(owner))) {
+            final List<NativeRecipeDescriptor> positions = this.recipeIngredients(data);
+            candidates.add(new NativeRecipeCounter.Candidate(data.recipe().getPriority(), this.requiresCraftingTable(data), new NativeRecipeCounter.Recipe() {
+                @Override
+                public int ingredientCount() {
+                    return positions.size();
+                }
+
+                @Override
+                public boolean emptyIngredient(final int index) {
+                    return positions.get(index).isEmpty(CraftingDataTracker.this.recipeRegistry());
+                }
+
+                @Override
+                public boolean matchesIngredient(final int index, final BedrockItem item) {
+                    return CraftingDataTracker.this.matchesRetainedIngredient(positions.get(index), item);
+                }
+            }));
+        }
+        return List.copyOf(candidates);
     }
 
     private static BedrockItem firstOutput(final Recipe recipe) {
@@ -171,9 +253,10 @@ public final class CraftingDataTracker extends StoredObject {
             if (data.networkId() == 0 || identities.contains(identity) || networkIds.contains(data.networkId())) {
                 continue;
             }
-            final List<ItemDescriptor> inputs = switch (data.type()) {
-                case SHAPED -> ((ShapedRecipe) data.recipe()).getIngredients();
-                case SHAPELESS, USER_DATA_SHAPELESS -> ((ShapelessRecipe) data.recipe()).getIngredients();
+            final List<ItemDescriptor> inputs = switch (data.recipe()) {
+                case ShapedRecipe recipe -> recipe.getIngredients();
+                case ShapelessRecipe recipe -> recipe.getIngredients();
+                case SmithingRecipe recipe -> List.of(recipe.getTemplate(), recipe.getBaseIngredient(), recipe.getAdditionIngredient());
                 default -> null;
             };
             if (inputs != null) {
@@ -418,9 +501,14 @@ public final class CraftingDataTracker extends StoredObject {
 
     private boolean matchesRegisteredIngredient(final CraftingDataStorage data, final int index,
                                                 final ItemDescriptor descriptor, final BedrockItem item) {
-        final var items = this.user().get(ItemRewriter.class);
-        return this.recipeIngredients(data).get(index).matchesSource(item, this.recipeRegistry(), items::recipeDescriptor)
+        return this.matchesRetainedIngredient(this.recipeIngredients(data).get(index), item)
                 && (item.isEmpty() || item.amount() >= descriptor.amount());
+    }
+
+    private boolean matchesRetainedIngredient(final NativeRecipeDescriptor descriptor, final BedrockItem item) {
+        final var items = this.user().get(ItemRewriter.class);
+        final var registry = new NativeRecipeRegistry(items.getItemRegistry(), this.user().get(BlockStateRewriter.class));
+        return descriptor.matchesSource(item, registry, items::recipeDescriptor);
     }
 
     private boolean matches(final ItemDescriptor descriptor, final BedrockItem item) {
@@ -751,6 +839,76 @@ public final class CraftingDataTracker extends StoredObject {
             return this.current(this.owner) && entry != null && entry.unlocked ? entry.data : null;
         }
 
+    }
+
+    /** Retain the installed search mode while reading current rules, recipes and ingredients at evaluation. */
+    public final class PlayerRecipeSearch {
+        private final boolean instabuild;
+        private NativeRecipeSearch query;
+
+        private PlayerRecipeSearch(final byte[] query) {
+            this.instabuild = CraftingDataTracker.this.isInstabuild();
+            this.updateQuery(query);
+        }
+
+        /** Editing the live model query does not reinstall its captured search policy. */
+        public void updateQuery(final String query) {
+            this.updateQuery(NbtUtf8.encode(query));
+        }
+
+        public void updateQuery(final byte[] query) {
+            this.query = new NativeRecipeSearch(query, this.instabuild
+                    ? NativeRecipeSearch.Mode.PLAYER_SUBSTRING : NativeRecipeSearch.Mode.PLAYER_WORD_PREFIX);
+        }
+
+        /** Bind both real item producers; the search preserves their native short-circuit order. */
+        public int availability(final BedrockItem output, final BedrockItem selectedOutput, final Container owner,
+                                final boolean filtering, final boolean includeCursor) {
+            return this.availability(output, selectedOutput, owner, filtering, includeCursor,
+                    () -> NbtUtf8.encode(CraftingDataTracker.this.user().get(ItemRewriter.class).itemSecondaryDescription(output)));
+        }
+
+        /** Bind the connection's selected-definition name while leaving secondary description production lazy. */
+        public int availability(final BedrockItem output, final BedrockItem selectedOutput, final Container owner,
+                                final boolean filtering, final boolean includeCursor, final Supplier<byte[]> secondaryDescription) {
+            return this.availability(output, selectedOutput, owner, filtering, includeCursor,
+                    () -> NbtUtf8.encode(CraftingDataTracker.this.user().get(ItemRewriter.class).itemPrimaryName(output)), secondaryDescription);
+        }
+
+        /** The item definition supplies its primary name and secondary description lazily. */
+        public int availability(final BedrockItem output, final BedrockItem selectedOutput, final Container owner,
+                                final boolean filtering, final boolean includeCursor,
+                                final Supplier<byte[]> primaryName, final Supplier<byte[]> secondaryDescription) {
+            if (!this.instabuild && !this.unlocked(output, owner)) {
+                final var rules = CraftingDataTracker.this.user().get(GameRulesStorage.class);
+                if (rules != null && Boolean.TRUE.equals(rules.getGameRule("recipesUnlock"))
+                        && (Boolean.TRUE.equals(rules.getGameRule("doLimitedCrafting")) || this.query.isEmpty())) {
+                    return 3;
+                }
+            }
+            final int searchState;
+            if (this.query.isEmpty()) {
+                searchState = 1;
+            } else if (!CraftingDataTracker.this.user().get(ItemRewriter.class).isValidRecipeOutput(output)
+                    || !this.query.matches(primaryName, secondaryDescription)) {
+                searchState = 3;
+            } else {
+                searchState = !this.instabuild && this.unlocked(output, owner) ? 0 : 1;
+            }
+            // The native callbacks count even after a search miss.
+            final int countState = CraftingDataTracker.this.playerRecipeAvailability(output, selectedOutput, owner, filtering, includeCursor);
+            if (searchState == 3 || countState == 3 && filtering) {
+                return 3;
+            }
+            if (countState == 2 || countState == 3) {
+                return this.instabuild || CraftingDataTracker.this.playerRecipeCandidatesFit(output, owner) ? 2 : 3;
+            }
+            return searchState == 0 || countState == 0 ? 0 : 1;
+        }
+
+        private boolean unlocked(final BedrockItem output, final Container owner) {
+            return CraftingDataTracker.this.isOutputUnlocked(output, () -> CraftingDataTracker.this.recipeContexts(owner));
+        }
     }
 
     private record RecipeRegistrationKey(String name, String tag) { }

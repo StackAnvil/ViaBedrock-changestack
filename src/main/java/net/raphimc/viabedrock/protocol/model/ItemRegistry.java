@@ -296,6 +296,31 @@ public final class ItemRegistry {
         return definition != null ? definition.receiver().ordinaryName(auxiliaryData, data, context) : null;
     }
 
+    /** Primary text belongs to the stack's selected definition, including retained and zero-count stacks. */
+    public String primaryName(final BedrockItem item, final ItemNameContext context,
+                              final BiFunction<String, List<String>, String> formatter) {
+        final var definition = this.definition(item);
+        if (definition == null) {
+            return "";
+        }
+        final var properties = (ItemDefinitionProperties) definition.receiver();
+        return NativeItemNames.primary(true, item.tag(), properties.writtenBook(),
+                () -> context.translate().apply(properties.ordinaryName(item.data(), item.tag(), context)), context.translate(), formatter);
+    }
+
+    /** Native null-stack tests include the selected air definition, independently of its numeric ID. */
+    public boolean isEmpty(final BedrockItem item) {
+        final var definition = this.definition(item);
+        return item == null || item.isEmpty() || definition == null || definition.identifier().equals("minecraft:air");
+    }
+
+    /** The retained native receiver selects the secondary producer independently of stack count. */
+    public String secondaryDescription(final BedrockItem item, final boolean creative, final ItemDescriptionContext context) {
+        final var definition = this.definition(item);
+        return definition == null ? "" : BuiltinItemDescriptions.describe(((ItemDefinitionProperties) definition.receiver()).secondaryDescription(),
+                definition.identifier(), item, creative, context, this::isEmpty);
+    }
+
     /** Food component updates retain omitted components and resolve through the current registry identity. */
     public Map<String, ItemFoodProperties> foodProperties() {
         return this.definitions.definitions().stream().collect(Collectors.toUnmodifiableMap(

@@ -11,7 +11,11 @@ import com.viaversion.viaversion.api.type.types.StringType;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 
+import java.util.EnumMap;
+import java.util.List;
+import java.util.function.Predicate;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -24,11 +28,45 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
 
     String CHANNEL = "viabedrock:actor_state_v2";
     String CURRENT_CHANNEL = "viabedrock:actor_state_v3";
+    String QUERY_CHANNEL = "viabedrock:actor_state_v4";
+    String METADATA_CHANNEL = "viabedrock:actor_state_v5";
     int MAX_PAYLOAD_BYTES = 1 << 20;
     int MAX_PROPERTIES = 4096;
     StringType STRING = new StringType(4096);
     Type<NativeActorMessage> TYPE = codec(2);
     Type<NativeActorMessage> CURRENT_TYPE = codec(3);
+    Type<NativeActorMessage> QUERY_TYPE = codec(4);
+
+    Type<NativeActorMessage> METADATA_TYPE = codec(5);
+    List<String> CHANNELS = List.of(METADATA_CHANNEL, QUERY_CHANNEL, CURRENT_CHANNEL, CHANNEL);
+
+    static String preferredChannel(final Predicate<String> registered) {
+        for (final String channel : CHANNELS) {
+            if (registered.test(channel)) {
+                return channel;
+            }
+        }
+        return null;
+    }
+
+    static boolean hasStateChannel(final Predicate<String> registered) {
+        return preferredChannel(registered) != null;
+    }
+
+    static boolean hasIdentityChannel(final Predicate<String> registered) {
+        final String channel = preferredChannel(registered);
+        return channel != null && !CHANNEL.equals(channel);
+    }
+
+    static Type<NativeActorMessage> type(final String channel) {
+        return switch (channel) {
+            case METADATA_CHANNEL -> METADATA_TYPE;
+            case QUERY_CHANNEL -> QUERY_TYPE;
+            case CURRENT_CHANNEL -> CURRENT_TYPE;
+            case CHANNEL -> TYPE;
+            default -> throw new IllegalArgumentException("Unknown native actor channel");
+        };
+    }
 
     private static Type<NativeActorMessage> codec(final int revision) {
         return new Type<>(NativeActorMessage.class) {
@@ -46,7 +84,8 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                 final NativeActorMessage message;
                 if (kind == 0) {
                     final long runtimeId = buffer.readLong();
-                    final Long uniqueId = revision == 3 ? buffer.readLong() : null;
+                    final Long uniqueId = revision >= 3 ? buffer.readLong() : null;
+                    final Long targetId = revision >= 4 ? buffer.readLong() : null;
                     final String identifier = STRING.read(buffer);
                     final String actorName = STRING.read(buffer);
                     final float scale = buffer.readFloat();
@@ -78,7 +117,20 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                             throw new IllegalArgumentException("Duplicate native actor property");
                         }
                     }
-                    message = new Snapshot(uuid, lifetime, local, runtimeId, identifier, actorName, scale, flags, variant, markVariant, spellColor, properties, uniqueId);
+                    final Map<ActorDataIds, Integer> integerMetadata;
+                    if (revision >= 5) {
+                        integerMetadata = new EnumMap<>(ActorDataIds.class);
+                        final int metadataCount = count(buffer, ActorDataIds.values().length);
+                        for (int i = 0; i < metadataCount; i++) {
+                            final var id = ActorDataIds.getByValue(Types.VAR_INT.readPrimitive(buffer));
+                            if (id == null || integerMetadata.putIfAbsent(id, buffer.readInt()) != null) {
+                                throw new IllegalArgumentException("Invalid native actor integer metadata");
+                            }
+                        }
+                    } else {
+                        integerMetadata = null;
+                    }
+                    message = new Snapshot(uuid, lifetime, local, runtimeId, identifier, actorName, scale, flags, variant, markVariant, spellColor, properties, uniqueId, targetId, integerMetadata);
                 } else if (kind == 1) {
                     message = new Remove(uuid, lifetime, local);
                 } else {
@@ -92,8 +144,14 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
 
             @Override
             public void write(final ByteBuf buffer, final NativeActorMessage message) {
-                if (revision == 3 && message instanceof Snapshot snapshot && snapshot.uniqueId == null) {
+                if (revision >= 3 && message instanceof Snapshot snapshot && snapshot.uniqueId == null) {
                     throw new IllegalArgumentException("Missing native actor unique ID");
+                }
+                if (revision >= 4 && message instanceof Snapshot snapshot && snapshot.targetId == null) {
+                    throw new IllegalArgumentException("Missing native actor target metadata");
+                }
+                if (revision >= 5 && message instanceof Snapshot snapshot && snapshot.integerMetadata == null) {
+                    throw new IllegalArgumentException("Missing native actor integer metadata");
                 }
                 final int start = buffer.writerIndex();
                 Types.VAR_INT.writePrimitive(buffer, revision);
@@ -104,8 +162,11 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                 buffer.writeBoolean(message.localPlayer());
                 if (message instanceof Snapshot snapshot) {
                     buffer.writeLong(snapshot.runtimeId);
-                    if (revision == 3) {
+                    if (revision >= 3) {
                         buffer.writeLong(snapshot.uniqueId);
+                    }
+                    if (revision >= 4) {
+                        buffer.writeLong(snapshot.targetId);
                     }
                     STRING.write(buffer, snapshot.identifier);
                     STRING.write(buffer, snapshot.name);
@@ -138,6 +199,15 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                         }
                         checkSize(buffer, start);
                     }
+                    if (revision >= 5) {
+                        Types.VAR_INT.writePrimitive(buffer, snapshot.integerMetadata.size());
+                        for (var entry : snapshot.integerMetadata.entrySet().stream()
+                                .sorted(java.util.Comparator.comparingInt(value -> value.getKey().getValue())).toList()) {
+                            Types.VAR_INT.writePrimitive(buffer, entry.getKey().getValue());
+                            buffer.writeInt(entry.getValue());
+                            checkSize(buffer, start);
+                        }
+                    }
                 }
                 checkSize(buffer, start);
             }
@@ -166,15 +236,34 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
 
     record Snapshot(UUID uuid, UUID lifetime, boolean localPlayer, long runtimeId, String identifier, String name,
                     float scale, Set<ActorFlags> flags, int variant, int markVariant, Integer spellColor,
-                    Map<String, Object> properties, Long uniqueId) implements NativeActorMessage {
+                    Map<String, Object> properties, Long uniqueId, Long targetId,
+                    Map<ActorDataIds, Integer> integerMetadata) implements NativeActorMessage {
         /** Legacy snapshots have no native unique ID association. */
         public Snapshot(final UUID uuid, final UUID lifetime, final boolean localPlayer, final long runtimeId,
                         final String identifier, final String name, final float scale, final Set<ActorFlags> flags,
                         final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties) {
-            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant, spellColor, properties, null);
+            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant, spellColor, properties, null, null, null);
+        }
+
+        /** Identity-only snapshots do not carry native query metadata. */
+        public Snapshot(final UUID uuid, final UUID lifetime, final boolean localPlayer, final long runtimeId,
+                        final String identifier, final String name, final float scale, final Set<ActorFlags> flags,
+                        final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties,
+                        final Long uniqueId) {
+            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant, spellColor, properties, uniqueId, null, null);
+        }
+
+        /** Target-aware legacy snapshots have no typed integer metadata view. */
+        public Snapshot(final UUID uuid, final UUID lifetime, final boolean localPlayer, final long runtimeId,
+                        final String identifier, final String name, final float scale, final Set<ActorFlags> flags,
+                        final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties,
+                        final Long uniqueId, final Long targetId) {
+            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant,
+                    spellColor, properties, uniqueId, targetId, null);
         }
 
         public Snapshot {
+            integerMetadata = integerMetadata == null ? null : Map.copyOf(integerMetadata);
             flags = Set.copyOf(flags);
             properties = Map.copyOf(properties);
             for (Object value : properties.values()) {

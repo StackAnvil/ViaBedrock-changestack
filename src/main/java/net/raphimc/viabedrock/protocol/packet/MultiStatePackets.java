@@ -49,8 +49,12 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CommandBlockEdit;
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
+import net.raphimc.viabedrock.api.model.NativeSkinChange;
+import net.raphimc.viabedrock.api.model.NativeSkinFragment;
 import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.EmoteAction;
+import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
@@ -73,7 +77,10 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MinecraftPac
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationSeverity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationType;
 import net.raphimc.viabedrock.protocol.storage.NativeSkinStorage;
+import net.raphimc.viabedrock.protocol.storage.SkinChangeStorage;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerModeStorage;
+import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.raphimc.viabedrock.protocol.storage.PlayerWaypointTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
@@ -171,6 +178,27 @@ public final class MultiStatePackets {
     public static final PacketHandler CUSTOM_PAYLOAD_HANDLER = wrapper -> {
         wrapper.cancel();
         final String channel = Key.namespaced(wrapper.read(Types.STRING)); // channel
+        if (channel.equals(NativeSkinChange.CHANNEL)) {
+            final SkinChangeStorage changes = wrapper.user().get(SkinChangeStorage.class);
+            if (changes != null && SkinChangeStorage.enabled(wrapper.user())) {
+                try {
+                    changes.accept(wrapper.read(NativeSkinChange.TYPE));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid envelopes never enter the native skin decoder.
+                }
+            }
+            return;
+        }
+        if (channel.equals(EmoteAction.CHANNEL)) {
+            if (EmoteProvider.actionsEnabled(wrapper.user())) {
+                try {
+                    EmoteProvider.handleAction(wrapper.user(), wrapper.read(EmoteAction.TYPE));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid controls cannot choose another actor or alter the current playback state.
+                }
+            }
+            return;
+        }
         if (channel.equals(PlayerInventoryScreenRequest.CHANNEL)) {
             final var screens = wrapper.user().get(PlayerInventoryScreenTracker.class);
             if (screens != null && screens.enabled()) {
@@ -271,6 +299,12 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            if (channels.contains(NativeSkinFragment.CHANNEL) || channels.contains(NativeSkinChange.Result.CHANNEL)) {
+                SkinChangeStorage.refreshCapability(wrapper.user());
+            }
+            if (channels.contains(EmoteProvider.CHANNEL) || channels.contains(EmoteAction.Policy.CHANNEL)) {
+                EmoteProvider.refreshActionCapability(wrapper.user());
+            }
             final var screens = wrapper.user().get(PlayerInventoryScreenTracker.class);
             if (screens != null) {
                 screens.refreshCapability();
@@ -301,7 +335,7 @@ public final class MultiStatePackets {
             if (wrapper.user().has(VehiclePredictionStorage.class)) {
                 wrapper.user().get(VehiclePredictionStorage.class).refresh();
             }
-            if ((channels.contains(NativeActorMessage.CHANNEL) || channels.contains(NativeActorMessage.CURRENT_CHANNEL))
+            if (NativeActorMessage.hasStateChannel(channels::contains)
                     && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
                 wrapper.user().get(EntityTracker.class).sendNativePickingSnapshots();
@@ -344,6 +378,9 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:register")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).addChannels(channels);
+            if (channels.contains(EmoteProvider.CHANNEL) || channels.contains(EmoteAction.Policy.CHANNEL)) {
+                EmoteProvider.refreshActionCapability(wrapper.user());
+            }
             final var screens = wrapper.user().get(PlayerInventoryScreenTracker.class);
             if (screens != null) {
                 screens.refreshCapability();
@@ -359,16 +396,19 @@ public final class MultiStatePackets {
                 wrapper.user().get(PlayerWaypointTracker.class).sendSnapshot();
             }
             wrapper.user().get(NativeSkinStorage.class).flush();
-            if ((channels.contains(NativeActorMessage.CHANNEL) || channels.contains(NativeActorMessage.CURRENT_CHANNEL)
+            if (channels.contains(NativeSkinFragment.CHANNEL) || channels.contains(NativeSkinChange.Result.CHANNEL)) {
+                SkinChangeStorage.refreshCapability(wrapper.user());
+            }
+            if ((NativeActorMessage.hasStateChannel(channels::contains)
                     || channels.contains(NativeActorBoundsMessage.CHANNEL)
                     || channels.contains(ActorSpatialCommand.CHANNEL)) && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
             }
-            if ((channels.contains(NativeActorPickingMessage.CHANNEL) || channels.contains(NativeActorMessage.CHANNEL) || channels.contains(NativeActorMessage.CURRENT_CHANNEL))
+            if ((channels.contains(NativeActorPickingMessage.CHANNEL) || NativeActorMessage.hasStateChannel(channels::contains))
                     && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativePickingSnapshots();
             }
-            if (channels.contains(NativeCustomEntityMessage.CHANNEL)
+            if (NativeCustomEntityMessage.channel(channels::contains) != null
                     && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeCustomEntitySnapshot();
             }
@@ -384,6 +424,9 @@ public final class MultiStatePackets {
             }
             if (channels.contains(FlightMovementContext.CHANNEL) && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendFlightMovementSnapshot();
+            }
+            if (channels.contains(PlayerModeMessage.CHANNEL) && wrapper.user().has(PlayerModeStorage.class)) {
+                wrapper.user().get(PlayerModeStorage.class).send(wrapper.user(), false, 0);
             }
             HudPackets.sendNativeRoot(wrapper.user());
             wrapper.user().get(PlayerInputStorage.class).sendSnapshot();

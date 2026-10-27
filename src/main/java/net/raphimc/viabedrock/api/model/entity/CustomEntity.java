@@ -178,13 +178,17 @@ public class CustomEntity extends Entity {
 
     private boolean nativeRendererAvailable() {
         return this.user.getProtocolInfo().getServerState() == State.PLAY
-                && this.user.get(ChannelStorage.class).hasChannel(NativeCustomEntityMessage.CHANNEL);
+                && NativeCustomEntityMessage.channel(this.user.get(ChannelStorage.class)::hasChannel) != null;
     }
 
     private void sendNativeState(final NativeCustomEntityMessage message) {
         final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
-        payload.write(Types.STRING, NativeCustomEntityMessage.CHANNEL);
-        payload.write(NativeCustomEntityMessage.TYPE, message);
+        final String channel = NativeCustomEntityMessage.channel(this.user.get(ChannelStorage.class)::hasChannel);
+        if (channel == null) {
+            return;
+        }
+        payload.write(Types.STRING, channel);
+        payload.write(NativeCustomEntityMessage.type(channel), message);
         payload.send(BedrockProtocol.class);
     }
 
@@ -272,6 +276,9 @@ public class CustomEntity extends Entity {
         queryBinding.set("life_time", Value.of(this.age / 20F));
         queryBinding.set("delta_time", Value.of(0.05F));
         queryBinding.set("model_scale", Value.of(scale));
+        queryBinding.set("has_target", Value.of(this.nativeTargetId() != 0));
+        net.raphimc.viabedrock.api.model.NativeActorIntegerQueries.values(this.nativeIntegerMetadata())
+                .forEach((name, value) -> queryBinding.set(name, Value.of(value.floatValue())));
         if (this.entityData.containsKey(ActorDataIds.VARIANT)) {
             queryBinding.set("variant", Value.of(this.entityData.get(ActorDataIds.VARIANT).<Integer>value()));
         }
@@ -329,11 +336,14 @@ public class CustomEntity extends Entity {
 
                 final String geometryValue = this.expressions.eval(renderControllerGeometryScope, renderController.geometryExpression()).getAsString();
                 final String geometryName = this.inverseGeometryMap.get(geometryValue);
+                final List<String> textures = new ArrayList<>();
                 for (String textureExpression : renderController.textureExpressions()) {
-                    final String textureValue = this.expressions.eval(renderControllerTextureScope, textureExpression).getAsString();
-                    final String textureName = this.inverseTextureMap.get(textureValue);
+                    textures.add(this.expressions.eval(renderControllerTextureScope, textureExpression).getAsString());
+                }
+                if (!textures.isEmpty()) {
+                    final String textureName = this.inverseTextureMap.get(textures.getFirst());
                     if (geometryName != null && textureName != null) {
-                        newModels.add(new EvaluatedModel(geometryName + "_" + textureName, geometryValue, textureValue, materials, renderController.ignoreLighting(), lightColorMultiplier, renderController.uvAnimation()));
+                        newModels.add(new EvaluatedModel(geometryName + "_" + textureName, geometryValue, textures, materials, renderController.ignoreLighting(), lightColorMultiplier, renderController.uvAnimation()));
                     }
                 }
             } catch (final Throwable e) {
@@ -381,16 +391,23 @@ public class CustomEntity extends Entity {
         final Scope materialScope = executionScope.copy();
         materialScope.set("array", getArrayBinding(expressions, executionScope, controller.materials()));
         final Map<String, String> materials = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : controller.materialsMap().entrySet()) {
-            materials.put(entry.getKey(), expressions.eval(materialScope, entry.getValue()).getAsString());
+        for (final var assignment : controller.materialAssignments()) {
+            final String material = expressions.eval(materialScope, assignment.expression()).getAsString();
+            // A repeated pattern takes its last declaration's position as well as its value.
+            materials.remove(assignment.pattern());
+            materials.put(assignment.pattern(), material);
         }
         return Collections.unmodifiableMap(materials);
     }
 
-    public record EvaluatedModel(String key, String geometryValue, String textureValue,
+    public record EvaluatedModel(String key, String geometryValue, List<String> textureValues,
                                  Map<String, String> materials, boolean ignoreLighting, float lightColorMultiplier,
                                  BedrockRenderController.UvAnimation uvAnimation) {
         public EvaluatedModel {
+            textureValues = List.copyOf(textureValues);
+            if (textureValues.isEmpty() || textureValues.size() > NativeCustomEntityMessage.MAX_TEXTURES) {
+                throw new IllegalArgumentException("Invalid native actor texture count");
+            }
             materials = Collections.unmodifiableMap(new LinkedHashMap<>(materials));
         }
     }

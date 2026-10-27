@@ -26,9 +26,13 @@ public final class NativeRecipeSearch {
         this.mode = Objects.requireNonNull(mode);
     }
 
+    public boolean isEmpty() {
+        return this.query.length == 0;
+    }
+
     /** Name producers remain lazy. Empty queries need neither producer; a primary match skips the label. */
     public boolean matches(final Supplier<byte[]> primaryName, final Supplier<byte[]> secondaryLabel) {
-        return this.query.length == 0
+        return this.isEmpty()
                 || this.matchesName(this.mode == Mode.COOKING ? primaryName.get() : stripFormatting(primaryName.get()))
                 || this.matchesName(stripFormatting(secondaryLabel.get()));
     }

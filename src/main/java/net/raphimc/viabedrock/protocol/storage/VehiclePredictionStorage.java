@@ -45,7 +45,8 @@ public final class VehiclePredictionStorage extends StoredObject {
                 && this.user().getProtocolInfo().getServerState() == State.PLAY
                 && tracker != null && tracker.nativeActorsJoined()
                 && channels != null && channels.hasChannel(VehiclePredictionContext.CHANNEL)
-                && channels.hasChannel(NativeActorMessage.CURRENT_CHANNEL) && channels.hasChannel(PlayerInputPermissions.CHANNEL);
+                && NativeActorMessage.hasIdentityChannel(channels::hasChannel)
+                && channels.hasChannel(PlayerInputPermissions.CHANNEL);
     }
 
     public VehiclePredictionContext context() {

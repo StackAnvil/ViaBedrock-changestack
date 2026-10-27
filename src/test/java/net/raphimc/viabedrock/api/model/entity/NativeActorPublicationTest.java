@@ -130,8 +130,7 @@ class NativeActorPublicationTest {
                             bounds.add(NativeActorBoundsMessage.TYPE.read(bytes));
                         } else {
                             selected.add(channel);
-                            messages.add((channel.equals(NativeActorMessage.CURRENT_CHANNEL)
-                                    ? NativeActorMessage.CURRENT_TYPE : NativeActorMessage.TYPE).read(bytes));
+                            messages.add(NativeActorMessage.type(channel).read(bytes));
                         }
                         assertFalse(bytes.isReadable());
                     } finally {
@@ -187,11 +186,31 @@ class NativeActorPublicationTest {
             assertEquals(4, bounds.size());
             assertEquals(4F, bounds.getLast().height());
             assertEquals(actor.nativeActorSnapshot().lifetime(), bounds.getLast().lifetime());
+            actor.entityData().put(ActorDataIds.SKIN_ID, new EntityData(104, EntityDataTypesBedrock.INT, 2));
+            actor.entityData().put(ActorDataIds.TRADE_TIER, new EntityData(101, EntityDataTypesBedrock.INT, 3));
+            capability(user, "minecraft:register", NativeActorMessage.QUERY_CHANNEL);
+            final var queryState = (NativeActorMessage.Snapshot) messages.getLast();
+            assertEquals(0L, queryState.targetId());
+            assertNull(queryState.integerMetadata());
+            capability(user, "minecraft:register", NativeActorMessage.METADATA_CHANNEL);
+            final var metadataState = (NativeActorMessage.Snapshot) messages.getLast();
+            assertEquals(2, metadataState.integerMetadata().get(ActorDataIds.SKIN_ID));
+            assertEquals(3, metadataState.integerMetadata().get(ActorDataIds.TRADE_TIER));
+            actor.sendNativeActorSnapshot();
+            final int published = messages.size();
+            capability(user, "minecraft:unregister", NativeActorMessage.METADATA_CHANNEL);
+            assertEquals(published + 1, messages.size());
+            assertNull(((NativeActorMessage.Snapshot) messages.getLast()).integerMetadata());
+            capability(user, "minecraft:unregister", NativeActorMessage.QUERY_CHANNEL);
+            assertNull(((NativeActorMessage.Snapshot) messages.getLast()).targetId());
+            assertEquals(metadataState.lifetime(), messages.getLast().lifetime());
             actor.remove();
             assertInstanceOf(NativeActorMessage.Remove.class, messages.getLast());
             assertEquals(List.of(NativeActorMessage.CHANNEL, NativeActorMessage.CURRENT_CHANNEL,
                     NativeActorMessage.CHANNEL, NativeActorMessage.CURRENT_CHANNEL, NativeActorMessage.CHANNEL,
                     NativeActorMessage.CURRENT_CHANNEL, NativeActorMessage.CURRENT_CHANNEL, NativeActorMessage.CURRENT_CHANNEL,
+                    NativeActorMessage.QUERY_CHANNEL, NativeActorMessage.METADATA_CHANNEL,
+                    NativeActorMessage.QUERY_CHANNEL, NativeActorMessage.CURRENT_CHANNEL,
                     NativeActorMessage.CURRENT_CHANNEL), selected);
             assertEquals(messages.getFirst().lifetime(), messages.getLast().lifetime());
         }

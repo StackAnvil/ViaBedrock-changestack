@@ -57,12 +57,17 @@ import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomItemTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.model.CreativeInventoryModel;
+import net.raphimc.viabedrock.protocol.model.PlayerRecipeModel;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.SavedItemStack;
 import net.raphimc.viabedrock.protocol.model.NativeItemDefinitions;
 import net.raphimc.viabedrock.protocol.model.NativeRecipeRegistry;
 import net.raphimc.viabedrock.protocol.model.ItemNameContext;
+import net.raphimc.viabedrock.protocol.model.ItemDescriptionContext;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.model.ItemStackHeader;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeDescriptor;
@@ -95,6 +100,7 @@ import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 import java.util.function.ToIntBiFunction;
 import java.util.logging.Level;
@@ -296,9 +302,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         }
 
         final String ordinaryNameKey = this.registry.ordinaryNameKey(identifier, bedrockItem.data(), bedrockItem.tag(),
-                new ItemNameContext((block, metadata) -> this.user().get(BlockStateRewriter.class).blockItemNameKey(block, metadata),
-                        key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key),
-                        () -> this.user().get(GameSessionStorage.class).getBedrockBaseGameVersion()));
+                this.itemNameContext());
         final Item javaItem;
         if (javaItemMapping != null) {
             final StructuredDataContainer data = ProtocolConstants.createStructuredDataContainer();
@@ -330,7 +334,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                 }
 
                 if (itemDefinition.iconComponent() != null && resourcePackStorage.isLoadedOnJavaClient()) {
-                    data.set(StructuredDataKey.ITEM_MODEL, CustomItemTextureResourceRewriter.getItemModel(itemDefinition.iconComponent()));
+                    data.set(StructuredDataKey.ITEM_MODEL, CustomItemTextureResourceRewriter.getItemModel(resourcePackStorage, itemDefinition.iconComponent()));
                     data.set(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4, CustomItemTextureResourceRewriter.getCustomModelData("0"));
                 } else {
                     data.set(
@@ -470,6 +474,39 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         };
     }
 
+    /** Resolve primary text through the selected definition and current language sources. */
+    public String itemPrimaryName(final BedrockItem item) {
+        return this.registry.primaryName(item, this.itemNameContext(),
+                (key, arguments) -> this.user().get(ResourcePackStorage.class).getTexts().translate(key, arguments.toArray()));
+    }
+
+    /** The native label flag follows raw game type and level default, independently of Instabuild. */
+    public String itemSecondaryDescription(final BedrockItem item) {
+        final GameType raw = this.user().get(EntityTracker.class).getClientPlayer().gameType();
+        final boolean creative;
+        if (raw == GameType.Undefined) {
+            creative = false;
+        } else {
+            final GameType fallback = this.user().get(GameSessionStorage.class).getLevelGameType();
+            creative = raw == GameType.Creative || raw == GameType.Default && fallback == GameType.Creative;
+        }
+        return this.itemSecondaryDescription(item, creative);
+    }
+
+    public String itemSecondaryDescription(final BedrockItem item, final boolean creative) {
+        return this.registry.secondaryDescription(item, creative, new ItemDescriptionContext(
+                key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key),
+                () -> this.user().get(GameSessionStorage.class).getBedrockBaseGameVersion(),
+                stack -> this.stackingAuxiliary(stack), this::bedrockItemStack, this::itemPrimaryName,
+                (key, value) -> this.user().get(ResourcePackStorage.class).getTexts().formatInteger(key, value)));
+    }
+
+    private ItemNameContext itemNameContext() {
+        return new ItemNameContext((block, metadata) -> this.user().get(BlockStateRewriter.class).blockItemNameKey(block, metadata),
+                key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key),
+                () -> this.user().get(GameSessionStorage.class).getBedrockBaseGameVersion());
+    }
+
     public Item[] javaItems(final BedrockItem[] bedrockItems) {
         final Item[] javaItems = new Item[bedrockItems.length];
         for (int i = 0; i < bedrockItems.length; i++) {
@@ -494,6 +531,10 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
 
     public CreativeInventoryModel creativeInventoryModel(final ToIntBiFunction<CreativeInventoryModel.View, BedrockItem> evaluation) {
         return new CreativeInventoryModel(this.creativeCatalog, evaluation, this::matchesStackIdentity);
+    }
+
+    public PlayerRecipeModel playerRecipeModel(final Container owner, final boolean filtering, final boolean includeCursor, final byte[] query) {
+        return new PlayerRecipeModel(this, this.user().get(CraftingDataTracker.class), owner, filtering, includeCursor, query);
     }
 
     public void setCreativeCatalog(final List<CreativeCatalog.Group> groups,
@@ -595,20 +636,23 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                 });
     }
 
-    /** The owning recipe model supplies its admitted output candidates and retained selected stack. */
-    public int playerRecipeAvailability(final List<NativeRecipeCounter.Candidate> candidates,
+    /** The recipe owner supplies a lazy output lookup and its retained selected stack. */
+    public int playerRecipeAvailability(final Supplier<List<NativeRecipeCounter.Candidate>> candidates,
                                         final BedrockItem output, final BedrockItem selectedOutput,
                                         final Container owner, final boolean filtering, final boolean includeCursor) {
-        final var definition = output != null ? this.registry.definition(output) : null;
-        if (output == null || output.isEmpty() || definition == null || "minecraft:air".equals(definition.identifier())) {
+        if (!this.isValidRecipeOutput(output)) {
             return 3;
         }
         return NativeRecipeCounter.availability(true, owner instanceof CraftingTableContainer, filtering,
-                candidates, this.user().get(InventoryTracker.class).craftingSources(owner, includeCursor),
+                candidates.get(), () -> this.user().get(InventoryTracker.class).craftingSources(owner, includeCursor),
                 item -> {
                     final ItemRecipeKey key = this.recipeKey(item);
                     return key != null ? key.descriptorHash() : 0;
                 }, () -> this.matchesStackQuery(selectedOutput, output));
+    }
+
+    public boolean isValidRecipeOutput(final BedrockItem output) {
+        return !this.registry.isEmpty(output);
     }
 
     /** Count already resolved ordinary descriptors. Wire names, tags and Molang need their own resolution. */

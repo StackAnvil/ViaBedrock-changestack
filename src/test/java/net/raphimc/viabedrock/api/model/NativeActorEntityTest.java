@@ -21,6 +21,43 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeActorEntityTest {
 
     @Test
+    void integerQueriesRetainOnlyTypedValuesAndSnapshotSparseMetadata() {
+        final Entity actor = new Entity(null, 1, 2, "minecraft:villager_v2", 3, UUID.randomUUID(), EntityTypes26_3.VILLAGER);
+        assertEquals(Map.of("skin_id", 0F, "trade_tier", 0F), NativeActorIntegerQueries.values(actor.nativeActorSnapshot().integerMetadata()));
+        actor.entityData().put(ActorDataIds.SKIN_ID, new EntityData(104, EntityDataTypesBedrock.INT, 16777217));
+        actor.entityData().put(ActorDataIds.TRADE_TIER, new EntityData(101, EntityDataTypesBedrock.INT, -1));
+        final var captured = actor.nativeActorSnapshot();
+        actor.retainEntityProperties(Map.of("fixture:unrelated", true));
+        assertEquals(captured.integerMetadata(), actor.nativeActorSnapshot().integerMetadata());
+        actor.entityData().put(ActorDataIds.SKIN_ID, new EntityData(104, EntityDataTypesBedrock.FLOAT, 2F));
+        actor.entityData().put(ActorDataIds.TRADE_TIER, new EntityData(101, EntityDataTypesBedrock.LONG, 3L));
+        assertEquals(Map.of("skin_id", 0F, "trade_tier", 0F), NativeActorIntegerQueries.values(actor.nativeActorSnapshot().integerMetadata()));
+        assertEquals(Map.of("skin_id", 16777216F, "trade_tier", -1F), NativeActorIntegerQueries.values(captured.integerMetadata()));
+        assertThrows(UnsupportedOperationException.class, () -> captured.integerMetadata().clear());
+        actor.entityData().put(ActorDataIds.SKIN_ID, new EntityData(104, EntityDataTypesBedrock.BYTE, (byte) 2));
+        assertFalse(actor.nativeActorSnapshot().integerMetadata().containsKey(ActorDataIds.SKIN_ID));
+        actor.entityData().remove(ActorDataIds.SKIN_ID);
+        assertFalse(actor.nativeActorSnapshot().integerMetadata().containsKey(ActorDataIds.SKIN_ID));
+    }
+
+    @Test
+    void targetQueryMetadataRetainsOnlyTypedLongValuesAcrossSparseUpdates() {
+        final Entity actor = new Entity(null, 1, 2, "minecraft:zombie", 3, UUID.randomUUID(), EntityTypes26_3.ZOMBIE);
+        assertEquals(0L, actor.nativeActorSnapshot().targetId());
+        for (long target : new long[]{0, 1, -1, Long.MIN_VALUE, Long.MAX_VALUE}) {
+            actor.entityData().put(ActorDataIds.TARGET, new EntityData(6, EntityDataTypesBedrock.LONG, target));
+            final var captured = actor.nativeActorSnapshot();
+            actor.retainEntityProperties(Map.of("fixture:unrelated", target));
+            assertEquals(target, actor.nativeActorSnapshot().targetId());
+            actor.entityData().put(ActorDataIds.TARGET, new EntityData(6, EntityDataTypesBedrock.INT, 1));
+            assertEquals(0L, actor.nativeActorSnapshot().targetId());
+            assertEquals(target, captured.targetId());
+        }
+        actor.entityData().remove(ActorDataIds.TARGET);
+        assertEquals(0L, actor.nativeActorSnapshot().targetId());
+    }
+
+    @Test
     void retainsPhysicalDimensionsSeparatelyFromScaleAndSparseActorInputs() {
         final Entity actor = new Entity(null, 1, 2, "minecraft:npc", 3, UUID.randomUUID(), EntityTypes26_3.INTERACTION);
         assertNull(actor.nativeActorBounds().width());

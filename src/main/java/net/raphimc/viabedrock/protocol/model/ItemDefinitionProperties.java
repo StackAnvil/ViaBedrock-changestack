@@ -209,6 +209,10 @@ final class ItemDefinitionProperties {
         return this.updates.stream().map(CompoundTag::copy).toList();
     }
 
+    BuiltinItemFactories.SecondaryDescription secondaryDescription() {
+        return this.builtin != null ? this.builtin.secondaryDescription() : BuiltinItemFactories.SecondaryDescription.COMMON;
+    }
+
     boolean writtenBook() {
         return this.builtin != null && this.identifier.equals("minecraft:written_book") && !this.component();
     }

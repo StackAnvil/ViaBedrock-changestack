@@ -54,6 +54,7 @@ final class BuiltinItemFactories {
             final var minimumVersions = data.getAsJsonObject("minimumBaseGameVersions");
             final var componentDescriptions = data.getAsJsonObject("componentDescriptions");
             final var ordinaryNames = data.getAsJsonObject("ordinaryNames");
+            final var secondaryDescriptions = data.getAsJsonObject("secondaryDescriptions");
             final Map<String, BuiltinItemName> names = new HashMap<>();
             ordinaryNames.entrySet().forEach(entry -> names.put(entry.getKey(), new BuiltinItemName.Fixed(entry.getValue().getAsString())));
             data.getAsJsonObject("descriptorNames").entrySet().forEach(entry -> {
@@ -103,7 +104,8 @@ final class BuiltinItemFactories {
                             : blockAliases.has(identifier) ? blockAliases.get(identifier).getAsString() : null;
                     final var traits = new ItemCookingProperties(food.contains(identifier), block, replacements.contains(identifier));
                     if (factories.putIfAbsent(identifier, new Definition(version, minimumVersions.has(identifier)
-                            ? BaseGameVersion.parse(minimumVersions.get(identifier).getAsString()) : BaseGameVersion.INVALID, stacking, description, names.get(identifier), factory.get("creativeCategory").getAsInt(), traits,
+                            ? BaseGameVersion.parse(minimumVersions.get(identifier).getAsString()) : BaseGameVersion.INVALID, stacking, description, names.get(identifier), secondaryDescriptions.has(identifier)
+                            ? SecondaryDescription.valueOf(secondaryDescriptions.get(identifier).getAsString()) : SecondaryDescription.COMMON, factory.get("creativeCategory").getAsInt(), traits,
                             armorSlots.has(identifier) ? armorSlots.get(identifier).getAsInt() : null, slotFour.contains(identifier), offhand.contains(identifier))) != null) {
                         throw new IllegalStateException("Duplicate native item factory: " + identifier);
                     }
@@ -133,11 +135,15 @@ final class BuiltinItemFactories {
         return Map.copyOf(result);
     }
 
+    enum SecondaryDescription {
+        COMMON, POTION, ARROW, SHULKER, STEW, OMINOUS
+    }
+
     private BuiltinItemFactories() { }
 
     private record Data(Map<String, Definition> factories, Set<String> headBlocks, Map<String, List<String>> tags,
                         Map<String, List<String>> registeredTags) { }
 
-    record Definition(ItemVersion version, BaseGameVersion minimumBaseGameVersion, ItemStackingProperties stacking, String componentDescription, BuiltinItemName ordinaryName, int creativeCategory, ItemCookingProperties cooking, Integer armorSlot, boolean slotFour, boolean offhand) { }
+    record Definition(ItemVersion version, BaseGameVersion minimumBaseGameVersion, ItemStackingProperties stacking, String componentDescription, BuiltinItemName ordinaryName, SecondaryDescription secondaryDescription, int creativeCategory, ItemCookingProperties cooking, Integer armorSlot, boolean slotFour, boolean offhand) { }
 
 }

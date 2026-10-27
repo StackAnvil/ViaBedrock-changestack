@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.GZIPInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -50,18 +51,18 @@ class PlayerRecipeAvailabilityTest {
         final var candidate = candidate(items, List.of(new ItemRecipeKey(1, (short) 0)), 0, false, 0, new ArrayList<>());
         inventory.getArmorContainer().setItem(0, new BedrockItem(1));
         inventory.getOffhandContainer().setItem(0, new BedrockItem(1));
-        assertEquals(3, items.playerRecipeAvailability(List.of(candidate), output, BedrockItem.empty(), context.owner, false, true));
+        assertEquals(3, items.playerRecipeAvailability(() -> List.of(candidate), output, BedrockItem.empty(), context.owner, false, true));
         inventory.getHudContainer().setItem(0, new BedrockItem(1));
-        assertEquals(3, items.playerRecipeAvailability(List.of(candidate), output, BedrockItem.empty(), context.owner, false, false));
-        assertEquals(1, items.playerRecipeAvailability(List.of(candidate), output, BedrockItem.empty(), context.owner, false, true));
-        assertEquals(0, items.playerRecipeAvailability(List.of(candidate), output, BedrockItem.empty(), context.owner, true, true));
+        assertEquals(3, items.playerRecipeAvailability(() -> List.of(candidate), output, BedrockItem.empty(), context.owner, false, false));
+        assertEquals(1, items.playerRecipeAvailability(() -> List.of(candidate), output, BedrockItem.empty(), context.owner, false, true));
+        assertEquals(0, items.playerRecipeAvailability(() -> List.of(candidate), output, BedrockItem.empty(), context.owner, true, true));
         final var tableOnly = new NativeRecipeCounter.Candidate(0, true, candidate.recipe());
-        assertEquals(3, items.playerRecipeAvailability(List.of(tableOnly), output, BedrockItem.empty(), context.owner, false, true));
-        assertEquals(2, items.playerRecipeAvailability(List.of(tableOnly), output, new BedrockItem(1), context.owner, false, true));
-        assertThrows(IllegalStateException.class, () -> items.playerRecipeAvailability(List.of(candidate), output, BedrockItem.empty(), context.owner.copy(), false, true));
+        assertEquals(3, items.playerRecipeAvailability(() -> List.of(tableOnly), output, BedrockItem.empty(), context.owner, false, true));
+        assertEquals(2, items.playerRecipeAvailability(() -> List.of(tableOnly), output, new BedrockItem(1), context.owner, false, true));
+        assertThrows(IllegalStateException.class, () -> items.playerRecipeAvailability(() -> List.of(candidate), output, BedrockItem.empty(), context.owner.copy(), false, true));
         final var table = context(true);
         table.owner.setItem(40, new BedrockItem(1));
-        assertEquals(1, table.items.playerRecipeAvailability(List.of(tableOnly), output, BedrockItem.empty(), table.owner, false, false));
+        assertEquals(1, table.items.playerRecipeAvailability(() -> List.of(tableOnly), output, BedrockItem.empty(), table.owner, false, false));
     }
 
     @Test
@@ -73,25 +74,68 @@ class PlayerRecipeAvailabilityTest {
         final var second = candidate(context.items, List.of(new ItemRecipeKey(1, (short) 0)), 2, false, 1, visits);
         final var sources = List.of(new NativeRecipeCounter.Source(
                 ContainerEnumName.InventoryContainer, List.of(new BedrockItem(1))));
-        assertEquals(1, NativeRecipeCounter.availability(true, false, false, List.of(second, first), sources,
+        assertEquals(1, NativeRecipeCounter.availability(true, false, false, List.of(second, first), () -> sources,
                 item -> context.items.recipeKey(item).descriptorHash(), () -> {
                     throw new AssertionError("Unexpected selected-output query");
                 }));
         assertEquals(List.of(0, 1), visits);
         visits.clear();
-        assertEquals(2, NativeRecipeCounter.availability(true, false, true, List.of(first), sources,
+        assertEquals(2, NativeRecipeCounter.availability(true, false, true, List.of(first), () -> sources,
                 item -> context.items.recipeKey(item).descriptorHash(), () -> {
                     throw new AssertionError("Unexpected selected-output query");
                 }));
         assertEquals(List.of(0), visits);
         visits.clear();
-        assertEquals(3, NativeRecipeCounter.availability(false, true, false, List.of(first), sources,
+        assertEquals(3, NativeRecipeCounter.availability(false, true, false, List.of(first),
+                () -> {
+                    throw new AssertionError("Unexpected source capture");
+                },
                 ignored -> {
                     throw new AssertionError("Unexpected hash query");
                 }, () -> {
                     throw new AssertionError("Unexpected selected-output query");
                 }));
         assertTrue(visits.isEmpty());
+    }
+
+    @Test
+    void skipsSourceCaptureWhenNoCandidateCanUseThePlayerGrid() throws Exception {
+        final var context = context(false);
+        final var output = new BedrockItem(1);
+        final var staleOwner = context.owner.copy();
+        final var tableOnly = candidate(context.items, List.of(new ItemRecipeKey(1, (short) 0)),
+                0, true, 0, new ArrayList<>());
+        assertEquals(3, context.items.playerRecipeAvailability(() -> List.of(), output, BedrockItem.empty(), staleOwner, false, true));
+        assertEquals(3, context.items.playerRecipeAvailability(() -> List.of(tableOnly), output, BedrockItem.empty(), staleOwner, false, true));
+        assertEquals(2, context.items.playerRecipeAvailability(() -> List.of(tableOnly), output, output, staleOwner, false, true));
+        assertEquals(3, context.items.playerRecipeAvailability(() -> List.of(tableOnly), BedrockItem.empty(), output, staleOwner, false, true));
+        final var eligible = new NativeRecipeCounter.Candidate(0, false, tableOnly.recipe());
+        assertThrows(IllegalStateException.class, () -> context.items.playerRecipeAvailability(
+                () -> List.of(eligible), output, BedrockItem.empty(), staleOwner, false, true));
+    }
+
+    @Test
+    void capturesFreshSourcesForEachEligibleCandidateUntilTheFirstCompleteRecipe() throws Exception {
+        final var context = context(false);
+        final var visits = new ArrayList<Integer>();
+        final var ingredients = List.of(new ItemRecipeKey(1, (short) 0));
+        final var first = candidate(context.items, ingredients, 0, false, 0, visits);
+        final var second = candidate(context.items, ingredients, 1, false, 1, visits);
+        final var third = candidate(context.items, ingredients, 2, false, 2, visits);
+        final var skipped = new NativeRecipeCounter.Candidate(-1, true, first.recipe());
+        final var captures = new AtomicInteger();
+        final var available = List.of(new NativeRecipeCounter.Source(
+                ContainerEnumName.InventoryContainer, List.of(new BedrockItem(1))));
+        assertEquals(1, NativeRecipeCounter.availability(true, false, false,
+                List.of(third, second, skipped, first), () -> switch (captures.incrementAndGet()) {
+                    case 1 -> List.of();
+                    case 2 -> available;
+                    default -> throw new AssertionError("Unexpected source capture");
+                }, item -> context.items.recipeKey(item).descriptorHash(), () -> {
+                    throw new AssertionError("Unexpected selected-output query");
+                }));
+        assertEquals(2, captures.get());
+        assertEquals(List.of(0, 1), visits);
     }
 
     @Test
@@ -162,7 +206,7 @@ class PlayerRecipeAvailabilityTest {
             }
             final var query = row.getAsJsonObject("query");
             final BedrockItem output = query.has("valid") && !query.get("valid").getAsBoolean() ? BedrockItem.empty() : item(query);
-            final int actual = context.items.playerRecipeAvailability(candidates, output, item(row.getAsJsonObject("selected")),
+            final int actual = context.items.playerRecipeAvailability(() -> candidates, output, item(row.getAsJsonObject("selected")),
                     context.owner, row.get("filtering").getAsBoolean(), row.get("includeCursor").getAsBoolean());
             assertEquals(row.get("state").getAsInt(), actual, row::toString);
             final List<Integer> expectedVisits = new ArrayList<>();
@@ -197,7 +241,11 @@ class PlayerRecipeAvailabilityTest {
         });
     }
 
-    private static Context context(final boolean workbench) throws Exception {
+    static Context context(final boolean workbench) throws Exception {
+        return context(workbench, 0);
+    }
+
+    static Context context(final boolean workbench, final int identifierBase) throws Exception {
         final var user = mock(UserConnection.class);
         final var inventory = new InventoryTracker(user);
         when(user.get(InventoryTracker.class)).thenReturn(inventory);
@@ -209,10 +257,11 @@ class PlayerRecipeAvailabilityTest {
         when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
         final var entries = new ItemEntry[4];
         for (int index = 0; index < entries.length; index++) {
-            entries[index] = new ItemEntry("test:ordinary_" + (index + 1), index + 1, false, ItemVersion.Legacy, null);
+            entries[index] = new ItemEntry("test:ordinary_" + (index + 1), identifierBase + index + 1, false, ItemVersion.Legacy, null);
         }
         final var items = mock(ItemRewriter.class, CALLS_REAL_METHODS);
         doReturn(user).when(items).user();
+        when(user.get(ItemRewriter.class)).thenReturn(items);
         final var field = ItemRewriter.class.getDeclaredField("registry");
         field.setAccessible(true);
         field.set(items, new ItemRegistry(entries));
@@ -242,6 +291,6 @@ class PlayerRecipeAvailabilityTest {
         return value.has(name) ? value.get(name).getAsInt() : fallback;
     }
 
-    private record Context(InventoryTracker inventory, ItemRewriter items, Container owner) { }
+    record Context(InventoryTracker inventory, ItemRewriter items, Container owner) { }
 
 }

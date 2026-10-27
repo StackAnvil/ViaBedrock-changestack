@@ -41,7 +41,7 @@ class EntityScaleTest {
         this.dataTypes = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("bedrockEntityDataTypes");
         this.dataTypes.setAccessible(true);
         this.previousDataTypes = this.dataTypes.get(BedrockProtocol.MAPPINGS);
-        this.dataTypes.set(BedrockProtocol.MAPPINGS, Map.of(ActorDataIds.RESERVED_038, DataItemType.Float, ActorDataIds.VARIANT, DataItemType.Int));
+        this.dataTypes.set(BedrockProtocol.MAPPINGS, Map.of(ActorDataIds.RESERVED_038, DataItemType.Float, ActorDataIds.VARIANT, DataItemType.Int, ActorDataIds.SKIN_ID, DataItemType.Int, ActorDataIds.TRADE_TIER, DataItemType.Int));
         this.flagQueries = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("bedrockEntityFlagMoLangQueries");
         this.flagQueries.setAccessible(true);
         this.previousFlagQueries = this.flagQueries.get(BedrockProtocol.MAPPINGS);
@@ -56,7 +56,7 @@ class EntityScaleTest {
 
     @Test
     void decodesNativeFloatScaleAndRetainsItAcrossSparseUpdates() throws Exception {
-        final Actor actor = actor(false);
+        final Actor actor = actor(null);
         assertEquals(1F, actor.scale());
         for (float scale : new float[]{1.7F, 5F, 0F, -2F}) {
             final var wire = Unpooled.buffer();
@@ -74,7 +74,7 @@ class EntityScaleTest {
 
     @Test
     void refreshesScaleEvenWhenTheSelectedModelDoesNotChange() throws Exception {
-        final Actor actor = actor(false);
+        final Actor actor = actor(null);
         actor.updateEntityData(new EntityData[0], new ArrayList<>());
         assertTrue(actor.changed);
         actor.updateEntityData(new EntityData[]{new EntityData(38, EntityDataTypesBedrock.FLOAT, 5F)}, new ArrayList<>());
@@ -87,7 +87,7 @@ class EntityScaleTest {
 
     @Test
     void exposesNativeModelScaleToControllerConditions() throws Exception {
-        final Actor actor = actor(true);
+        final Actor actor = actor("query.model_scale > 2");
         actor.updateEntityData(new EntityData[0], new ArrayList<>());
         assertEquals(0, actor.modelCount());
         actor.updateEntityData(new EntityData[]{new EntityData(38, EntityDataTypesBedrock.FLOAT, 5F)}, new ArrayList<>());
@@ -96,7 +96,28 @@ class EntityScaleTest {
         assertEquals(0, actor.modelCount());
     }
 
-    private static Actor actor(final boolean conditional) {
+    @Test
+    void refreshesAppearanceQueriesAndRetainsOtherTypedMetadataAcrossSparseUpdates() throws Exception {
+        final Actor actor = actor("query.skin_id == 2 && query.trade_tier == 3");
+        actor.updateEntityData(new EntityData[0], new ArrayList<>());
+        assertEquals(0, actor.modelCount());
+        actor.updateEntityData(new EntityData[]{new EntityData(104, EntityDataTypesBedrock.INT, 2),
+            new EntityData(101, EntityDataTypesBedrock.INT, 3)}, new ArrayList<>());
+        assertEquals(1, actor.modelCount());
+        final var first = actor.nativeActorSnapshot();
+        assertEquals(2, first.integerMetadata().get(ActorDataIds.SKIN_ID));
+        actor.updateEntityData(new EntityData[]{new EntityData(2, EntityDataTypesBedrock.INT, 17)}, new ArrayList<>());
+        assertEquals(1, actor.modelCount());
+        assertEquals(17, actor.nativeActorSnapshot().integerMetadata().get(ActorDataIds.VARIANT));
+        actor.updateEntityData(new EntityData[]{new EntityData(104, EntityDataTypesBedrock.INT, 4)}, new ArrayList<>());
+        assertEquals(0, actor.modelCount());
+        assertEquals(3, actor.nativeActorSnapshot().integerMetadata().get(ActorDataIds.TRADE_TIER));
+        assertEquals(2, first.integerMetadata().get(ActorDataIds.SKIN_ID));
+        actor.updateEntityData(new EntityData[]{new EntityData(104, EntityDataTypesBedrock.INT, 2)}, new ArrayList<>());
+        assertEquals(1, actor.modelCount());
+    }
+
+    private static Actor actor(final String condition) {
         final InMemoryContent content = new InMemoryContent();
         content.putString("manifest.json", """
             {"format_version":2,"header":{"uuid":"f73995bf-7f9f-420b-8554-92a3e059ea66","version":[1,0,0],"name":"Scale fixture"}}
@@ -106,7 +127,7 @@ class EntityScaleTest {
               "identifier":"example:actor","materials":{"default":"entity_alphatest"},
               "geometry":{"default":"geometry.actor"},"textures":{"default":"textures/actor"},
               "render_controllers":[%s]}}}
-            """.formatted(conditional ? "{\"controller.render.actor\":\"query.model_scale > 2\"}" : "\"controller.render.actor\""));
+            """.formatted(condition != null ? "{\"controller.render.actor\":\"" + condition + "\"}" : "\"controller.render.actor\""));
         content.putString("render_controllers/actor.json", """
             {"format_version":"1.10.0","render_controllers":{"controller.render.actor":{
               "geometry":"Geometry.default","textures":["Texture.default"],"materials":[{"*":"Material.default"}]}}}

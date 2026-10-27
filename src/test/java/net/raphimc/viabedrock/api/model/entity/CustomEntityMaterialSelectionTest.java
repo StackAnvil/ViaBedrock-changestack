@@ -38,10 +38,38 @@ class CustomEntityMaterialSelectionTest {
         assertEquals(selected.get("*"), updated.get("Light*"));
         assertNotEquals(selected.get("Light*"), updated.get("Light*"));
         assertThrows(UnsupportedOperationException.class, () -> selected.put("other", "entity"));
-        final var model = new CustomEntity.EvaluatedModel("actor", "geometry", "texture", selected, true, 0.7F, controller.uvAnimation());
+        final var model = new CustomEntity.EvaluatedModel("actor", "geometry", List.of("texture"), selected, true, 0.7F, controller.uvAnimation());
         assertTrue(model.ignoreLighting());
         assertEquals(0.7F, model.lightColorMultiplier());
-        assertNotEquals(model, new CustomEntity.EvaluatedModel("actor", "geometry", "texture", selected, false, 0.7F, controller.uvAnimation()));
+        assertNotEquals(model, new CustomEntity.EvaluatedModel("actor", "geometry", List.of("texture"), selected, false, 0.7F, controller.uvAnimation()));
+    }
+
+    @Test
+    void evaluatesRepeatedPatternsBeforeKeepingTheirLastOverridePosition() throws Exception {
+        final var scope = Scope.create();
+        final var variables = new MutableObjectBinding();
+        variables.set("trace", Value.of(0));
+        scope.set("variable", variables);
+        scope.set("v", variables);
+        final var material = new MutableObjectBinding();
+        material.set("base", Value.of("entity_alphatest"));
+        material.set("glow", Value.of("entity_emissive_alpha"));
+        scope.set("material", material);
+        final var controller = BedrockControllerParser.parse("""
+            {"render_controllers":{"controller.render.actor":{
+                "materials":[
+                    {"*":"v.trace=v.trace*10+1;return Material.base;"},
+                    {"Arm*":"v.trace=v.trace*10+2;return Material.glow;"},
+                    {"*":"v.trace=v.trace*10+3;return Material.base;"}]
+            }}}
+            """).getFirst();
+        final var selected = CustomEntity.evaluateMaterials(
+            new net.raphimc.viabedrock.api.util.MoLangEngine.CompiledExpressions(), scope, controller);
+        assertEquals(123, variables.get("trace").getAsNumber());
+        assertEquals(List.of("Arm*", "*"), List.copyOf(selected.keySet()));
+        assertEquals("entity_alphatest", selected.get("*"));
+        assertEquals("entity_emissive_alpha", selected.get("Arm*"));
+        assertThrows(UnsupportedOperationException.class, () -> selected.clear());
     }
 
     @Test
@@ -51,9 +79,9 @@ class CustomEntityMaterialSelectionTest {
                 "uv_anim":{"offset":["query.life_time * 0.125",-0.2],"scale":[2,1]}
             }}}
             """).get(0);
-        final var initial = new CustomEntity.EvaluatedModel("actor", "geometry", "texture", java.util.Map.of(),
+        final var initial = new CustomEntity.EvaluatedModel("actor", "geometry", List.of("texture"), java.util.Map.of(),
             false, 1F, controller.uvAnimation());
-        final var identity = new CustomEntity.EvaluatedModel("actor", "geometry", "texture", java.util.Map.of(),
+        final var identity = new CustomEntity.EvaluatedModel("actor", "geometry", List.of("texture"), java.util.Map.of(),
             false, 1F, org.cube.converter.data.bedrock.controller.BedrockRenderController.UvAnimation.IDENTITY);
         final var scope = Scope.create();
         final var query = new MutableObjectBinding();

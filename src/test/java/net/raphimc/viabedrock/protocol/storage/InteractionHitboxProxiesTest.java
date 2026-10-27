@@ -236,6 +236,13 @@ class InteractionHitboxProxiesTest {
         final var currentTracker = new EntityTracker(currentUser);
         joined.setBoolean(currentTracker, true);
         assertEquals(true, available.invoke(currentTracker));
+        current.removeChannels(List.of(NativeActorMessage.CURRENT_CHANNEL));
+        assertEquals(false, available.invoke(currentTracker));
+        current.addChannels(List.of(NativeActorMessage.QUERY_CHANNEL));
+        assertEquals(true, available.invoke(currentTracker));
+        current.removeChannels(List.of(NativeActorMessage.QUERY_CHANNEL));
+        assertEquals(false, available.invoke(currentTracker));
+        current.addChannels(List.of(NativeActorMessage.CURRENT_CHANNEL));
         state.set(State.LOGIN);
         assertEquals(false, available.invoke(tracker));
         assertEquals(false, available.invoke(currentTracker));

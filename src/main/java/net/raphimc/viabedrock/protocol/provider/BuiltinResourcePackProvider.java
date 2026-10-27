@@ -20,7 +20,7 @@ public class BuiltinResourcePackProvider implements Provider {
      * The packs supply lower-priority resources and are never advertised to the server.
      */
     public List<ResourcePack> load(final UserConnection user) throws Exception {
-        return List.of();
+        return BundledImagePacks.load();
     }
 
 }

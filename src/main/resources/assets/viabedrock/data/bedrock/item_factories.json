@@ -13442,5 +13442,30 @@
     "minecraft:yellow_harness": "1.21.90",
     "minecraft:zoglin_spawn_egg": "1.16.0",
     "minecraft:zombie_nautilus_spawn_egg": "1.21.130"
+  },
+  "secondaryDescriptions": {
+    "minecraft:white_shulker_box": "SHULKER",
+    "minecraft:magenta_shulker_box": "SHULKER",
+    "minecraft:cyan_shulker_box": "SHULKER",
+    "minecraft:orange_shulker_box": "SHULKER",
+    "minecraft:pink_shulker_box": "SHULKER",
+    "minecraft:yellow_shulker_box": "SHULKER",
+    "minecraft:brown_shulker_box": "SHULKER",
+    "minecraft:light_gray_shulker_box": "SHULKER",
+    "minecraft:undyed_shulker_box": "SHULKER",
+    "minecraft:light_blue_shulker_box": "SHULKER",
+    "minecraft:lime_shulker_box": "SHULKER",
+    "minecraft:gray_shulker_box": "SHULKER",
+    "minecraft:purple_shulker_box": "SHULKER",
+    "minecraft:blue_shulker_box": "SHULKER",
+    "minecraft:green_shulker_box": "SHULKER",
+    "minecraft:red_shulker_box": "SHULKER",
+    "minecraft:black_shulker_box": "SHULKER",
+    "minecraft:potion": "POTION",
+    "minecraft:lingering_potion": "POTION",
+    "minecraft:splash_potion": "POTION",
+    "minecraft:arrow": "ARROW",
+    "minecraft:suspicious_stew": "STEW",
+    "minecraft:ominous_bottle": "OMINOUS"
   }
 }

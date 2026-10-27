@@ -69,4 +69,9 @@ public class TextDefinitions {
         return this::get;
     }
 
+    /** Integer labels use raw lookup followed by printf, independently of language token expansion. */
+    public String formatInteger(final String key, final int value) {
+        return LanguageIntegerFormat.format(this.get(key), value);
+    }
+
 }

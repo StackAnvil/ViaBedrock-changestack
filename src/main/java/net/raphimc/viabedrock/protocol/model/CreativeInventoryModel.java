@@ -65,8 +65,7 @@ public final class CreativeInventoryModel {
         }
         final View selected = View.fromLeftTab(leftTab);
         if (selected != null) {
-            final Collection collection = this.collections.get(selected);
-            collection.view.refresh(collection.entries, grouping, filtering, false);
+            this.refresh(selected, grouping, filtering, false);
             this.dirty &= ~bit;
         } else if (leftTab == 6) {
             this.dirty &= ~bit;
@@ -124,6 +123,12 @@ public final class CreativeInventoryModel {
 
     public boolean ready() {
         return this.phase > POPULATION_ORDER.size();
+    }
+
+    /** A direct model notification refreshes a collection without advancing population or consuming dirty tabs. */
+    public void refresh(final View view, final boolean grouping, final boolean filtering, final boolean resetExpansion) {
+        final Collection collection = this.collections.get(view);
+        collection.view.refresh(collection.entries, grouping, filtering, resetExpansion);
     }
 
     public void invalidate(final View view) {

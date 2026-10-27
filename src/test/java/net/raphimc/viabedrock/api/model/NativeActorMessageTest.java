@@ -8,9 +8,12 @@ package net.raphimc.viabedrock.api.model;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -18,6 +21,163 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativeActorMessageTest {
+
+    @Test
+    void metadataCodecRetainsRawIntegersAndLegacyAvailabilityWithoutChangingLegacyBytes() {
+        final Map<ActorDataIds, Integer> metadata = new HashMap<>(Map.of(ActorDataIds.SKIN_ID, Integer.MIN_VALUE,
+                ActorDataIds.TRADE_TIER, Integer.MAX_VALUE, ActorDataIds.VARIANT, 17));
+        final var snapshot = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 91,
+                "minecraft:villager_v2", "", 1F, Set.of(), 17, 0, null, Map.of(), -7L, 0L, metadata);
+        metadata.clear();
+        final var bytes = Unpooled.buffer();
+        try {
+            NativeActorMessage.METADATA_TYPE.write(bytes, snapshot);
+            final var decoded = (NativeActorMessage.Snapshot) NativeActorMessage.METADATA_TYPE.read(bytes);
+            assertEquals(snapshot, decoded);
+            assertThrows(UnsupportedOperationException.class, () -> decoded.integerMetadata().clear());
+            final byte[] encoded = new byte[bytes.writerIndex()];
+            bytes.getBytes(0, encoded);
+            for (int length = 0; length < encoded.length; length++) {
+                final var truncated = Unpooled.wrappedBuffer(encoded, 0, length);
+                try {
+                    assertThrows(RuntimeException.class, () -> NativeActorMessage.METADATA_TYPE.read(truncated));
+                } finally {
+                    truncated.release();
+                }
+            }
+            for (final var legacy : List.of(NativeActorMessage.TYPE, NativeActorMessage.CURRENT_TYPE, NativeActorMessage.QUERY_TYPE)) {
+                bytes.clear();
+                legacy.write(bytes, snapshot);
+                final var old = (NativeActorMessage.Snapshot) legacy.read(bytes);
+                assertNull(old.integerMetadata());
+                final var original = bytes.copy(0, bytes.writerIndex());
+                try {
+                    bytes.clear();
+                    legacy.write(bytes, old);
+                    assertEquals(original, bytes);
+                } finally {
+                    original.release();
+                }
+                bytes.clear();
+                assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.METADATA_TYPE.write(bytes, old));
+                assertEquals(0, bytes.writerIndex());
+            }
+        } finally {
+            bytes.release();
+        }
+    }
+
+    @Test
+    void rejectsInvalidIntegerMetadataEntriesAndKeepsRemovalRevisionSpecific() {
+        final var snapshot = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 7,
+                "minecraft:villager_v2", "", 1F, Set.of(), 0, 0, null, Map.of(), 7L, 0L, Map.of());
+        final var buffer = Unpooled.buffer();
+        try {
+            NativeActorMessage.QUERY_TYPE.write(buffer, snapshot);
+            final int start = buffer.writerIndex();
+            buffer.clear();
+            NativeActorMessage.METADATA_TYPE.write(buffer, snapshot);
+            final byte[] valid = new byte[buffer.writerIndex()];
+            buffer.getBytes(0, valid);
+            for (int count : new int[]{-1, ActorDataIds.values().length + 1}) {
+                buffer.clear().writeBytes(valid, 0, start);
+                Types.VAR_INT.writePrimitive(buffer, count);
+                assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.METADATA_TYPE.read(buffer));
+            }
+            buffer.clear().writeBytes(valid, 0, start);
+            Types.VAR_INT.writePrimitive(buffer, 1);
+            Types.VAR_INT.writePrimitive(buffer, -1);
+            buffer.writeInt(3);
+            assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.METADATA_TYPE.read(buffer));
+            buffer.clear().writeBytes(valid, 0, start);
+            Types.VAR_INT.writePrimitive(buffer, 2);
+            for (int i = 0; i < 2; i++) {
+                Types.VAR_INT.writePrimitive(buffer, ActorDataIds.SKIN_ID.getValue());
+                buffer.writeInt(i);
+            }
+            assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.METADATA_TYPE.read(buffer));
+            buffer.clear().writeBytes(valid).writeByte(0);
+            assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.METADATA_TYPE.read(buffer));
+            final var remove = new NativeActorMessage.Remove(snapshot.uuid(), snapshot.lifetime(), false);
+            for (final String channel : NativeActorMessage.CHANNELS) {
+                buffer.clear();
+                final var codec = NativeActorMessage.type(channel);
+                codec.write(buffer, remove);
+                assertEquals(remove, codec.read(buffer));
+            }
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void selectsAndWithdrawsEveryStateRevisionWithoutLosingIdentityEligibility() {
+        final var registered = new HashSet<String>();
+        assertNull(NativeActorMessage.preferredChannel(registered::contains));
+        assertFalse(NativeActorMessage.hasIdentityChannel(registered::contains));
+        for (final String channel : NativeActorMessage.CHANNELS.reversed()) {
+            registered.add(channel);
+            assertEquals(channel, NativeActorMessage.preferredChannel(registered::contains));
+            assertTrue(NativeActorMessage.hasStateChannel(registered::contains));
+            assertEquals(!channel.equals(NativeActorMessage.CHANNEL), NativeActorMessage.hasIdentityChannel(registered::contains));
+        }
+        for (final String channel : NativeActorMessage.CHANNELS) {
+            assertEquals(channel, NativeActorMessage.preferredChannel(registered::contains));
+            registered.remove(channel);
+        }
+        assertFalse(NativeActorMessage.hasStateChannel(registered::contains));
+        assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.type("unknown"));
+    }
+
+    @Test
+    void queryCodecPreservesSignedTargetMetadataAndBothLegacyRepresentations() {
+        for (long target : new long[]{0, 1, -1, Long.MIN_VALUE, Long.MAX_VALUE}) {
+            final var snapshot = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 91,
+                    "minecraft:guardian", "", 1F, Set.of(), 0, 0, null, Map.of(), -7L, target);
+            final var encoded = Unpooled.buffer();
+            try {
+                NativeActorMessage.QUERY_TYPE.write(encoded, snapshot);
+                assertEquals(snapshot, NativeActorMessage.QUERY_TYPE.read(encoded));
+                final byte[] bytes = new byte[encoded.writerIndex()];
+                encoded.getBytes(0, bytes);
+                for (int length = 0; length < bytes.length; length++) {
+                    final var truncated = Unpooled.wrappedBuffer(bytes, 0, length);
+                    try {
+                        assertThrows(RuntimeException.class, () -> NativeActorMessage.QUERY_TYPE.read(truncated));
+                    } finally {
+                        truncated.release();
+                    }
+                }
+                for (var legacy : List.of(NativeActorMessage.TYPE, NativeActorMessage.CURRENT_TYPE)) {
+                    encoded.clear();
+                    legacy.write(encoded, snapshot);
+                    final var decoded = (NativeActorMessage.Snapshot) legacy.read(encoded);
+                    assertNull(decoded.targetId());
+                    assertEquals(snapshot.runtimeId(), decoded.runtimeId());
+                    assertEquals(legacy == NativeActorMessage.TYPE ? null : snapshot.uniqueId(), decoded.uniqueId());
+                    encoded.clear();
+                    legacy.write(encoded, decoded);
+                    final var expected = Unpooled.buffer();
+                    try {
+                        legacy.write(expected, snapshot);
+                        assertEquals(expected, encoded);
+                    } finally {
+                        expected.release();
+                    }
+                }
+                encoded.clear();
+                final var identityOnly = new NativeActorMessage.Snapshot(snapshot.uuid(), snapshot.lifetime(), false, 91,
+                        snapshot.identifier(), "", 1F, Set.of(), 0, 0, null, Map.of(), -7L);
+                assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.QUERY_TYPE.write(encoded, identityOnly));
+                assertEquals(0, encoded.writerIndex());
+                final var remove = new NativeActorMessage.Remove(snapshot.uuid(), snapshot.lifetime(), false);
+                NativeActorMessage.QUERY_TYPE.write(encoded, remove);
+                assertEquals(remove, NativeActorMessage.QUERY_TYPE.read(encoded));
+            } finally {
+                encoded.release();
+            }
+        }
+    }
 
     @Test
     void currentCodecCarriesSignedUniqueIdentityWithoutChangingLegacyBytes() {

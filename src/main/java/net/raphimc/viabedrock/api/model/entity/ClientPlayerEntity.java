@@ -35,7 +35,6 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
@@ -56,6 +55,7 @@ import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerModeStorage;
 import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
@@ -400,6 +400,16 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void sendFlightMovementSnapshot() {
+        this.sendFlightMovementSnapshot(true);
+    }
+
+    private void sendFlightMovementSnapshot(final boolean sendMode) {
+        if (sendMode) {
+            final PlayerModeStorage modes = this.user.get(PlayerModeStorage.class);
+            if (modes != null) {
+                modes.send(this.user, false, 0);
+            }
+        }
         if (this.user.getProtocolInfo().getServerState() != State.PLAY
                 || !this.user.get(EntityTracker.class).nativeActorsJoined()
                 || !this.user.get(ChannelStorage.class).hasChannel(FlightMovementContext.CHANNEL)) {
@@ -613,30 +623,8 @@ public class ClientPlayerEntity extends PlayerEntity {
             vehicles.invalidate(this);
         }
 
-        final PlayerAbilities.AbilitiesLayer abilitiesLayer = this.abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.CustomCache);
-        switch (this.javaGameMode) {
-            case CREATIVE -> {
-                abilitiesLayer.setAbility(AbilitiesIndex.Invulnerable, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.MayFly, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.Instabuild, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.NoClip, false);
-            }
-            case SPECTATOR -> {
-                abilitiesLayer.setAbility(AbilitiesIndex.Invulnerable, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.Flying, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.MayFly, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.Instabuild, false);
-                abilitiesLayer.setAbility(AbilitiesIndex.NoClip, true);
-            }
-            default -> {
-                abilitiesLayer.setAbility(AbilitiesIndex.Invulnerable, false);
-                abilitiesLayer.setAbility(AbilitiesIndex.Flying, false);
-                abilitiesLayer.setAbility(AbilitiesIndex.MayFly, false);
-                abilitiesLayer.setAbility(AbilitiesIndex.Instabuild, false);
-                abilitiesLayer.setAbility(AbilitiesIndex.NoClip, false);
-            }
-        }
-        this.sendFlightMovementSnapshot();
+        this.abilities.applyGameType(this.gameType, this.gameSession.getLevelGameType());
+        this.sendFlightMovementSnapshot(false);
     }
 
     public boolean checkCancelSwingPacket() {

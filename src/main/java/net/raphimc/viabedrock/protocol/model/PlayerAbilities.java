@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.model;
 
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
 
 import java.util.Arrays;
@@ -71,6 +72,41 @@ public record PlayerAbilities(long entityUniqueId, byte playerPermission, byte c
             }
         }
         return null;
+    }
+
+    /** Native mode changes clear Spectator, update Base, and leave higher policy layers intact. */
+    public void applyGameType(final GameType playerGameType, final GameType levelGameType) {
+        this.abilityLayers.remove(SerializedAbilitiesData_SerializedAbilitiesLayer.Spectator);
+        final GameType effective = playerGameType == GameType.Default ? levelGameType : playerGameType;
+        switch (effective) {
+            case Survival, Adventure, WorldDefault -> {
+                final AbilitiesLayer base = this.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base);
+                base.setAbility(AbilitiesIndex.Flying, false);
+                base.setAbility(AbilitiesIndex.MayFly, false);
+                base.setAbility(AbilitiesIndex.Instabuild, false);
+                base.setAbility(AbilitiesIndex.Invulnerable, false);
+                base.setAbility(AbilitiesIndex.NoClip, false);
+            }
+            case Creative -> {
+                final AbilitiesLayer base = this.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base);
+                base.setAbility(AbilitiesIndex.MayFly, true);
+                base.setAbility(AbilitiesIndex.Instabuild, true);
+                base.setAbility(AbilitiesIndex.Invulnerable, true);
+                base.setAbility(AbilitiesIndex.NoClip, false);
+            }
+            case Spectator -> {
+                final AbilitiesLayer spectator = this.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Spectator);
+                for (final var ability : List.of(AbilitiesIndex.Build, AbilitiesIndex.Mine, AbilitiesIndex.DoorsAndSwitches,
+                        AbilitiesIndex.OpenContainers, AbilitiesIndex.AttackPlayers, AbilitiesIndex.AttackMobs,
+                        AbilitiesIndex.MayFly, AbilitiesIndex.Instabuild)) {
+                    spectator.setAbility(ability, false);
+                }
+                spectator.setAbility(AbilitiesIndex.Flying, true);
+                spectator.setAbility(AbilitiesIndex.Invulnerable, true);
+                spectator.setAbility(AbilitiesIndex.NoClip, true);
+            }
+            default -> { }
+        }
     }
 
     public AbilitiesLayer getOrCreateLayer(final SerializedAbilitiesData_SerializedAbilitiesLayer layer) {

@@ -371,8 +371,7 @@ public class EntityTracker extends StoredObject {
     private boolean nativePickingAvailable() {
         return this.nativeActorsJoined && this.user().getProtocolInfo().getServerState() == com.viaversion.viaversion.api.protocol.packet.State.PLAY
                 && this.user().has(ChannelStorage.class)
-                && (this.user().get(ChannelStorage.class).hasChannel(NativeActorMessage.CHANNEL)
-                    || this.user().get(ChannelStorage.class).hasChannel(NativeActorMessage.CURRENT_CHANNEL))
+                && NativeActorMessage.hasStateChannel(this.user().get(ChannelStorage.class)::hasChannel)
                 && this.user().get(ChannelStorage.class).hasChannel(NativeActorPickingMessage.CHANNEL);
     }
 
