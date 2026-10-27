@@ -189,7 +189,7 @@ class SkinChangeStorageTest {
     private static SkinData skin(final String id, final int pixel, final String profileHash, final String trusted, final String geometry) {
         final var image = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(0, 0, pixel);
-        return new SkinData(id, "playfab", "{}", image,
+        return new SkinData(id, "{}", image,
                 List.of(), new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB), geometry, "1.14.0", "{}",
                 true, true, false, true, "cape", "full", "Slim", "#00112233",
                 List.of(new SkinData.PersonaPieceData("piece", "Hair", "00000000-0000-0000-0000-000000000001", false, "product")),

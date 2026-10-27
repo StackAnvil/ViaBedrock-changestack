@@ -103,7 +103,8 @@ public enum ServerboundBedrockPackets implements ServerboundPacketType {
     MOVEMENT_PREDICTION_SYNC(MinecraftPacketIds.ClientMovementPredictionSyncPacket.getValue()),
     UPDATE_CLIENT_OPTIONS(MinecraftPacketIds.UpdateClientOptions.getValue()),
     PLAYER_LOCATION(MinecraftPacketIds.PlayerLocation.getValue()),
-    STONECUTTER_SET_RECIPE(MinecraftPacketIds.ServerboundStonecutterSetRecipePacket.getValue());
+    STONECUTTER_SET_RECIPE(MinecraftPacketIds.ServerboundStonecutterSetRecipePacket.getValue()),
+    CURSOR_ITEM_DRAG(MinecraftPacketIds.ServerboundCursorItemDrag.getValue());
     //PACK_SETTING_CHANGE(MinecraftPacketIds.ServerboundPackSettingChange.getValue()),
     //DATA_STORE(MinecraftPacketIds.ServerboundDataStore.getValue()),
     //RESOURCE_PACKS_READY_FOR_VALIDATION(MinecraftPacketIds.ResourcePacksReadyForValidation.getValue()),

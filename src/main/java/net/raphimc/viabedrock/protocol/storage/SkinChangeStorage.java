@@ -170,7 +170,7 @@ public final class SkinChangeStorage extends StoredObject {
 
     private static byte[] appearanceHash(final SkinData skin) {
         // The server reformats geometry JSON and selects trust. Compare the geometry values separately.
-        final SkinData appearance = new SkinData(skin.skinId(), skin.playFabId(), skin.skinResourcePatch(), skin.skinData(),
+        final SkinData appearance = new SkinData(skin.skinId(), skin.skinResourcePatch(), skin.skinData(),
                 skin.animations(), skin.capeData(), "", skin.geometryDataEngineVersion(), skin.animationData(),
                 skin.premium(), skin.persona(), skin.capeOnClassic(), skin.primaryUser(), skin.capeId(), skin.fullSkinId(),
                 skin.armSize(), skin.skinColor(), skin.personaPieces(), skin.tintColors(), skin.overridingPlayerAppearance(), "", skin.profileHash());

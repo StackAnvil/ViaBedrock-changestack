@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "protocol": 2193,
+  "protocol": 2225,
   "enchantments": [
     {
       "key": "enchantment.protect.all",
@@ -653,5 +653,6 @@
       "amplifier": 0,
       "displayAmplifier": false
     }
-  ]
+  ],
+  "referenceProtocol": 2193
 }

@@ -110,7 +110,7 @@ public final class StonecutterContainer extends Container {
             return false;
         }
         this.updateRecipes();
-        if (this.availableRecipes.isEmpty()) {
+        if (this.selectedRecipe < 0 || this.selectedRecipe >= this.availableRecipes.size()) {
             return false;
         }
 
@@ -181,6 +181,17 @@ public final class StonecutterContainer extends Container {
         }
         this.selectedRecipe = button;
         this.refreshOutput();
+        PacketFactory.sendBedrockStonecutterSelection(this.user, this.containerId(), button);
+        return true;
+    }
+
+    public boolean applyServerSelection(final int recipeIndex) {
+        this.updateRecipes();
+        if (recipeIndex < -1 || recipeIndex >= this.availableRecipes.size()) {
+            return false;
+        }
+        this.selectedRecipe = recipeIndex;
+        this.refreshOutput();
         return true;
     }
 
@@ -211,7 +222,7 @@ public final class StonecutterContainer extends Container {
 
     private void refreshOutput() {
         final BedrockItem input = this.getItem(3);
-        final ShapelessRecipe recipe = this.availableRecipes.isEmpty() ? null
+        final ShapelessRecipe recipe = this.selectedRecipe < 0 || this.selectedRecipe >= this.availableRecipes.size() ? null
                 : (ShapelessRecipe) this.availableRecipes.get(this.selectedRecipe).recipe();
         final BedrockItem result = recipe == null || input.amount() < recipe.getIngredients().get(0).amount()
                 ? BedrockItem.empty() : recipe.getResults().get(0).copy();

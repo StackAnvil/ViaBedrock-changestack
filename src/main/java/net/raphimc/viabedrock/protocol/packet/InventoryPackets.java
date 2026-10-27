@@ -133,6 +133,19 @@ public final class InventoryPackets {
             "This is not actually a button, but has to be one because dialogs don't support adding"
                 + " text only elements. Clicking it has the same effect as closing the dialog.";
 
+    static void handleStonecutterSelection(final PacketWrapper wrapper) {
+        wrapper.cancel();
+        final long playerId = wrapper.read(BedrockTypes.VAR_LONG);
+        final byte containerId = wrapper.read(Types.UNSIGNED_BYTE).byteValue();
+        final int recipeIndex = wrapper.read(BedrockTypes.VAR_INT);
+        final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
+        final var player = wrapper.user().get(EntityTracker.class).getClientPlayer();
+        if (playerId == player.uniqueId() && inventory.getCurrentContainer() instanceof StonecutterContainer stonecutter
+                && stonecutter.containerId() == containerId) {
+            stonecutter.applyServerSelection(recipeIndex);
+        }
+    }
+
     static void handleContainerData(final PacketWrapper wrapper) {
         final byte containerId = wrapper.read(Types.BYTE);
         final int id = wrapper.read(BedrockTypes.VAR_INT);
@@ -345,6 +358,8 @@ public final class InventoryPackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.STONECUTTER_SET_RECIPE, null,
+                InventoryPackets::handleStonecutterSelection);
         protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_START_ITEM_COOLDOWN,
                 ClientboundPackets26_3.COOLDOWN, wrapper -> {
                     wrapper.write(Types.STRING, ItemCooldown.javaGroup(wrapper.read(BedrockTypes.STRING)));

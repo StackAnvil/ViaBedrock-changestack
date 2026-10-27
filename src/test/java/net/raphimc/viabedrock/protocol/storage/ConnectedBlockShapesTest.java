@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 class ConnectedBlockShapesTest {
 
@@ -17,10 +19,28 @@ class ConnectedBlockShapesTest {
     private final Map<BlockPosition, BlockState> blocks = new HashMap<>();
 
     @Test
-    void routesRedstoneThroughTheSharedShapePath() {
-        final BlockState wire = BlockState.fromString("minecraft:redstone_wire[east=none,north=none,power=0,south=none,west=none]");
-        this.blocks.put(new BlockPosition(1, 64, 0), wire);
-        assertEquals("side", this.shape(wire).properties().get("east"));
+    void preservesEveryServerWireShapeWithoutConsultingNeighbors() {
+        for (final String north : new String[]{"none", "side", "up"}) {
+            for (final String east : new String[]{"none", "side", "up"}) {
+                for (final String south : new String[]{"none", "side", "up"}) {
+                    for (final String west : new String[]{"none", "side", "up"}) {
+                        for (int power = 0; power < 16; power++) {
+                            final BlockState wire = BlockState.fromString("minecraft:redstone_wire")
+                                    .withProperties(Map.of("north", north, "east", east, "south", south,
+                                            "west", west, "power", Integer.toString(power)));
+                            assertFalse(ConnectedBlockShapes.isConnected(wire));
+                            assertSame(wire, ConnectedBlockShapes.shape(CENTER, wire,
+                                    position -> {
+                                        throw new AssertionError("Server wire state must not query neighbors");
+                                    },
+                                    state -> {
+                                        throw new AssertionError("Server wire state must not query conductors");
+                                    }));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test

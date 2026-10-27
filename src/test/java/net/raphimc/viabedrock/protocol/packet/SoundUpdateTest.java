@@ -20,19 +20,17 @@ class SoundUpdateTest {
         new SoundUpdate.Pause(), new SoundUpdate.Resume()};
 
     @Test
-    void readsCapturedVariantLayoutsAndPreservesNextValue() throws Exception {
+    void readsProtocol2225TaggedVariantsAndPreservesNextValue() throws Exception {
         for (int tag = 0; tag < EVENTS.length; tag++) {
             final var buffer = Unpooled.buffer();
             try {
                 buffer.writeLongLE(Long.MIN_VALUE);
-                for (int repeat = 0; repeat < 7; repeat++) {
-                    buffer.writeByte(tag);
-                    switch (tag) {
-                        case 1 -> buffer.writeFloatLE(0.3F);
-                        case 2 -> buffer.writeFloatLE(1.3F);
-                        case 3 -> buffer.writeFloatLE(2).writeFloatLE(0.2F);
-                        case 4 -> buffer.writeFloatLE(0.01F);
-                    }
+                buffer.writeByte(tag).writeByte(tag);
+                switch (tag) {
+                    case 1 -> buffer.writeFloatLE(0.3F);
+                    case 2 -> buffer.writeFloatLE(1.3F);
+                    case 3 -> buffer.writeFloatLE(2).writeFloatLE(0.2F);
+                    case 4 -> buffer.writeFloatLE(0.01F);
                 }
                 buffer.writeInt(42);
                 assertEquals(new SoundUpdate(Long.MIN_VALUE, EVENTS[tag]), SoundUpdate.TYPE.read(buffer));
@@ -49,15 +47,11 @@ class SoundUpdateTest {
     }
 
     @Test
-    void consumesAllSevenVariantsAndUsesLastValue() {
+    void rejectsMismatchedInnerDiscriminators() {
         final var buffer = Unpooled.buffer();
         try {
-            buffer.writeLongLE(1);
-            for (final var event : EVENTS) {
-                SoundUpdate.writeEvent(buffer, event);
-            }
-            assertEquals(new SoundUpdate(1, EVENTS[6]), SoundUpdate.TYPE.read(buffer));
-            assertEquals(0, buffer.readableBytes());
+            buffer.writeLongLE(1).writeByte(1).writeByte(2).writeFloatLE(0.3F);
+            assertThrows(IllegalArgumentException.class, () -> SoundUpdate.TYPE.read(buffer));
         } finally {
             buffer.release();
         }
@@ -69,7 +63,7 @@ class SoundUpdateTest {
         try {
             buffer.writeLongLE(1).writeByte(7);
             assertThrows(IllegalArgumentException.class, () -> SoundUpdate.TYPE.read(buffer));
-            buffer.clear().writeLongLE(1).writeByte(3).writeFloatLE(2);
+            buffer.clear().writeLongLE(1).writeByte(3).writeByte(3).writeFloatLE(2);
             assertThrows(IndexOutOfBoundsException.class, () -> SoundUpdate.TYPE.read(buffer));
         } finally {
             buffer.release();

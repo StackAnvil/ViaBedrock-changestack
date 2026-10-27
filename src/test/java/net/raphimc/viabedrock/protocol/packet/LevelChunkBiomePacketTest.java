@@ -117,6 +117,7 @@ class LevelChunkBiomePacketTest {
                 final byte[] bytes = new byte[data.readableBytes()];
                 data.readBytes(bytes);
                 BedrockTypes.BYTE_ARRAY.write(packet, bytes);
+                Types.BOOLEAN.write(packet, false); // server biome data overrides client biome data
             } finally {
                 data.release();
             }

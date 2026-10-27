@@ -210,6 +210,19 @@ public final class PacketFactory {
         levelParticles.send(BedrockProtocol.class);
     }
 
+    public static void sendBedrockCursorItemDrag(final UserConnection user, final boolean dragging) {
+        final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.CURSOR_ITEM_DRAG, user);
+        packet.write(Types.UNSIGNED_BYTE, (short) (dragging ? 0 : 1)); // Start / Stop
+        packet.sendToServer(BedrockProtocol.class);
+    }
+
+    public static void sendBedrockStonecutterSelection(final UserConnection user, final byte containerId, final int recipeIndex) {
+        final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.STONECUTTER_SET_RECIPE, user);
+        packet.write(Types.UNSIGNED_BYTE, (short) Byte.toUnsignedInt(containerId));
+        packet.write(BedrockTypes.VAR_INT, recipeIndex);
+        packet.sendToServer(BedrockProtocol.class);
+    }
+
     public static void sendBedrockContainerClose(
             final UserConnection user, final byte containerId, final ContainerType containerType) {
         final PacketWrapper containerClose =

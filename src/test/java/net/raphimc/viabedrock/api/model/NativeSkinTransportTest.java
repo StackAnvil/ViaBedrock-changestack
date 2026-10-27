@@ -122,9 +122,9 @@ class NativeSkinTransportTest {
         assertNotNull(new NativeSkinAssembler().accept(fragment));
         final ByteBuf malformed = Unpooled.buffer();
         try {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 2; i++) {
                 malformed.writeByte(0);
-            } // Empty ID, PlayFab ID, and resource patch
+            } // Empty ID and resource patch
             malformed.writeLong(0).writeByte(0); // Empty image
             Types.VAR_INT.writePrimitive(malformed, Integer.MAX_VALUE); // Animation count with no entries
             final byte[] data = new byte[malformed.readableBytes()];
@@ -143,7 +143,7 @@ class NativeSkinTransportTest {
     }
 
     static SkinData skin(final boolean persona, final int size) {
-        return new SkinData("id", "playfab", "{\"geometry\":{\"default\":\"geometry.test\"}}", image(size, size),
+        return new SkinData("id", "{\"geometry\":{\"default\":\"geometry.test\"}}", image(size, size),
                 List.of(new SkinData.AnimationData(image(Math.min(size, 512), Math.min(size, 512)), 1, 4.5F, 1)),
                 image(64, 32), "{\"geometry.test\":{}}", "1.21.0", "{\"animations\":{}}", true, persona, !persona, true,
                 "cape", "full", "Slim", "#80442211",

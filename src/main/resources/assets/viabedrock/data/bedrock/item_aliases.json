@@ -1375,7 +1375,7 @@
     ]
   },
   "format": 2,
-  "protocol": 2193,
+  "protocol": 2225,
   "redirects": {
     "minecraft:appleenchanted": "enchanted_golden_apple",
     "minecraft:carrotonastick": "carrot_on_a_stick",
@@ -1466,5 +1466,6 @@
     "minecraft:totem": "totem_of_undying",
     "minecraft:turtle_shell_piece": "turtle_scute",
     "minecraft:yellow_flower": "minecraft:dandelion"
-  }
+  },
+  "referenceProtocol": 2193
 }

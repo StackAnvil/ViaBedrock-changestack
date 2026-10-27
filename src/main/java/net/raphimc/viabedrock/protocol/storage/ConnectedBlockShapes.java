@@ -26,7 +26,7 @@ final class ConnectedBlockShapes {
     }
 
     static boolean isConnected(final BlockState state) {
-        return RedstoneWireConnections.isWire(state) || isFence(state) || isStairs(state);
+        return isFence(state) || isStairs(state);
     }
 
     /** Visits relevant positions as {@code y << 8 | z << 4 | x}, using the palette's own coordinate order. */
@@ -57,9 +57,6 @@ final class ConnectedBlockShapes {
 
     static BlockState shape(final BlockPosition position, final BlockState state,
             final Function<BlockPosition, BlockState> blockAt, final Predicate<BlockState> fullBlock) {
-        if (RedstoneWireConnections.isWire(state)) {
-            return RedstoneWireConnections.shape(position, state, blockAt, fullBlock);
-        }
         if (isFence(state)) {
             return state.withProperties(Map.of(
                     "north", Boolean.toString(connectsFence(state, stateAt(position, Direction.NORTH, blockAt), Direction.NORTH, fullBlock)),

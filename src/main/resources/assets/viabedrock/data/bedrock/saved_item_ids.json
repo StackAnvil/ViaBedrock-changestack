@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "protocol": 2193,
+  "protocol": 2225,
   "names": {
     "166": "minecraft:glow_stick",
     "256": "minecraft:iron_shovel",
@@ -326,5 +326,6 @@
       "newId": 463,
       "newAux": 0
     }
-  ]
+  ],
+  "referenceProtocol": 2193
 }

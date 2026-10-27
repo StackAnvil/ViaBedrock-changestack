@@ -35,11 +35,12 @@ public final class ItemStackActionType extends Type<ItemStackRequestAction> {
 
     @Override
     public void write(final ByteBuf buffer, final ItemStackRequestAction value) {
-        final int variant = value.getType().getValue();
+        final int actionType = value.getType().getValue();
+        final int variant = actionType > 6 ? actionType - 2 : actionType;
         BedrockTypes.UNSIGNED_VAR_INT.write(buffer, variant);
         // The stable action byte retains two unused container actions at IDs 7 and 8.
         // The Cereal variant list omits them, so later variant indexes differ.
-        buffer.writeByte(variant > 6 ? variant + 2 : variant);
+        buffer.writeByte(actionType);
         if (value instanceof ItemStackRequestAction.TakeAction action) {
             buffer.writeByte(action.count());
             InventoryTypes.ITEM_STACK_REQUEST_SLOT.write(buffer, action.source());

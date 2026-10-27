@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "protocol": 2193,
+  "protocol": 2225,
   "names": {
     "minecraft:acacia_button": "tile.acacia_button.name",
     "minecraft:acacia_door": "tile.acacia_door.name",
@@ -1381,5 +1381,6 @@
     "minecraft:yellow_terracotta": "tile.stained_hardened_clay.yellow.name",
     "minecraft:yellow_wool": "tile.wool.yellow.name",
     "minecraft:zombie_head": "item.skull.zombie.name"
-  }
+  },
+  "referenceProtocol": 2193
 }

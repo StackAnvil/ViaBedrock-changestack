@@ -39,7 +39,6 @@ public class SkinType extends Type<SkinData> {
     @Override
     public SkinData read(final ByteBuf buffer) {
         final String skinId = BedrockTypes.STRING.read(buffer);
-        final String playFabId = BedrockTypes.STRING.read(buffer);
         final String skinResourcePatch = BedrockTypes.STRING.read(buffer);
         final BufferedImage skinData = BedrockTypes.IMAGE.read(buffer);
 
@@ -94,13 +93,12 @@ public class SkinType extends Type<SkinData> {
         final String trustedSkinFlag = BedrockTypes.STRING.read(buffer);
         final String profileHash = BedrockTypes.STRING.read(buffer);
 
-        return new SkinData(skinId, playFabId, skinResourcePatch, skinData, animations, capeData, geometryData, geometryDataEngineVersion, animationData, premium, persona, capeOnClassic, primaryUser, capeId, fullSkinId, armSize, skinColor, personaPieces, tintColors, overridingPlayerAppearance, trustedSkinFlag, profileHash);
+        return new SkinData(skinId, skinResourcePatch, skinData, animations, capeData, geometryData, geometryDataEngineVersion, animationData, premium, persona, capeOnClassic, primaryUser, capeId, fullSkinId, armSize, skinColor, personaPieces, tintColors, overridingPlayerAppearance, trustedSkinFlag, profileHash);
     }
 
     @Override
     public void write(final ByteBuf buffer, final SkinData value) {
         BedrockTypes.STRING.write(buffer, value.skinId());
-        BedrockTypes.STRING.write(buffer, value.playFabId());
         BedrockTypes.STRING.write(buffer, value.skinResourcePatch());
         BedrockTypes.IMAGE.write(buffer, value.skinData());
 

@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 class FullContainerNameTypeTest {
 
     @Test
-    void stableContainerNamesUseProtocol2193SlotIds() {
+    void containerNamesUseProtocol2225SlotIds() {
         final FullContainerNameType type = new FullContainerNameType();
         final Map<ContainerEnumName, Integer> ids = Map.of(
                 ContainerEnumName.InventoryContainer, 29,

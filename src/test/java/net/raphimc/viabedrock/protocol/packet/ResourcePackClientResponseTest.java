@@ -41,7 +41,7 @@ class ResourcePackClientResponseTest {
         try {
             wrapper.writeToBuffer(buffer);
             assertEquals(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE.getId(), BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
-            assertEquals(ResourcePackResponse.Downloading.getValue(), BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
+            assertEquals(1, BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
             assertEquals("downloading", BedrockTypes.STRING.read(buffer));
             assertArrayEquals(packIds, BedrockTypes.STRING_ARRAY.read(buffer));
             assertEquals(0, buffer.readableBytes());
@@ -61,7 +61,7 @@ class ResourcePackClientResponseTest {
             try {
                 wrapper.writeToBuffer(buffer);
                 assertEquals(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE.getId(), BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
-                assertEquals(status.getValue(), BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
+                assertEquals(status == ResourcePackResponse.DownloadingFinished ? 2 : 3, BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
                 assertEquals(status == ResourcePackResponse.DownloadingFinished
                     ? "downloadingfinished" : "resourcepackstackfinished", BedrockTypes.STRING.read(buffer));
                 assertEquals(0, buffer.readableBytes());

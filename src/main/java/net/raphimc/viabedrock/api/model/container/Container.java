@@ -120,11 +120,21 @@ public abstract class Container {
             final byte button,
             final ContainerInput action) {
         if (action != ContainerInput.QUICK_CRAFT) {
-            this.quickCraftState = null;
+            this.cancelQuickCraft();
         }
         if (action == ContainerInput.QUICK_CRAFT && this.handleQuickCraftPhase(javaSlot, button)) {
             return true;
         }
+        try {
+            return this.handleClickRequest(revision, javaSlot, button, action);
+        } finally {
+            if (action == ContainerInput.QUICK_CRAFT) {
+                this.cancelQuickCraft();
+            }
+        }
+    }
+
+    private boolean handleClickRequest(final int revision, final short javaSlot, final byte button, final ContainerInput action) {
         if (javaSlot == -1) {
             return false;
         }
@@ -496,16 +506,28 @@ public abstract class Container {
         return this.dropItem(container, source.bedrockSlot(), button == 0 ? 1 : item.amount());
     }
 
+    public void cancelQuickCraft() {
+        if (this.quickCraftState == null) {
+            return;
+        }
+        this.user.get(InventoryTracker.class).setCursorItemDrag(false);
+        this.quickCraftState = null;
+    }
+
     private boolean handleQuickCraftPhase(final short javaSlot, final byte button) {
         final int mode = button >> 2;
         final int phase = button & 3;
         if (mode != 0 && mode != 1) {
-            this.quickCraftState = null;
+            this.cancelQuickCraft();
             return false;
         }
         if (phase == 0) {
+            this.cancelQuickCraft();
             final BedrockItem cursor = this.user.get(InventoryTracker.class).getHudContainer().getItem(0);
             this.quickCraftState = cursor.isEmpty() ? null : new QuickCraftState(mode);
+            if (this.quickCraftState != null) {
+                this.user.get(InventoryTracker.class).setCursorItemDrag(true);
+            }
             return this.quickCraftState != null;
         }
         if (phase == 1 && this.quickCraftState != null && this.quickCraftState.mode == mode) {
@@ -520,7 +542,6 @@ public abstract class Container {
     private List<ItemStackRequestAction> handleQuickCraftClick(
             final ClickContext clickContext, final byte button) {
         final QuickCraftState state = this.quickCraftState;
-        this.quickCraftState = null;
         if (state == null || (button & 3) != 2 || (button >> 2) != state.mode) {
             return List.of();
         }

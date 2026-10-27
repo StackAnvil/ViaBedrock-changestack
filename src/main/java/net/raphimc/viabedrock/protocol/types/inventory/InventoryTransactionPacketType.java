@@ -90,6 +90,7 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
                 BedrockTypes.UNSIGNED_VAR_LONG.read(buffer),
                 ItemUseOnActorActionType.getByValue(BedrockTypes.VAR_INT.read(buffer)),
                 BedrockTypes.VAR_INT.read(buffer),
+                HandSlot.getByValue(buffer.readUnsignedByte()),
                 itemType.read(buffer),
                 BedrockTypes.POSITION_3F.read(buffer),
                 BedrockTypes.POSITION_3F.read(buffer)
@@ -98,7 +99,8 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
                 ItemReleaseActionType.getByValue(BedrockTypes.VAR_INT.read(buffer)),
                 BedrockTypes.VAR_INT.read(buffer),
                 itemType.read(buffer),
-                BedrockTypes.POSITION_3F.read(buffer)
+                BedrockTypes.POSITION_3F.read(buffer),
+                HandSlot.getByValue(buffer.readUnsignedByte())
             );
         };
 
@@ -150,6 +152,7 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
                 BedrockTypes.UNSIGNED_VAR_LONG.write(buffer, data.entityRuntimeId());
                 BedrockTypes.VAR_INT.write(buffer, data.actionType().getValue());
                 BedrockTypes.VAR_INT.write(buffer, data.hotbarSlot());
+                buffer.writeByte(data.handSlot().getValue());
                 itemType.write(buffer, data.itemInHand());
                 BedrockTypes.POSITION_3F.write(buffer, data.playerPosition());
                 BedrockTypes.POSITION_3F.write(buffer, data.clickPosition());
@@ -160,6 +163,7 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
                 BedrockTypes.VAR_INT.write(buffer, data.hotbarSlot());
                 itemType.write(buffer, data.itemInHand());
                 BedrockTypes.POSITION_3F.write(buffer, data.headPosition());
+                buffer.writeByte(data.handSlot().getValue());
             }
         }
     }

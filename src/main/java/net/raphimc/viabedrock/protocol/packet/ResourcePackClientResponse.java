@@ -45,7 +45,7 @@ public final class ResourcePackClientResponse {
             case DownloadingFinished -> "downloadingfinished";
             case ResourcePackStackFinished -> "resourcepackstackfinished";
         };
-        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, status.getValue());
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, status.getValue() - 1); // Cereal variant indexes start at zero, enum values at one.
         wrapper.write(BedrockTypes.STRING, name);
     }
 

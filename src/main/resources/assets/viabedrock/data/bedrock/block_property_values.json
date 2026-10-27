@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "protocol": 2193,
+  "protocol": 2225,
   "properties": {
     "active": [
       "0",
@@ -945,6 +945,35 @@
       "1",
       "2",
       "3"
+    ],
+    "redstone_north": [
+      "none",
+      "side",
+      "up"
+    ],
+    "redstone_east": [
+      "none",
+      "side",
+      "up"
+    ],
+    "redstone_south": [
+      "none",
+      "side",
+      "up"
+    ],
+    "redstone_west": [
+      "none",
+      "side",
+      "up"
+    ],
+    "minecraft:connection_up": [
+      "0",
+      "1"
+    ],
+    "minecraft:connection_down": [
+      "0",
+      "1"
     ]
-  }
+  },
+  "referenceProtocol": 2193
 }

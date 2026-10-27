@@ -92,7 +92,8 @@ public final class InteractionPackets {
                             ItemReleaseActionType.Release,
                             inventory.getSelectedHotbarSlot(),
                             inventory.getSelectedHotbarItem(),
-                            clientPlayer.position()
+                            clientPlayer.position(),
+                            HandSlot.Mainhand
                     )
             );
             final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());

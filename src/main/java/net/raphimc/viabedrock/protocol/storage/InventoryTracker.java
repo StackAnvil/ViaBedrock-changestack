@@ -62,6 +62,7 @@ import java.util.logging.Level;
 
 public class InventoryTracker extends StoredObject {
 
+    private boolean cursorItemDrag;
     private final InventoryContainer inventoryContainer = new InventoryContainer(this.user());
     private final OffhandContainer offhandContainer = new OffhandContainer(this.user());
     private final ArmorContainer armorContainer = new ArmorContainer(this.user());
@@ -253,7 +254,23 @@ public class InventoryTracker extends StoredObject {
         this.updateInventoryOptions();
     }
 
+    public void setCursorItemDrag(final boolean dragging) {
+        if (this.cursorItemDrag == dragging) {
+            return;
+        }
+        PacketFactory.sendBedrockCursorItemDrag(this.user(), dragging);
+        this.cursorItemDrag = dragging;
+    }
+
+    public void cancelQuickCraft() {
+        this.inventoryContainer.cancelQuickCraft();
+        if (this.currentContainer != null && this.currentContainer != this.inventoryContainer) {
+            this.currentContainer.cancelQuickCraft();
+        }
+    }
+
     private void clearQueuedScreenInteractions() {
+        this.cancelQuickCraft();
         final InventoryRequestTracker requestTracker = this.user().get(InventoryRequestTracker.class);
         if (requestTracker != null) {
             requestTracker.clearQueuedScreenInteractions();

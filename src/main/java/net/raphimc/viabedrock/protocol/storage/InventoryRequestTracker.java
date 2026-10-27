@@ -376,7 +376,15 @@ public class InventoryRequestTracker extends StoredObject {
         return true;
     }
 
+    private void cancelQuickCraft() {
+        final InventoryTracker inventory = this.user() == null ? null : this.user().get(InventoryTracker.class);
+        if (inventory != null) {
+            inventory.cancelQuickCraft();
+        }
+    }
+
     public void clearQueuedScreenInteractions() {
+        this.cancelQuickCraft();
         this.queuedInteractions.removeIf(QueuedInteraction::isScreenInteraction);
         if (this.queuedInteractions.isEmpty()) {
             this.pendingInventoryOpenClicks.clear();
@@ -386,6 +394,7 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public void clearQueuedInteractions() {
+        this.cancelQuickCraft();
         this.queuedInteractions.clear();
         this.pendingInventoryOpenClicks.clear();
     }

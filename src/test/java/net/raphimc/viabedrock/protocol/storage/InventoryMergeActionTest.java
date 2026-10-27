@@ -710,7 +710,7 @@ final class InventoryMergeActionTest {
 
     private static final class Fixture {
         private final UserConnection user = mock(UserConnection.class);
-        private final InventoryTracker inventory = new InventoryTracker(this.user);
+        private final InventoryTracker inventory = spy(new InventoryTracker(this.user));
         private final InventoryRequestTracker requests = new InventoryRequestTracker(this.user);
         private final ChestContainer menu = new ChestContainer(this.user, (byte) 6, null, null, 27);
         private final ItemRegistry registry;
@@ -726,6 +726,8 @@ final class InventoryMergeActionTest {
 
         private Fixture(final boolean subtype, final boolean damageable, final int maximum,
                         final boolean playerInventoryScreen) throws Exception {
+            // Keep action-merge fixtures offline; notification transport has its own packet regressions.
+            doNothing().when(this.inventory).setCursorItemDrag(anyBoolean());
             final var properties = new CompoundTag();
             properties.putInt("max_stack_size", maximum);
             properties.putByte("stacked_by_data", (byte) (subtype ? 1 : 0));

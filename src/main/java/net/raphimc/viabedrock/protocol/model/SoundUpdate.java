@@ -15,25 +15,25 @@ public record SoundUpdate(long handle, Event event) {
         @Override
         public SoundUpdate read(final ByteBuf buffer) {
             final long handle = buffer.readLongLE();
-            Event event = null;
-            // Protocol 2193 serializes the same variant member seven times. The last read wins.
-            for (int i = 0; i < 7; i++) {
-                event = readEvent(buffer);
-            }
-            return new SoundUpdate(handle, event);
+            return new SoundUpdate(handle, readEvent(buffer));
         }
 
         @Override
         public void write(final ByteBuf buffer, final SoundUpdate value) {
             buffer.writeLongLE(value.handle);
-            for (int i = 0; i < 7; i++) {
-                writeEvent(buffer, value.event);
-            }
+            writeEvent(buffer, value.event);
         }
     };
 
     public static Event readEvent(final ByteBuf buffer) {
-        return switch (BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(buffer)) {
+        final int variant = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(buffer);
+        if (variant < 0 || variant > 6) {
+            throw new IllegalArgumentException("Unknown sound update variant");
+        }
+        if (buffer.readUnsignedByte() != variant) {
+            throw new IllegalArgumentException("Sound update tag does not match variant");
+        }
+        return switch (variant) {
             case 0 -> new Stop();
             case 1 -> new Volume(buffer.readFloatLE());
             case 2 -> new Pitch(buffer.readFloatLE());
@@ -47,6 +47,7 @@ public record SoundUpdate(long handle, Event event) {
 
     public static void writeEvent(final ByteBuf buffer, final Event event) {
         BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(buffer, event.id());
+        buffer.writeByte(event.id());
         if (event instanceof Volume volume) {
             buffer.writeFloatLE(volume.volume);
         } else if (event instanceof Pitch pitch) {

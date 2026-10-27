@@ -128,8 +128,8 @@ class TradePacketTest {
             assertEquals(12, bytes.readUnsignedByte());
             assertEquals(4925, BedrockTypes.UNSIGNED_VAR_INT.read(bytes));
             assertEquals(2, bytes.readUnsignedByte());
-            assertEquals(17, BedrockTypes.UNSIGNED_VAR_INT.read(bytes));
-            assertEquals(19, bytes.readUnsignedByte());
+            assertEquals(18, BedrockTypes.UNSIGNED_VAR_INT.read(bytes));
+            assertEquals(20, bytes.readUnsignedByte());
             assertEquals(1, BedrockTypes.UNSIGNED_VAR_INT.read(bytes));
             assertEquals(1, BedrockTypes.UNSIGNED_VAR_INT.read(bytes));
             assertEquals(1, bytes.readUnsignedByte());

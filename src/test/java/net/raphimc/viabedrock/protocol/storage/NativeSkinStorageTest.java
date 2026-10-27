@@ -156,7 +156,7 @@ class NativeSkinStorageTest {
     private static SkinData skin(final int pixel) {
         final BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(0, 0, pixel);
-        return new SkinData("id", "", "", image, List.of(), null, "", "", "", false, false, false, false,
+        return new SkinData("id", "", image, List.of(), null, "", "", "", false, false, false, false,
                 "", "", "Wide", "#00000000", List.of(), List.of(), false, "", "");
     }
 

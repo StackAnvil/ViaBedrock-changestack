@@ -24,6 +24,9 @@ public enum ContainerEnumName {
     RecipeConstructionContainer(15),
     RecipeNatureContainer(16),
     RecipeItemsContainer(17),
+    RecipeFoodContainer(64),
+    RecipeBlocksContainer(65),
+    RecipeFurnaceItemsContainer(66),
     RecipeSearchContainer(18),
     RecipeSearchBarContainer(19),
     RecipeEquipmentContainer(20),
@@ -70,9 +73,10 @@ public enum ContainerEnumName {
     SmithingTableTemplateContainer(61),
     CrafterLevelEntityContainer(62),
     DynamicContainer(63),
-    RecipeFoodContainer(64),
-    RecipeBlocksContainer(65),
-    RecipeFurnaceItemsContainer(66),
+    ReservedContainerA(67),
+    ReservedContainerB(68),
+    ReservedContainerC(69),
+    ReservedContainerD(70),
     ;
 
     private static final Int2ObjectMap<ContainerEnumName> BY_VALUE = new Int2ObjectOpenHashMap<>();

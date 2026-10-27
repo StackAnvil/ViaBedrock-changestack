@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "protocol": 2193,
+  "protocol": 2225,
   "defaults": {
     "minecraft:amethyst_cluster": "minecraft:amethyst_cluster[minecraft:block_face=up]",
     "minecraft:big_dripleaf": "minecraft:big_dripleaf[big_dripleaf_head=1,big_dripleaf_tilt=none,minecraft:cardinal_direction=south]",
@@ -1116,5 +1116,6 @@
     "minecraft:white_stained_glass_pane": "minecraft:stained_glass_pane",
     "minecraft:white_terracotta": "minecraft:stained_hardened_clay",
     "minecraft:white_wool": "minecraft:wool"
-  }
+  },
+  "referenceProtocol": 2193
 }

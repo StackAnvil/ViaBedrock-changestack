@@ -23,7 +23,7 @@ final class SkinTypeTest {
     void roundTripsPersonaImagesPiecesAndColors() {
         final BufferedImage skinImage = image(2, 2, 0xFF874321);
         final BufferedImage faceImage = image(1, 2, 0x80ABCDEF);
-        final SkinData skin = new SkinData("skin-id", "playfab-id", "{}", skinImage,
+        final SkinData skin = new SkinData("skin-id", "{}", skinImage,
             List.of(new SkinData.AnimationData(faceImage, 1, 2F, 1)), null, "{}", "0.0.0", "{}",
             false, true, false, true, "", "full-id", "Slim", "#ff123456",
             List.of(new SkinData.PersonaPieceData("piece", "Hair", "00000000-0000-0000-0000-000000000001", true, "product")),
@@ -36,7 +36,6 @@ final class SkinTypeTest {
 
             assertEquals(0, buffer.readableBytes());
             assertEquals(skin.skinId(), decoded.skinId());
-            assertEquals(skin.playFabId(), decoded.playFabId());
             assertEquals(skin.skinData().getRGB(0, 0), decoded.skinData().getRGB(0, 0));
             assertEquals(skin.animations().get(0).image().getRGB(0, 0), decoded.animations().get(0).image().getRGB(0, 0));
             assertEquals(skin.animations().get(0).type(), decoded.animations().get(0).type());
@@ -54,7 +53,7 @@ final class SkinTypeTest {
 
     @Test
     void rejectsIncompleteTint() {
-        final SkinData skin = new SkinData("id", "", "{}", image(1, 1, 0), List.of(), null, "{}", "", "",
+        final SkinData skin = new SkinData("id", "{}", image(1, 1, 0), List.of(), null, "{}", "", "",
             false, true, false, false, "", "", "Wide", "#0", List.of(),
             List.of(new SkinData.PersonaPieceTintData("Hair", List.of("#0"))), false, "False", "");
         final ByteBuf buffer = Unpooled.buffer();

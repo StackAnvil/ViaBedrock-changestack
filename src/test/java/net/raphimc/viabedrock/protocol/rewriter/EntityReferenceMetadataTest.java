@@ -502,6 +502,7 @@ class EntityReferenceMetadataTest {
             BedrockTypes.ENTITY_DATA_ARRAY.write(input, data);
             BedrockTypes.ENTITY_PROPERTIES.write(input, new EntityProperties(new Int2IntOpenHashMap(), new Int2ObjectOpenHashMap<>()));
             BedrockTypes.ENTITY_LINK_ARRAY.write(input, new EntityLink[0]);
+            BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCK.write(input, null);
             final TestProtocol protocol = new TestProtocol();
             try {
                 protocol.transform(Direction.CLIENTBOUND, State.PLAY, PacketWrapper.create(ClientboundBedrockPackets.ADD_ENTITY, input, this.user));

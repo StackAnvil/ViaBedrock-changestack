@@ -213,7 +213,7 @@ class ItemStackCodecTest {
     }
 
     @Test
-    void protocol2193ContainerAndInventorySourceIds() {
+    void protocol2225ContainerAndInventorySourceIds() {
         final ByteBuf container = Unpooled.buffer();
         new ItemStackSlotRequestType().write(container,
                 new ItemStackRequestSlotInfo(
@@ -225,7 +225,12 @@ class ItemStackCodecTest {
         new InventorySourcePacketType().write(source,
                 new InventorySource(InventorySourceType.Non_Implemented_Feature_TODO, 7,
                         InventorySourceFlags.No_Flag));
-        assertArrayEquals(new byte[]{4, 1, 7, 0}, bytes(source));
+        // InventorySource uses Enum-as-Value: 99999, not declaration index 4.
+        assertArrayEquals(new byte[]{(byte) 0x9F, (byte) 0x8D, 6, 1, 7, 0}, bytes(source));
+        final var decoded = new InventorySourcePacketType().read(source);
+        assertEquals(InventorySourceType.Non_Implemented_Feature_TODO, decoded.type());
+        assertEquals(7, decoded.containerId());
+        assertEquals(0, source.readableBytes());
     }
 
     private static byte[] bytes(final ByteBuf buffer) {

@@ -477,6 +477,11 @@ class BundleInventoryActionTest {
         private final Map<FullContainerName, BundleContainer> registry = new HashMap<>();
         private final InventoryTracker inventory = new InventoryTracker(this.user) {
             @Override
+            public void setCursorItemDrag(final boolean dragging) {
+                // This offline fixture covers bundle actions. Protocol2225InventoryTest covers notification transport.
+            }
+
+            @Override
             public Container getContainerServerbound(final byte id) {
                 return id == Fixture.this.screen.containerId() ? Fixture.this.screen : super.getContainerServerbound(id);
             }
