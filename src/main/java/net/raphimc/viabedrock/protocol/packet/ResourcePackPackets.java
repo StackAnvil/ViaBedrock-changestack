@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v1_21_7to1_21_9.packet.ServerboundConfigurationPackets1_21_9;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.http.ConvertedResourcePackCache;
@@ -139,7 +140,7 @@ public final class ResourcePackPackets {
                 subpackNames[i] = wrapper.read(BedrockTypes.STRING); // selected subpack name
                 keys[i] = new ResourcePack.Key(id, version);
             }
-            wrapper.read(BedrockTypes.STRING); // base game version
+            final var baseGameVersion = BaseGameVersion.parse(wrapper.read(BedrockTypes.STRING)); // base game version
             final Experiment[] experiments = wrapper.read(BedrockTypes.EXPERIMENT_ARRAY); // experiments
             wrapper.read(Types.BOOLEAN); // experiments previously toggled
             wrapper.read(Types.BOOLEAN); // include editor packs
@@ -163,7 +164,7 @@ public final class ResourcePackPackets {
                         BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", error);
                     } else {
                         try {
-                            finishStack(user, loadStateTracker, keys, subpackNames);
+                            finishStack(user, loadStateTracker, keys, subpackNames, baseGameVersion);
                         } catch (final Throwable e) {
                             BedrockProtocol.kickForIllegalState(user, "Failed to prepare the server resource packs.", e);
                         }
@@ -171,7 +172,7 @@ public final class ResourcePackPackets {
                 }, user.getChannel().eventLoop());
             } else {
                 try {
-                    finishStack(user, loadStateTracker, keys, subpackNames);
+                    finishStack(user, loadStateTracker, keys, subpackNames, baseGameVersion);
                 } catch (final Throwable e) {
                     BedrockProtocol.kickForIllegalState(user, "Failed to prepare the server resource packs.", e);
                 }
@@ -280,12 +281,12 @@ public final class ResourcePackPackets {
         BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", error);
     }
 
-    private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames) {
+    private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion) {
         final Function<Supplier<ResourcePackStorage>, CompletableFuture<ResourcePackStorage>> preparation = ViaBedrock.getResourcePackServer() != null
                 ? ViaBedrock.getResourcePackServer()::prepareStorage : loadStateTracker::prepareStack;
         ResourcePackPreparation.prepare(preparation, user.getChannel().eventLoop(),
                 () -> user.getChannel().isActive() && user.get(ResourcePackLoadStateTracker.class) == loadStateTracker,
-                () -> prepareStack(loadStateTracker, keys, subpackNames), (storage, error) -> {
+                () -> prepareStack(loadStateTracker, keys, subpackNames, baseGameVersion), (storage, error) -> {
                     if (error != null) {
                         BedrockProtocol.kickForIllegalState(user, "Failed to prepare the server resource packs.", error);
                         return;
@@ -315,7 +316,7 @@ public final class ResourcePackPackets {
                 }, error -> BedrockProtocol.kickForIllegalState(user, "Failed to publish the server resource packs.", error));
     }
 
-    private static ResourcePackStorage prepareStack(final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames) {
+    private static ResourcePackStorage prepareStack(final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion) {
         loadStateTracker.saveRemoteResourcePacks();
         loadStateTracker.loadUnrequestedResourcePacks(keys);
         final List<ResourcePack> resourcePacks = new ArrayList<>();
@@ -338,7 +339,7 @@ public final class ResourcePackPackets {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing resource pack: " + key);
             }
         }
-        return new ResourcePackStorage(resourcePacks, loadStateTracker.getBuiltinResourcePacks());
+        return new ResourcePackStorage(resourcePacks, loadStateTracker.loadBuiltinResourcePacks(baseGameVersion), baseGameVersion);
     }
 
     private static void sendStackFinished(final UserConnection user) {

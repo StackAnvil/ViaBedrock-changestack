@@ -19,13 +19,15 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Acquired native TTF families keep their case-sensitive metadata names and metric units. */
+/** Acquired native fonts retain case-sensitive families and pack-local bitmap metadata. */
 final class UiFonts {
 
     // The native TrueTypeFont display transform scales both glyph axes after cache normalization.
     private static final double TTF_DISPLAY_SCALE = 1.5D;
     private static final int MAX_FONTS = 256;
     private static final int MAX_FONT_BYTES = 16 << 20;
+    private String importedBitmapCharacters = "";
+    private final UiBitmapFonts bitmaps = new UiBitmapFonts();
     private final Map<String, byte[]> files = new LinkedHashMap<>();
     private final Map<String, String> families = new LinkedHashMap<>();
     private final Map<String, Integer> renderHeights = new LinkedHashMap<>();
@@ -33,6 +35,7 @@ final class UiFonts {
     private final Map<String, Double> importedLineHeights = new LinkedHashMap<>();
 
     void load(final Map<String, byte[]> layer) {
+        this.bitmaps.load(layer);
         layer.forEach((path, bytes) -> {
             if (path.startsWith("font/") && JsonUiProgram.safePath(path)
                     && path.endsWith(".ttf") && bytes.length <= MAX_FONT_BYTES && (this.files.containsKey(path) || this.files.size() < MAX_FONTS)) {
@@ -86,6 +89,41 @@ final class UiFonts {
         return path != null && metrics(this.files.get(path), this.renderHeights.getOrDefault(name, 64)) != null ? identifier(name) : this.importedIds.get(name);
     }
 
+    String id(final String name, final String text) {
+        final String declared = this.id(name);
+        if (declared != null || !name.isEmpty() && !name.equals("default")) {
+            return declared;
+        }
+        final String characters = this.bitmapCharacters();
+        if (characters.isEmpty()) {
+            return null;
+        }
+        // Native bitmap labels switch the whole string when any visible character needs Unicode.
+        int offset = 0;
+        while (offset < text.length()) {
+            final int character = text.codePointAt(offset);
+            offset += Character.charCount(character);
+            if (character == '§' && offset < text.length()) {
+                offset += Character.charCount(text.codePointAt(offset));
+            } else if (!Character.isWhitespace(character) && characters.indexOf(character) < 0) {
+                return "viabedrock:unicode";
+            }
+        }
+        return null;
+    }
+
+    String bitmapCharacters() {
+        final String characters = this.bitmaps.characters();
+        return characters.isEmpty() ? this.importedBitmapCharacters : characters;
+    }
+
+    void importBitmapCharacters(final String characters) {
+        if (characters.length() > 1024) {
+            throw new IllegalArgumentException("Too many bitmap font characters");
+        }
+        this.importedBitmapCharacters = characters;
+    }
+
     Map<String, String> ids() {
         final Map<String, String> result = new LinkedHashMap<>(this.importedIds);
         this.families.forEach((name, path) -> {
@@ -113,7 +151,10 @@ final class UiFonts {
     Double lineHeight(final String name) {
         final String path = this.families.get(name);
         final Metrics metrics = path != null ? metrics(this.files.get(path), this.renderHeights.getOrDefault(name, 64)) : null;
-        return metrics != null ? metrics.lineHeight() : this.importedLineHeights.get(name);
+        if (metrics != null) {
+            return metrics.lineHeight();
+        }
+        return this.importedLineHeights.get(name);
     }
 
     Map<String, Double> lineHeights() {
@@ -138,6 +179,10 @@ final class UiFonts {
             }
             this.importedLineHeights.put(entry.getKey(), height);
         });
+    }
+
+    Map<String, byte[]> bitmapResources() {
+        return this.bitmaps.resources();
     }
 
     Map<String, byte[]> resources() {

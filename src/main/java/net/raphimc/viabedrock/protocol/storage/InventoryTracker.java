@@ -70,6 +70,7 @@ public class InventoryTracker extends StoredObject {
     private final Map<FullContainerName, BundleContainer> dynamicContainerRegistry =
             new HashMap<>();
 
+    private int legacyRequestIdCounter = -2;
     private Container currentContainer = null;
     private Container pendingCloseContainer = null;
     private long lastContainerGeneration;
@@ -81,6 +82,11 @@ public class InventoryTracker extends StoredObject {
 
     public InventoryTracker(final UserConnection user) {
         super(user);
+    }
+
+    public int nextLegacyRequestId() {
+        this.legacyRequestIdCounter = Math.min(this.legacyRequestIdCounter, -2) - 2;
+        return this.legacyRequestIdCounter;
     }
 
     public Container getContainerClientbound(

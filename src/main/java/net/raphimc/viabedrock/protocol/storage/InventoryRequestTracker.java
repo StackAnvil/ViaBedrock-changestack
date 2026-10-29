@@ -74,7 +74,6 @@ public class InventoryRequestTracker extends StoredObject {
     private final PendingInventoryOpenClicks pendingInventoryOpenClicks =
             new PendingInventoryOpenClicks();
     private int requestIdCounter = -1;
-    private int legacyRequestIdCounter = -2;
     private long pendingSinceNanos;
     private boolean closeTemporaryInventory;
     private boolean predictingClick;
@@ -93,11 +92,6 @@ public class InventoryRequestTracker extends StoredObject {
 
     public int nextRequestId() {
         return this.requestIdCounter -= 2;
-    }
-
-    public int nextLegacyRequestId() {
-        this.legacyRequestIdCounter = Math.min(this.legacyRequestIdCounter, -2) - 2;
-        return this.legacyRequestIdCounter;
     }
 
     public void addRequest(final InventoryRequestStorage info) {

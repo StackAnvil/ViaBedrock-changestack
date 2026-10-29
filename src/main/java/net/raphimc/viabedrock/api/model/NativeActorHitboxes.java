@@ -48,6 +48,19 @@ public final class NativeActorHitboxes {
         return List.copyOf(result);
     }
 
+    /** Native physical fallback picking expands the scaled collision box by 0.1 blocks on every face. */
+    public static Box physical(final float width, final float height, final float originOffset) {
+        if (!Float.isFinite(width) || !Float.isFinite(height) || !Float.isFinite(originOffset)
+                || width < 0 || height < 0) {
+            throw new IllegalArgumentException("Invalid physical picking dimensions");
+        }
+        final float radius = width * 0.5F + 0.1F;
+        final float halfHeight = height * 0.5F;
+        return new Box(new Position3f(0F, halfHeight - originOffset, 0F),
+                new Position3f(-radius, -halfHeight - 0.1F, -radius),
+                new Position3f(radius, halfHeight + 0.1F, radius));
+    }
+
     private static Position3f vector(final CompoundTag tag, final String prefix) {
         return new Position3f(component(tag, prefix + "X"), component(tag, prefix + "Y"), component(tag, prefix + "Z"));
     }

@@ -83,7 +83,7 @@ public final class JsonUiProgram {
             final Map<String, byte[]> fontFiles = new LinkedHashMap<>();
             for (final String path : pack.content().getFilesDeep("font/", "")) {
                 final byte[] bytes = pack.content().get(path);
-                if (safePath(path) && bytes != null && bytes.length <= 16 * MAX_FILE_BYTES && fontFiles.size() < 256) {
+                if (safePath(path) && bytes != null && bytes.length <= 16 * MAX_FILE_BYTES && fontFiles.size() < 1024) {
                     fontFiles.put(path, bytes);
                 }
             }
@@ -129,6 +129,10 @@ public final class JsonUiProgram {
         return Collections.unmodifiableMap(this.textureFiles);
     }
 
+    public Map<String, byte[]> bitmapFontResources() {
+        return this.fonts.bitmapResources();
+    }
+
     public Map<String, byte[]> fontResources() {
         return this.fonts.resources();
     }
@@ -170,6 +174,9 @@ public final class JsonUiProgram {
             });
         }
 
+        if (program.has("bitmap_font_characters")) {
+            ui.fonts.importBitmapCharacters(program.get("bitmap_font_characters").getAsString());
+        }
         if (program.has("font_ids")) {
             ui.fonts.importIds(program.getAsJsonObject("font_ids"));
         }
@@ -430,6 +437,7 @@ public final class JsonUiProgram {
         final JsonObject fonts = new JsonObject();
         this.fonts.ids().forEach(fonts::addProperty);
         result.add("font_ids", fonts);
+        result.addProperty("bitmap_font_characters", this.fonts.bitmapCharacters());
         final JsonObject lineHeights = new JsonObject();
         this.fonts.lineHeights().forEach(lineHeights::addProperty);
         result.add("font_line_heights", lineHeights);
@@ -729,7 +737,7 @@ public final class JsonUiProgram {
 
     public static String builtinIdentity() {
         // Include image and font conversion revisions in the converted-pack cache identity.
-        return "6:" + Builtins.IDENTITY;
+        return "7:" + Builtins.IDENTITY;
     }
 
     public static String textureId(final String path) {
@@ -1127,7 +1135,7 @@ public final class JsonUiProgram {
                 node.addProperty("localize", false);
                 node.add(textProperty + "_component", TextUtil.textComponentToGson(TextUtil.stringToTextComponent(text, JsonUiProgram.this.formattingColors)));
             }
-            final String font = JsonUiProgram.this.fonts.id(string(node, "font_type"));
+            final String font = JsonUiProgram.this.fonts.id(string(node, "font_type"), string(node, textProperty));
             if (font != null) {
                 node.addProperty("font", font);
                 final Double lineHeight = JsonUiProgram.this.fonts.lineHeight(string(node, "font_type"));

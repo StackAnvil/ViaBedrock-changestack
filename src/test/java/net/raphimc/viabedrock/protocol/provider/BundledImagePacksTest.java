@@ -93,7 +93,7 @@ final class BundledImagePacksTest {
     @Test
     void suppliesRealBundledItemImagesThroughTheDefaultProvider() throws Exception {
         assumeTrue(BundledImagePacks.class.getResource("/assets/viabedrock/builtin_images.zip") != null);
-        final var layers = new BuiltinResourcePackProvider().load(null);
+        final var layers = new BuiltinResourcePackProvider().load(null, net.raphimc.viabedrock.api.resourcepack.BaseGameVersion.CURRENT);
         final var server = new InMemoryContent();
         server.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":\"1.0.0\",\"name\":\"fixture\"}}");
         server.put("textures/probe.png", image(0xFFFF0000));

@@ -21,6 +21,7 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
@@ -54,7 +55,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         return thread;
     }, null, true);
     private final CompletableFuture<Void> loadFuture = new CompletableFuture<>();
-    private CompletableFuture<List<ResourcePack>> builtinFuture = CompletableFuture.completedFuture(List.of());
+    private volatile boolean builtinRequested;
     private volatile boolean stackReceived;
     private ResourcePackExecutor preparationExecutor;
 
@@ -108,13 +109,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }
 
     public CompletableFuture<Void> loadRequestedResourcePacks() {
-        this.builtinFuture = CompletableFuture.supplyAsync(() -> {
-            try {
-                return Via.getManager().getProviders().get(BuiltinResourcePackProvider.class).load(this.user());
-            } catch (final Exception e) {
-                throw new CompletionException("Failed to load built-in resource images", e);
-            }
-        }, this.executor);
+        this.builtinRequested = true;
         if (this.requests.isEmpty()) {
             this.loadFuture.complete(null);
             return this.loadedFuture();
@@ -201,11 +196,18 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }
 
     public CompletableFuture<Void> loadedFuture() {
-        return CompletableFuture.allOf(this.loadFuture, this.builtinFuture);
+        return this.loadFuture;
     }
 
-    public List<ResourcePack> getBuiltinResourcePacks() {
-        return this.builtinFuture.join();
+    public List<ResourcePack> loadBuiltinResourcePacks(final BaseGameVersion version) {
+        if (!this.builtinRequested) {
+            return List.of();
+        }
+        try {
+            return Via.getManager().getProviders().get(BuiltinResourcePackProvider.class).load(this.user(), version);
+        } catch (final Exception error) {
+            throw new CompletionException("Failed to load built-in resources", error);
+        }
     }
 
     public void markStackReceived() {

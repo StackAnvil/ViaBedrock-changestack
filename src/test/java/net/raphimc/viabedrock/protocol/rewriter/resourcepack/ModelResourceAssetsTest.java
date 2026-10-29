@@ -5,6 +5,8 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
+
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
@@ -215,8 +217,8 @@ class ModelResourceAssetsTest {
         assertNull(definitions.get(alias).itemCondition("minecraft:apple"));
         assertThrows(UnsupportedOperationException.class, () -> definitions.get(alias).itemBindings().clear());
         final var restored = ResourcePackStorage.nativeActors(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.decode(
-                new ByteArrayInputStream(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.encode(
-                        storage.getPackStackBottomToTop(), storage::isServerPack))));
+                new ByteArrayInputStream(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.encode(BaseGameVersion.CURRENT,
+                        storage.getPackStackBottomToTop(), storage::isServerPack))).layers(), BaseGameVersion.CURRENT);
         assertEquals(definitions.get(alias).itemBindings(), restored.getAttachables().attachables().get(alias).itemBindings());
     }
 

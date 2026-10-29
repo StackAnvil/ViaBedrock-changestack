@@ -20,7 +20,7 @@ public final class NativeEffectsResourceRewriter implements ResourcePackRewriter
 
     @Override
     public void submitTasks(final ResourcePackStorage storage, final Consumer<Supplier<Content>> submitter) {
-        submitter.accept(() -> archive(NativeActorLibrary.PATH, () -> NativeActorLibrary.encode(storage.getPackStackBottomToTop(), storage::isServerPack)));
+        submitter.accept(() -> archive(NativeActorLibrary.PATH, () -> NativeActorLibrary.encode(storage.getBaseGameVersion(), storage.getPackStackBottomToTop(), storage::isServerPack)));
     }
 
     private static Content archive(final String path, final Encoder encoder) {

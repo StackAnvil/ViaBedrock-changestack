@@ -32,7 +32,7 @@ public class HudContainer extends InventoryRedirectContainer {
                 user,
                 (byte) ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(),
                 ContainerType.HUD,
-                54);
+                57);
     }
 
     @Override

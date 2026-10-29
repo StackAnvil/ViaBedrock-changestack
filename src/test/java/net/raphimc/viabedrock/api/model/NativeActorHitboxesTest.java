@@ -77,6 +77,28 @@ class NativeActorHitboxesTest {
         assertEquals(List.of(), NativeActorHitboxes.read(metadata(root(tooMany))));
     }
 
+    @Test
+    void physicalFallbackMatchesNativeBoatAndArmorStandPickPlanes() {
+        final var boat = NativeActorHitboxes.physical(1.4F, .455F, .375F);
+        final var boatBase = boat.interactionPosition(new Position3f(-497.3F, 64.375F, -113.3F));
+        final var boatSize = boat.dimensions();
+        assertEquals(64.555F, boatBase.y() + boatSize.y(), .0001F);
+        assertEquals(-114.1F, boatBase.z() - boatSize.z() * .5F, .0001F);
+        assertEquals(-498.1F, boatBase.x() - boatSize.x() * .5F, .0001F);
+        assertEquals(63.9F, boatBase.y(), .0001F);
+        final var stand = NativeActorHitboxes.physical(.5F, 1.975F, 0F);
+        final var standBase = stand.interactionPosition(new Position3f(-497.5F, 64F, -113.5F));
+        assertEquals(-113.85F, standBase.z() - stand.dimensions().z() * .5F, .0001F);
+        assertEquals(-497.85F, standBase.x() - stand.dimensions().x() * .5F, .0001F);
+    }
+
+    @Test
+    void physicalFallbackRejectsUnavailableOrInvalidDimensions() {
+        assertThrows(IllegalArgumentException.class, () -> NativeActorHitboxes.physical(Float.NaN, 1F, 0F));
+        assertThrows(IllegalArgumentException.class, () -> NativeActorHitboxes.physical(1F, -1F, 0F));
+        assertThrows(IllegalArgumentException.class, () -> NativeActorHitboxes.physical(1F, 1F, Float.POSITIVE_INFINITY));
+    }
+
     private static EntityData metadata(final CompoundTag root) {
         return new EntityData(118, EntityDataTypesBedrock.TAG, root);
     }

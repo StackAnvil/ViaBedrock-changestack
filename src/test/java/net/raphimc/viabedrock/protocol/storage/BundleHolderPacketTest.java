@@ -259,7 +259,7 @@ class BundleHolderPacketTest {
                 sent.add(packet);
                 return packet;
             });
-            final BedrockItem[] contents = BedrockItem.emptyArray(54);
+            final BedrockItem[] contents = BedrockItem.emptyArray(57);
             contents[0] = bundle(0);
             contents[28] = item(306, 3, 40);
             final PacketWrapper snapshot = f.content(f.inventory.getHudContainer(), contents);
@@ -271,11 +271,11 @@ class BundleHolderPacketTest {
             assertEquals(306, snapshot.get(VersionedTypes.V26_3.itemArray, 0)[1].identifier());
             assertEquals(3, snapshot.get(VersionedTypes.V26_3.itemArray, 0)[1].amount());
             assertEquals(1, f.inventory.getHudContainer().serverRevision());
-            f.content(f.inventory.getHudContainer(), BedrockItem.emptyArray(54));
+            f.content(f.inventory.getHudContainer(), BedrockItem.emptyArray(57));
             assertEquals(2, sent.size());
             assertEquals(0, sent.getLast().get(VersionedTypes.V26_3.item, 0).amount());
             f.inventory.setCurrentContainerClosed(false);
-            f.content(f.inventory.getHudContainer(), BedrockItem.emptyArray(54));
+            f.content(f.inventory.getHudContainer(), BedrockItem.emptyArray(57));
             assertEquals(2, sent.size());
         }
     }

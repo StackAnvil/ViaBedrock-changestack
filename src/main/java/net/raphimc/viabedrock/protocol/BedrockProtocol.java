@@ -120,6 +120,7 @@ public class BedrockProtocol
         EntityPackets.register(this);
         HudPackets.register(this);
         HudVisibilityPackets.register(this);
+        FogPackets.register(this);
         CameraPackets.register(this);
         InventoryPackets.register(this);
         TradePackets.register(this);
@@ -189,10 +190,12 @@ public class BedrockProtocol
         user.put(new NativeHudActionbarState());
         user.put(new NativeSkinStorage(user));
         user.put(new PlayerInputStorage(user));
+        user.put(new BlockUseStorage());
         user.put(new PlayerPredictionStorage());
         user.put(new PlayerModeStorage());
         user.put(new VehiclePredictionStorage(user));
         user.put(new HudVisibilityStorage(user));
+        user.put(new FogStorage(user));
         user.put(new CameraEffectsStorage(user));
         user.put(new PlayerListStorage());
         user.put(new PlayerWaypointTracker(user));

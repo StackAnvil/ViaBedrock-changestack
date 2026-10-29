@@ -30,6 +30,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
     String CURRENT_CHANNEL = "viabedrock:actor_state_v3";
     String QUERY_CHANNEL = "viabedrock:actor_state_v4";
     String METADATA_CHANNEL = "viabedrock:actor_state_v5";
+    String COLOR_CHANNEL = "viabedrock:actor_state_v6";
     int MAX_PAYLOAD_BYTES = 1 << 20;
     int MAX_PROPERTIES = 4096;
     StringType STRING = new StringType(4096);
@@ -38,7 +39,8 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
     Type<NativeActorMessage> QUERY_TYPE = codec(4);
 
     Type<NativeActorMessage> METADATA_TYPE = codec(5);
-    List<String> CHANNELS = List.of(METADATA_CHANNEL, QUERY_CHANNEL, CURRENT_CHANNEL, CHANNEL);
+    Type<NativeActorMessage> COLOR_TYPE = codec(6);
+    List<String> CHANNELS = List.of(COLOR_CHANNEL, METADATA_CHANNEL, QUERY_CHANNEL, CURRENT_CHANNEL, CHANNEL);
 
     static String preferredChannel(final Predicate<String> registered) {
         for (final String channel : CHANNELS) {
@@ -60,6 +62,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
 
     static Type<NativeActorMessage> type(final String channel) {
         return switch (channel) {
+            case COLOR_CHANNEL -> COLOR_TYPE;
             case METADATA_CHANNEL -> METADATA_TYPE;
             case QUERY_CHANNEL -> QUERY_TYPE;
             case CURRENT_CHANNEL -> CURRENT_TYPE;
@@ -130,7 +133,8 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                     } else {
                         integerMetadata = null;
                     }
-                    message = new Snapshot(uuid, lifetime, local, runtimeId, identifier, actorName, scale, flags, variant, markVariant, spellColor, properties, uniqueId, targetId, integerMetadata);
+                    final Colors colors = revision >= 6 ? new Colors(buffer.readUnsignedByte(), buffer.readUnsignedByte()) : null;
+                    message = new Snapshot(uuid, lifetime, local, runtimeId, identifier, actorName, scale, flags, variant, markVariant, spellColor, properties, uniqueId, targetId, integerMetadata, colors);
                 } else if (kind == 1) {
                     message = new Remove(uuid, lifetime, local);
                 } else {
@@ -152,6 +156,9 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                 }
                 if (revision >= 5 && message instanceof Snapshot snapshot && snapshot.integerMetadata == null) {
                     throw new IllegalArgumentException("Missing native actor integer metadata");
+                }
+                if (revision >= 6 && message instanceof Snapshot snapshot && snapshot.colors == null) {
+                    throw new IllegalArgumentException("Native actor color metadata is unavailable");
                 }
                 final int start = buffer.writerIndex();
                 Types.VAR_INT.writePrimitive(buffer, revision);
@@ -208,6 +215,9 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                             checkSize(buffer, start);
                         }
                     }
+                    if (revision >= 6) {
+                        buffer.writeByte(snapshot.colors.primary).writeByte(snapshot.colors.secondary);
+                    }
                 }
                 checkSize(buffer, start);
             }
@@ -237,12 +247,12 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
     record Snapshot(UUID uuid, UUID lifetime, boolean localPlayer, long runtimeId, String identifier, String name,
                     float scale, Set<ActorFlags> flags, int variant, int markVariant, Integer spellColor,
                     Map<String, Object> properties, Long uniqueId, Long targetId,
-                    Map<ActorDataIds, Integer> integerMetadata) implements NativeActorMessage {
+                    Map<ActorDataIds, Integer> integerMetadata, Colors colors) implements NativeActorMessage {
         /** Legacy snapshots have no native unique ID association. */
         public Snapshot(final UUID uuid, final UUID lifetime, final boolean localPlayer, final long runtimeId,
                         final String identifier, final String name, final float scale, final Set<ActorFlags> flags,
                         final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties) {
-            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant, spellColor, properties, null, null, null);
+            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant, spellColor, properties, null, null, null, null);
         }
 
         /** Identity-only snapshots do not carry native query metadata. */
@@ -250,7 +260,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                         final String identifier, final String name, final float scale, final Set<ActorFlags> flags,
                         final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties,
                         final Long uniqueId) {
-            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant, spellColor, properties, uniqueId, null, null);
+            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant, spellColor, properties, uniqueId, null, null, null);
         }
 
         /** Target-aware legacy snapshots have no typed integer metadata view. */
@@ -259,7 +269,16 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                         final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties,
                         final Long uniqueId, final Long targetId) {
             this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant,
-                    spellColor, properties, uniqueId, targetId, null);
+                    spellColor, properties, uniqueId, targetId, null, null);
+        }
+
+        /** Integer-metadata snapshots predate native byte-sized palette indices. */
+        public Snapshot(final UUID uuid, final UUID lifetime, final boolean localPlayer, final long runtimeId,
+                        final String identifier, final String name, final float scale, final Set<ActorFlags> flags,
+                        final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties,
+                        final Long uniqueId, final Long targetId, final Map<ActorDataIds, Integer> integerMetadata) {
+            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant,
+                    spellColor, properties, uniqueId, targetId, integerMetadata, null);
         }
 
         public Snapshot {
@@ -271,6 +290,15 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                         || value instanceof Long || value instanceof Float || value instanceof Double)) {
                     throw new IllegalArgumentException("Unsupported native actor property type");
                 }
+            }
+        }
+    }
+
+    /** Raw unsigned native palette indices, independent of frontend dye colors. */
+    record Colors(int primary, int secondary) {
+        public Colors {
+            if (primary < 0 || primary > 255 || secondary < 0 || secondary > 255) {
+                throw new IllegalArgumentException("Native actor palette index must fit an unsigned byte");
             }
         }
     }

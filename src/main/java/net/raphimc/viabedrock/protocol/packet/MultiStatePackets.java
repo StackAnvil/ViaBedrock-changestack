@@ -58,8 +58,12 @@ import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
+import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.PlayerInput;
+import net.raphimc.viabedrock.api.model.PlayerBlockUse;
+import net.raphimc.viabedrock.api.model.BlockUsePrediction;
+import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
@@ -92,6 +96,7 @@ import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.HudVisibilityStorage;
+import net.raphimc.viabedrock.protocol.storage.FogStorage;
 import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
@@ -240,6 +245,16 @@ public final class MultiStatePackets {
             }
             return;
         }
+        if (channel.equals(NativeActorAttack.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
+                try {
+                    ClientPlayerPackets.handleNativeActorAttack(wrapper.user(), wrapper.read(NativeActorAttack.TYPE));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid coordinates or identities never become a Bedrock attack.
+                }
+            }
+            return;
+        }
         if (channel.equals(CommandBlockEdit.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
                 try {
@@ -299,6 +314,10 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            if (channels.contains(PlayerBlockUse.CHANNEL) || channels.contains(BlockUsePrediction.CHANNEL)
+                    || channels.contains(PlayerInputPermissions.CHANNEL)) {
+                InteractionPackets.stopBlockUse(wrapper.user());
+            }
             if (channels.contains(NativeSkinFragment.CHANNEL) || channels.contains(NativeSkinChange.Result.CHANNEL)) {
                 SkinChangeStorage.refreshCapability(wrapper.user());
             }
@@ -361,6 +380,32 @@ public final class MultiStatePackets {
                     throw new IllegalArgumentException("Unexpected player prediction fields");
                 }
                 wrapper.user().get(PlayerPredictionStorage.class).record(prediction);
+            }
+            return;
+        }
+        if (channel.equals(BlockUsePrediction.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final BlockUsePrediction prediction = wrapper.read(BlockUsePrediction.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected block-use prediction fields");
+                }
+                wrapper.user().get(BlockUseStorage.class).predict(prediction);
+            }
+            return;
+        }
+        if (channel.equals(PlayerBlockUse.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final PlayerBlockUse use = wrapper.read(PlayerBlockUse.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected block-use fields");
+                }
+                if (use.held()) {
+                    wrapper.user().get(BlockUseStorage.class).hold();
+                } else {
+                    InteractionPackets.stopBlockUse(wrapper.user());
+                }
             }
             return;
         }
@@ -431,6 +476,9 @@ public final class MultiStatePackets {
             HudPackets.sendNativeRoot(wrapper.user());
             wrapper.user().get(PlayerInputStorage.class).sendSnapshot();
             wrapper.user().get(HudVisibilityStorage.class).sendSnapshot();
+            if (channels.contains(net.raphimc.viabedrock.api.model.FogState.CHANNEL)) {
+                wrapper.user().get(FogStorage.class).sendSnapshot();
+            }
             wrapper.user().get(CameraEffectsStorage.class).sendSnapshot();
 
             if (channels.contains(ViaBedrockUtilityInterface.CONFIRM_CHANNEL)) {

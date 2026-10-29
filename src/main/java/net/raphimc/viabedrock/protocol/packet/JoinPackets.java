@@ -599,6 +599,8 @@ public final class JoinPackets {
         user.get(PlayerInputStorage.class).sendSnapshot();
         user.get(net.raphimc.viabedrock.protocol.storage.InventoryOptionsStorage.class).sendNativeSnapshot(user);
         HudPackets.sendNativeRoot(user);
+        user.get(FogStorage.class).markJoined();
+        user.get(FogStorage.class).sendSnapshot();
         user.get(HudVisibilityStorage.class).markJoined();
         user.get(HudVisibilityStorage.class).sendSnapshot();
         user.get(CameraEffectsStorage.class).markJoined();

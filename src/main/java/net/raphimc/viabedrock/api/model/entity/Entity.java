@@ -548,7 +548,7 @@ public class Entity {
                 && spell.value() instanceof Integer color ? color : null;
         return new NativeActorMessage.Snapshot(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity,
                 this.runtimeId(), this.type == null ? "" : this.type, nativeName, this.scale(), this.entityFlags(),
-                this.nativeMetadataInt(ActorDataIds.VARIANT), this.nativeMetadataInt(ActorDataIds.MARK_VARIANT), spellColor, this.entityProperties(), this.uniqueId(), this.nativeTargetId(), this.nativeIntegerMetadata());
+                this.nativeMetadataInt(ActorDataIds.VARIANT), this.nativeMetadataInt(ActorDataIds.MARK_VARIANT), spellColor, this.entityProperties(), this.uniqueId(), this.nativeTargetId(), this.nativeIntegerMetadata(), this.nativeColors());
     }
 
     public final void sendNativeActorSnapshot() {
@@ -644,6 +644,17 @@ public class Entity {
             }
         });
         return java.util.Map.copyOf(values);
+    }
+
+    protected final NativeActorMessage.Colors nativeColors() {
+        return new NativeActorMessage.Colors(this.nativePaletteIndex(ActorDataIds.COLOR_INDEX),
+                this.nativePaletteIndex(ActorDataIds.COLOR_2_INDEX));
+    }
+
+    private int nativePaletteIndex(final ActorDataIds id) {
+        final var data = this.entityData.get(id);
+        return data != null && data.dataType() == EntityDataTypesBedrock.BYTE && data.value() instanceof Byte value
+                ? Byte.toUnsignedInt(value) : 0;
     }
 
     private int nativeMetadataInt(final ActorDataIds id) {

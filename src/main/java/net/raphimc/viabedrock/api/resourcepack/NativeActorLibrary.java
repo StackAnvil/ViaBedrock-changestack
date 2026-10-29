@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 /** Native actor resources in resolved pack order, including their server or built-in provenance. */
@@ -28,15 +29,16 @@ public final class NativeActorLibrary {
     private static final List<String> ROOT_PATHS = List.of("manifest.json", "pack_manifest.json", "sounds.json");
     private static final List<String> EXTENSIONS = List.of(".json", ".material", ".png", ".tga", ".jpg", ".ogg", ".fsb", ".wav", ".lang");
 
-    public static byte[] encode(final Collection<ResourcePack> bottomToTop, final Predicate<ResourcePack> server) throws IOException {
+    public static byte[] encode(final BaseGameVersion version, final Collection<ResourcePack> bottomToTop, final Predicate<ResourcePack> server) throws IOException {
         final List<ResourcePack> packs = List.copyOf(bottomToTop);
         if (packs.size() > MAX_PACKS) {
             throw new IOException("Too many native actor packs");
         }
         final var bytes = UnsynchronizedByteArrayOutputStream.builder().get();
         try (DataOutputStream fields = new DataOutputStream(bytes)) {
-            fields.writeInt(1);
+            fields.writeInt(2);
             fields.writeInt(ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
+            fields.writeUTF(version.toString());
             fields.writeInt(packs.size());
             for (final ResourcePack pack : packs) {
                 fields.writeByte(server.test(pack) ? 1 : 0);
@@ -79,10 +81,16 @@ public final class NativeActorLibrary {
                 || path.endsWith(".png") || path.endsWith(".tga");
     }
 
-    public static List<Layer> decode(final InputStream input) throws IOException {
+    public static Archive decode(final InputStream input) throws IOException {
         final DataInputStream fields = new DataInputStream(input);
-        if (fields.readInt() != 1 || fields.readInt() != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
+        if (fields.readInt() != 2 || fields.readInt() != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
             throw new IOException("Unsupported native actor library");
+        }
+        final BaseGameVersion version;
+        try {
+            version = BaseGameVersion.parse(fields.readUTF());
+        } catch (final IllegalArgumentException invalid) {
+            throw new IOException("Invalid native resource base game version", invalid);
         }
         final int count = fields.readInt();
         if (count < 0 || count > MAX_PACKS) {
@@ -104,7 +112,7 @@ public final class NativeActorLibrary {
         for (int index = 0; index < count; index++) {
             layers.add(new Layer(servers.get(index), packs.get(index)));
         }
-        return List.copyOf(layers);
+        return new Archive(version, layers);
     }
 
     private static boolean resource(final String path) {
@@ -125,6 +133,13 @@ public final class NativeActorLibrary {
     }
 
     private NativeActorLibrary() {
+    }
+
+    public record Archive(BaseGameVersion version, List<Layer> layers) {
+        public Archive {
+            Objects.requireNonNull(version);
+            layers = List.copyOf(layers);
+        }
     }
 
     public record Layer(boolean server, Map<String, byte[]> resources) {

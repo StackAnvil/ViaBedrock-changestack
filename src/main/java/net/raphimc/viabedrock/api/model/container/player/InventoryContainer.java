@@ -359,7 +359,7 @@ public class InventoryContainer extends Container {
     protected void onSlotChanged(
             final int slot, final BedrockItem oldItem, final BedrockItem newItem) {
         super.onSlotChanged(slot, oldItem, newItem);
-        if (slot == this.selectedHotbarSlot
+        if (slot == this.selectedHotbarSlot && !oldItem.equals(newItem)
                 && !this.user.get(InventoryRequestTracker.class).isPredictingClick()) {
             final PacketWrapper mobEquipment =
                     PacketWrapper.create(ServerboundBedrockPackets.MOB_EQUIPMENT, this.user);

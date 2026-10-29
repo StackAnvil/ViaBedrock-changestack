@@ -37,7 +37,7 @@ public class BiomeDefinitions {
             for (String biomePath : pack.content().getFilesDeep("biomes/", ".json")) {
                 try {
                     final JsonObject biome = pack.content().getJson(biomePath).getAsJsonObject("minecraft:client_biome");
-                    final String name = biome.getAsJsonObject("description").get("identifier").getAsString();
+                    final String name = Key.namespaced(biome.getAsJsonObject("description").get("identifier").getAsString());
                     final BiomeDefinition biomeDefinition = new BiomeDefinition(name);
                     if (biome.has("components")) {
                         final JsonObject components = biome.getAsJsonObject("components");
@@ -60,7 +60,7 @@ public class BiomeDefinitions {
     }
 
     public BiomeDefinition get(final String name) {
-        return this.biomes.get(name);
+        return this.biomes.get(Key.namespaced(name));
     }
 
     public Map<String, BiomeDefinition> biomes() {

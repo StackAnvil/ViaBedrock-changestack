@@ -23,6 +23,8 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.api.model.BlockUsePrediction;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -60,12 +62,12 @@ class InteractionPacketsTest {
         final ClientPlayerEntity player = player();
         player.setGliding(true);
         final BedrockItem item = new BedrockItem(1);
-        assertNull(InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.OFF_HAND,
+        assertNull(InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.OFF_HAND,
                 2, item, "minecraft:firework_rocket", Set.of()));
         assertTrue(player.pendingFlightItemUses().isEmpty());
         assertTrue(player.authInputData().isEmpty());
 
-        assertNull(InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.OFF_HAND,
+        assertNull(InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.OFF_HAND,
                 2, item, "minecraft:apple", Set.of("minecraft:is_food")));
         assertTrue(player.authInputData().isEmpty());
         assertFalse(player.isShieldBlocking());
@@ -74,7 +76,7 @@ class InteractionPacketsTest {
     @Test
     void offhandShieldUseBlocksThroughSneakingWithoutAnInventoryTransaction() {
         final ClientPlayerEntity player = player();
-        assertNull(InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.OFF_HAND,
+        assertNull(InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.OFF_HAND,
                 2, new BedrockItem(1), "minecraft:shield", Set.of()));
         assertEquals(InteractionHand.OFF_HAND, player.shieldBlockingHand());
         player.updateBedrockSneakingInput(player.isSneaking());
@@ -88,7 +90,7 @@ class InteractionPacketsTest {
     void mainhandConsumptionAndFlightBoostKeepTheirNativeRoutes() {
         final ClientPlayerEntity player = player();
         final BedrockItem item = new BedrockItem(1);
-        final var consumption = InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.MAIN_HAND,
+        final var consumption = InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.MAIN_HAND,
                 2, item, "minecraft:apple", Set.of("minecraft:is_food"));
         assertNotNull(consumption);
         final var use = (InventoryTransactionData.UseItemTransactionData) consumption.transactionData();
@@ -100,7 +102,7 @@ class InteractionPacketsTest {
         player.setGliding(true);
         item.setAmount(3);
         item.setNetId(27);
-        assertNull(InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.MAIN_HAND,
+        assertNull(InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.MAIN_HAND,
                 2, item, "minecraft:firework_rocket", Set.of()));
         assertEquals(1, player.pendingFlightItemUses().size());
         final var rocket = (InventoryTransactionData.UseItemTransactionData)
@@ -129,7 +131,7 @@ class InteractionPacketsTest {
         final ClientPlayerEntity player = player();
         player.setGliding(true);
         final BedrockItem item = new BedrockItem(1);
-        assertNull(InteractionPackets.beginItemUse(player, new InventoryRequestTracker(user()), InteractionHand.MAIN_HAND,
+        assertNull(InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.MAIN_HAND,
                 2, item, "minecraft:firework_rocket", Set.of()));
         final var action = player.pendingFlightItemUses().getFirst().actions().get(0);
         assertEquals(1, action.fromItem().amount());
@@ -142,10 +144,11 @@ class InteractionPacketsTest {
         final ClientPlayerEntity player = player();
         player.setGliding(true);
         final InventoryRequestTracker requests = new InventoryRequestTracker(user());
+        final InventoryTracker inventory = new InventoryTracker(user());
         final BedrockItem item = new BedrockItem(1);
         item.setAmount(3);
         assertEquals(-3, requests.nextRequestId());
-        assertNull(InteractionPackets.beginItemUse(player, requests, InteractionHand.MAIN_HAND,
+        assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND,
                 2, item, "minecraft:firework_rocket", Set.of()));
         final var first = player.pendingFlightItemUses().removeFirst();
         assertEquals(-4, first.legacyRequestId());
@@ -154,14 +157,18 @@ class InteractionPacketsTest {
         assertArrayEquals(new byte[]{2}, first.legacySlots().get(0).slots());
         assertEquals(-5, requests.nextRequestId());
 
-        assertNull(InteractionPackets.beginItemUse(player, requests, InteractionHand.OFF_HAND,
+        assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.OFF_HAND,
                 2, item, "minecraft:firework_rocket", Set.of()));
         assertTrue(player.pendingFlightItemUses().isEmpty());
-        assertNull(InteractionPackets.beginItemUse(player, requests, InteractionHand.MAIN_HAND,
+        assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND,
                 2, item, "minecraft:firework_rocket", Set.of()));
         assertEquals(-6, player.pendingFlightItemUses().removeFirst().legacyRequestId());
         assertEquals(-7, requests.nextRequestId());
-        assertEquals(-4, new InventoryRequestTracker(user()).nextLegacyRequestId());
+        final BedrockItem block = item.copy();
+        block.setBlockRuntimeId(123);
+        assertEquals(-8, InteractionPackets.blockPlacementPrediction(inventory, player.javaGameMode(),
+                BlockUsePrediction.Result.PLACED, 2, block).requestId());
+        assertEquals(-4, new InventoryTracker(user()).nextLegacyRequestId());
         assertFalse(requests.hasPending());
         assertEquals(3, item.amount());
     }

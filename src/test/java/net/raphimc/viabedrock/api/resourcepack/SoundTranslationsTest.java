@@ -32,8 +32,8 @@ class SoundTranslationsTest {
                     + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
             return new ResourcePack(content);
         }).toList();
-        final byte[] archive = NativeActorLibrary.encode(sources, ignored -> true);
-        final var packs = NativeActorLibrary.effects(NativeActorLibrary.decode(new ByteArrayInputStream(archive)));
+        final byte[] archive = NativeActorLibrary.encode(BaseGameVersion.CURRENT, sources, ignored -> true);
+        final var packs = NativeActorLibrary.effects(NativeActorLibrary.decode(new ByteArrayInputStream(archive)).layers());
         final var translations = new SoundTranslations(packs);
         assertEquals("selected=a", translations.translate("first", "de_de"));
         assertEquals("upper", translations.translate("second", "de_DE"));
@@ -41,7 +41,7 @@ class SoundTranslationsTest {
         assertEquals("", translations.translate("empty", "de_de"));
         assertEquals("base", translations.translate("first", "unknown"));
         assertEquals("absent", translations.translate("absent", "de_de"));
-        assertArrayEquals(archive, NativeActorLibrary.encode(sources, ignored -> true));
+        assertArrayEquals(archive, NativeActorLibrary.encode(BaseGameVersion.CURRENT, sources, ignored -> true));
     }
 
     @Test

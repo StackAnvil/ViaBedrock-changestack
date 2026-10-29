@@ -11,9 +11,13 @@ import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
+import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.BoatEntity;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import com.viaversion.nbt.tag.CompoundTag;
@@ -133,6 +137,32 @@ class InteractionHitboxProxiesTest {
     }
 
     @Test
+    void ordinaryBoatHitUsesTheDisplayedHullOriginAfterMovement() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final var tracker = new EntityTracker(user);
+        final var boat = tracker.addEntity(new BoatEntity(user, 7, 42, "minecraft:boat",
+                tracker.getNextJavaEntityId(), UUID.randomUUID(), EntityTypes26_3.OAK_BOAT), false);
+        boat.setPosition(new Position3f(-497.5F, 64.375F, -113.5F));
+        final var relative = new Vector3d(0D, .5625D, -.125D);
+        assertEquals(new Position3f(-497.5F, 64.5625F, -113.625F), tracker.interactionClickPosition(boat.javaId(), relative));
+        boat.setPosition(new Position3f(-493.5F, 65.375F, -110.5F));
+        assertEquals(new Position3f(-493.5F, 65.5625F, -110.625F), tracker.interactionClickPosition(boat.javaId(), relative));
+    }
+
+    @Test
+    void ordinaryPlayerHitUsesFeetInsteadOfTheBedrockEyeOrigin() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final var tracker = new EntityTracker(user);
+        final var player = tracker.addEntity(new PlayerEntity(user, 42, tracker.getNextJavaEntityId(), UUID.randomUUID(),
+                new PlayerAbilities(7, (byte) 0, (byte) 0, new HashMap<>())), false);
+        player.setPosition(new Position3f(10F, 65.62001F, 30F));
+        assertEquals(new Position3f(10.25F, 65F, 29.75F),
+                tracker.interactionClickPosition(player.javaId(), new Vector3d(.25D, 1D, -.25D)));
+    }
+
+    @Test
     void productionSparseMetadataSpawnMovementEmptyRestoreAndRemovalKeepAliasesConsistent() throws Exception {
         final var holder = new AtomicReference<EntityTracker>();
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
@@ -224,6 +254,25 @@ class InteractionHitboxProxiesTest {
         assertEquals(false, available.invoke(tracker));
         channels.addChannels(List.of(NativeActorPickingMessage.CHANNEL));
         assertEquals(true, available.invoke(tracker));
+        final var boat = new BoatEntity(null, 7, 42, "minecraft:boat", 9, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        assertTrue(tracker.resolvedPickingHitboxes(boat).isEmpty());
+        boat.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 1.4F));
+        boat.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, .455F));
+        final var physical = boat.boundingBoxDimensions();
+        assertEquals(1, tracker.resolvedPickingHitboxes(boat).size());
+        assertEquals(physical, boat.boundingBoxDimensions());
+        final CompoundTag authored = new CompoundTag();
+        final CompoundTag part = new CompoundTag();
+        part.putFloat("MaxX", 1F);
+        part.putFloat("MaxY", 2F);
+        part.putFloat("MaxZ", 3F);
+        authored.put("Hitboxes", new ListTag<>(List.of(part)));
+        boat.entityData().put(ActorDataIds.HITBOX, new EntityData(118, EntityDataTypesBedrock.TAG, authored));
+        assertEquals(boat.pickingHitboxes(), tracker.resolvedPickingHitboxes(boat));
+        boat.entityData().remove(ActorDataIds.HITBOX);
+        channels.removeChannels(List.of(NativeActorPickingMessage.CHANNEL));
+        assertTrue(tracker.resolvedPickingHitboxes(boat).isEmpty());
+        channels.addChannels(List.of(NativeActorPickingMessage.CHANNEL));
         final var current = new ChannelStorage();
         current.addChannels(List.of(NativeActorMessage.CURRENT_CHANNEL, NativeActorPickingMessage.CHANNEL));
         final UserConnection currentUser = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
@@ -249,6 +298,55 @@ class InteractionHitboxProxiesTest {
         state.set(State.PLAY);
         joined.setBoolean(tracker, false);
         assertEquals(false, available.invoke(tracker));
+    }
+
+    @Test
+    void nativeAttackRequiresTheCurrentPublishedOwnerAndLifetimeForBothOwnersAndAliases() throws Exception {
+        final var protocolInfoType = UserConnection.class.getMethod("getProtocolInfo").getReturnType();
+        final Object protocolInfo = Proxy.newProxyInstance(protocolInfoType.getClassLoader(), new Class<?>[]{protocolInfoType},
+                (proxy, method, args) -> method.getName().equals("getServerState") ? State.PLAY : null);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeActorMessage.CHANNEL, NativeActorPickingMessage.CHANNEL));
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getProtocolInfo" -> protocolInfo;
+                    case "has" -> args[0] == ChannelStorage.class;
+                    case "get" -> args[0] == ChannelStorage.class ? channels : null;
+                    default -> null;
+                });
+        final var tracker = new EntityTracker(user);
+        for (String field : List.of("nativeActorsJoined", "nativeAttackAdvertised")) {
+            final var flag = EntityTracker.class.getDeclaredField(field);
+            flag.setAccessible(true);
+            flag.setBoolean(tracker, true);
+        }
+        final var boat = tracker.addEntity(new BoatEntity(user, 7, 42, "minecraft:boat",
+                tracker.getNextJavaEntityId(), UUID.randomUUID(), EntityTypes26_3.OAK_BOAT), false);
+        final UUID lifetime = UUID.randomUUID();
+        final var publishedField = EntityTracker.class.getDeclaredField("publishedPicking");
+        publishedField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        final var published = (Map<Long, NativeActorPickingMessage.Snapshot>) publishedField.get(tracker);
+        published.put(boat.uniqueId(), new NativeActorPickingMessage.Snapshot(boat.javaUuid(), lifetime, List.of()));
+        final var attack = new NativeActorAttack(boat.javaId(), boat.javaUuid(), lifetime, new Position3f(10F, 20F, 30F));
+        assertSame(boat, tracker.nativeAttackTarget(attack));
+        assertNull(tracker.nativeAttackTarget(new NativeActorAttack(boat.javaId(), UUID.randomUUID(), lifetime, attack.position())));
+        assertNull(tracker.nativeAttackTarget(new NativeActorAttack(boat.javaId(), boat.javaUuid(), UUID.randomUUID(), attack.position())));
+        final var proxies = new InteractionHitboxProxies(tracker::getNextJavaEntityId, change -> { });
+        final var proxiesField = EntityTracker.class.getDeclaredField("pickingHitboxes");
+        proxiesField.setAccessible(true);
+        proxiesField.set(tracker, proxies);
+        proxies.spawn(boat.uniqueId(), Position3f.ZERO, List.of(box(Position3f.ZERO, new Position3f(1F, 2F, 1F))));
+        final int alias = proxies.parts(boat.uniqueId()).getFirst().javaId();
+        final var aliasAttack = new NativeActorAttack(alias, boat.javaUuid(), lifetime, attack.position());
+        assertSame(boat, tracker.nativeAttackTarget(aliasAttack));
+        proxies.remove(boat.uniqueId());
+        assertNull(tracker.nativeAttackTarget(aliasAttack));
+        published.remove(boat.uniqueId());
+        assertNull(tracker.nativeAttackTarget(attack));
+        published.put(boat.uniqueId(), new NativeActorPickingMessage.Snapshot(boat.javaUuid(), lifetime, List.of()));
+        channels.removeChannels(List.of(NativeActorPickingMessage.CHANNEL));
+        assertNull(tracker.nativeAttackTarget(attack));
     }
 
     private static NativeActorHitboxes.Box box(final Position3f pivot, final Position3f dimensions) {

@@ -23,6 +23,51 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeActorMessageTest {
 
     @Test
+    void colorCodecRetainsUnsignedIndicesAndPreservesOlderStateBytes() {
+        for (final int primary : new int[]{0, 15, 128, 255}) {
+            final var snapshot = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 91,
+                    "minecraft:cat", "", .4F, Set.of(ActorFlags.BABY), 0, 0, null, Map.of(), -7L, 0L,
+                    Map.of(ActorDataIds.SKIN_ID, 3), new NativeActorMessage.Colors(primary, 255 - primary));
+            final var bytes = Unpooled.buffer();
+            try {
+                NativeActorMessage.COLOR_TYPE.write(bytes, snapshot);
+                assertEquals(snapshot, NativeActorMessage.COLOR_TYPE.read(bytes));
+                final int size = bytes.writerIndex();
+                for (final int length : new int[]{size - 2, size - 1}) {
+                    final var truncated = bytes.copy(0, length);
+                    try {
+                        assertThrows(RuntimeException.class, () -> NativeActorMessage.COLOR_TYPE.read(truncated));
+                    } finally {
+                        truncated.release();
+                    }
+                }
+                for (final var legacy : List.of(NativeActorMessage.TYPE, NativeActorMessage.CURRENT_TYPE,
+                        NativeActorMessage.QUERY_TYPE, NativeActorMessage.METADATA_TYPE)) {
+                    bytes.clear();
+                    legacy.write(bytes, snapshot);
+                    final var previous = (NativeActorMessage.Snapshot) legacy.read(bytes);
+                    assertNull(previous.colors());
+                    final var original = bytes.copy(0, bytes.writerIndex());
+                    try {
+                        bytes.clear();
+                        legacy.write(bytes, previous);
+                        assertEquals(original, bytes);
+                    } finally {
+                        original.release();
+                    }
+                    bytes.clear();
+                    assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.COLOR_TYPE.write(bytes, previous));
+                    assertEquals(0, bytes.writerIndex());
+                }
+            } finally {
+                bytes.release();
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> new NativeActorMessage.Colors(-1, 0));
+        assertThrows(IllegalArgumentException.class, () -> new NativeActorMessage.Colors(0, 256));
+    }
+
+    @Test
     void metadataCodecRetainsRawIntegersAndLegacyAvailabilityWithoutChangingLegacyBytes() {
         final Map<ActorDataIds, Integer> metadata = new HashMap<>(Map.of(ActorDataIds.SKIN_ID, Integer.MIN_VALUE,
                 ActorDataIds.TRADE_TIER, Integer.MAX_VALUE, ActorDataIds.VARIANT, 17));
