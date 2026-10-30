@@ -15,32 +15,41 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-package net.raphimc.viabedrock.protocol.types.model;
+package net.raphimc.viabedrock.protocol.types.entitydata;
 
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.type.Type;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PassengerOfBlockArguments_EmoteType;
-import net.raphimc.viabedrock.protocol.model.PassengerOfBlock;
+import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
-public final class PassengerOfBlockType extends Type<PassengerOfBlock> {
+public class PassengerOfBlocksType extends Type<PassengerOfBlocks> {
 
-    public PassengerOfBlockType() {
-        super(PassengerOfBlock.class);
+    public PassengerOfBlocksType() {
+        super(PassengerOfBlocks.class);
     }
 
     @Override
-    public PassengerOfBlock read(final ByteBuf buffer) {
-        return new PassengerOfBlock(BedrockTypes.BLOCK_POSITION.read(buffer), BedrockTypes.POSITION_3F.read(buffer), buffer.readFloatLE(), buffer.readFloatLE(), PassengerOfBlockArguments_EmoteType.getByValue(buffer.readUnsignedByte()));
+    public PassengerOfBlocks read(final ByteBuf buffer) {
+
+        final BlockPosition position = BedrockTypes.BLOCK_POSITION.read(buffer);
+        final Position3f offset = BedrockTypes.POSITION_3F.read(buffer);
+        final float rotation = BedrockTypes.FLOAT_LE.read(buffer);
+        final float rotationLimit = BedrockTypes.FLOAT_LE.read(buffer);
+        final PassengerOfBlockArguments_EmoteType emote = PassengerOfBlockArguments_EmoteType.getByValue(buffer.readByte());
+
+        return new PassengerOfBlocks(position, offset, rotation, rotationLimit, emote);
     }
 
     @Override
-    public void write(final ByteBuf buffer, final PassengerOfBlock value) {
+    public void write(final ByteBuf buffer, final PassengerOfBlocks value) {
         BedrockTypes.BLOCK_POSITION.write(buffer, value.position());
         BedrockTypes.POSITION_3F.write(buffer, value.offset());
-        buffer.writeFloatLE(value.rotation());
-        buffer.writeFloatLE(value.rotationLimit());
-        buffer.writeByte(value.emoteType().getValue());
+        BedrockTypes.FLOAT_LE.write(buffer, value.rotation());
+        BedrockTypes.FLOAT_LE.write(buffer, value.rotationLimit());
+        buffer.writeByte(value.emote().getValue());
     }
 
 }

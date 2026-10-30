@@ -20,5 +20,5 @@ package net.raphimc.viabedrock.protocol.model;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PassengerOfBlockArguments_EmoteType;
 
-public record PassengerOfBlock(BlockPosition position, Position3f offset, float rotation, float rotationLimit, PassengerOfBlockArguments_EmoteType emoteType) {
+public record PassengerOfBlocks(BlockPosition position, Position3f offset, float rotation, float rotationLimit, PassengerOfBlockArguments_EmoteType emote) {
 }

@@ -109,7 +109,7 @@ public final class HudPackets {
                         final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // actorUniqueId
                         final String name = wrapper.read(BedrockTypes.STRING); // name
                         final String xuid = wrapper.read(BedrockTypes.STRING); // xuid
-                        final String playFabId = wrapper.read(BedrockTypes.STRING); // PlayFab id
+                        final String playFabId = wrapper.read(BedrockTypes.STRING); // skin PlayFab id
                         final String platformOnlineId = wrapper.read(BedrockTypes.STRING); // platform online id
                         final int deviceOs = wrapper.read(BedrockTypes.INT_LE); // device os
                         final SkinData skin = wrapper.read(BedrockTypes.SKIN); // skin

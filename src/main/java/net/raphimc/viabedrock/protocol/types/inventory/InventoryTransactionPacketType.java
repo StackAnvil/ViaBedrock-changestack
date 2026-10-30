@@ -90,7 +90,7 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
                 BedrockTypes.UNSIGNED_VAR_LONG.read(buffer),
                 ItemUseOnActorActionType.getByValue(BedrockTypes.VAR_INT.read(buffer)),
                 BedrockTypes.VAR_INT.read(buffer),
-                HandSlot.getByValue(buffer.readUnsignedByte()),
+                HandSlot.getByValue(buffer.readByte()),
                 itemType.read(buffer),
                 BedrockTypes.POSITION_3F.read(buffer),
                 BedrockTypes.POSITION_3F.read(buffer)
@@ -100,7 +100,7 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
                 BedrockTypes.VAR_INT.read(buffer),
                 itemType.read(buffer),
                 BedrockTypes.POSITION_3F.read(buffer),
-                HandSlot.getByValue(buffer.readUnsignedByte())
+                HandSlot.getByValue(buffer.readByte())
             );
         };
 

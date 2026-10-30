@@ -15,26 +15,26 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-package net.raphimc.viabedrock.protocol.types.model;
+package net.raphimc.viabedrock.protocol.types.entitydata;
 
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PassengerOfBlockArguments_EmoteType;
-import net.raphimc.viabedrock.protocol.model.PassengerOfBlock;
+import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-final class PassengerOfBlockTypeTest {
+final class PassengerOfBlocksTypeTest {
 
     @Test
     void absentPassengerLeavesTheFollowingSpawnFieldIntact() {
         final var buffer = Unpooled.buffer();
         try {
             buffer.writeBoolean(false).writeIntLE(0x13579BDF);
-            assertNull(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCK.read(buffer));
+            assertNull(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS.read(buffer));
             assertEquals(0x13579BDF, buffer.readIntLE());
             assertFalse(buffer.isReadable());
         } finally {
@@ -54,11 +54,11 @@ final class PassengerOfBlockTypeTest {
             final int end = buffer.writerIndex();
             buffer.writeIntLE(0x13579BDF);
 
-            final PassengerOfBlock actual = BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCK.read(buffer);
-            assertEquals(new PassengerOfBlock(new BlockPosition(-2, -64, 128), new Position3f(-1.25F, 0.5F, 2.75F), 270F, 45F, PassengerOfBlockArguments_EmoteType.Laying), actual);
+            final PassengerOfBlocks actual = BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS.read(buffer);
+            assertEquals(new PassengerOfBlocks(new BlockPosition(-2, -64, 128), new Position3f(-1.25F, 0.5F, 2.75F), 270F, 45F, PassengerOfBlockArguments_EmoteType.Laying), actual);
             assertEquals(end, buffer.readerIndex());
             assertEquals(0x13579BDF, buffer.readIntLE());
-            BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCK.write(encoded, actual);
+            BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS.write(encoded, actual);
             assertEquals(buffer.slice(0, end), encoded);
         } finally {
             buffer.release();
