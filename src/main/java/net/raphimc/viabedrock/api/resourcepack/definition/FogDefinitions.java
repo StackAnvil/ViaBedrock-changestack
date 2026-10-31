@@ -26,6 +26,7 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 
@@ -49,6 +50,21 @@ public class FogDefinitions {
 
     public FogDefinition get(final String identifier) {
         return this.fogs.get(identifier);
+    }
+
+    public FogDefinition resolve(final List<String> identifiers) {
+        final Map<String, Integer> colors = new HashMap<>();
+        final Map<String, FogState.Distance> distances = new HashMap<>();
+        String identifier = null;
+        for (String name : identifiers) {
+            final FogDefinition fog = this.get(name);
+            if (fog != null) {
+                identifier = fog.identifier();
+                colors.putAll(fog.colors());
+                distances.putAll(fog.distances());
+            }
+        }
+        return identifier != null ? new FogDefinition(identifier, colors, distances) : null;
     }
 
     static FogDefinition parse(final JsonObject fog) {

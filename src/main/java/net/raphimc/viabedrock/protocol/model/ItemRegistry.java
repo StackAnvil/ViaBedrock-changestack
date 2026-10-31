@@ -171,6 +171,11 @@ public final class ItemRegistry {
         return definition != null ? ((ItemDefinitionProperties) definition.receiver()).stacking() : null;
     }
 
+    public ItemStorageProperties storageProperties(final BedrockItem item) {
+        final var definition = this.definition(item);
+        return definition != null ? ((ItemDefinitionProperties) definition.receiver()).storage() : ItemStorageProperties.NONE;
+    }
+
     public int creativeCategory(final int id) {
         final var definition = this.definitions.numeric(id);
         return definition != null ? definition.receiver().category() : 0;

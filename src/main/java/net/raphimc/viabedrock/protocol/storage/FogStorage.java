@@ -39,16 +39,13 @@ public final class FogStorage extends StoredObject {
     public FogState snapshot(final ResourcePackStorage resources) {
         final FogDefinitions definitions = resources.getFogs();
         final Map<String, FogState.Layer> biomes = new LinkedHashMap<>();
-        for (final var biome : resources.getBiomes().biomes().values()) {
-            if (biome.fog() == null) {
-                continue;
-            }
-            final FogDefinitions.FogDefinition definition = definitions.get(biome.fog());
+        for (final var binding : resources.getBiomes().fogBindings().entrySet()) {
+            final FogDefinitions.FogDefinition definition = definitions.resolve(binding.getValue());
             if (definition != null) {
-                biomes.put(biome.name(), new FogState.Layer(definition.identifier(), definition.distances()));
+                biomes.put(binding.getKey(), new FogState.Layer(definition.identifier(), definition.distances()));
             }
         }
-        final FogDefinitions.FogDefinition defaults = definitions.get("minecraft:fog_default");
+        final FogDefinitions.FogDefinition defaults = definitions.resolve(resources.getBiomes().defaultFog());
         return new FogState(this.identifiers.stream().map(identifier -> {
             final FogDefinitions.FogDefinition definition = definitions.get(identifier);
             return new FogState.Layer(identifier, definition == null ? Map.of() : definition.distances());

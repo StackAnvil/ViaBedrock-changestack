@@ -16,6 +16,54 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class WorldClockTrackerTest {
 
     @Test
+    void daylightRuleFreezesExplicitOverworldAcrossSyncsAndResumesWithoutPausedElapsedTicks() throws Exception {
+        final var tracker = new WorldClockTracker();
+        final ByteBuf payload = Unpooled.buffer();
+        try {
+            BedrockTypes.UNSIGNED_VAR_INT.write(payload, 1);
+            BedrockTypes.UNSIGNED_VAR_INT.write(payload, 2);
+            for (int i = 0; i < 2; i++) {
+                BedrockTypes.UNSIGNED_VAR_LONG.write(payload, 42L + i);
+                BedrockTypes.STRING.write(payload, i == 0 ? "minecraft:overworld" : "test:season");
+                BedrockTypes.VAR_INT.write(payload, i == 0 ? 13_000 : 6_000);
+                Types.BOOLEAN.write(payload, false);
+                BedrockTypes.UNSIGNED_VAR_INT.write(payload, 0);
+            }
+            tracker.readUpdates(new PacketWrapperImpl(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, payload, null), 100);
+            assertEquals(new WorldClockTracker.ClockUpdate("minecraft:overworld", 13_000L, true),
+                tracker.updateDayCycle(0L, 100, false).orElseThrow());
+            assertEquals(List.of(new WorldClockTracker.ClockUpdate("minecraft:overworld", 13_000L, true),
+                new WorldClockTracker.ClockUpdate("test:season", 6_400L, false)), tracker.currentClocks(500));
+
+            payload.clear();
+            BedrockTypes.UNSIGNED_VAR_INT.write(payload, 0);
+            BedrockTypes.UNSIGNED_VAR_INT.write(payload, 1);
+            BedrockTypes.UNSIGNED_VAR_LONG.write(payload, 42L);
+            BedrockTypes.VAR_INT.write(payload, 13_000);
+            Types.BOOLEAN.write(payload, false);
+            assertEquals(List.of(new WorldClockTracker.ClockUpdate("minecraft:overworld", 13_000L, true)),
+                tracker.readUpdates(new PacketWrapperImpl(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, payload, null), 500));
+            assertEquals(new WorldClockTracker.ClockUpdate("minecraft:overworld", 13_000L, false),
+                tracker.updateDayCycle(0L, 700, true).orElseThrow());
+            assertEquals(13_010L, tracker.currentClocks(710).getFirst().time());
+
+            payload.clear();
+            BedrockTypes.UNSIGNED_VAR_INT.write(payload, 0);
+            BedrockTypes.UNSIGNED_VAR_INT.write(payload, 1);
+            BedrockTypes.UNSIGNED_VAR_LONG.write(payload, 42L);
+            BedrockTypes.VAR_INT.write(payload, 13_100);
+            Types.BOOLEAN.write(payload, true);
+            tracker.readUpdates(new PacketWrapperImpl(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, payload, null), 710);
+            tracker.updateDayCycle(0L, 720, false);
+            assertEquals(new WorldClockTracker.ClockUpdate("minecraft:overworld", 13_100L, true),
+                tracker.updateDayCycle(0L, 730, true).orElseThrow());
+            assertEquals(13_100L, tracker.currentClocks(740).getFirst().time());
+        } finally {
+            payload.release();
+        }
+    }
+
+    @Test
     void retainsLatestExplicitStateAcrossJoinAndAdvancesOnlyRunningClocks() throws Exception {
         final WorldClockTracker tracker = new WorldClockTracker();
         final ByteBuf initialization = Unpooled.buffer();
@@ -48,9 +96,10 @@ class WorldClockTrackerTest {
             BedrockTypes.UNSIGNED_VAR_LONG.write(sync, 42L);
             BedrockTypes.VAR_INT.write(sync, 96_000);
             Types.BOOLEAN.write(sync, false);
-            assertEquals(List.of(new WorldClockTracker.ClockUpdate("minecraft:overworld", 96_000L, false)),
+            assertEquals(List.of(new WorldClockTracker.ClockUpdate("minecraft:overworld", 96_000L, true)),
                 tracker.readUpdates(new PacketWrapperImpl(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, sync, null), 7_000));
-            assertTrue(tracker.updateLegacyDayCycle(201L, true).isEmpty());
+            assertEquals(new WorldClockTracker.ClockUpdate("minecraft:overworld", 96_000L, false),
+                tracker.updateDayCycle(201L, 7_000, true).orElseThrow());
             assertTrue(tracker.currentClocks(7_010).contains(new WorldClockTracker.ClockUpdate("minecraft:overworld", 96_010L, false)));
         } finally {
             initialization.release();
@@ -63,19 +112,19 @@ class WorldClockTrackerTest {
         final WorldClockTracker tracker = new WorldClockTracker();
         tracker.setLegacyTime(100L, 48_001L, true);
         assertEquals(new WorldClockTracker.ClockUpdate("minecraft:overworld", 48_021L, true),
-            tracker.updateLegacyDayCycle(120L, false).orElseThrow());
-        assertTrue(tracker.updateLegacyDayCycle(10_000L, false).isEmpty());
+            tracker.updateDayCycle(120L, 0, false).orElseThrow());
+        assertTrue(tracker.updateDayCycle(10_000L, 0, false).isEmpty());
         assertEquals(new WorldClockTracker.ClockUpdate("minecraft:overworld", 48_021L, false),
-            tracker.updateLegacyDayCycle(20_000L, true).orElseThrow());
+            tracker.updateDayCycle(20_000L, 0, true).orElseThrow());
         assertEquals(new WorldClockTracker.ClockUpdate("minecraft:overworld", 48_052L, true),
-            tracker.updateLegacyDayCycle(20_031L, false).orElseThrow());
+            tracker.updateDayCycle(20_031L, 0, false).orElseThrow());
     }
 
     @Test
     void appliesNewServerTimeWhilePausedAndKeepsUnrelatedExplicitClocksIndependent() throws Exception {
         final WorldClockTracker tracker = new WorldClockTracker();
         tracker.setLegacyTime(100L, 12_445L, true);
-        assertEquals(12_445L, tracker.updateLegacyDayCycle(100L, false).orElseThrow().time());
+        assertEquals(12_445L, tracker.updateDayCycle(100L, 0, false).orElseThrow().time());
         tracker.setLegacyTime(500L, -6_000L, false);
         final ByteBuf initialization = Unpooled.buffer();
         try {
@@ -88,8 +137,8 @@ class WorldClockTrackerTest {
             BedrockTypes.UNSIGNED_VAR_INT.write(initialization, 0);
             tracker.readUpdates(new PacketWrapperImpl(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, initialization, null));
             assertEquals(new WorldClockTracker.ClockUpdate("minecraft:overworld", -6_000L, false),
-                tracker.updateLegacyDayCycle(25_000L, true).orElseThrow());
-            assertEquals(-5_960L, tracker.updateLegacyDayCycle(25_040L, false).orElseThrow().time());
+                tracker.updateDayCycle(25_000L, 0, true).orElseThrow());
+            assertEquals(-5_960L, tracker.updateDayCycle(25_040L, 0, false).orElseThrow().time());
         } finally {
             initialization.release();
         }
@@ -128,7 +177,8 @@ class WorldClockTrackerTest {
                     new WorldClockTracker.ClockUpdate("minecraft:the_end", 6_000, true)),
                     tracker.readUpdates(new PacketWrapperImpl(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, initialization, null)));
             assertEquals(0, initialization.readableBytes());
-            assertTrue(tracker.updateLegacyDayCycle(200L, false).isEmpty());
+            assertEquals(new WorldClockTracker.ClockUpdate("minecraft:overworld", 18_000L, true),
+                tracker.updateDayCycle(200L, 0, false).orElseThrow());
         } finally {
             initialization.release();
         }
@@ -146,10 +196,11 @@ class WorldClockTrackerTest {
 
             assertEquals(List.of(
                     new WorldClockTracker.ClockUpdate("minecraft:the_end", 6_100, true),
-                    new WorldClockTracker.ClockUpdate("minecraft:overworld", 1_000, false)),
+                    new WorldClockTracker.ClockUpdate("minecraft:overworld", 1_000, true)),
                     tracker.readUpdates(new PacketWrapperImpl(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, sync, null)));
             assertEquals(0, sync.readableBytes());
-            assertTrue(tracker.updateLegacyDayCycle(300L, true).isEmpty());
+            assertEquals(new WorldClockTracker.ClockUpdate("minecraft:overworld", 1_000L, false),
+                tracker.updateDayCycle(300L, 0, true).orElseThrow());
         } finally {
             sync.release();
         }

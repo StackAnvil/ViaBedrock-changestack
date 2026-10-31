@@ -15,6 +15,7 @@ import io.netty.buffer.ByteBuf;
 
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.InventoryTypes;
 import net.raphimc.viabedrock.protocol.types.array.ArrayType;
@@ -72,6 +73,13 @@ public final class ItemStackActionType extends Type<ItemStackRequestAction> {
         } else if (value instanceof ItemStackRequestAction.CraftRecipeAction action) {
             BedrockTypes.UNSIGNED_VAR_INT.write(buffer, action.recipeNetworkId());
             buffer.writeByte(action.numberOfRequestedCrafts());
+        } else if (value instanceof ItemStackRequestAction.CraftRecipeAutoAction action) {
+            BedrockTypes.UNSIGNED_VAR_INT.write(buffer, action.recipeNetworkId());
+            buffer.writeByte(action.numberOfRequestedCrafts());
+            BedrockTypes.UNSIGNED_VAR_INT.write(buffer, action.ingredients().size());
+            for (final ItemDescriptor ingredient : action.ingredients()) {
+                writeIngredient(buffer, ingredient);
+            }
         } else if (value instanceof ItemStackRequestAction.CraftCreativeAction action) {
             BedrockTypes.UNSIGNED_VAR_INT.write(buffer, action.creativeItemNetworkId());
             buffer.writeByte(action.numberOfRequestedCrafts());
@@ -88,6 +96,27 @@ public final class ItemStackActionType extends Type<ItemStackRequestAction> {
             throw new IllegalArgumentException(
                     "Unsupported item stack action: " + value.getClass().getSimpleName());
         }
+    }
+
+    private static void writeIngredient(final ByteBuf buffer, final ItemDescriptor ingredient) {
+        // StackRequest uses a descriptor union, unlike CraftingData's string map.
+        final int type = ingredient.getType().getValue();
+        BedrockTypes.UNSIGNED_VAR_INT.write(buffer, type);
+        buffer.writeByte(type);
+        switch (ingredient) {
+            case ItemDescriptor.ItemNameDescriptor named -> {
+                BedrockTypes.STRING.write(buffer, named.fullName());
+                BedrockTypes.VAR_INT.write(buffer, named.auxValue());
+            }
+            case ItemDescriptor.MolangDescriptor molang -> {
+                BedrockTypes.STRING.write(buffer, molang.tagExpression());
+                buffer.writeShortLE(molang.molangVersion());
+            }
+            case ItemDescriptor.ItemTagDescriptor tag -> BedrockTypes.STRING.write(buffer, tag.itemTag());
+            case ItemDescriptor.InvalidDescriptor _ -> { }
+            default -> throw new IllegalArgumentException("Unsupported automatic craft ingredient");
+        }
+        buffer.writeShortLE(ingredient.amount());
     }
 
 }

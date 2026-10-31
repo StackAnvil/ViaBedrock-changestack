@@ -11,10 +11,11 @@ package net.raphimc.viabedrock.protocol.model.inventory;
 
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackRequestActionType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 
 import java.util.List;
 
-public sealed interface ItemStackRequestAction permits ItemStackRequestAction.TakeAction, ItemStackRequestAction.PlaceAction, ItemStackRequestAction.SwapAction, ItemStackRequestAction.DropAction, ItemStackRequestAction.DestroyAction, ItemStackRequestAction.ConsumeAction, ItemStackRequestAction.BeaconPaymentAction, ItemStackRequestAction.MineBlockAction, ItemStackRequestAction.CraftRecipeAction, ItemStackRequestAction.CraftCreativeAction, ItemStackRequestAction.CraftRecipeOptionalAction, ItemStackRequestAction.CraftResultsDeprecatedAction, ItemStackRequestAction.CraftLoomAction {
+public sealed interface ItemStackRequestAction permits ItemStackRequestAction.TakeAction, ItemStackRequestAction.PlaceAction, ItemStackRequestAction.SwapAction, ItemStackRequestAction.DropAction, ItemStackRequestAction.DestroyAction, ItemStackRequestAction.ConsumeAction, ItemStackRequestAction.BeaconPaymentAction, ItemStackRequestAction.MineBlockAction, ItemStackRequestAction.CraftRecipeAction, ItemStackRequestAction.CraftRecipeAutoAction, ItemStackRequestAction.CraftCreativeAction, ItemStackRequestAction.CraftRecipeOptionalAction, ItemStackRequestAction.CraftResultsDeprecatedAction, ItemStackRequestAction.CraftLoomAction {
 
     ItemStackRequestActionType getType();
 
@@ -89,6 +90,30 @@ public sealed interface ItemStackRequestAction permits ItemStackRequestAction.Ta
         @Override
         public ItemStackRequestActionType getType() {
             return ItemStackRequestActionType.CraftRecipe;
+        }
+    }
+
+    record CraftRecipeAutoAction(int recipeNetworkId, int numberOfRequestedCrafts,
+                                 List<ItemDescriptor> ingredients) implements ItemStackRequestAction {
+        public CraftRecipeAutoAction {
+            if (recipeNetworkId == 0 || numberOfRequestedCrafts < 1 || numberOfRequestedCrafts > 255) {
+                throw new IllegalArgumentException("Invalid automatic craft request");
+            }
+            ingredients = List.copyOf(ingredients);
+            for (final ItemDescriptor ingredient : ingredients) {
+                if (ingredient.amount() < 1 || ingredient.amount() > 65535) {
+                    throw new IllegalArgumentException("Automatic craft ingredient count is outside the unsigned short range");
+                }
+                if (ingredient instanceof ItemDescriptor.MolangDescriptor molang
+                        && (molang.molangVersion() < Short.MIN_VALUE || molang.molangVersion() > Short.MAX_VALUE)) {
+                    throw new IllegalArgumentException("Automatic craft Molang version is outside the signed short range");
+                }
+            }
+        }
+
+        @Override
+        public ItemStackRequestActionType getType() {
+            return ItemStackRequestActionType.CraftRecipeAuto;
         }
     }
 

@@ -1,0 +1,101 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2026 RK_01/RaphiMC and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.api.resourcepack.ui;
+
+import com.viaversion.viaversion.libs.gson.JsonElement;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PlayerInventoryUiTest {
+
+    @Test
+    void actualAuthoredPlayerAndWorkbenchProgramsRetainRealInventoryAndRecipeIdentities() {
+        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        final var slots = IntStream.range(0, 46).mapToObj(id -> new ContainerUi.Slot(id, Map.<String, JsonElement>of(
+                "#inventory_stack_count", new JsonPrimitive(0)))).toList();
+        for (final boolean table : new boolean[]{false, true}) {
+            final var state = new PlayerInventoryUi.State(table, false, 2, 2, 5, 2, true, "oak", "Recipes", "Crafting",
+                    List.of(1, 0, 0, 0), List.of(new PlayerInventoryUi.Cell(0, -1, -1, 0, 1, 44, false, false, "", Map.of())), "recipe_book", 0);
+            final var view = new PlayerInventoryUi.MenuView(table ? 7 : 0, state, slots, Map.of());
+            final var scene = ui.resolve(view);
+            final var replayed = PlayerInventoryUi.fromProgram(ui.exportProgram(table)).resolve(view);
+            assertEquals(scene, replayed);
+            final Set<Integer> inventory = new HashSet<>();
+            final Set<Integer> recipes = new HashSet<>();
+            for (final var node : nodes(scene.getAsJsonObject("root"))) {
+                if (node.has("inventory_slot")) {
+                    inventory.add(node.get("inventory_slot").getAsInt());
+                }
+                if (node.has("recipe_id")) {
+                    recipes.add(node.get("recipe_id").getAsInt());
+                }
+            }
+            assertTrue(inventory.containsAll(IntStream.range(table ? 10 : 9, table ? 46 : 45).boxed().toList()), inventory.toString());
+            assertEquals(Set.of(0), recipes);
+        }
+    }
+
+    @Test
+    void nativeHelpSelectsTheAuthoredCraftingTopicAndSurvivesProgramTransport() {
+        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        final var creativeScene = ui.help(true, 47);
+        assertEquals(creativeScene, PlayerInventoryUi.fromProgram(ui.exportProgram(false)).help(true, 47));
+        final var scene = ui.help(false, 5);
+        assertEquals(scene, PlayerInventoryUi.fromProgram(ui.exportProgram(false)).help(false, 5));
+        final var controls = nodes(scene.getAsJsonObject("root"));
+        final var selected = controls.stream().filter(node -> node.has("help_topic") && node.get("toggle_state").getAsBoolean()).toList();
+        assertEquals(1, selected.size());
+        assertEquals(5, selected.getFirst().get("help_topic").getAsInt());
+        assertTrue(controls.stream().anyMatch(node -> node.has("help_close")));
+    }
+
+    @Test
+    void translatedHelpParagraphsReplaceTheirRenderedBindingKeyAndKeepNativeColors() {
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID()
+                + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
+        content.putString("texts/en_US.lang", "howtoplay.yourFirstCraft.text.1=Native §ggrid§f instructions\n"
+                + "howtoplay.yourFirstCraft=Your First Craft\nhowtoplay.category.gettingStarted=Getting Started\n");
+        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of(new ResourcePack(content))).getJsonUiProgram());
+        final var scene = ui.help(false, 5);
+        final var paragraph = nodes(scene.getAsJsonObject("root")).stream()
+                .filter(node -> node.has("text") && node.get("text").getAsString().equals("Native §ggrid§f instructions"))
+                .findFirst().orElseThrow();
+        assertTrue(paragraph.get("text_component").toString().contains("#ded605"));
+        assertFalse(paragraph.get("text_component").toString().contains("#pre_process_"));
+        final var labels = nodes(scene.getAsJsonObject("root")).stream().filter(node -> node.has("text"))
+                .map(node -> node.get("text").getAsString()).toList();
+        assertTrue(labels.contains("Your First Craft"));
+        assertTrue(labels.contains("Getting Started"));
+        assertEquals(scene, PlayerInventoryUi.fromProgram(ui.exportProgram(false)).help(false, 5));
+    }
+
+    private static List<JsonObject> nodes(final JsonObject node) {
+        final List<JsonObject> result = new ArrayList<>();
+        result.add(node);
+        if (node.has("children")) {
+            for (final var child : node.getAsJsonArray("children")) {
+                result.addAll(nodes(child.getAsJsonObject()));
+            }
+        }
+        return result;
+    }
+
+}

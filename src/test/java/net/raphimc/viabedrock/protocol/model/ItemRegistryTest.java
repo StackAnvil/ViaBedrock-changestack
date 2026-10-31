@@ -251,6 +251,25 @@ class ItemRegistryTest {
         }
     }
 
+    @Test
+    void storageComponentsUseTheCapturedTypedFieldsWithoutInventingMissingCapacity() {
+        final var components = new CompoundTag();
+        components.put("minecraft:storage_item", new CompoundTag());
+        final var modifier = new CompoundTag();
+        modifier.putInt("weight_in_storage_item", 4);
+        components.put("minecraft:storage_weight_modifier", modifier);
+        final var limit = new CompoundTag();
+        limit.putInt("max_weight_limit", 64);
+        components.put("minecraft:storage_weight_limit", limit);
+        final var registry = new ItemRegistry(new ItemEntry[]{component("test:bundle", 30011, ItemVersion.DataDriven, components)});
+        assertEquals(new ItemStorageProperties(true, 4, 64), registry.storageProperties(new BedrockItem(30011)));
+        limit.putString("max_weight_limit", "64");
+        final var unavailable = new ItemRegistry(new ItemEntry[]{component("test:bundle", 30011, ItemVersion.DataDriven, components)});
+        assertTrue(unavailable.storageProperties(new BedrockItem(30011)).storage());
+        assertFalse(unavailable.storageProperties(new BedrockItem(30011)).complete());
+        assertFalse(registry.storageProperties(new BedrockItem(0)).storage());
+    }
+
     private static ItemEntry component(final String name, final int id, final ItemVersion version, final CompoundTag components) {
         final var data = new CompoundTag();
         data.put("components", components);

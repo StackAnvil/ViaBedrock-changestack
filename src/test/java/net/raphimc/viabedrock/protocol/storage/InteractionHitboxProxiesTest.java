@@ -13,6 +13,11 @@ import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.Protocol;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.BoatEntity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
@@ -27,6 +32,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +42,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mockStatic;
 
 class InteractionHitboxProxiesTest {
 
@@ -254,6 +261,22 @@ class InteractionHitboxProxiesTest {
         assertEquals(false, available.invoke(tracker));
         channels.addChannels(List.of(NativeActorPickingMessage.CHANNEL));
         assertEquals(true, available.invoke(tracker));
+        final var registrations = new AtomicInteger();
+        final PacketWrapper registration = new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, user) {
+            @Override
+            public void send(final Class<? extends Protocol> protocol, final boolean skipCurrentPipeline) {
+                registrations.incrementAndGet();
+            }
+        };
+        try (var wrappers = mockStatic(PacketWrapper.class)) {
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(registration);
+            tracker.sendNativePickingSnapshots();
+            assertEquals(1, registrations.get());
+            assertEquals("minecraft:register", registration.get(Types.STRING, 0));
+            assertArrayEquals(NativeActorAttack.CHANNEL.getBytes(StandardCharsets.UTF_8), registration.get(Types.REMAINING_BYTES, 0));
+            tracker.sendNativePickingSnapshots();
+            assertEquals(1, registrations.get());
+        }
         final var boat = new BoatEntity(null, 7, 42, "minecraft:boat", 9, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
         assertTrue(tracker.resolvedPickingHitboxes(boat).isEmpty());
         boat.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 1.4F));
@@ -327,7 +350,7 @@ class InteractionHitboxProxiesTest {
         publishedField.setAccessible(true);
         @SuppressWarnings("unchecked")
         final var published = (Map<Long, NativeActorPickingMessage.Snapshot>) publishedField.get(tracker);
-        published.put(boat.uniqueId(), new NativeActorPickingMessage.Snapshot(boat.javaUuid(), lifetime, List.of()));
+        published.put(boat.uniqueId(), new NativeActorPickingMessage.Snapshot(boat.javaUuid(), lifetime, 0F, List.of()));
         final var attack = new NativeActorAttack(boat.javaId(), boat.javaUuid(), lifetime, new Position3f(10F, 20F, 30F));
         assertSame(boat, tracker.nativeAttackTarget(attack));
         assertNull(tracker.nativeAttackTarget(new NativeActorAttack(boat.javaId(), UUID.randomUUID(), lifetime, attack.position())));
@@ -344,7 +367,7 @@ class InteractionHitboxProxiesTest {
         assertNull(tracker.nativeAttackTarget(aliasAttack));
         published.remove(boat.uniqueId());
         assertNull(tracker.nativeAttackTarget(attack));
-        published.put(boat.uniqueId(), new NativeActorPickingMessage.Snapshot(boat.javaUuid(), lifetime, List.of()));
+        published.put(boat.uniqueId(), new NativeActorPickingMessage.Snapshot(boat.javaUuid(), lifetime, 0F, List.of()));
         channels.removeChannels(List.of(NativeActorPickingMessage.CHANNEL));
         assertNull(tracker.nativeAttackTarget(attack));
     }

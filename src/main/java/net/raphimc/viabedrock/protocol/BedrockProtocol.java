@@ -206,6 +206,7 @@ public class BedrockProtocol
         user.put(new PlayerInventoryScreenTracker(user));
         user.put(new CraftingDataTracker(user));
         user.put(new InventoryOptionsStorage());
+        user.put(new NativePlayerRecipeState(user));
         user.put(new BreakingTracker(user));
 
         user.put(new InventoryTransactionRewriter(user));

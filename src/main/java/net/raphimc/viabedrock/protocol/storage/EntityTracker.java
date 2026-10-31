@@ -29,6 +29,7 @@ import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
@@ -369,6 +370,7 @@ public class EntityTracker extends StoredObject {
     }
 
     public void sendNativePickingSnapshots() {
+        this.advertiseNativeAttack();
         this.entities.values().forEach(entity -> {
             if (!(entity instanceof ClientPlayerEntity)) {
                 this.pickingHitboxes.update(entity.uniqueId(), entity.position(), this.resolvedPickingHitboxes(entity));
@@ -378,14 +380,14 @@ public class EntityTracker extends StoredObject {
     }
 
     private boolean nativePickingAvailable() {
-        return this.nativeActorsJoined && this.user().getProtocolInfo().getServerState() == com.viaversion.viaversion.api.protocol.packet.State.PLAY
+        return this.nativeActorsJoined && this.user().getProtocolInfo().getServerState() == State.PLAY
                 && this.user().has(ChannelStorage.class)
                 && NativeActorMessage.hasStateChannel(this.user().get(ChannelStorage.class)::hasChannel)
                 && this.user().get(ChannelStorage.class).hasChannel(NativeActorPickingMessage.CHANNEL);
     }
 
-    private void sendNativePickingSnapshot(final Entity entity, final boolean force) {
-        if (entity instanceof ClientPlayerEntity || !this.nativePickingAvailable()) {
+    private void advertiseNativeAttack() {
+        if (!this.nativePickingAvailable()) {
             return;
         }
         if (!this.nativeAttackAdvertised) {
@@ -395,12 +397,20 @@ public class EntityTracker extends StoredObject {
             register.send(BedrockProtocol.class);
             this.nativeAttackAdvertised = true;
         }
+    }
+
+    private void sendNativePickingSnapshot(final Entity entity, final boolean force) {
+        if (entity instanceof ClientPlayerEntity || !this.nativePickingAvailable()) {
+            return;
+        }
+        this.advertiseNativeAttack();
         final var actor = entity.nativeActorSnapshot();
         final var parts = this.pickingHitboxes.parts(entity.uniqueId()).stream().map(proxy -> {
             final var size = proxy.box().dimensions();
             return new NativeActorPickingMessage.Part(proxy.uuid(), size.x(), size.y(), size.z());
         }).toList();
-        final var snapshot = new NativeActorPickingMessage.Snapshot(entity.javaUuid(), actor.lifetime(), parts);
+        final var snapshot = new NativeActorPickingMessage.Snapshot(entity.javaUuid(), actor.lifetime(),
+                entity.pickingHitboxes().isEmpty() ? .1F : 0F, parts);
         if (force || !snapshot.equals(this.publishedPicking.get(entity.uniqueId()))) {
             this.sendNativePickingMessage(snapshot);
             this.publishedPicking.put(entity.uniqueId(), snapshot);

@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.api.model;
 import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,8 +22,10 @@ class NativeActorPickingMessageTest {
         final UUID lifetime = UUID.randomUUID();
         final var parts = List.of(new NativeActorPickingMessage.Part(UUID.randomUUID(), 1F, 2F, .25F),
                 new NativeActorPickingMessage.Part(UUID.randomUUID(), 0F, 0F, 2F));
-        for (var message : List.of(new NativeActorPickingMessage.Snapshot(owner, lifetime, parts),
-                new NativeActorPickingMessage.Snapshot(owner, lifetime, List.of()), new NativeActorPickingMessage.Remove(owner, lifetime))) {
+        for (var message : List.of(new NativeActorPickingMessage.Snapshot(owner, lifetime, 0F, parts),
+                new NativeActorPickingMessage.Snapshot(owner, lifetime, .1F, List.of(
+                        new NativeActorPickingMessage.Part(UUID.randomUUID(), .7F, 2.175F, .7F))),
+                new NativeActorPickingMessage.Snapshot(owner, lifetime, 0F, List.of()), new NativeActorPickingMessage.Remove(owner, lifetime))) {
             final var buffer = Unpooled.buffer();
             try {
                 NativeActorPickingMessage.TYPE.write(buffer, message);
@@ -41,18 +44,20 @@ class NativeActorPickingMessageTest {
         assertThrows(IllegalArgumentException.class, () -> new NativeActorPickingMessage.Part(UUID.randomUUID(), Float.NaN, 1F, 1F));
         assertThrows(IllegalArgumentException.class, () -> new NativeActorPickingMessage.Part(UUID.randomUUID(), 1F, -1F, 1F));
         final var part = new NativeActorPickingMessage.Part(UUID.randomUUID(), 1F, 2F, 1F);
-        assertThrows(IllegalArgumentException.class, () -> new NativeActorPickingMessage.Snapshot(owner, lifetime, List.of(part, part)));
-        assertThrows(IllegalArgumentException.class, () -> new NativeActorPickingMessage.Snapshot(owner, lifetime,
+        assertThrows(IllegalArgumentException.class, () -> new NativeActorPickingMessage.Snapshot(owner, lifetime, Float.NaN, List.of(part)));
+        assertThrows(IllegalArgumentException.class, () -> new NativeActorPickingMessage.Snapshot(owner, lifetime, .6F, List.of(part)));
+        assertThrows(IllegalArgumentException.class, () -> new NativeActorPickingMessage.Snapshot(owner, lifetime, 0F, List.of(part, part)));
+        assertThrows(IllegalArgumentException.class, () -> new NativeActorPickingMessage.Snapshot(owner, lifetime, 0F,
                 List.of(new NativeActorPickingMessage.Part(owner, 1F, 2F, 1F))));
-        assertThrows(IllegalArgumentException.class, () -> new NativeActorPickingMessage.Snapshot(owner, lifetime,
-                java.util.Collections.nCopies(NativeActorHitboxes.MAX_BOXES + 1, part)));
+        assertThrows(IllegalArgumentException.class, () -> new NativeActorPickingMessage.Snapshot(owner, lifetime, 0F,
+                Collections.nCopies(NativeActorHitboxes.MAX_BOXES + 1, part)));
     }
 
     @Test
     void rejectsTruncatedTrailingAndWrongVersionData() {
         final var source = Unpooled.buffer();
         try {
-            NativeActorPickingMessage.TYPE.write(source, new NativeActorPickingMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(),
+            NativeActorPickingMessage.TYPE.write(source, new NativeActorPickingMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), 0F,
                     List.of(new NativeActorPickingMessage.Part(UUID.randomUUID(), 1F, 2F, 1F))));
             for (int length = 0; length < source.readableBytes(); length++) {
                 final var truncated = source.copy(0, length);
@@ -65,10 +70,10 @@ class NativeActorPickingMessageTest {
             source.writeByte(0);
             assertThrows(IllegalArgumentException.class, () -> NativeActorPickingMessage.TYPE.read(source));
             source.readerIndex(0);
-            source.setByte(0, 2);
+            source.setByte(0, 1);
             assertThrows(IllegalArgumentException.class, () -> NativeActorPickingMessage.TYPE.read(source));
             source.readerIndex(0);
-            source.setByte(0, 1);
+            source.setByte(0, 2);
             source.setByte(1, 0);
             assertThrows(IllegalArgumentException.class, () -> NativeActorPickingMessage.TYPE.read(source));
         } finally {

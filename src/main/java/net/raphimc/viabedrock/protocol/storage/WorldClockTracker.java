@@ -32,20 +32,39 @@ public class WorldClockTracker implements StorableObject {
     private final Map<Long, String> clockNames = new HashMap<>();
     private final Map<Long, ClockSample> clocks = new LinkedHashMap<>();
     private LegacyClock legacyOverworld;
+    private boolean daylightCycle = true;
 
     public void setLegacyTime(final long gameTime, final long time, final boolean running) {
-        this.clocks.values().removeIf(clock -> Key.namespaced(clock.update().name()).equals("minecraft:overworld"));
+        this.clocks.values().removeIf(clock -> Key.namespaced(clock.wireUpdate().name()).equals("minecraft:overworld"));
         this.legacyOverworld = new LegacyClock(gameTime, time, running);
+        this.daylightCycle = running;
     }
 
-    public Optional<ClockUpdate> updateLegacyDayCycle(final long gameTime, final boolean running) {
-        if (this.legacyOverworld == null || this.legacyOverworld.running() == running) {
+    public Optional<ClockUpdate> updateDayCycle(final long gameTime, final int clientTick, final boolean running) {
+        if (this.legacyOverworld != null) {
+            this.daylightCycle = running;
+            if (this.legacyOverworld.running() == running) {
+                return Optional.empty();
+            }
+            final long time = this.legacyOverworld.time() + (this.legacyOverworld.running()
+                ? Math.max(0L, gameTime - this.legacyOverworld.gameTime()) : 0L);
+            this.setLegacyTime(gameTime, time, running);
+            return Optional.of(new ClockUpdate("minecraft:overworld", time, !running));
+        }
+        if (this.daylightCycle == running) {
             return Optional.empty();
         }
-        final long time = this.legacyOverworld.time() + (this.legacyOverworld.running()
-            ? Math.max(0L, gameTime - this.legacyOverworld.gameTime()) : 0L);
-        this.setLegacyTime(gameTime, time, running);
-        return Optional.of(new ClockUpdate("minecraft:overworld", time, !running));
+        ClockUpdate changed = null;
+        for (Map.Entry<Long, ClockSample> entry : this.clocks.entrySet()) {
+            final ClockSample sample = entry.getValue();
+            if (Key.namespaced(sample.wireUpdate().name()).equals("minecraft:overworld")) {
+                final ClockUpdate current = this.project(sample, clientTick);
+                changed = new ClockUpdate(sample.wireUpdate().name(), current.time(), sample.wireUpdate().paused());
+                entry.setValue(new ClockSample(changed, clientTick));
+            }
+        }
+        this.daylightCycle = running;
+        return changed != null ? Optional.of(this.resolve(changed, 0L)) : Optional.empty();
     }
 
     public List<ClockUpdate> readUpdates(final PacketWrapper wrapper) throws InformativeException {
@@ -67,7 +86,7 @@ public class WorldClockTracker implements StorableObject {
                 final ClockUpdate update = new ClockUpdate(name, time, paused);
                 this.clockNames.put(id, name);
                 this.clocks.put(id, new ClockSample(update, clientTick));
-                updates.add(update);
+                updates.add(this.resolve(update, 0L));
 
                 final int markerCount = readCount(wrapper);
                 for (int j = 0; j < markerCount; j++) {
@@ -89,7 +108,7 @@ public class WorldClockTracker implements StorableObject {
                 if (name != null) {
                     final ClockUpdate update = new ClockUpdate(name, time, paused);
                     this.clocks.put(id, new ClockSample(update, clientTick));
-                    updates.add(update);
+                    updates.add(this.resolve(update, 0L));
                 }
             }
         }
@@ -100,13 +119,17 @@ public class WorldClockTracker implements StorableObject {
     }
 
     public List<ClockUpdate> currentClocks(final int clientTick) {
-        final List<ClockUpdate> updates = new ArrayList<>(this.clocks.size());
-        for (ClockSample sample : this.clocks.values()) {
-            final ClockUpdate update = sample.update();
-            final long elapsed = update.paused() ? 0L : Math.max(0L, (long) clientTick - sample.clientTick());
-            updates.add(new ClockUpdate(update.name(), update.time() + elapsed, update.paused()));
-        }
-        return List.copyOf(updates);
+        return this.clocks.values().stream().map(sample -> this.project(sample, clientTick)).toList();
+    }
+
+    private ClockUpdate project(final ClockSample sample, final int clientTick) {
+        return this.resolve(sample.wireUpdate(), Math.max(0L, (long) clientTick - sample.clientTick()));
+    }
+
+    private ClockUpdate resolve(final ClockUpdate update, final long elapsed) {
+        // Native Overworld rendering also honors the game rule when the explicit wire clock is unpaused.
+        final boolean paused = update.paused() || (!this.daylightCycle && Key.namespaced(update.name()).equals("minecraft:overworld"));
+        return new ClockUpdate(update.name(), update.time() + (paused ? 0L : elapsed), paused);
     }
 
     private static int readCount(final PacketWrapper wrapper) throws InformativeException {
@@ -120,7 +143,7 @@ public class WorldClockTracker implements StorableObject {
     public record ClockUpdate(String name, long time, boolean paused) {
     }
 
-    private record ClockSample(ClockUpdate update, int clientTick) {
+    private record ClockSample(ClockUpdate wireUpdate, int clientTick) {
     }
 
     private record LegacyClock(long gameTime, long time, boolean running) {

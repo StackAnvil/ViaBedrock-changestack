@@ -11,12 +11,16 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.api.model.FogState;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.definition.FogDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.BiomeDefinitions;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -73,44 +77,68 @@ class FogStorageTest {
     }
 
     @Test
-    void worldReplacementAndEmptyCommandsResolveCurrentBiomeResources() {
+    void worldReplacementPublishesInheritedLegacyMediaAndClearedModernFallback() {
+        final var lower = pack("""
+                {"default":{"fog_identifier":"test:default"},"the_end":{"fog_identifier":"test:end"}}
+                """);
+        lower.content().putString("fogs/default.json", fog("test:default", "air", 24, "#00FF00"));
+        lower.content().putString("fogs/end.json", fog("test:end", "air", 48, "#0000FF"));
+        final var upper = pack("""
+                {"the_end":{"fog_identifier":"test:water","inherit_from_prior_fog":true}}
+                """);
+        upper.content().putString("fogs/water.json", fog("test:water", "water", 8, "#00FF00"));
+        upper.content().putString("biomes/end.json", """
+                {"minecraft:client_biome":{"description":{"identifier":"minecraft:the_end"},
+                 "components":{"minecraft:fog_appearance":{"fog_identifier":"test:modern"}}}}
+                """);
+        upper.content().putString("fogs/modern.json", fog("test:modern", "air", 32, "#FF0000"));
+        final var clear = pack("{\"default\":{\"remove_all_prior_fog\":true}}");
         final var storage = new FogStorage(mock(UserConnection.class));
-        final var definitions = mock(FogDefinitions.class);
-        final var biomes = mock(BiomeDefinitions.class);
-        final var biome = mock(BiomeDefinitions.BiomeDefinition.class);
-        when(biome.name()).thenReturn("minecraft:the_end");
-        when(biome.fog()).thenReturn("test:end");
-        when(biomes.biomes()).thenReturn(Map.of("minecraft:the_end", biome));
-        final var resources = mock(ResourcePackStorage.class);
-        when(resources.getFogs()).thenReturn(definitions);
-        when(resources.getBiomes()).thenReturn(biomes);
-        final var current = new FogState.Distance(0, 32, 0xFF0000, false);
-        final var older = new FogState.Distance(0, 64, 0x0000FF, false);
-        final var command = new FogState.Distance(0, 16, 0xFFFFFF, false);
-        when(definitions.get("test:end")).thenReturn(new FogDefinitions.FogDefinition("test:end", Map.of(), Map.of("air", current)));
-        when(definitions.get("test:command")).thenReturn(new FogDefinitions.FogDefinition("test:command", Map.of(), Map.of("air", command)));
-        final var fallback = new FogState.Distance(0.25F, 0.75F, 0x123456, true);
-        when(definitions.get("minecraft:fog_default")).thenReturn(new FogDefinitions.FogDefinition("minecraft:fog_default", Map.of(), Map.of("air", fallback)));
-        final var first = storage.snapshot(resources);
-        assertSame(fallback, first.resolve("air", "test:unknown"));
-        storage.update(new String[]{"test:command"});
-        assertSame(command, storage.snapshot(resources).resolve("air", "the_end"));
-        when(definitions.get("test:end")).thenReturn(new FogDefinitions.FogDefinition("test:end", Map.of(), Map.of("air", older)));
-        storage.update(new String[0]);
-        assertSame(older, storage.snapshot(resources).resolve("air", "the_end"));
-        assertSame(current, first.resolve("air", "the_end"));
-        when(biomes.biomes()).thenReturn(Map.of());
-        assertSame(fallback, storage.snapshot(resources).resolve("air", "the_end"));
-        when(definitions.get("minecraft:fog_default")).thenReturn(null);
-        assertEquals(FogState.EMPTY, storage.snapshot(resources));
+        final var first = storage.snapshot(resources(lower, upper));
+        assertEquals(new FogState.Distance(0, 48, 0x0000FF, false), first.resolve("air", "the_end"));
+        assertEquals(new FogState.Distance(0, 8, 0x00FF00, false), first.resolve("water", "the_end"));
+        assertEquals(new FogState.Distance(0, 24, 0x00FF00, false), first.resolve("air", "test:unknown"));
+        final var replaced = storage.snapshot(resources(lower, upper, clear));
+        assertEquals(new FogState.Distance(0, 32, 0xFF0000, false), replaced.resolve("air", "the_end"));
+        assertNull(replaced.resolve("air", "test:unknown"));
+        assertEquals(48, first.resolve("air", "the_end").end());
     }
 
-    private static ResourcePackStorage resources(final FogDefinitions definitions, final Map<String, BiomeDefinitions.BiomeDefinition> bindings) {
+    private static String fog(final String identifier, final String medium, final int end, final String color) {
+        return """
+                {"minecraft:fog_settings":{"description":{"identifier":"%s"},"distance":{"%s":
+                {"fog_color":"%s","fog_start":0,"fog_end":%d,"render_distance_type":"fixed"}}}}
+                """.formatted(identifier, medium, color, end);
+    }
+
+    private static ResourcePack pack(final String biomes) {
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID()
+                + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
+        content.putString("biomes_client.json", "{\"biomes\":" + biomes + "}");
+        return new ResourcePack(content);
+    }
+
+    private static ResourcePackStorage resources(final ResourcePack... packs) {
+        final var resources = mock(ResourcePackStorage.class);
+        when(resources.getPackStackBottomToTop()).thenReturn(List.of(packs));
+        when(resources.getBaseGameVersion()).thenReturn(BaseGameVersion.CURRENT);
+        for (ResourcePack pack : packs) {
+            when(resources.isServerPack(pack)).thenReturn(true);
+        }
+        final var biomes = new BiomeDefinitions(resources);
+        final var fogs = new FogDefinitions(resources);
+        when(resources.getBiomes()).thenReturn(biomes);
+        when(resources.getFogs()).thenReturn(fogs);
+        return resources;
+    }
+
+    private static ResourcePackStorage resources(final FogDefinitions definitions, final Map<String, List<String>> bindings) {
         final var resources = mock(ResourcePackStorage.class);
         final var biomes = mock(BiomeDefinitions.class);
         when(resources.getFogs()).thenReturn(definitions);
         when(resources.getBiomes()).thenReturn(biomes);
-        when(biomes.biomes()).thenReturn(bindings);
+        when(biomes.fogBindings()).thenReturn(bindings);
         return resources;
     }
 

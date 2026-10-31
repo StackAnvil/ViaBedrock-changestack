@@ -30,6 +30,8 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
     private long inFlight;
     private long requestedSince;
     private long nativeOpening;
+    private long nativeGeneration;
+    private InventoryTracker nativeInventory;
     private boolean advertised;
 
     public PlayerInventoryScreenTracker(final UserConnection user) {
@@ -74,11 +76,16 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
             this.latestOpening = request.opening();
             this.requested = true;
             this.requestedSince = System.nanoTime();
+            final var presentation = this.user().get(NativePlayerRecipeState.class);
+            if (presentation != null) {
+                presentation.openPlayer(this.latestOpening);
+            }
         } else {
             if (request.opening() != this.latestOpening || !this.requested) {
                 return;
             }
             this.requested = false;
+            this.closePresentation();
             this.requests().clearQueuedScreenInteractions();
         }
         this.service();
@@ -95,7 +102,22 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
 
     public boolean acceptsClicks() {
         return this.requested && (this.inFlight == this.latestOpening
-                || this.nativeOpening == this.latestOpening && this.inventory().getCurrentContainer() instanceof InventoryContainer);
+                || this.acknowledgedContainer(this.latestOpening) != null);
+    }
+
+    /** Presentation reads do not imply permission to submit an item request. */
+    public boolean ownsPresentation(final long opening) {
+        final var inventory = this.inventory();
+        return opening > 0 && this.requested && opening == this.latestOpening && this.enabled()
+                && !inventory.isNonInventoryScreenOpen()
+                && (inventory.getCurrentContainer() == null || inventory.getCurrentContainer() instanceof InventoryContainer);
+    }
+
+    public InventoryContainer acknowledgedContainer(final long opening) {
+        final var inventory = this.inventory();
+        return opening != 0 && this.nativeOpening == opening && this.nativeGeneration != 0
+                && inventory == this.nativeInventory && inventory.currentContainerGeneration() == this.nativeGeneration
+                && inventory.getCurrentContainer() instanceof InventoryContainer owner ? owner : null;
     }
 
     /** Called after the native container is installed, before any queued Java clicks are replayed. */
@@ -106,6 +128,8 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
         final long opening = this.inFlight;
         this.inFlight = 0;
         this.nativeOpening = opening;
+        this.nativeInventory = this.inventory();
+        this.nativeGeneration = this.nativeInventory.currentContainerGeneration();
         if (this.enabled() && this.requested && opening == this.latestOpening) {
             this.requests().keepPlayerInventoryOpen();
             return;
@@ -119,6 +143,8 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
     public void closed(final boolean serverInitiated) {
         final long opening = this.nativeOpening;
         this.nativeOpening = 0;
+        this.nativeGeneration = 0;
+        this.nativeInventory = null;
         if (serverInitiated && opening != 0 && opening == this.latestOpening) {
             this.retire();
         }
@@ -128,6 +154,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
     public void retire() {
         if (this.requested) {
             this.requested = false;
+            this.closePresentation();
             if (this.enabled()) {
                 final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
                 packet.write(Types.STRING, PlayerInventoryScreenClose.CHANNEL);
@@ -142,6 +169,8 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
     public void recovering() {
         this.retire();
         this.nativeOpening = 0;
+        this.nativeGeneration = 0;
+        this.nativeInventory = null;
     }
 
     public void tick(final long now) {
@@ -177,6 +206,8 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
         if (inventory.getCurrentContainer() instanceof InventoryContainer) {
             // A temporary offhand opening can become the actual installed player screen.
             this.nativeOpening = this.latestOpening;
+            this.nativeInventory = inventory;
+            this.nativeGeneration = inventory.currentContainerGeneration();
             return;
         }
         final boolean send = this.requests().beginInventoryOpen();
@@ -189,6 +220,13 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
         packet.write(BedrockTypes.UNSIGNED_VAR_LONG, this.user().get(EntityTracker.class).getClientPlayer().runtimeId());
         packet.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
         packet.sendToServer(BedrockProtocol.class);
+    }
+
+    private void closePresentation() {
+        final var presentation = this.user().get(NativePlayerRecipeState.class);
+        if (presentation != null) {
+            presentation.closePlayer(this.latestOpening);
+        }
     }
 
     private InventoryTracker inventory() {

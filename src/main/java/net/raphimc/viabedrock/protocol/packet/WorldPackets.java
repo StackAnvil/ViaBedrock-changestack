@@ -757,6 +757,7 @@ public final class WorldPackets {
     static List<JavaClockUpdate> initialClockUpdates(final WorldClockTracker tracker, final CompoundTag registry,
                                                     final int clientTick, final long gameTime, final long legacyTime, final boolean legacyRunning) {
         final List<JavaClockUpdate> updates = new ArrayList<>();
+        tracker.updateDayCycle(gameTime, clientTick, legacyRunning);
         for (WorldClockTracker.ClockUpdate update : tracker.currentClocks(clientTick)) {
             final int id = javaWorldClockId(registry, update.name());
             if (id >= 0) {
@@ -777,11 +778,16 @@ public final class WorldPackets {
         return player != null ? player.age() : 0;
     }
 
-    public static void updateLegacyDayCycle(final UserConnection user, final boolean running) {
+    public static void updateDayCycle(final UserConnection user, final boolean running) {
         final long gameTime = currentJavaGameTime(user);
-        user.get(WorldClockTracker.class).updateLegacyDayCycle(gameTime, running).ifPresent(update -> {
+        user.get(WorldClockTracker.class).updateDayCycle(gameTime, currentClientTick(user), running).ifPresent(update -> {
+            final CompoundTag registry = user.get(GameSessionStorage.class).getJavaRegistries().getCompoundTag(RegistryKeys.WORLD_CLOCK);
+            final int id = javaWorldClockId(registry, update.name());
+            if (id < 0) {
+                return;
+            }
             final PacketWrapper setTime = PacketWrapper.create(ClientboundPackets26_3.SET_TIME, user);
-            writeJavaTime(setTime, gameTime, List.of(new JavaClockUpdate(0, update.time(), !update.paused())));
+            writeJavaTime(setTime, gameTime, List.of(new JavaClockUpdate(id, update.time(), !update.paused())));
             setTime.send(BedrockProtocol.class);
         });
     }

@@ -17,6 +17,9 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
+import net.raphimc.viabedrock.protocol.storage.NativePlayerRecipeState;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
 import net.raphimc.viabedrock.protocol.storage.PlayerInventoryScreenTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
@@ -211,6 +214,25 @@ public final class MultiStatePackets {
                     screens.request(wrapper.read(PlayerInventoryScreenRequest.TYPE));
                 } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
                     // Invalid messages cannot own a native opening or close another screen.
+                }
+            }
+            return;
+        }
+        if (channel.equals(NativePlayerInventoryAction.CHANNEL)) {
+            final var state = wrapper.user().get(NativePlayerRecipeState.class);
+            if (state != null && state.actionsEnabled()) {
+                try {
+                    final var action = wrapper.read(NativePlayerInventoryAction.TYPE);
+                    final boolean accepted = state.handleAction(action);
+                    state.tick();
+                    final var message = state.publication();
+                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    result.write(Types.STRING, NativePlayerInventoryResult.CHANNEL);
+                    result.write(NativePlayerInventoryResult.TYPE, new NativePlayerInventoryResult(action.opening(), action.generation(),
+                            action.request(), message == null ? 0 : message.revision(), accepted));
+                    result.send(BedrockProtocol.class);
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid or stale controls cannot choose a replacement opening's recipe.
                 }
             }
             return;

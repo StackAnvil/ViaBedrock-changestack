@@ -67,7 +67,7 @@ public class GameRulesStorage extends StoredObject {
                     } else if (gameRule.name().equalsIgnoreCase("doLimitedCrafting")) {
                         PacketFactory.sendJavaGameEvent(this.user(), GameEventType.LIMITED_CRAFTING, (boolean) gameRule.value() ? 1F : 0F);
                     } else if (gameRule.name().equalsIgnoreCase("doDayLightCycle")) {
-                        WorldPackets.updateLegacyDayCycle(this.user(), (boolean) gameRule.value());
+                        WorldPackets.updateDayCycle(this.user(), (boolean) gameRule.value());
                     }
                 }
             }

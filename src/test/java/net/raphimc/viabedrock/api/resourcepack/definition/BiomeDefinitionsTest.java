@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -43,10 +44,88 @@ class BiomeDefinitionsTest {
         assertNotSame(definitions.get("the_end"), definitions.get("test:the_end"));
     }
 
+    @Test
+    void legacyInheritanceMergesMediaWhileReplacementFallsThroughToDataDefault() {
+        final var lower = legacyPack("""
+                {"default":{"fog_identifier":"test:green","remove_all_prior_fog":true},
+                 "the_end":{"fog_identifier":"test:blue"},
+                 "minecraft:plains":{"fog_identifier":"test:blue"}}
+                """);
+        final var higher = legacyPack("""
+                {"minecraft:the_end":{"fog_identifier":"test:water","inherit_from_prior_fog":true},
+                 "plains":{"fog_identifier":"test:water"}}
+                """);
+        lower.content().putString("fogs/blue.json", fog("test:blue", "air", "#0000FF"));
+        lower.content().putString("fogs/green.json", fog("test:green", "air", "#00FF00"));
+        higher.content().putString("fogs/water.json", fog("test:water", "water", "#00FF00"));
+        final var storage = storage(lower, higher);
+        final var definitions = new BiomeDefinitions(storage);
+        final var fogs = new FogDefinitions(storage);
+        assertEquals(0x0000FF, fogs.resolve(definitions.fogBindings().get("minecraft:the_end")).colors().get("air"));
+        assertEquals(0x00FF00, fogs.resolve(definitions.fogBindings().get("minecraft:the_end")).colors().get("water"));
+        assertFalse(fogs.resolve(definitions.fogBindings().get("minecraft:plains")).colors().containsKey("air"));
+        assertEquals(0x00FF00, fogs.resolve(definitions.defaultFog()).colors().get("air"));
+    }
+
+    @Test
+    void clearingLegacyFogExposesModernBindingWithoutDiscardingModernMetadata() {
+        final var lower = legacyPack("""
+                {"default":{"fog_identifier":"test:default"},"the_end":{"fog_identifier":"test:legacy"}}
+                """);
+        final var modern = pack("minecraft:the_end", "test:modern", 0x112233, 0x445566);
+        assertEquals(List.of("test:legacy"), definitions(lower, modern).fogBindings().get("minecraft:the_end"));
+        final var clear = legacyPack("""
+                {"minecraft:default":{"fog_identifier":"test:biome"},
+                 "default":{"remove_all_prior_fog":true,"fog_identifier":"test:new_default"}}
+                """);
+        final var cleared = definitions(lower, modern, clear);
+        assertEquals(List.of("test:modern"), cleared.fogBindings().get("minecraft:the_end"));
+        assertEquals(0x112233, cleared.get("the_end").skyColor());
+        assertEquals(List.of("test:new_default"), cleared.defaultFog());
+        assertEquals(List.of("test:biome"), cleared.fogBindings().get("minecraft:default"));
+        assertThrows(UnsupportedOperationException.class, () -> cleared.fogBindings().clear());
+        assertThrows(UnsupportedOperationException.class, () -> cleared.defaultFog().add("test:other"));
+    }
+
+    @Test
+    void vanillaLegacyFogStopsAtClientBiomeCutoffWhileServerLegacyFogStillLoads() {
+        final var builtin = legacyPack("{\"the_end\":{\"fog_identifier\":\"test:builtin\"}}");
+        final var storage = storage(builtin);
+        when(storage.isServerPack(builtin)).thenReturn(false);
+        when(storage.getBaseGameVersion()).thenReturn(BaseGameVersion.parse("1.21.39"));
+        assertEquals(List.of("test:builtin"), new BiomeDefinitions(storage).fogBindings().get("minecraft:the_end"));
+        when(storage.getBaseGameVersion()).thenReturn(BaseGameVersion.parse("1.21.40"));
+        assertTrue(new BiomeDefinitions(storage).fogBindings().isEmpty());
+        when(storage.isServerPack(builtin)).thenReturn(true);
+        assertEquals(List.of("test:builtin"), new BiomeDefinitions(storage).fogBindings().get("minecraft:the_end"));
+    }
+
+    private static String fog(final String identifier, final String medium, final String color) {
+        return """
+                {"minecraft:fog_settings":{"description":{"identifier":"%s"},"distance":{"%s":{"fog_color":"%s"}}}}
+                """.formatted(identifier, medium, color);
+    }
+
+    private static ResourcePack legacyPack(final String biomes) {
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID()
+                + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
+        content.putString("biomes_client.json", "{\"biomes\":" + biomes + "}");
+        return new ResourcePack(content);
+    }
+
     private static BiomeDefinitions definitions(final ResourcePack... layers) {
+        return new BiomeDefinitions(storage(layers));
+    }
+
+    private static ResourcePackStorage storage(final ResourcePack... layers) {
         final var storage = mock(ResourcePackStorage.class);
         when(storage.getPackStackBottomToTop()).thenReturn(List.of(layers));
-        return new BiomeDefinitions(storage);
+        when(storage.getBaseGameVersion()).thenReturn(BaseGameVersion.CURRENT);
+        for (ResourcePack layer : layers) {
+            when(storage.isServerPack(layer)).thenReturn(true);
+        }
+        return storage;
     }
 
     private static ResourcePack pack(final String identifier, final String fog, final int sky, final int water) {

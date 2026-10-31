@@ -44,6 +44,33 @@ class NativeRecipeCounterTest {
         assertThrows(IllegalArgumentException.class, () -> NativeRecipeCounter.count(recipe(2, true), List.of(), ignored -> 0));
     }
 
+    @Test
+    void candidatePrioritySpendsSharedDescriptorsBeforeLaterOutputRecipes() {
+        final var sources = List.of(new NativeRecipeCounter.Source(ContainerEnumName.HotbarContainer,
+                List.of(new BedrockItem(1, (short) 0, (byte) 5), new BedrockItem(2, (short) 0, (byte) 3))));
+        final var any = new NativeRecipeCounter.Candidate(10, false, recipe(1, false));
+        final var specific = new NativeRecipeCounter.Candidate(0, false, new NativeRecipeCounter.Recipe() {
+            @Override
+            public int ingredientCount() {
+                return 1;
+            }
+
+            @Override
+            public boolean emptyIngredient(final int index) {
+                return false;
+            }
+
+            @Override
+            public boolean matchesIngredient(final int index, final BedrockItem item) {
+                return item.identifier() == 1;
+            }
+        });
+        final var quantity = NativeRecipeCounter.quantity(List.of(
+                new NativeRecipeCounter.Production(any, 1), new NativeRecipeCounter.Production(specific, 4)), sources, BedrockItem::identifier);
+        assertEquals(new NativeRecipeCounter.Quantity(23, 8), quantity);
+        assertEquals(5, sources.getFirst().items().getFirst().amount());
+    }
+
     private static NativeRecipeCounter.Recipe recipe(final int count, final boolean empty) {
         return new NativeRecipeCounter.Recipe() {
             @Override

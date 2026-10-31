@@ -190,6 +190,10 @@ public final class JsonUiProgram {
         return this.customizedFiles.contains(file);
     }
 
+    JsonElement textComponent(final String text) {
+        return TextUtil.textComponentToGson(TextUtil.stringToTextComponent(text, this.formattingColors));
+    }
+
     String translate(final String key) {
         return this.translator.apply(key);
     }
@@ -1007,6 +1011,10 @@ public final class JsonUiProgram {
                     ? resolveValue(control.get("propagate_alpha"), values, 0) : new JsonPrimitive(false));
             final Set<String> bound = this.bind(control, values, selectedScope);
             this.controls.put(name, new HashMap<>(values));
+            final String toggleAlias = UiExpression.text(resolveValue(control.get("toggle_view_binding_name"), values, 0));
+            if (!toggleAlias.isEmpty()) {
+                this.controls.put(toggleAlias, new HashMap<>(values));
+            }
             if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
                 return null;
             }
@@ -1021,7 +1029,7 @@ public final class JsonUiProgram {
                 }
                 node.add(entry.getKey(), resolveValue(entry.getValue(), values, 0));
             }
-            for (final String property : List.of("text", "hover_text", "texture", "texture_file_system", "visible", "enabled", "alpha", "clip_ratio", "collection_length", "maximum_grid_items", "toggle_state", "slider_value", "slider_steps", "slider_text", "text_edit_box_text", "item_id_aux", "touch_progress_bar_visible", "progress_bar_visible", "progress_bar_total_amount", "progress_bar_current_amount", "disabled_filter_visible")) {
+            for (final String property : List.of("text", "hover_text", "texture", "texture_file_system", "visible", "enabled", "alpha", "clip_ratio", "collection_length", "maximum_grid_items", "toggle_state", "slider_value", "slider_steps", "slider_text", "text_edit_box_text", "item_id_aux", "touch_progress_bar_visible", "progress_bar_visible", "progress_bar_total_amount", "progress_bar_current_amount", "disabled_filter_visible", "filtered_light_multiplier")) {
                 if (values.containsKey("#" + property) && (bound.contains("#" + property)
                         || property.equals("collection_length") && control.has(property)
                         || Set.of("visible", "enabled", "alpha").contains(property))) {

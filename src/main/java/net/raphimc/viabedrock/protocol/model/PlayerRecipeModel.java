@@ -5,14 +5,12 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
-import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
-import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import java.util.Arrays;
 import java.util.Objects;
@@ -21,13 +19,10 @@ import java.util.Objects;
 public final class PlayerRecipeModel {
 
     private final CraftingDataTracker recipes;
-    private final UserConnection user;
-    private final InventoryTracker inventory;
-    private final Container owner;
-    private final long generation;
+    private final PlayerRecipeContext owner;
     private final boolean categoryGrouping;
     private final boolean includeCursor;
-    private final CreativeInventoryModel collections;
+    private CreativeInventoryModel collections;
     private CraftingDataTracker.PlayerRecipeSearch search;
     private boolean filtering;
     private byte[] query;
@@ -36,21 +31,29 @@ public final class PlayerRecipeModel {
     /** Filtering is the effective backend policy; profile preferences belong to the screen controller. */
     public PlayerRecipeModel(final ItemRewriter items, final CraftingDataTracker recipes, final Container owner,
                              final boolean filtering, final boolean includeCursor, final byte[] query) {
+        this(items, recipes, PlayerRecipeContext.forContainer(items.user(), owner), filtering, includeCursor, query);
+    }
+
+    public PlayerRecipeModel(final ItemRewriter items, final CraftingDataTracker recipes, final PlayerRecipeContext owner,
+                             final boolean filtering, final boolean includeCursor, final byte[] query) {
         Objects.requireNonNull(items);
-        this.user = items.user();
-        this.inventory = Objects.requireNonNull(this.user.get(InventoryTracker.class));
         this.recipes = Objects.requireNonNull(recipes);
         this.owner = Objects.requireNonNull(owner);
-        this.generation = this.inventory.currentContainerGeneration();
         this.requireCurrentOwner();
         this.query = query.clone();
         this.categoryGrouping = items.user().get(EntityTracker.class).getClientPlayer().abilities().getBooleanValue(AbilitiesIndex.Instabuild);
         this.includeCursor = includeCursor;
         this.reinstallPolicies(filtering);
+        this.replaceCatalog(items);
+    }
+
+    /** New catalog sources do not reconstruct the backend or recapture its installed ability policies. */
+    public void replaceCatalog(final ItemRewriter items) {
+        this.requireCurrentOwner();
         this.collections = items.creativeInventoryModel(this::availability);
     }
 
-    private int availability(final CreativeInventoryModel.View view, final BedrockItem output) {
+    public int availability(final CreativeInventoryModel.View view, final BedrockItem output) {
         this.requireCurrentOwner();
         return view == CreativeInventoryModel.View.SEARCH
                 ? this.search.availability(output, this.selectedOutput, this.owner, this.filtering, this.includeCursor)
@@ -101,6 +104,12 @@ public final class PlayerRecipeModel {
         this.selectedOutput = Objects.requireNonNull(output).copy();
     }
 
+    /** Native count text reads output quantity, never the collection's availability state. */
+    public int outputCount(final BedrockItem output) {
+        this.requireCurrentOwner();
+        return this.recipes.playerRecipeOutputCount(output, this.owner, this.includeCursor);
+    }
+
     public BedrockItem selectedOutput() {
         return this.selectedOutput.copy();
     }
@@ -110,10 +119,7 @@ public final class PlayerRecipeModel {
     }
 
     private void requireCurrentOwner() {
-        if (this.user.get(InventoryTracker.class) != this.inventory || this.inventory.getCurrentContainer() != this.owner
-                || this.generation == 0 || this.inventory.currentContainerGeneration() != this.generation) {
-            throw new IllegalStateException("Player recipe model belongs to a retired inventory opening");
-        }
+        this.owner.requireCurrent();
     }
 
 }

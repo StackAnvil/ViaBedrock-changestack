@@ -33,6 +33,7 @@ final class ItemDefinitionProperties {
     private final BaseGameVersion minimumBaseGameVersion;
     private final List<CompoundTag> updates = new ArrayList<>();
     private ItemStackingProperties stacking;
+    private ItemStorageProperties storage = ItemStorageProperties.NONE;
     private ItemCookingProperties cooking;
     private ItemFoodProperties food = ItemFoodProperties.NONE;
     private ItemBlockPlacer blockPlacer;
@@ -69,6 +70,7 @@ final class ItemDefinitionProperties {
         this.updates.add(components.copy());
         this.food = this.food.withComponentData(components);
         this.stacking = this.stacking.withComponentData(components);
+        this.storage = this.storage.withComponentData(components);
         this.cooking = this.component() ? this.cooking.withComponentItemData(components, this.identifier, resolveBlock)
                 : this.cooking.withLegacyItemData(components, resolveBlock);
         if (this.component()) {
@@ -195,6 +197,10 @@ final class ItemDefinitionProperties {
 
     int category() {
         return this.category;
+    }
+
+    ItemStorageProperties storage() {
+        return this.storage;
     }
 
     void category(final int category) {

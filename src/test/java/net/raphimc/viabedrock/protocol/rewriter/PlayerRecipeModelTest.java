@@ -11,6 +11,13 @@ import com.viaversion.viaversion.api.data.FullMappings;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
+import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
+import net.raphimc.viabedrock.protocol.model.InventoryOptions;
+import net.raphimc.viabedrock.protocol.storage.InventoryOptionsStorage;
+import net.raphimc.viabedrock.protocol.storage.NativePlayerRecipeState;
+import net.raphimc.viabedrock.protocol.storage.PlayerInventoryScreenTracker;
 import net.raphimc.viabedrock.api.resourcepack.ui.RecipeCollection;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
@@ -25,6 +32,9 @@ import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -45,6 +55,31 @@ import static org.mockito.Mockito.*;
 class PlayerRecipeModelTest {
 
     private static final int IDENTIFIER = 30001;
+
+    @Test
+    void outputCountReadsCurrentSourcesAndGameModeIndependentlyOfInstabuild() throws Exception {
+        final var context = context(false, false);
+        final var user = context.items.user();
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        final var session = mock(GameSessionStorage.class);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        when(session.getLevelGameType()).thenReturn(GameType.Survival);
+        when(player.gameType()).thenReturn(GameType.Survival);
+        final var output = new BedrockItem(IDENTIFIER);
+        assertEquals(3, context.model.outputCount(output));
+        context.inventory.inventory().getInventoryContainer().setItem(9, new BedrockItem(IDENTIFIER, (short) 0, (byte) 8));
+        assertEquals(8, context.model.outputCount(output));
+        when(player.gameType()).thenReturn(GameType.Creative);
+        assertEquals(1, context.model.outputCount(output));
+        when(player.gameType()).thenReturn(GameType.Default);
+        when(session.getLevelGameType()).thenReturn(GameType.Creative);
+        assertEquals(1, context.model.outputCount(output));
+        when(player.gameType()).thenReturn(GameType.Undefined);
+        assertEquals(8, context.model.outputCount(output));
+        context.inventory.inventory().setCurrentContainerClosed(false);
+        context.inventory.inventory().setCurrentContainer(context.inventory.owner());
+        assertThrows(IllegalStateException.class, () -> context.model.outputCount(output));
+    }
 
     @Test
     void rawChangesClearOwnedSelectionAndImmediatelyRefreshOnlySearch() throws Exception {
@@ -174,6 +209,143 @@ class PlayerRecipeModelTest {
         return count;
     }
 
+    @Test
+    void installedPendingScreenCountsRealPlayerSourcesWithoutGrantingItemAuthority() throws Exception {
+        final var f = installed(false, true);
+        f.screens.request(new PlayerInventoryScreenRequest(1, true));
+        final var model = f.state.model();
+        assertNotNull(model);
+        assertNull(f.context.inventory.inventory().getCurrentContainer());
+        assertNull(f.screens.acknowledgedContainer(1));
+        assertThrows(IllegalStateException.class, () -> f.context.inventory.inventory().craftingSources(f.context.inventory.owner(), true));
+        for (int tick = 0; tick < 20; tick++) {
+            f.state.tick();
+        }
+        assertTrue(model.collections().ready());
+        final var collection = model.collections().collection(CreativeInventoryModel.View.SEARCH);
+        assertEquals(1, collection.snapshot().eligibleCount());
+        f.context.inventory.inventory().getInventoryContainer().setItem(9, BedrockItem.empty());
+        f.state.tick();
+        assertEquals(0, collection.snapshot().eligibleCount());
+        f.context.inventory.inventory().getHudContainer().setItem(0, new BedrockItem(IDENTIFIER));
+        f.state.tick();
+        assertEquals(1, collection.snapshot().eligibleCount());
+        assertNull(f.screens.acknowledgedContainer(1));
+    }
+
+    @Test
+    void acknowledgmentKeepsTheInstalledModelsCapturedSearchPolicyAndSelection() throws Exception {
+        final var f = installed(true, false);
+        f.screens.request(new PlayerInventoryScreenRequest(1, true));
+        final var model = f.state.model();
+        for (int tick = 0; tick < 20; tick++) {
+            f.state.tick();
+        }
+        f.context.abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Instabuild, false);
+        model.selectOutput(new BedrockItem(IDENTIFIER));
+        f.acknowledge();
+        assertSame(model, f.state.model());
+        assertFalse(model.selectedOutput().isEmpty());
+        assertNotNull(f.screens.acknowledgedContainer(1));
+        assertTrue(model.updateQuery("on"));
+        final var collection = model.collections().collection(CreativeInventoryModel.View.SEARCH);
+        assertEquals(4, collection.snapshot().eligibleCount());
+        model.reinstallPolicies(false);
+        model.refresh(CreativeInventoryModel.View.SEARCH, false);
+        assertEquals(0, collection.snapshot().eligibleCount());
+    }
+
+    @Test
+    void lateAcknowledgmentCannotClaimTheReplacementPresentation() throws Exception {
+        final var f = installed(false, false);
+        f.screens.request(new PlayerInventoryScreenRequest(1, true));
+        final var retired = f.state.model();
+        f.screens.request(new PlayerInventoryScreenRequest(1, false));
+        f.screens.request(new PlayerInventoryScreenRequest(2, true));
+        final var replacement = f.state.model();
+        assertNotSame(retired, replacement);
+        assertThrows(IllegalStateException.class, () -> retired.tick(5));
+        f.acknowledge();
+        assertSame(replacement, f.state.model());
+        assertFalse(f.screens.acceptsClicks());
+        assertNull(f.screens.acknowledgedContainer(2));
+        f.context.inventory.inventory().setCurrentContainerClosed(false);
+        f.acknowledge();
+        assertSame(replacement, f.state.model());
+        assertTrue(f.screens.acceptsClicks());
+        f.screens.request(new PlayerInventoryScreenRequest(2, false));
+        assertNull(f.state.model());
+        assertThrows(IllegalStateException.class, () -> replacement.updateQuery("stone"));
+    }
+
+    @Test
+    void profileArrivalAndCatalogReplacementKeepTheBackendAndItsOwnedQuery() throws Exception {
+        final var f = installed(true, false);
+        final var options = new InventoryOptionsStorage();
+        when(f.context.items.user().get(InventoryOptionsStorage.class)).thenReturn(options);
+        f.screens.request(new PlayerInventoryScreenRequest(1, true));
+        final var model = f.state.model();
+        for (int tick = 0; tick < 20; tick++) {
+            f.state.tick();
+        }
+        model.updateQuery("on");
+        model.selectOutput(new BedrockItem(IDENTIFIER));
+        assertNull(f.state.preferences());
+        assertEquals(1, model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().eligibleCount());
+        options.applyInventory(new InventoryOptions(5, 0, false, 2, 2), false);
+        f.state.tick();
+        assertSame(model, f.state.model());
+        assertEquals(4, model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().eligibleCount());
+        assertFalse(model.selectedOutput().isEmpty());
+        f.context.abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Instabuild, false);
+        final var catalog = f.context.items.creativeCatalog();
+        f.context.items.setCreativeCatalog(catalog.groups(), catalog.entries().reversed());
+        for (int tick = 0; tick < 20; tick++) {
+            f.state.tick();
+        }
+        assertSame(model, f.state.model());
+        assertArrayEquals(NbtUtf8.encode("on"), model.query());
+        assertFalse(model.selectedOutput().isEmpty());
+        assertEquals(4, model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().eligibleCount());
+        assertEquals(3, model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().ordered().getFirst().item().data());
+    }
+
+    @Test
+    void workbenchReopeningReplacesTheModelWhenTheContainerObjectIsReused() throws Exception {
+        final var f = installed(false, false);
+        final var inventory = f.context.inventory.inventory();
+        f.screens.request(new PlayerInventoryScreenRequest(1, true));
+        final var player = f.state.model();
+        final var workbench = new CraftingTableContainer(f.context.items.user(), (byte) 5, null, null);
+        inventory.setCurrentContainer(workbench);
+        final var retired = f.state.model();
+        assertNotNull(retired);
+        assertThrows(IllegalStateException.class, () -> player.tick(5));
+        f.screens.request(new PlayerInventoryScreenRequest(1, false));
+        assertSame(retired, f.state.model());
+        inventory.setCurrentContainerClosed(false);
+        assertNull(f.state.model());
+        inventory.setCurrentContainer(workbench);
+        assertNotNull(f.state.model());
+        assertNotSame(retired, f.state.model());
+        assertThrows(IllegalStateException.class, () -> retired.tick(5));
+    }
+
+    private static Installed installed(final boolean instabuild, final boolean filtering) throws Exception {
+        final var context = context(instabuild, filtering);
+        final var user = context.items.user();
+        context.inventory.inventory().setCurrentContainerClosed(false);
+        final var screens = spy(new PlayerInventoryScreenTracker(user));
+        doReturn(true).when(screens).enabled();
+        when(user.get(PlayerInventoryScreenTracker.class)).thenReturn(screens);
+        final var options = new InventoryOptionsStorage();
+        options.applyInventory(new InventoryOptions(5, 0, filtering, 2, 2), false);
+        when(user.get(InventoryOptionsStorage.class)).thenReturn(options);
+        final var state = new NativePlayerRecipeState(user);
+        when(user.get(NativePlayerRecipeState.class)).thenReturn(state);
+        return new Installed(context, screens, state);
+    }
+
     private static void populate(final PlayerRecipeModel model) {
         for (int frame = 0; frame < 20 && !model.collections().ready(); frame++) {
             model.tick(6);
@@ -223,6 +395,15 @@ class PlayerRecipeModelTest {
         lookup.setAccessible(true);
         lookup.set(data, mock(FullMappings.class));
         return new StructuredItem(1, 1, data);
+    }
+
+    private record Installed(Context context, PlayerInventoryScreenTracker screens, NativePlayerRecipeState state) {
+        private void acknowledge() {
+            final var owner = new InventoryContainer(this.context.items.user(), (byte) 0, null,
+                    this.context.inventory.inventory().getInventoryContainer());
+            this.context.inventory.inventory().setCurrentContainer(owner);
+            this.screens.opened();
+        }
     }
 
     private record Context(PlayerRecipeAvailabilityTest.Context inventory, ItemRewriter items, PlayerAbilities abilities,

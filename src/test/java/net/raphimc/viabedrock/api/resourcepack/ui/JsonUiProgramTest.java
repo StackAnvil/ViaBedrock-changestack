@@ -40,6 +40,38 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void aViewBindingReadsTheNamedToggleAliasInsteadOfItsOwnPropertyBag() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","controls":[
+                  {"selector":{"type":"toggle","toggle_view_binding_name":"selected_topic",
+                    "property_bag":{"#toggle_state":true}}},
+                  {"topic":{"type":"panel","property_bag":{"#toggle_state":false},"bindings":[
+                    {"binding_type":"view","source_control_name":"selected_topic",
+                      "source_property_name":"#toggle_state","target_property_name":"#visible"}]}}
+                ]}}
+                """);
+        final var root = ui.resolve("example.root", new Bindings()).root();
+        assertTrue(root.getAsJsonArray("children").get(1).getAsJsonObject().get("visible").getAsBoolean());
+    }
+
+    @Test
+    void itemFilterBindingsSurviveProgramTransportWithoutReplacingOpacity() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"custom","renderer":"inventory_item_renderer","alpha":0.7,
+                 "bindings":[{"binding_name":"#unavailable","binding_name_override":"#disabled_filter_visible"},
+                   {"binding_name":"#filter","binding_name_override":"#filtered_light_multiplier"}]}}
+                """);
+        final var bindings = new Bindings();
+        bindings.globals().put("#unavailable", new JsonPrimitive(true));
+        bindings.globals().put("#filter", new JsonPrimitive(.63F));
+        final var node = ui.resolve("example.root", bindings).root();
+        assertTrue(node.get("disabled_filter_visible").getAsBoolean());
+        assertEquals(.63F, node.get("filtered_light_multiplier").getAsFloat());
+        assertEquals(.7F, node.get("alpha").getAsFloat());
+        assertEquals(node, JsonUiProgram.fromProgram(ui.export(Set.of("example.root"), new JsonObject())).resolve("example.root", bindings).root());
+    }
+
+    @Test
     void boundOpacityAndPropagationRemainLocalToEachControl() {
         final var ui = program("""
                 {"namespace":"example","root":{"type":"panel","alpha":0.9,"bindings":[

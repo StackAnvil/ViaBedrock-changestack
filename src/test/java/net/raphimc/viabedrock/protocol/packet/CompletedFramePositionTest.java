@@ -82,6 +82,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -919,8 +920,9 @@ class CompletedFramePositionTest {
             if (vehicleEnabled) {
                 this.channels.addChannels(List.of(VehiclePredictionContext.CHANNEL, NativeActorMessage.CURRENT_CHANNEL));
             }
-            this.player = this.tracker.addEntity(new ClientPlayerEntity(this.user, 1, UUID.randomUUID(),
-                    new PlayerAbilities(1, (byte) 0, (byte) 0)), false);
+            this.player = this.tracker.addEntity(spy(new ClientPlayerEntity(this.user, 1, UUID.randomUUID(),
+                    new PlayerAbilities(1, (byte) 0, (byte) 0))), false);
+            doNothing().when(this.player).sendInteractionRanges();
             if (spawned) {
                 this.player.setInitiallySpawned();
             }
