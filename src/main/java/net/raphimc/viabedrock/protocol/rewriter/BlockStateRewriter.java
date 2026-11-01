@@ -68,7 +68,7 @@ public class BlockStateRewriter implements StorableObject {
         this.blockStateIdMappings.defaultReturnValue(-1);
         this.legacyBlockStateIdMappings.defaultReturnValue(-1);
 
-        final List<BedrockBlockState> bedrockBlockStates = VanillaBlockStates.forServer(BedrockProtocol.MAPPINGS.getBedrockBlockStates(), blockProperties);
+        final List<BedrockBlockState> bedrockBlockStates = VanillaBlockStates.forServer(BedrockProtocol.MAPPINGS.getBedrockBlockStates(), blockProperties, BedrockProtocol.MAPPINGS.getBedrockDataDrivenBlocks());
         final Map<BlockState, Integer> javaBlockStates = BedrockProtocol.MAPPINGS.getJavaBlockStates();
         final Map<BlockState, BlockState> bedrockToJavaBlockStates = BedrockProtocol.MAPPINGS.getBedrockToJavaBlockStates();
         final Map<String, String> blockTags = BedrockProtocol.MAPPINGS.getBedrockCustomBlockTags();

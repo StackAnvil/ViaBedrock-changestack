@@ -27,6 +27,7 @@ The Java data generator and its setup steps are in [generator/README.md](generat
 
 ### data/bedrock/data_driven_blocks.nbt
 
+Upstream uses [the same data bytes](https://github.com/CloudburstMC/Data/blob/e5c84599b43b2670e9c22ae3d032f925a7d9590c/data_driven_blocks.nbt).
 Unmodified [CloudburstMC/Data snapshot](https://github.com/CloudburstMC/Data/blob/0021592b1a4253528bad1e1d8b537e306e097557/data_driven_blocks.nbt).
 Its SHA-256 is `6177d78243a36ec6e28d4b0d22df1fa3c191e0cd61082ab8c85df0b15a1e1d9d`.
 The bundled [Cloudburst data license](src/main/resources/META-INF/licenses/cloudburst-data.txt) covers this file.

@@ -106,6 +106,7 @@ public class BedrockMappingData extends MappingDataBase {
     private IntSet javaFluidBlockStates;
     private Int2IntMap javaPottedBlockStates;
     private Map<String, IntSet> javaHeightMapBlockStates;
+    private Set<String> dataDrivenBedrockBlocks;
     private byte[] javaBlockLightEmission;
     private byte[] javaBlockOpacity;
 
@@ -431,6 +432,12 @@ public class BedrockMappingData extends MappingDataBase {
                     blockStates.add(blockState);
                 }
                 this.javaHeightMapBlockStates.put(entry.getKey(), blockStates);
+            }
+
+            final CompoundTag dataDrivenBedrockBlocksTag = this.readNbt("bedrock/data_driven_blocks.nbt");
+            this.dataDrivenBedrockBlocks = new HashSet<>(dataDrivenBedrockBlocksTag.size());
+            for (Map.Entry<String, Tag> entry : dataDrivenBedrockBlocksTag.getValue().entrySet()) {
+                this.dataDrivenBedrockBlocks.add(entry.getKey());
             }
 
             this.loadBlockLightProperties();
@@ -1570,6 +1577,10 @@ public class BedrockMappingData extends MappingDataBase {
 
     public Map<String, IntSet> getJavaHeightMapBlockStates() {
         return this.javaHeightMapBlockStates;
+    }
+
+    public Set<String> getBedrockDataDrivenBlocks() {
+        return this.dataDrivenBedrockBlocks;
     }
 
     /** Light emission (0-15) of every java block state, indexed by java block state id. */
