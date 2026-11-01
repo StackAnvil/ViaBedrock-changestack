@@ -218,12 +218,12 @@ public final class MultiStatePackets {
             }
             return;
         }
-        if (channel.equals(NativePlayerInventoryAction.CHANNEL)) {
+        if (channel.equals(NativePlayerInventoryAction.CHANNEL) || channel.equals(NativePlayerInventoryAction.AUTO_DESTROY_CHANNEL)) {
             final var state = wrapper.user().get(NativePlayerRecipeState.class);
             if (state != null && state.actionsEnabled()) {
                 try {
                     final var action = wrapper.read(NativePlayerInventoryAction.TYPE);
-                    final boolean accepted = state.handleAction(action);
+                    final boolean accepted = action.channel().equals(channel) && state.handleAction(action);
                     state.tick();
                     final var message = state.publication();
                     final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());

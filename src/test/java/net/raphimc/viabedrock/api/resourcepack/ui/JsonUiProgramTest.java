@@ -40,6 +40,33 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void aFactoryOwnsGridPopulationAndTheBoundMaximumLimitsItsRows() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"grid","collection_name":"first",
+                  "grid_item_template":"cell","grid_rescaling_type":"horizontal",
+                  "factory":{"name":"buttons","control_name":"example.cell"},
+                  "property_bag":{"#collection_length":2,"#maximum_grid_items":1}},
+                 "cell":{"type":"label","size":["50%-2px",34],"text":"#caption"}}
+                """);
+        final var rows = ui.resolve("example.root", new Bindings()).root().getAsJsonArray("children");
+        assertEquals(1, rows.size());
+        assertEquals("first-0", rows.get(0).getAsJsonObject().get("text").getAsString());
+        assertEquals(JsonParser.parseString("[\"50%-2px\",34]"), rows.get(0).getAsJsonObject().get("size"));
+    }
+
+    @Test
+    void templateGridsHonorTheBoundMaximumWithoutFactories() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"grid","collection_name":"first",
+                  "grid_item_template":"cell","property_bag":{"#maximum_grid_items":1}},
+                 "cell":{"type":"label","text":"#caption"}}
+                """);
+        final var rows = ui.resolve("example.root", new Bindings()).root().getAsJsonArray("children");
+        assertEquals(1, rows.size());
+        assertEquals("first-0", rows.get(0).getAsJsonObject().get("text").getAsString());
+    }
+
+    @Test
     void aViewBindingReadsTheNamedToggleAliasInsteadOfItsOwnPropertyBag() {
         final var ui = program("""
                 {"namespace":"example","root":{"type":"panel","controls":[

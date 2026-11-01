@@ -55,6 +55,15 @@ class UiExpressionTest {
     }
 
     @Test
+    void authoredCaptionPredicatesAcceptRawFormattingValuesAndTrailingGroups() {
+        final var values = Map.<String, JsonElement>of("#caption", new JsonPrimitive("§a§rHeader"));
+        assertTrue(UiExpression.evaluate("(not((#caption - §a§r) = (#caption - ''))))", values).getAsBoolean());
+        assertEquals("Header", UiExpression.evaluate("((#caption) - (§a§r))", values).getAsString());
+        assertTrue(UiExpression.evaluate("(plain_value = plain_value)", values).getAsBoolean());
+        assertFalse(UiExpression.evaluate("(plain_value = another_value)", values).getAsBoolean());
+    }
+
+    @Test
     void boundsAndSyntaxCannotEscapeTheBindingEvaluator() {
         assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("(".repeat(65) + "1" + ")".repeat(65), Map.of()));
         assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("(1 / 0)", Map.of()));

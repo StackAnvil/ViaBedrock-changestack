@@ -24,7 +24,7 @@ public final class JsonUiResourceRewriter implements ResourcePackRewriter.Rewrit
     public static Content convert(final ResourcePackStorage storage) {
         final Content result = new InMemoryContent();
         for (final var entry : storage.getJsonUiProgram().textures().entrySet()) {
-            if (entry.getKey().endsWith(".png")) {
+            if (entry.getKey().endsWith(".png") || entry.getKey().endsWith(".jpg")) {
                 final String identifier = JsonUiProgram.textureId(entry.getKey());
                 result.put("assets/viabedrock/" + identifier.substring("viabedrock:".length()), entry.getValue());
             }

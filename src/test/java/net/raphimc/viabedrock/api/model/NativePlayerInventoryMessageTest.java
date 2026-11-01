@@ -140,6 +140,25 @@ class NativePlayerInventoryMessageTest {
     }
 
     @Test
+    void hotbarDestroyRoundTripsOnlyPermanentJavaHotbarSlots() {
+        for (final int target : List.of(36, 44)) {
+            final var action = new NativePlayerInventoryAction(0, 1, 2, 3, 4, NativePlayerInventoryAction.Kind.AUTO_DESTROY, target, "", null);
+            final var wire = Unpooled.buffer();
+            try {
+                NativePlayerInventoryAction.TYPE.write(wire, action);
+                assertEquals(action, NativePlayerInventoryAction.TYPE.read(wire));
+                assertFalse(wire.isReadable());
+            } finally {
+                wire.release();
+            }
+        }
+        for (final int target : List.of(-1, 0, 35, 45)) {
+            assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryAction(0, 1, 2, 3, 4,
+                    NativePlayerInventoryAction.Kind.AUTO_DESTROY, target, "", null));
+        }
+    }
+
+    @Test
     void coercedStateAndCrossFamilyOpeningsCannotBecomePresentations() {
         final var value = message();
         for (final String name : List.of("creative", "leftTab", "query")) {

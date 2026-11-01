@@ -9,6 +9,8 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventoryLeftTabIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventoryLayout;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -79,10 +81,15 @@ public final class PlayerInventoryUi {
     }
 
     public JsonObject resolve(final MenuView menu) {
+        return this.resolve(menu, null);
+    }
+
+    /** Non-null windows opt into local cell views while retaining the complete menu model. */
+    public JsonObject resolve(final MenuView menu, final Map<String, UiBindings.Window> windows) {
         if (this.workbench != null && this.workbench != menu.state.workbench) {
             throw new IllegalArgumentException("Player inventory program belongs to another family");
         }
-        final var resolved = this.program.resolve(host(menu.state.workbench), new Controller(menu));
+        final var resolved = this.program.resolve(host(menu.state.workbench), new Controller(menu, windows));
         if (resolved.root() == null || !resolved.missingTemplates().isEmpty()) {
             throw new IllegalArgumentException("Incomplete authored player inventory scene");
         }
@@ -265,10 +272,20 @@ public final class PlayerInventoryUi {
     private static final class Controller extends ContainerUi.Controller {
         private static final Set<String> RECIPE_ACTIONS = Set.of("button.recipe_select", "button.recipe_secondary", "button.recipe_tertiary");
         private final State state;
+        private final Map<String, UiBindings.Window> windows;
 
-        private Controller(final MenuView menu) {
+        private Controller(final MenuView menu, final Map<String, UiBindings.Window> windows) {
             super(menu.state.workbench ? 10 : 9, menu.slots, menu.cursor, new ContainerUi.Title("", false), true);
             this.state = menu.state;
+            this.windows = windows == null ? null : Map.copyOf(windows);
+            this.globals.put("$construction_index", new JsonPrimitive(InventoryLeftTabIndex.RecipeConstruction.getValue()));
+            this.globals.put("$equipment_index", new JsonPrimitive(InventoryLeftTabIndex.RecipeEquipment.getValue()));
+            this.globals.put("$items_index", new JsonPrimitive(InventoryLeftTabIndex.RecipeItems.getValue()));
+            this.globals.put("$nature_index", new JsonPrimitive(InventoryLeftTabIndex.RecipeNature.getValue()));
+            this.globals.put("$search_index", new JsonPrimitive(InventoryLeftTabIndex.RecipeSearch.getValue()));
+            this.globals.put("$survival_layout_index", new JsonPrimitive(InventoryLayout.InventoryOnly.getValue()));
+            this.globals.put("$recipe_book_layout_index", new JsonPrimitive(InventoryLayout.Default.getValue()));
+            this.globals.put("$creative_layout_index", new JsonPrimitive(InventoryLayout.RecipeBookOnly.getValue()));
             final Map<Integer, ContainerUi.Slot> slots = new HashMap<>();
             menu.slots.forEach(slot -> slots.put(slot.javaSlot(), slot));
             this.collections.put("crafting_input_items", collection(slots, 1, this.state.workbench ? 9 : 4));
@@ -316,6 +333,11 @@ public final class PlayerInventoryUi {
                         new JsonPrimitive(this.state.categoryCounts.get(index) > 0));
             }
             this.globals.put("#close_button_visible", new JsonPrimitive(true));
+        }
+
+        @Override
+        public Window window(final String key, final String collection, final Scope parent) {
+            return this.windows != null && collection.equals("recipe_book") ? this.windows.getOrDefault(key, new Window(0, 1)) : null;
         }
 
         @Override

@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
+import java.util.regex.Pattern;
 import java.util.zip.ZipInputStream;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -42,6 +43,7 @@ public final class JsonUiProgram {
     public static final int MAX_NODES = 8192;
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int MAX_FILE_BYTES = 1 << 20;
+    private static final Pattern BINDING_REFERENCE = Pattern.compile("[#$][A-Za-z_][A-Za-z0-9_]*");
     private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/redstone_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/hud_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
     private final Map<String, Definition> nativeDefinitions = new LinkedHashMap<>();
@@ -49,12 +51,15 @@ public final class JsonUiProgram {
     private volatile Map<String, JsonObject> nativeTemplates;
     private final Map<String, JsonElement> globals = new HashMap<>();
     private final Map<String, byte[]> textureFiles = new LinkedHashMap<>();
+    private final Set<String> jpegTextures = new LinkedHashSet<>();
     private final UiFonts fonts = new UiFonts();
     private final Set<String> customizedFiles = new HashSet<>();
     private final UnaryOperator<String> translator;
     private final Map<Character, Integer> formattingColors;
+    private final boolean nativeHurtPolicy;
 
     public JsonUiProgram(final ResourcePackStorage storage) {
+        this.nativeHurtPolicy = true;
         this.translator = storage.getTexts()::translate;
         this.formattingColors = storage.getTextFormatting().colors();
         final Map<String, byte[]> builtin = Builtins.FILES;
@@ -116,6 +121,12 @@ public final class JsonUiProgram {
 
     private JsonUiProgram(final List<Map<String, byte[]>> layers, final UnaryOperator<String> translator,
                          final Map<Character, Integer> formattingColors) {
+        this(layers, translator, formattingColors, true);
+    }
+
+    private JsonUiProgram(final List<Map<String, byte[]>> layers, final UnaryOperator<String> translator,
+                          final Map<Character, Integer> formattingColors, final boolean nativeHurtPolicy) {
+        this.nativeHurtPolicy = nativeHurtPolicy;
         this.translator = translator;
         this.formattingColors = formattingColors;
         for (final Map<String, byte[]> files : layers) {
@@ -152,8 +163,11 @@ public final class JsonUiProgram {
                 colors.put(entry.getKey().charAt(0), entry.getValue().getAsInt());
             });
         }
+        if (program.has("native_hurt_policy") && !new JsonPrimitive(1).equals(program.get("native_hurt_policy"))) {
+            throw new IllegalArgumentException("Unsupported native UI hurt policy");
+        }
         final JsonUiProgram ui = new JsonUiProgram(List.of(),
-                key -> translations.has(key) ? translations.get(key).getAsString() : key, Map.copyOf(colors));
+                key -> translations.has(key) ? translations.get(key).getAsString() : key, Map.copyOf(colors), program.has("native_hurt_policy"));
         final JsonObject definitions = program.getAsJsonObject("definitions");
         if (definitions.size() > MAX_NODES) {
             throw new IllegalArgumentException("Too many UI definitions");
@@ -172,6 +186,20 @@ public final class JsonUiProgram {
                 }
                 ui.textureFiles.put(entry.getKey(), entry.getValue().toString().getBytes(StandardCharsets.UTF_8));
             });
+        }
+
+        if (program.has("jpeg_textures")) {
+            final JsonArray textures = program.getAsJsonArray("jpeg_textures");
+            if (textures.size() > UiTextures.MAX_FILES) {
+                throw new IllegalArgumentException("Too many UI JPEG textures");
+            }
+            for (final JsonElement texture : textures) {
+                if (!texture.isJsonPrimitive() || !texture.getAsJsonPrimitive().isString()
+                        || !texture.getAsString().startsWith("textures/") || !safePath(texture.getAsString())) {
+                    throw new IllegalArgumentException("Invalid UI JPEG texture");
+                }
+                ui.jpegTextures.add(texture.getAsString());
+            }
         }
 
         if (program.has("bitmap_font_characters")) {
@@ -201,6 +229,9 @@ public final class JsonUiProgram {
     public Resolution resolve(final String reference, final UiBindings bindings) {
         final Session session = new Session(bindings);
         final JsonObject root = session.expand(reference, new JsonObject(), session.initial, null, null, 0);
+        if (root != null && UiExpression.truth(root.get("close_on_player_hurt"))) {
+            root.addProperty("native_hurt_policy", this.nativeHurtPolicy ? 1 : 0);
+        }
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
     }
 
@@ -407,6 +438,9 @@ public final class JsonUiProgram {
             }
         }
         final JsonObject result = new JsonObject();
+        if (this.nativeHurtPolicy) {
+            result.addProperty("native_hurt_policy", 1);
+        }
         final JsonObject definitions = new JsonObject();
         for (final var entry : this.definitions.entrySet()) {
             if (closure.contains(entry.getKey())) {
@@ -438,6 +472,12 @@ public final class JsonUiProgram {
             }
         });
         result.add("texture_metadata", metadata);
+        final Set<String> jpegTextures = new LinkedHashSet<>(this.jpegTextures);
+        this.textureFiles.keySet().stream().filter(path -> path.endsWith(".jpg"))
+                .map(JsonUiProgram::textureBasename).forEach(jpegTextures::add);
+        final JsonArray jpeg = new JsonArray();
+        jpegTextures.forEach(jpeg::add);
+        result.add("jpeg_textures", jpeg);
         final JsonObject fonts = new JsonObject();
         this.fonts.ids().forEach(fonts::addProperty);
         result.add("font_ids", fonts);
@@ -741,7 +781,7 @@ public final class JsonUiProgram {
 
     public static String builtinIdentity() {
         // Include image and font conversion revisions in the converted-pack cache identity.
-        return "7:" + Builtins.IDENTITY;
+        return "8:" + Builtins.IDENTITY;
     }
 
     public static String textureId(final String path) {
@@ -752,10 +792,16 @@ public final class JsonUiProgram {
             // Native paths are case-sensitive and permit characters Java identifiers reject.
             // Hash the normalized source name, keeping references and converted bytes identical.
             return "viabedrock:textures/server_ui/" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(textureBasename(path).getBytes(StandardCharsets.UTF_8))) + ".png";
+                    .digest(textureBasename(path).getBytes(StandardCharsets.UTF_8))) + (path.endsWith(".jpg") ? ".jpg" : ".png");
         } catch (final NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
+    }
+
+    private String resolvedTextureId(final String path) {
+        final String basename = textureBasename(path);
+        final boolean jpeg = this.jpegTextures.contains(basename) || this.textureFiles.containsKey(basename + ".jpg");
+        return textureId(basename + (jpeg ? ".jpg" : ".png"));
     }
 
     private static String textureBasename(final String path) {
@@ -818,7 +864,12 @@ public final class JsonUiProgram {
     }
 
     static boolean safePath(final String path) {
-        return path.matches("[A-Za-z0-9_./~-]{1,256}") && !path.contains("..") && !path.startsWith("/");
+        if (path.isEmpty() || path.length() > 256 || path.contains("..") || path.startsWith("/")
+                || path.indexOf('\\') >= 0 || path.indexOf(':') >= 0) {
+            return false;
+        }
+        // Native resource names are UTF-8. Converted identifiers hash the original name.
+        return path.codePoints().noneMatch(value -> Character.isISOControl(value) || Character.getType(value) == Character.SURROGATE);
     }
 
     static String string(final JsonObject object, final String key) {
@@ -948,6 +999,7 @@ public final class JsonUiProgram {
             }
             applyModifications(control);
             final Map<String, JsonElement> values = new HashMap<>(inherited);
+            values.put("$__instance_path", new JsonPrimitive(UiExpression.text(inherited.get("$__instance_path")) + "/" + name));
             final Set<String> paths = new LinkedHashSet<>(templatePaths);
             paths.addAll(instancePaths);
             if (paths.size() > MAX_NODES) {
@@ -1070,7 +1122,7 @@ public final class JsonUiProgram {
                         throw new IllegalArgumentException("Unsupported UI texture URL");
                     }
                 } else if (!texture.isEmpty() && safePath(texture)) {
-                    node.addProperty("texture", textureId(texture));
+                    node.addProperty("texture", JsonUiProgram.this.resolvedTextureId(texture));
                     final byte[] metadata = JsonUiProgram.this.textureFiles.get(textureBasename(texture) + ".json");
                     if (metadata != null) {
                         final JsonElement parsed = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8));
@@ -1164,14 +1216,23 @@ public final class JsonUiProgram {
             } else if (!childControls.isJsonNull()) {
                 throw new IllegalArgumentException("Invalid UI controls collection");
             }
-            if (control.has("factory") && control.get("factory").isJsonObject()) {
-                this.factory(control.getAsJsonObject("factory"), node, children, values, selectedScope, depth);
+            final boolean templateGrid = "grid".equals(string(control, "type")) && control.has("grid_item_template");
+            final JsonObject factory = control.has("factory") && control.get("factory").isJsonObject() ? control.getAsJsonObject("factory") : null;
+            final boolean factoryOwnsCells = factory != null && (factory.has("control_name")
+                    || factory.has("control_ids") && factory.get("control_ids").isJsonObject() && !factory.getAsJsonObject("control_ids").isEmpty());
+            if (factory != null) {
+                if (templateGrid && factory.has("control_name")) {
+                    node.addProperty("factory_name", UiExpression.text(resolveValue(factory.get("name"), values, 0)));
+                    this.gridCollection(UiExpression.text(resolveValue(factory.get("control_name"), values, 0)), node, children, values, selectedScope, depth);
+                } else {
+                    this.factory(factory, node, children, values, selectedScope, depth);
+                }
             }
             if ("factory".equals(string(control, "type")) && (control.has("control_ids") || control.has("control_name"))) {
                 this.factory(control, node, children, values, selectedScope, depth);
             }
-            if ("grid".equals(string(control, "type")) && control.has("grid_item_template")) {
-                this.collection(UiExpression.text(resolveValue(control.get("grid_item_template"), values, 0)), children, values, selectedScope, string(node, "collection_name"), depth);
+            if (templateGrid && !factoryOwnsCells) {
+                this.gridCollection(UiExpression.text(resolveValue(control.get("grid_item_template"), values, 0)), node, children, values, selectedScope, depth);
             }
             node.add("children", children);
             return node;
@@ -1363,6 +1424,151 @@ public final class JsonUiProgram {
         private void collection(final String template, final JsonArray children, final Map<String, JsonElement> values,
                                 final UiBindings.Scope scope, final String collection, final int depth) {
             this.collection(template, children, values, scope, collection, depth, null);
+        }
+
+        private void gridCollection(final String reference, final JsonObject node, final JsonArray children,
+                                    final Map<String, JsonElement> values, final UiBindings.Scope scope, final int depth) {
+            final String namespace = UiExpression.text(values.get("$__namespace"));
+            final String template = reference.contains(".") || namespace.isEmpty() ? reference : namespace + "." + reference;
+            final String declaredCollection = string(node, "collection_name");
+            final String collection = declaredCollection.isEmpty() ? this.bindings.defaultCollection() : declaredCollection;
+            Integer limit = node.has("collection_length") && !node.get("collection_length").isJsonNull()
+                    ? collectionCount(node.get("collection_length")) : null;
+            if (node.has("maximum_grid_items") && !node.get("maximum_grid_items").isJsonNull()) {
+                limit = Math.min(limit == null ? this.collection(collection, scope).entries().size() : limit,
+                        collectionCount(node.get("maximum_grid_items")));
+            }
+            final String key = UiExpression.text(values.get("$__instance_path"));
+            final UiBindings.Window window = this.bindings.window(key, collection, this.controllerScope(scope));
+            if (window == null) {
+                this.collection(template, children, values, scope, collection, depth, limit);
+                return;
+            }
+            final List<UiBindings.Scope> rows = this.collectionScopes(collection, scope, limit);
+            if (rows.isEmpty()) {
+                return;
+            }
+            if (!"horizontal".equals(string(node, "grid_rescaling_type")) || node.has("grid_dimensions")
+                    || "vertical".equals(string(node, "grid_fill_direction")) || !children.isEmpty()) {
+                throw new IllegalArgumentException("Unsupported windowed UI grid geometry");
+            }
+            final Set<String> rowBindings = new HashSet<>();
+            for (final var entry : this.collection(collection, scope).entries()) {
+                rowBindings.addAll(entry.keySet());
+            }
+            rowBindings.add("#collection_index");
+            final JsonObject cell = JsonUiProgram.this.template(template, this.requiredDefinitions);
+            if (cell == null) {
+                throw new MissingControlException(template);
+            }
+            final Map<String, JsonElement> dimensions = new HashMap<>(values);
+            declarations(cell, dimensions);
+            for (final String property : List.of("size", "min_size", "max_size", "offset")) {
+                if (this.rowDependent(cell.get(property), cell, values, rowBindings, new HashSet<>())) {
+                    throw new IllegalArgumentException("Windowed UI grid has row-dependent cell geometry");
+                }
+            }
+            final JsonElement size = resolveValue(cell.get("size"), dimensions, 0);
+            if (!fixedPair(size, true) || cell.has("min_size") || cell.has("max_size")
+                    || cell.has("offset") && !zeroPair(resolveValue(cell.get("offset"), dimensions, 0))) {
+                throw new IllegalArgumentException("Windowed UI grid requires fixed cell dimensions");
+            }
+            final int start = Math.min(window.start(), Math.max(0, rows.size() - 1));
+            final int end = Math.min(rows.size(), start + window.count());
+            node.addProperty("collection_window_key", key);
+            node.addProperty("collection_size", rows.size());
+            node.addProperty("collection_start", start);
+            node.addProperty("collection_count", end - start);
+            if (window.retainedCount() > 0) {
+                final int retained = Math.min(window.retainedStart(), rows.size() - 1);
+                node.addProperty("collection_retained_start", retained);
+                node.addProperty("collection_retained_count", Math.min(window.retainedCount(), rows.size() - retained));
+            }
+            node.add("collection_cell_size", size);
+            for (final int index : window.indices(rows.size())) {
+                final var childScope = rows.get(index);
+                final Map<String, JsonElement> context = new HashMap<>(values);
+                context.put("#collection_index", new JsonPrimitive(childScope.index()));
+                final JsonObject child = this.expandChild(template, new JsonObject(), context, childScope, null, depth + 1);
+                if (child == null || !child.get("size").equals(size)) {
+                    throw new IllegalArgumentException("Windowed UI grid cell geometry changed");
+                }
+                if (child.has("collection_index") && child.get("collection_index").getAsInt() != childScope.index()) {
+                    throw new IllegalArgumentException("Windowed UI grid redirects its cell collection index");
+                }
+                child.addProperty("collection_index", childScope.index());
+                children.add(child);
+            }
+        }
+
+        private static boolean fixedPair(final JsonElement value, final boolean positive) {
+            if (value == null || !value.isJsonArray() || value.getAsJsonArray().size() != 2) {
+                return false;
+            }
+            for (final var axis : value.getAsJsonArray()) {
+                if (!axis.isJsonPrimitive() || !axis.getAsJsonPrimitive().isNumber()) {
+                    return false;
+                }
+                final double number = axis.getAsDouble();
+                if (!Double.isFinite(number) || (positive ? (float) number <= 0 : number < 0) || number > 16384) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static boolean zeroPair(final JsonElement value) {
+            return fixedPair(value, false) && value.getAsJsonArray().asList().stream().allMatch(axis -> axis.getAsDouble() == 0);
+        }
+
+        private boolean rowDependent(final JsonElement value, final JsonObject control, final Map<String, JsonElement> inherited,
+                                     final Set<String> rowBindings, final Set<String> visited) {
+            if (value == null || value.isJsonNull()) {
+                return false;
+            }
+            if (value.isJsonArray()) {
+                for (final var child : value.getAsJsonArray()) {
+                    if (this.rowDependent(child, control, inherited, rowBindings, visited)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+                return false;
+            }
+            final String expression = value.getAsString();
+            final var names = BINDING_REFERENCE.matcher(expression);
+            while (names.find()) {
+                final String name = names.group();
+                if (rowBindings.contains(name)) {
+                    return true;
+                }
+                if (!name.startsWith("$") || !visited.add(name)) {
+                    continue;
+                }
+                final JsonElement declaration = control.has(name) ? control.get(name)
+                        : control.has(name + "|default") ? control.get(name + "|default") : inherited.get(name);
+                if (this.rowDependent(declaration, control, inherited, rowBindings, visited)) {
+                    return true;
+                }
+                if (control.has("variables")) {
+                    final JsonElement variants = control.get("variables");
+                    final List<JsonElement> sets = variants.isJsonArray() ? variants.getAsJsonArray().asList() : List.of(variants);
+                    for (final var variant : sets) {
+                        if (!variant.isJsonObject()) {
+                            continue;
+                        }
+                        final JsonObject variables = variant.getAsJsonObject();
+                        if ((variables.has(name) || variables.has(name + "|default"))
+                                && (this.rowDependent(variables.has(name) ? variables.get(name) : variables.get(name + "|default"), control, inherited, rowBindings, visited)
+                                    || this.rowDependent(variables.get("requires"), control, inherited, rowBindings, visited))) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
         }
 
         private static int collectionCount(final JsonElement value) {

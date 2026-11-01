@@ -9,6 +9,7 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 /** Controller data and semantic control annotations for one JSON UI resolution. */
 public interface UiBindings {
@@ -22,6 +23,11 @@ public interface UiBindings {
 
     Collection collection(String name, Scope parent);
 
+    /** Null retains full expansion; a window changes instantiated views, not collection identity or length. */
+    default Window window(final String key, final String collection, final Scope parent) {
+        return null;
+    }
+
     Map<String, JsonElement> variables(Scope scope);
 
     Map<String, JsonElement> bindings(Scope scope);
@@ -31,6 +37,36 @@ public interface UiBindings {
     void decorate(JsonObject node, JsonObject control, Map<String, JsonElement> resolved, Scope scope);
 
     record Scope(String collection, int index, Scope parent) { }
+
+    record Window(int start, int count, int retainedStart, int retainedCount) {
+        public Window(final int start, final int count) {
+            this(start, count, 0, 0);
+        }
+
+        public Window {
+            if (start < 0 || start > JsonUiProgram.MAX_NODES || count < 1 || count > JsonUiProgram.MAX_NODES
+                    || retainedStart < 0 || retainedStart > JsonUiProgram.MAX_NODES || retainedCount < 0 || retainedCount > JsonUiProgram.MAX_NODES
+                    || retainedCount == 0 && retainedStart != 0) {
+                throw new IllegalArgumentException("Invalid UI collection window");
+            }
+        }
+
+        public List<Integer> indices(final int size) {
+            if (size < 0 || size > JsonUiProgram.MAX_NODES) {
+                throw new IllegalArgumentException("Invalid UI collection size");
+            }
+            return IntStream.concat(range(this.start, this.count, size), range(this.retainedStart, this.retainedCount, size))
+                    .distinct().sorted().boxed().toList();
+        }
+
+        private static IntStream range(final int start, final int count, final int size) {
+            if (size == 0 || count == 0) {
+                return IntStream.empty();
+            }
+            final int first = Math.min(start, size - 1);
+            return IntStream.range(first, Math.min(size, first + count));
+        }
+    }
 
     record Collection(List<Map<String, JsonElement>> entries, Map<String, JsonElement> details) {
 

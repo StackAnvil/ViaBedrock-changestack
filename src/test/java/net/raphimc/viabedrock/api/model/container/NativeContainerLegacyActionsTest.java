@@ -233,7 +233,7 @@ final class NativeContainerLegacyActionsTest {
         final int columns = kind == ContainerUi.Kind.HOPPER ? 5 : 3;
         return ContainerUi.fromProgram(JsonParser.parseString("""
                 {"definitions": {
-                  "redstone.%s": {"parent":"", "value":{"$screen_content":"redstone.panel"}},
+                  "redstone.%s": {"parent":"", "value":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"redstone.panel"}},
                   "redstone.panel": {"parent":"", "value":{"type":"grid", "collection_name":"container_items",
                     "grid_dimensions":[%d,%d], "controls":[{"action":{"type":"button", "grid_position":[%d,%d],
                       "bindings":[
@@ -263,7 +263,7 @@ final class NativeContainerLegacyActionsTest {
     private static ContainerUi program() {
         return ContainerUi.fromProgram(JsonParser.parseString("""
                 {"definitions": {
-                  "chest.small_chest_screen": {"parent":"", "value":{"$screen_content":"chest.small_chest_panel"}},
+                  "chest.small_chest_screen": {"parent":"", "value":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.small_chest_panel"}},
                   "chest.small_chest_panel": {"parent":"", "value":{"type":"grid", "collection_name":"container_items",
                     "grid_dimensions":[27,1], "controls":[{"action":{"type":"button", "grid_position":[9,0],
                       "bindings":[

@@ -35,6 +35,7 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.NativeUiHurtEvent;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
@@ -506,6 +507,14 @@ public final class EntityPackets {
                 wrapper.cancel();
                 return;
             }
+            final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+            if (entity == entityTracker.getClientPlayer() && NativeUiHurtEvent.isHurt(rawEvent)
+                    && channels.hasChannel(NativeUiHurtEvent.CHANNEL) && NativeActorMessage.hasStateChannel(channels::hasChannel)) {
+                final PacketWrapper hurt = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                hurt.write(Types.STRING, NativeUiHurtEvent.CHANNEL);
+                hurt.write(NativeUiHurtEvent.TYPE, new NativeUiHurtEvent(entity.nativeActorSnapshot().lifetime(), rawEvent, data));
+                hurt.send(BedrockProtocol.class);
+            }
             switch (event) {
                 case FISHHOOK_FISHPOS, FISHHOOK_HOOKTIME, FISHHOOK_TEASE -> {
                     wrapper.cancel();
@@ -658,7 +667,12 @@ public final class EntityPackets {
             }
 
             final String bedrockIdentifier = BedrockProtocol.MAPPINGS.getBedrockEffects().inverse().get(effectId);
-            if (bedrockIdentifier == null) { // Bedrock client crashes
+            if (bedrockIdentifier == null) {
+                // An unmapped effect cannot exist in the translated entity's retained state.
+                if (event == MobEffectPacketPayload_Event.Remove) {
+                    wrapper.cancel();
+                    return;
+                }
                 throw new IllegalStateException("Unknown bedrock effect: " + effectId);
             }
             final EntityEffect effect = new EntityEffect(bedrockIdentifier, amplifier, duration, showParticles, ambient);

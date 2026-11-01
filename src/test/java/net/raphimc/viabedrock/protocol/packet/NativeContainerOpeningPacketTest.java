@@ -106,8 +106,8 @@ class NativeContainerOpeningPacketTest {
         content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID()
                 + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
         content.putString("ui/chest_screen.json", """
-                {"namespace":"chest","small_chest_screen":{"$screen_content":"chest.small_chest_panel"},
-                 "large_chest_screen":{"$screen_content":"chest.large_chest_panel"},
+                {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.small_chest_panel"},
+                 "large_chest_screen":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.large_chest_panel"},
                  "small_chest_panel":{"type":"panel","controls":[{"caption":{"type":"label","text":"$container_title","localize":"$localize_title"}}]},
                  "large_chest_panel@chest.small_chest_panel":{}}
                 """);
@@ -445,7 +445,8 @@ class NativeContainerOpeningPacketTest {
                 final var scene = ContainerUi.fromProgram(program).resolve(new ContainerUi.MenuView(8,
                         ContainerUi.Kind.CHEST_3_ROWS, "Java caption must not replace raw conditions", slots, Map.of(), List.of()));
                 assertNotNull(scene);
-                final var caption = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject();
+                final var content = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject();
+                final var caption = content.getAsJsonArray("children").get(0).getAsJsonObject();
                 assertEquals(filtered.equals("actor.key") ? displayed : selected, caption.get("text").getAsString());
                 if (!filtered.isEmpty()) {
                     actor.entityData().put(ActorDataIds.FILTERED_NAME, new EntityData(132, EntityDataTypesBedrock.STRING, "Later update"));
@@ -495,6 +496,31 @@ class NativeContainerOpeningPacketTest {
                 assertEquals(fixture.inventory.getCurrentContainer().title().asUnformattedString(), message.conditionTitle());
                 assertEquals(entry.getValue(), message.conditionTitle());
                 assertTrue(JsonParser.parseString(message.program()).getAsJsonObject()
+                        .getAsJsonObject("globals").get("$localize_title").getAsBoolean());
+            }
+        }
+    }
+
+    @Test
+    void pairedChestUsesLargeDefaultTitleAndPreservesCustomNames() throws Exception {
+        for (final boolean named : List.of(false, true)) {
+            try (var fixture = new OpeningFixture()) {
+                final var tag = new CompoundTag();
+                tag.putString("id", "Chest");
+                tag.putByte("pairlead", (byte) 1);
+                if (named) {
+                    tag.putString("CustomName", "actor.key");
+                }
+                when(fixture.user.get(ChunkTracker.class).getBlockEntity(OpeningFixture.POSITION))
+                        .thenReturn(new BedrockBlockEntity(OpeningFixture.POSITION, tag));
+                fixture.open(-1);
+                final var message = fixture.message();
+                assertEquals(54, fixture.inventory.getCurrentContainer().size());
+                assertEquals(ContainerUi.Kind.CHEST_6_ROWS, message.kind());
+                assertEquals(named ? "Social Menu" : "container.chestDouble",
+                        fixture.inventory.getCurrentContainer().title().asUnformattedString());
+                assertEquals(named ? "actor.key" : "container.chestDouble", message.conditionTitle());
+                assertEquals(!named, JsonParser.parseString(message.program()).getAsJsonObject()
                         .getAsJsonObject("globals").get("$localize_title").getAsBoolean());
             }
         }
@@ -605,7 +631,8 @@ class NativeContainerOpeningPacketTest {
                 try {
                     assertEquals(ClientboundPackets26_3.OPEN_SCREEN.getId(), Types.VAR_INT.readPrimitive(open));
                     assertEquals(8, Types.VAR_INT.readPrimitive(open));
-                    assertEquals(BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:generic_9x3"), Types.VAR_INT.readPrimitive(open));
+                    assertEquals(BedrockProtocol.MAPPINGS.getJavaMenuId(this.inventory.getCurrentContainer().size() == 54
+                            ? "minecraft:generic_9x6" : "minecraft:generic_9x3"), Types.VAR_INT.readPrimitive(open));
                     assertEquals(TextUtil.textComponentToNbt(this.inventory.getCurrentContainer().title()), Types.TAG.read(open));
                     assertFalse(open.isReadable());
                 } finally {

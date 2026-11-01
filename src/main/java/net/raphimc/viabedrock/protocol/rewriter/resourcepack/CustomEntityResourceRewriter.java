@@ -55,20 +55,20 @@ public class CustomEntityResourceRewriter extends ItemModelResourceRewriter {
                                           final Map<BedrockGeometryModel, CompiledGeometry> geometries) {
         final ItemModelContent javaContent = new ItemModelContent(entityDefinition.identifier());
         final Set<String> textures = this.copyTextures(resourcePackStorage, entityDefinition.entityData().getTextures().values(), javaContent);
-        for (Map.Entry<String, String> modelEntry : entityDefinition.entityData().getGeometries().entrySet()) {
-            final BedrockGeometryModel bedrockGeometry = resourcePackStorage.getModels().entityModels().get(modelEntry.getValue());
-            for (Map.Entry<String, String> textureEntry : entityDefinition.entityData().getTextures().entrySet()) {
-                final String modelKey = modelEntry.getKey() + "_" + textureEntry.getKey();
-                final boolean hasTexture = textures.contains(textureEntry.getValue());
-                this.recordMissingAssets(resourcePackStorage, entityDefinition.identifier(), modelKey, modelEntry.getValue(), textureEntry.getValue(), bedrockGeometry != null, hasTexture);
-                if (bedrockGeometry == null || !hasTexture) {
-                    continue;
-                }
-                final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
-                javaContent.putGeometry(geometry);
-                javaContent.putModel(modelKey, geometry.withTexture("viabedrock:" + this.getJavaTexturePath(textureEntry.getValue())));
-                resourcePackStorage.getConverterData().put("ce_" + entityDefinition.identifier() + '_' + modelKey + "_scale", geometry.scale());
+        for (final var binding : EntityModelBindings.collect(entityDefinition.entityData(), resourcePackStorage.getRenderControllers()::get)) {
+            final String geometryName = entityDefinition.entityData().getGeometries().get(binding.geometry());
+            final String textureName = entityDefinition.entityData().getTextures().get(binding.texture());
+            final BedrockGeometryModel bedrockGeometry = resourcePackStorage.getModels().entityModels().get(geometryName);
+            final String modelKey = binding.geometry() + "_" + binding.texture();
+            final boolean hasTexture = textures.contains(textureName);
+            this.recordMissingAssets(resourcePackStorage, entityDefinition.identifier(), modelKey, geometryName, textureName, bedrockGeometry != null, hasTexture);
+            if (bedrockGeometry == null || !hasTexture) {
+                continue;
             }
+            final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
+            javaContent.putGeometry(geometry);
+            javaContent.putModel(modelKey, geometry.withTexture("viabedrock:" + this.getJavaTexturePath(textureName)));
+            resourcePackStorage.getConverterData().put("ce_" + entityDefinition.identifier() + '_' + modelKey + "_scale", geometry.scale());
         }
         javaContent.generateItemDefinition();
         return javaContent;

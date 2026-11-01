@@ -17,6 +17,8 @@ import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.protocol.model.InventoryOptions;
 import net.raphimc.viabedrock.protocol.storage.InventoryOptionsStorage;
 import net.raphimc.viabedrock.protocol.storage.NativePlayerRecipeState;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
 import net.raphimc.viabedrock.protocol.storage.PlayerInventoryScreenTracker;
 import net.raphimc.viabedrock.api.resourcepack.ui.RecipeCollection;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
@@ -79,6 +81,42 @@ class PlayerRecipeModelTest {
         context.inventory.inventory().setCurrentContainerClosed(false);
         context.inventory.inventory().setCurrentContainer(context.inventory.owner());
         assertThrows(IllegalStateException.class, () -> context.model.outputCount(output));
+    }
+
+    @Test
+    void creativeCatalogCellsRemainActiveWithoutCraftingIngredients() throws Exception {
+        final var f = installed(true, false);
+        final var user = f.context.items.user();
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        final var session = mock(GameSessionStorage.class);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        when(session.getLevelGameType()).thenReturn(GameType.Survival);
+        when(player.gameType()).thenReturn(GameType.Creative);
+        final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
+        when(user.get(ResourcePackStorage.class)).thenReturn(resources);
+        when(resources.getTexts().translate(anyString())).thenAnswer(call -> call.getArgument(0));
+        doReturn(javaItem()).when(f.context.items).javaItem(any(BedrockItem.class));
+        user.get(CraftingDataTracker.class).updateCraftingDataList(List.of(), true);
+        f.context.inventory.inventory().getInventoryContainer().setItem(9, BedrockItem.empty());
+        f.screens.request(new PlayerInventoryScreenRequest(1, true));
+        for (int tick = 0; tick < 20; tick++) {
+            f.state.tick();
+        }
+        final var snapshot = NativePlayerRecipeState.class.getDeclaredMethod("snapshot");
+        snapshot.setAccessible(true);
+        final var presentation = snapshot.invoke(f.state);
+        final var state = presentation.getClass().getDeclaredMethod("state");
+        state.setAccessible(true);
+        final var creative = (PlayerInventoryUi.State) state.invoke(presentation);
+        assertFalse(creative.cells().isEmpty());
+        assertTrue(creative.cells().stream().allMatch(cell -> !cell.disabled()));
+        assertEquals("textures/ui/recipe_book_item_bg", creative.cells().getFirst().presentation()
+                .get("#container_item_background_texture").getAsString());
+        when(player.gameType()).thenReturn(GameType.Survival);
+        f.state.tick();
+        final var survival = (PlayerInventoryUi.State) state.invoke(snapshot.invoke(f.state));
+        assertTrue(survival.cells().stream().allMatch(PlayerInventoryUi.Cell::disabled));
+        assertEquals(creative.cells().getFirst().availability(), survival.cells().getFirst().availability());
     }
 
     @Test
@@ -279,7 +317,7 @@ class PlayerRecipeModelTest {
     }
 
     @Test
-    void profileArrivalAndCatalogReplacementKeepTheBackendAndItsOwnedQuery() throws Exception {
+    void openingWithoutAnOptionsPacketPopulatesTheNativeInitialSearchView() throws Exception {
         final var f = installed(true, false);
         final var options = new InventoryOptionsStorage();
         when(f.context.items.user().get(InventoryOptionsStorage.class)).thenReturn(options);
@@ -288,9 +326,30 @@ class PlayerRecipeModelTest {
         for (int tick = 0; tick < 20; tick++) {
             f.state.tick();
         }
+        assertEquals(4, model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().eligibleCount());
+        assertEquals(new InventoryOptions(5, 2, false, 0, 0), f.state.preferences());
+        options.applyInventory(new InventoryOptions(0, 0, true, 0, 0), false);
+        f.state.tick();
+        assertSame(model, f.state.model());
+        assertEquals(new InventoryOptions(0, 0, true, 0, 0), f.state.preferences());
+        model.refresh(CreativeInventoryModel.View.SEARCH, false);
+        assertEquals(1, model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().eligibleCount());
+    }
+
+    @Test
+    void profileArrivalAndCatalogReplacementKeepTheBackendAndItsOwnedQuery() throws Exception {
+        final var f = installed(true, false);
+        final var options = new InventoryOptionsStorage();
+        options.applyInventory(new InventoryOptions(5, 0, true, 0, 0), false);
+        when(f.context.items.user().get(InventoryOptionsStorage.class)).thenReturn(options);
+        f.screens.request(new PlayerInventoryScreenRequest(1, true));
+        final var model = f.state.model();
+        for (int tick = 0; tick < 20; tick++) {
+            f.state.tick();
+        }
         model.updateQuery("on");
         model.selectOutput(new BedrockItem(IDENTIFIER));
-        assertNull(f.state.preferences());
+        assertTrue(f.state.preferences().filtering());
         assertEquals(1, model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().eligibleCount());
         options.applyInventory(new InventoryOptions(5, 0, false, 2, 2), false);
         f.state.tick();

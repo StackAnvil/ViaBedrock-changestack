@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -21,9 +22,9 @@ class ContainerUiTest {
 
     private static final String UI = """
             {"namespace":"chest",
-             "small_chest_screen":{"$screen_content":"chest.panel","variables":[
+             "small_chest_screen":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.panel","variables":[
                {"requires":"($container_title = 'Alternative')","$screen_content":"chest.alternative"}]},
-             "large_chest_screen":{"$screen_content":"chest.panel"},
+             "large_chest_screen":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.panel"},
              "alternative@chest.panel":{"size":[220,180]},
              "small_chest_panel@chest.panel":{},"large_chest_panel@chest.panel":{},
              "panel":{"type":"panel","controls":[
@@ -70,6 +71,25 @@ class ContainerUiTest {
         return result;
     }
 
+    private static JsonObject content(final JsonObject scene) {
+        return scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject();
+    }
+
+    @Test
+    void importedLegacyProgramsCannotEnableHurtPolicyThroughAuthoredProperties() {
+        final var document = JsonParser.parseString(UI).getAsJsonObject();
+        document.getAsJsonObject("small_chest_screen").addProperty("close_on_player_hurt", true);
+        document.getAsJsonObject("small_chest_screen").addProperty("native_hurt_policy", 1);
+        final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", document.toString().getBytes(StandardCharsets.UTF_8)))));
+        final var view = menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 0);
+        final var program = ui.exportProgram(view.kind(), new ContainerUi.Title(view.title(), false));
+        assertEquals(1, ContainerUi.fromProgram(program).resolve(view).getAsJsonObject("root").get("native_hurt_policy").getAsInt());
+        program.remove("native_hurt_policy");
+        assertEquals(0, ContainerUi.fromProgram(program).resolve(view).getAsJsonObject("root").get("native_hurt_policy").getAsInt());
+        program.addProperty("native_hurt_policy", 2);
+        assertThrows(IllegalArgumentException.class, () -> ContainerUi.fromProgram(program));
+    }
+
     @Test
     void bundledStorageFamiliesRetainActualSlotBindingsAcrossTransport() {
         org.junit.jupiter.api.Assumptions.assumeTrue(
@@ -81,6 +101,12 @@ class ContainerUiTest {
             assertNotNull(exported, kind.name());
             final var scene = ui.resolveScene(view);
             assertNotNull(scene, kind.name());
+            assertTrue(scene.getAsJsonObject("root").get("close_on_player_hurt").getAsBoolean(), kind.name());
+            assertEquals(1, scene.getAsJsonObject("root").get("native_hurt_policy").getAsInt(), kind.name());
+            final var backdrop = nodes(scene.getAsJsonObject("root")).stream()
+                    .filter(node -> "bg_no_safezone_screen_panel".equals(JsonUiProgram.string(node, "name"))).findFirst().orElseThrow();
+            assertEquals(.4F, backdrop.get("alpha").getAsFloat(), kind.name());
+            assertTrue(backdrop.has("animation_program"), kind.name());
             assertTrue(scene.getAsJsonArray("missing_templates").isEmpty(), kind.name());
             final Set<Integer> slots = nodes(scene.getAsJsonObject("root")).stream()
                     .filter(node -> node.has("inventory_slot"))
@@ -199,7 +225,7 @@ class ContainerUiTest {
         final var first = ui().resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Initial", 16));
         final var second = ui().resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Alternative", 8));
         assertNotNull(second);
-        assertEquals(220, second.getAsJsonObject("root").getAsJsonArray("size").get(0).getAsInt());
+        assertEquals(220, content(second).getAsJsonArray("size").get(0).getAsInt());
         for (final var scene : List.of(first, second)) {
             final var nodes = nodes(scene.getAsJsonObject("root"));
             final var count = nodes.stream().filter(node -> node.has("inventory_slot") && node.get("inventory_slot").getAsInt() == 0
@@ -239,7 +265,7 @@ class ContainerUiTest {
             assertNotNull(exported);
             final var scene = ContainerUi.fromProgram(exported).resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Unrelated Java caption", 8));
             assertNotNull(scene);
-            assertEquals(220, scene.getAsJsonObject("root").getAsJsonArray("size").get(0).getAsInt());
+            assertEquals(220, content(scene).getAsJsonArray("size").get(0).getAsInt());
             final var caption = nodes(scene.getAsJsonObject("root")).stream()
                     .filter(node -> "title".equals(JsonUiProgram.string(node, "name"))).findFirst().orElseThrow();
             assertEquals(localize ? "Translated caption" : "Alternative", caption.get("text").getAsString());
@@ -277,8 +303,8 @@ class ContainerUiTest {
     @Test
     void partialPackLabelsRetainCountSourcesAndTitlesForBothChestFamilies() {
         final String lower = """
-                {"namespace":"chest","small_chest_screen":{"$screen_content":"chest.panel"},
-                 "large_chest_screen":{"$screen_content":"chest.panel"},
+                {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.panel"},
+                 "large_chest_screen":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.panel"},
                  "small_chest_panel@chest.panel":{},"large_chest_panel@chest.panel":{},
                  "panel":{"type":"panel","controls":[{"title@chest.title":{}},
                    {"external":{"type":"grid","collection_name":"container_items","grid_item_template":"chest.cell"}},
@@ -316,7 +342,7 @@ class ContainerUiTest {
 
     private static ContainerUi manualGrid(final String controls) {
         final String definitions = """
-                {"namespace":"chest","small_chest_screen":{"$screen_content":"chest.panel"},
+                {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.panel"},
                  "panel":{"type":"grid","collection_name":"container_items","grid_dimensions":[1000000,1],
                    "maximum_grid_items":1,"controls":%s},"small_chest_panel@chest.panel":{},
                  "cell":{"type":"button","button_mappings":[{"to_button_id":"button.container_take_all_place_all"}],
@@ -337,7 +363,7 @@ class ContainerUiTest {
         final var view = menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 16);
         final var scene = ui.resolve(view);
         assertNotNull(scene);
-        final var cells = scene.getAsJsonObject("root").getAsJsonArray("children");
+        final var cells = content(scene).getAsJsonArray("children");
         assertEquals(3, cells.size());
         for (int index = 0; index < 3; index++) {
             final var cell = cells.get(index).getAsJsonObject();
@@ -366,7 +392,7 @@ class ContainerUiTest {
                 """);
         final var scene = ui.resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 16));
         assertNotNull(scene);
-        final var nested = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject();
+        final var nested = content(scene).getAsJsonArray("children").get(0).getAsJsonObject();
         assertEquals(2, nested.get("inventory_slot").getAsInt());
         final var children = nested.getAsJsonArray("children");
         final var selected = children.get(0).getAsJsonObject();

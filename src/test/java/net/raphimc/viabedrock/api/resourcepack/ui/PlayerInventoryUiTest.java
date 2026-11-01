@@ -20,10 +20,35 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class PlayerInventoryUiTest {
+
+    @Test
+    void aFullCreativeSourceRetainsOriginalActionsAndMenuSlotsAcrossDistantViewWindows() {
+        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        final var slots = IntStream.range(0, 46).mapToObj(id -> new ContainerUi.Slot(id, Map.<String, JsonElement>of(
+                "#inventory_stack_count", new JsonPrimitive(0)))).toList();
+        final var cells = IntStream.range(0, 2000).mapToObj(id -> new PlayerInventoryUi.Cell(id, id + 10, -1, 0, 0, 1, false, false, "", Map.of())).toList();
+        final var state = new PlayerInventoryUi.State(false, true, 2, 2, 5, 2, false, "", "All", "Crafting",
+                List.of(2000, 0, 0, 0), cells, "", -1);
+        final var view = new PlayerInventoryUi.MenuView(0, state, slots, Map.of());
+        final var initial = ui.resolve(view, Map.of());
+        final var grid = nodes(initial.getAsJsonObject("root")).stream().filter(node -> node.has("collection_window_key")).findFirst().orElseThrow();
+        assertEquals(2000, grid.get("collection_size").getAsInt());
+        assertEquals(1, grid.getAsJsonArray("children").size());
+        final var windows = Map.of(grid.get("collection_window_key").getAsString(), new UiBindings.Window(1700, 40));
+        final var scene = ui.resolve(view, windows);
+        final var visible = nodes(scene.getAsJsonObject("root"));
+        assertEquals(IntStream.range(1700, 1740).boxed().collect(Collectors.toSet()), visible.stream()
+                .filter(node -> node.has("recipe_id")).map(node -> node.get("recipe_id").getAsInt()).collect(Collectors.toSet()));
+        assertTrue(visible.stream().filter(node -> node.has("inventory_slot")).map(node -> node.get("inventory_slot").getAsInt())
+                .collect(Collectors.toSet()).containsAll(IntStream.range(9, 45).boxed().toList()));
+        assertEquals(scene, PlayerInventoryUi.fromProgram(ui.exportProgram(false)).resolve(view, windows));
+        assertEquals(2000, state.cells().size());
+    }
 
     @Test
     void actualAuthoredPlayerAndWorkbenchProgramsRetainRealInventoryAndRecipeIdentities() {

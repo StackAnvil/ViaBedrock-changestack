@@ -43,6 +43,9 @@ public final class UiExpression {
         final UiExpression parser = new UiExpression(input, values);
         final JsonElement result = parser.expression(0);
         parser.space();
+        while (parser.take(')')) {
+            parser.space();
+        }
         if (parser.offset != input.length()) {
             throw new IllegalArgumentException("Unexpected UI expression token");
         }
@@ -126,7 +129,7 @@ public final class UiExpression {
         final int start = this.offset;
         while (this.offset < this.input.length()) {
             final char character = this.input.charAt(this.offset);
-            if (!Character.isLetterOrDigit(character) && "_$#.:".indexOf(character) < 0) {
+            if (Character.isWhitespace(character) || "()=<>+-*/'".indexOf(character) >= 0) {
                 break;
             }
             this.offset++;
@@ -142,12 +145,7 @@ public final class UiExpression {
             final JsonElement value = this.values.apply(token);
             return value == null ? JsonNull.INSTANCE : value;
         }
-        try {
-            Double.parseDouble(token);
-            return generated(token);
-        } catch (final NumberFormatException invalid) {
-            throw new IllegalArgumentException("Unsupported UI expression value", invalid);
-        }
+        return generated(token);
     }
 
     private String operator() {

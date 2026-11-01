@@ -156,17 +156,17 @@ class InventoryOptionsPacketTest {
     }
 
     @Test
-    void unknownLayoutsSurviveFilterChangesAndUnseenPreferencesUseOnlyTheRequestedScreen() {
+    void filterEditsPreserveNativeInitialTabsAutomaticLayoutsAndUnknownSavedValues() {
         final var preferences = new InventoryOptionsStorage();
         preferences.applyInventory(new InventoryOptions(-7, Integer.MAX_VALUE, false, -99, Integer.MIN_VALUE), false);
         assertEquals(new InventoryOptions(-7, Integer.MAX_VALUE, true, -99, Integer.MIN_VALUE),
-                preferences.changeJavaInventoryBook(false, false, true));
+                preferences.changeJavaInventoryBook(false, true, true));
         preferences.projectInventory(true);
-        assertEquals(new InventoryOptions(-7, Integer.MAX_VALUE, false, -99, 2),
-                preferences.changeJavaInventoryBook(true, true, false));
-        assertEquals(new InventoryOptions(0, 0, true, 2, 0),
+        assertEquals(new InventoryOptions(-7, Integer.MAX_VALUE, false, -99, 1),
+                preferences.changeJavaInventoryBook(true, false, false));
+        assertEquals(new InventoryOptions(5, 2, true, 0, 0),
                 new InventoryOptionsStorage().changeJavaInventoryBook(false, true, true));
-        assertEquals(new InventoryOptions(0, 0, false, 0, 1),
+        assertEquals(new InventoryOptions(5, 2, false, 0, 1),
                 new InventoryOptionsStorage().changeJavaInventoryBook(true, false, false));
     }
 

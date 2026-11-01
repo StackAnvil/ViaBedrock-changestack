@@ -81,7 +81,7 @@ final class NativeContainerActionBackendTest {
     private static ContainerUi program() {
         return ContainerUi.fromProgram(JsonParser.parseString("""
                 {"definitions": {
-                  "chest.small_chest_screen": {"parent":"", "value":{"$screen_content":"chest.small_chest_panel"}},
+                  "chest.small_chest_screen": {"parent":"", "value":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.small_chest_panel"}},
                   "chest.small_chest_panel": {"parent":"", "value":{"type":"grid", "collection_name":"container_items",
                     "grid_dimensions":[27,1], "controls":[{"action":{"type":"button", "grid_position":[9,0],
                       "bindings":[

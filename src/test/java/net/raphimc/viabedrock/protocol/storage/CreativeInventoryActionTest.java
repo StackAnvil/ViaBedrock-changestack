@@ -46,6 +46,54 @@ import static org.mockito.Mockito.*;
 final class CreativeInventoryActionTest {
 
     @Test
+    void unchangedCreativeEchoPreservesTheStackWithoutOpeningOrWritingInventory() throws Exception {
+        for (final boolean open : new boolean[] {true, false}) {
+            final var fixture = new Fixture();
+            final Item selected = fixture.palette("minecraft:apple", 3);
+            final var previous = fixture.selected.copy();
+            previous.setAmount(3);
+            previous.setNetId(17);
+            final var tag = new CompoundTag();
+            tag.putInt("custom", 5);
+            previous.setTag(tag);
+            fixture.selected.setTag(tag.copy());
+            fixture.inventory.getInventoryContainer().setItem(0, previous);
+            if (!open) {
+                fixture.inventory.setCurrentContainerClosed(false);
+            }
+            assertTrue(fixture.apply(36, selected));
+            assertTrue(fixture.sent.isEmpty());
+            assertFalse(fixture.requests.hasPending());
+            assertFalse(fixture.requests.isWaitingForInventoryOpen());
+            assertSame(previous, fixture.inventory.getInventoryContainer().getItem(0));
+            assertEquals(17, previous.netId());
+        }
+    }
+
+    @Test
+    void changedCountOrNativeUserDataStillReplacesTheCreativeSlot() throws Exception {
+        for (final boolean metadata : new boolean[] {true, false}) {
+            final var fixture = new Fixture();
+            final Item selected = fixture.palette("minecraft:apple", metadata ? 3 : 4);
+            fixture.inventory.getInventoryContainer().setItem(0, fixture.item("minecraft:apple", 3, 17));
+            if (metadata) {
+                final var tag = new CompoundTag();
+                tag.putInt("custom", 5);
+                fixture.selected.setTag(tag);
+            }
+            assertTrue(fixture.apply(36, selected));
+            assertEquals(1, fixture.sent.size());
+            final var actions = fixture.sent.getFirst().actions();
+            final var destroy = assertInstanceOf(ItemStackRequestAction.DestroyAction.class, actions.get(2));
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, actions.get(3));
+            assertEquals(3, destroy.count());
+            assertEquals(17, destroy.item().stackNetworkId());
+            assertEquals(metadata ? 3 : 4, place.count());
+            assertEquals(fixture.selected.tag(), fixture.inventory.getInventoryContainer().getItem(0).tag());
+        }
+    }
+
+    @Test
     void creativePermissionUsesRawModesInsteadOfTheJavaDisplayMode() throws Exception {
         for (final GameType mode : new GameType[]{GameType.Survival, GameType.Adventure, GameType.Spectator, GameType.Undefined}) {
             final var fixture = new Fixture();

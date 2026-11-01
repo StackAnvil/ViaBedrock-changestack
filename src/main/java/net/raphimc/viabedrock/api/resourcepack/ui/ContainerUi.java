@@ -60,10 +60,9 @@ public final class ContainerUi {
         }
         try {
             final String host = kind.host;
-            final String fallback = kind.panel;
-            final JsonObject exported = this.program.export(Set.of(host, fallback), new JsonPrimitive(title.raw));
+            final JsonObject exported = this.program.export(Set.of(host), new JsonPrimitive(title.raw));
             final JsonObject definitions = exported.getAsJsonObject("definitions");
-            if (!definitions.has(host) || !definitions.has(fallback)) {
+            if (!definitions.has(host)) {
                 return null;
             }
             exported.addProperty("condition_title", title.raw);
@@ -89,8 +88,7 @@ public final class ContainerUi {
     JsonObject resolveScene(final MenuView menu) {
         final Controller controller = new Controller(menu, this.title == null ? new Title(menu.title, false) : this.title, this.nativeActions);
         final String host = menu.kind.host;
-        final String fallback = menu.kind.panel;
-        final var resolved = this.program.resolveScreen(host, fallback, controller);
+        final var resolved = this.program.resolve(host, controller);
         if (resolved.root() == null) {
             return null;
         }
@@ -183,26 +181,24 @@ public final class ContainerUi {
 
     public enum Kind {
 
-        CHEST_3_ROWS(0, 27, "chest.small_chest_screen", "chest.small_chest_panel"),
-        CHEST_6_ROWS(1, 54, "chest.large_chest_screen", "chest.large_chest_panel"),
-        ENDER_CHEST(2, 27, "chest.ender_chest_screen", "chest.ender_chest_panel"),
-        SHULKER_BOX(3, 27, "chest.shulker_box_screen", "chest.shulker_box_panel"),
-        BARREL(4, 27, "chest.barrel_screen", "chest.barrel_panel"),
-        HOPPER(5, 5, "redstone.hopper_screen", "redstone.panel"),
-        DISPENSER(6, 9, "redstone.dispenser_screen", "redstone.panel"),
-        DROPPER(7, 9, "redstone.dropper_screen", "redstone.panel"),
-        BREWING_STAND(8, 5, "brewing_stand.brewing_stand_screen", "brewing_stand.brewing_stand_panel");
+        CHEST_3_ROWS(0, 27, "chest.small_chest_screen"),
+        CHEST_6_ROWS(1, 54, "chest.large_chest_screen"),
+        ENDER_CHEST(2, 27, "chest.ender_chest_screen"),
+        SHULKER_BOX(3, 27, "chest.shulker_box_screen"),
+        BARREL(4, 27, "chest.barrel_screen"),
+        HOPPER(5, 5, "redstone.hopper_screen"),
+        DISPENSER(6, 9, "redstone.dispenser_screen"),
+        DROPPER(7, 9, "redstone.dropper_screen"),
+        BREWING_STAND(8, 5, "brewing_stand.brewing_stand_screen");
 
         private final int wireId;
         private final int containerSlots;
         private final String host;
-        private final String panel;
 
-        Kind(final int wireId, final int containerSlots, final String host, final String panel) {
+        Kind(final int wireId, final int containerSlots, final String host) {
             this.wireId = wireId;
             this.containerSlots = containerSlots;
             this.host = host;
-            this.panel = panel;
         }
 
         public int wireId() {
@@ -327,6 +323,7 @@ public final class ContainerUi {
             this.globals.put("$pocket_screen", new JsonPrimitive(false));
             this.globals.put("#is_using_gamepad", new JsonPrimitive(false));
             this.globals.put("#is_using_touch", new JsonPrimitive(false));
+            this.globals.put("#close_button_visible", new JsonPrimitive(true));
             this.globals.putAll(cursor);
             final JsonObject cursorReference = new JsonObject();
             cursorReference.addProperty("cursor", true);

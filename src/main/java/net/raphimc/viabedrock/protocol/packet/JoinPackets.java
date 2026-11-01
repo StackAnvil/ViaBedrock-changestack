@@ -300,36 +300,7 @@ public final class JoinPackets {
                 wrapper.read(Types.BOOLEAN); // client side generation
                 final boolean hashedRuntimeBlockIds = wrapper.read(Types.BOOLEAN); // use hashed block runtime ids
                 wrapper.read(Types.BOOLEAN); // server authoritative sounds
-                if (wrapper.read(Types.BOOLEAN)) { // has server join information
-                    if (wrapper.read(Types.BOOLEAN)) { // has gathering join information
-                        wrapper.read(BedrockTypes.UUID); // experience id
-                        wrapper.read(BedrockTypes.STRING); // experience name
-                        if (wrapper.read(Types.BOOLEAN)) { // has experience world id
-                            wrapper.read(BedrockTypes.UUID); // experience world id
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) { // has experience world name
-                            wrapper.read(BedrockTypes.STRING); // experience world name
-                        }
-                        wrapper.read(BedrockTypes.STRING); // creator id
-                        if (wrapper.read(Types.BOOLEAN)) { // has target id
-                            wrapper.read(BedrockTypes.UUID); // target id
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) {
-                            wrapper.read(BedrockTypes.STRING); // scenario id
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) { // has server id
-                            wrapper.read(BedrockTypes.STRING); // server id
-                        }
-                    }
-                    if (wrapper.read(Types.BOOLEAN)) { // has store entry point info
-                        wrapper.read(BedrockTypes.STRING); // store id
-                        wrapper.read(BedrockTypes.STRING); // store name
-                    }
-                    if (wrapper.read(Types.BOOLEAN)) { // has presence info
-                        wrapper.read(BedrockTypes.STRING); // experience name
-                        wrapper.read(BedrockTypes.STRING); // world name
-                    }
-                }
+                readServerConfiguration(wrapper);
                 wrapper.read(BedrockTypes.STRING); // server id
                 wrapper.read(BedrockTypes.STRING); // scenario id
                 wrapper.read(BedrockTypes.STRING); // world id
@@ -679,6 +650,38 @@ public final class JoinPackets {
 
     static long initialDayTime(final int dayCycleStopTime, final long levelTime) {
         return dayCycleStopTime >= 0 ? dayCycleStopTime : levelTime;
+    }
+
+    static void readServerConfiguration(final PacketWrapper wrapper) {
+        if (wrapper.read(Types.BOOLEAN)) { // has server join information
+            if (wrapper.read(Types.BOOLEAN)) { // has gathering join information
+                wrapper.read(BedrockTypes.UUID); // experience id
+                wrapper.read(BedrockTypes.STRING); // experience name
+                if (wrapper.read(Types.BOOLEAN)) { // has experience world id
+                    wrapper.read(BedrockTypes.UUID); // experience world id
+                }
+                if (wrapper.read(Types.BOOLEAN)) { // has experience world name
+                    wrapper.read(BedrockTypes.STRING); // experience world name
+                }
+                wrapper.read(BedrockTypes.STRING); // creator id
+                if (wrapper.read(Types.BOOLEAN)) { // has target id
+                    wrapper.read(BedrockTypes.UUID); // target id
+                }
+                if (wrapper.read(Types.BOOLEAN)) {
+                    wrapper.read(BedrockTypes.STRING); // scenario id
+                }
+                if (wrapper.read(Types.BOOLEAN)) { // has server id
+                    wrapper.read(BedrockTypes.STRING); // server id
+                }
+            }
+            if (wrapper.read(Types.BOOLEAN)) { // has store entry point info
+                wrapper.read(BedrockTypes.STRING); // store id
+                wrapper.read(BedrockTypes.STRING); // store name
+            }
+            if (wrapper.read(Types.BOOLEAN)) { // has presence info
+                wrapper.read(BedrockTypes.STRING); // rich presence id
+            }
+        }
     }
 
     static DimensionDefinition readDimensionDefinition(final PacketWrapper wrapper) {

@@ -22,6 +22,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
+import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 
@@ -118,6 +119,7 @@ import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.InventoryTypes;
 import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackContext;
 import net.raphimc.viabedrock.protocol.types.recipe.CraftingDataReader;
 
 import java.util.ArrayList;
@@ -456,11 +458,6 @@ public final class InventoryPackets {
                             ? null : chunkTracker.getBlockEntity(containerPosition);
                     final String blockTag = containerPosition == null ? null
                             : blockStateRewriter.tag(chunkTracker.getBlockState(containerPosition));
-                    final String defaultTitle = defaultContainerTitle(screenType, blockTag);
-                    final ContainerTitle openingTitle = containerTitle(wrapper.user(), screenType, containerEntity, blockEntity, defaultTitle);
-                    final TextComponent title = openingTitle.caption();
-
-                    final Container container;
                     int size = 27;
                     if (blockEntity != null
                             && blockEntity.tag() != null
@@ -468,6 +465,10 @@ public final class InventoryPackets {
                             && blockEntity.tag().contains("pairlead")) {
                         size = 54;
                     }
+                    final String defaultTitle = defaultContainerTitle(screenType, blockTag, size);
+                    final ContainerTitle openingTitle = containerTitle(wrapper.user(), screenType, containerEntity, blockEntity, defaultTitle);
+                    final TextComponent title = openingTitle.caption();
+                    final Container container;
                     switch (screenType) {
                         case INVENTORY -> {
                             final InventoryContainer playerInventory = new InventoryContainer(
@@ -1873,11 +1874,12 @@ public final class InventoryPackets {
         };
     }
 
-    private static String defaultContainerTitle(final ContainerType type, final String blockTag) {
+    private static String defaultContainerTitle(final ContainerType type, final String blockTag, final int size) {
         final String name = switch (type) {
             case CONTAINER -> CustomBlockTags.BARREL.equals(blockTag) ? "barrel"
                     : CustomBlockTags.SHULKER_BOX.equals(blockTag) ? "shulkerbox"
-                    : CustomBlockTags.ENDER_CHEST.equals(blockTag) ? "enderchest" : "chest";
+                    : CustomBlockTags.ENDER_CHEST.equals(blockTag) ? "enderchest"
+                    : size == 54 ? "chestDouble" : "chest";
             case CHEST_BOAT -> "chest";
             case MINECART_CHEST -> "minecart";
             case MINECART_HOPPER, HOPPER -> "hopper";
@@ -1946,7 +1948,17 @@ public final class InventoryPackets {
                 : !target.canPlaceItem(slot, creativeItem, creativeItem.amount())) {
             return false;
         }
-        if (tracker.getCurrentContainer() == null) {
+        final Container current = tracker.getCurrentContainer();
+        if (current != null && !(current instanceof InventoryContainer)) {
+            return false;
+        }
+        final BedrockItem previous = dropping ? BedrockItem.empty() : target.getItem(slot);
+        if (!dropping && (previous.isEmpty() && creativeItem.isEmpty()
+                || previous.amount() == creativeItem.amount()
+                    && NativeItemStackData.fromItem(previous).equals(NativeItemStackData.fromItem(creativeItem)))) {
+            return true;
+        }
+        if (current == null) {
             final InventoryRequestTracker requests = user.get(InventoryRequestTracker.class);
             if (!requests.queueCreativeSlot(inventory, javaSlot, javaItem)) {
                 return false;
@@ -1958,13 +1970,6 @@ public final class InventoryPackets {
                         user.get(EntityTracker.class).getClientPlayer().runtimeId());
                 interact.sendToServer(BedrockProtocol.class);
             }
-            return true;
-        }
-        if (!(tracker.getCurrentContainer() instanceof InventoryContainer)) {
-            return false;
-        }
-        final BedrockItem previous = dropping ? BedrockItem.empty() : target.getItem(slot);
-        if (creativeItem.isEmpty() && previous.isEmpty()) {
             return true;
         }
         if (!previous.isEmpty() && (previous.netId() == null || !target.canDiscardItem(slot, previous.amount()))) {
@@ -2132,10 +2137,10 @@ public final class InventoryPackets {
 
     private static BedrockItem readCreativeItem(final PacketWrapper wrapper, final ItemRewriter itemRewriter)
             throws InformativeException {
-        return readCreativeItem(wrapper, itemRewriter.getItems().getOrDefault("minecraft:shield", 0));
+        return readCreativeItem(wrapper, itemRewriter.getItems().getOrDefault("minecraft:shield", 0), itemRewriter);
     }
 
-    static BedrockItem readCreativeItem(final PacketWrapper wrapper, final int blockingId)
+    static BedrockItem readCreativeItem(final PacketWrapper wrapper, final int blockingId, final NetworkItemStackContext context)
             throws InformativeException {
         final int id = wrapper.read(BedrockTypes.VAR_INT);
         final int amount = wrapper.read(BedrockTypes.UNSIGNED_SHORT_LE);
@@ -2145,13 +2150,12 @@ public final class InventoryPackets {
         if (id == 0) {
             return BedrockItem.empty();
         }
-        final BedrockItem item = new BedrockItem(id);
-        item.setAmount(amount);
-        item.setData(data);
-        item.setBlockRuntimeId(blockRuntimeId);
+        final BedrockItem item = context.createNetworkItem(id, (short) data, (byte) amount, blockRuntimeId);
         final ByteBuf buffer = Unpooled.wrappedBuffer(userData);
         try {
-            BedrockItemType.readUserData(buffer, item, blockingId);
+            if (!item.isEmpty()) {
+                BedrockItemType.readUserData(buffer, item, blockingId);
+            }
         } finally {
             buffer.release();
         }

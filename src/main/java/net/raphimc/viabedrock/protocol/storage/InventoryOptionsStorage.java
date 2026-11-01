@@ -15,6 +15,8 @@ import net.raphimc.viabedrock.api.model.NativeFurnaceOptions;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.FurnaceLayout;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventoryLayout;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventoryLeftTabIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventoryRightTabIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.FurnaceLeftTabIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetPlayerFurnaceOptionsPacketPayload_FurnaceType;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
@@ -31,9 +33,11 @@ import java.util.Objects;
 public final class InventoryOptionsStorage implements StorableObject {
 
     private final Map<Integer, FurnaceOptions> options = new HashMap<>();
-    private InventoryOptions inventoryOptions;
+    private InventoryOptions inventoryOptions = new InventoryOptions(
+            InventoryLeftTabIndex.RecipeSearch.getValue(), InventoryRightTabIndex.Crafting.getValue(), false,
+            InventoryLayout.None.getValue(), InventoryLayout.None.getValue());
     private final BookSettings[] javaBooks = {
-        new BookSettings(false, false), new BookSettings(false, false),
+        new BookSettings(true, false), new BookSettings(false, false),
         new BookSettings(false, false), new BookSettings(false, false)
     };
 
@@ -48,9 +52,6 @@ public final class InventoryOptionsStorage implements StorableObject {
 
     /** Java uses one crafting book for two independent native screen layouts. */
     public boolean projectInventory(final boolean crafting) {
-        if (this.inventoryOptions == null) {
-            return false;
-        }
         final int layout = crafting ? this.inventoryOptions.craftingLayout() : this.inventoryOptions.inventoryLayout();
         // Native construction maps zero and positive out-of-range layouts to its default.
         // Both native defaults (recipe-book and creative) show the book. Negative layouts
@@ -64,10 +65,9 @@ public final class InventoryOptionsStorage implements StorableObject {
 
     public InventoryOptions changeJavaInventoryBook(final boolean crafting, final boolean open, final boolean filtering) {
         final int requestedLayout = (open ? InventoryLayout.Default : InventoryLayout.InventoryOnly).getValue();
-        final boolean unseen = this.inventoryOptions == null;
-        final var previous = unseen ? new InventoryOptions(0, 0, false, 0, 0) : this.inventoryOptions;
+        final var previous = this.inventoryOptions;
         final int oldLayout = crafting ? previous.craftingLayout() : previous.inventoryLayout();
-        final int layout = unseen || this.javaBooks[0].open() != open ? requestedLayout : oldLayout;
+        final int layout = this.javaBooks[0].open() != open ? requestedLayout : oldLayout;
         this.inventoryOptions = new InventoryOptions(previous.leftTab(), previous.rightTab(), filtering,
                 crafting ? previous.inventoryLayout() : layout, crafting ? layout : previous.craftingLayout());
         this.javaBooks[0] = new BookSettings(open, filtering);

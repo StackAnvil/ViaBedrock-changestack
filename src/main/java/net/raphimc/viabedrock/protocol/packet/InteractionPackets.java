@@ -21,6 +21,7 @@ import com.viaversion.viaversion.api.minecraft.BlockFace;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
@@ -65,6 +66,9 @@ import java.util.Set;
 import java.util.logging.Level;
 
 public final class InteractionPackets {
+
+    private static final Set<String> CONSUMING_AIR_USE_ITEMS = Set.of(
+            "minecraft:ender_pearl", "minecraft:wind_charge");
 
     private static final Set<String> CONTINUOUS_USE_ITEMS = Set.of(
             "minecraft:bow", "minecraft:crossbow", "minecraft:trident",
@@ -303,7 +307,7 @@ public final class InteractionPackets {
                 }
                 return;
             }
-            wrapper.write(inventoryTransactionRewriter.getInventoryTransactionType(), transaction);
+            writeItemUse(wrapper, inventoryTransactionRewriter.getInventoryTransactionType(), transaction, inventoryContainer);
         });
 
         protocol.registerServerbound(ServerboundPackets26_3.USE_ITEM_ON, null, wrapper -> {
@@ -417,6 +421,21 @@ public final class InteractionPackets {
         return hunger == null || food.allowsUse(hunger.computeClampedValue(), hunger.computeMaxValue(), player.javaGameMode() == GameMode.CREATIVE);
     }
 
+    static void writeItemUse(final PacketWrapper wrapper, final Type<BedrockInventoryTransaction> transactionType,
+                             final BedrockInventoryTransaction transaction, final InventoryContainer inventory) {
+        wrapper.write(transactionType, transaction);
+        if (transaction.actions() == null || transaction.actions().isEmpty()) {
+            return;
+        }
+        // Native commits its hotbar debit after the request; the resulting equipment update follows it.
+        wrapper.sendToServer(BedrockProtocol.class);
+        wrapper.cancel();
+        final var debit = transaction.actions().getFirst();
+        final BedrockItem remainder = inventory.getItem(debit.slot()).copy();
+        remainder.setAmount(debit.toItem().amount());
+        inventory.setItem(debit.slot(), remainder.isEmpty() ? BedrockItem.empty() : remainder);
+    }
+
     static BedrockInventoryTransaction beginItemUse(final ClientPlayerEntity player,
             final InventoryTracker inventory, final InteractionHand hand, final int hotbarSlot, final BedrockItem item,
             final String identifier, final Set<String> tags) {
@@ -435,14 +454,15 @@ public final class InteractionPackets {
             player.addAuthInputData(PlayerAuthInputData.StartUsingItem);
         }
         final boolean flightRocket = isFlightRocket(identifier, player.isGliding());
+        final boolean predictsConsumption = flightRocket || (identifier != null && CONSUMING_AIR_USE_ITEMS.contains(identifier));
         int legacyRequestId = 0;
         List<LegacySetItemSlotData> legacySlots = null;
         List<InventoryActionData> actions = null;
         final BedrockItem heldItem = item.copy();
-        if (flightRocket) {
+        if (predictsConsumption) {
             heldItem.setNetId(null);
         }
-        if (flightRocket && player.javaGameMode() != GameMode.CREATIVE) {
+        if (predictsConsumption && player.javaGameMode() != GameMode.CREATIVE) {
             final BedrockItem remaining = heldItem.copy();
             remaining.setAmount(remaining.amount() - 1);
             legacyRequestId = inventory.nextLegacyRequestId();

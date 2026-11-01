@@ -106,8 +106,8 @@ public final class NativePlayerRecipeState extends StoredObject {
         this.preferences = this.user().get(InventoryOptionsStorage.class).inventoryOptions();
         final var items = this.user().get(ItemRewriter.class);
         this.catalog = items.creativeCatalog();
-        // The 1.26.60 controller initializes filtering to true before profile callbacks arrive.
-        this.model = items.playerRecipeModel(context, this.preferences == null || this.preferences.filtering(), true, new byte[0]);
+        // The native player profile exists before this controller reads its filtering policy.
+        this.model = items.playerRecipeModel(context, this.preferences.filtering(), true, new byte[0]);
     }
 
     public void closePlayer(final long opening) {
@@ -140,7 +140,7 @@ public final class NativePlayerRecipeState extends StoredObject {
             this.model.replaceCatalog(items);
             this.inputs = null;
         }
-        if (preferences != null && (this.preferences == null || preferences.filtering() != this.preferences.filtering())) {
+        if (preferences.filtering() != this.preferences.filtering()) {
             this.model.reinstallPolicies(preferences.filtering());
         }
         this.preferences = preferences;
@@ -159,8 +159,8 @@ public final class NativePlayerRecipeState extends StoredObject {
             this.presentationDirty = true;
             this.publicationFailed = false;
         }
-        // None advances population without inventing a native profile's selected tab.
-        final boolean changed = this.model.tick(preferences == null ? 0 : preferences.leftTab());
+        // Population advances against the retained native player-profile tab.
+        final boolean changed = this.model.tick(preferences.leftTab());
         if (changed) {
             this.presentationDirty = true;
         }
@@ -229,7 +229,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         }
         final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, available ? "minecraft:register" : "minecraft:unregister");
-        packet.write(Types.REMAINING_BYTES, NativePlayerInventoryAction.CHANNEL.getBytes(StandardCharsets.UTF_8));
+        packet.write(Types.REMAINING_BYTES, (NativePlayerInventoryAction.CHANNEL + "\0" + NativePlayerInventoryAction.AUTO_DESTROY_CHANNEL).getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
         this.actionsAdvertised = available;
     }
@@ -258,8 +258,12 @@ public final class NativePlayerRecipeState extends StoredObject {
             return true;
         }
         final var state = message.state();
-        if (action.cell() >= state.cells().size() || state.cells().get(action.cell()).id() != action.cell()
-                || state.cells().get(action.cell()).disabled()) {
+        if (action.kind() == NativePlayerInventoryAction.Kind.AUTO_DESTROY) {
+            return state.creative() && !state.workbench() && state.effectiveLayout() == 3 && this.canRequest(message)
+                    && this.destroyCreativeHotbar(action.target() - 36);
+        }
+        if (action.target() >= state.cells().size() || state.cells().get(action.target()).id() != action.target()
+                || state.cells().get(action.target()).disabled()) {
             return false;
         }
         final var view = Arrays.stream(CreativeInventoryModel.View.values()).filter(value -> value.leftTab() == state.leftTab()).findFirst().orElse(null);
@@ -267,10 +271,10 @@ public final class NativePlayerRecipeState extends StoredObject {
             return false;
         }
         final var collection = this.model.collections().collection(view);
-        if (action.cell() >= collection.snapshot().rows().size()) {
+        if (action.target() >= collection.snapshot().rows().size()) {
             return false;
         }
-        final var row = collection.snapshot().rows().get(action.cell());
+        final var row = collection.snapshot().rows().get(action.target());
         if (row instanceof RecipeCollection.Header<CreativeCatalog.CollectionEntry, CreativeCatalog.Group> header) {
             if (action.kind() != NativePlayerInventoryAction.Kind.PRIMARY) {
                 return false;
@@ -282,28 +286,24 @@ public final class NativePlayerRecipeState extends StoredObject {
         final var entry = row instanceof RecipeCollection.Item<CreativeCatalog.CollectionEntry, CreativeCatalog.Group> item
                 ? item.entry() : ((RecipeCollection.Member<CreativeCatalog.CollectionEntry, CreativeCatalog.Group>) row).entry();
         final var inventory = this.user().get(InventoryTracker.class);
-        final var requests = this.user().get(InventoryRequestTracker.class);
-        if (message.generation() == 0 || inventory.currentContainerGeneration() != message.generation()
-                || !requests.canStartRecipePlacement() || requests.isPredictingClick()) {
+        if (!this.canRequest(message)) {
             return false;
         }
         final var owner = inventory.getCurrentContainer();
-        if (!this.context.workbench() && this.user().get(PlayerInventoryScreenTracker.class).acknowledgedContainer(this.opening) != owner) {
-            return false;
-        }
-        if (action.kind() == NativePlayerInventoryAction.Kind.BULK) {
+        if (action.kind() == NativePlayerInventoryAction.Kind.BULK && !state.creative()) {
             return false;
         }
         this.model.selectOutput(entry.item());
         this.presentationDirty = true;
+        if (state.creative()) {
+            return action.kind() == NativePlayerInventoryAction.Kind.BULK ? this.placeCreative(entry)
+                    : this.pickCreative(entry, action.kind() == NativePlayerInventoryAction.Kind.SECONDARY);
+        }
         if (action.kind() == NativePlayerInventoryAction.Kind.SECONDARY && !state.creative()) {
             return true;
         }
         if (action.kind() != NativePlayerInventoryAction.Kind.PRIMARY) {
             return false;
-        }
-        if (state.creative()) {
-            return this.pickCreative(entry);
         }
         final var recipes = this.user().get(CraftingDataTracker.class);
         for (final var candidate : NativeSort.sorted(recipes.outputCandidates(entry.item(), this.context.recipeTags(recipes)),
@@ -323,31 +323,89 @@ public final class NativePlayerRecipeState extends StoredObject {
         return false;
     }
 
-    /** Native Creative left-click requests a unit result then takes the stack to the empty cursor. */
-    private boolean pickCreative(final CreativeCatalog.CollectionEntry entry) {
+    private boolean canRequest(final NativePlayerInventoryMessage message) {
         final var inventory = this.user().get(InventoryTracker.class);
-        final var hud = inventory.getHudContainer();
-        if (entry.catalogEntry() == null || !hud.getItem(0).isEmpty()) {
-            return false;
+        final var requests = this.user().get(InventoryRequestTracker.class);
+        return message.generation() != 0 && inventory.currentContainerGeneration() == message.generation()
+                && requests.canStartRecipePlacement() && !requests.isPredictingClick()
+                && (this.context.workbench() || this.user().get(PlayerInventoryScreenTracker.class).acknowledgedContainer(this.opening) == inventory.getCurrentContainer());
+    }
+
+    /** The catalog-only toolbar discards its selected stack without touching the held item. */
+    private boolean destroyCreativeHotbar(final int slot) {
+        final var tracker = this.user().get(InventoryTracker.class);
+        final var inventory = tracker.getInventoryContainer();
+        final var previous = inventory.getItem(slot);
+        if (previous.isEmpty()) {
+            return true;
         }
-        final var result = entry.catalogEntry().bedrockItem().copy();
-        final int count = Math.min(255, this.user().get(ItemRewriter.class).maxStackSize(result));
-        if (count <= 0 || !hud.canPlaceItem(0, result, count)) {
+        if (previous.netId() == null || !inventory.canDiscardItem(slot, previous.amount())) {
             return false;
         }
         final var requests = this.user().get(InventoryRequestTracker.class);
         final int id = requests.nextRequestId();
-        final var request = new ItemStackRequestInfo(id, List.of(
-                new ItemStackRequestAction.CraftCreativeAction(entry.catalogEntry().netId(), 1),
-                new ItemStackRequestAction.CraftResultsDeprecatedAction(List.of(result.copy()), 1),
-                new ItemStackRequestAction.TakeAction(count,
-                        new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null), (byte) 50, id),
-                        hud.requestSlotInfo(0, 0))), List.of(), TextProcessingEventOrigin.unknown);
+        final var action = new ItemStackRequestAction.DestroyAction(previous.amount(), inventory.requestSlotInfo(slot, previous.netId()));
+        final var request = new ItemStackRequestInfo(id, List.of(action), List.of(), TextProcessingEventOrigin.unknown);
+        requests.addRequest(new InventoryRequestStorage(request, 0, tracker.getHudContainer().copy(), List.of(inventory.copy())));
+        requests.setPredictingClick(true);
+        try {
+            inventory.setItem(slot, BedrockItem.empty());
+        } finally {
+            requests.setPredictingClick(false);
+        }
+        PacketFactory.sendBedrockInventoryRequest(this.user(), new ItemStackRequestInfo[] {request});
+        PacketFactory.sendJavaContainerSetContent(this.user(), inventory);
+        return true;
+    }
+
+    /** Primary takes/discards a stack; secondary takes/discards one item. */
+    private boolean pickCreative(final CreativeCatalog.CollectionEntry entry, final boolean secondary) {
+        final var inventory = this.user().get(InventoryTracker.class);
+        final var hud = inventory.getHudContainer();
+        if (entry.catalogEntry() == null) {
+            return false;
+        }
+        final var previous = hud.getItem(0);
+        final var requests = this.user().get(InventoryRequestTracker.class);
+        final int id;
+        final BedrockItem cursor;
+        final List<ItemStackRequestAction> actions;
+        if (!previous.isEmpty()) {
+            final int count = secondary ? 1 : previous.amount();
+            if (previous.netId() == null || !hud.canDiscardItem(0, count)) {
+                return false;
+            }
+            id = requests.nextRequestId();
+            cursor = previous.amount() == count ? BedrockItem.empty() : previous.copy();
+            if (!cursor.isEmpty()) {
+                cursor.setAmount(previous.amount() - count);
+            }
+            actions = List.of(new ItemStackRequestAction.DestroyAction(count,
+                    hud.requestSlotInfo(0, previous.netId())));
+        } else {
+            final var result = entry.catalogEntry().bedrockItem().copy();
+            final int count = Math.min(secondary ? 1 : 255, this.user().get(ItemRewriter.class).maxStackSize(result));
+            if (count <= 0) {
+                return false;
+            }
+            cursor = result.copy();
+            cursor.setAmount(count);
+            if (!hud.canPlaceItem(0, cursor, count)) {
+                return false;
+            }
+            id = requests.nextRequestId();
+            actions = List.of(
+                    new ItemStackRequestAction.CraftCreativeAction(entry.catalogEntry().netId(), 1),
+                    new ItemStackRequestAction.CraftResultsDeprecatedAction(List.of(result.copy()), 1),
+                    new ItemStackRequestAction.TakeAction(count,
+                            new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null), (byte) 50, id),
+                            hud.requestSlotInfo(0, 0)));
+        }
+        final var request = new ItemStackRequestInfo(id, actions, List.of(), TextProcessingEventOrigin.unknown);
         requests.addRequest(new InventoryRequestStorage(request, 0, hud.copy(), List.of()));
         requests.setPredictingClick(true);
         try {
-            result.setAmount(count);
-            hud.setItem(0, result);
+            hud.setItem(0, cursor);
         } finally {
             requests.setPredictingClick(false);
         }
@@ -356,18 +414,81 @@ public final class NativePlayerRecipeState extends StoredObject {
         return true;
     }
 
+    /** Native Creative auto-place preserves the cursor and fills existing stacks before empty slots. */
+    private boolean placeCreative(final CreativeCatalog.CollectionEntry entry) {
+        if (entry.catalogEntry() == null) {
+            return false;
+        }
+        final var tracker = this.user().get(InventoryTracker.class);
+        final var inventory = tracker.getInventoryContainer();
+        final var items = this.user().get(ItemRewriter.class);
+        final var result = entry.catalogEntry().bedrockItem().copy();
+        final int maximum = Math.min(255, items.maxStackSize(result));
+        if (maximum <= 0) {
+            return false;
+        }
+        final var stack = result.copy();
+        stack.setAmount(maximum);
+        final var placements = new ArrayList<CreativePlacement>();
+        int remaining = maximum;
+        for (final boolean merge : new boolean[] {true, false}) {
+            for (int slot = 0; slot < inventory.size() && remaining > 0; slot++) {
+                final var previous = inventory.getItem(slot);
+                if (merge ? previous.isEmpty() || previous.netId() == null || !items.canMerge(stack, previous)
+                        : !previous.isEmpty()) {
+                    continue;
+                }
+                final int count = Math.min(remaining, maximum - previous.amount());
+                if (count <= 0 || !inventory.canPlaceItem(slot, stack, count)) {
+                    continue;
+                }
+                final var next = previous.isEmpty() ? result.copy() : previous.copy();
+                next.setAmount(previous.amount() + count);
+                placements.add(new CreativePlacement(slot, count, previous.isEmpty() ? 0 : previous.netId(), next));
+                remaining -= count;
+            }
+        }
+        if (placements.isEmpty()) {
+            return true;
+        }
+        final var requests = this.user().get(InventoryRequestTracker.class);
+        final int id = requests.nextRequestId();
+        final var output = new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null), (byte) 50, id);
+        final var actions = new ArrayList<ItemStackRequestAction>();
+        actions.add(new ItemStackRequestAction.CraftCreativeAction(entry.catalogEntry().netId(), 1));
+        actions.add(new ItemStackRequestAction.CraftResultsDeprecatedAction(List.of(result.copy()), 1));
+        for (final var placement : placements) {
+            actions.add(new ItemStackRequestAction.PlaceAction(placement.count(), output,
+                    inventory.requestSlotInfo(placement.slot(), placement.networkId())));
+        }
+        final var request = new ItemStackRequestInfo(id, actions, List.of(), TextProcessingEventOrigin.unknown);
+        requests.addRequest(new InventoryRequestStorage(request, 0, tracker.getHudContainer().copy(), List.of(inventory.copy())));
+        requests.setPredictingClick(true);
+        try {
+            for (final var placement : placements) {
+                inventory.setItem(placement.slot(), placement.next());
+            }
+        } finally {
+            requests.setPredictingClick(false);
+        }
+        PacketFactory.sendBedrockInventoryRequest(this.user(), new ItemStackRequestInfo[] {request});
+        PacketFactory.sendJavaContainerSetContent(this.user(), inventory);
+        return true;
+    }
+
     private Presentation snapshot() {
         final var items = this.user().get(ItemRewriter.class);
         final var recipes = this.user().get(CraftingDataTracker.class);
         final var resources = this.user().get(ResourcePackStorage.class);
         final var catalog = items.creativeCatalog();
+        final boolean creative = GameTypeRewriter.isCreativeMode(this.inputs.gameType, this.inputs.levelGameType);
         final var counts = new ArrayList<Integer>();
         for (final var view : List.of(CreativeInventoryModel.View.CONSTRUCTION, CreativeInventoryModel.View.EQUIPMENT,
                 CreativeInventoryModel.View.ITEMS, CreativeInventoryModel.View.NATURE)) {
             this.model.refresh(view, false);
             counts.add(this.model.collections().collection(view).snapshot().eligibleCount());
         }
-        final int tab = this.preferences == null ? 0 : this.preferences.leftTab();
+        final int tab = this.preferences.leftTab();
         final var active = Arrays.stream(CreativeInventoryModel.View.values()).filter(view -> view.leftTab() == tab).findFirst().orElse(null);
         final var cells = new ArrayList<PlayerInventoryUi.Cell>();
         final Map<Integer, Item> previews = new HashMap<>();
@@ -390,7 +511,7 @@ public final class NativePlayerRecipeState extends StoredObject {
                 final int id = cells.size();
                 final int modifier = row instanceof RecipeCollection.Header<?, ?> header ? header.expanded() ? 2 : 1 : 0;
                 final int source = entry != null && entry.catalogEntry() != null ? entry.catalogEntry().netId() : 0;
-                final boolean disabled = collection.disabled(id, new RecipeCollection.Eligibility<CreativeCatalog.CollectionEntry, CreativeCatalog.Group>() {
+                final boolean disabled = !creative && collection.disabled(id, new RecipeCollection.Eligibility<CreativeCatalog.CollectionEntry, CreativeCatalog.Group>() {
                     @Override
                     public int evaluate(final RecipeCollection.Row<CreativeCatalog.CollectionEntry, CreativeCatalog.Group> ignored) {
                         return state;
@@ -419,8 +540,7 @@ public final class NativePlayerRecipeState extends StoredObject {
                             "#container_item_background_texture", new JsonPrimitive(texture))));
             }
         }
-        final boolean creative = GameTypeRewriter.isCreativeMode(this.inputs.gameType, this.inputs.levelGameType);
-        final boolean filtering = this.preferences == null || this.preferences.filtering();
+        final boolean filtering = this.preferences.filtering();
         final String key = switch (tab) {
             case 1 -> "craftingScreen.tab.construction";
             case 2 -> "craftingScreen.tab.equipment";
@@ -443,8 +563,8 @@ public final class NativePlayerRecipeState extends StoredObject {
             }
         }
         final var state = new PlayerInventoryUi.State(this.context.workbench(), creative,
-                this.preferences == null ? 0 : this.preferences.inventoryLayout(), this.preferences == null ? 0 : this.preferences.craftingLayout(),
-                tab, this.preferences == null ? 0 : this.preferences.rightTab(), filtering, NbtUtf8.decode(this.model.query()),
+                this.preferences.inventoryLayout(), this.preferences.craftingLayout(),
+                tab, this.preferences.rightTab(), filtering, NbtUtf8.decode(this.model.query()),
                 key.isEmpty() ? "" : resources.getTexts().translate(key), resources.getTexts().translate(label), counts, cells, "", -1);
         return new Presentation(state, previews);
     }
@@ -467,5 +587,7 @@ public final class NativePlayerRecipeState extends StoredObject {
 
     private record Inputs(List<NativeRecipeCounter.Source> sources, List<String> tags, long recipes,
                           boolean instabuild, boolean unlocks, boolean limitedCrafting, InventoryOptions preferences, GameType gameType, GameType levelGameType) { }
+
+    private record CreativePlacement(int slot, int count, int networkId, BedrockItem next) { }
 
 }

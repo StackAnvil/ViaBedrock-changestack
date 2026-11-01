@@ -98,7 +98,7 @@ class FurnaceOptionsPacketTest {
         InventoryPackets.handleJavaRecipeBookSettings(crafting);
         assertFalse(crafting.isCancelled());
         assertSame(ServerboundBedrockPackets.SET_PLAYER_INVENTORY_OPTIONS, crafting.getPacketType());
-        assertEquals(new InventoryOptions(0, 0, true, 2, 0),
+        assertEquals(new InventoryOptions(5, 2, true, 0, 0),
                 crafting.get(BedrockTypes.INVENTORY_OPTIONS, 0));
         assertEquals(new FurnaceOptions(0, 0, true, 0), fixture.preferences.options(0));
     }
@@ -116,7 +116,7 @@ class FurnaceOptionsPacketTest {
         }
         final var reopened = fixture.nativePacket(new FurnaceOptions(2, 1, false, 2));
         InventoryPackets.handleFurnaceOptions(reopened);
-        assertArrayEquals(new boolean[]{false, false, false, false, true, false, false, false}, snapshot(reopened));
+        assertArrayEquals(new boolean[]{true, false, false, false, true, false, false, false}, snapshot(reopened));
         assertNull(new InventoryOptionsStorage().options(2));
     }
 

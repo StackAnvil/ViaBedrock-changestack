@@ -25,6 +25,28 @@ The Java data generator and its setup steps are in [generator/README.md](generat
 
 [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser/blob/fd35d5918ae8e8b6c05d91179315fa00413c1f65/core/src/main/resources/bedrock/block_palette.26_60.nbt)
 
+### data/bedrock/data_driven_blocks.nbt
+
+Unmodified [CloudburstMC/Data snapshot](https://github.com/CloudburstMC/Data/blob/0021592b1a4253528bad1e1d8b537e306e097557/data_driven_blocks.nbt).
+Its SHA-256 is `6177d78243a36ec6e28d4b0d22df1fa3c191e0cd61082ab8c85df0b15a1e1d9d`.
+The bundled [Cloudburst data license](src/main/resources/META-INF/licenses/cloudburst-data.txt) covers this file.
+
+The file contains a gzip-compressed, big-endian NBT compound keyed by block identifier.
+Its 98 keys match the server-defined vanilla registrations captured from BDS 1.26.60.6, protocol 2225.
+Official Bedrock 1.26.60.5 registries confirm that these types require definitions in `StartGame`.
+The loader uses their names to filter the canonical palette. It preserves canonical state objects, hashes, and ordering.
+
+To restore this verified snapshot, run:
+
+```bash
+curl --fail --location https://raw.githubusercontent.com/CloudburstMC/Data/0021592b1a4253528bad1e1d8b537e306e097557/data_driven_blocks.nbt --output src/main/resources/assets/viabedrock/data/bedrock/data_driven_blocks.nbt
+sha256sum src/main/resources/assets/viabedrock/data/bedrock/data_driven_blocks.nbt
+```
+
+For a protocol update, select a matching source revision and compare its registrations with stock BDS and the native client.
+Then update the source link, checksum, and palette regression expectations together.
+The complete block palette alone does not identify conditional registrations.
+
 ### data/bedrock/block_item_states.json
 
 This file records defaults, auxiliary variants, and legacy serialization names for Bedrock 1.26.51.1, protocol 2193.

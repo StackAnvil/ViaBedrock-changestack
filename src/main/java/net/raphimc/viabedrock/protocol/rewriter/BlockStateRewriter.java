@@ -33,6 +33,7 @@ import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockRegistryNames;
 import net.raphimc.viabedrock.api.chunk.blockstate.RuntimeBlockPalette;
+import net.raphimc.viabedrock.api.chunk.blockstate.VanillaBlockStates;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.definition.CustomBlockDefinition;
 import net.raphimc.viabedrock.api.util.BlockStateHasher;
@@ -67,7 +68,7 @@ public class BlockStateRewriter implements StorableObject {
         this.blockStateIdMappings.defaultReturnValue(-1);
         this.legacyBlockStateIdMappings.defaultReturnValue(-1);
 
-        final List<BedrockBlockState> bedrockBlockStates = new ArrayList<>(BedrockProtocol.MAPPINGS.getBedrockBlockStates());
+        final List<BedrockBlockState> bedrockBlockStates = VanillaBlockStates.forServer(BedrockProtocol.MAPPINGS.getBedrockBlockStates(), blockProperties);
         final Map<BlockState, Integer> javaBlockStates = BedrockProtocol.MAPPINGS.getJavaBlockStates();
         final Map<BlockState, BlockState> bedrockToJavaBlockStates = BedrockProtocol.MAPPINGS.getBedrockToJavaBlockStates();
         final Map<String, String> blockTags = BedrockProtocol.MAPPINGS.getBedrockCustomBlockTags();

@@ -14,7 +14,7 @@ import java.util.Set;
 import javax.imageio.ImageIO;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 
-/** Normalizes a pack layer using the same image format priority as Bedrock content lookups. */
+/** Normalizes a pack layer using the same image format priority as Bedrock content lookups, retaining JPEG encoding. */
 final class UiTextures {
 
     static final int MAX_FILES = 16384;
@@ -27,7 +27,7 @@ final class UiTextures {
         for (final var entry : files.entrySet()) {
             final String path = entry.getKey();
             if (!path.startsWith("textures/") || !JsonUiProgram.safePath(path)
-                    || entry.getValue().length > 16 * 1024 * 1024) {
+                    || entry.getValue().length > UiTextureLimits.MAX_ENCODED_BYTES) {
                 continue;
             }
             if (path.endsWith(".json")) {
@@ -39,19 +39,26 @@ final class UiTextures {
             }
         }
         for (final String path : images) {
-            if (result.size() >= MAX_FILES && !result.containsKey(path + ".png")) {
+            if (result.size() >= MAX_FILES && !result.containsKey(path + ".png") && !result.containsKey(path + ".jpg")) {
                 continue;
             }
             for (final String format : List.of("png", "jpg", "tga")) {
                 final byte[] bytes = files.get(path + "." + format);
-                if (bytes == null || bytes.length > 16 * 1024 * 1024) {
+                if (bytes == null || bytes.length > UiTextureLimits.MAX_ENCODED_BYTES) {
                     continue;
                 }
                 try {
                     validateDimensions(bytes, format);
-                    final byte[] png = new Content.LazyImage(bytes, format).getPngBytes();
-                    if (png.length <= 16 * 1024 * 1024) {
-                        result.put(path + ".png", png);
+                    final Content.LazyImage image = new Content.LazyImage(bytes, format);
+                    final boolean jpeg = format.equals("jpg");
+                    if (jpeg && image.getImage() == null) {
+                        throw new IOException("Invalid UI JPEG");
+                    }
+                    final byte[] encoded = jpeg ? bytes : image.getPngBytes();
+                    if (encoded.length <= UiTextureLimits.MAX_ENCODED_BYTES) {
+                        result.remove(path + ".png");
+                        result.remove(path + ".jpg");
+                        result.put(path + (jpeg ? ".jpg" : ".png"), encoded);
                     }
                 } catch (final IOException | RuntimeException malformed) {
                     // An unusable image cannot prevent unrelated controls or textures from loading.
@@ -86,7 +93,7 @@ final class UiTextures {
     }
 
     private static void validateDimensions(final int width, final int height) throws IOException {
-        if (width <= 0 || height <= 0 || width > 4096 || height > 4096) {
+        if (!UiTextureLimits.supportsDimensions(width, height)) {
             throw new IOException("UI texture exceeds dimension limits");
         }
     }
