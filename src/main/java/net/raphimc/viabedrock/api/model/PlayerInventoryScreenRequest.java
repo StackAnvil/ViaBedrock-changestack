@@ -14,6 +14,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 public record PlayerInventoryScreenRequest(long opening, boolean open) {
 
     public static final String CHANNEL = "viabedrock:player_inventory_screen_request_v1";
+    public static final String DEFERRED_CHANNEL = "viabedrock:player_inventory_screen_request_ack_v1";
     public static final Type<PlayerInventoryScreenRequest> TYPE = new Type<>(PlayerInventoryScreenRequest.class) {
 
         @Override

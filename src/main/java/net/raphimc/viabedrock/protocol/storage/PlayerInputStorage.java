@@ -114,7 +114,7 @@ public final class PlayerInputStorage extends StoredObject {
         register.write(Types.STRING, "minecraft:register");
         final String vehicleChannel = this.user().get(ChannelStorage.class).hasChannel(VehiclePredictionContext.CHANNEL)
                 ? "\0" + VehiclePrediction.CHANNEL : "";
-        register.write(Types.REMAINING_BYTES, (PlayerInput.CHANNEL + "\0" + PlayerPrediction.CHANNEL + "\0" + PlayerBlockUse.CHANNEL + "\0" + BlockUsePrediction.CHANNEL + vehicleChannel).getBytes(StandardCharsets.UTF_8));
+        register.write(Types.REMAINING_BYTES, (PlayerInput.CHANNEL + "\0" + PlayerPrediction.CHANNEL + "\0" + PlayerBlockUse.CHANNEL + "\0" + BlockUsePrediction.CHANNEL + "\0" + BlockUsePrediction.AIR_CHANNEL + vehicleChannel).getBytes(StandardCharsets.UTF_8));
         register.send(BedrockProtocol.class);
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, PlayerInputPermissions.CHANNEL);

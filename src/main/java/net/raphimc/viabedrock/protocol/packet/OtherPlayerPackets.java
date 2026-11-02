@@ -109,8 +109,12 @@ public final class OtherPlayerPackets {
             final int buildPlatform = wrapper.read(BedrockTypes.INT_LE); // build platform
 
             final PlayerEntity entity = entityTracker.addEntity(new PlayerEntity(wrapper.user(), entityRuntimeId, entityTracker.getNextJavaEntityId(), uuid, abilities));
-            entity.setPosition(position);
+            // AddPlayer supplies feet rather than MovePlayer's eye origin.
+            entity.setJavaPosition(position);
             entity.setRotation(rotation);
+            // AddPlayer does not seed the separate absolute/delta actor movement cache.
+            entity.retainSpatialUpdate(Position3f.ZERO, Position3f.ZERO,
+                    entity.lastReceivedMovementFlags(), entity.lastReceivedInterpolationTicks());
             entity.updateName(username);
             wrapper.user().get(PlayerListStorage.class).setGameType(uuid, abilities.entityUniqueId(), gameType);
 
@@ -182,6 +186,8 @@ public final class OtherPlayerPackets {
             }
             if (mode == PositionMode.OnlyHeadRot) {
                 entity.setRotation(new Position3f(rotation.x(), entity.rotation().y(), entity.rotation().z()));
+                entity.sendRemotePlayerMovement(mode.getValue(), ridingEntityRuntimeId != 0
+                        && entityTracker.getEntityByRid(ridingEntityRuntimeId) != null, (short) (onGround ? 1 : 0), 0, position, rotation);
                 wrapper.setPacketType(ClientboundPackets26_3.MOVE_ENTITY_ROT);
                 wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
                 wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
@@ -204,6 +210,8 @@ public final class OtherPlayerPackets {
                 return;
             }
 
+            entity.sendRemotePlayerMovement(mode.getValue(), ridingEntityRuntimeId != 0
+                    && entityTracker.getEntityByRid(ridingEntityRuntimeId) != null, (short) (onGround ? 1 : 0), 3);
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
             wrapper.write(Types.VAR_INT, 1); // Stepped
             wrapper.write(Types.VAR_INT, 1); // 1 step

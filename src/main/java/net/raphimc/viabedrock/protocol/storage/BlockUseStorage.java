@@ -38,6 +38,7 @@ public final class BlockUseStorage implements StorableObject {
         final BlockUsePrediction.Result result = matched ? this.prediction.result() : BlockUsePrediction.Result.INTERACTED;
         final Position3f nativeCursor = matched ? this.prediction.cursor() : cursor;
         final boolean success = result != BlockUsePrediction.Result.FAILED;
+        final boolean airAllowed = !matched || this.prediction.airAllowed();
         this.prediction = null;
         final ItemUseTriggerType trigger = this.used ? ItemUseTriggerType.Simulation_Tick : ItemUseTriggerType.Player_Input;
         this.used = true;
@@ -46,7 +47,7 @@ public final class BlockUseStorage implements StorableObject {
         if (this.active) {
             this.resultPosition = resultPosition;
         }
-        return new Use(trigger, start, result, nativeCursor);
+        return new Use(trigger, start, result, nativeCursor, airAllowed);
     }
 
     public BlockPosition complete() {
@@ -63,7 +64,7 @@ public final class BlockUseStorage implements StorableObject {
         return result;
     }
 
-    public record Use(ItemUseTriggerType trigger, boolean start, BlockUsePrediction.Result result, Position3f cursor) {
+    public record Use(ItemUseTriggerType trigger, boolean start, BlockUsePrediction.Result result, Position3f cursor, boolean airAllowed) {
 
         public boolean successful() {
             return this.result != BlockUsePrediction.Result.FAILED;

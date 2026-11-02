@@ -401,10 +401,17 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
 
         javaItem.dataContainer().set(StructuredDataKey.MAX_STACK_SIZE, Math.max(1, Math.min(99, this.maxStackSize(bedrockItem))));
 
+        final ItemAnimationData animation = this.animationData.getOrDefault(identifier, ItemAnimationData.EMPTY);
         javaItem.dataContainer().set(StructuredDataKey.USE_EFFECTS, this.useModifiers(bedrockItem).javaComponent());
+        final ItemFoodProperties food = this.foodProperties(bedrockItem);
+        if (food.food()) {
+            javaItem.dataContainer().set(StructuredDataKey.FOOD1_21_2, food.javaComponent());
+            if (this.componentItems.contains(identifier)) {
+                javaItem.dataContainer().set(StructuredDataKey.CONSUMABLE26_3, food.javaConsumable(animation.useDurationTicks()));
+            }
+        }
 
         CustomAttachableResourceRewriter.applyItemModel(this.user().get(ResourcePackStorage.class), identifier, javaItem);
-        final ItemAnimationData animation = this.animationData.getOrDefault(identifier, ItemAnimationData.EMPTY);
         javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,
                 ItemDataRewriter.withBedrockItemData(javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA),
                         identifier, new ItemAnimationData(animation.useDurationTicks(), this.registry.tags(bedrockItem),

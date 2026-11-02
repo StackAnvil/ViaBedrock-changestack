@@ -31,6 +31,26 @@ final class BlockUsePredictionTest {
     }
 
     @Test
+    void admissionChannelPreservesSuppressedAirAndLegacyPayloadsKeepTheirPriorDefault() {
+        final var buffer = Unpooled.buffer();
+        try {
+            final var value = new BlockUsePrediction(7, BlockUsePrediction.Result.PLACED, new Position3f(0.5F, 0.625F, 1F), false);
+            BlockUsePrediction.AIR_TYPE.write(buffer, value);
+            assertEquals(value, BlockUsePrediction.AIR_TYPE.read(buffer));
+            assertFalse(buffer.isReadable());
+            buffer.clear();
+            buffer.writeBytes(new byte[] {2, (byte) 0xB1, 17, 7, 2, 0, 0, 0, 63, 0, 0, 32, 63, 0, 0, (byte) 128, 63});
+            final var legacy = BlockUsePrediction.TYPE.read(buffer);
+            assertEquals(7, legacy.sequence());
+            assertEquals(BlockUsePrediction.Result.PLACED, legacy.result());
+            assertTrue(legacy.airAllowed());
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void rejectsUnknownActionsAndNegativeSequences() {
         final var buffer = Unpooled.buffer();
         try {

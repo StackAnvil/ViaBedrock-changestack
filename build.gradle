@@ -62,6 +62,16 @@ def cubeConverterDependency = stackAnvilMavenRepo.present
     : "com.github.oryxel1:CubeConverter:7cf736c4a5"
 
 repositories {
+    if (findByName("OpenCollab Snapshots") == null) {
+        maven {
+            name = "OpenCollab Snapshots"
+            url = "https://repo.opencollab.dev/maven-snapshots"
+            content {
+                includeGroupByRegex "org\\.cloudburstmc\\..+"
+                includeGroup "dev.opencollab"
+            }
+        }
+    }
     if (stackAnvilMavenRepo.present) {
         maven {
             name = "StackAnvilLocal"
@@ -76,15 +86,6 @@ repositories {
         content {
             includeGroupByRegex "com\\.viaversion(\\..+)?"
             includeGroupByRegex "net\\.raphimc(\\..+)?"
-        }
-    }
-    maven {
-        name = "OpenCollab Snapshots"
-        url = "https://repo.opencollab.dev/maven-snapshots"
-
-        content {
-            includeGroupByRegex "org\\.cloudburstmc\\..+"
-            includeGroup "dev.opencollab"
         }
     }
     maven {
@@ -119,8 +120,8 @@ dependencies {
     compileOnly "io.netty:netty-handler:4.2.19.Final"
     compileOnly "com.google.code.gson:gson:2.15.0"
     compileOnly "org.cloudburstmc.netty:netty-transport-raknet:2.0.0.CR4-20260921.144528-1"
-    testImplementation "org.cloudburstmc.netty:netty-transport-raknet:2.0.0.CR4-20260921.144528-1"
     compileOnly "org.cloudburstmc.netty:netty-transport-nethernet:2.0.0.CR4-20260921.144528-1"
+    testImplementation "org.cloudburstmc.netty:netty-transport-raknet:2.0.0.CR4-20260921.144528-1"
 
     api("io.netty:netty-codec-http:4.2.19.Final") {
         transitive = false

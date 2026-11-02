@@ -370,7 +370,7 @@ class PlayerRecipeModelTest {
     }
 
     @Test
-    void workbenchReopeningReplacesTheModelWhenTheContainerObjectIsReused() throws Exception {
+    void workbenchReopeningRetainsQueryButReplacesTheModelWhenTheContainerObjectIsReused() throws Exception {
         final var f = installed(false, false);
         final var inventory = f.context.inventory.inventory();
         f.screens.request(new PlayerInventoryScreenRequest(1, true));
@@ -379,6 +379,8 @@ class PlayerRecipeModelTest {
         inventory.setCurrentContainer(workbench);
         final var retired = f.state.model();
         assertNotNull(retired);
+        retired.updateQuery("Honey Block");
+        retired.selectOutput(new BedrockItem(IDENTIFIER));
         assertThrows(IllegalStateException.class, () -> player.tick(5));
         f.screens.request(new PlayerInventoryScreenRequest(1, false));
         assertSame(retired, f.state.model());
@@ -387,7 +389,51 @@ class PlayerRecipeModelTest {
         inventory.setCurrentContainer(workbench);
         assertNotNull(f.state.model());
         assertNotSame(retired, f.state.model());
+        assertArrayEquals(NbtUtf8.encode("Honey Block"), f.state.model().query());
+        assertTrue(f.state.model().selectedOutput().isEmpty());
         assertThrows(IllegalStateException.class, () -> retired.tick(5));
+        assertThrows(IllegalStateException.class, () -> retired.updateQuery("late edit"));
+        assertArrayEquals(NbtUtf8.encode("Honey Block"), f.state.model().query());
+    }
+
+    @Test
+    void playerAndWorkbenchOpeningsRetainTheLatestQueryAndItsExplicitClear() throws Exception {
+        final var f = installed(false, false);
+        final var inventory = f.context.inventory.inventory();
+        f.screens.request(new PlayerInventoryScreenRequest(1, true));
+        final var player = f.state.model();
+        player.updateQuery("oak planks");
+        final var workbench = new CraftingTableContainer(f.context.items.user(), (byte) 5, null, null);
+        inventory.setCurrentContainer(workbench);
+        final var table = f.state.model();
+        assertNotSame(player, table);
+        assertArrayEquals(NbtUtf8.encode("oak planks"), table.query());
+        table.updateQuery("honey block");
+        f.screens.request(new PlayerInventoryScreenRequest(1, false));
+        inventory.setCurrentContainerClosed(false);
+        f.screens.request(new PlayerInventoryScreenRequest(2, true));
+        final var replacement = f.state.model();
+        assertNotSame(table, replacement);
+        assertArrayEquals(NbtUtf8.encode("honey block"), replacement.query());
+        assertThrows(IllegalStateException.class, () -> table.updateQuery("late edit"));
+        replacement.updateQuery("");
+        f.screens.request(new PlayerInventoryScreenRequest(2, false));
+        f.screens.request(new PlayerInventoryScreenRequest(3, true));
+        assertNotSame(replacement, f.state.model());
+        assertArrayEquals(new byte[0], f.state.model().query());
+    }
+
+    @Test
+    void anotherConnectionStartsWithAnEmptyQuery() throws Exception {
+        final var first = installed(false, false);
+        first.screens.request(new PlayerInventoryScreenRequest(1, true));
+        first.state.model().updateQuery("honey block");
+        first.screens.request(new PlayerInventoryScreenRequest(1, false));
+        final var second = installed(false, false);
+        second.screens.request(new PlayerInventoryScreenRequest(1, true));
+        assertArrayEquals(new byte[0], second.state.model().query());
+        first.screens.request(new PlayerInventoryScreenRequest(2, true));
+        assertArrayEquals(NbtUtf8.encode("honey block"), first.state.model().query());
     }
 
     private static Installed installed(final boolean instabuild, final boolean filtering) throws Exception {

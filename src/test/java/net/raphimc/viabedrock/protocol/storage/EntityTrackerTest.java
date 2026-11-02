@@ -51,6 +51,21 @@ class EntityTrackerTest {
     }
 
     @Test
+    void unlinkRemovesStaleUniqueIdWithoutLivePassenger() {
+        final EntityTracker tracker = new EntityTracker(user());
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity remaining = tracker.addEntity(12, 102, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        vehicle.addPassenger(11);
+        vehicle.addPassenger(remaining.uniqueId());
+
+        tracker.applyEntityLink(link(vehicle.uniqueId(), 11, ActorLinkType.None));
+
+        assertEquals(List.of(remaining.uniqueId()), vehicle.passengers());
+        assertEquals(List.of(remaining), tracker.getTrackedPassengers(vehicle));
+        assertEquals(List.of(vehicle), tracker.drainPassengerUpdates());
+    }
+
+    @Test
     void prunesUnknownPassengersBeforeEncodingPassengers() {
         final EntityTracker tracker = new EntityTracker(user());
         final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);

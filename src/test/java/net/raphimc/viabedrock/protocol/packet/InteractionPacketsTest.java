@@ -69,12 +69,12 @@ class InteractionPacketsTest {
         player.setGliding(true);
         final BedrockItem item = new BedrockItem(1);
         assertNull(InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.OFF_HAND,
-                2, item, "minecraft:firework_rocket", Set.of()));
+                2, item, "minecraft:firework_rocket", false));
         assertTrue(player.pendingFlightItemUses().isEmpty());
         assertTrue(player.authInputData().isEmpty());
 
         assertNull(InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.OFF_HAND,
-                2, item, "minecraft:apple", Set.of("minecraft:is_food")));
+                2, item, "minecraft:apple", true));
         assertTrue(player.authInputData().isEmpty());
         assertFalse(player.isShieldBlocking());
     }
@@ -83,7 +83,7 @@ class InteractionPacketsTest {
     void offhandShieldUseBlocksThroughSneakingWithoutAnInventoryTransaction() {
         final ClientPlayerEntity player = player();
         assertNull(InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.OFF_HAND,
-                2, new BedrockItem(1), "minecraft:shield", Set.of()));
+                2, new BedrockItem(1), "minecraft:shield", false));
         assertEquals(InteractionHand.OFF_HAND, player.shieldBlockingHand());
         player.updateBedrockSneakingInput(player.isSneaking());
         assertTrue(player.authInputData().contains(PlayerAuthInputData.StartSneaking));
@@ -97,7 +97,7 @@ class InteractionPacketsTest {
         final ClientPlayerEntity player = player();
         final BedrockItem item = new BedrockItem(1);
         final var consumption = InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.MAIN_HAND,
-                2, item, "minecraft:apple", Set.of("minecraft:is_food"));
+                2, item, "minecraft:apple", true);
         assertNotNull(consumption);
         final var use = (InventoryTransactionData.UseItemTransactionData) consumption.transactionData();
         assertEquals(HandSlot.Mainhand, use.handSlot());
@@ -109,7 +109,7 @@ class InteractionPacketsTest {
         item.setAmount(3);
         item.setNetId(27);
         assertNull(InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.MAIN_HAND,
-                2, item, "minecraft:firework_rocket", Set.of()));
+                2, item, "minecraft:firework_rocket", false));
         assertEquals(1, player.pendingFlightItemUses().size());
         final var rocket = (InventoryTransactionData.UseItemTransactionData)
                 player.pendingFlightItemUses().getFirst().transactionData();
@@ -138,7 +138,7 @@ class InteractionPacketsTest {
         player.setGliding(true);
         final BedrockItem item = new BedrockItem(1);
         assertNull(InteractionPackets.beginItemUse(player, new InventoryTracker(user()), InteractionHand.MAIN_HAND,
-                2, item, "minecraft:firework_rocket", Set.of()));
+                2, item, "minecraft:firework_rocket", false));
         final var action = player.pendingFlightItemUses().getFirst().actions().get(0);
         assertEquals(1, action.fromItem().amount());
         assertTrue(action.toItem().isEmpty());
@@ -155,7 +155,7 @@ class InteractionPacketsTest {
         item.setAmount(3);
         assertEquals(-3, requests.nextRequestId());
         assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND,
-                2, item, "minecraft:firework_rocket", Set.of()));
+                2, item, "minecraft:firework_rocket", false));
         final var first = player.pendingFlightItemUses().removeFirst();
         assertEquals(-4, first.legacyRequestId());
         assertEquals(1, first.legacySlots().size());
@@ -164,10 +164,10 @@ class InteractionPacketsTest {
         assertEquals(-5, requests.nextRequestId());
 
         assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.OFF_HAND,
-                2, item, "minecraft:firework_rocket", Set.of()));
+                2, item, "minecraft:firework_rocket", false));
         assertTrue(player.pendingFlightItemUses().isEmpty());
         assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND,
-                2, item, "minecraft:firework_rocket", Set.of()));
+                2, item, "minecraft:firework_rocket", false));
         assertEquals(-6, player.pendingFlightItemUses().removeFirst().legacyRequestId());
         assertEquals(-7, requests.nextRequestId());
         final BedrockItem block = item.copy();
@@ -208,7 +208,7 @@ class InteractionPacketsTest {
         pearl.setNetId(27);
         contents.setItem(0, pearl);
         final var first = InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND,
-                0, pearl, "minecraft:ender_pearl", Set.of());
+                0, pearl, "minecraft:ender_pearl", false);
         assertEquals(-4, first.legacyRequestId());
         assertEquals(ContainerEnumName.InventoryContainer, first.legacySlots().getFirst().container());
         assertArrayEquals(new byte[]{0}, first.legacySlots().getFirst().slots());
@@ -227,7 +227,7 @@ class InteractionPacketsTest {
         windCharge.setNetId(28);
         contents.setItem(1, windCharge);
         final var second = InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND,
-                1, windCharge, "minecraft:wind_charge", Set.of());
+                1, windCharge, "minecraft:wind_charge", false);
         assertEquals(-6, second.legacyRequestId());
         assertArrayEquals(new byte[]{1}, second.legacySlots().getFirst().slots());
         assertEquals(1, second.actions().getFirst().slot());
@@ -237,7 +237,7 @@ class InteractionPacketsTest {
         InteractionPackets.writeItemUse(packet, type, second, contents);
         assertTrue(contents.getItem(1).isEmpty());
         final var repeated = InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND,
-                0, contents.getItem(0), "minecraft:ender_pearl", Set.of());
+                0, contents.getItem(0), "minecraft:ender_pearl", false);
         assertEquals(-8, repeated.legacyRequestId());
         assertEquals(15, repeated.actions().getFirst().fromItem().amount());
         assertEquals(14, repeated.actions().getFirst().toItem().amount());

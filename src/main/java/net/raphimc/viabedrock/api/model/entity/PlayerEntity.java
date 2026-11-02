@@ -136,7 +136,10 @@ public class PlayerEntity extends LivingEntity {
     protected void finishEntityDataUpdate(final List<EntityData> javaEntityData) {
         final var flags = this.entityFlags();
         final boolean crawling = flags.contains(ActorFlags.CRAWLING);
-        if (crawling || this.crawling) {
+        final boolean nativeFlagsKnown = this.entityData.containsKey(ActorDataIds.RESERVED_0)
+                || this.entityData.containsKey(ActorDataIds.RESERVED_092);
+        if (!(this instanceof ClientPlayerEntity) && nativeFlagsKnown || crawling || this.crawling) {
+            // Remote avatars do not derive their pose from Java's shared flags.
             // Java uses pose 3 for the short crawling body. Its swimming flag still
             // comes only from native SWIMMING, which controls different physics.
             final int pose = crawling || flags.contains(ActorFlags.SWIMMING) ? 3

@@ -12,10 +12,13 @@ import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
@@ -183,6 +186,68 @@ class InventoryTransferBatchTest {
         }
     }
 
+    @Test
+    void craftingBatchReconcilesCreatedOutputAfterOutOfOrderResponses() {
+        try (var fixture = new Fixture()) {
+            final var batch = fixture.prepareCrafting();
+            fixture.requests.sendCraftingBatch(batch);
+            fixture.requests.handleResponse(fixture.craftingResponse(batch.getLast(), true));
+            assertTrue(fixture.requests.hasPending());
+            fixture.requests.handleResponse(fixture.craftingResponse(batch.getFirst(), false));
+            assertFalse(fixture.requests.hasPending());
+            assertTrue(fixture.inventory.getHudContainer().getItem(28).isEmpty());
+            assertEquals(item(64, 208), fixture.inventory.getInventoryContainer().getItem(0));
+            assertEquals(item(64, 209), fixture.inventory.getInventoryContainer().getItem(1));
+        }
+    }
+
+    @Test
+    void rejectedLaterCraftKeepsTheAcceptedGridAndOutputCounts() {
+        try (var fixture = new Fixture()) {
+            final var batch = fixture.prepareCrafting();
+            fixture.requests.addCraftingBatch(batch);
+            fixture.requests.handleResponse(rejected(batch.getLast()));
+            fixture.requests.handleResponse(fixture.craftingResponse(batch.getFirst(), false));
+            assertFalse(fixture.requests.hasPending());
+            assertEquals(15, fixture.inventory.getHudContainer().getItem(28).amount());
+            assertEquals(207, fixture.inventory.getHudContainer().getItem(28).netId());
+            assertEquals(item(64, 208), fixture.inventory.getInventoryContainer().getItem(0));
+            assertEquals(item(4, 209), fixture.inventory.getInventoryContainer().getItem(1));
+        }
+    }
+
+    @Test
+    void rejectedCraftingBatchRestoresTheGridAndOutputBeforeAnyCraft() {
+        try (var fixture = new Fixture()) {
+            final var batch = fixture.prepareCrafting();
+            fixture.requests.addCraftingBatch(batch);
+            fixture.requests.handleResponse(rejected(batch.getFirst()));
+            fixture.requests.handleResponse(rejected(batch.getLast()));
+            assertFalse(fixture.requests.hasPending());
+            assertEquals(31, fixture.inventory.getHudContainer().getItem(28).amount());
+            assertEquals(207, fixture.inventory.getHudContainer().getItem(28).netId());
+            assertEquals(item(4, 208), fixture.inventory.getInventoryContainer().getItem(0));
+            assertTrue(fixture.inventory.getInventoryContainer().getItem(1).isEmpty());
+        }
+    }
+
+    @Test
+    void batchAdmissionKeepsOrdinaryTransfersAndCraftingOperationsSeparate() {
+        try (var fixture = new Fixture()) {
+            final var batch = fixture.prepareCrafting();
+            assertThrows(IllegalArgumentException.class, () -> fixture.requests.addTransferBatch(batch));
+            final var original = batch.getLast();
+            final var actions = new ArrayList<>(original.requestInfo().actions());
+            actions.add(new ItemStackRequestAction.DestroyAction(1, fixture.inventory.getInventoryContainer().requestSlotInfo(0, 208)));
+            final var invalid = new InventoryRequestStorage(new ItemStackRequestInfo(original.requestInfo().requestId(),
+                    actions, List.of(), TextProcessingEventOrigin.unknown), 0, original.prevCursorContainer(), original.prevContainers());
+            invalid.capturePrediction(fixture.inventory);
+            assertThrows(IllegalArgumentException.class, () -> fixture.requests.addCraftingBatch(List.of(invalid)));
+            assertFalse(fixture.requests.hasPending());
+            fixture.packets.verifyNoInteractions();
+        }
+    }
+
     private static ItemStackResponseInfo rejected(final InventoryRequestStorage request) {
         return new ItemStackResponseInfo(ItemStackNetResult.Error, request.requestInfo().requestId(), List.of());
     }
@@ -237,6 +302,57 @@ class InventoryTransferBatchTest {
             player.setItem(source, BedrockItem.empty());
             request.capturePrediction(this.inventory);
             return request;
+        }
+
+        private List<InventoryRequestStorage> prepareCrafting() {
+            final var player = this.inventory.getInventoryContainer();
+            final var hud = this.inventory.getHudContainer();
+            this.inventory.setCurrentContainerClosed(false);
+            this.inventory.setCurrentContainer(player);
+            final var log = new BedrockItem(1);
+            log.setAmount(31);
+            log.setNetId(207);
+            hud.setItem(28, log);
+            player.setItem(0, item(4, 208));
+            final var firstOutput = new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null), (byte) 50, -3);
+            final var first = new InventoryRequestStorage(new ItemStackRequestInfo(-3, List.of(
+                    new ItemStackRequestAction.CraftRecipeAction(3587, 16),
+                    new ItemStackRequestAction.CraftResultsDeprecatedAction(List.of(item(4, 0)), 1),
+                    new ItemStackRequestAction.ConsumeAction(16, hud.requestSlotInfo(28, 207)),
+                    new ItemStackRequestAction.PlaceAction(60, firstOutput, player.requestSlotInfo(0, 208)),
+                    new ItemStackRequestAction.PlaceAction(4, firstOutput, player.requestSlotInfo(1, 0))),
+                    List.of(), TextProcessingEventOrigin.unknown), 0, hud.copy(), List.of(player.copy()));
+            final var remaining = log.copy();
+            remaining.setAmount(15);
+            remaining.setNetId(-3);
+            hud.setItem(28, remaining);
+            player.setItem(0, item(64, -3));
+            player.setItem(1, item(4, -3));
+            first.capturePrediction(this.inventory);
+            final var lastOutput = new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null), (byte) 50, -5);
+            final var last = new InventoryRequestStorage(new ItemStackRequestInfo(-5, List.of(
+                    new ItemStackRequestAction.CraftRecipeAction(3587, 15),
+                    new ItemStackRequestAction.CraftResultsDeprecatedAction(List.of(item(4, 0)), 1),
+                    new ItemStackRequestAction.ConsumeAction(15, hud.requestSlotInfo(28, -3)),
+                    new ItemStackRequestAction.PlaceAction(60, lastOutput, player.requestSlotInfo(1, -3))),
+                    List.of(), TextProcessingEventOrigin.unknown), 0, hud.copy(), List.of(player.copy()));
+            hud.setItem(28, BedrockItem.empty());
+            player.setItem(1, item(64, -5));
+            last.capturePrediction(this.inventory);
+            return List.of(first, last);
+        }
+
+        private ItemStackResponseInfo craftingResponse(final InventoryRequestStorage request, final boolean last) {
+            final var player = this.inventory.getInventoryContainer();
+            final var hud = this.inventory.getHudContainer();
+            final var output = last
+                    ? List.of(new ItemStackResponseSlotInfo((byte) 1, (byte) 1, (byte) 64, 209, "", null, 0))
+                    : List.of(new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 64, 208, "", null, 0),
+                            new ItemStackResponseSlotInfo((byte) 1, (byte) 1, (byte) 4, 209, "", null, 0));
+            return new ItemStackResponseInfo(ItemStackNetResult.Success, request.requestInfo().requestId(), List.of(
+                    new ItemStackResponseContainerInfo(hud.getFullContainerName(28), List.of(
+                            new ItemStackResponseSlotInfo((byte) 28, (byte) 28, (byte) (last ? 0 : 15), last ? 0 : 207, "", null, 0))),
+                    new ItemStackResponseContainerInfo(player.getFullContainerName(0), output)));
         }
 
         private ItemStackResponseInfo response(final InventoryRequestStorage request, final int source,

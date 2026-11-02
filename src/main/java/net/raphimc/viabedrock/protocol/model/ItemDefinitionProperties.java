@@ -68,7 +68,7 @@ final class ItemDefinitionProperties {
 
     void read(final CompoundTag components, final Function<String, String> resolveBlock) {
         this.updates.add(components.copy());
-        this.food = this.food.withComponentData(components);
+        this.food = this.food.withComponentData(components, this.component());
         this.stacking = this.stacking.withComponentData(components);
         this.storage = this.storage.withComponentData(components);
         this.cooking = this.component() ? this.cooking.withComponentItemData(components, this.identifier, resolveBlock)

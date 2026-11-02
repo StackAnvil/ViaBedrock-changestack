@@ -64,6 +64,16 @@ public sealed interface NativeRecipeDescriptor permits NativeRecipeDescriptor.Em
 
     boolean isEmpty(Registry registry);
 
+    /** Ordinary descriptors retain recipe metadata; predicates choose a concrete source. */
+    default ItemRecipeDescriptor craftDescriptor(final ItemRecipeDescriptor source, final Registry registry) {
+        return switch (this) {
+            case Empty _ -> null;
+            case Deferred deferred -> deferred.value(registry).craftDescriptor(source, registry);
+            case Ordinary ordinary -> new ItemRecipeDescriptor(ordinary.item, ordinary.auxiliary);
+            case ComplexAlias _, Tag _, Molang _ -> source;
+        };
+    }
+
     /** Match the default concrete descriptor produced from a source stack after native source guards. */
     default boolean matchesSource(final BedrockItem source, final Registry registry,
                                   final Function<BedrockItem, ItemRecipeDescriptor> descriptor) {

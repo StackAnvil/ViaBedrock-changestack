@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenClose;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
+import net.raphimc.viabedrock.api.model.PlayerInventoryScreenReady;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -33,6 +34,9 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
     private long nativeGeneration;
     private InventoryTracker nativeInventory;
     private boolean advertised;
+    private boolean deferredAdvertised;
+    private boolean deferred;
+    private long readyOpening;
 
     public PlayerInventoryScreenTracker(final UserConnection user) {
         super(user);
@@ -47,34 +51,65 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
     public void refreshCapability() {
         if (this.user().getProtocolInfo().getClientState() != State.PLAY) {
             this.advertised = false;
+            this.deferredAdvertised = false;
             this.retire();
             return;
         }
         final boolean enabled = this.enabled();
-        if (enabled == this.advertised) {
-            return;
+        if (enabled != this.advertised) {
+            this.advertised = enabled;
+            this.advertise(PlayerInventoryScreenRequest.CHANNEL, enabled);
         }
-        this.advertised = enabled;
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
-        packet.write(Types.STRING, enabled ? "minecraft:register" : "minecraft:unregister");
-        packet.write(Types.REMAINING_BYTES, PlayerInventoryScreenRequest.CHANNEL.getBytes(StandardCharsets.UTF_8));
-        packet.send(BedrockProtocol.class);
+        final boolean deferred = this.deferredEnabled();
+        if (deferred != this.deferredAdvertised) {
+            this.deferredAdvertised = deferred;
+            this.advertise(PlayerInventoryScreenRequest.DEFERRED_CHANNEL, deferred);
+            if (!deferred && this.deferred) {
+                this.retire();
+            }
+        }
         if (!enabled) {
             this.retire();
         }
     }
 
     public void request(final PlayerInventoryScreenRequest request) {
-        if (!this.enabled()) {
+        this.request(request, false);
+    }
+
+    private void advertise(final String channel, final boolean enabled) {
+        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        packet.write(Types.STRING, enabled ? "minecraft:register" : "minecraft:unregister");
+        packet.write(Types.REMAINING_BYTES, channel.getBytes(StandardCharsets.UTF_8));
+        packet.send(BedrockProtocol.class);
+    }
+
+    public boolean deferredEnabled() {
+        final var channels = this.user().get(ChannelStorage.class);
+        return this.enabled() && channels.hasChannel(PlayerInventoryScreenReady.CHANNEL);
+    }
+
+    public void request(final PlayerInventoryScreenRequest request, final boolean deferred) {
+        if (!this.enabled() || deferred && !this.deferredEnabled()) {
             return;
         }
         if (request.open()) {
             if (request.opening() <= this.latestOpening) {
+                if (deferred && this.deferred && this.requested && request.opening() == this.latestOpening
+                        && this.inFlight == this.latestOpening) {
+                    this.sendOpen();
+                }
                 return;
             }
             this.requests().clearQueuedScreenInteractions();
             this.latestOpening = request.opening();
             this.requested = true;
+            this.deferred = deferred;
+            if (this.inventory().getPendingCloseContainer() != null) {
+                // Native ignores a new inventory key until the previous close is acknowledged.
+                this.retire();
+                return;
+            }
             this.requestedSince = System.nanoTime();
             final var presentation = this.user().get(NativePlayerRecipeState.class);
             if (presentation != null) {
@@ -132,6 +167,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
         this.nativeGeneration = this.nativeInventory.currentContainerGeneration();
         if (this.enabled() && this.requested && opening == this.latestOpening) {
             this.requests().keepPlayerInventoryOpen();
+            this.ready();
             return;
         }
         // Old screen clicks were discarded when its request retired. Later global offhand
@@ -208,6 +244,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
             this.nativeOpening = this.latestOpening;
             this.nativeInventory = inventory;
             this.nativeGeneration = inventory.currentContainerGeneration();
+            this.ready();
             return;
         }
         final boolean send = this.requests().beginInventoryOpen();
@@ -215,11 +252,26 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
         if (!send) {
             return;
         }
+        this.sendOpen();
+    }
+
+    private void sendOpen() {
         final var packet = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user());
         packet.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.OpenInventory.getValue());
         packet.write(BedrockTypes.UNSIGNED_VAR_LONG, this.user().get(EntityTracker.class).getClientPlayer().runtimeId());
         packet.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
         packet.sendToServer(BedrockProtocol.class);
+    }
+
+    private void ready() {
+        if (!this.deferred || this.readyOpening == this.latestOpening || !this.deferredEnabled()) {
+            return;
+        }
+        this.readyOpening = this.latestOpening;
+        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        packet.write(Types.STRING, PlayerInventoryScreenReady.CHANNEL);
+        packet.write(PlayerInventoryScreenReady.TYPE, new PlayerInventoryScreenReady(this.latestOpening));
+        packet.send(BedrockProtocol.class);
     }
 
     private void closePresentation() {

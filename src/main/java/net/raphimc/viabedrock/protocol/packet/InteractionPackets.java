@@ -53,6 +53,8 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerActionAction;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemFoodProperties;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Difficulty;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
 import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
@@ -206,7 +208,7 @@ public final class InteractionPackets {
 
         transactionPacket.sendToServer(BedrockProtocol.class);
 
-        if (blockUse.held() && use.trigger() == ItemUseTriggerType.Player_Input && use.result() == BlockUsePrediction.Result.PLACED
+        if (blockUse.held() && use.airAllowed() && use.trigger() == ItemUseTriggerType.Player_Input && use.result() == BlockUsePrediction.Result.PLACED
                 && usedItem.hasBlockState() && !prediction.remainder().isEmpty()) {
             // Native input invokes the block item's ordinary use after its first successful use-on.
             final PacketWrapper itemUse = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
@@ -290,16 +292,16 @@ public final class InteractionPackets {
                 openBook.send(BedrockProtocol.class);
                 return;
             }
-            if (hand == InteractionHand.MAIN_HAND && !canStartFoodUse(clientPlayer, itemRewriter.foodProperties(usedItem))) {
-                // Java sends USE_ITEM before its local food check. Native clients admit eating before sending.
-                wrapper.cancel();
-                return;
-            }
+            final ItemFoodProperties food = itemRewriter.foodProperties(usedItem);
+            // Native still sends refused food use; only admission controls StartUsingItem.
+            final boolean startUsingItem = food.food()
+                    ? canStartFoodUse(clientPlayer, food, wrapper.user().get(GameSessionStorage.class))
+                    : isContinuousUseItem(itemIdentifier, itemIdentifier == null ? Set.of()
+                            : BedrockProtocol.MAPPINGS.getBedrockItemTags().getOrDefault(itemIdentifier, Set.of()));
             final BedrockInventoryTransaction transaction = beginItemUse(clientPlayer,
                     wrapper.user().get(InventoryTracker.class), hand,
                     inventoryContainer.getSelectedHotbarSlot(), usedItem, itemIdentifier,
-                    itemIdentifier == null ? Set.of()
-                            : BedrockProtocol.MAPPINGS.getBedrockItemTags().getOrDefault(itemIdentifier, Set.of()));
+                    startUsingItem);
             if (transaction == null) {
                 wrapper.cancel();
                 if (hand == InteractionHand.OFF_HAND && !"minecraft:shield".equals(itemIdentifier)) {
@@ -416,9 +418,11 @@ public final class InteractionPackets {
 
     }
 
-    static boolean canStartFoodUse(final ClientPlayerEntity player, final ItemFoodProperties food) {
+    static boolean canStartFoodUse(final ClientPlayerEntity player, final ItemFoodProperties food, final GameSessionStorage session) {
         final var hunger = player.attributes().get("minecraft:player.hunger");
-        return hunger == null || food.allowsUse(hunger.computeClampedValue(), hunger.computeMaxValue(), player.javaGameMode() == GameMode.CREATIVE);
+        final boolean ignoresHunger = player.javaGameMode() == GameMode.CREATIVE
+                || session != null && session.getDifficulty() == Difficulty.Peaceful;
+        return hunger == null || food.allowsUse(hunger.computeClampedValue(), hunger.computeMaxValue(), ignoresHunger);
     }
 
     static void writeItemUse(final PacketWrapper wrapper, final Type<BedrockInventoryTransaction> transactionType,
@@ -438,7 +442,7 @@ public final class InteractionPackets {
 
     static BedrockInventoryTransaction beginItemUse(final ClientPlayerEntity player,
             final InventoryTracker inventory, final InteractionHand hand, final int hotbarSlot, final BedrockItem item,
-            final String identifier, final Set<String> tags) {
+            final String identifier, final boolean startUsingItem) {
         if (item.isEmpty()) {
             return null;
         }
@@ -450,7 +454,7 @@ public final class InteractionPackets {
             return null;
         }
         player.setShieldBlockingHand(null);
-        if (isContinuousUseItem(identifier, tags)) {
+        if (startUsingItem) {
             player.addAuthInputData(PlayerAuthInputData.StartUsingItem);
         }
         final boolean flightRocket = isFlightRocket(identifier, player.isGliding());

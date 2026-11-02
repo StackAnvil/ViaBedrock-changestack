@@ -96,6 +96,49 @@ class PlayerCrawlingPoseTest {
         }
     }
 
+    @Test
+    void remoteSneakingChangesPoseAndSurvivesAnUnrelatedFlagWordUpdate() {
+        final PlayerEntity player = player();
+        assertEquals(5, value(update(player, flags(ActorDataIds.RESERVED_0, ActorFlags.SNEAKING)), EntityDataFields.POSE));
+        assertEquals(5, value(update(player, flags(ActorDataIds.RESERVED_092)), EntityDataFields.POSE));
+        assertEquals(0, value(update(player, flags(ActorDataIds.RESERVED_0)), EntityDataFields.POSE));
+    }
+
+    @Test
+    void remotePosturesDoNotRequireAnEarlierCrawlingTransition() {
+        final ActorFlags[] flags = {ActorFlags.SWIMMING, ActorFlags.GLIDING, ActorFlags.SLEEPING};
+        final int[] poses = {3, 1, 2};
+        final PlayerEntity player = player();
+        for (int i = 0; i < flags.length; i++) {
+            final EntityData low = flags(ActorDataIds.RESERVED_0, flags[i].getValue() < Long.SIZE ? new ActorFlags[]{flags[i]} : new ActorFlags[0]);
+            final EntityData high = flags(ActorDataIds.RESERVED_092, flags[i].getValue() >= Long.SIZE ? new ActorFlags[]{flags[i]} : new ActorFlags[0]);
+            assertEquals(poses[i], value(update(player, low, high), EntityDataFields.POSE));
+            assertEquals(0, value(update(player, flags(ActorDataIds.RESERVED_0), flags(ActorDataIds.RESERVED_092)), EntityDataFields.POSE));
+        }
+    }
+
+    @Test
+    void localPredictedPoseIsNotOverwrittenOutsideTheExistingCrawlingTransition() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final var player = new ClientPlayerEntity(user, 1, new UUID(0, 1), new PlayerAbilities(1, (byte) 0, (byte) 0));
+        player.entityData().put(ActorDataIds.RESERVED_0, flags(ActorDataIds.RESERVED_0, ActorFlags.SNEAKING));
+        final List<EntityData> result = new ArrayList<>();
+        player.finishEntityDataUpdate(result);
+        assertTrue(result.isEmpty());
+
+        player.entityData().put(ActorDataIds.RESERVED_092, flags(ActorDataIds.RESERVED_092, ActorFlags.CRAWLING));
+        player.finishEntityDataUpdate(result);
+        assertEquals(3, value(result, EntityDataFields.POSE));
+        result.clear();
+        player.entityData().put(ActorDataIds.RESERVED_092, flags(ActorDataIds.RESERVED_092));
+        player.finishEntityDataUpdate(result);
+        assertEquals(5, value(result, EntityDataFields.POSE));
+        result.clear();
+        player.finishEntityDataUpdate(result);
+        assertTrue(result.isEmpty());
+    }
+
     private static PlayerEntity player() {
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);

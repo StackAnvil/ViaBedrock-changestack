@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
+import net.raphimc.viabedrock.api.model.container.NativeRecipeCrafting;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
@@ -56,6 +57,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
+import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -67,6 +69,7 @@ public final class NativePlayerRecipeState extends StoredObject {
     private long opening;
     private PlayerRecipeContext context;
     private PlayerRecipeModel model;
+    private byte[] query = new byte[0];
     private CreativeCatalog catalog;
     private InventoryOptions preferences;
     private Inputs inputs;
@@ -107,7 +110,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         final var items = this.user().get(ItemRewriter.class);
         this.catalog = items.creativeCatalog();
         // The native player profile exists before this controller reads its filtering policy.
-        this.model = items.playerRecipeModel(context, this.preferences.filtering(), true, new byte[0]);
+        this.model = items.playerRecipeModel(context, this.preferences.filtering(), true, this.query);
     }
 
     public void closePlayer(final long opening) {
@@ -290,14 +293,14 @@ public final class NativePlayerRecipeState extends StoredObject {
             return false;
         }
         final var owner = inventory.getCurrentContainer();
-        if (action.kind() == NativePlayerInventoryAction.Kind.BULK && !state.creative()) {
-            return false;
-        }
         this.model.selectOutput(entry.item());
         this.presentationDirty = true;
         if (state.creative()) {
             return action.kind() == NativePlayerInventoryAction.Kind.BULK ? this.placeCreative(entry)
                     : this.pickCreative(entry, action.kind() == NativePlayerInventoryAction.Kind.SECONDARY);
+        }
+        if (action.kind() == NativePlayerInventoryAction.Kind.BULK) {
+            return this.placeSurvival(entry);
         }
         if (action.kind() == NativePlayerInventoryAction.Kind.SECONDARY && !state.creative()) {
             return true;
@@ -329,6 +332,60 @@ public final class NativePlayerRecipeState extends StoredObject {
         return message.generation() != 0 && inventory.currentContainerGeneration() == message.generation()
                 && requests.canStartRecipePlacement() && !requests.isPredictingClick()
                 && (this.context.workbench() || this.user().get(PlayerInventoryScreenTracker.class).acknowledgedContainer(this.opening) == inventory.getCurrentContainer());
+    }
+
+    private boolean placeSurvival(final CreativeCatalog.CollectionEntry entry) {
+        final var inventory = this.user().get(InventoryTracker.class);
+        final var owner = inventory.getCurrentContainer();
+        final var recipes = this.user().get(CraftingDataTracker.class);
+        final var items = this.user().get(ItemRewriter.class);
+        for (final var data : NativeSort.sorted(recipes.outputCandidates(entry.item(), this.context.recipeTags(recipes)),
+                Comparator.comparingInt(candidate -> candidate.recipe().getPriority()))) {
+            final var rules = this.user().get(GameRulesStorage.class);
+            if (rules != null && Boolean.TRUE.equals(rules.getGameRule("recipesUnlock")) && !recipes.isRecipeUnlocked(data)) {
+                continue;
+            }
+            final var candidate = recipes.playerRecipeCandidate(data);
+            if (candidate.requiresCraftingTable() && !this.context.workbench()) {
+                continue;
+            }
+            final List<BedrockItem> results = switch (data.recipe()) {
+                case ShapedRecipe shaped -> shaped.getResults();
+                case ShapelessRecipe shapeless -> shapeless.getResults();
+                default -> List.of();
+            };
+            if (results.isEmpty()) {
+                continue;
+            }
+            final var plan = NativeRecipeCrafting.plan(data.networkId(), candidate.recipe(), this.context.sources(false),
+                    owner, inventory, results, items, (index, source) -> recipes.craftDescriptor(data, index, source));
+            if (plan == null) {
+                continue;
+            }
+            final var requests = this.user().get(InventoryRequestTracker.class);
+            final int id = requests.nextRequestId();
+            final var request = new ItemStackRequestInfo(id, plan.actions(id), List.of(), TextProcessingEventOrigin.unknown);
+            final var player = inventory.getInventoryContainer();
+            requests.addRequest(new InventoryRequestStorage(request, 0, inventory.getHudContainer().copy(),
+                    owner == player ? List.of(player.copy()) : List.of(owner.copy(), player.copy())));
+            requests.setPredictingClick(true);
+            try {
+                plan.apply();
+                if (owner instanceof CraftingTableContainer table) {
+                    table.refreshOutput();
+                } else if (owner instanceof InventoryContainer playerOwner) {
+                    playerOwner.refreshCraftingOutput();
+                }
+            } finally {
+                requests.setPredictingClick(false);
+            }
+            PacketFactory.sendBedrockInventoryRequest(this.user(), new ItemStackRequestInfo[] {request});
+            PacketFactory.sendJavaContainerSetContent(this.user(), inventory.getHudContainer());
+            PacketFactory.sendJavaContainerSetContent(this.user(), player);
+            PacketFactory.sendJavaContainerSetContent(this.user(), owner);
+            return true;
+        }
+        return false;
     }
 
     /** The catalog-only toolbar discards its selected stack without touching the held item. */
@@ -570,6 +627,10 @@ public final class NativePlayerRecipeState extends StoredObject {
     }
 
     private void clear() {
+        // The text survives menu closure; collections and item authority still belong to one opening.
+        if (this.model != null) {
+            this.query = this.model.query();
+        }
         this.opening = 0;
         this.lastRequest = 0;
         this.context = null;

@@ -39,6 +39,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransacti
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -105,7 +106,16 @@ public class InventoryRequestTracker extends StoredObject {
 
     /** Send one input's separately scoped transfers, each with its intermediate prediction captured. */
     public void sendTransferBatch(final List<InventoryRequestStorage> batch) {
-        this.addTransferBatch(batch);
+        this.sendBatch(batch, false);
+    }
+
+    /** Send the separately predicted stack-sized requests from one manual craft input. */
+    public void sendCraftingBatch(final List<InventoryRequestStorage> batch) {
+        this.sendBatch(batch, true);
+    }
+
+    private void sendBatch(final List<InventoryRequestStorage> batch, final boolean crafting) {
+        this.addBatch(batch, crafting);
         try {
             PacketFactory.sendBedrockInventoryRequest(this.user(), batch.stream()
                     .map(InventoryRequestStorage::requestInfo)
@@ -129,16 +139,25 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     void addTransferBatch(final List<InventoryRequestStorage> batch) {
+        this.addBatch(batch, false);
+    }
+
+    void addCraftingBatch(final List<InventoryRequestStorage> batch) {
+        this.addBatch(batch, true);
+    }
+
+    private void addBatch(final List<InventoryRequestStorage> batch, final boolean crafting) {
         if (this.hasPending() || batch.isEmpty()) {
-            throw new IllegalStateException("An inventory transfer batch cannot start");
+            throw new IllegalStateException("An inventory request batch cannot start");
         }
         final Set<Integer> ids = new HashSet<>();
         for (final var request : batch) {
             if (!request.hasPrediction() || !request.hasCurrentMenu(this.user().get(InventoryTracker.class))
                     || !ids.add(request.requestInfo().requestId())
                     || request.requestInfo().actions().isEmpty()
-                    || !request.requestInfo().actions().stream().allMatch(InventoryRequestTracker::ordinaryTransfer)) {
-                throw new IllegalArgumentException("A transfer batch requires distinct, predicted ordinary requests");
+                    || !(crafting ? craftingRequest(request.requestInfo())
+                    : request.requestInfo().actions().stream().allMatch(InventoryRequestTracker::ordinaryTransfer))) {
+                throw new IllegalArgumentException("A request batch requires distinct predictions and a supported action sequence");
             }
         }
         this.transferBatch = new TransferBatch(List.copyOf(batch), new Int2ObjectOpenHashMap<>());
@@ -147,6 +166,54 @@ public class InventoryRequestTracker extends StoredObject {
         }
         this.pendingSinceNanos = System.nanoTime();
         this.recovery.reset();
+    }
+
+    private static boolean craftingRequest(final ItemStackRequestInfo request) {
+        final var actions = request.actions();
+        if (actions.size() < 4 || !(actions.getFirst() instanceof ItemStackRequestAction.CraftRecipeAction)
+                || !(actions.get(1) instanceof ItemStackRequestAction.CraftResultsDeprecatedAction results)
+                || results.resultItems().isEmpty()) {
+            return false;
+        }
+        boolean consumed = false;
+        boolean transferred = false;
+        for (int index = 2; index < actions.size(); index++) {
+            final var action = actions.get(index);
+            if (action instanceof ItemStackRequestAction.ConsumeAction consume) {
+                if (consume.item().container().name() != ContainerEnumName.CraftingInputContainer) {
+                    return false;
+                }
+                consumed = true;
+                continue;
+            }
+            if (action instanceof ItemStackRequestAction.CreateAction create) {
+                if (create.resultSlot() >= results.resultItems().size()) {
+                    return false;
+                }
+                continue;
+            }
+            final ItemStackRequestSlotInfo source;
+            if (action instanceof ItemStackRequestAction.TakeAction take) {
+                source = take.source();
+                if (take.destination().container().name() == ContainerEnumName.CreatedOutputContainer) {
+                    return false;
+                }
+            } else if (action instanceof ItemStackRequestAction.PlaceAction place) {
+                source = place.source();
+                if (place.destination().container().name() == ContainerEnumName.CreatedOutputContainer) {
+                    return false;
+                }
+            } else if (action instanceof ItemStackRequestAction.DropAction drop) {
+                source = drop.item();
+            } else {
+                return false;
+            }
+            if (source.container().name() != ContainerEnumName.CreatedOutputContainer) {
+                return false;
+            }
+            transferred = true;
+        }
+        return consumed && transferred;
     }
 
     private static boolean ordinaryTransfer(final ItemStackRequestAction action) {

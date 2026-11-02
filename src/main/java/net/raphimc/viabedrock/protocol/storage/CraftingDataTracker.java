@@ -237,7 +237,7 @@ public final class CraftingDataTracker extends StoredObject {
         return this.outputCandidates(output, owner.recipeTags(this)).stream().map(this::playerRecipeCandidate).toList();
     }
 
-    private NativeRecipeCounter.Candidate playerRecipeCandidate(final CraftingDataStorage data) {
+    public NativeRecipeCounter.Candidate playerRecipeCandidate(final CraftingDataStorage data) {
         final List<NativeRecipeDescriptor> positions = this.recipeIngredients(data);
         final List<ItemDescriptor> ingredients = switch (data.recipe()) {
             case ShapedRecipe shaped -> shaped.getIngredients();
@@ -266,6 +266,11 @@ public final class CraftingDataTracker extends StoredObject {
                 return ingredients.get(index).amount();
             }
         });
+    }
+
+    public ItemRecipeDescriptor craftDescriptor(final CraftingDataStorage data, final int index,
+                                                final ItemRecipeDescriptor source) {
+        return this.recipeIngredients(data).get(index).craftDescriptor(source, this.recipeRegistry());
     }
 
     private static BedrockItem firstOutput(final Recipe recipe) {

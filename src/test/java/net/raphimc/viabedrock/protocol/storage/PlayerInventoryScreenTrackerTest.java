@@ -9,6 +9,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenClose;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
+import net.raphimc.viabedrock.api.model.PlayerInventoryScreenReady;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -29,6 +31,48 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class PlayerInventoryScreenTrackerTest {
+
+    @Test
+    void deferredScreenBecomesReadyOnlyAfterItsNativeAcknowledgement() throws Exception {
+        try (var f = new Fixture()) {
+            f.user.get(ChannelStorage.class).addChannels(List.of(PlayerInventoryScreenReady.CHANNEL));
+            f.screens.request(new PlayerInventoryScreenRequest(1, true), true);
+            assertTrue(f.readyScreens().isEmpty());
+            assertEquals(1, f.opens());
+            f.screens.request(new PlayerInventoryScreenRequest(1, true), true);
+            assertEquals(2, f.opens());
+            assertTrue(f.readyScreens().isEmpty());
+            f.acknowledge();
+            assertEquals(List.of(1L), f.readyScreens());
+            f.screens.tick(System.nanoTime());
+            f.screens.request(new PlayerInventoryScreenRequest(1, true), true);
+            assertEquals(List.of(1L), f.readyScreens());
+        }
+    }
+
+    @Test
+    void cancelledDeferredScreenNeverBecomesReadyOnLateAcknowledgement() throws Exception {
+        try (var f = new Fixture()) {
+            f.user.get(ChannelStorage.class).addChannels(List.of(PlayerInventoryScreenReady.CHANNEL));
+            f.screens.request(new PlayerInventoryScreenRequest(1, true), true);
+            f.screens.request(new PlayerInventoryScreenRequest(1, false), true);
+            f.acknowledge();
+            assertTrue(f.readyScreens().isEmpty());
+            assertNotNull(f.inventory.getPendingCloseContainer());
+        }
+    }
+
+    @Test
+    void oldClientsNeverReceiveReadyMessagesAndCannotRequestDeferredAdmission() throws Exception {
+        try (var f = new Fixture()) {
+            f.screens.request(new PlayerInventoryScreenRequest(1, true), true);
+            assertEquals(0, f.opens());
+            f.request(1, true);
+            f.acknowledge();
+            assertEquals(1, f.opens());
+            assertTrue(f.readyScreens().isEmpty());
+        }
+    }
 
     @Test
     void retiresAnEarlyCloseBeforeOpeningTheNewScreen() throws Exception {
@@ -51,7 +95,7 @@ class PlayerInventoryScreenTrackerTest {
     }
 
     @Test
-    void serializesReopeningTheSameJavaMenuAfterNativeClose() throws Exception {
+    void requiresFreshPlayerOpenAfterThePreviousCloseAcknowledgement() throws Exception {
         try (var f = new Fixture()) {
             f.request(1, true);
             f.acknowledge();
@@ -60,11 +104,34 @@ class PlayerInventoryScreenTrackerTest {
             assertEquals(1, f.opens());
             f.request(1, false);
             f.request(2, true);
+            assertEquals(List.of(2L), f.closedScreens());
             assertEquals(1, f.opens());
             f.inventory.setCurrentContainerClosed(false);
+            assertEquals(1, f.opens());
+            f.request(3, true);
             assertEquals(2, f.opens());
             f.acknowledge();
             assertTrue(f.inventory.currentContainerGeneration() > oldGeneration);
+        }
+    }
+
+    @Test
+    void workbenchCloseWaitRejectsPlayerOpenWithoutQueuingItForTheAcknowledgement() throws Exception {
+        try (var f = new Fixture()) {
+            final var workbench = mock(Container.class);
+            when(workbench.type()).thenReturn(ContainerType.WORKBENCH);
+            f.inventory.setCurrentContainer(workbench);
+            f.inventory.markPendingClose(workbench);
+            f.request(1, true);
+            assertEquals(List.of(1L), f.closedScreens());
+            assertEquals(0, f.opens());
+            assertFalse(f.screens.acceptsClicks());
+            f.inventory.setCurrentContainerClosed(false);
+            assertEquals(0, f.opens());
+            f.request(2, true);
+            assertEquals(1, f.opens());
+            f.acknowledge();
+            assertTrue(f.screens.acceptsClicks());
         }
     }
 
@@ -254,6 +321,13 @@ class PlayerInventoryScreenTrackerTest {
 
         private long opens() {
             return this.sent.stream().filter(p -> p.getPacketType() == ServerboundBedrockPackets.INTERACT).count();
+        }
+
+        private List<Long> readyScreens() {
+            return this.sent.stream().filter(p -> p.getPacketType() != ServerboundBedrockPackets.INTERACT
+                            && p.getPacketType() != ServerboundBedrockPackets.CONTAINER_CLOSE
+                            && PlayerInventoryScreenReady.CHANNEL.equals(p.get(Types.STRING, 0)))
+                    .map(p -> p.get(PlayerInventoryScreenReady.TYPE, 0).opening()).toList();
         }
 
         private List<Long> closedScreens() {

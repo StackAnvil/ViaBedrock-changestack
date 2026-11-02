@@ -207,11 +207,11 @@ public final class MultiStatePackets {
             }
             return;
         }
-        if (channel.equals(PlayerInventoryScreenRequest.CHANNEL)) {
+        if (channel.equals(PlayerInventoryScreenRequest.CHANNEL) || channel.equals(PlayerInventoryScreenRequest.DEFERRED_CHANNEL)) {
             final var screens = wrapper.user().get(PlayerInventoryScreenTracker.class);
             if (screens != null && screens.enabled()) {
                 try {
-                    screens.request(wrapper.read(PlayerInventoryScreenRequest.TYPE));
+                    screens.request(wrapper.read(PlayerInventoryScreenRequest.TYPE), channel.equals(PlayerInventoryScreenRequest.DEFERRED_CHANNEL));
                 } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
                     // Invalid messages cannot own a native opening or close another screen.
                 }
@@ -337,6 +337,7 @@ public final class MultiStatePackets {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
             if (channels.contains(PlayerBlockUse.CHANNEL) || channels.contains(BlockUsePrediction.CHANNEL)
+                    || channels.contains(BlockUsePrediction.AIR_CHANNEL)
                     || channels.contains(PlayerInputPermissions.CHANNEL)) {
                 InteractionPackets.stopBlockUse(wrapper.user());
             }
@@ -405,10 +406,11 @@ public final class MultiStatePackets {
             }
             return;
         }
-        if (channel.equals(BlockUsePrediction.CHANNEL)) {
+        if (channel.equals(BlockUsePrediction.CHANNEL) || channel.equals(BlockUsePrediction.AIR_CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
                     && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
-                final BlockUsePrediction prediction = wrapper.read(BlockUsePrediction.TYPE);
+                final BlockUsePrediction prediction = wrapper.read(channel.equals(BlockUsePrediction.AIR_CHANNEL)
+                        ? BlockUsePrediction.AIR_TYPE : BlockUsePrediction.TYPE);
                 if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
                     throw new IllegalArgumentException("Unexpected block-use prediction fields");
                 }

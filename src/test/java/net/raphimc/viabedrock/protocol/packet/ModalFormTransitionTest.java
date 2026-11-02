@@ -10,11 +10,17 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
+import com.viaversion.viaversion.libs.mcstructs.converter.impl.v1_21_5.NbtConverter_v1_21_5;
+import com.viaversion.viaversion.libs.mcstructs.dialog.body.PlainMessageBody;
+import com.viaversion.viaversion.libs.mcstructs.dialog.impl.MultiActionDialog;
+import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
 import net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -37,6 +43,42 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ModalFormTransitionTest {
+
+    @Test
+    void actionDialogTranslatesButtonsWithTheSamePackAsItsTitleAndBody() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", """
+                {"format_version":2,"header":{"uuid":"11111111-1111-1111-1111-111111111111",
+                "version":[1,0,0],"name":"Dialog language probe"}}
+                """);
+        content.putString("texts/en_US.lang", "probe.title=Panel title\nprobe.body=Panel body\nprobe.choice=Translated choice\n");
+        final var packs = new ResourcePackStorage(List.of(new ResourcePack(content)));
+        when(user.get(ResourcePackStorage.class)).thenReturn(packs);
+
+        final var input = Unpooled.buffer();
+        try (var packets = mockStatic(PacketFactory.class)) {
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 17);
+            BedrockTypes.STRING.write(input, """
+                    {"type":"form","title":"%probe.title","content":"%probe.body",
+                    "buttons":[{"text":"%probe.choice"},{"text":"Literal choice"}]}
+                    """);
+            final var request = new PacketWrapperImpl(100, input, user);
+            InventoryPackets.handleModalFormRequest(request);
+            final var dialog = DialogSerializer.V1_21_6.getDirectCodec().deserialize(
+                    NbtConverter_v1_21_5.INSTANCE, request.get(Types.TRUSTED_COMPOUND_TAG_HOLDER, 0).value()).get();
+            assertEquals("Panel title", dialog.getTitle().asUnformattedString());
+            assertEquals(List.of("Panel body"), dialog.getBody().stream()
+                    .map(body -> ((PlainMessageBody) body).getContents().asUnformattedString()).toList());
+            assertEquals(List.of("Translated choice", "Literal choice"), ((MultiActionDialog) dialog).getActions().stream()
+                    .map(button -> button.getLabel().asUnformattedString()).toList());
+        } finally {
+            input.release();
+        }
+    }
 
     @Test
     void serverFormReplacesContainerAndRetainsFormThroughCloseAcknowledgement() throws Exception {

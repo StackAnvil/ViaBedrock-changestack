@@ -63,6 +63,8 @@ public final class ItemStackActionType extends Type<ItemStackRequestAction> {
         } else if (value instanceof ItemStackRequestAction.ConsumeAction action) {
             buffer.writeByte(action.count());
             InventoryTypes.ITEM_STACK_REQUEST_SLOT.write(buffer, action.item());
+        } else if (value instanceof ItemStackRequestAction.CreateAction action) {
+            buffer.writeByte(action.resultSlot());
         } else if (value instanceof ItemStackRequestAction.BeaconPaymentAction action) {
             BedrockTypes.VAR_INT.write(buffer, action.primaryEvent());
             BedrockTypes.VAR_INT.write(buffer, action.secondaryEvent());

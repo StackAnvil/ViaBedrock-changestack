@@ -70,7 +70,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import static org.mockito.Mockito.*;
 
 class InventoryPacketsTest {
@@ -119,6 +118,40 @@ class InventoryPacketsTest {
         assertFalse(fixture.inventory.serverInitiated);
         assertNull(fixture.inventory.getCurrentContainer());
         assertNull(fixture.inventory.getPendingCloseContainer());
+    }
+
+    @Test
+    void workbenchCloseAcknowledgementRetiresTheNativeMenuWithoutClosingReplacementJavaScreens() {
+        final CloseFixture fixture = new CloseFixture();
+        final Container workbench = mock(Container.class);
+        when(workbench.type()).thenReturn(ContainerType.WORKBENCH);
+        fixture.inventory.setCurrentContainer(workbench);
+        fixture.inventory.markPendingClose(workbench);
+        final PacketWrapper response = fixture.closePacket(ContainerType.NONE, false);
+        response.set(Types.VAR_INT, 0, 2);
+
+        InventoryPackets.handleContainerClose(response);
+
+        assertTrue(response.isCancelled());
+        assertFalse(fixture.inventory.serverInitiated);
+        assertNull(fixture.inventory.getCurrentContainer());
+        assertNull(fixture.inventory.getPendingCloseContainer());
+    }
+
+    @Test
+    void genuineServerWorkbenchClosureStillClosesTheJavaScreen() {
+        final CloseFixture fixture = new CloseFixture();
+        final Container workbench = mock(Container.class);
+        when(workbench.type()).thenReturn(ContainerType.WORKBENCH);
+        fixture.inventory.setCurrentContainer(workbench);
+        final PacketWrapper response = fixture.closePacket(ContainerType.WORKBENCH, true);
+        response.set(Types.VAR_INT, 0, 2);
+
+        InventoryPackets.handleContainerClose(response);
+
+        assertFalse(response.isCancelled());
+        assertTrue(fixture.inventory.serverInitiated);
+        assertNull(fixture.inventory.getCurrentContainer());
     }
 
     @Test

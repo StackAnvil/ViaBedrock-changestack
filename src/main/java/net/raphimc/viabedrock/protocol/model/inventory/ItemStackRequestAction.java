@@ -15,7 +15,7 @@ import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 
 import java.util.List;
 
-public sealed interface ItemStackRequestAction permits ItemStackRequestAction.TakeAction, ItemStackRequestAction.PlaceAction, ItemStackRequestAction.SwapAction, ItemStackRequestAction.DropAction, ItemStackRequestAction.DestroyAction, ItemStackRequestAction.ConsumeAction, ItemStackRequestAction.BeaconPaymentAction, ItemStackRequestAction.MineBlockAction, ItemStackRequestAction.CraftRecipeAction, ItemStackRequestAction.CraftRecipeAutoAction, ItemStackRequestAction.CraftCreativeAction, ItemStackRequestAction.CraftRecipeOptionalAction, ItemStackRequestAction.CraftResultsDeprecatedAction, ItemStackRequestAction.CraftLoomAction {
+public sealed interface ItemStackRequestAction permits ItemStackRequestAction.TakeAction, ItemStackRequestAction.PlaceAction, ItemStackRequestAction.SwapAction, ItemStackRequestAction.DropAction, ItemStackRequestAction.DestroyAction, ItemStackRequestAction.ConsumeAction, ItemStackRequestAction.CreateAction, ItemStackRequestAction.BeaconPaymentAction, ItemStackRequestAction.MineBlockAction, ItemStackRequestAction.CraftRecipeAction, ItemStackRequestAction.CraftRecipeAutoAction, ItemStackRequestAction.CraftCreativeAction, ItemStackRequestAction.CraftRecipeOptionalAction, ItemStackRequestAction.CraftResultsDeprecatedAction, ItemStackRequestAction.CraftLoomAction {
 
     ItemStackRequestActionType getType();
 
@@ -66,6 +66,19 @@ public sealed interface ItemStackRequestAction permits ItemStackRequestAction.Ta
         @Override
         public ItemStackRequestActionType getType() {
             return ItemStackRequestActionType.Consume;
+        }
+    }
+
+    record CreateAction(int resultSlot) implements ItemStackRequestAction {
+        public CreateAction {
+            if (resultSlot < 0 || resultSlot > 255) {
+                throw new IllegalArgumentException("Created result index is outside the unsigned byte range");
+            }
+        }
+
+        @Override
+        public ItemStackRequestActionType getType() {
+            return ItemStackRequestActionType.Create;
         }
     }
 

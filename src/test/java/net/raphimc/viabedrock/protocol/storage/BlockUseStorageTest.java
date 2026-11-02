@@ -98,4 +98,23 @@ final class BlockUseStorageTest {
         assertEquals(actual, use.begin(3, position, actual).cursor());
     }
 
+    @Test
+    void airAdmissionBelongsToItsPredictionSequenceAndDoesNotChangeBuildSuccess() {
+        final var use = new BlockUseStorage();
+        final var position = new BlockPosition(0, 64, 0);
+        final var cursor = new Position3f(0.5F, 0.625F, 1F);
+        use.hold();
+        use.predict(new BlockUsePrediction(1, BlockUsePrediction.Result.PLACED, cursor, false));
+        final var suppressed = use.begin(1, position, cursor);
+        assertTrue(suppressed.successful());
+        assertTrue(suppressed.start());
+        assertFalse(suppressed.airAllowed());
+        use.release();
+        use.hold();
+        use.predict(new BlockUsePrediction(2, BlockUsePrediction.Result.PLACED, cursor, true));
+        assertTrue(use.begin(2, position, cursor).airAllowed());
+        use.predict(new BlockUsePrediction(3, BlockUsePrediction.Result.PLACED, cursor, false));
+        assertTrue(use.begin(4, position, cursor).airAllowed());
+    }
+
 }

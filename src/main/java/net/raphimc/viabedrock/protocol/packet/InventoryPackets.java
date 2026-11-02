@@ -284,10 +284,9 @@ public final class InventoryPackets {
             cartography.closeNameDialog();
         }
         inventoryTracker.setCurrentContainerClosed(serverInitiated);
-        if (correlatedClose) {
-            wrapper.cancel();
-        }
-        if (!serverInitiated && (container instanceof InventoryContainer || inventoryTracker.getCurrentForm() != null)) {
+        // A client-initiated close already dismissed its Java screen. Its acknowledgment
+        // cannot close a later screen, but must still retire native state above.
+        if (correlatedClose || !serverInitiated) {
             wrapper.cancel();
         }
     }
@@ -330,6 +329,12 @@ public final class InventoryPackets {
         final ResourcePackStorage resourcePackStorage =
                 wrapper.user().get(ResourcePackStorage.class);
         form.setTranslator(resourcePackStorage.getTexts()::translate);
+        if (form instanceof ActionForm actionForm) {
+            // ActionForm does not propagate its translator to element labels.
+            for (final FormElement element : actionForm.getElements()) {
+                element.setTranslator(form.getTranslator());
+            }
+        }
         inventoryTracker.closeContainerForForm();
         inventoryTracker.setCurrentForm(IntObjectPair.of(id, form));
         final boolean nativeCustom = form instanceof CustomForm && wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CUSTOM_CHANNEL);
