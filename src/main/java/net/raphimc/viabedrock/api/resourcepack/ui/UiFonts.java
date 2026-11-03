@@ -33,6 +33,8 @@ final class UiFonts {
     private final Map<String, Integer> renderHeights = new LinkedHashMap<>();
     private final Map<String, String> importedIds = new LinkedHashMap<>();
     private final Map<String, Double> importedLineHeights = new LinkedHashMap<>();
+    private final Map<String, UiFontGlyphs> fileGlyphs = new LinkedHashMap<>();
+    private final Map<String, UiFontGlyphs> importedGlyphs = new LinkedHashMap<>();
 
     void load(final Map<String, byte[]> layer) {
         this.bitmaps.load(layer);
@@ -40,6 +42,7 @@ final class UiFonts {
             if (path.startsWith("font/") && JsonUiProgram.safePath(path)
                     && path.endsWith(".ttf") && bytes.length <= MAX_FONT_BYTES && (this.files.containsKey(path) || this.files.size() < MAX_FONTS)) {
                 this.files.put(path, bytes);
+                this.fileGlyphs.remove(path);
             }
         });
         final byte[] metadata = layer.get("font/font_metadata.json");
@@ -91,8 +94,12 @@ final class UiFonts {
 
     String id(final String name, final String text) {
         final String declared = this.id(name);
-        if (declared != null || !name.isEmpty() && !name.equals("default")) {
-            return declared;
+        if (declared != null) {
+            final UiFontGlyphs glyphs = this.glyphs(name);
+            // Older transported programs have identifiers without coverage metadata.
+            if (glyphs == null || glyphs.supports(text)) {
+                return declared;
+            }
         }
         final String characters = this.bitmapCharacters();
         if (characters.isEmpty()) {
@@ -110,6 +117,39 @@ final class UiFonts {
             }
         }
         return null;
+    }
+
+    private UiFontGlyphs glyphs(final String name) {
+        final String path = this.families.get(name);
+        return path == null || metrics(this.files.get(path), this.renderHeights.getOrDefault(name, 64)) == null
+                ? this.importedGlyphs.get(name)
+                : this.fileGlyphs.computeIfAbsent(path, value -> UiFontGlyphs.read(this.files.get(value)));
+    }
+
+    Map<String, String> glyphCoverage() {
+        final Map<String, String> result = new LinkedHashMap<>();
+        this.ids().keySet().forEach(name -> {
+            final UiFontGlyphs glyphs = this.glyphs(name);
+            if (glyphs != null) {
+                result.put(name, glyphs.encode());
+            }
+        });
+        return Collections.unmodifiableMap(result);
+    }
+
+    void importGlyphCoverage(final JsonObject coverage) {
+        if (coverage.size() > MAX_FONTS) {
+            throw new IllegalArgumentException("Too many UI font coverage entries");
+        }
+        final Map<String, UiFontGlyphs> parsed = new LinkedHashMap<>();
+        coverage.entrySet().forEach(entry -> {
+            if (!this.importedIds.containsKey(entry.getKey()) || !entry.getValue().isJsonPrimitive()
+                    || !entry.getValue().getAsJsonPrimitive().isString()) {
+                throw new IllegalArgumentException("Invalid UI font coverage entry");
+            }
+            parsed.put(entry.getKey(), UiFontGlyphs.decode(entry.getValue().getAsString()));
+        });
+        this.importedGlyphs.putAll(parsed);
     }
 
     String bitmapCharacters() {

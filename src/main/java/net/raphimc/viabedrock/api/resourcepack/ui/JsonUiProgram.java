@@ -208,6 +208,9 @@ public final class JsonUiProgram {
         if (program.has("font_ids")) {
             ui.fonts.importIds(program.getAsJsonObject("font_ids"));
         }
+        if (program.has("font_glyph_coverage")) {
+            ui.fonts.importGlyphCoverage(program.getAsJsonObject("font_glyph_coverage"));
+        }
         if (program.has("font_line_heights")) {
             ui.fonts.importLineHeights(program.getAsJsonObject("font_line_heights"));
         }
@@ -481,6 +484,9 @@ public final class JsonUiProgram {
         final JsonObject fonts = new JsonObject();
         this.fonts.ids().forEach(fonts::addProperty);
         result.add("font_ids", fonts);
+        final JsonObject coverage = new JsonObject();
+        this.fonts.glyphCoverage().forEach(coverage::addProperty);
+        result.add("font_glyph_coverage", coverage);
         result.addProperty("bitmap_font_characters", this.fonts.bitmapCharacters());
         final JsonObject lineHeights = new JsonObject();
         this.fonts.lineHeights().forEach(lineHeights::addProperty);
@@ -1191,6 +1197,10 @@ public final class JsonUiProgram {
                 if (!node.has("localize") || UiExpression.truth(node.get("localize"))) {
                     text = JsonUiProgram.this.translator.apply(text);
                 }
+                final int terminator = text.indexOf(0);
+                if (terminator >= 0) {
+                    text = text.substring(0, terminator);
+                }
                 node.addProperty(textProperty, text);
                 node.addProperty("localize", false);
                 node.add(textProperty + "_component", TextUtil.textComponentToGson(TextUtil.stringToTextComponent(text, JsonUiProgram.this.formattingColors)));
@@ -1199,7 +1209,7 @@ public final class JsonUiProgram {
             if (font != null) {
                 node.addProperty("font", font);
                 final Double lineHeight = JsonUiProgram.this.fonts.lineHeight(string(node, "font_type"));
-                if (lineHeight != null) {
+                if (lineHeight != null && font.equals(JsonUiProgram.this.fonts.id(string(node, "font_type")))) {
                     node.addProperty("font_line_height", lineHeight);
                 }
             }

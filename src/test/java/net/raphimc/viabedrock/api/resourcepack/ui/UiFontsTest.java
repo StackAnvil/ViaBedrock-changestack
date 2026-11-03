@@ -12,6 +12,10 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Set;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -107,13 +111,15 @@ final class UiFontsTest {
     void resolvesAuthoredFontTypesAfterControllerProgramRoundTrip() {
         final JsonUiProgram server = new JsonUiProgram(java.util.List.of(Map.of(
                 "font/font_metadata.json", metadata("Title", "ttf", "font/title"),
-                "font/title.ttf", face(1000, 990, -250),
-                "ui/example.json", "{\"namespace\":\"example\",\"title\":{\"type\":\"label\",\"text\":\"Heading\",\"font_type\":\"Title\"}}"
+                "font/title.ttf", faceWithCmap(bitmapCmap()),
+                "ui/example.json", "{\"namespace\":\"example\",\"title\":{\"type\":\"label\",\"text\":\"$label\",\"font_type\":\"Title\"}}"
                         .getBytes(StandardCharsets.UTF_8))));
+        final Map<String, JsonElement> values = new HashMap<>();
+        values.put("$label", new JsonPrimitive("WWW"));
         final UiBindings bindings = new UiBindings() {
             @Override
             public Map<String, JsonElement> globals() {
-                return Map.of();
+                return values;
             }
 
             @Override
@@ -155,9 +161,100 @@ final class UiFontsTest {
         assertTrue(before.root().has("font"));
         assertEquals(11.8125, before.root().get("font_line_height").getAsDouble());
         final JsonUiProgram client = JsonUiProgram.fromProgram(server.export(before.requiredDefinitions(), new JsonObject()));
-        assertEquals(before.root(), client.resolve("example.title", bindings).root());
+        final String titleFont = before.root().get("font").getAsString();
+        for (final String text : List.of("WWW", "W\nW", "W\tW", "W\rW", "W\r\nW", "§cWWW", "W一W", "W☃W", "WéW", "W😀W", "W" + (char) 0 + "一", "W" + (char) 0 + "\nW",
+                "一W" + (char) 0 + "W", "§cW" + (char) 0 + "§aW", "WWW")) {
+            values.put("$label", new JsonPrimitive(text));
+            final var expected = server.resolve("example.title", bindings).root();
+            final var actual = client.resolve("example.title", bindings).root();
+            assertEquals(expected, actual, text);
+            final int terminator = text.indexOf(0);
+            final String display = terminator < 0 ? text : text.substring(0, terminator);
+            assertEquals(display, actual.get("text").getAsString());
+            assertEquals(text, values.get("$label").getAsString());
+            if (Set.of("WWW", "W\rW", "§cWWW", "WéW", "W", "§cW").contains(display)) {
+                assertEquals(titleFont, actual.get("font").getAsString(), text);
+                assertEquals(11.8125, actual.get("font_line_height").getAsDouble(), text);
+            } else {
+                assertTrue(!actual.has("font") || !titleFont.equals(actual.get("font").getAsString()), text);
+                assertFalse(actual.has("font_line_height"), text);
+            }
+        }
         assertEquals(2, server.fontResources().size());
         assertTrue(client.fontResources().isEmpty());
+    }
+
+    @Test
+    void fallsBackForWholeStringsAndInvalidatesCoverageWhenTheWinningFileChanges() {
+        final UiFonts fonts = new UiFonts();
+        fonts.importBitmapCharacters("W");
+        fonts.load(Map.of("font/font_metadata.json", metadata("Title", "ttf", "font/title"),
+                "font/title.ttf", faceWithCmap(bitmapCmap())));
+        final String title = fonts.id("Title");
+        assertEquals(title, fonts.id("Title", "W\rW"));
+        assertEquals(title, fonts.id("Title", "§cWWW"));
+        assertNull(fonts.id("Title", "W\nW"));
+        assertNull(fonts.id("Title", "W\tW"));
+        assertEquals("viabedrock:unicode", fonts.id("Title", "W一W"));
+        assertEquals("viabedrock:unicode", fonts.id("Title", "W😀W"));
+        assertEquals("viabedrock:unicode", fonts.id("Unknown", "W一W"));
+        fonts.load(Map.of("font/title.ttf", faceWithCmap(supplementaryCmap())));
+        assertEquals(title, fonts.id("Title", "W😀W"));
+        final var ids = new JsonObject();
+        fonts.ids().forEach(ids::addProperty);
+        final var coverage = new JsonObject();
+        fonts.glyphCoverage().forEach(coverage::addProperty);
+        final var client = new UiFonts();
+        client.importIds(ids);
+        client.importBitmapCharacters("W");
+        client.importGlyphCoverage(coverage);
+        assertEquals(title, client.id("Title", "W😀W"));
+        assertNull(client.id("Title", "W\nW"));
+        coverage.addProperty("Unknown", coverage.get("Title").getAsString());
+        assertThrows(IllegalArgumentException.class, () -> client.importGlyphCoverage(coverage));
+        assertEquals(title, client.id("Title", "W😀W"));
+    }
+
+    static byte[] bitmapCmap() {
+        final ByteBuffer table = ByteBuffer.allocate(48);
+        table.putShort(0, (short) 4).putShort(2, (short) 48).putShort(6, (short) 8);
+        table.putShort(8, (short) 8).putShort(10, (short) 2);
+        final int[] starts = {13, 32, 233, 65535};
+        final int[] ends = {13, 126, 233, 65535};
+        for (int i = 0; i < 4; i++) {
+            table.putShort(14 + i * 2, (short) ends[i]);
+            table.putShort(24 + i * 2, (short) starts[i]);
+            table.putShort(32 + i * 2, (short) 1);
+        }
+        return cmap(table.array(), 1);
+    }
+
+    static byte[] supplementaryCmap() {
+        final ByteBuffer table = ByteBuffer.allocate(52);
+        table.putShort(0, (short) 12).putInt(4, 52).putInt(12, 3);
+        table.putInt(16, 13).putInt(20, 13).putInt(24, 2);
+        table.putInt(28, 32).putInt(32, 126).putInt(36, 3);
+        table.putInt(40, 0x1F600).putInt(44, 0x1F601).putInt(48, 100);
+        return cmap(table.array(), 10);
+    }
+
+    static byte[] cmap(final byte[] subtable, final int encoding) {
+        final ByteBuffer bytes = ByteBuffer.allocate(12 + subtable.length);
+        bytes.putShort(2, (short) 1).putShort(4, (short) 3).putShort(6, (short) encoding).putInt(8, 12);
+        bytes.position(12);
+        bytes.put(subtable);
+        return bytes.array();
+    }
+
+    static byte[] faceWithCmap(final byte[] cmap) {
+        final byte[] original = face(1000, 990, -250);
+        final ByteBuffer bytes = ByteBuffer.allocate(88 + cmap.length);
+        bytes.put(original, 0, 44);
+        bytes.putShort(4, (short) 3).putInt(20, 60).putInt(36, 80);
+        bytes.putInt(44, 0x636D6170).putInt(52, 88).putInt(56, cmap.length);
+        bytes.position(60);
+        bytes.put(original, 44, 28).put(cmap);
+        return bytes.array();
     }
 
     private static byte[] metadata(final String name, final String format, final String file) {

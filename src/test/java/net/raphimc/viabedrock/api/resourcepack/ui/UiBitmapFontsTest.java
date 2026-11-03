@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ final class UiBitmapFontsTest {
                 "font/default8.png", atlas, "font/default8_1.png", atlas, "font/default8_2.png", atlas));
         final Map<String, byte[]> resources = fonts.resources();
         final JsonArray providers = providers(resources);
-        assertEquals(3, providers.size());
+        assertEquals(4, providers.size());
         for (int page = 0; page < 3; page++) {
             final JsonObject provider = providers.get(page).getAsJsonObject();
             assertEquals(12, provider.get("height").getAsInt());
@@ -125,10 +126,12 @@ final class UiBitmapFontsTest {
         fonts.load(Map.of("font/glyph_FF.png", atlas(1, 0xFF654321)));
         final Map<String, byte[]> resources = fonts.resources();
         final JsonArray providers = providers(resources);
-        assertEquals(3, providers.size());
-        final int lastPage = java.util.stream.IntStream.range(1, providers.size())
+        assertEquals(4, providers.size());
+        final int lastPage = IntStream.range(1, providers.size())
                 .filter(page -> codePoint(providers, page, 0) == 0xFF00).findFirst().orElseThrow();
-        final int firstPage = lastPage == 1 ? 2 : 1;
+        final int firstPage = IntStream.range(1, providers.size())
+                .filter(page -> providers.get(page).getAsJsonObject().get("file").getAsString().endsWith("glyph_00.png"))
+                .findFirst().orElseThrow();
         assertEquals(0, codePoint(providers, firstPage, 32));
         final JsonObject unicode = providers.get(lastPage).getAsJsonObject();
         assertEquals(0xFFFF, codePoint(providers, lastPage, 255));
@@ -168,6 +171,30 @@ final class UiBitmapFontsTest {
     }
 
     @Test
+    void retainsRawControlCellsAlongsidePrintableGlyphsAndKeepsThemOutOfUnicodeFallback() throws IOException {
+        final UiBitmapFonts fonts = new UiBitmapFonts();
+        fonts.load(Map.of("font/default8.json", metadata(true, null, null), "font/default8.png", atlas(1, 0xFF12AB34),
+                "font/glyph_00.png", atlas(1, 0xFF654321)));
+        final var resources = fonts.resources();
+        final var providers = providers(resources);
+        final var ordinary = providers.get(0).getAsJsonObject();
+        final var controls = providers.get(1).getAsJsonObject();
+        // Native 1.26.60.5 captures raw SOH, TAB, CR and CR/LF, in bitmap and Unicode labels.
+        for (final int character : new int[] {1, 9, 13}) {
+            assertEquals(character, codePoint(providers, 1, character));
+            assertEquals(ordinary.get("file"), controls.get("file"));
+            assertEquals(image(resources, ordinary).getRGB(character * 8, 0), image(resources, controls).getRGB(character * 8, 0));
+        }
+        assertEquals(0x00C1, codePoint(providers, 0, 1));
+        assertEquals(0x00D5, codePoint(providers, 0, 9));
+        assertEquals(0x00F5, codePoint(providers, 0, 13));
+        final var unicode = JsonParser.parseString(new String(resources.get("assets/viabedrock/font/unicode.json"), StandardCharsets.UTF_8))
+                .getAsJsonObject().getAsJsonArray("providers");
+        assertEquals(1, codePoint(unicode, 1, 1));
+        assertEquals(0xFF654321, image(resources, unicode.get(1).getAsJsonObject()).getRGB(8, 0));
+    }
+
+    @Test
     void selectsWholeLabelFallbackFromResolvedPackMappingsAndRetainsItAcrossTransport() throws IOException {
         final UiFonts fonts = new UiFonts();
         final byte[] atlas = atlas(1, 0xFFFFFFFF);
@@ -178,7 +205,8 @@ final class UiBitmapFontsTest {
         assertEquals("viabedrock:unicode", fonts.id("default", "A B ÀćŴ жЯ αΩ 日本語"));
         assertEquals("viabedrock:unicode", fonts.id("", "A B ἀ"));
         assertNull(fonts.id("", "§aA\nB§r"));
-        assertNull(fonts.id("MinecraftTen", "A 日本語"));
+        assertNull(fonts.id("", "W" + (char) 1 + "W"));
+        assertEquals("viabedrock:unicode", fonts.id("MinecraftTen", "A 日本語"));
         final UiFonts remote = new UiFonts();
         remote.importBitmapCharacters(fonts.bitmapCharacters());
         assertEquals(fonts.id("", "A B ἀ"), remote.id("", "A B ἀ"));
@@ -228,7 +256,7 @@ final class UiBitmapFontsTest {
                 "font/default8_1.png", atlas, "font/default8_2.png", atlas));
         assertNull(fonts.id("", "A B ÀćŴ жЯ αΩ"));
         fonts.load(Map.of("font/default8.png", atlas));
-        assertEquals(1, providers(fonts.bitmapResources()).size());
+        assertEquals(2, providers(fonts.bitmapResources()).size());
         assertNull(fonts.id("", "A B À αΩ"));
         assertEquals("viabedrock:unicode", fonts.id("", "A B ÀćŴ жЯ αΩ"));
     }

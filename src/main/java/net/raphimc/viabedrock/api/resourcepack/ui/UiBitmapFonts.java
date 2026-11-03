@@ -72,6 +72,7 @@ final class UiBitmapFonts {
         final Map<String, byte[]> result = new LinkedHashMap<>();
         for (final String family : new String[] {"default8", "ascii_sga"}) {
             final JsonArray providers = new JsonArray();
+            final JsonArray controlProviders = new JsonArray();
             final Atlas firstAtlas = this.atlases.get("font/" + family + ".png");
             final int pages = firstAtlas == null ? 0 : firstAtlas.layout().pages();
             this.atlases.forEach((path, atlas) -> {
@@ -136,6 +137,25 @@ final class UiBitmapFonts {
                     }
                     provider.add("chars", chars);
                     providers.add(provider);
+                    if (atlas.page() == 0) {
+                        // Native bitmap lookup retains raw C0 cells alongside their printable aliases.
+                        final JsonObject controls = provider.deepCopy();
+                        final JsonArray controlCharacters = new JsonArray();
+                        for (int row = 0; row < rows; row++) {
+                            final StringBuilder characters = new StringBuilder(COLUMNS);
+                            for (int column = 0; column < COLUMNS; column++) {
+                                final int character = row * COLUMNS + column;
+                                final char mapped = character > 0 && character < 32 ? (char) character : 0;
+                                characters.append(mapped);
+                                if (mapped != 0 && family.equals("default8")) {
+                                    available.append(mapped);
+                                }
+                            }
+                            controlCharacters.add(characters.toString());
+                        }
+                        controls.add("chars", controlCharacters);
+                        controlProviders.add(controls);
+                    }
                     if (family.equals("default8")) {
                         for (final var row : chars) {
                             row.getAsString().chars().filter(character -> character != 0).forEach(character -> available.append((char) character));
@@ -145,6 +165,7 @@ final class UiBitmapFonts {
                     // An unusable optional atlas must not disable the accepted pack's other resources.
                 }
             });
+            controlProviders.forEach(providers::add);
             if (family.equals("default8")) {
                 final JsonArray unicodeProviders = new JsonArray();
                 final JsonObject space = new JsonObject();
