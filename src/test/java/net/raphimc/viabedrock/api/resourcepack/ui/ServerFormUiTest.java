@@ -164,6 +164,65 @@ class ServerFormUiTest {
     }
 
     @Test
+    void rejectsOverdeepSceneMetadataBeforeProjectingDialogControls() {
+        final JsonObject scene = new JsonObject();
+        final JsonObject fallback = new JsonObject();
+        fallback.addProperty("title", "Ordinary form");
+        fallback.add("buttons", new JsonArray());
+        scene.add("fallback", fallback);
+        JsonObject root = new JsonObject();
+        scene.add("root", root);
+        for (int depth = 0; depth < 64; depth++) {
+            final JsonObject child = new JsonObject();
+            final JsonArray children = new JsonArray();
+            children.add(child);
+            root.add("children", children);
+            root = child;
+        }
+        assertEquals("Ordinary form", ServerFormUi.presentation(scene).title());
+        final JsonArray beyondLimit = new JsonArray();
+        beyondLimit.add(new JsonObject());
+        root.add("children", beyondLimit);
+        assertThrows(IllegalArgumentException.class, () -> ServerFormUi.presentation(scene));
+    }
+
+    @Test
+    void imageOnlyDialogActionsUseTheOriginalCaptionInsteadOfNarrationKeys() {
+        final var scene = JsonParser.parseString("""
+                {"root":{"type":"panel","children":[
+                  {"type":"label","text":"Navigator"},
+                  {"type":"button","action":2,"tts_name":"accessibility.button.tts.title",
+                    "children":[{"type":"image","texture":"textures/ui/close"}]},
+                  {"type":"button","action":0,"tts_name":"narration.choice",
+                    "children":[{"type":"label","text":"Resolved choice"}]},
+                  {"type":"button","action":1,"visible":false,"tts_name":"hidden.choice"}]},
+                 "fallback":{"title":"selector_Navigator","buttons":[
+                   {"text":"Source choice"},{"text":"Hidden choice"},{"text":"Close"}]}}
+                """).getAsJsonObject();
+        final var presentation = ServerFormUi.presentation(scene);
+        assertEquals("Navigator", presentation.title());
+        assertEquals(Map.of(0, "Resolved choice", 2, "Close"), presentation.buttons());
+    }
+
+    @Test
+    void imageOnlyCaptionsTranslateWithoutChangingRawBindingValues() {
+        final String images = """
+                {"namespace":"server_form",
+                 "third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"grid","collection_name":"form_buttons","grid_item_template":"server_form.row"},
+                 "row":{"type":"button","$pressed_button_name":"button.form_button_click",
+                   "bindings":[{"binding_name":"(#form_button_text = '%probe.choice')","binding_name_override":"#visible"}],
+                   "controls":[{"icon":{"type":"image","texture":"textures/ui/close"}}]}}
+                """;
+        final JsonObject form = form("unused", "%probe.choice");
+        final var ui = new ServerFormUi(List.of(definitions(images)), text -> "%probe.choice".equals(text) ? "Translated choice" : text);
+        final JsonObject scene = ui.resolve(form);
+        assertNotNull(scene);
+        assertEquals(Map.of(1, "Translated choice"), ServerFormUi.presentation(scene).buttons());
+        assertEquals("%probe.choice", form.getAsJsonArray("elements").get(1).getAsJsonObject().get("text").getAsString());
+    }
+
+    @Test
     void javaPresentationUsesResolvedCaptionsAndRetainsSparseResponseIndices() {
         final var scene = new ServerFormUi(List.of(definitions(UI))).resolve(form("tile:One", "unused", "tile:Three"));
         final var presentation = ServerFormUi.presentation(scene);

@@ -123,7 +123,9 @@ public final class ServerFormUi {
         for (final JsonElement entry : form.getAsJsonArray(collection)) {
             final JsonObject element = entry.getAsJsonObject();
             if ("button".equals(string(element, "type"))) {
-                fallbackButtons.add(element.deepCopy());
+                final JsonObject button = element.deepCopy();
+                button.addProperty("text", this.program.translate(string(element, "text")));
+                fallbackButtons.add(button);
             } else if (!string(element, "text").isBlank()) {
                 content.add(string(element, "text"));
             }
@@ -198,9 +200,25 @@ public final class ServerFormUi {
     public static Presentation presentation(final JsonObject scene) {
         final Map<Integer, String> labels = new LinkedHashMap<>();
         final List<String> prose = new ArrayList<>();
-        project(scene.getAsJsonObject("root"), labels, prose);
+        final JsonObject root = scene.getAsJsonObject("root");
+        validateProjection(root, 0, new int[1]);
+        project(root, labels, prose);
+        final JsonArray buttons = scene.getAsJsonObject("fallback").getAsJsonArray("buttons");
+        labels.replaceAll((index, caption) -> caption.isBlank() && index < buttons.size()
+                ? string(buttons.get(index).getAsJsonObject(), "text") : caption);
         final String title = prose.isEmpty() ? string(scene.getAsJsonObject("fallback"), "title") : prose.removeFirst();
         return new Presentation(title, String.join("\n\n", prose), Collections.unmodifiableMap(labels));
+    }
+
+    private static void validateProjection(final JsonObject node, final int depth, final int[] count) {
+        if (depth > 64 || ++count[0] > JsonUiProgram.MAX_NODES) {
+            throw new IllegalArgumentException("Form projection exceeds scene limits");
+        }
+        if (node.has("children")) {
+            for (final JsonElement child : node.getAsJsonArray("children")) {
+                validateProjection(child.getAsJsonObject(), depth + 1, count);
+            }
+        }
     }
 
     private static void project(final JsonObject node, final Map<Integer, String> labels, final List<String> prose) {
@@ -212,7 +230,7 @@ public final class ServerFormUi {
             if (index >= 0) {
                 final List<String> text = new ArrayList<>();
                 captions(node, text);
-                final String caption = text.isEmpty() ? string(node, "tts_name") : String.join("\n", text);
+                final String caption = String.join("\n", text);
                 labels.merge(index, caption, (earlier, later) -> earlier.isBlank() ? later : earlier);
             }
             return;
