@@ -107,7 +107,7 @@ class EntityNameFormattingTest {
             final List<TextComponent> parts = parts(component);
             assertEquals(3, parts.size());
             assertEquals(0x55FF55, parts.get(0).getStyle().getColor().getRgbValue());
-            assertEquals(0x8AD22C, parts.get(1).getStyle().getColor().getRgbValue());
+            assertEquals(0x89D22C, parts.get(1).getStyle().getColor().getRgbValue());
             assertTrue(parts.get(0).getStyle().isBold());
             assertTrue(parts.get(1).getStyle().isBold());
             assertFalse(parts.get(parts.size() - 1).getStyle().isBold());
@@ -119,13 +119,13 @@ class EntityNameFormattingTest {
         final Entity green = actor(false, palette(0.541, 0.824, 0.173));
         final Entity other = actor(true, palette(0.2, 0.4, 0.8));
         final Tag first = updateName(green, "§pA");
-        assertEquals(0x8AD22C, component(first).getStyle().getColor().getRgbValue());
+        assertEquals(0x89D22C, component(first).getStyle().getColor().getRgbValue());
         assertEquals(0x3366CC, component(updateName(other, "§pA")).getStyle().getColor().getRgbValue());
         final List<EntityData> sparse = new ArrayList<>();
         green.updateEntityData(new EntityData[]{new EntityData(81, EntityDataTypesBedrock.BYTE, (byte) 1)}, sparse);
         assertTrue(sparse.stream().noneMatch(data -> data.id() == FIELDS.indexOf(EntityDataFields.CUSTOM_NAME)));
-        assertEquals(0x8AD22C, component(updateName(green, "§pB")).getStyle().getColor().getRgbValue());
-        assertEquals(0x8AD22C, component(first).getStyle().getColor().getRgbValue());
+        assertEquals(0x89D22C, component(updateName(green, "§pB")).getStyle().getColor().getRgbValue());
+        assertEquals(0x89D22C, component(first).getStyle().getColor().getRgbValue());
         assertNull(updateName(green, ""));
         assertEquals(0xDEB12D, component(updateName(actor(false, null), "§pA")).getStyle().getColor().getRgbValue());
     }
@@ -147,7 +147,7 @@ class EntityNameFormattingTest {
         assertEquals(profile, player.name());
         final List<TextComponent> styled = parts(prefix);
         assertEquals(0x55FF55, styled.get(0).getStyle().getColor().getRgbValue());
-        assertEquals(0x8AD22C, styled.get(1).getStyle().getColor().getRgbValue());
+        assertEquals(0x89D22C, styled.get(1).getStyle().getColor().getRgbValue());
         assertTrue(styled.get(0).getStyle().isBold());
         assertTrue(styled.get(1).getStyle().isBold());
         assertFalse(styled.get(styled.size() - 1).getStyle().isBold());
@@ -162,7 +162,7 @@ class EntityNameFormattingTest {
         assertEquals(sent, this.teamPackets.size());
         updateName(player, "§pReplacement");
         assertEquals("Replacement", this.teamPrefix().asUnformattedString());
-        assertEquals(0x8AD22C, this.teamPrefix().getStyle().getColor().getRgbValue());
+        assertEquals(0x89D22C, this.teamPrefix().getStyle().getColor().getRgbValue());
         assertEquals("RenamedProfile", player.name());
 
         assertNull(updateName(player, ""));

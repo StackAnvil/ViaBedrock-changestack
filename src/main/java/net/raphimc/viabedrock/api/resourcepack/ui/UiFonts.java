@@ -23,13 +23,14 @@ import java.util.Map;
 final class UiFonts {
 
     // The native TrueTypeFont display transform scales both glyph axes after cache normalization.
-    private static final double TTF_DISPLAY_SCALE = 1.5D;
+    static final double TTF_DISPLAY_SCALE = 1.5D;
     private static final int MAX_FONTS = 256;
     private static final int MAX_FONT_BYTES = 16 << 20;
     private String importedBitmapCharacters = "";
     private final UiBitmapFonts bitmaps = new UiBitmapFonts();
     private final Map<String, byte[]> files = new LinkedHashMap<>();
     private final Map<String, String> families = new LinkedHashMap<>();
+    private final Map<String, String> aliases = new LinkedHashMap<>();
     private final Map<String, Integer> renderHeights = new LinkedHashMap<>();
     private final Map<String, String> importedIds = new LinkedHashMap<>();
     private final Map<String, Double> importedLineHeights = new LinkedHashMap<>();
@@ -37,6 +38,11 @@ final class UiFonts {
     private final Map<String, UiFontGlyphs> importedGlyphs = new LinkedHashMap<>();
 
     void load(final Map<String, byte[]> layer) {
+        this.load(layer, true);
+    }
+
+    /** Downloaded packs retain file precedence without replacing native font registrations. */
+    void load(final Map<String, byte[]> layer, final boolean registerDefinitions) {
         this.bitmaps.load(layer);
         layer.forEach((path, bytes) -> {
             if (path.startsWith("font/") && JsonUiProgram.safePath(path)
@@ -46,7 +52,7 @@ final class UiFonts {
             }
         });
         final byte[] metadata = layer.get("font/font_metadata.json");
-        if (metadata == null || metadata.length > JsonUiProgram.MAX_PAYLOAD_BYTES) {
+        if (!registerDefinitions || metadata == null || metadata.length > JsonUiProgram.MAX_PAYLOAD_BYTES) {
             return;
         }
         try {
@@ -82,14 +88,49 @@ final class UiFonts {
                     }
                 }
             }
+            if (root.has("font_aliases") && root.get("font_aliases").isJsonArray()) {
+                for (final JsonElement entry : root.getAsJsonArray("font_aliases")) {
+                    if (!entry.isJsonObject()) {
+                        continue;
+                    }
+                    final JsonObject alias = entry.getAsJsonObject();
+                    final String name = JsonUiProgram.string(alias, "alias");
+                    if (name.isEmpty() || name.length() > 256 || !this.aliases.containsKey(name)
+                            && this.aliases.size() + this.families.size() >= MAX_FONTS) {
+                        continue;
+                    }
+                    this.aliases.remove(name);
+                    if (alias.has("font_scale_factor_override") || !alias.has("fonts") || !alias.get("fonts").isJsonArray()
+                            || alias.getAsJsonArray("fonts").isEmpty()) {
+                        continue;
+                    }
+                    // A whole-string face is available only for an unrestricted, unscaled primary.
+                    final JsonElement first = alias.getAsJsonArray("fonts").get(0);
+                    if (!first.isJsonObject()) {
+                        continue;
+                    }
+                    final JsonObject reference = first.getAsJsonObject();
+                    if (reference.has("font_ranges") || reference.has("font_scale") && reference.get("font_scale").getAsDouble() != 1) {
+                        continue;
+                    }
+                    final String family = JsonUiProgram.string(reference, "font_reference");
+                    if (!family.isEmpty() && family.length() <= 256) {
+                        this.aliases.put(name, family);
+                    }
+                }
+            }
         } catch (final RuntimeException ignored) {
             // An unusable optional font does not disable the server's entire UI program.
         }
     }
 
     String id(final String name) {
-        final String path = this.families.get(name);
-        return path != null && metrics(this.files.get(path), this.renderHeights.getOrDefault(name, 64)) != null ? identifier(name) : this.importedIds.get(name);
+        final String family = this.family(name);
+        if (family == null) {
+            return null;
+        }
+        final String path = this.families.get(family);
+        return path != null && metrics(this.files.get(path), this.renderHeights.getOrDefault(family, 64)) != null ? identifier(family) : this.importedIds.get(name);
     }
 
     String id(final String name, final String text) {
@@ -100,6 +141,9 @@ final class UiFonts {
             if (glyphs == null || glyphs.supports(text)) {
                 return declared;
             }
+        }
+        if (name.equals("unicode")) {
+            return "viabedrock:unicode";
         }
         final String characters = this.bitmapCharacters();
         if (characters.isEmpty()) {
@@ -119,9 +163,22 @@ final class UiFonts {
         return null;
     }
 
+    private String family(final String name) {
+        String family = name;
+        for (int depth = 0; depth < MAX_FONTS; depth++) {
+            final String parent = this.aliases.get(family);
+            if (parent == null) {
+                return family;
+            }
+            family = parent;
+        }
+        return null;
+    }
+
     private UiFontGlyphs glyphs(final String name) {
-        final String path = this.families.get(name);
-        return path == null || metrics(this.files.get(path), this.renderHeights.getOrDefault(name, 64)) == null
+        final String family = this.family(name);
+        final String path = family == null ? null : this.families.get(family);
+        return path == null || metrics(this.files.get(path), this.renderHeights.getOrDefault(family, 64)) == null
                 ? this.importedGlyphs.get(name)
                 : this.fileGlyphs.computeIfAbsent(path, value -> UiFontGlyphs.read(this.files.get(value)));
     }
@@ -166,12 +223,18 @@ final class UiFonts {
 
     Map<String, String> ids() {
         final Map<String, String> result = new LinkedHashMap<>(this.importedIds);
-        this.families.forEach((name, path) -> {
-            final byte[] bytes = this.files.get(path);
-            if (metrics(bytes, this.renderHeights.getOrDefault(name, 64)) != null) {
-                result.put(name, identifier(name));
+        for (final String name : this.families.keySet()) {
+            final String id = this.id(name);
+            if (id != null) {
+                result.put(name, id);
             }
-        });
+        }
+        for (final String name : this.aliases.keySet()) {
+            final String id = this.id(name);
+            if (id != null) {
+                result.put(name, id);
+            }
+        }
         return Collections.unmodifiableMap(result);
     }
 
@@ -189,8 +252,9 @@ final class UiFonts {
     }
 
     Double lineHeight(final String name) {
-        final String path = this.families.get(name);
-        final Metrics metrics = path != null ? metrics(this.files.get(path), this.renderHeights.getOrDefault(name, 64)) : null;
+        final String family = this.family(name);
+        final String path = family == null ? null : this.families.get(family);
+        final Metrics metrics = path != null ? metrics(this.files.get(path), this.renderHeights.getOrDefault(family, 64)) : null;
         if (metrics != null) {
             return metrics.lineHeight();
         }
@@ -199,10 +263,10 @@ final class UiFonts {
 
     Map<String, Double> lineHeights() {
         final Map<String, Double> result = new LinkedHashMap<>(this.importedLineHeights);
-        this.families.forEach((name, path) -> {
-            final Metrics metrics = metrics(this.files.get(path), this.renderHeights.getOrDefault(name, 64));
-            if (metrics != null) {
-                result.put(name, metrics.lineHeight());
+        this.ids().keySet().forEach(name -> {
+            final Double height = this.lineHeight(name);
+            if (height != null) {
+                result.put(name, height);
             }
         });
         return Collections.unmodifiableMap(result);
@@ -255,6 +319,11 @@ final class UiFonts {
             definition.add("providers", providers);
             result.put("assets/viabedrock/font/" + resource + ".json", definition.toString().getBytes(StandardCharsets.UTF_8));
             result.put("assets/viabedrock/font/" + resource + ".ttf", bytes);
+            final JsonObject nativeLayout = new JsonObject();
+            nativeLayout.addProperty("render_height", this.renderHeights.getOrDefault(name, 64));
+            final JsonObject nativeMetadata = new JsonObject();
+            nativeMetadata.add("viabedrock:truetype", nativeLayout);
+            result.put("assets/viabedrock/font/" + resource + ".ttf.mcmeta", nativeMetadata.toString().getBytes(StandardCharsets.UTF_8));
         });
         return Collections.unmodifiableMap(result);
     }

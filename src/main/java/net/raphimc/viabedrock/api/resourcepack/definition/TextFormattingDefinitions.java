@@ -27,13 +27,17 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Static formatting-color overrides from the effective server UI globals. */
+/** Native UI colors and server formatting overrides from effective pack globals. */
 public final class TextFormattingDefinitions {
 
     private static final Map<Character, String> COLOR_VARIABLES = colorVariables();
     private final Map<Character, Integer> colors;
 
     public TextFormattingDefinitions(final ResourcePackStorage storage) {
+        this.colors = readColors(storage);
+    }
+
+    private static Map<Character, Integer> readColors(final ResourcePackStorage storage) {
         final Map<Character, Integer> colors = new HashMap<>();
         final Set<Character> seen = new HashSet<>();
         for (final ResourcePack pack : storage.getPackStackTopToBottom()) {
@@ -57,7 +61,20 @@ public final class TextFormattingDefinitions {
                 // Dynamic variables and malformed files are outside this static subset.
             }
         }
-        this.colors = Map.copyOf(colors);
+        return Map.copyOf(colors);
+    }
+
+    /** Reads the UI program's merged globals, including its bundled defaults. */
+    public static Map<Character, Integer> uiColors(final Map<String, JsonElement> globals) {
+        final Map<Character, Integer> colors = new HashMap<>();
+        COLOR_VARIABLES.forEach((code, variable) -> {
+            final JsonElement value = globals.get(variable);
+            final Integer color = value == null ? null : rgb(value);
+            if (color != null) {
+                colors.put(code, color);
+            }
+        });
+        return Map.copyOf(colors);
     }
 
     public Map<Character, Integer> colors() {
@@ -101,7 +118,7 @@ public final class TextFormattingDefinitions {
             if (!Float.isFinite(n) || n < 0F || n > 1F) {
                 return null;
             }
-            rgb = rgb << 8 | Math.round(n * 255F);
+            rgb = rgb << 8 | (int) (n * 255F);
         }
         return rgb;
     }

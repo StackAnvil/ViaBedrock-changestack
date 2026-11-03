@@ -25,6 +25,8 @@ import net.raphimc.viabedrock.api.resourcepack.definition.LanguageFile;
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 
 import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -160,8 +162,8 @@ public abstract class Content {
 
     public boolean putPngImage(final String path, final BufferedImage image) {
         final ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        try {
-            ImageIO.write(image, "png", baos);
+        try (var output = new MemoryCacheImageOutputStream(baos)) {
+            ImageIO.write(image, "png", output);
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -211,7 +213,12 @@ public abstract class Content {
                     return this.image;
                 }
                 try {
-                    this.image = ImageIO.read(new ByteArrayInputStream(this.bytes));
+                    final var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(this.bytes));
+                    this.image = ImageIO.read(input);
+                    // ImageIO closes the stream when it selects a reader, but leaves unmatched input open.
+                    if (this.image == null) {
+                        input.close();
+                    }
                 } catch (final IOException e) {
                     throw new RuntimeException(e);
                 }
@@ -229,8 +236,8 @@ public abstract class Content {
             } else {
                 final BufferedImage image = this.getImage();
                 final ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                try {
-                    ImageIO.write(image, "png", baos);
+                try (var output = new MemoryCacheImageOutputStream(baos)) {
+                    ImageIO.write(image, "png", output);
                 } catch (final IOException e) {
                     throw new RuntimeException(e);
                 }

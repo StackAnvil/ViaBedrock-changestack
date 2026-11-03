@@ -34,17 +34,19 @@ import static org.junit.jupiter.api.Assertions.*;
 class TextFormattingDefinitionsTest {
 
     @Test
-    void effectiveColorsUsePackPriorityAndNearestRgbWithoutChangingDefaultFormatting() {
+    void effectiveColorsUsePackPriorityAndNativeChannelTruncation() {
         final var lower = new JsonObject();
         lower.add("$9_color_format", rgb(1, 0, 0));
         lower.add("$a_color_format", rgb(0, 1, 0));
         lower.add("$b_color_format", rgb(0.5, 0.1, 1));
+        lower.add("$c_color_format", rgb(1, 0.333, 0.333));
         final var higher = new JsonObject();
         higher.add("$9_color_format", rgb(0.22745098, 0.662745098, 1));
         final var colors = new ResourcePackStorage(List.of(pack(higher), pack(lower))).getTextFormatting().colors();
         assertEquals(0x3AA9FF, colors.get('9'));
         assertEquals(0x00FF00, colors.get('a'));
-        assertEquals(0x801AFF, colors.get('b'));
+        assertEquals(0x7F19FF, colors.get('b'));
+        assertEquals(0xFF5454, TextUtil.stringToTextComponent("§cRed", colors).getStyle().getColor().getRgbValue());
         assertEquals(0x3AA9FF, TextUtil.stringToTextComponent("§9Blue", colors).getStyle().getColor().getRgbValue());
         assertEquals(0x5555FF, TextUtil.stringToTextComponent("§9Blue").getStyle().getColor().getRgbValue());
         assertTrue(TextUtil.stringToTextComponent("§l§9Blue", colors).getStyle().isBold());
@@ -78,10 +80,10 @@ class TextFormattingDefinitionsTest {
         final var higher = new JsonObject();
         higher.add("$material_gold_color", rgb(0.541, 0.824, 0.173));
         final var colors = new ResourcePackStorage(List.of(pack(higher), pack(lower))).getTextFormatting().colors();
-        assertEquals(0x8AD22C, colors.get('p'));
+        assertEquals(0x89D22C, colors.get('p'));
         assertEquals(0x0000FF, colors.get('q'));
-        assertEquals(0x8AD22C, TextUtil.stringToTextComponent("§pMaterial", colors).getStyle().getColor().getRgbValue());
-        assertEquals(0x8AD22C, TextUtil.stringToTextComponent("§PMaterial", colors).getStyle().getColor().getRgbValue());
+        assertEquals(0x89D22C, TextUtil.stringToTextComponent("§pMaterial", colors).getStyle().getColor().getRgbValue());
+        assertEquals(0x89D22C, TextUtil.stringToTextComponent("§PMaterial", colors).getStyle().getColor().getRgbValue());
         assertEquals(0xDEB12D, TextUtil.stringToTextComponent("§pMaterial").getStyle().getColor().getRgbValue());
     }
 

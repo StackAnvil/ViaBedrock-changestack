@@ -12,14 +12,29 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Set;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class UiFontsTest {
+
+    @Test
+    void cyclicAliasesDoNotExposeAnUnresolvableFont() {
+        final var fonts = new UiFonts();
+        final JsonObject declarations = JsonParser.parseString(new String(metadata("Title", "ttf", "font/title"), StandardCharsets.UTF_8)).getAsJsonObject();
+        declarations.add("font_aliases", JsonParser.parseString("""
+                [{"alias":"First","fonts":[{"font_reference":"Second"}]},
+                 {"alias":"Second","fonts":[{"font_reference":"First"}]}]
+                """));
+        fonts.load(Map.of("font/font_metadata.json", declarations.toString().getBytes(StandardCharsets.UTF_8),
+                "font/title.ttf", face(1000, 990, -250)));
+        assertNull(fonts.id("First", "WWW"));
+        assertEquals(Set.of("Title"), fonts.ids().keySet());
+        assertEquals(Set.of("Title"), fonts.lineHeights().keySet());
+    }
 
     @Test
     void normalizesEmAndBaselineAgainstNativeHeightAndRejectsInvalidTables() {
@@ -60,6 +75,8 @@ final class UiFontsTest {
         final Map<String, byte[]> resources = fonts.resources();
         final String path = "assets/viabedrock/font/" + id.substring("viabedrock:".length());
         assertArrayEquals(original, resources.get(path + ".ttf"));
+        assertEquals(64, JsonParser.parseString(new String(resources.get(path + ".ttf.mcmeta"), StandardCharsets.UTF_8))
+                .getAsJsonObject().getAsJsonObject("viabedrock:truetype").get("render_height").getAsInt());
         final var providers = JsonParser.parseString(new String(resources.get(path + ".json"), StandardCharsets.UTF_8))
                 .getAsJsonObject().getAsJsonArray("providers");
         assertEquals(12D * 1000 / 1240, providers.get(0).getAsJsonObject().get("size").getAsDouble(), 0.000001);
@@ -103,6 +120,9 @@ final class UiFontsTest {
         lowResolution.getAsJsonArray("fonts").get(0).getAsJsonObject().addProperty("target_font_render_size", 32);
         server.load(Map.of("font/font_metadata.json", lowResolution.toString().getBytes(StandardCharsets.UTF_8)));
         assertEquals(11.625, server.lineHeight("Title"));
+        final String nativePath = "assets/viabedrock/font/" + server.id("Title").substring("viabedrock:".length()) + ".ttf.mcmeta";
+        assertEquals(32, JsonParser.parseString(new String(server.resources().get(nativePath), StandardCharsets.UTF_8))
+                .getAsJsonObject().getAsJsonObject("viabedrock:truetype").get("render_height").getAsInt());
         ids.addProperty("Unsafe", "other:font");
         assertThrows(IllegalArgumentException.class, () -> client.importIds(ids));
     }
@@ -175,12 +195,14 @@ final class UiFontsTest {
             if (Set.of("WWW", "W\rW", "§cWWW", "WéW", "W", "§cW").contains(display)) {
                 assertEquals(titleFont, actual.get("font").getAsString(), text);
                 assertEquals(11.8125, actual.get("font_line_height").getAsDouble(), text);
+                assertEquals(1.5, actual.get("font_origin_scale").getAsDouble(), text);
             } else {
                 assertTrue(!actual.has("font") || !titleFont.equals(actual.get("font").getAsString()), text);
                 assertFalse(actual.has("font_line_height"), text);
+                assertFalse(actual.has("font_origin_scale"), text);
             }
         }
-        assertEquals(2, server.fontResources().size());
+        assertEquals(3, server.fontResources().size());
         assertTrue(client.fontResources().isEmpty());
     }
 

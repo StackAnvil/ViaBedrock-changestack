@@ -57,9 +57,21 @@ sourceSets {
 }
 
 def stackAnvilMavenRepo = providers.gradleProperty("stackanvilMavenRepo")
-def cubeConverterDependency = stackAnvilMavenRepo.present
-    ? "org.oryxel.cube:cubeconverter:1.3-StackAnvil"
-    : "com.github.oryxel1:CubeConverter:7cf736c4a5"
+if (stackAnvilMavenRepo.present) {
+    configurations.configureEach {
+        withDependencies { declaredDependencies ->
+            def upstreamCubeConverter = declaredDependencies.find {
+                it.group == "com.github.oryxel1" && it.name == "CubeConverter"
+            }
+            if (upstreamCubeConverter != null) {
+                declaredDependencies.remove(upstreamCubeConverter)
+                def localCubeConverter = project.dependencies.create("org.oryxel.cube:cubeconverter:1.3-StackAnvil")
+                localCubeConverter.transitive = upstreamCubeConverter.transitive
+                declaredDependencies.add(localCubeConverter)
+            }
+        }
+    }
+}
 
 repositories {
     if (findByName("OpenCollab Snapshots") == null) {
@@ -150,7 +162,7 @@ dependencies {
     api "com.vdurmont:semver4j:3.1.0"
     api "com.mojang:brigadier:1.3.10"
     api "at.yawk.lz4:lz4-java:1.12.1"
-    api(cubeConverterDependency) {
+    api("com.github.oryxel1:CubeConverter:8a7b73a8ed") {
         transitive = false
     }
     api("org.redlance.mochafloats:runtime:6.1.0") {

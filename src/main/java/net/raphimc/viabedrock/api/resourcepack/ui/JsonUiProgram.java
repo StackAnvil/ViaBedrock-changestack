@@ -34,6 +34,7 @@ import java.util.stream.IntStream;
 import java.util.regex.Pattern;
 import java.util.zip.ZipInputStream;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.definition.TextFormattingDefinitions;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
@@ -55,13 +56,12 @@ public final class JsonUiProgram {
     private final UiFonts fonts = new UiFonts();
     private final Set<String> customizedFiles = new HashSet<>();
     private final UnaryOperator<String> translator;
-    private final Map<Character, Integer> formattingColors;
+    private final Map<Character, Integer> formattingColors = new HashMap<>();
     private final boolean nativeHurtPolicy;
 
     public JsonUiProgram(final ResourcePackStorage storage) {
         this.nativeHurtPolicy = true;
         this.translator = storage.getTexts()::translate;
-        this.formattingColors = storage.getTextFormatting().colors();
         final Map<String, byte[]> builtin = Builtins.FILES;
         this.loadFiles(builtin, false);
         UiTextures.load(builtin, this.textureFiles);
@@ -92,7 +92,7 @@ public final class JsonUiProgram {
                     fontFiles.put(path, bytes);
                 }
             }
-            this.fonts.load(fontFiles);
+            this.fonts.load(fontFiles, !storage.isServerPack(pack));
         }
     }
 
@@ -110,7 +110,7 @@ public final class JsonUiProgram {
         for (final var files : acceptedLayers) {
             this.loadFiles(files, true);
             UiTextures.load(files, this.textureFiles);
-            this.fonts.load(files);
+            this.fonts.load(files, false);
         }
     }
 
@@ -128,12 +128,12 @@ public final class JsonUiProgram {
                           final Map<Character, Integer> formattingColors, final boolean nativeHurtPolicy) {
         this.nativeHurtPolicy = nativeHurtPolicy;
         this.translator = translator;
-        this.formattingColors = formattingColors;
         for (final Map<String, byte[]> files : layers) {
             this.loadFiles(files, true);
             UiTextures.load(files, this.textureFiles);
             this.fonts.load(files);
         }
+        this.formattingColors.putAll(formattingColors);
     }
 
     public Map<String, byte[]> textures() {
@@ -546,6 +546,8 @@ public final class JsonUiProgram {
                 final JsonObject document = parsed.getAsJsonObject();
                 if (file.getKey().equals("ui/_global_variables.json")) {
                     document.entrySet().forEach(entry -> this.globals.put(entry.getKey(), entry.getValue()));
+                    this.formattingColors.clear();
+                    this.formattingColors.putAll(TextFormattingDefinitions.uiColors(this.globals));
                     continue;
                 }
                 final String namespace = string(document, "namespace");
@@ -1205,9 +1207,13 @@ public final class JsonUiProgram {
                 node.addProperty("localize", false);
                 node.add(textProperty + "_component", TextUtil.textComponentToGson(TextUtil.stringToTextComponent(text, JsonUiProgram.this.formattingColors)));
             }
+            node.remove("font_origin_scale");
             final String font = JsonUiProgram.this.fonts.id(string(node, "font_type"), string(node, textProperty));
             if (font != null) {
                 node.addProperty("font", font);
+                if (font.equals(JsonUiProgram.this.fonts.id(string(node, "font_type")))) {
+                    node.addProperty("font_origin_scale", UiFonts.TTF_DISPLAY_SCALE);
+                }
                 final Double lineHeight = JsonUiProgram.this.fonts.lineHeight(string(node, "font_type"));
                 if (lineHeight != null && font.equals(JsonUiProgram.this.fonts.id(string(node, "font_type")))) {
                     node.addProperty("font_line_height", lineHeight);

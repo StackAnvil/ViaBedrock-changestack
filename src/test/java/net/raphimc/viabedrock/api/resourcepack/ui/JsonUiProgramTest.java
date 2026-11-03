@@ -10,6 +10,10 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.util.TextUtil;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +41,66 @@ class JsonUiProgramTest {
 
     private static JsonUiProgram program(final String definition) {
         return new JsonUiProgram(List.of(Map.of("ui/example.json", definition.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void serverFontDeclarationsKeepNativeRegistrationsAndAliasesAcrossTransport() {
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", """
+                {"format_version":2,"header":{"uuid":"8d5f92b8-3df6-4b36-89f2-c45df58195b1","version":[1,0,0],"name":"font declarations"}}
+                """);
+        content.putString("font/font_metadata.json", """
+                {"version":1,"fonts":[
+                  {"font_name":"MinecraftTen","font_format":"ttf","font_file":"font/minecraft-ten","target_font_render_size":32},
+                  {"font_name":"HeightProbe","font_format":"ttf","font_file":"font/minecraft-ten"}],
+                 "font_aliases":[{"alias":"MinecraftTenEmoticon","fonts":[{"font_reference":"HeightProbe"}]}]}
+                """);
+        content.putString("ui/server_form.json", """
+                {"namespace":"font_probe","root":{"type":"panel","controls":[
+                  {"native":{"type":"label","text":"WWW","font_type":"MinecraftTen"}},
+                  {"server":{"type":"label","text":"WWW","font_type":"HeightProbe"}},
+                  {"alias":{"type":"label","text":"WWW","font_type":"MinecraftTenEmoticon"}},
+                  {"unicode":{"type":"label","text":"ASCII","font_type":"unicode"}}]}}
+                """);
+        final var program = new ResourcePackStorage(List.of(new ResourcePack(content))).getJsonUiProgram();
+        final var scene = program.resolve("font_probe.root", new Bindings());
+        final var imported = JsonUiProgram.fromProgram(program.export(scene.requiredDefinitions(), new JsonObject()));
+        assertEquals(scene.root(), imported.resolve("font_probe.root", new Bindings()).root());
+        final var labels = scene.root().getAsJsonArray("children");
+        final var nativeLabel = labels.get(0).getAsJsonObject();
+        final var serverLabel = labels.get(1).getAsJsonObject();
+        final var aliasLabel = labels.get(2).getAsJsonObject();
+        final var unicodeLabel = labels.get(3).getAsJsonObject();
+        assertEquals(11.8125, nativeLabel.get("font_line_height").getAsDouble());
+        assertFalse(serverLabel.has("font"));
+        assertFalse(serverLabel.has("font_origin_scale"));
+        assertEquals(nativeLabel.get("font"), aliasLabel.get("font"));
+        assertEquals(nativeLabel.get("font_line_height"), aliasLabel.get("font_line_height"));
+        assertEquals(1.5, aliasLabel.get("font_origin_scale").getAsDouble());
+        assertEquals("viabedrock:unicode", unicodeLabel.get("font").getAsString());
+        assertFalse(unicodeLabel.has("font_origin_scale"));
+    }
+
+    @Test
+    void bundledAndOverriddenUiColorsSurviveProgramTransport() {
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", """
+                {"format_version":2,"header":{"uuid":"d73ba1d0-2f38-489d-994f-68080d9c7c85","version":[1,0,0],"name":"palette"}}
+                """);
+        content.putString("ui/_global_variables.json", """
+                {"$9_color_format":[0,1,0],"$a_color_format":"$dynamic_color"}
+                """);
+        final var storage = new ResourcePackStorage(List.of(new ResourcePack(content)));
+        final var ui = storage.getJsonUiProgram();
+        final var imported = JsonUiProgram.fromProgram(ui.export(Set.of(), new JsonObject()));
+        for (final var program : List.of(ui, imported)) {
+            assertEquals("#ff5454", program.textComponent("§cRed").getAsJsonObject().get("color").getAsString());
+            assertEquals("#c5c5c5", program.textComponent("§7Grey").getAsJsonObject().get("color").getAsString());
+            assertEquals("#00ff00", program.textComponent("§9Blue").getAsJsonObject().get("color").getAsString());
+            assertEquals("#55ff55", program.textComponent("§aFallback").getAsJsonObject().get("color").getAsString());
+        }
+        assertEquals(0xFF5555, TextUtil.stringToTextComponent("§cRed", storage.getTextFormatting().colors())
+                .getStyle().getColor().getRgbValue());
     }
 
     @Test
