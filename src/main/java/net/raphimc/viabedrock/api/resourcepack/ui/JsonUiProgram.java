@@ -891,7 +891,8 @@ public final class JsonUiProgram {
         private final Set<String> requiredDefinitions = new LinkedHashSet<>();
         private final Set<String> missingTemplates = new LinkedHashSet<>();
         private final Map<String, JsonElement> initial = new HashMap<>(JsonUiProgram.this.globals);
-        private final Map<String, Map<String, JsonElement>> controls = new HashMap<>();
+        private Map<String, Map<String, JsonElement>> controls = new HashMap<>();
+        private Map<String, JsonElement> factoryProperties = Map.of();
         private final Map<CollectionKey, UiBindings.Collection> collections = new HashMap<>();
         private final Map<UiBindings.Scope, UiBindings.Collection> generatedCollections = new IdentityHashMap<>();
         private int nodes;
@@ -1389,6 +1390,19 @@ public final class JsonUiProgram {
         private void factory(final JsonObject factory, final JsonObject node, final JsonArray children,
                              final Map<String, JsonElement> values, final UiBindings.Scope scope, final int depth) {
             node.addProperty("factory_name", UiExpression.text(resolveValue(factory.get("name"), values, 0)));
+            final String name = string(node, "factory_name").isEmpty() ? string(node, "name") : string(node, "factory_name");
+            final List<UiFactoryInstances.Instance> instances = this.bindings.factoryInstances(name, this.controllerScope(scope));
+            if (instances != null) {
+                node.addProperty("factory_name", name);
+                final Set<Long> identities = new HashSet<>();
+                for (final var instance : instances) {
+                    if (!identities.add(instance.id())) {
+                        throw new IllegalArgumentException("Duplicate UI factory creation identity");
+                    }
+                    this.factoryInstance(factory, children, values, scope, depth, instance);
+                }
+                return;
+            }
             if (factory.has("control_name")) {
                 final String reference = UiExpression.text(resolveValue(factory.get("control_name"), values, 0));
                 if ("factory".equals(string(node, "type"))) {
@@ -1434,6 +1448,43 @@ public final class JsonUiProgram {
                         }
                     }
                 }
+            }
+        }
+
+        private void factoryInstance(final JsonObject factory, final JsonArray children, final Map<String, JsonElement> values,
+                                     final UiBindings.Scope scope, final int depth, final UiFactoryInstances.Instance instance) {
+            final JsonObject properties = instance.properties();
+            final JsonElement template;
+            if (factory.has("control_name")) {
+                template = factory.get("control_name");
+            } else if (factory.has("control_ids") && factory.get("control_ids").isJsonObject() && properties.has("control_id")) {
+                template = factory.getAsJsonObject("control_ids").get(properties.get("control_id").getAsString());
+            } else {
+                return;
+            }
+            if (template == null) {
+                return;
+            }
+            final Map<String, JsonElement> context = new HashMap<>(values);
+            properties.entrySet().stream().filter(entry -> entry.getKey().startsWith("$"))
+                    .forEach(entry -> context.put(entry.getKey(), entry.getValue()));
+            final var previousProperties = this.factoryProperties;
+            final var previousControls = this.controls;
+            this.factoryProperties = new HashMap<>();
+            properties.entrySet().forEach(entry -> this.factoryProperties.put(entry.getKey(), entry.getValue()));
+            this.controls = new HashMap<>(previousControls);
+            try {
+                final JsonObject child = this.expandChild(UiExpression.text(resolveValue(template, context, 0)), new JsonObject(), context, scope, null, depth + 1);
+                if (child != null) {
+                    child.addProperty("factory_instance_id", instance.id());
+                    if (!instance.name().isEmpty()) {
+                        child.addProperty("name", instance.name());
+                    }
+                    children.add(child);
+                }
+            } finally {
+                this.factoryProperties = previousProperties;
+                this.controls = previousControls;
             }
         }
 
@@ -1657,6 +1708,8 @@ public final class JsonUiProgram {
                     bound.add(entry.getKey());
                 }
             }
+            values.putAll(this.factoryProperties);
+            bound.addAll(this.factoryProperties.keySet());
             final JsonElement bindings = control.has("bindings") && control.get("bindings").isJsonArray()
                     ? control.get("bindings") : resolveValue(control.get("bindings"), values, 0);
             if (!bindings.isJsonArray()) {

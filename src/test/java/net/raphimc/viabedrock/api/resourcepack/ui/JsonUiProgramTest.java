@@ -613,8 +613,75 @@ class JsonUiProgramTest {
         assertEquals(JsonParser.parseString("[8,8]"), child.get("size"));
     }
 
+    @Test
+    void eventFactoriesStayDormantAndKeepEachCreationsPropertiesAndControlBindingsLocal() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","controls":[
+                  {"details":{"type":"factory","control_name":"@example.popup"}},
+                  {"outside":{"type":"label","text":"#selected_hover_text"}}]},
+                 "popup":{"type":"panel","$offset|default":[0,-16],"offset":"$offset","controls":[
+                  {"text":{"type":"label","text":"#selected_hover_text","localize":false,
+                    "property_bag":{"#selected_hover_text":"template"}}},
+                  {"copy":{"type":"label","bindings":[{"binding_type":"view","source_control_name":"text",
+                    "source_property_name":"#selected_hover_text","target_property_name":"#text"}]}}]}}
+                """);
+        final var bindings = new Bindings();
+        bindings.globals.put("#selected_hover_text", new JsonPrimitive("outside"));
+        bindings.factories.put("details", List.of());
+        assertTrue(ui.resolve("example.root", bindings).root().getAsJsonArray("children").get(0).getAsJsonObject().getAsJsonArray("children").isEmpty());
+        final var factory = new UiFactoryInstances();
+        final var first = factory.create(JsonParser.parseString("""
+                {"name":"popup_tip_text","#selected_hover_text":"First","$offset":[4,5]}
+                """).getAsJsonObject());
+        factory.create(JsonParser.parseString("""
+                {"name":"popup_tip_text","#selected_hover_text":"Second"}
+                """).getAsJsonObject());
+        bindings.factories.put("details", factory.instances());
+        final var resolved = ui.resolve("example.root", bindings);
+        final var controls = resolved.root().getAsJsonArray("children");
+        final var children = controls.get(0).getAsJsonObject().getAsJsonArray("children");
+        assertEquals(2, children.size());
+        for (int index = 0; index < children.size(); index++) {
+            final var child = children.get(index).getAsJsonObject();
+            assertEquals("popup_tip_text", child.get("name").getAsString());
+            assertEquals(index == 0 ? "First" : "Second", child.getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
+            assertEquals(index == 0 ? "First" : "Second", child.getAsJsonArray("children").get(1).getAsJsonObject().get("text").getAsString());
+        }
+        assertEquals(first.id(), children.get(0).getAsJsonObject().get("factory_instance_id").getAsLong());
+        assertEquals(JsonParser.parseString("[4,5]"), children.get(0).getAsJsonObject().get("offset"));
+        assertEquals(JsonParser.parseString("[0,-16]"), children.get(1).getAsJsonObject().get("offset"));
+        assertEquals("outside", controls.get(1).getAsJsonObject().get("text").getAsString());
+        final var imported = JsonUiProgram.fromProgram(ui.export(resolved.requiredDefinitions(), new JsonObject()));
+        assertEquals(resolved.root(), imported.resolve("example.root", bindings).root());
+    }
+
+    @Test
+    void eventFactoriesSelectControlIdsWithoutChangingTheControllersOtherFactories() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"factory","control_ids":{"text":"example.caption","other":"example.other"}},
+                 "caption":{"type":"label","text":"#selected_hover_text"},"other":{"type":"label","text":"Other"}}
+                """);
+        final var bindings = new Bindings();
+        final var factory = new UiFactoryInstances();
+        factory.create(JsonParser.parseString("""
+                {"control_id":"missing","name":"unresolved"}
+                """).getAsJsonObject());
+        factory.create(JsonParser.parseString("""
+                {"control_id":"text","name":"caption","#selected_hover_text":"Selected"}
+                """).getAsJsonObject());
+        bindings.factories.put("example.root", factory.instances());
+        final var root = ui.resolve("example.root", bindings).root();
+        assertEquals(1, root.getAsJsonArray("children").size());
+        assertEquals("Selected", root.getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
+        assertThrows(IllegalArgumentException.class, () -> {
+            bindings.factories.put("example.root", List.of(factory.instances().get(1), factory.instances().get(1)));
+            ui.resolve("example.root", bindings);
+        });
+    }
+
     private static final class Bindings implements UiBindings {
 
+        private final Map<String, List<UiFactoryInstances.Instance>> factories = new HashMap<>();
         private final Map<String, Integer> collectionReads = new HashMap<>();
         private final Map<String, JsonElement> globals = new HashMap<>(Map.of("#kinds", JsonParser.parseString("[\"caption\",\"caption\"]")));
 
@@ -665,6 +732,11 @@ class JsonUiProgramTest {
         @Override
         public String factoryKey() {
             return "";
+        }
+
+        @Override
+        public List<UiFactoryInstances.Instance> factoryInstances(final String name, final Scope scope) {
+            return this.factories.get(name);
         }
 
         @Override

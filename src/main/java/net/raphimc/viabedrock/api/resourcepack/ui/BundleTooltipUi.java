@@ -62,6 +62,7 @@ public final class BundleTooltipUi {
             final int slot = layout.sourceSlots().get(cell);
             final Map<String, JsonElement> values = new HashMap<>(slot < 0 ? Map.of() : view.items.get(slot).presentation);
             values.put("#collection_index", new JsonPrimitive(cell));
+            values.put("#inventory_stack_count", new JsonPrimitive(slot < 0 ? "" : InventoryStackCount.format(view.contents.amounts().get(slot))));
             values.put("#show_bundle_item_slot", new JsonPrimitive(slot >= 0 && view.contents.amounts().get(slot) != 0));
             values.put("#is_hidden_items_label", new JsonPrimitive(layout.hiddenEntries() != 0 && cell == layout.sourceSlots().size() - 1));
             values.put("#is_selected_bundle_item_slot", new JsonPrimitive(view.selectedCell != null && view.selectedCell == cell));
@@ -85,9 +86,16 @@ public final class BundleTooltipUi {
 
     /** Modes 1 and 2 activate the retained tooltip source. Selection is a grid cell. */
     public record View(int mode, int inputMode, boolean hidden, Integer selectedCell,
-                       NativeBundleTooltipData contents, NativeItemStorageData storage, List<Item> items) {
+                       NativeBundleTooltipData contents, NativeItemStorageData storage, List<Item> items,
+                       List<UiFactoryInstances.Instance> details) {
+        public View(final int mode, final int inputMode, final boolean hidden, final Integer selectedCell,
+                    final NativeBundleTooltipData contents, final NativeItemStorageData storage, final List<Item> items) {
+            this(mode, inputMode, hidden, selectedCell, contents, storage, items, List.of());
+        }
+
         public View {
             items = List.copyOf(items);
+            details = List.copyOf(details);
             if (mode < 0 || mode > 2 || mode != 0 && (contents == null || contents.primaryName() == null
                     || contents.emptyDescription() == null || items.size() != contents.amounts().size())) {
                 throw new IllegalArgumentException("Incomplete native bundle tooltip view");
@@ -96,6 +104,10 @@ public final class BundleTooltipUi {
 
         public static View inactive() {
             return new View(0, 1, false, null, null, null, List.of());
+        }
+
+        public View withDetails(final List<UiFactoryInstances.Instance> instances) {
+            return new View(this.mode, this.inputMode, this.hidden, this.selectedCell, this.contents, this.storage, this.items, instances);
         }
 
         boolean active() {

@@ -305,6 +305,7 @@ public final class ContainerUi {
         private final boolean nativeActions;
         protected final Map<String, Collection> collections = new HashMap<>();
         protected final Map<String, JsonElement> globals = new HashMap<>();
+        private List<UiFactoryInstances.Instance> itemDetails = List.of();
 
         private final Set<String> singletonCollections = new HashSet<>();
         private final Map<Integer, Slot> slots = new HashMap<>();
@@ -342,6 +343,7 @@ public final class ContainerUi {
         }
 
         final Controller bundle(final BundleTooltipUi.View tooltip, final String emptyDescription) {
+            this.itemDetails = tooltip.details();
             this.globals.putAll(BundleTooltipUi.bindings(tooltip, emptyDescription));
             this.collections.put("bundle_items", BundleTooltipUi.collection(tooltip));
             return this;
@@ -438,6 +440,11 @@ public final class ContainerUi {
         }
 
         @Override
+        public List<UiFactoryInstances.Instance> factoryInstances(final String name, final Scope scope) {
+            return name.equals("selected_item_details_factory") ? this.itemDetails : null;
+        }
+
+        @Override
         public void decorate(final JsonObject node, final JsonObject control, final Map<String, JsonElement> resolved, final Scope scope) {
             if (this.nativeActions && "grid".equals(JsonUiProgram.string(node, "type"))
                     && node.has("collection_name") && !node.has("grid_item_template")) {
@@ -466,6 +473,8 @@ public final class ContainerUi {
                 final String countSource = countSource(control, resolved);
                 if (node.has("inventory_slot") && "#inventory_stack_count".equals(countSource)) {
                     node.addProperty("inventory_count", "slot");
+                } else if (node.has("bundle_slot") && "#inventory_stack_count".equals(countSource)) {
+                    node.addProperty("inventory_count", "bundle");
                 } else if ("#inventory_selected_item_stack_count".equals(countSource)) {
                     node.addProperty("inventory_count", "cursor");
                 }

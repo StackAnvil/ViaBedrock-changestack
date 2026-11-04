@@ -30,7 +30,9 @@ class BundleTooltipUiTest {
               {"selected":{"type":"label","text":"#selected_bundle_item_text","bindings":[{"binding_name":"#selected_bundle_item_text"}]}},
               {"items":{"type":"grid","collection_name":"bundle_items","grid_dimension_binding":"#bundle_tooltip_grid_dimensions",
                 "grid_item_template":"chest.cell","bindings":[{"binding_name":"#bundle_tooltip_grid_dimensions"}]}}]},
-              "cell":{"type":"panel","controls":[
+              "cell":{"type":"panel","$item_collection_name":"bundle_items","controls":[
+                {"count":{"type":"label","text":"#inventory_stack_count","bindings":[
+                  {"binding_name":"#show_bundle_item_slot","binding_name_override":"#visible","binding_type":"collection","binding_collection_name":"bundle_items"}]}},
                 {"item":{"type":"custom","renderer":"inventory_item_renderer","bindings":[
                   {"binding_name":"#show_bundle_item_slot","binding_name_override":"#visible","binding_type":"collection","binding_collection_name":"bundle_items"},
                   {"binding_name":"#item_renderer_data","binding_name_override":"#item_id_aux","binding_type":"collection","binding_collection_name":"bundle_items"}]}},
@@ -100,6 +102,12 @@ class BundleTooltipUiTest {
         final var inactive = imported.resolve(menu);
         assertNotNull(inactive);
         assertEquals("Resource pack fallback", node(inactive, "description").get("text").getAsString());
+        final var largeCount = view(2, 1, false, null, List.of(0, 255, 0, 2), 12, new NativeItemStorageData(4, 64, 64), "Bundle");
+        final var counts = nodes(imported.resolve(menu, largeCount).getAsJsonObject("root")).stream()
+                .filter(node -> "count".equals(JsonUiProgram.string(node, "name")) && node.get("visible").getAsBoolean()).toList();
+        assertEquals(2, counts.size());
+        assertEquals("99+", counts.stream().filter(node -> node.get("bundle_slot").getAsInt() == 1).findFirst().orElseThrow().get("text").getAsString());
+        assertEquals("2", counts.stream().filter(node -> node.get("bundle_slot").getAsInt() == 3).findFirst().orElseThrow().get("text").getAsString());
         for (final int index : List.of(1, 2)) {
             final var row = fixture("native-bundle-tooltip-layout").getAsJsonArray("rows").get(index).getAsJsonObject();
             final var amounts = row.getAsJsonArray("amounts").asList().stream().map(value -> value.getAsInt()).toList();
@@ -119,6 +127,10 @@ class BundleTooltipUiTest {
                 assertEquals(physical, item.get("bundle_slot").getAsInt());
                 assertFalse(item.has("inventory_slot"), "Bundle contents must not become Java menu actions");
                 assertEquals(physical >= 0, item.get("visible").getAsBoolean());
+                final var count = node(cells.get(cell).getAsJsonObject(), "count");
+                assertEquals("bundle", count.get("inventory_count").getAsString());
+                assertEquals(physical, count.get("bundle_slot").getAsInt());
+                assertFalse(count.has("inventory_slot"));
                 final var overflow = node(cells.get(cell).getAsJsonObject(), "overflow");
                 final boolean hidden = row.get("hiddenEntries").getAsInt() != 0 && cell == cells.size() - 1;
                 assertEquals(hidden, overflow.get("visible").getAsBoolean());
@@ -132,6 +144,32 @@ class BundleTooltipUiTest {
                 assertEquals("", node(imported.resolve(menu, overflowSelected), "selected").get("text").getAsString());
             }
         }
+    }
+
+    @Test
+    void transportedItemDetailsFactoryCreatesOnlyRequestedPopupsAndRetainsTheirCreationIdentity() {
+        final String ui = """
+                {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[
+                  {"selected_item_details_factory":{"type":"factory","control_name":"@chest.detail"}}]},
+                 "detail":{"type":"panel","controls":[{"caption":{"type":"label","text":"#selected_hover_text","localize":false}}]}}
+                """;
+        final var source = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest.json", ui.getBytes(StandardCharsets.UTF_8)))));
+        final var imported = ContainerUi.fromProgram(source.exportProgram(ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Chest", false)));
+        final var slots = IntStream.range(0, 63).mapToObj(slot -> new ContainerUi.Slot(slot, Map.of())).toList();
+        final var menu = new ContainerUi.MenuView(7, ContainerUi.Kind.CHEST_3_ROWS, "Chest", slots, Map.of(), List.of());
+        assertTrue(node(imported.resolve(menu), "selected_item_details_factory").getAsJsonArray("children").isEmpty());
+        final var factory = new UiFactoryInstances();
+        final var instance = factory.create(JsonParser.parseString("""
+                {"name":"popup_tip_text","#selected_hover_text":"Selected child","exclusive":true}
+                """).getAsJsonObject());
+        final var frame = BundleTooltipUi.View.inactive().withDetails(factory.instances());
+        final var first = imported.resolve(menu, frame);
+        assertEquals("Selected child", node(first, "caption").get("text").getAsString());
+        assertEquals(instance.id(), node(first, "popup_tip_text").get("factory_instance_id").getAsLong());
+        assertEquals(first, imported.resolve(menu, frame));
+        factory.retire(instance.id());
+        assertTrue(node(imported.resolve(menu, BundleTooltipUi.View.inactive().withDetails(factory.instances())),
+                "selected_item_details_factory").getAsJsonArray("children").isEmpty());
     }
 
     private static JsonObject node(final JsonObject root, final String name) {

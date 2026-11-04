@@ -34,6 +34,11 @@ public interface UiBindings {
 
     String factoryKey();
 
+    /** Null retains declarative expansion; an empty list leaves an event-driven factory dormant. */
+    default List<UiFactoryInstances.Instance> factoryInstances(final String name, final Scope scope) {
+        return null;
+    }
+
     void decorate(JsonObject node, JsonObject control, Map<String, JsonElement> resolved, Scope scope);
 
     record Scope(String collection, int index, Scope parent) { }
