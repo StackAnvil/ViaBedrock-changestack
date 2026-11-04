@@ -179,7 +179,9 @@ public final class HudPackets {
                     infoAddPacket.write(Types.UUID, profile.id()); // uuid
                     infoAddPacket.write(Types.STRING, StringUtil.encodeUuid(profile.id())); // username
                     infoAddPacket.write(Types.PROFILE_PROPERTY_ARRAY, profile.properties()); // properties
-                    infoAddPacket.write(Types.VAR_INT, playerListStorage.getJavaGameMode(profile.id(), wrapper.user().get(GameSessionStorage.class).getLevelGameType()).ordinal()); // game mode
+                    final var clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
+                    infoAddPacket.write(Types.VAR_INT, (profile.id().equals(clientPlayer.javaUuid()) ? clientPlayer.javaGameMode()
+                            : playerListStorage.getJavaGameMode(profile.id(), wrapper.user().get(GameSessionStorage.class).getLevelGameType())).ordinal()); // game mode
                     infoAddPacket.write(Types.BOOLEAN, true); // listed
                     infoAddPacket.write(Types.OPTIONAL_TAG, TextUtil.stringToNbt(profile.name())); // display name
                 }

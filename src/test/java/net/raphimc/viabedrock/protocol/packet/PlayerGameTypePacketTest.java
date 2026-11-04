@@ -24,6 +24,10 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.channel.Channel;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import com.viaversion.viaversion.api.platform.providers.ViaProviders;
+import net.raphimc.viabedrock.protocol.model.SkinData;
+import net.raphimc.viabedrock.protocol.provider.SkinProvider;
+import net.raphimc.viabedrock.protocol.storage.ScoreboardTracker;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.raphimc.viabedrock.protocol.storage.PlayerModeStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
@@ -121,6 +125,20 @@ final class PlayerGameTypePacketTest {
     }
 
     @Test
+    void playerListRefreshKeepsTheLocalAuthoritativeModeWithoutRemoteCacheEntries() throws Exception {
+        final var fixture = new Fixture();
+        final UUID remote = UUID.randomUUID();
+        fixture.players.setGameType(remote, 20, GameType.Adventure);
+        for (final var mode : new GameType[]{GameType.Creative, GameType.Spectator, GameType.Survival}) {
+            fixture.local.setGameType(mode);
+            fixture.sent.clear();
+            fixture.refreshProfiles(remote);
+            assertEquals(Map.of(fixture.local.javaUuid(), fixture.local.javaGameMode(), remote, GameMode.ADVENTURE),
+                    fixture.addedProfileModes());
+        }
+    }
+
+    @Test
     void negotiatedModeEventsFollowJavaDefaultsAndKeepTheActualInputTick() throws Exception {
         final var fixture = new Fixture();
         final var channels = new ChannelStorage();
@@ -169,11 +187,18 @@ final class PlayerGameTypePacketTest {
         private final Map<Class<?>, Object> storage = new HashMap<>();
         private final List<byte[]> sent = new ArrayList<>();
         private final PlayerListStorage players = new PlayerListStorage();
+        private final ViaProviders providers = new ViaProviders();
         private final TestProtocol protocol = new TestProtocol();
         private final UserConnection user;
         private final ClientPlayerEntity local;
 
         private Fixture() throws Exception {
+            this.providers.register(SkinProvider.class, new SkinProvider() {
+                @Override
+                public void setSkin(final UserConnection user, final UUID uuid, final SkinData skin) {
+                }
+            });
+            this.storage.put(ScoreboardTracker.class, new ScoreboardTracker());
             final ProtocolPipeline pipeline = (ProtocolPipeline) Proxy.newProxyInstance(ProtocolPipeline.class.getClassLoader(),
                     new Class<?>[]{ProtocolPipeline.class}, (proxy, method, args) -> List.of());
             final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(),
@@ -255,7 +280,10 @@ final class PlayerGameTypePacketTest {
                     new Class<?>[]{ProtocolManager.class}, (proxy, method, args) ->
                             new PacketWrapperImpl((PacketType) args[0], (ByteBuf) args[1], (UserConnection) args[2]));
             final ViaManager manager = (ViaManager) Proxy.newProxyInstance(ViaManager.class.getClassLoader(),
-                    new Class<?>[]{ViaManager.class}, (proxy, method, args) -> protocolManager);
+                    new Class<?>[]{ViaManager.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getProviders" -> this.providers;
+                        default -> protocolManager;
+                    });
             final var managerField = Via.class.getDeclaredField("manager");
             managerField.setAccessible(true);
             final Object previousManager = managerField.get(null);
@@ -267,6 +295,58 @@ final class PlayerGameTypePacketTest {
             }
             assertFalse(input.isReadable());
             return packet;
+        }
+
+        private void refreshProfiles(final UUID remote) throws Exception {
+            final var input = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_INT.write(input, 2);
+                for (final UUID uuid : new UUID[]{this.local.javaUuid(), remote}) {
+                    BedrockTypes.UNSIGNED_VAR_INT.write(input, 1); // Add variant
+                    input.writeByte(0); // ordinal
+                    BedrockTypes.UUID.write(input, uuid);
+                    BedrockTypes.VAR_LONG.write(input, uuid.equals(remote) ? 20L : 10L);
+                    BedrockTypes.STRING.write(input, uuid.toString());
+                    for (int i = 0; i < 3; i++) {
+                        BedrockTypes.STRING.write(input, "");
+                    }
+                    input.writeIntLE(0);
+                    BedrockTypes.SKIN.write(input, new SkinData("", "", null, List.of(), null, "", "", "",
+                            false, false, false, false, "", "", "wide", "#FF000000", List.of(), List.of(), false, "", ""));
+                    input.writeBoolean(false).writeBoolean(false).writeBoolean(false).writeIntLE(0);
+                }
+                assertTrue(this.translate(ClientboundBedrockPackets.PLAYER_LIST, input).isCancelled());
+            } finally {
+                input.release();
+            }
+        }
+
+        private Map<UUID, GameMode> addedProfileModes() throws Exception {
+            final Map<UUID, GameMode> result = new HashMap<>();
+            for (final byte[] bytes : this.sent) {
+                final var input = Unpooled.wrappedBuffer(bytes);
+                try {
+                    if (Types.VAR_INT.read(input) != ClientboundPackets26_3.PLAYER_INFO_UPDATE.getId()) {
+                        continue;
+                    }
+                    final var actions = Types.PROFILE_ACTIONS_ENUM1_21_4.read(input);
+                    assertTrue(actions.get(0));
+                    assertTrue(actions.get(2));
+                    final int size = Types.VAR_INT.read(input);
+                    for (int i = 0; i < size; i++) {
+                        final UUID uuid = Types.UUID.read(input);
+                        Types.STRING.read(input);
+                        Types.PROFILE_PROPERTY_ARRAY.read(input);
+                        result.put(uuid, GameMode.values()[Types.VAR_INT.read(input)]);
+                        Types.BOOLEAN.read(input);
+                        Types.OPTIONAL_TAG.read(input);
+                    }
+                    assertFalse(input.isReadable());
+                } finally {
+                    input.release();
+                }
+            }
+            return result;
         }
 
         private List<Map<UUID, GameMode>> profileUpdates() {
@@ -305,6 +385,7 @@ final class PlayerGameTypePacketTest {
     private static final class TestProtocol extends BedrockProtocol {
         private TestProtocol() {
             ClientPlayerPackets.register(this);
+            HudPackets.register(this);
         }
 
         private PacketMapping clientbound(final PacketWrapper packet) {
