@@ -44,6 +44,58 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void collectionDetailsPopulateLocalEventBagsWithoutBindingNames() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","bindings":[
+                  {"binding_type":"collection_details","binding_collection_name":"first"},
+                  {"binding_type":"collection_details"}],"controls":[
+                  {"grid":{"type":"grid","collection_name":"first","grid_item_template":"example.row"}}]},
+                 "row":{"type":"button","property_bag":{"#collection_name":"authored","#collection_index":99},"bindings":[
+                  {"binding_type":"collection_details","binding_collection_name":"first"},
+                  {"binding_type":"collection_details","binding_collection_name":"second","binding_collection_prefix":"other"},
+                  {"binding_type":"collection_details","binding_collection_prefix":"source"}],"controls":[
+                  {"plain":{"type":"button"}}]}}
+                """);
+        final var bindings = new Bindings();
+        final var scene = ui.resolve("example.root", bindings);
+        final var rootBag = scene.root().getAsJsonObject("property_bag");
+        assertEquals("first", rootBag.get("#collection_name").getAsString());
+        assertEquals(0, rootBag.get("#collection_index").getAsInt());
+        assertTrue(rootBag.get("#collections").isJsonNull());
+        final var rows = scene.root().getAsJsonArray("children").get(0).getAsJsonObject().getAsJsonArray("children");
+        assertEquals(2, rows.size());
+        for (int index = 0; index < rows.size(); index++) {
+            final var row = rows.get(index).getAsJsonObject();
+            final var bag = row.getAsJsonObject("property_bag");
+            assertEquals("first", bag.get("#collection_name").getAsString());
+            assertEquals(index, bag.get("#collection_index").getAsInt());
+            assertEquals("second", bag.get("#other_collection_name").getAsString());
+            assertEquals(0, bag.get("#other_collection_index").getAsInt());
+            assertEquals(JsonParser.parseString("{\"source_first\":" + index + "}"), bag.get("#source_collections"));
+            assertFalse(row.getAsJsonArray("children").get(0).getAsJsonObject().has("property_bag"));
+        }
+        final var imported = JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()));
+        assertEquals(scene.root(), imported.resolve("example.root", bindings).root());
+    }
+
+    @Test
+    void bindingUpdatesReplaceEventPropertiesInsteadOfReexportingAuthoredValues() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"button",
+                 "property_bag":{"#collection_name":"authored","#collection_index":99},"bindings":[
+                  {"binding_type":"view","source_property_name":"#desired_source","target_property_name":"#collection_name"},
+                  {"binding_type":"view","source_property_name":"#desired_index","target_property_name":"#collection_index"},
+                  {"binding_type":"collection_details","binding_collection_name":"first"}]}}
+                """);
+        final var bindings = new Bindings();
+        bindings.globals.put("#desired_source", new JsonPrimitive("second"));
+        bindings.globals.put("#desired_index", new JsonPrimitive(7));
+        final var bag = ui.resolve("example.root", bindings).root().getAsJsonObject("property_bag");
+        assertEquals("second", bag.get("#collection_name").getAsString());
+        assertEquals(7, bag.get("#collection_index").getAsInt());
+    }
+
+    @Test
     void serverFontDeclarationsKeepNativeRegistrationsAndAliasesAcrossTransport() {
         final var content = new InMemoryContent();
         content.putString("manifest.json", """

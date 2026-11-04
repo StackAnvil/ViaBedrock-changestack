@@ -1100,8 +1100,12 @@ public final class JsonUiProgram {
                 }
             }
             node.add("propagate_alpha", values.get("#propagateAlpha"));
-            if (control.has("property_bag")) {
-                node.add("property_bag", resolveValue(control.get("property_bag"), values, 0));
+            if (!bound.isEmpty()) {
+                final JsonObject eventProperties = new JsonObject();
+                for (final String property : bound) {
+                    eventProperties.add(property, values.get(property));
+                }
+                node.add("property_bag", eventProperties);
             }
             node.addProperty("visible", visible);
             if (stateBranch) {
@@ -1714,6 +1718,40 @@ public final class JsonUiProgram {
                     ? control.get("bindings") : resolveValue(control.get("bindings"), values, 0);
             if (!bindings.isJsonArray()) {
                 return bound;
+            }
+            // Collection details initialize the control's event bag before binding updates.
+            for (final JsonElement element : bindings.getAsJsonArray()) {
+                final JsonObject binding = element.getAsJsonObject();
+                if (!"collection_details".equals(bindingName(binding, "binding_type", values))
+                        || UiExpression.truth(resolveValue(binding.get("ignored"), values, 0))) {
+                    continue;
+                }
+                final String collection = bindingName(binding, "binding_collection_name", values);
+                final String declaredPrefix = bindingName(binding, "binding_collection_prefix", values);
+                final String prefix = declaredPrefix.isEmpty() ? "" : declaredPrefix + "_";
+                if (collection.isEmpty()) {
+                    final JsonObject collections = new JsonObject();
+                    for (UiBindings.Scope candidate = scope; candidate != null; candidate = candidate.parent()) {
+                        if (!candidate.collection().isEmpty()) {
+                            collections.addProperty(prefix + candidate.collection(), candidate.index());
+                        }
+                    }
+                    final String property = "#" + prefix + "collections";
+                    values.put(property, collections.isEmpty() ? JsonNull.INSTANCE : collections);
+                    bound.add(property);
+                } else {
+                    int index = 0;
+                    for (UiBindings.Scope candidate = scope; candidate != null; candidate = candidate.parent()) {
+                        if (collection.equals(candidate.collection())) {
+                            index = candidate.index();
+                            break;
+                        }
+                    }
+                    values.put("#" + prefix + "collection_name", new JsonPrimitive(collection));
+                    values.put("#" + prefix + "collection_index", new JsonPrimitive(index));
+                    bound.add("#" + prefix + "collection_name");
+                    bound.add("#" + prefix + "collection_index");
+                }
             }
             for (final JsonElement element : bindings.getAsJsonArray()) {
                 final JsonObject binding = element.getAsJsonObject();
