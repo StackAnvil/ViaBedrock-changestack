@@ -71,15 +71,16 @@ public record NativeBundleTooltipData(int identity, int viewableSlots, List<Inte
 
     public static NativeBundleTooltipData resolve(final BedrockItem item, final ItemStorageProperties properties,
                                                   final IntFunction<BedrockItem[]> contents) {
+        final Integer identity = NativeItemStorageData.containerIdentity(item);
         if (item.isEmpty() || !properties.storage() || properties.viewableSlots() == null || properties.viewableSlots() <= 0
-                || item.tag() == null || !(item.tag().get("bundle_id") instanceof IntTag id)) {
+                || identity == null) {
             return null;
         }
-        final var items = contents.apply(id.asInt());
+        final var items = contents.apply(identity);
         if (items == null || items.length > 64) {
             return null;
         }
-        return new NativeBundleTooltipData(id.asInt(), properties.viewableSlots(), Arrays.stream(items)
+        return new NativeBundleTooltipData(identity, properties.viewableSlots(), Arrays.stream(items)
                 .map(child -> child.isEmpty() ? 0 : child.amount()).toList());
     }
 

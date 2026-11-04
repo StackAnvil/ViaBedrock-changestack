@@ -19,6 +19,22 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeBundleTooltipDataTest {
 
     @Test
+    void presentNonIntegerIdentitySelectsZeroContainerWhileMissingIdentityCannotPublish() {
+        final var parent = item(1);
+        parent.setTag(new CompoundTag());
+        parent.tag().putString("bundle_id", "7");
+        final var properties = new ItemStorageProperties(true, 4, 64, 12);
+        final var snapshot = NativeBundleTooltipData.resolve(parent, properties, id -> {
+            assertEquals(0, id);
+            return new BedrockItem[]{BedrockItem.empty(), item(3)};
+        });
+        assertNotNull(snapshot);
+        assertEquals(new NativeBundleTooltipData(0, 12, List.of(0, 3)), NativeBundleTooltipData.fromTag(snapshot.toTag()));
+        parent.tag().remove("bundle_id");
+        assertNull(NativeBundleTooltipData.resolve(parent, properties, id -> fail("Missing identity must not select a container")));
+    }
+
+    @Test
     void serializedSparseSnapshotRetainsPhysicalSlotsAcrossLaterContainerChanges() {
         final var parent = item(1);
         final var tag = new CompoundTag();

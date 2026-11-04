@@ -46,6 +46,13 @@ public record NativeItemStorageData(int modifier, int weight, int capacity) {
         return resolve(item, source, work, 0, new HashSet<>());
     }
 
+    /** Native presence and typed lookup are separate: a present non-integer identity reads as zero. */
+    public static Integer containerIdentity(final BedrockItem item) {
+        final CompoundTag tag = item.tag();
+        return tag == null || !tag.contains("bundle_id") ? null
+                : tag.get("bundle_id") instanceof IntTag id ? id.asInt() : 0;
+    }
+
     private static NativeItemStorageData resolve(final BedrockItem item, final Source source, final Work work,
                                                 final int depth, final Set<Integer> path) {
         if (++work.items > MAX_ITEMS || depth > MAX_DEPTH) {
@@ -60,10 +67,10 @@ public record NativeItemStorageData(int modifier, int weight, int capacity) {
         if (tag != null && tag.get("bundle_weight") instanceof IntTag cached && cached.asInt() != 0) {
             return new NativeItemStorageData(properties.modifier(), cached.asInt() - properties.modifier(), properties.capacity());
         }
-        if (tag == null || !(tag.get("bundle_id") instanceof IntTag id)) {
+        final Integer identity = containerIdentity(item);
+        if (identity == null) {
             return new NativeItemStorageData(properties.modifier(), 0, properties.capacity());
         }
-        final int identity = id.asInt();
         if (!path.add(identity)) {
             work.incomplete = true;
             return null;

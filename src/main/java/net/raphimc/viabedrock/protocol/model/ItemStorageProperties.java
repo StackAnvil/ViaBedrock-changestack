@@ -9,12 +9,16 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 
 /** Storage components belong to the selected native Item definition. */
-public record ItemStorageProperties(boolean storage, Integer modifier, Integer capacity, Integer viewableSlots) {
+public record ItemStorageProperties(boolean storage, Integer modifier, Integer capacity, Integer viewableSlots, ItemStoragePolicy policy) {
 
     public static final ItemStorageProperties NONE = new ItemStorageProperties(false, null, null);
 
     public ItemStorageProperties(final boolean storage, final Integer modifier, final Integer capacity) {
-        this(storage, modifier, capacity, null);
+        this(storage, modifier, capacity, null, null);
+    }
+
+    public ItemStorageProperties(final boolean storage, final Integer modifier, final Integer capacity, final Integer viewableSlots) {
+        this(storage, modifier, capacity, viewableSlots, null);
     }
 
     public ItemStorageProperties withComponentData(final CompoundTag components) {
@@ -22,7 +26,8 @@ public record ItemStorageProperties(boolean storage, Integer modifier, Integer c
         return new ItemStorageProperties(storage,
                 integer(components, "minecraft:storage_weight_modifier", "weight_in_storage_item", this.modifier),
                 integer(components, "minecraft:storage_weight_limit", "max_weight_limit", this.capacity),
-                integer(components, "minecraft:bundle_interaction", "num_viewable_slots", this.viewableSlots));
+                integer(components, "minecraft:bundle_interaction", "num_viewable_slots", this.viewableSlots),
+                components.get("minecraft:storage_item") instanceof CompoundTag value ? ItemStoragePolicy.fromComponent(value) : this.policy);
     }
 
     public boolean complete() {

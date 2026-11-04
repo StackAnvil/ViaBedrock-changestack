@@ -23,6 +23,22 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeItemStorageDataTest {
 
     @Test
+    void presentNonIntegerIdentityUsesZeroContainerWeightAndKeepsUnavailableContentsUnknown() {
+        final var source = new FixtureSource();
+        final var parent = source.item(JsonParser.parseString("""
+                {"amount":1,"storage":true,"modifier":4,"capacity":64,"maximum":1,"supported":true,"tag":{"bundle_id":9}}
+                """).getAsJsonObject());
+        parent.tag().putString("bundle_id", "9");
+        final var child = source.item(JsonParser.parseString("""
+                {"amount":3,"storage":false,"modifier":null,"capacity":null,"maximum":64,"supported":true,"tag":null}
+                """).getAsJsonObject());
+        source.containers.put(0, new BedrockItem[]{child});
+        assertEquals(new NativeItemStorageData(4, 3, 64), NativeItemStorageData.resolve(parent, source));
+        source.containers.clear();
+        assertNull(NativeItemStorageData.resolve(parent, source));
+    }
+
+    @Test
     void cachedAndDynamicWeightsMatchTheOriginalNativeStorageProducer() throws Exception {
         try (var stream = getClass().getResourceAsStream("/inventory/native-item-storage.json")) {
             assertNotNull(stream);

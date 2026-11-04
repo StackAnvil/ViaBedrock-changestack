@@ -5,7 +5,6 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
-import com.viaversion.nbt.tag.IntTag;
 import net.raphimc.viabedrock.api.model.NativeItemStorageData;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemStorageProperties;
@@ -24,7 +23,7 @@ public final class NativeBundleTransferPlan {
                                  final BedrockItem destination, final int destinationSlot,
                                  final int selectedSlot, final Source source) {
         final var state = new State(contents, destination, destinationSlot, source);
-        if (identity(bundle) == null || selectedSlot < 0 || selectedSlot >= contents.length
+        if (NativeItemStorageData.containerIdentity(bundle) == null || selectedSlot < 0 || selectedSlot >= contents.length
                 || state.items[selectedSlot].isEmpty()) {
             return state.result(false);
         }
@@ -49,7 +48,7 @@ public final class NativeBundleTransferPlan {
                                 final BedrockItem incoming, final int incomingSlot,
                                 final Integer quantity, final Source source) {
         final var state = new State(contents, incoming, incomingSlot, source);
-        final Integer identity = identity(bundle);
+        final Integer identity = NativeItemStorageData.containerIdentity(bundle);
         if (identity == null) {
             return state.result(false);
         }
@@ -70,7 +69,7 @@ public final class NativeBundleTransferPlan {
             return state.result(false);
         }
         final var properties = source.properties(incoming);
-        final Integer incomingIdentity = identity(incoming);
+        final Integer incomingIdentity = NativeItemStorageData.containerIdentity(incoming);
         final int weight;
         if (properties != null && properties.complete()) {
             if (incomingIdentity != null) {
@@ -116,10 +115,6 @@ public final class NativeBundleTransferPlan {
             }
         }
         return state.result(false);
-    }
-
-    private static Integer identity(final BedrockItem item) {
-        return item.tag() != null && item.tag().get("bundle_id") instanceof IntTag id ? id.asInt() : null;
     }
 
     public enum Kind {

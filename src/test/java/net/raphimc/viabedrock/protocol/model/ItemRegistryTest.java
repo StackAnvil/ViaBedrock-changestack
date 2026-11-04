@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.Unpooled;
 import java.nio.file.Files;
@@ -27,6 +28,37 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ItemRegistryTest {
+
+    @Test
+    void storagePoliciesKeepTheirDefinitionOwnerAndDoNotBorrowMutablePacketFields() {
+        final var storage = new CompoundTag();
+        storage.putInt("max_slots", 64);
+        storage.putByte("allow_nested_storage_items", (byte) 1);
+        storage.put("allowed_items", new ListTag<>(CompoundTag.class));
+        final var blocked = new CompoundTag();
+        blocked.putString("name", "minecraft:shulker_box");
+        final var banned = new ListTag<>(CompoundTag.class);
+        banned.add(blocked);
+        storage.put("banned_items", banned);
+        final var components = new CompoundTag();
+        components.put("minecraft:storage_item", storage);
+        final var first = component("test:first_storage", 30011, ItemVersion.DataDriven, components);
+        storage.putInt("max_slots", 3);
+        storage.putByte("allow_nested_storage_items", (byte) 0);
+        blocked.putString("name", "minecraft:stone");
+        final var second = component("test:second_storage", 30011, ItemVersion.DataDriven, components);
+        final var registry = new ItemRegistry(new ItemEntry[]{first, second});
+        final var retained = new BedrockItem(registry.definition("test:first_storage"), (short) 0, (byte) 1);
+        final var original = registry.storageProperties(retained).policy();
+        assertEquals(new ItemStoragePolicy(64, true, List.of(), List.of(Map.of("name", "minecraft:shulker_box"))), original);
+        assertEquals(new ItemStoragePolicy(3, false, List.of(), List.of(Map.of("name", "minecraft:stone"))),
+                registry.storageProperties(new BedrockItem(30011)).policy());
+        components.clear();
+        registry.registrations().getFirst().componentData().clear();
+        assertEquals("minecraft:shulker_box", original.bannedItems().getFirst().get("name"));
+        assertThrows(UnsupportedOperationException.class, () -> original.bannedItems().clear());
+        assertThrows(UnsupportedOperationException.class, () -> original.bannedItems().getFirst().put("name", "minecraft:stone"));
+    }
 
     @Test
     void emptyDeclarationsKeepBuiltinAndLateBlockDefinitions() {

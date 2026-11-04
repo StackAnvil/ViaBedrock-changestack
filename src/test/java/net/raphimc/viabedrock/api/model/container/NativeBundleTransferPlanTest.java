@@ -23,6 +23,19 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeBundleTransferPlanTest {
 
     @Test
+    void presentNonIntegerBundleIdentityCanInsertIntoItsZeroContainer() {
+        final var bundle = item(1001, 1, 99);
+        bundle.setTag(new CompoundTag());
+        bundle.tag().putString("bundle_id", "42");
+        final var result = NativeBundleTransferPlan.insert(bundle, new BedrockItem[]{BedrockItem.empty()},
+                item(31, 5, 7), 3, null, new FixtureSource(new JsonObject()));
+        assertTrue(result.successful());
+        assertEquals(5, result.contents().getFirst().amount());
+        assertTrue(result.external().isEmpty());
+        assertEquals(3, result.transfers().getFirst().source().index());
+    }
+
+    @Test
     void retainsOwnedRawIdentitiesBeforeTheRequestExecutorAssignsPredictedIds() {
         final var bundle = item(1001, 1, 99);
         bundle.setTag(new CompoundTag());
