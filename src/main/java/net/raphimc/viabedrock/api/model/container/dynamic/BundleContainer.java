@@ -134,16 +134,15 @@ public class BundleContainer extends Container {
     }
 
     public void toggleSelectedItem(final int index) {
-        this.selectedItem = index == this.selectedItem || index < 0 || index >= this.contentsSize() ? -1 : index;
+        this.selectedItem = index == this.selectedItem || index < 0 || index >= this.occupiedSlots().size() ? -1 : index;
     }
 
     public BedrockItem selectedItem(final boolean useSelection) {
-        final int size = this.contentsSize();
-        if (size == 0) {
+        final List<Integer> slots = this.occupiedSlots();
+        if (slots.isEmpty()) {
             return BedrockItem.empty();
         }
-        final int index = useSelection && this.selectedItem >= 0 && this.selectedItem < size ? this.selectedItem : 0;
-        return this.getItem(size - index - 1);
+        return this.getItem(this.selectedSlot(useSelection, slots));
     }
 
     public List<ItemStackRequestAction> insert(final Container source, final int sourceSlot) {
@@ -168,29 +167,63 @@ public class BundleContainer extends Container {
         if (amount == 0) {
             return List.of();
         }
-        final int size = this.contentsSize();
-        int destinationSlot = size;
-        for (int slot = size - 1; slot >= 0; slot--) {
-            if (!this.getItem(slot).isDifferent(item)) {
-                destinationSlot = slot;
+        final List<Integer> slots = this.occupiedSlots();
+        int mergeIndex = -1;
+        for (int index = slots.size() - 1; index >= 0; index--) {
+            if (!this.getItem(slots.get(index)).isDifferent(item)) {
+                mergeIndex = index;
                 break;
             }
         }
-        if (destinationSlot == this.size()) {
+        if (mergeIndex == -1 && slots.size() == this.size()) {
             return List.of();
         }
-        final List<ItemStackRequestAction> actions = new ArrayList<>();
-        // Java moves a merged stack to the front of its reversed bundle contents.
-        if (destinationSlot < size) {
-            for (int slot = destinationSlot; slot < size - 1; slot++) {
-                final BedrockItem moving = this.getItem(slot);
-                final BedrockItem next = this.getItem(slot + 1);
-                actions.add(new ItemStackRequestAction.SwapAction(this.requestSlotInfo(slot, moving.netId()),
-                        this.requestSlotInfo(slot + 1, next.netId())));
-                this.setItem(slot, next.copy());
-                this.setItem(slot + 1, moving.copy());
+        // Validate the complete request before changing predicted contents.
+        if (mergeIndex != -1) {
+            for (int index = mergeIndex; index < slots.size(); index++) {
+                if (this.getItem(slots.get(index)).netId() == null) {
+                    return List.of();
+                }
             }
-            destinationSlot = size - 1;
+        } else if (!slots.isEmpty() && slots.getLast() == this.size() - 1) {
+            for (int index = 0; index < slots.size(); index++) {
+                final int from = slots.get(index);
+                if (from != index && this.getItem(from).netId() == null) {
+                    return List.of();
+                }
+            }
+        }
+        final List<ItemStackRequestAction> actions = new ArrayList<>();
+        final int destinationSlot;
+        // Java moves a merged stack to the front of its reversed bundle contents.
+        if (mergeIndex != -1) {
+            for (int index = mergeIndex; index < slots.size() - 1; index++) {
+                final int from = slots.get(index);
+                final int to = slots.get(index + 1);
+                final BedrockItem moving = this.getItem(from);
+                final BedrockItem next = this.getItem(to);
+                actions.add(new ItemStackRequestAction.SwapAction(this.requestSlotInfo(from, moving.netId()),
+                        this.requestSlotInfo(to, next.netId())));
+                this.setItem(from, next.copy());
+                this.setItem(to, moving.copy());
+            }
+            destinationSlot = slots.getLast();
+        } else if (!slots.isEmpty() && slots.getLast() == this.size() - 1) {
+            // Reclaim holes only when appending would exceed the physical container.
+            for (int index = 0; index < slots.size(); index++) {
+                final int from = slots.get(index);
+                if (from == index) {
+                    continue;
+                }
+                final BedrockItem moving = this.getItem(from);
+                actions.add(new ItemStackRequestAction.PlaceAction(moving.amount(), this.requestSlotInfo(from, moving.netId()),
+                        this.requestSlotInfo(index, 0)));
+                this.setItem(index, moving.copy());
+                this.setItem(from, BedrockItem.empty());
+            }
+            destinationSlot = slots.size();
+        } else {
+            destinationSlot = slots.isEmpty() ? 0 : slots.getLast() + 1;
         }
         final BedrockItem previous = this.getItem(destinationSlot);
         final BedrockItem inserted = previous.isEmpty() ? item.copy() : previous.copy();
@@ -208,35 +241,54 @@ public class BundleContainer extends Container {
 
     public List<ItemStackRequestAction> extract(final Container destination, final int destinationSlot,
                                                 final boolean useSelection) {
-        final BedrockItem extracted = this.selectedItem(useSelection);
+        final List<Integer> slots = this.occupiedSlots();
+        if (slots.isEmpty()) {
+            return List.of();
+        }
+        final int slot = this.selectedSlot(useSelection, slots);
+        final BedrockItem extracted = this.getItem(slot);
         if (extracted.isEmpty() || extracted.netId() == null || !destination.getItem(destinationSlot).isEmpty()) {
             return List.of();
         }
-        final int size = this.contentsSize();
-        final int index = useSelection && this.selectedItem >= 0 && this.selectedItem < size ? this.selectedItem : 0;
-        final int slot = size - index - 1;
+        for (final int next : slots) {
+            if (next > slot && this.getItem(next).netId() == null) {
+                return List.of();
+            }
+        }
         final List<ItemStackRequestAction> actions = new ArrayList<>();
         actions.add(new ItemStackRequestAction.TakeAction(extracted.amount(), this.requestSlotInfo(slot, extracted.netId()),
                 destination.requestSlotInfo(destinationSlot, 0)));
         destination.setItem(destinationSlot, extracted.copy());
         this.setItem(slot, BedrockItem.empty());
-        for (int next = slot + 1; next < size; next++) {
+        int previous = slot;
+        for (final int next : slots) {
+            if (next <= slot) {
+                continue;
+            }
             final BedrockItem moving = this.getItem(next);
             actions.add(new ItemStackRequestAction.PlaceAction(moving.amount(), this.requestSlotInfo(next, moving.netId()),
-                    this.requestSlotInfo(next - 1, 0)));
-            this.setItem(next - 1, moving.copy());
+                    this.requestSlotInfo(previous, 0)));
+            this.setItem(previous, moving.copy());
             this.setItem(next, BedrockItem.empty());
+            previous = next;
         }
         this.selectedItem = -1;
         return actions;
     }
 
-    private int contentsSize() {
-        int size = 0;
-        while (size < this.size() && !this.getItem(size).isEmpty()) {
-            size++;
+    private List<Integer> occupiedSlots() {
+        final List<Integer> slots = new ArrayList<>();
+        for (int slot = 0; slot < this.size(); slot++) {
+            if (!this.getItem(slot).isEmpty()) {
+                slots.add(slot);
+            }
         }
-        return size;
+        return slots;
+    }
+
+    private int selectedSlot(final boolean useSelection, final List<Integer> slots) {
+        final int index = useSelection && this.selectedItem >= 0 && this.selectedItem < slots.size() ? this.selectedItem : 0;
+        return slots.get(slots.size() - index - 1);
     }
 
     private Fraction weight(final Set<FullContainerName> visited) {

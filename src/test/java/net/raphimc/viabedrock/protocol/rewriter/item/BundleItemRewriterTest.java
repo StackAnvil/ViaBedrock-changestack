@@ -100,6 +100,23 @@ class BundleItemRewriterTest {
     }
 
     @Test
+    void sparseContentsRetainItemsAfterGapsInNewestFirstOrder() throws ReflectiveOperationException {
+        final Fixture fixture = new Fixture();
+        final BundleContainer contents = fixture.register(0);
+        contents.setItem(0, item(306, 4, 4));
+        contents.setItem(3, item(523, 3, 5));
+        contents.setItem(63, item(331, 2, 6));
+        final Item[] translated = fixture.translate(bundle(0));
+        assertEquals(3, translated.length);
+        assertEquals(331, translated[0].identifier());
+        assertEquals(2, translated[0].amount());
+        assertEquals(523, translated[1].identifier());
+        assertEquals(3, translated[1].amount());
+        assertEquals(306, translated[2].identifier());
+        assertEquals(4, translated[2].amount());
+    }
+
+    @Test
     void dynamicWireIdentityDistinguishesZeroFromAbsenceAndKeepsAllUnsignedBits() {
         final FullContainerName absent = new FullContainerName(ContainerEnumName.DynamicContainer, null);
         assertNotEquals(absent, BundleContainer.storageContainerName(bundle(0)));

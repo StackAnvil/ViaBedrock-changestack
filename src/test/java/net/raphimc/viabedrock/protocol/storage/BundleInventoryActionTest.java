@@ -308,6 +308,102 @@ class BundleInventoryActionTest {
     }
 
     @Test
+    void sparseSelectionExtractsItsRealSourceAndMovesOnlyFollowingItems() throws Exception {
+        final Fixture f = new Fixture();
+        final BundleContainer bundle = f.bundle(0);
+        bundle.setItem(0, item(306, 4, 4));
+        bundle.setItem(3, item(523, 3, 5));
+        bundle.setItem(63, item(331, 2, 6));
+        f.screen.setItem(0, bundleItem(0));
+        f.screen.selectBundleItem((short) 0, 1);
+        assertEquals(523, bundle.selectedItem(true).identifier());
+        final List<ItemStackRequestAction> actions = f.pickup(0, 1);
+        assertEquals(List.of(new ItemStackRequestAction.TakeAction(3, bundle.requestSlotInfo(3, 5),
+                        f.inventory.getHudContainer().requestSlotInfo(0, 0)),
+                new ItemStackRequestAction.PlaceAction(2, bundle.requestSlotInfo(63, 6), bundle.requestSlotInfo(3, 0))), actions);
+        assertEquals(523, f.inventory.getHudContainer().getItem(0).identifier());
+        assertEquals(306, bundle.getItem(0).identifier());
+        assertEquals(331, bundle.getItem(3).identifier());
+        assertTrue(bundle.getItem(63).isEmpty());
+        assertEquals(331, bundle.selectedItem(true).identifier());
+    }
+
+    @Test
+    void sparseInsertionReclaimsGapsWhenTheLastSlotIsOccupied() throws Exception {
+        final Fixture f = new Fixture();
+        final BundleContainer bundle = f.bundle(0);
+        bundle.setItem(0, item(523, 3, 5));
+        bundle.setItem(63, item(331, 2, 6));
+        f.screen.setItem(0, bundleItem(0));
+        f.inventory.getHudContainer().setItem(0, item(306, 4, 4));
+        final List<ItemStackRequestAction> actions = f.pickup(0, 0);
+        assertEquals(List.of(new ItemStackRequestAction.PlaceAction(2, bundle.requestSlotInfo(63, 6), bundle.requestSlotInfo(1, 0)),
+                new ItemStackRequestAction.PlaceAction(4, f.inventory.getHudContainer().requestSlotInfo(0, 4), bundle.requestSlotInfo(2, 0))), actions);
+        assertEquals(523, bundle.getItem(0).identifier());
+        assertEquals(331, bundle.getItem(1).identifier());
+        assertEquals(306, bundle.getItem(2).identifier());
+        assertTrue(bundle.getItem(63).isEmpty());
+        assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+    }
+
+    @Test
+    void sparseMergeMovesTheMatchedStackAcrossRealOccupiedSlots() throws Exception {
+        final Fixture f = new Fixture();
+        final BundleContainer bundle = f.bundle(0);
+        bundle.setItem(0, item(306, 4, 4));
+        bundle.setItem(63, item(523, 3, 5));
+        f.screen.setItem(0, bundleItem(0));
+        f.inventory.getHudContainer().setItem(0, item(306, 2, 6));
+        final List<ItemStackRequestAction> actions = f.pickup(0, 0);
+        assertEquals(List.of(new ItemStackRequestAction.SwapAction(bundle.requestSlotInfo(0, 4), bundle.requestSlotInfo(63, 5)),
+                new ItemStackRequestAction.PlaceAction(2, f.inventory.getHudContainer().requestSlotInfo(0, 6), bundle.requestSlotInfo(63, 4))), actions);
+        assertEquals(523, bundle.getItem(0).identifier());
+        assertEquals(306, bundle.getItem(63).identifier());
+        assertEquals(6, bundle.getItem(63).amount());
+        assertEquals(4, bundle.getItem(63).netId());
+        assertTrue(bundle.getItem(1).isEmpty());
+        assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+    }
+
+    @Test
+    void missingLaterNetworkIdRejectsExtractionWithoutChangingItemsOrSelection() throws Exception {
+        final Fixture f = new Fixture();
+        final BundleContainer bundle = f.bundle(0);
+        bundle.setItem(0, item(523, 3, 5));
+        bundle.setItem(3, item(306, 4, 4));
+        final BedrockItem unknown = item(331, 2, 6);
+        unknown.setNetId(null);
+        bundle.setItem(63, unknown);
+        bundle.toggleSelectedItem(2);
+        final BedrockItem[] before = bundle.copy().getItems();
+
+        assertTrue(bundle.extract(f.inventory.getHudContainer(), 0, true).isEmpty());
+        assertArrayEquals(before, bundle.getItems());
+        assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+        assertEquals(523, bundle.selectedItem(true).identifier());
+    }
+
+    @Test
+    void missingLaterNetworkIdRejectsInsertionBeforeSwappingOrCompacting() throws Exception {
+        for (final boolean merge : List.of(false, true)) {
+            final Fixture f = new Fixture();
+            final BundleContainer bundle = f.bundle(0);
+            bundle.setItem(0, item(merge ? 306 : 523, 4, 4));
+            bundle.setItem(3, item(523, 3, 5));
+            final BedrockItem unknown = item(331, 2, 6);
+            unknown.setNetId(null);
+            bundle.setItem(63, unknown);
+            final BedrockItem incoming = item(306, 2, 7);
+            f.screen.setItem(1, incoming.copy());
+            final BedrockItem[] before = bundle.copy().getItems();
+
+            assertTrue(bundle.insert(f.screen, 1).isEmpty());
+            assertArrayEquals(before, bundle.getItems());
+            assertEquals(incoming, f.screen.getItem(1));
+        }
+    }
+
+    @Test
     void nestingCapacityAndFullOrBannedInsertionLeaveSourceAndContentsIntact() throws Exception {
         final Fixture f = new Fixture();
         final BundleContainer outer = f.bundle(0);

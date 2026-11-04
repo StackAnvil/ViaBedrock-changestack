@@ -55,13 +55,8 @@ public class BundleItemRewriter implements ItemRewriter.NbtRewriter {
                     "Cannot represent cyclic or over-capacity nested bundle contents: " + containerName);
             return;
         }
-        Item[] javaItems = bundleContainer.getJavaBundleItems();
-        for (int i = 0; i < javaItems.length; i++) {
-            if (javaItems[i].isEmpty()) {
-                javaItems = Arrays.copyOfRange(javaItems, 0, i);
-                break;
-            }
-        }
+        final Item[] javaItems = Arrays.stream(bundleContainer.getJavaBundleItems())
+                .filter(item -> !item.isEmpty()).toArray(Item[]::new);
         for (int i = 0; i < javaItems.length / 2; i++) {
             final Item temp = javaItems[i];
             javaItems[i] = javaItems[javaItems.length - i - 1];
