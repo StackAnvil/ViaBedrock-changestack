@@ -61,6 +61,7 @@ public final class ContainerUi {
         try {
             final String host = kind.host;
             final JsonObject exported = this.program.export(Set.of(host), new JsonPrimitive(title.raw));
+            exported.getAsJsonObject("translations").addProperty(BundleTooltipUi.EMPTY_DESCRIPTION, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
             final JsonObject definitions = exported.getAsJsonObject("definitions");
             if (!definitions.has(host)) {
                 return null;
@@ -78,15 +79,24 @@ public final class ContainerUi {
     }
 
     public JsonObject resolve(final MenuView menu) {
+        return this.resolve(menu, BundleTooltipUi.View.inactive());
+    }
+
+    public JsonObject resolve(final MenuView menu, final BundleTooltipUi.View tooltip) {
         try {
-            return this.resolveScene(menu);
+            return this.resolveScene(menu, tooltip);
         } catch (final IllegalArgumentException | IllegalStateException unsupported) {
             return null;
         }
     }
 
     JsonObject resolveScene(final MenuView menu) {
+        return this.resolveScene(menu, BundleTooltipUi.View.inactive());
+    }
+
+    private JsonObject resolveScene(final MenuView menu, final BundleTooltipUi.View tooltip) {
         final Controller controller = new Controller(menu, this.title == null ? new Title(menu.title, false) : this.title, this.nativeActions);
+        controller.bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
         final String host = menu.kind.host;
         final var resolved = this.program.resolve(host, controller);
         if (resolved.root() == null) {
@@ -323,11 +333,18 @@ public final class ContainerUi {
             this.globals.put("$pocket_screen", new JsonPrimitive(false));
             this.globals.put("#is_using_gamepad", new JsonPrimitive(false));
             this.globals.put("#is_using_touch", new JsonPrimitive(false));
+            this.globals.put("#is_container_screen", new JsonPrimitive(true));
             this.globals.put("#close_button_visible", new JsonPrimitive(true));
             this.globals.putAll(cursor);
             final JsonObject cursorReference = new JsonObject();
             cursorReference.addProperty("cursor", true);
             this.globals.put("#inventory_selected_item", cursorReference);
+        }
+
+        final Controller bundle(final BundleTooltipUi.View tooltip, final String emptyDescription) {
+            this.globals.putAll(BundleTooltipUi.bindings(tooltip, emptyDescription));
+            this.collections.put("bundle_items", BundleTooltipUi.collection(tooltip));
+            return this;
         }
 
         protected final void registerSingleton(final String name, final int slot, final String emptyBinding) {
@@ -401,6 +418,9 @@ public final class ContainerUi {
         public Map<String, JsonElement> bindings(final Scope scope) {
             final Map<String, JsonElement> values = new HashMap<>(this.globals);
             values.putAll(this.variables(scope));
+            if (scope == null || !"bundle_items".equals(scope.collection())) {
+                values.put("#is_selected_bundle_item_slot", new JsonPrimitive(false));
+            }
             if (scope != null && Set.of("brewing_result_items", "brewing_fuel_item").contains(scope.collection())) {
                 final JsonElement count = values.get("#inventory_stack_count");
                 if (count == null || !count.isJsonPrimitive() || !count.getAsJsonPrimitive().isNumber()) {
@@ -428,6 +448,9 @@ public final class ContainerUi {
                 node.addProperty("collection_index", scope.index());
                 if (this.variables(scope).get("#item_renderer_data") instanceof JsonObject reference && reference.has("java_slot")) {
                     node.addProperty("inventory_slot", reference.get("java_slot").getAsInt());
+                } else if (this.variables(scope).get("#item_renderer_data") instanceof JsonObject reference && reference.has("bundle_slot")) {
+                    node.addProperty("bundle_slot", reference.get("bundle_slot").getAsInt());
+                    node.addProperty("bundle_identity", reference.get("bundle_identity").getAsInt());
                 }
             } else if (this.singletonCollections.contains(UiExpression.text(resolved.get("$item_collection_name")))) {
                 final String collection = UiExpression.text(resolved.get("$item_collection_name"));

@@ -47,6 +47,7 @@ public final class CookingUi {
         if (!exported.getAsJsonObject("definitions").has(family.host)) {
             throw new IllegalArgumentException("Missing native cooking host");
         }
+        exported.getAsJsonObject("translations").addProperty(BundleTooltipUi.EMPTY_DESCRIPTION, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
         exported.addProperty("cooking_family", family.name());
         exported.getAsJsonObject("globals").addProperty("$container_title", title.raw());
         exported.getAsJsonObject("globals").addProperty("$localize_title", title.localize());
@@ -76,11 +77,16 @@ public final class CookingUi {
     }
 
     public JsonObject resolve(final MenuView menu) {
+        return this.resolve(menu, BundleTooltipUi.View.inactive());
+    }
+
+    public JsonObject resolve(final MenuView menu, final BundleTooltipUi.View tooltip) {
         if (this.family != null && menu.family != this.family) {
             throw new IllegalArgumentException("Cooking program belongs to another family");
         }
         final var resolved = this.program.resolve(menu.family.host,
-                new Controller(menu, this.title == null ? menu.title : this.title));
+                new Controller(menu, this.title == null ? menu.title : this.title)
+                        .bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION)));
         if (resolved.root() == null || !"screen".equals(UiExpression.text(resolved.root().get("type")))
                 || !resolved.requiredDefinitions().contains(menu.family.host) || !resolved.missingTemplates().isEmpty()) {
             throw new IllegalArgumentException("Incomplete native cooking program");

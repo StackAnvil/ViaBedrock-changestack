@@ -40,6 +40,7 @@ public final class PlayerInventoryUi {
         if (!result.getAsJsonObject("definitions").has(host(workbench))) {
             throw new IllegalArgumentException("Missing authored player inventory host");
         }
+        result.getAsJsonObject("translations").addProperty(BundleTooltipUi.EMPTY_DESCRIPTION, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
         result.addProperty("player_workbench", workbench);
         this.exportHelpTranslations(result.get("definitions"), result.getAsJsonObject("translations"));
         return result;
@@ -86,10 +87,15 @@ public final class PlayerInventoryUi {
 
     /** Non-null windows opt into local cell views while retaining the complete menu model. */
     public JsonObject resolve(final MenuView menu, final Map<String, UiBindings.Window> windows) {
+        return this.resolve(menu, windows, BundleTooltipUi.View.inactive());
+    }
+
+    public JsonObject resolve(final MenuView menu, final Map<String, UiBindings.Window> windows, final BundleTooltipUi.View tooltip) {
         if (this.workbench != null && this.workbench != menu.state.workbench) {
             throw new IllegalArgumentException("Player inventory program belongs to another family");
         }
-        final var resolved = this.program.resolve(host(menu.state.workbench), new Controller(menu, windows));
+        final var resolved = this.program.resolve(host(menu.state.workbench), new Controller(menu, windows)
+                .bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION)));
         if (resolved.root() == null || !resolved.missingTemplates().isEmpty()) {
             throw new IllegalArgumentException("Incomplete authored player inventory scene");
         }
@@ -323,7 +329,6 @@ public final class PlayerInventoryUi {
             this.globals.put("#is_creative_and_recipe_book_layout", new JsonPrimitive(this.state.creative && this.state.effectiveLayout() == 2));
             this.globals.put("#is_creative_and_creative_layout", new JsonPrimitive(this.state.creative && this.state.effectiveLayout() == 3));
             this.globals.put("#is_creative_layout_button_visible", new JsonPrimitive(this.state.creative && !this.state.workbench));
-            this.globals.put("#is_container_screen", new JsonPrimitive(this.state.workbench));
             final List<String> tabs = List.of("construct", "equipment", "items", "nature", "search", "inventory");
             for (int index = 0; index < tabs.size(); index++) {
                 this.globals.put("#is_left_tab_" + tabs.get(index), new JsonPrimitive(this.state.leftTab == index + 1));

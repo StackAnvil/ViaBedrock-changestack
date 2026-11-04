@@ -8,6 +8,8 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipData;
+import net.raphimc.viabedrock.api.model.NativeItemStorageData;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -25,6 +27,31 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PlayerInventoryUiTest {
+
+    @Test
+    void authoredPlayerAndWorkbenchTooltipsKeepPhysicalContentsSeparateFromMenuActions() {
+        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        final var slots = IntStream.range(0, 46).mapToObj(id -> new ContainerUi.Slot(id, Map.<String, JsonElement>of(
+                "#inventory_stack_count", new JsonPrimitive(0)))).toList();
+        final var data = new NativeBundleTooltipData(17, 12, List.of(1, 0, 2)).withPresentation("§dRetained bundle", "Native description");
+        final var items = IntStream.range(0, 3).mapToObj(slot -> new BundleTooltipUi.Item("Native item " + slot,
+                Map.of("#inventory_stack_count", new JsonPrimitive(data.amounts().get(slot))))).toList();
+        final var tooltip = new BundleTooltipUi.View(2, 1, false, 2, data, new NativeItemStorageData(4, 3, 64), items);
+        for (final boolean table : new boolean[]{false, true}) {
+            final var state = new PlayerInventoryUi.State(table, false, 2, 2, 5, 2, true, "", "Recipes", "Crafting",
+                    List.of(0, 0, 0, 0), List.of(), "", -1);
+            final var view = new PlayerInventoryUi.MenuView(table ? 7 : 0, state, slots, Map.of());
+            final var scene = ui.resolve(view, null, tooltip);
+            assertEquals(scene, PlayerInventoryUi.fromProgram(ui.exportProgram(table)).resolve(view, null, tooltip));
+            final var controls = nodes(scene.getAsJsonObject("root"));
+            final var contents = controls.stream().filter(node -> node.has("bundle_slot")).toList();
+            assertFalse(contents.isEmpty());
+            assertEquals(Set.of(-1, 0, 2), contents.stream().map(node -> node.get("bundle_slot").getAsInt()).collect(Collectors.toSet()));
+            assertTrue(contents.stream().noneMatch(node -> node.has("inventory_slot") || node.has("inventory_actions") || node.has("recipe_actions")));
+            assertTrue(controls.stream().anyMatch(node -> "bundle_label".equals(JsonUiProgram.string(node, "name"))
+                    && "§dRetained bundle".equals(JsonUiProgram.string(node, "text"))));
+        }
+    }
 
     @Test
     void aFullCreativeSourceRetainsOriginalActionsAndMenuSlotsAcrossDistantViewWindows() {

@@ -44,6 +44,10 @@ import net.raphimc.viabedrock.api.model.NativeItemStacking;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.api.model.NativeItemStorageData;
 import net.raphimc.viabedrock.api.model.NativeBundleTooltipData;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipItems;
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import com.viaversion.nbt.tag.ByteArrayTag;
 import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
@@ -113,6 +117,7 @@ import java.util.logging.Level;
 public class ItemRewriter extends StoredObject implements NetworkItemStackContext {
 
     private final ItemRegistry registry;
+    private int javaItemDepth;
     private final Map<String, ItemFoodProperties> foodProperties;
 
     private final Map<String, ItemAnimationData> animationData = new HashMap<>();
@@ -243,6 +248,15 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
     }
 
     public Item javaItem(final BedrockItem bedrockItem) {
+        this.javaItemDepth++;
+        try {
+            return this.convertJavaItem(bedrockItem);
+        } finally {
+            this.javaItemDepth--;
+        }
+    }
+
+    private Item convertJavaItem(final BedrockItem bedrockItem) {
         if (bedrockItem.isEmpty()) {
             return StructuredItem.empty();
         }
@@ -442,10 +456,30 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                     storage != null ? storage.toTag() : new CompoundTag());
             final var tooltip = NativeBundleTooltipData.resolve(bedrockItem, this.registry.storageProperties(bedrockItem), storageSource::contents);
             final var texts = this.user().get(ResourcePackStorage.class).getTexts();
-            javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).put(NativeBundleTooltipData.TAG,
-                    tooltip != null ? tooltip.withPresentation(this.itemPrimaryName(bedrockItem),
-                            NativeItemNames.bundleEmptyDescription(identifier, texts::translate)).toTag()
-                            : new CompoundTag());
+            final var tooltipTag = tooltip != null ? tooltip.withPresentation(this.itemPrimaryName(bedrockItem),
+                    NativeItemNames.bundleEmptyDescription(identifier, texts::translate)).toTag() : new CompoundTag();
+            final var channels = this.user().get(ChannelStorage.class);
+            if (tooltip != null && this.javaItemDepth == 1 && channels != null && channels.hasChannel(NativeContainerMessage.CHANNEL)) {
+                // Only outer stacks carry a physical table. Nested Java components and cell previews cannot recursively duplicate it.
+                try {
+                    final var contents = storageSource.contents(tooltip.identity());
+                    final Map<Integer, NativeBundleTooltipItems.Preview> previews = new HashMap<>();
+                    for (int slot = 0; slot < contents.length; slot++) {
+                        if (!contents[slot].isEmpty()) {
+                            previews.put(slot, new NativeBundleTooltipItems.Preview(this.itemPrimaryName(contents[slot]), this.javaItem(contents[slot])));
+                        }
+                    }
+                    final var preview = new NativeBundleTooltipItems(tooltip.identity(), contents.length, previews);
+                    if (!preview.matches(tooltip)) {
+                        throw new IllegalArgumentException("Native bundle previews differ from the source snapshot");
+                    }
+                    tooltipTag.put(NativeBundleTooltipItems.TAG, new ByteArrayTag(preview.encode()));
+                } catch (final IllegalArgumentException unsupported) {
+                    // Keep the source snapshot, but do not substitute incomplete Java bundle contents.
+                    tooltipTag.put(NativeBundleTooltipItems.TAG, new ByteArrayTag(new byte[0]));
+                }
+            }
+            javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).put(NativeBundleTooltipData.TAG, tooltipTag);
         }
         return javaItem;
     }
