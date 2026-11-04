@@ -21,6 +21,8 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -107,6 +109,25 @@ class NativeItemNamesTest {
             cases++;
         }
         assertEquals(fixture.get("cases").getAsInt(), cases);
+    }
+
+    @Test
+    void bundleDescriptionsMatchNativeNamespaceAndMissingTranslationFallbacks() throws Exception {
+        try (var stream = getClass().getResourceAsStream("/inventory/native-bundle-description.json")) {
+            assertNotNull(stream);
+            final var fixture = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+            for (final var element : fixture.getAsJsonArray("rows")) {
+                final var row = element.getAsJsonObject();
+                final var translations = row.getAsJsonObject("translations");
+                final var calls = new ArrayList<String>();
+                final String actual = NativeItemNames.bundleEmptyDescription(row.get("identifier").getAsString(), key -> {
+                    calls.add(key);
+                    return translate(translations, key);
+                });
+                assertEquals(row.get("text").getAsString(), actual);
+                assertEquals(row.getAsJsonArray("keys").asList().stream().map(value -> value.getAsString()).toList(), calls);
+            }
+        }
     }
 
     private static String translate(final JsonObject translations, final String key) {

@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.api.model;
 import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viaversion.util.Key;
 
 import java.util.List;
 import java.util.function.BiFunction;
@@ -66,6 +67,13 @@ public final class NativeItemNames {
             return name + formatter.apply(body, arguments);
         }
         return name + string(data, "CustomName");
+    }
+
+    /** Preserve custom namespaces in definition-specific bundle descriptions. */
+    public static String bundleEmptyDescription(final String identifier, final Function<String, String> translations) {
+        final String key = "item." + Key.stripMinecraftNamespace(identifier) + ".empty.description";
+        final String translated = translations.apply(key);
+        return translated.equals(key) ? translations.apply("item.bundle.empty.description") : translated;
     }
 
     private static String string(final CompoundTag data, final String key) {

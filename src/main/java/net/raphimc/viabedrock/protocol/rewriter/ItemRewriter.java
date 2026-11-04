@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.api.model.NativeItemNames;
 import net.raphimc.viabedrock.api.model.NativeItemStacking;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.api.model.NativeItemStorageData;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipData;
 import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
@@ -417,7 +418,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                         identifier, new ItemAnimationData(animation.useDurationTicks(), this.registry.tags(bedrockItem),
                                 animation.swingDurationTicks(), animation.kineticWeapon()), nativeStack));
         if (this.registry.storageProperties(bedrockItem).storage()) {
-            final var storage = NativeItemStorageData.resolve(bedrockItem, new NativeItemStorageData.Source() {
+            final var storageSource = new NativeItemStorageData.Source() {
                 @Override
                 public ItemStorageProperties properties(final BedrockItem item) {
                     return ItemRewriter.this.registry.storageProperties(item);
@@ -435,9 +436,16 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                 public int maximum(final BedrockItem item) {
                     return ItemRewriter.this.maxStackSize(item);
                 }
-            });
+            };
+            final var storage = NativeItemStorageData.resolve(bedrockItem, storageSource);
             javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).put(NativeItemStorageData.TAG,
                     storage != null ? storage.toTag() : new CompoundTag());
+            final var tooltip = NativeBundleTooltipData.resolve(bedrockItem, this.registry.storageProperties(bedrockItem), storageSource::contents);
+            final var texts = this.user().get(ResourcePackStorage.class).getTexts();
+            javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).put(NativeBundleTooltipData.TAG,
+                    tooltip != null ? tooltip.withPresentation(this.itemPrimaryName(bedrockItem),
+                            NativeItemNames.bundleEmptyDescription(identifier, texts::translate)).toTag()
+                            : new CompoundTag());
         }
         return javaItem;
     }
