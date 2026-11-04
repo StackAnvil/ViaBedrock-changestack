@@ -150,6 +150,51 @@ public final class NativeRecipeCounter {
         return partial || selectedOutput.getAsBoolean() ? 2 : 3;
     }
 
+    /** Candidate order is already the recipe owner's native priority order. */
+    public static int select(final List<Candidate> candidates, final boolean workbench, final List<Source> sources,
+                             final ToIntFunction<BedrockItem> descriptorHash) {
+        int bestCount = -1;
+        int bestPartial = -1;
+        int counted = -1;
+        int partial = -1;
+        for (int index = 0; index < candidates.size(); index++) {
+            final var candidate = candidates.get(index);
+            if (candidate.requiresCraftingTable && !workbench) {
+                continue;
+            }
+            boolean hasIngredient = false;
+            for (int position = 0; position < candidate.recipe.ingredientCount(); position++) {
+                if (!candidate.recipe.emptyIngredient(position)) {
+                    hasIngredient = true;
+                    break;
+                }
+            }
+            if (!hasIngredient) {
+                continue;
+            }
+            final var round = count(candidate.recipe, sources, descriptorHash).rounds.getFirst();
+            int minimum = Integer.MAX_VALUE;
+            int matched = 0;
+            for (int position = 0; position < round.size(); position++) {
+                if (!candidate.recipe.emptyIngredient(position)) {
+                    minimum = Math.min(minimum, round.get(position).amount);
+                    if (round.get(position).amount > 0) {
+                        matched++;
+                    }
+                }
+            }
+            if (minimum > bestCount) {
+                bestCount = minimum;
+                counted = index;
+            }
+            if (matched > bestPartial) {
+                bestPartial = matched;
+                partial = index;
+            }
+        }
+        return bestCount > 0 ? counted : partial;
+    }
+
     /** Count outputs across candidates without spending the same source descriptor twice. */
     public static Quantity quantity(final List<Production> candidates,
                                     final List<Source> sources, final ToIntFunction<BedrockItem> descriptorHash) {

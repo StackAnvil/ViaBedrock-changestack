@@ -629,6 +629,18 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                 (selected, auxiliary) -> this.associatedBlock(blocks, selected, auxiliary));
     }
 
+    /** The native preview constructor chooses an actual Block before the ordinary Item branch. */
+    public BedrockItem createRecipePreview(final ItemRecipeDescriptor descriptor, final int amount) {
+        final var blocks = this.user().get(BlockStateRewriter.class);
+        final var block = this.associatedBlock(blocks, descriptor.definition(), descriptor.metadata());
+        if (block == null) {
+            return this.createDefinitionItem(descriptor.definition(), descriptor.metadata(), amount);
+        }
+        return block.numericItemId() == null ? BedrockItem.empty()
+                : this.registry.createNetworkItem(block.numericItemId(), (short) 0, (byte) Math.max(0, amount), block,
+                        (definition, auxiliary) -> this.associatedBlock(blocks, definition, auxiliary));
+    }
+
     public BedrockItem createNamedItem(final String name, final int metadata, final int amount) {
         final var blocks = this.user().get(BlockStateRewriter.class);
         return this.registry.createNamedItem(name, metadata, amount,

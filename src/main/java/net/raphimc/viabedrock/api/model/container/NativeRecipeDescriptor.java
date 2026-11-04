@@ -64,6 +64,38 @@ public sealed interface NativeRecipeDescriptor permits NativeRecipeDescriptor.Em
 
     boolean isEmpty(Registry registry);
 
+    /** Preview descriptors never carry a source stack or its network identity. */
+    default Preview preview(final Registry registry, final String preferred, final int amount) {
+        return switch (this) {
+            case Empty _, Molang _ -> null;
+            case Deferred deferred -> deferred.value(registry).preview(registry, preferred, amount);
+            case Ordinary ordinary -> new Preview(new ItemRecipeDescriptor(ordinary.item, ordinary.auxiliary), (short) amount);
+            case Tag tag -> variant(registry.tagMembers(tag.name), preferred);
+            case ComplexAlias alias -> variant(registry.aliasMembers(alias.name).stream().map(registry::aliasMember)
+                    .filter(Objects::nonNull).toList(), preferred);
+        };
+    }
+
+    private static Preview variant(final Iterable<NativeItemDefinitions.Definition<?>> members, final String preferred) {
+        NativeItemDefinitions.Definition<?> first = null;
+        for (final var member : members) {
+            if (first == null) {
+                first = member;
+            }
+            if (familyPrefix(member.identifier()).equals(preferred)) {
+                return new Preview(new ItemRecipeDescriptor(member, Short.MAX_VALUE), 1);
+            }
+        }
+        return first == null ? null : new Preview(new ItemRecipeDescriptor(first, Short.MAX_VALUE), 1);
+    }
+
+    /** The native Item path excludes its namespace and stops at its first underscore. */
+    static String familyPrefix(final String identifier) {
+        final int start = identifier.indexOf(':') + 1;
+        final int end = identifier.indexOf('_', start);
+        return end < 0 ? "" : identifier.substring(start, end);
+    }
+
     /** Ordinary descriptors retain recipe metadata; predicates choose a concrete source. */
     default ItemRecipeDescriptor craftDescriptor(final ItemRecipeDescriptor source, final Registry registry) {
         return switch (this) {
@@ -114,6 +146,8 @@ public sealed interface NativeRecipeDescriptor permits NativeRecipeDescriptor.Em
             }
         };
     }
+
+    record Preview(ItemRecipeDescriptor descriptor, int amount) { }
 
     /** These are native registry/block interfaces, not a fallback policy for unavailable data. */
     interface Registry {

@@ -32,7 +32,8 @@ import java.util.zip.Inflater;
 
 /** Complete player presentations are compressed within Java's custom-payload limit. */
 public record NativePlayerInventoryMessage(int menuId, long opening, long generation, long revision,
-                                           String program, String snapshot, Map<Integer, Item> items) {
+                                           String program, String snapshot, Map<Integer, Item> items,
+                                           Map<Integer, Item> craftingPreview) {
 
     public static final String CHANNEL = "viabedrock:native_player_inventory";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
@@ -43,7 +44,11 @@ public record NativePlayerInventoryMessage(int menuId, long opening, long genera
         return new Type<>(NativePlayerInventoryMessage.class) {
             @Override
             public NativePlayerInventoryMessage read(final ByteBuf buffer) {
-                if (buffer.readableBytes() > MAX_PAYLOAD_BYTES || Types.VAR_INT.readPrimitive(buffer) != 1
+                if (buffer.readableBytes() > MAX_PAYLOAD_BYTES) {
+                    throw new IllegalArgumentException("Unsupported player inventory message");
+                }
+                final int version = Types.VAR_INT.readPrimitive(buffer);
+                if ((version != 1 && version != 2)
                         || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                     throw new IllegalArgumentException("Unsupported player inventory message");
                 }
@@ -92,10 +97,30 @@ public record NativePlayerInventoryMessage(int menuId, long opening, long genera
                         }
                         items.put(id, item);
                     }
+                    final Map<Integer, Item> craftingPreview = new HashMap<>();
+                    if (version == 2) {
+                        final int previewCount = Types.VAR_INT.readPrimitive(decoded);
+                        if (previewCount < 0 || previewCount > 10) {
+                            throw new IllegalArgumentException("Invalid player crafting preview count");
+                        }
+                        for (int index = 0; index < previewCount; index++) {
+                            final int slot = Types.VAR_INT.readPrimitive(decoded);
+                            final int size = Types.VAR_INT.readPrimitive(decoded);
+                            if (slot < 0 || slot > 9 || craftingPreview.containsKey(slot) || size <= 0 || size > decoded.readableBytes()) {
+                                throw new IllegalArgumentException("Invalid player crafting preview boundary");
+                            }
+                            final ByteBuf itemBytes = decoded.readSlice(size);
+                            final Item item = itemType.get().read(itemBytes);
+                            if (itemBytes.isReadable()) {
+                                throw new IllegalArgumentException("Trailing player crafting preview data");
+                            }
+                            craftingPreview.put(slot, item);
+                        }
+                    }
                     if (decoded.isReadable()) {
                         throw new IllegalArgumentException("Trailing player inventory state");
                     }
-                    return new NativePlayerInventoryMessage(menu, opening, generation, revision, program, state, items);
+                    return new NativePlayerInventoryMessage(menu, opening, generation, revision, program, state, items, craftingPreview);
                 } catch (final DataFormatException malformed) {
                     throw new IllegalArgumentException("Invalid player inventory compression", malformed);
                 } finally {
@@ -128,7 +153,21 @@ public record NativePlayerInventoryMessage(int menuId, long opening, long genera
                             preview.release();
                         }
                     }
-                    Types.VAR_INT.writePrimitive(encoded, 1);
+                    if (!message.craftingPreview.isEmpty()) {
+                        Types.VAR_INT.writePrimitive(state, message.craftingPreview.size());
+                        for (final int slot : message.craftingPreview.keySet().stream().sorted().toList()) {
+                            Types.VAR_INT.writePrimitive(state, slot);
+                            final ByteBuf preview = Unpooled.buffer(256, MAX_STATE_BYTES);
+                            try {
+                                itemType.get().write(preview, message.craftingPreview.get(slot));
+                                Types.VAR_INT.writePrimitive(state, preview.readableBytes());
+                                state.writeBytes(preview);
+                            } finally {
+                                preview.release();
+                            }
+                        }
+                    }
+                    Types.VAR_INT.writePrimitive(encoded, message.craftingPreview.isEmpty() ? 1 : 2);
                     Types.VAR_INT.writePrimitive(encoded, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
                     Types.VAR_INT.writePrimitive(encoded, state.readableBytes());
                     final byte[] raw = new byte[state.readableBytes()];
@@ -155,9 +194,14 @@ public record NativePlayerInventoryMessage(int menuId, long opening, long genera
         };
     }
 
+    public NativePlayerInventoryMessage(final int menuId, final long opening, final long generation, final long revision,
+                                        final String program, final String snapshot, final Map<Integer, Item> items) {
+        this(menuId, opening, generation, revision, program, snapshot, items, Map.of());
+    }
+
     public NativePlayerInventoryMessage {
         if (menuId < 0 || menuId > 255 || opening < 0 || generation < 0 || revision <= 0
-                || opening == 0 && generation == 0 || program == null || snapshot == null || items == null) {
+                || opening == 0 && generation == 0 || program == null || snapshot == null || items == null || craftingPreview == null) {
             throw new IllegalArgumentException("Invalid player inventory identity");
         }
         if ((long) program.getBytes(StandardCharsets.UTF_8).length + snapshot.getBytes(StandardCharsets.UTF_8).length > MAX_STATE_BYTES) {
@@ -181,6 +225,18 @@ public record NativePlayerInventoryMessage(int menuId, long opening, long genera
             owned.put(id, item.copy());
         });
         items = Map.copyOf(owned);
+        final Map<Integer, Item> ghosts = new HashMap<>();
+        craftingPreview.forEach((slot, item) -> {
+            if (slot == null || slot < 0 || slot > (state.workbench() ? 9 : 4) || state.creative() || generation == 0
+                    || item == null || item.isEmpty() || item.amount() <= 0 || item.amount() > 255) {
+                throw new IllegalArgumentException("Invalid player crafting preview");
+            }
+            ghosts.put(slot, item.copy());
+        });
+        if (!ghosts.isEmpty() && !ghosts.containsKey(0)) {
+            throw new IllegalArgumentException("Missing player crafting preview output");
+        }
+        craftingPreview = Map.copyOf(ghosts);
     }
 
     public PlayerInventoryUi.State state() {
@@ -191,6 +247,13 @@ public record NativePlayerInventoryMessage(int menuId, long opening, long genera
     public Map<Integer, Item> items() {
         final Map<Integer, Item> copy = new HashMap<>();
         this.items.forEach((id, item) -> copy.put(id, item.copy()));
+        return Map.copyOf(copy);
+    }
+
+    @Override
+    public Map<Integer, Item> craftingPreview() {
+        final Map<Integer, Item> copy = new HashMap<>();
+        this.craftingPreview.forEach((slot, item) -> copy.put(slot, item.copy()));
         return Map.copyOf(copy);
     }
 

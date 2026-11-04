@@ -25,8 +25,10 @@ import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.Fnv1;
 import net.raphimc.viabedrock.api.util.NativeStringMap;
+import net.raphimc.viabedrock.api.util.NativeSort;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.api.resourcepack.ui.NativeRecipeSearch;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -49,6 +51,9 @@ import java.util.IdentityHashMap;
 import java.util.Collections;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Arrays;
+import java.util.TreeSet;
+import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import java.util.function.Supplier;
@@ -235,6 +240,72 @@ public final class CraftingDataTracker extends StoredObject {
 
     private List<NativeRecipeCounter.Candidate> playerRecipeCandidates(final BedrockItem output, final PlayerRecipeContext owner) {
         return this.outputCandidates(output, owner.recipeTags(this)).stream().map(this::playerRecipeCandidate).toList();
+    }
+
+    /** Select and snapshot a recipe without moving any source or granting it a request identity. */
+    public RecipePreview playerRecipePreview(final BedrockItem output, final PlayerRecipeContext owner) {
+        owner.requireCurrent();
+        final var candidates = NativeSort.sorted(this.outputCandidates(output, owner.recipeTags(this)).stream()
+                .filter(data -> data.recipe() instanceof ShapedRecipe || data.recipe() instanceof ShapelessRecipe)
+                .toList(), Comparator.comparingInt(data -> data.recipe().getPriority()));
+        final var items = this.user().get(ItemRewriter.class);
+        final var sources = owner.sources(true);
+        final int selected = NativeRecipeCounter.select(candidates.stream().map(this::playerRecipeCandidate).toList(),
+                owner.workbench(), sources, item -> {
+                    final var key = items.recipeKey(item);
+                    return key == null ? 0 : key.descriptorHash();
+                });
+        if (selected < 0) {
+            return null;
+        }
+        final var data = candidates.get(selected);
+        final var descriptors = this.recipeIngredients(data);
+        final List<ItemDescriptor> ingredients = data.recipe() instanceof ShapedRecipe shaped
+                ? shaped.getIngredients() : ((ShapelessRecipe) data.recipe()).getIngredients();
+        final int size = owner.workbench() ? 3 : 2;
+        final int width = data.recipe() instanceof ShapedRecipe shaped ? shaped.getWidth() : size;
+        final String preferred = this.preferredRecipeFamily(sources);
+        final var registry = this.recipeRegistry();
+        final Map<Integer, BedrockItem> slots = new HashMap<>();
+        slots.put(0, Objects.requireNonNull(firstOutput(data.recipe())).copy());
+        for (int index = 0; index < descriptors.size(); index++) {
+            final var descriptor = descriptors.get(index);
+            if (descriptor.isEmpty(registry)) {
+                continue;
+            }
+            final var preview = descriptor.preview(registry, preferred, ingredients.get(index).amount());
+            if (preview == null) {
+                continue;
+            }
+            final var stack = items.createRecipePreview(preview.descriptor(), preview.amount());
+            if (!stack.isEmpty()) {
+                slots.put(1 + index / width * size + index % width, stack);
+            }
+        }
+        return new RecipePreview(data, slots);
+    }
+
+    private String preferredRecipeFamily(final List<NativeRecipeCounter.Source> sources) {
+        final var items = this.user().get(ItemRewriter.class).getItemRegistry();
+        final Set<String> tags = Set.of("minecraft:logs", "minecraft:planks", "minecraft:wooden_slabs");
+        final var prefixes = new TreeSet<String>((first, second) -> Arrays.compareUnsigned(NbtUtf8.encode(first), NbtUtf8.encode(second)));
+        for (final var source : sources) {
+            if (source.collection() != ContainerEnumName.InventoryContainer && source.collection() != ContainerEnumName.HotbarContainer) {
+                continue;
+            }
+            for (final var stack : source.items()) {
+                final var definition = items.definition(stack);
+                if (stack.isEmpty() || definition == null) {
+                    continue;
+                }
+                final String prefix = NativeRecipeDescriptor.familyPrefix(definition.identifier());
+                if (!prefix.isEmpty() && ("minecraft:bamboo_block".equals(items.associatedBlock(definition))
+                        || items.tags(definition).stream().anyMatch(tags::contains))) {
+                    prefixes.add(prefix);
+                }
+            }
+        }
+        return prefixes.isEmpty() ? "oak" : prefixes.first();
     }
 
     public NativeRecipeCounter.Candidate playerRecipeCandidate(final CraftingDataStorage data) {
@@ -999,5 +1070,21 @@ public final class CraftingDataTracker extends StoredObject {
     }
 
     public record RecipeMatch(CraftingDataStorage data, int[] amounts) { }
+
+    public record RecipePreview(CraftingDataStorage recipe, Map<Integer, BedrockItem> slots) {
+        public RecipePreview {
+            Objects.requireNonNull(recipe);
+            final Map<Integer, BedrockItem> owned = new HashMap<>();
+            slots.forEach((slot, item) -> owned.put(slot, item.copy()));
+            slots = Map.copyOf(owned);
+        }
+
+        @Override
+        public Map<Integer, BedrockItem> slots() {
+            final Map<Integer, BedrockItem> copy = new HashMap<>();
+            this.slots.forEach((slot, item) -> copy.put(slot, item.copy()));
+            return Map.copyOf(copy);
+        }
+    }
 
 }

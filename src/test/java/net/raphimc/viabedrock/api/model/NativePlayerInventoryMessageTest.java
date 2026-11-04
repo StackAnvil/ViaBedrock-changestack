@@ -15,6 +15,7 @@ import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.type.types.item.ItemType1_20_5;
 import com.viaversion.viaversion.api.type.types.item.StructuredDataType;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.util.GsonUtil;
@@ -101,15 +102,25 @@ class NativePlayerInventoryMessageTest {
         final var previous = source.state();
         final var state = new PlayerInventoryUi.State(false, false, 2, 0, 5, 2, true, "oak", "Recipes", "Crafting",
                 previous.categoryCounts(), List.of(new PlayerInventoryUi.Cell(0, -1, -1, 0, 1, 44, false, false, "", Map.of())), "", -1);
-        final var message = new NativePlayerInventoryMessage(0, source.opening(), 0, 1, source.program(), GsonUtil.getGson().toJson(state), Map.of(0, stack));
+        final var output = stack.copy();
+        output.setAmount(4);
+        final var ingredient = stack.copy();
+        ingredient.setAmount(1);
+        final var message = new NativePlayerInventoryMessage(0, source.opening(), 2, 1, source.program(), GsonUtil.getGson().toJson(state),
+                Map.of(0, stack), Map.of(0, output, 1, ingredient));
         tag.putInt("variant", 29);
         message.items().get(0).setAmount(1);
+        output.setAmount(99);
+        message.craftingPreview().get(0).setAmount(99);
         final var wire = Unpooled.buffer();
         try {
             codec.write(wire, message);
             final var decoded = codec.read(wire);
             assertEquals(255, decoded.items().get(0).amount());
             assertEquals(17, decoded.items().get(0).dataContainer().get(StructuredDataKey.CUSTOM_DATA).getInt("variant"));
+            assertEquals(4, decoded.craftingPreview().get(0).amount());
+            assertEquals(1, decoded.craftingPreview().get(1).amount());
+            assertEquals(17, decoded.craftingPreview().get(0).dataContainer().get(StructuredDataKey.CUSTOM_DATA).getInt("variant"));
             assertFalse(wire.isReadable());
         } finally {
             wire.release();
@@ -174,6 +185,13 @@ class NativePlayerInventoryMessageTest {
                 value.program(), value.snapshot(), Map.of()));
         assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(0, 1, 1, 1,
                 value.program(), value.snapshot(), Map.of(0, StructuredItem.empty())));
+        final var preview = new StructuredItem(1, 4, new StructuredDataContainer());
+        for (final var slots : List.of(Map.<Integer, Item>of(0, preview, 5, preview), Map.<Integer, Item>of(1, preview))) {
+            assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(0, 1, 1, 1,
+                    value.program(), value.snapshot(), Map.of(), slots));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(0, 1, 0, 1,
+                value.program(), value.snapshot(), Map.of(), Map.of(0, preview)));
     }
 
 }

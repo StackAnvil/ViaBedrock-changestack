@@ -79,6 +79,7 @@ public final class NativePlayerRecipeState extends StoredObject {
     private boolean presentationDirty = true;
     private boolean actionsAdvertised;
     private long lastRequest;
+    private CraftingDataTracker.RecipePreview craftingPreview;
 
     public NativePlayerRecipeState(final UserConnection user) {
         super(user);
@@ -142,6 +143,7 @@ public final class NativePlayerRecipeState extends StoredObject {
             this.catalog = items.creativeCatalog();
             this.model.replaceCatalog(items);
             this.inputs = null;
+            this.craftingPreview = null;
         }
         if (preferences.filtering() != this.preferences.filtering()) {
             this.model.reinstallPolicies(preferences.filtering());
@@ -157,6 +159,10 @@ public final class NativePlayerRecipeState extends StoredObject {
                 rules != null && Boolean.TRUE.equals(rules.getGameRule("doLimitedCrafting")), preferences,
                 player.gameType(), session == null ? null : session.getLevelGameType());
         if (!Objects.equals(this.inputs, inputs)) {
+            if (this.inputs != null && (this.inputs.recipes != inputs.recipes || this.inputs.gameType != inputs.gameType
+                    || this.inputs.levelGameType != inputs.levelGameType)) {
+                this.craftingPreview = null;
+            }
             this.model.collections().invalidateAll();
             this.inputs = inputs;
             this.presentationDirty = true;
@@ -192,16 +198,17 @@ public final class NativePlayerRecipeState extends StoredObject {
             return;
         }
         try {
-            final var snapshot = this.snapshot();
+            final var snapshot = this.snapshot(generation);
             final int menuId = this.context.workbench() ? Byte.toUnsignedInt(inventory.getCurrentContainer().javaContainerId()) : 0;
             final String exported = program == this.publishedProgram && this.publication != null
                     ? this.publication.program() : new PlayerInventoryUi(program).exportProgram(this.context.workbench()).toString();
             final var message = new NativePlayerInventoryMessage(menuId, this.opening, generation,
                     this.publication == null ? 1 : Math.incrementExact(this.publication.revision()), exported,
-                    GsonUtil.getGson().toJson(snapshot.state), snapshot.items);
+                    GsonUtil.getGson().toJson(snapshot.state), snapshot.items, snapshot.craftingPreview);
             this.context.requireCurrent();
             if (this.publication == null || !message.snapshot().equals(this.publication.snapshot())
                     || !message.items().equals(this.publication.items())
+                    || !message.craftingPreview().equals(this.publication.craftingPreview())
                     || generation != this.publication.generation() || program != this.publishedProgram) {
                 final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
                 packet.write(Types.STRING, NativePlayerInventoryMessage.CHANNEL);
@@ -266,7 +273,7 @@ public final class NativePlayerRecipeState extends StoredObject {
                     && this.destroyCreativeHotbar(action.target() - 36);
         }
         if (action.target() >= state.cells().size() || state.cells().get(action.target()).id() != action.target()
-                || state.cells().get(action.target()).disabled()) {
+                || state.cells().get(action.target()).disabled() && action.kind() != NativePlayerInventoryAction.Kind.PRIMARY) {
             return false;
         }
         final var view = Arrays.stream(CreativeInventoryModel.View.values()).filter(value -> value.leftTab() == state.leftTab()).findFirst().orElse(null);
@@ -279,7 +286,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         }
         final var row = collection.snapshot().rows().get(action.target());
         if (row instanceof RecipeCollection.Header<CreativeCatalog.CollectionEntry, CreativeCatalog.Group> header) {
-            if (action.kind() != NativePlayerInventoryAction.Kind.PRIMARY) {
+            if (state.cells().get(action.target()).disabled() || action.kind() != NativePlayerInventoryAction.Kind.PRIMARY) {
                 return false;
             }
             final boolean changed = collection.toggleHeader(header.group()) != null;
@@ -309,21 +316,21 @@ public final class NativePlayerRecipeState extends StoredObject {
             return false;
         }
         final var recipes = this.user().get(CraftingDataTracker.class);
-        for (final var candidate : NativeSort.sorted(recipes.outputCandidates(entry.item(), this.context.recipeTags(recipes)),
-                Comparator.comparingInt(data -> data.recipe().getPriority()))) {
-            final var rules = this.user().get(GameRulesStorage.class);
-            if (rules != null && Boolean.TRUE.equals(rules.getGameRule("recipesUnlock")) && !recipes.isRecipeUnlocked(candidate)) {
-                continue;
-            }
-            final boolean placed = owner instanceof InventoryContainer player ? player.handleRecipePlacement(candidate, true)
-                    : owner instanceof CraftingTableContainer table && table.handleRecipePlacement(candidate, true);
-            if (placed) {
-                PacketFactory.sendJavaContainerSetContent(this.user(), owner);
-                PacketFactory.sendJavaContainerSetContent(this.user(), inventory.getInventoryContainer());
-                return true;
-            }
+        final var preview = recipes.playerRecipePreview(entry.item(), this.context);
+        if (preview == null) {
+            return false;
         }
-        return false;
+        this.craftingPreview = preview;
+        if (state.cells().get(action.target()).disabled()) {
+            return true;
+        }
+        final boolean placed = owner instanceof InventoryContainer player ? player.handleRecipePlacement(preview.recipe(), true)
+                : owner instanceof CraftingTableContainer table && table.handleRecipePlacement(preview.recipe(), true);
+        if (placed) {
+            PacketFactory.sendJavaContainerSetContent(this.user(), owner);
+            PacketFactory.sendJavaContainerSetContent(this.user(), inventory.getInventoryContainer());
+        }
+        return true;
     }
 
     private boolean canRequest(final NativePlayerInventoryMessage message) {
@@ -533,7 +540,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         return true;
     }
 
-    private Presentation snapshot() {
+    private Presentation snapshot(final long generation) {
         final var items = this.user().get(ItemRewriter.class);
         final var recipes = this.user().get(CraftingDataTracker.class);
         final var resources = this.user().get(ResourcePackStorage.class);
@@ -623,7 +630,20 @@ public final class NativePlayerRecipeState extends StoredObject {
                 this.preferences.inventoryLayout(), this.preferences.craftingLayout(),
                 tab, this.preferences.rightTab(), filtering, NbtUtf8.decode(this.model.query()),
                 key.isEmpty() ? "" : resources.getTexts().translate(key), resources.getTexts().translate(label), counts, cells, "", -1);
-        return new Presentation(state, previews);
+        final Map<Integer, Item> crafting = new HashMap<>();
+        if (!creative && generation != 0 && this.craftingPreview != null) {
+            this.craftingPreview.slots().forEach((slot, item) -> {
+                final var translated = items.javaItem(item);
+                if (translated.isEmpty()) {
+                    return;
+                }
+                crafting.put(slot, translated);
+            });
+            if (!crafting.containsKey(0)) {
+                crafting.clear();
+            }
+        }
+        return new Presentation(state, previews, crafting);
     }
 
     private void clear() {
@@ -633,6 +653,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         }
         this.opening = 0;
         this.lastRequest = 0;
+        this.craftingPreview = null;
         this.context = null;
         this.model = null;
         this.catalog = null;
@@ -644,7 +665,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         this.publicationFailed = false;
     }
 
-    private record Presentation(PlayerInventoryUi.State state, Map<Integer, Item> items) { }
+    private record Presentation(PlayerInventoryUi.State state, Map<Integer, Item> items, Map<Integer, Item> craftingPreview) { }
 
     private record Inputs(List<NativeRecipeCounter.Source> sources, List<String> tags, long recipes,
                           boolean instabuild, boolean unlocks, boolean limitedCrafting, InventoryOptions preferences, GameType gameType, GameType levelGameType) { }

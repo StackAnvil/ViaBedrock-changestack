@@ -6,16 +6,21 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.util.GsonUtil;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.data.FullMappings;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.protocol.model.InventoryOptions;
 import net.raphimc.viabedrock.protocol.storage.InventoryOptionsStorage;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.NativePlayerRecipeState;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
@@ -39,6 +44,7 @@ import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mockito.Mockito;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -47,6 +53,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.GZIPInputStream;
@@ -57,6 +65,92 @@ import static org.mockito.Mockito.*;
 class PlayerRecipeModelTest {
 
     private static final int IDENTIFIER = 30001;
+
+    @Test
+    void lockedUnavailableSelectionPublishesOnlyGhostsAndKeepsThemThroughSearchUntilReopening() throws Exception {
+        final var f = installed(false, false);
+        final var user = f.context.items.user();
+        final var session = mock(GameSessionStorage.class);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        when(session.getLevelGameType()).thenReturn(GameType.Survival);
+        when(user.get(EntityTracker.class).getClientPlayer().gameType()).thenReturn(GameType.Survival);
+        final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
+        when(user.get(ResourcePackStorage.class)).thenReturn(resources);
+        when(resources.getTexts().translate(anyString())).thenAnswer(call -> call.getArgument(0));
+        doAnswer(call -> {
+            final var result = javaItem();
+            result.setAmount(((BedrockItem) call.getArgument(0)).amount());
+            return result;
+        }).when(f.context.items).javaItem(any(BedrockItem.class));
+        doAnswer(call -> new BedrockItem(IDENTIFIER + 1, (short) 0, (byte) (int) call.getArgument(1)))
+                .when(f.context.items).createRecipePreview(any(), anyInt());
+        user.get(CraftingDataTracker.class).updateCraftingDataList(List.of(new CraftingDataStorage(RecipeType.SHAPED, 1,
+                new ShapedRecipe("a", new UUID(0, 1), "crafting_table", 0, 1, 1,
+                        List.of(new ItemDescriptor.ItemNameDescriptor("test:ordinary_1", 0, 1)),
+                        List.of(new BedrockItem(IDENTIFIER, (short) 0, (byte) 4)), false), false)), true);
+        f.context.inventory.inventory().getInventoryContainer().setItem(9, BedrockItem.empty());
+        user.get(CraftingDataTracker.class).updateUnlockedRecipes(4, List.of());
+        f.screens.request(new PlayerInventoryScreenRequest(1, true));
+        f.acknowledge();
+        for (int tick = 0; tick < 20; tick++) {
+            f.state.tick();
+        }
+        f.state.model().updateQuery("stone");
+        for (int tick = 0; tick < 20; tick++) {
+            f.state.tick();
+        }
+        final var state = spy(f.state);
+        when(user.get(NativePlayerRecipeState.class)).thenReturn(state);
+        doNothing().when(state).tick();
+        doReturn(true).when(state).actionsEnabled();
+        final var requests = mock(InventoryRequestTracker.class);
+        when(user.get(InventoryRequestTracker.class)).thenReturn(requests);
+        when(requests.canStartRecipePlacement()).thenReturn(true);
+        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        final var source = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, false, "stone", "Recipes", "Crafting",
+                List.of(0, 0, 0, 0), List.of(new PlayerInventoryUi.Cell(0, 1, -1, 0, 2, 0, true, false, "", Map.of())), "", -1);
+        final long generation = f.context.inventory.inventory().currentContainerGeneration();
+        final var message = new NativePlayerInventoryMessage(0, 1, generation, 1, ui.exportProgram(false).toString(),
+                GsonUtil.getGson().toJson(source), Map.of(0, javaItem()));
+        doReturn(message).when(state).publication();
+        final var before = f.context.inventory.inventory().playerCraftingSources(true);
+        final var select = new NativePlayerInventoryAction(0, 1, generation, 1, 1,
+                NativePlayerInventoryAction.Kind.PRIMARY, 0, "", null);
+        assertTrue(state.handleAction(select));
+        assertEquals(Set.of(0, 1), craftingPreview(state, generation).keySet());
+        assertTrue(craftingPreview(state, 0).isEmpty());
+        assertEquals(4, craftingPreview(state, generation).get(0).amount());
+        assertEquals(before, f.context.inventory.inventory().playerCraftingSources(true));
+        Mockito.verify(requests, never()).addRequest(any());
+        Mockito.verify(requests, never()).nextRequestId();
+        assertFalse(state.handleAction(select));
+        assertTrue(state.handleAction(new NativePlayerInventoryAction(0, 1, generation, 1, 2,
+                NativePlayerInventoryAction.Kind.SEARCH, -1, "no results", null)));
+        assertEquals(Set.of(0, 1), craftingPreview(state, generation).keySet());
+        doReturn(StructuredItem.empty()).when(f.context.items).javaItem(argThat((BedrockItem item) -> item.identifier() == IDENTIFIER + 1));
+        assertEquals(Set.of(0), craftingPreview(state, generation).keySet());
+        doReturn(StructuredItem.empty()).when(f.context.items).javaItem(argThat((BedrockItem item) -> item.identifier() == IDENTIFIER && item.amount() == 4));
+        assertTrue(craftingPreview(state, generation).isEmpty());
+        f.screens.request(new PlayerInventoryScreenRequest(1, false));
+        f.screens.request(new PlayerInventoryScreenRequest(2, true));
+        doCallRealMethod().when(state).tick();
+        doReturn(false).when(state).actionsEnabled();
+        for (int tick = 0; tick < 20; tick++) {
+            state.tick();
+        }
+        assertTrue(craftingPreview(state, generation).isEmpty());
+        assertArrayEquals(NbtUtf8.encode("no results"), state.model().query());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<Integer, Item> craftingPreview(final NativePlayerRecipeState state, final long generation) throws Exception {
+        final var snapshot = NativePlayerRecipeState.class.getDeclaredMethod("snapshot", long.class);
+        snapshot.setAccessible(true);
+        final var value = snapshot.invoke(state, generation);
+        final var previews = value.getClass().getDeclaredMethod("craftingPreview");
+        previews.setAccessible(true);
+        return (Map<Integer, Item>) previews.invoke(value);
+    }
 
     @Test
     void outputCountReadsCurrentSourcesAndGameModeIndependentlyOfInstabuild() throws Exception {
@@ -102,9 +196,9 @@ class PlayerRecipeModelTest {
         for (int tick = 0; tick < 20; tick++) {
             f.state.tick();
         }
-        final var snapshot = NativePlayerRecipeState.class.getDeclaredMethod("snapshot");
+        final var snapshot = NativePlayerRecipeState.class.getDeclaredMethod("snapshot", long.class);
         snapshot.setAccessible(true);
-        final var presentation = snapshot.invoke(f.state);
+        final var presentation = snapshot.invoke(f.state, 0L);
         final var state = presentation.getClass().getDeclaredMethod("state");
         state.setAccessible(true);
         final var creative = (PlayerInventoryUi.State) state.invoke(presentation);
@@ -114,7 +208,7 @@ class PlayerRecipeModelTest {
                 .get("#container_item_background_texture").getAsString());
         when(player.gameType()).thenReturn(GameType.Survival);
         f.state.tick();
-        final var survival = (PlayerInventoryUi.State) state.invoke(snapshot.invoke(f.state));
+        final var survival = (PlayerInventoryUi.State) state.invoke(snapshot.invoke(f.state, 0L));
         assertTrue(survival.cells().stream().allMatch(PlayerInventoryUi.Cell::disabled));
         assertEquals(creative.cells().getFirst().availability(), survival.cells().getFirst().availability());
     }
