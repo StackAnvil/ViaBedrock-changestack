@@ -220,6 +220,26 @@ class MovementEffectTimelineTest {
     }
 
     @Test
+    void swimProjectionKeepsTheFinalMarkerFrameAcrossRestoredEffectValues() {
+        final MovementEffectTimeline timeline = new MovementEffectTimeline();
+        timeline.completeFrame();
+        timeline.accept(new MovementEffect(1, 1, 1, 0, 0, 0, -1, 0));
+        final var retained = timeline.captureValues(1);
+        assertEquals(2F, timeline.swimSpeedMultiplier(1, true, 0));
+        assertEquals(1F, timeline.swimSpeedMultiplier(1, false, 0));
+        assertEquals(1F, timeline.swimSpeedMultiplier(2, true, 0));
+        assertFalse(timeline.hasDolphinBoost(1, 1));
+        assertEquals(2F, timeline.swimSpeedMultiplier(1, true, 1));
+        assertEquals(1F, timeline.swimSpeedMultiplier(1, true, 2));
+        timeline.clear();
+        assertEquals(1F, timeline.swimSpeedMultiplier(1, true, 0));
+        timeline.restoreValues(1, retained);
+        assertEquals(2F, timeline.swimSpeedMultiplier(1, true, 1));
+        timeline.accept(new MovementEffect(2, 0, -1, 0, 0, 0, -1, 0));
+        assertEquals(1F, timeline.swimSpeedMultiplier(2, true, 0));
+    }
+
+    @Test
     void keepsActorsAndEffectKindsIndependentAndClearsConnectionState() {
         final MovementEffectTimeline timeline = new MovementEffectTimeline();
         assertEquals(0, timeline.completeFrame());

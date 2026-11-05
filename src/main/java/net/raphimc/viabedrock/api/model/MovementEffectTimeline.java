@@ -161,6 +161,12 @@ public final class MovementEffectTimeline {
         return state != null && state.activeAt(completedFrame);
     }
 
+    /** Native SwimSpeedMultiplier uses marker presence, including the final zero-duration frame. */
+    public float swimSpeedMultiplier(final int entityId, final boolean swimming, final long completedFrame) {
+        final EffectState state = this.effects.getOrDefault(entityId, Map.of()).get(MovementEffectType.DOLPHIN_BOOST);
+        return swimming && state != null && state.presentAt(completedFrame) ? 2F : 1F;
+    }
+
     public boolean hasGeyserBoost(final int entityId) {
         return this.hasEffect(entityId, MovementEffectType.GEYSER_BOOST);
     }
