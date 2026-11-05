@@ -213,7 +213,7 @@ public abstract class Container {
         if (cursorBundle != null && ((button == 0 && !item.isEmpty()) || (button == 1 && item.isEmpty()))) {
             clickContext.snapshot(cursorBundle);
             if (button == 0) {
-                return cursorBundle.insert(container, bedrockSlot);
+                return cursorBundle.insert(container, bedrockSlot, cursorItem);
             }
             final BedrockItem extracted = cursorBundle.selectedItem(false);
             return container.canPlaceItem(bedrockSlot, extracted, extracted.amount())
@@ -223,7 +223,7 @@ public abstract class Container {
         if (slotBundle != null) {
             if (button == 0 && !cursorItem.isEmpty()) {
                 clickContext.snapshot(slotBundle);
-                return slotBundle.insert(clickContext.inventoryTracker.getHudContainer(), 0);
+                return slotBundle.insert(clickContext.inventoryTracker.getHudContainer(), 0, item);
             }
             if (button == 1 && cursorItem.isEmpty()) {
                 clickContext.snapshot(slotBundle);

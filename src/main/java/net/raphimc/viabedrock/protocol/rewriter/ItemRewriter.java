@@ -51,6 +51,7 @@ import com.viaversion.nbt.tag.ByteArrayTag;
 import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
+import net.raphimc.viabedrock.api.model.container.NativeStoragePolicy;
 import net.raphimc.viabedrock.api.model.container.RecipeIngredientMatcher;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.resourcepack.definition.ItemDefinitions;
@@ -850,6 +851,10 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
 
     public ItemRegistry getItemRegistry() {
         return this.registry;
+    }
+
+    public NativeStoragePolicy nativeStoragePolicy(final BedrockItem item) {
+        return this.registry.storagePolicy(item, new NativeRecipeRegistry(this.registry, this.user().get(BlockStateRewriter.class)), null);
     }
 
     /** Match network-loaded stack queries while their connection registry remains current. */

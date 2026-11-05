@@ -1,0 +1,397 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2026 RK_01/RaphiMC and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.protocol.storage;
+
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.NativeBundleActionSession;
+import net.raphimc.viabedrock.api.model.container.NativeStoragePolicy;
+import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
+import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.model.ItemRegistry;
+import net.raphimc.viabedrock.protocol.model.ItemStoragePolicy;
+import net.raphimc.viabedrock.protocol.model.ItemStorageProperties;
+import net.raphimc.viabedrock.protocol.model.NativeRecipeRegistry;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class NativeBundleActionSessionTest {
+
+    @Test
+    void defaultExtractionUsesLastPhysicalCellAndKeepsTakeForPartialCursorMerge() {
+        try (var f = new Fixture()) {
+            f.bundle.setItem(0, item(30031, 2, 100));
+            f.bundle.setItem(3, item(30032, 5, 103));
+            final var cursor = f.inventory.getHudContainer();
+            cursor.setItem(0, item(30032, 62, 200));
+            assertEquals(new NativeBundleActionSession.Outcome(true, 1), f.session().extractLast(cursor, 0, 0));
+            final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
+            assertEquals(2, take.count());
+            assertEquals(f.bundle.requestSlotInfo(3, 103), take.source());
+            assertEquals(cursor.requestSlotInfo(0, 200), take.destination());
+            assertEquals(item(30031, 2, 100), f.bundle.getItem(0));
+            assertEquals(item(30032, 3, -3), f.bundle.getItem(3));
+            f.requests.handleResponse(f.response(0, f.info(f.bundle, slot(3, 3, 303)), f.info(cursor, slot(0, 64, 304))));
+            assertEquals(item(30032, 3, 303), f.bundle.getItem(3));
+            assertEquals(item(30032, 64, 304), cursor.getItem(0));
+            assertFalse(f.requests.hasPending());
+            assertEquals(new NativeBundleActionSession.Outcome(false, 0), f.session().extractLast(cursor, 0, 0));
+            assertEquals(1, f.sent.size());
+        }
+    }
+
+    @Test
+    void insertionChainsPreparationAndSwapIdsAndReconcilesOutOfOrderResponses() {
+        try (var f = new Fixture()) {
+            f.bundle.setItem(0, item(30031, 2, 100));
+            f.bundle.setItem(2, item(30031, 3, 102));
+            f.bundle.setItem(3, item(30032, 1, 103));
+            f.player.setItem(10, item(30031, 4, 201));
+            assertEquals(new NativeBundleActionSession.Outcome(true, 4), f.session().insert(f.player, 10, null, 7));
+            assertEquals(List.of(-3, -5, -7, -9), f.sent.stream().map(ItemStackRequestInfo::requestId).toList());
+            final var merge = (ItemStackRequestAction.PlaceAction) f.sent.get(0).actions().getFirst();
+            assertEquals(f.bundle.requestSlotInfo(2, 102), merge.source());
+            assertEquals(f.bundle.requestSlotInfo(0, 100), merge.destination());
+            final var compact = (ItemStackRequestAction.PlaceAction) f.sent.get(1).actions().getFirst();
+            assertEquals(f.bundle.requestSlotInfo(3, 103), compact.source());
+            assertEquals(f.bundle.requestSlotInfo(1, 0), compact.destination());
+            final var insert = (ItemStackRequestAction.TakeAction) f.sent.get(2).actions().getFirst();
+            assertEquals(f.player.requestSlotInfo(10, 201), insert.source());
+            assertEquals(f.bundle.requestSlotInfo(0, -3), insert.destination());
+            final var swap = (ItemStackRequestAction.SwapAction) f.sent.get(3).actions().getFirst();
+            assertEquals(f.bundle.requestSlotInfo(0, -7), swap.source());
+            assertEquals(f.bundle.requestSlotInfo(1, -5), swap.destination());
+            assertEquals(-9, f.bundle.getItem(1).netId());
+            assertEquals(-7, f.player.getItem(10).netId());
+
+            f.requests.handleResponse(f.response(3, f.info(f.bundle, slot(0, 1, 304), slot(1, 9, 305))));
+            f.requests.handleResponse(f.response(2, f.info(f.bundle, slot(0, 9, 303)), f.info(f.player, slot(10, 0, 0))));
+            f.requests.handleResponse(f.response(1, f.info(f.bundle, slot(1, 1, 302), slot(3, 0, 0))));
+            assertTrue(f.requests.hasPending());
+            f.requests.handleResponse(f.response(0, f.info(f.bundle, slot(0, 5, 301), slot(2, 0, 0))));
+            assertFalse(f.requests.hasPending());
+            assertEquals(item(30032, 1, 304), f.bundle.getItem(0));
+            assertEquals(item(30031, 9, 305), f.bundle.getItem(1));
+            assertTrue(f.player.getItem(10).isEmpty());
+            assertEquals(42, f.player.getItem(9).tag().getInt("bundle_id"));
+        }
+    }
+
+    @Test
+    void extractionUsesPhysicalCellsAndChainsTheEmptiedSlotBeforeRejectionRestoresBothOwners() {
+        try (var f = new Fixture()) {
+            f.bundle.setItem(2, item(30031, 5, 102));
+            f.bundle.setItem(3, item(30032, 4, 103));
+            final var before = Arrays.stream(f.bundle.getItems()).map(BedrockItem::copy).toArray(BedrockItem[]::new);
+            final var cursor = f.inventory.getHudContainer();
+            assertEquals(new NativeBundleActionSession.Outcome(true, 2), f.session().extract(cursor, 0, 2, 0));
+            final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
+            assertEquals(f.bundle.requestSlotInfo(2, 102), take.source());
+            assertEquals(cursor.requestSlotInfo(0, 0), take.destination());
+            final var compact = (ItemStackRequestAction.TakeAction) f.sent.getLast().actions().getFirst();
+            assertEquals(f.bundle.requestSlotInfo(3, 103), compact.source());
+            assertEquals(f.bundle.requestSlotInfo(2, -3), compact.destination());
+            assertTrue(f.bundle.getItem(1).isEmpty());
+            assertEquals(-5, f.bundle.getItem(3).netId());
+            assertEquals(item(30031, 5, -3), cursor.getItem(0));
+            for (final var request : f.sent.reversed()) {
+                f.requests.handleResponse(rejected(request));
+            }
+            assertFalse(f.requests.hasPending());
+            assertArrayEquals(before, f.bundle.getItems());
+            assertTrue(cursor.getItem(0).isEmpty());
+        }
+    }
+
+    @Test
+    void extractionDoesNotRequireStorageWeightMetadata() {
+        try (var f = new Fixture()) {
+            final var definitions = mock(ItemRegistry.class);
+            when(definitions.storageProperties(any())).thenReturn(new ItemStorageProperties(true, null, null, 64));
+            when(f.items.getItemRegistry()).thenReturn(definitions);
+            f.bundle.setItem(2, item(30031, 5, 102));
+            assertEquals(new NativeBundleActionSession.Outcome(true, 1), f.session().extract(f.inventory.getHudContainer(), 0, 2, 0));
+            assertEquals(item(30031, 5, -3), f.inventory.getHudContainer().getItem(0));
+            assertInstanceOf(ItemStackRequestAction.TakeAction.class, f.sent.getFirst().actions().getFirst());
+        }
+    }
+
+    @Test
+    void rejectedIncomingItemStillSubmitsItsNativePreparationRequest() {
+        try (var f = new Fixture()) {
+            when(f.items.nativeStoragePolicy(any())).thenReturn(NativeStoragePolicy.bind(
+                    new ItemStoragePolicy(64, true, List.of(), List.of(Map.of("name", "test:stone"))), f.context, null));
+            f.bundle.setItem(2, item(30032, 3, 102));
+            f.player.setItem(10, item(30031, 4, 201));
+            assertEquals(new NativeBundleActionSession.Outcome(false, 1), f.session().insert(f.player, 10, null, 0));
+            assertEquals(item(30032, 3, -3), f.bundle.getItem(0));
+            assertEquals(item(30031, 4, 201), f.player.getItem(10));
+            assertInstanceOf(ItemStackRequestAction.PlaceAction.class, f.sent.getFirst().actions().getFirst());
+            f.requests.handleResponse(rejected(f.sent.getFirst()));
+            assertTrue(f.bundle.getItem(0).isEmpty());
+            assertEquals(item(30032, 3, 102), f.bundle.getItem(2));
+        }
+    }
+
+    @Test
+    void failedSubmissionRestoresTheCompletePhysicalPlanAndClearsPendingOwnership() {
+        try (var f = new Fixture()) {
+            f.bundle.setItem(2, item(30031, 5, 102));
+            f.bundle.setItem(3, item(30032, 4, 103));
+            final var before = Arrays.stream(f.bundle.getItems()).map(BedrockItem::copy).toArray(BedrockItem[]::new);
+            final var error = new IllegalStateException("submission failed");
+            f.packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenThrow(error);
+            assertSame(error, assertThrows(IllegalStateException.class,
+                    () -> f.session().extract(f.inventory.getHudContainer(), 0, 2, 0)));
+            assertArrayEquals(before, f.bundle.getItems());
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+            assertFalse(f.requests.hasPending());
+            assertFalse(f.requests.isPredictingClick());
+            assertTrue(f.requests.canStartRecipePlacement());
+        }
+    }
+
+    @Test
+    void unavailableStorageFiltersCannotFallBackToJavaAdmissionOrSubmitPreparation() {
+        try (var f = new Fixture()) {
+            when(f.items.nativeStoragePolicy(any())).thenReturn(null);
+            f.bundle.setItem(2, item(30032, 3, 102));
+            f.player.setItem(10, item(30031, 4, 201));
+            assertNull(f.session().insert(f.player, 10, null, 0));
+            assertTrue(f.bundle.getItem(0).isEmpty());
+            assertEquals(item(30032, 3, 102), f.bundle.getItem(2));
+            assertEquals(item(30031, 4, 201), f.player.getItem(10));
+            assertTrue(f.sent.isEmpty());
+            assertFalse(f.requests.hasPending());
+        }
+    }
+
+    @Test
+    void submissionFailurePreservesNewerAuthoritativeDynamicContents() {
+        try (var f = new Fixture()) {
+            f.bundle.setItem(2, item(30031, 5, 102));
+            f.packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
+                f.bundle.setItem(2, item(30032, 7, 700));
+                f.bundle.markServerUpdate();
+                throw new IllegalStateException("submission failed");
+            });
+            assertThrows(IllegalStateException.class, () -> f.session().extract(f.inventory.getHudContainer(), 0, 2, 0));
+            assertEquals(item(30032, 7, 700), f.bundle.getItem(2));
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+            assertFalse(f.requests.hasPending());
+            assertFalse(f.requests.isPredictingClick());
+        }
+    }
+
+    @Test
+    void submissionFailureAfterReopeningPreservesTheNewCraftingGrid() {
+        try (var f = new Fixture()) {
+            f.bundle.setItem(2, item(30031, 5, 102));
+            final var hud = f.inventory.getHudContainer();
+            f.packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
+                f.inventory.setCurrentContainerClosed(false);
+                f.inventory.setCurrentContainer(f.player);
+                hud.setItem(28, item(30032, 7, 700));
+                throw new IllegalStateException("submission failed");
+            });
+            assertThrows(IllegalStateException.class, () -> f.session().extract(hud, 28, 2, 0));
+            assertEquals(item(30032, 7, 700), hud.getItem(28));
+            assertEquals(item(30031, 5, 102), f.bundle.getItem(2));
+            assertFalse(f.requests.hasPending());
+            assertFalse(f.requests.isPredictingClick());
+        }
+    }
+
+    @Test
+    void lateAcceptedAndRejectedResponsesCannotOverwriteReplacementDynamicOwners() {
+        for (final boolean accepted : new boolean[]{false, true}) {
+            try (var f = new Fixture()) {
+                f.bundle.setItem(2, item(30031, 5, 102));
+                assertEquals(new NativeBundleActionSession.Outcome(true, 1), f.session().extract(f.inventory.getHudContainer(), 0, 2, 0));
+                final var replacement = new BundleContainer(f.user, f.bundle.getFullContainerName(0));
+                replacement.setItem(2, item(30032, 7, 999));
+                f.dynamic.put(replacement.getFullContainerName(0), replacement);
+                f.requests.handleResponse(accepted ? f.response(0, f.info(replacement, slot(2, 0, 0))) : rejected(f.sent.getFirst()));
+                assertEquals(item(30032, 7, 999), replacement.getItem(2));
+                assertFalse(f.requests.hasPending());
+            }
+        }
+    }
+
+    @Test
+    void retiredOpeningChangedRootAndUnconfirmedStacksCannotAllocateRequests() {
+        try (var f = new Fixture()) {
+            final var session = f.session();
+            f.player.setItem(10, item(30031, 5, -11));
+            assertNull(session.insert(f.player, 10, null, 0));
+            f.player.setItem(10, item(30031, 5, 201));
+            f.player.getItem(9).tag().putInt("bundle_id", 43);
+            assertNull(session.insert(f.player, 10, null, 0));
+            f.player.getItem(9).tag().putInt("bundle_id", 42);
+            f.inventory.setCurrentContainerClosed(false);
+            f.inventory.setCurrentContainer(f.player);
+            assertNull(session.insert(f.player, 10, null, 0));
+            assertTrue(f.sent.isEmpty());
+            assertFalse(f.requests.hasPending());
+            assertEquals(-3, f.requests.nextRequestId());
+        }
+    }
+
+    @Test
+    void authoritativeChangeDuringPlanningIsPreservedWithoutSubmittingPrediction() {
+        try (var f = new Fixture()) {
+            f.bundle.setItem(0, item(30031, 2, 100));
+            f.player.setItem(10, item(30031, 4, 201));
+            doAnswer(call -> {
+                f.player.setItem(10, item(30031, 9, 700));
+                f.player.markServerUpdate();
+                return true;
+            }).when(f.items).canMerge(any(), any());
+            assertNull(f.session().insert(f.player, 10, null, 0));
+            assertEquals(item(30031, 9, 700), f.player.getItem(10));
+            assertEquals(item(30031, 2, 100), f.bundle.getItem(0));
+            assertTrue(f.sent.isEmpty());
+            assertFalse(f.requests.hasPending());
+        }
+    }
+
+    private static ItemStackResponseSlotInfo slot(final int slot, final int amount, final int id) {
+        return new ItemStackResponseSlotInfo((byte) slot, (byte) slot, (byte) amount, id, "", null, 0);
+    }
+
+    private static ItemStackResponseInfo rejected(final ItemStackRequestInfo request) {
+        return new ItemStackResponseInfo(ItemStackNetResult.Error, request.requestId(), List.of());
+    }
+
+    private static BedrockItem item(final int type, final int amount, final int id) {
+        final var item = new BedrockItem(type, (short) 0, (byte) amount);
+        item.setNetId(id);
+        return item;
+    }
+
+    private static final class Fixture implements AutoCloseable {
+        private final UserConnection user = mock(UserConnection.class);
+        private final Map<Class<?>, Object> storage = new HashMap<>();
+        private final Map<FullContainerName, BundleContainer> dynamic = new HashMap<>();
+        private final MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class);
+        private final MockedStatic<ViaBedrock> viaBedrock = mockStatic(ViaBedrock.class);
+        private final ItemRewriter items = mock(ItemRewriter.class);
+        private final InventoryTracker inventory;
+        private final InventoryRequestTracker requests;
+        private final Container player;
+        private final BundleContainer bundle;
+        private final NativeRecipeRegistry context;
+        private final List<ItemStackRequestInfo> sent = new ArrayList<>();
+
+        private Fixture() {
+            when(this.user.get(any())).thenAnswer(call -> this.storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+            final var platform = mock(ViaBedrockPlatform.class);
+            when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+            this.viaBedrock.when(ViaBedrock::getPlatform).thenReturn(platform);
+            this.inventory = new InventoryTracker(this.user) {
+                @Override
+                public BundleContainer getDynamicContainer(final FullContainerName name) {
+                    return Fixture.this.dynamic.get(name);
+                }
+
+                @Override
+                public Container getContainerFromName(final FullContainerName name, final int slot) {
+                    return name.name() == ContainerEnumName.DynamicContainer ? Fixture.this.dynamic.get(name) : super.getContainerFromName(name, slot);
+                }
+            };
+            this.requests = new InventoryRequestTracker(this.user);
+            this.storage.put(InventoryTracker.class, this.inventory);
+            this.storage.put(InventoryRequestTracker.class, this.requests);
+            this.storage.put(ItemRewriter.class, this.items);
+            when(this.user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(true);
+            this.player = this.inventory.getInventoryContainer();
+            this.inventory.setCurrentContainer(this.player);
+            final var components = new CompoundTag();
+            final var policy = new CompoundTag();
+            policy.putInt("max_slots", 64);
+            policy.putByte("allow_nested_storage_items", (byte) 1);
+            policy.put("allowed_items", new ListTag<>(CompoundTag.class));
+            policy.put("banned_items", new ListTag<>(CompoundTag.class));
+            components.put("minecraft:storage_item", policy);
+            for (final var field : Map.of("minecraft:storage_weight_modifier", "weight_in_storage_item",
+                    "minecraft:storage_weight_limit", "max_weight_limit", "minecraft:bundle_interaction", "num_viewable_slots").entrySet()) {
+                final var value = new CompoundTag();
+                value.putInt(field.getValue(), field.getValue().equals("weight_in_storage_item") ? 4 : 64);
+                components.put(field.getKey(), value);
+            }
+            final var data = new CompoundTag();
+            data.put("components", components);
+            final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry("test:bundle", 30030, true, ItemVersion.DataDriven, data),
+                new ItemEntry("test:stone", 30031, true, ItemVersion.DataDriven, new CompoundTag()),
+                new ItemEntry("test:other", 30032, true, ItemVersion.DataDriven, new CompoundTag())});
+            this.context = new NativeRecipeRegistry(registry, mock(BlockStateRewriter.class));
+            when(this.items.getItemRegistry()).thenReturn(registry);
+            when(this.items.maxStackSize(any())).thenReturn(64);
+            when(this.items.nativeStoragePolicy(any())).thenAnswer(call -> registry.storagePolicy(call.getArgument(0), this.context, null));
+            when(this.items.recipeDescriptor(any())).thenAnswer(call -> registry.recipeDescriptor(call.getArgument(0), null));
+            when(this.items.canMerge(any(), any())).thenAnswer(call -> ((BedrockItem) call.getArgument(0)).identifier()
+                    == ((BedrockItem) call.getArgument(1)).identifier());
+            final var root = item(30030, 1, 99);
+            root.setTag(new CompoundTag());
+            root.tag().putInt("bundle_id", 42);
+            this.player.setItem(9, root);
+            this.bundle = new BundleContainer(this.user, new FullContainerName(ContainerEnumName.DynamicContainer, 42));
+            this.dynamic.put(this.bundle.getFullContainerName(0), this.bundle);
+            this.packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(this.user), any())).thenAnswer(call -> {
+                this.sent.addAll(List.of((ItemStackRequestInfo[]) call.getArgument(1)));
+                return null;
+            });
+        }
+
+        private NativeBundleActionSession session() {
+            final var session = NativeBundleActionSession.create(this.user, this.player, 9);
+            assertNotNull(session);
+            return session;
+        }
+
+        private ItemStackResponseContainerInfo info(final Container owner, final ItemStackResponseSlotInfo... slots) {
+            return new ItemStackResponseContainerInfo(owner.getFullContainerName(Byte.toUnsignedInt(slots[0].slot())), List.of(slots));
+        }
+
+        private ItemStackResponseInfo response(final int index, final ItemStackResponseContainerInfo... containers) {
+            return new ItemStackResponseInfo(ItemStackNetResult.Success, this.sent.get(index).requestId(), List.of(containers));
+        }
+
+        @Override
+        public void close() {
+            this.packets.close();
+            this.viaBedrock.close();
+        }
+    }
+
+}

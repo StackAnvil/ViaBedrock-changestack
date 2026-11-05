@@ -19,6 +19,23 @@ public final class NativeBundleTransferPlan {
 
     private NativeBundleTransferPlan() { }
 
+    /** Desktop default extraction uses one Take and returns its admission result. */
+    public static Result extractLast(final BedrockItem bundle, final BedrockItem[] contents,
+                                     final BedrockItem destination, final int destinationSlot, final Source source) {
+        final var state = new State(contents, destination, destinationSlot, source);
+        if (NativeItemStorageData.containerIdentity(bundle) == null) {
+            return state.result(false);
+        }
+        for (int slot = state.items.length - 1; slot >= 0; slot--) {
+            final var item = state.items[slot];
+            // A defined zero-count stack is not the native empty singleton. It must not expose an earlier item.
+            if (item.amount() != 0 || item.definition() != null || item.identifier() != 0 && item.identifier() != -1) {
+                return state.result(state.transfer(Kind.TAKE, Slot.bundle(slot), state.external, item.amount(), false));
+            }
+        }
+        return state.result(false);
+    }
+
     public static Result extract(final BedrockItem bundle, final BedrockItem[] contents,
                                  final BedrockItem destination, final int destinationSlot,
                                  final int selectedSlot, final Source source) {
@@ -163,7 +180,7 @@ public final class NativeBundleTransferPlan {
 
         private State(final BedrockItem[] contents, final BedrockItem outside,
                       final int externalSlot, final Source source) {
-            if (contents.length == 0 || contents.length > 256) {
+            if (contents.length > 256) {
                 throw new IllegalArgumentException("Unsupported native dynamic container size");
             }
             this.items = Arrays.stream(contents).map(BedrockItem::copy).toArray(BedrockItem[]::new);

@@ -23,6 +23,75 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeBundleTransferPlanTest {
 
     @Test
+    void defaultExtractionTakesTheLastPhysicalEntryAndKeepsTakeWhenMerging() {
+        final var bundle = item(1001, 1, 99);
+        bundle.setTag(new CompoundTag());
+        bundle.tag().putInt("bundle_id", 42);
+        final var contents = new BedrockItem[]{item(31, 2, 100), BedrockItem.empty(), item(44, 5, 102), BedrockItem.empty()};
+        for (final int held : new int[]{0, 62}) {
+            final var result = NativeBundleTransferPlan.extractLast(bundle, contents, item(44, held, held == 0 ? 0 : 200), 5,
+                    new FixtureSource(new JsonObject()));
+            assertTrue(result.successful());
+            assertEquals(1, result.transfers().size());
+            final var transfer = result.transfers().getFirst();
+            assertEquals(NativeBundleTransferPlan.Kind.TAKE, transfer.kind());
+            assertEquals(new NativeBundleTransferPlan.Slot(true, 2), transfer.source());
+            assertEquals(new NativeBundleTransferPlan.Slot(false, 5), transfer.destination());
+            assertEquals(held == 0 ? 5 : 2, transfer.count());
+            assertEquals(contents[0], result.contents().getFirst());
+            assertTrue(result.contents().get(1).isEmpty());
+            assertEquals(5, contents[2].amount());
+        }
+    }
+
+    @Test
+    void defaultExtractionReturnsFailureWhenTheDestinationCannotAcceptItsLastEntry() {
+        final var bundle = item(1001, 1, 99);
+        bundle.setTag(new CompoundTag());
+        bundle.tag().putInt("bundle_id", 42);
+        final var contents = new BedrockItem[]{item(31, 2, 100), item(44, 5, 101)};
+        for (final var destination : List.of(item(44, 64, 200), item(55, 1, 201))) {
+            final var result = NativeBundleTransferPlan.extractLast(bundle, contents, destination, 5, new FixtureSource(new JsonObject()));
+            assertFalse(result.successful());
+            assertTrue(result.transfers().isEmpty());
+            assertEquals(List.of(contents), result.contents());
+            assertEquals(destination, result.external());
+        }
+    }
+
+    @Test
+    void defaultExtractionDistinguishesZeroCountDefinitionsFromUserdataOnlyEmptySlots() {
+        final var bundle = item(1001, 1, 99);
+        bundle.setTag(new CompoundTag());
+        bundle.tag().putInt("bundle_id", 42);
+        final var zero = new BedrockItem(44, (short) 0, (byte) 0);
+        final var contents = new BedrockItem[]{item(31, 2, 100), zero, BedrockItem.empty()};
+        final var result = NativeBundleTransferPlan.extractLast(bundle, contents, BedrockItem.empty(), 5, new FixtureSource(new JsonObject()));
+        assertFalse(result.successful());
+        assertTrue(result.transfers().isEmpty());
+        assertEquals(List.of(contents), result.contents());
+        final var userdataOnly = BedrockItem.empty();
+        userdataOnly.setTag(new CompoundTag());
+        contents[1] = userdataOnly;
+        final var withoutDefinition = NativeBundleTransferPlan.extractLast(bundle, contents, BedrockItem.empty(), 5, new FixtureSource(new JsonObject()));
+        assertTrue(withoutDefinition.successful());
+        assertEquals(new NativeBundleTransferPlan.Slot(true, 0), withoutDefinition.transfers().getFirst().source());
+        assertEquals(2, withoutDefinition.external().amount());
+    }
+
+    @Test
+    void emptyPhysicalContainersHaveNoDefaultTransfer() {
+        final var bundle = item(1001, 1, 99);
+        bundle.setTag(new CompoundTag());
+        bundle.tag().putInt("bundle_id", 42);
+        for (final var contents : List.of(new BedrockItem[0], new BedrockItem[]{BedrockItem.empty(), BedrockItem.empty()})) {
+            final var result = NativeBundleTransferPlan.extractLast(bundle, contents, BedrockItem.empty(), 5, new FixtureSource(new JsonObject()));
+            assertFalse(result.successful());
+            assertTrue(result.transfers().isEmpty());
+        }
+    }
+
+    @Test
     void presentNonIntegerBundleIdentityCanInsertIntoItsZeroContainer() {
         final var bundle = item(1001, 1, 99);
         bundle.setTag(new CompoundTag());
