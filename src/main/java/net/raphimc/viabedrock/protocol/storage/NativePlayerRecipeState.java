@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.NativeBundleInputSession;
+import net.raphimc.viabedrock.api.model.container.NativeBundleActionSession;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCrafting;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
@@ -251,16 +252,16 @@ public final class NativePlayerRecipeState extends StoredObject {
     }
 
     /** Refresh before admitting a command: an older preview cannot authorize a changed source or opening. */
-    public boolean handleBundleAction(final NativeBundleAction action) {
+    public NativeBundleActionSession.Outcome handleBundleAction(final NativeBundleAction action) {
         this.tick();
         final var message = this.publication();
         if (!this.actionsEnabled() || !action.belongsTo(message, this.lastRequest) || !this.canRequest(message)) {
-            return false;
+            return null;
         }
         this.lastRequest = action.request();
         final var result = this.bundleInputs == null ? null : this.bundleInputs.execute(action);
         if (result == null) {
-            return false;
+            return null;
         }
         this.presentationDirty = true;
         final var inventory = this.user().get(InventoryTracker.class);
@@ -268,7 +269,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         if (inventory.getCurrentContainer() != inventory.getInventoryContainer()) {
             PacketFactory.sendJavaContainerSetContent(this.user(), inventory.getInventoryContainer());
         }
-        return result.successful();
+        return result;
     }
 
     /** Refresh before admitting a command: an older preview cannot authorize a changed source or opening. */

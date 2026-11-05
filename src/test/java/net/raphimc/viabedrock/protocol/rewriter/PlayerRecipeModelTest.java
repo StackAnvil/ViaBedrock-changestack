@@ -143,7 +143,7 @@ class PlayerRecipeModelTest {
                 assertArrayEquals(previewBytes(before.items().get(index)), previewBytes(after.items().get(index)));
             }
             assertSame(after, sent.getLast());
-            assertFalse(state.handleBundleAction(new NativeBundleAction(before.menuId(), before.opening(), before.generation(), before.revision(),
+            assertNull(state.handleBundleAction(new NativeBundleAction(before.menuId(), before.opening(), before.generation(), before.revision(),
                     1, "inventory_items", 1, NativeBundleAction.Kind.SECONDARY, 2)));
             Mockito.verify(user.get(InventoryRequestTracker.class), never()).nextRequestId();
         }

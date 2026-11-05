@@ -10,8 +10,10 @@ import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import net.raphimc.viabedrock.api.model.NativeBundleResult;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.NativeBundleActionSession;
 import net.raphimc.viabedrock.api.model.container.NativeBundleInputSession;
@@ -203,26 +205,49 @@ class NativeBundleActionSessionTest {
         try (var f = new Fixture()) {
             f.inventory.getHudContainer().setItem(0, item(30031, 5, 201));
             final var published = f.publication();
-            final var state = spy(new NativePlayerRecipeState(f.user));
-            doNothing().when(state).tick();
-            doReturn(true).when(state).actionsEnabled();
-            doReturn(published).when(state).publication();
-            when(f.user.get(PlayerInventoryScreenTracker.class).acknowledgedContainer(published.opening())).thenReturn(f.player);
-            for (final var field : Map.of("context", mock(PlayerRecipeContext.class), "opening", published.opening(),
-                    "bundleInputs", NativeBundleInputSession.capture(f.user, published)).entrySet()) {
-                final var target = NativePlayerRecipeState.class.getDeclaredField(field.getKey());
-                target.setAccessible(true);
-                target.set(state, field.getValue());
-            }
+            final var state = f.state(published);
             final var first = action(published, 1, "inventory_items", 0, NativeBundleAction.Kind.PRIMARY, 2);
-            assertTrue(state.handleBundleAction(first));
+            assertEquals(new NativeBundleActionSession.Outcome(true, 1), state.handleBundleAction(first));
             f.requests.handleResponse(rejected(f.sent.getFirst()));
-            assertFalse(state.handleBundleAction(first));
+            assertNull(state.handleBundleAction(first));
             assertFalse(state.handleAction(new NativePlayerInventoryAction(published.menuId(), published.opening(), published.generation(),
                     published.revision(), 1, NativePlayerInventoryAction.Kind.SEARCH, -1, "stale", null)));
             assertEquals(1, f.sent.size());
-            assertTrue(state.handleBundleAction(action(published, 2, "inventory_items", 0, NativeBundleAction.Kind.PRIMARY, 2)));
+            assertEquals(new NativeBundleActionSession.Outcome(true, 1), state.handleBundleAction(action(published, 2, "inventory_items", 0, NativeBundleAction.Kind.PRIMARY, 2)));
             assertEquals(2, f.sent.size());
+        }
+    }
+
+    @Test
+    void operationRepliesKeepFailedInsertionAudibleButStaleInputAndFailedExtractionSilent() throws Exception {
+        for (final var kind : NativeBundleAction.Kind.values()) {
+            for (final boolean successful : new boolean[]{false, true}) {
+                try (var f = new Fixture()) {
+                    if (kind == NativeBundleAction.Kind.PRIMARY) {
+                        f.inventory.getHudContainer().setItem(0, item(30031, 5, 201));
+                        if (!successful) {
+                            when(f.items.nativeStoragePolicy(any())).thenReturn(NativeStoragePolicy.bind(
+                                    new ItemStoragePolicy(64, true, List.of(), List.of(Map.of("name", "test:stone"))), f.context, null));
+                        }
+                    } else if (successful) {
+                        f.bundle.setItem(3, item(30031, 5, 103));
+                    }
+                    final var published = f.publication();
+                    final var state = f.state(published);
+                    final var command = action(published, 1, "inventory_items", 0, kind, 2);
+                    final var outcome = state.handleBundleAction(command);
+                    assertNotNull(outcome);
+                    final var reply = NativeBundleResult.reply(command, 12, outcome.successful());
+                    assertEquals(successful, reply.result().accepted());
+                    assertEquals(kind == NativeBundleAction.Kind.PRIMARY
+                            ? successful ? "bundle.insert" : "bundle.insert_fail" : successful ? "bundle.remove_one" : "", reply.sound().event());
+                    assertEquals(new NativePlayerInventoryResult(7, published.generation(), 1, 12, successful), reply.result());
+                    assertNull(state.handleBundleAction(command));
+                    final var stale = NativeBundleResult.reply(command, 12, null);
+                    assertFalse(stale.result().accepted());
+                    assertEquals(NativeBundleResult.Sound.NONE, stale.sound());
+                }
+            }
         }
     }
 
@@ -555,6 +580,21 @@ class NativeBundleActionSessionTest {
                 this.sent.addAll(List.of((ItemStackRequestInfo[]) call.getArgument(1)));
                 return null;
             });
+        }
+
+        private NativePlayerRecipeState state(final NativePlayerInventoryMessage published) throws Exception {
+            final var state = spy(new NativePlayerRecipeState(this.user));
+            doNothing().when(state).tick();
+            doReturn(true).when(state).actionsEnabled();
+            doReturn(published).when(state).publication();
+            when(this.user.get(PlayerInventoryScreenTracker.class).acknowledgedContainer(published.opening())).thenReturn(this.player);
+            for (final var field : Map.of("context", mock(PlayerRecipeContext.class), "opening", published.opening(),
+                    "bundleInputs", NativeBundleInputSession.capture(this.user, published)).entrySet()) {
+                final var target = NativePlayerRecipeState.class.getDeclaredField(field.getKey());
+                target.setAccessible(true);
+                target.set(state, field.getValue());
+            }
+            return state;
         }
 
         private NativeBundleActionSession session() {

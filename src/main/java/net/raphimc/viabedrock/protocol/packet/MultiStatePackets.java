@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import net.raphimc.viabedrock.api.model.NativeBundleResult;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.protocol.storage.NativePlayerRecipeState;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
@@ -224,13 +225,18 @@ public final class MultiStatePackets {
             if (state != null && state.actionsEnabled()) {
                 try {
                     final var action = wrapper.read(NativeBundleAction.TYPE);
-                    final boolean accepted = state.handleBundleAction(action);
+                    final var outcome = state.handleBundleAction(action);
                     state.tick();
                     final var message = state.publication();
                     final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
-                    result.write(Types.STRING, NativePlayerInventoryResult.CHANNEL);
-                    result.write(NativePlayerInventoryResult.TYPE, new NativePlayerInventoryResult(action.opening(), action.generation(),
-                            action.request(), message == null ? 0 : message.revision(), accepted));
+                    final var reply = NativeBundleResult.reply(action, message == null ? 0 : message.revision(), outcome == null ? null : outcome.successful());
+                    if (wrapper.user().get(ChannelStorage.class).hasChannel(NativeBundleResult.CHANNEL)) {
+                        result.write(Types.STRING, NativeBundleResult.CHANNEL);
+                        result.write(NativeBundleResult.TYPE, reply);
+                    } else {
+                        result.write(Types.STRING, NativePlayerInventoryResult.CHANNEL);
+                        result.write(NativePlayerInventoryResult.TYPE, reply.result());
+                    }
                     result.send(BedrockProtocol.class);
                 } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
                     // Invalid bundle inputs cannot choose another opening's sources.
