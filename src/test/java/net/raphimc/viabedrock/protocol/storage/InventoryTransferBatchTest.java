@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
@@ -22,6 +23,8 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.types.inventory.ItemStackResponseType;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -249,7 +252,19 @@ class InventoryTransferBatchTest {
     }
 
     private static ItemStackResponseInfo rejected(final InventoryRequestStorage request) {
-        return new ItemStackResponseInfo(ItemStackNetResult.Error, request.requestInfo().requestId(), List.of());
+        // BDS 1.26.60.6 returns status 49 without the optional container list.
+        final var wire = Unpooled.buffer();
+        try {
+            wire.writeByte(49);
+            BedrockTypes.VAR_INT.write(wire, request.requestInfo().requestId());
+            wire.writeBoolean(false);
+            final var response = new ItemStackResponseType().read(wire);
+            assertNull(response.containers());
+            assertFalse(wire.isReadable());
+            return response;
+        } finally {
+            wire.release();
+        }
     }
 
     private static BedrockItem item(final int amount, final int id) {

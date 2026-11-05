@@ -710,6 +710,9 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     private BufferedTransferResponse captureTransferResponse(final ItemStackResponseInfo response) {
+        if (response.result() != ItemStackNetResult.Success) {
+            return new BufferedTransferResponse(response, Map.of());
+        }
         final InventoryTracker inventory = this.user().get(InventoryTracker.class);
         final Map<Container, Long> revisions = new HashMap<>();
         for (final var info : response.containers()) {
@@ -996,6 +999,9 @@ public class InventoryRequestTracker extends StoredObject {
     private record BufferedTransferResponse(ItemStackResponseInfo response, Map<Container, Long> revisions) {
 
         private ItemStackResponseInfo current(final InventoryTracker inventory) {
+            if (this.response.result() != ItemStackNetResult.Success) {
+                return this.response;
+            }
             final List<ItemStackResponseContainerInfo> containers = this.response.containers().stream().map(info ->
                     new ItemStackResponseContainerInfo(info.containerName(), info.slots().stream().filter(slot -> {
                         final var owner = inventory.getContainerFromName(info.containerName(), Byte.toUnsignedInt(slot.slot()));
