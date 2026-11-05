@@ -9,10 +9,16 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.NativeBundleActionSession;
+import net.raphimc.viabedrock.api.model.container.NativeBundleInputSession;
 import net.raphimc.viabedrock.api.model.container.NativeStoragePolicy;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -25,6 +31,7 @@ import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.ItemStoragePolicy;
 import net.raphimc.viabedrock.protocol.model.ItemStorageProperties;
 import net.raphimc.viabedrock.protocol.model.NativeRecipeRegistry;
+import net.raphimc.viabedrock.protocol.model.PlayerRecipeContext;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
@@ -46,6 +53,178 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class NativeBundleActionSessionTest {
+
+    @Test
+    void workbenchInputsRetainSparseNativeSlotsThroughPredictionAndRejection() {
+        for (final boolean rootOnCursor : new boolean[]{false, true}) {
+            try (var f = new Fixture()) {
+                final var root = f.player.getItem(9);
+                f.player.setItem(9, BedrockItem.empty());
+                f.inventory.setCurrentContainerClosed(false);
+                final var table = new CraftingTableContainer(f.user, (byte) 5, null, null);
+                f.inventory.setCurrentContainer(table);
+                final var cursor = f.inventory.getHudContainer();
+                table.setItem(32, rootOnCursor ? item(30031, 5, 201) : root);
+                cursor.setItem(0, rootOnCursor ? root : item(30031, 5, 201));
+                final var published = f.publication();
+                final var input = NativeBundleInputSession.capture(f.user, published);
+                assertNotNull(input);
+                assertEquals(new NativeBundleActionSession.Outcome(true, 1), input.execute(action(published, 1,
+                        "crafting_input_items", 0, NativeBundleAction.Kind.PRIMARY, 2)));
+                final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
+                assertEquals(rootOnCursor ? table.requestSlotInfo(32, 201) : cursor.requestSlotInfo(0, 201), take.source());
+                assertEquals(item(30031, 5, -3), f.bundle.getItem(0));
+                f.requests.handleResponse(rejected(f.sent.getFirst()));
+                assertEquals(rootOnCursor ? item(30031, 5, 201) : root, table.getItem(32));
+                assertEquals(rootOnCursor ? root : item(30031, 5, 201), cursor.getItem(0));
+                assertTrue(f.bundle.getItem(0).isEmpty());
+            }
+        }
+    }
+
+    @Test
+    void publishedPrimaryInputChoosesTheCanonicalRootInEitherCursorDirection() {
+        for (final boolean rootOnCursor : new boolean[]{false, true}) {
+            try (var f = new Fixture()) {
+                final var cursor = f.inventory.getHudContainer();
+                if (rootOnCursor) {
+                    cursor.setItem(0, f.player.getItem(9));
+                    f.player.setItem(9, BedrockItem.empty());
+                    f.player.setItem(10, item(30031, 5, 201));
+                } else {
+                    cursor.setItem(0, item(30031, 5, 201));
+                }
+                final var published = f.publication();
+                final var input = NativeBundleInputSession.capture(f.user, published);
+                assertNotNull(input);
+                final var result = input.execute(action(published, 1, "inventory_items", rootOnCursor ? 1 : 0, NativeBundleAction.Kind.PRIMARY, 2));
+                assertEquals(new NativeBundleActionSession.Outcome(true, 1), result);
+                final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
+                assertEquals(rootOnCursor ? f.player.requestSlotInfo(10, 201) : cursor.requestSlotInfo(0, 201), take.source());
+                assertEquals(f.bundle.requestSlotInfo(0, 0), take.destination());
+                assertEquals(item(30031, 5, -3), f.bundle.getItem(0));
+                assertFalse(input.current());
+            }
+        }
+    }
+
+    @Test
+    void publishedSecondaryInputUsesDefaultExtractionAndRequiresHoverForAnEmptyCursor() {
+        for (final boolean rootOnCursor : new boolean[]{false, true}) {
+            try (var f = new Fixture()) {
+                final var cursor = f.inventory.getHudContainer();
+                f.bundle.setItem(3, item(30032, 5, 103));
+                if (rootOnCursor) {
+                    cursor.setItem(0, f.player.getItem(9));
+                    f.player.setItem(9, BedrockItem.empty());
+                }
+                final var published = f.publication();
+                final var input = NativeBundleInputSession.capture(f.user, published);
+                assertNotNull(input);
+                if (!rootOnCursor) {
+                    assertNull(input.execute(action(published, 1, "inventory_items", 0, NativeBundleAction.Kind.SECONDARY, 0)));
+                    assertTrue(f.sent.isEmpty());
+                }
+                assertEquals(new NativeBundleActionSession.Outcome(true, 1), input.execute(action(published, 2,
+                        "inventory_items", rootOnCursor ? 1 : 0, NativeBundleAction.Kind.SECONDARY, rootOnCursor ? 0 : 2)));
+                final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
+                assertEquals(f.bundle.requestSlotInfo(3, 103), take.source());
+                assertEquals(rootOnCursor ? f.player.requestSlotInfo(10, 0) : cursor.requestSlotInfo(0, 0), take.destination());
+            }
+        }
+    }
+
+    @Test
+    void dynamicChangesAndReplacementOwnersRetirePublishedInputWithoutChangingTheRootStack() {
+        for (final int change : new int[]{0, 1, 2}) {
+            try (var f = new Fixture()) {
+                f.inventory.getHudContainer().setItem(0, item(30031, 5, 201));
+                final var root = f.player.getItem(9).copy();
+                final var published = f.publication();
+                final var input = NativeBundleInputSession.capture(f.user, published);
+                assertNotNull(input);
+                assertTrue(input.current());
+                switch (change) {
+                    case 0 -> f.bundle.setItem(3, item(30032, 5, 103));
+                    case 1 -> f.bundle.markServerUpdate();
+                    case 2 -> f.dynamic.put(f.bundle.getFullContainerName(0), new BundleContainer(f.user, f.bundle.getFullContainerName(0)));
+                    default -> throw new AssertionError();
+                }
+                assertEquals(root, f.player.getItem(9));
+                assertFalse(input.current());
+                assertNull(input.execute(action(published, 1, "inventory_items", 0, NativeBundleAction.Kind.PRIMARY, 2)));
+                assertTrue(f.sent.isEmpty());
+            }
+        }
+    }
+
+    @Test
+    void nestedContentChangesAndNewlyArrivingModelsInvalidateThePublishedSourceSnapshot() {
+        try (var f = new Fixture()) {
+            final var child = item(30030, 1, 88);
+            child.setTag(new CompoundTag());
+            child.tag().putInt("bundle_id", 43);
+            f.bundle.setItem(0, child);
+            final var nested = new BundleContainer(f.user, new FullContainerName(ContainerEnumName.DynamicContainer, 43));
+            f.dynamic.put(nested.getFullContainerName(0), nested);
+            final var input = NativeBundleInputSession.capture(f.user, f.publication());
+            assertNotNull(input);
+            assertTrue(input.current());
+            nested.setItem(1, item(30031, 2, 301));
+            assertFalse(input.current());
+            f.dynamic.remove(f.bundle.getFullContainerName(0));
+            final var absent = NativeBundleInputSession.capture(f.user, f.publication());
+            assertNotNull(absent);
+            assertTrue(absent.current());
+            f.dynamic.put(f.bundle.getFullContainerName(0), f.bundle);
+            assertFalse(absent.current());
+        }
+    }
+
+    @Test
+    void unpublishedCollectionsAndOldOpeningScopesCannotSelectInventoryItems() {
+        try (var f = new Fixture()) {
+            f.inventory.getHudContainer().setItem(0, item(30031, 5, 201));
+            final var published = f.publication();
+            final var input = NativeBundleInputSession.capture(f.user, published);
+            assertNotNull(input);
+            assertNull(input.execute(action(published, 1, "recipe_book", 0, NativeBundleAction.Kind.PRIMARY, 2)));
+            assertNull(input.execute(action(published, 1, "inventory_items", 27, NativeBundleAction.Kind.PRIMARY, 2)));
+            f.inventory.setCurrentContainerClosed(false);
+            f.inventory.setCurrentContainer(f.player);
+            assertFalse(input.current());
+            assertNull(input.execute(action(published, 1, "inventory_items", 0, NativeBundleAction.Kind.PRIMARY, 2)));
+            assertTrue(f.sent.isEmpty());
+        }
+    }
+
+    @Test
+    void bundleAndRecipeCommandsShareOneMonotonicRequestSequence() throws Exception {
+        try (var f = new Fixture()) {
+            f.inventory.getHudContainer().setItem(0, item(30031, 5, 201));
+            final var published = f.publication();
+            final var state = spy(new NativePlayerRecipeState(f.user));
+            doNothing().when(state).tick();
+            doReturn(true).when(state).actionsEnabled();
+            doReturn(published).when(state).publication();
+            when(f.user.get(PlayerInventoryScreenTracker.class).acknowledgedContainer(published.opening())).thenReturn(f.player);
+            for (final var field : Map.of("context", mock(PlayerRecipeContext.class), "opening", published.opening(),
+                    "bundleInputs", NativeBundleInputSession.capture(f.user, published)).entrySet()) {
+                final var target = NativePlayerRecipeState.class.getDeclaredField(field.getKey());
+                target.setAccessible(true);
+                target.set(state, field.getValue());
+            }
+            final var first = action(published, 1, "inventory_items", 0, NativeBundleAction.Kind.PRIMARY, 2);
+            assertTrue(state.handleBundleAction(first));
+            f.requests.handleResponse(rejected(f.sent.getFirst()));
+            assertFalse(state.handleBundleAction(first));
+            assertFalse(state.handleAction(new NativePlayerInventoryAction(published.menuId(), published.opening(), published.generation(),
+                    published.revision(), 1, NativePlayerInventoryAction.Kind.SEARCH, -1, "stale", null)));
+            assertEquals(1, f.sent.size());
+            assertTrue(state.handleBundleAction(action(published, 2, "inventory_items", 0, NativeBundleAction.Kind.PRIMARY, 2)));
+            assertEquals(2, f.sent.size());
+        }
+    }
 
     @Test
     void defaultExtractionUsesLastPhysicalCellAndKeepsTakeForPartialCursorMerge() {
@@ -289,6 +468,11 @@ class NativeBundleActionSessionTest {
         return new ItemStackResponseSlotInfo((byte) slot, (byte) slot, (byte) amount, id, "", null, 0);
     }
 
+    private static NativeBundleAction action(final NativePlayerInventoryMessage message, final long request, final String collection,
+                                              final int index, final NativeBundleAction.Kind kind, final int tooltipMode) {
+        return new NativeBundleAction(message.menuId(), message.opening(), message.generation(), message.revision(), request, collection, index, kind, tooltipMode);
+    }
+
     private static ItemStackResponseInfo rejected(final ItemStackRequestInfo request) {
         return new ItemStackResponseInfo(ItemStackNetResult.Error, request.requestId(), List.of());
     }
@@ -308,7 +492,7 @@ class NativeBundleActionSessionTest {
         private final ItemRewriter items = mock(ItemRewriter.class);
         private final InventoryTracker inventory;
         private final InventoryRequestTracker requests;
-        private final Container player;
+        private final InventoryContainer player;
         private final BundleContainer bundle;
         private final NativeRecipeRegistry context;
         private final List<ItemStackRequestInfo> sent = new ArrayList<>();
@@ -377,6 +561,15 @@ class NativeBundleActionSessionTest {
             final var session = NativeBundleActionSession.create(this.user, this.player, 9);
             assertNotNull(session);
             return session;
+        }
+
+        private NativePlayerInventoryMessage publication() {
+            final var message = mock(NativePlayerInventoryMessage.class);
+            when(message.menuId()).thenReturn(Byte.toUnsignedInt(this.inventory.getCurrentContainer().javaContainerId()));
+            when(message.opening()).thenReturn(7L);
+            when(message.generation()).thenReturn(this.inventory.currentContainerGeneration());
+            when(message.revision()).thenReturn(11L);
+            return message;
         }
 
         private ItemStackResponseContainerInfo info(final Container owner, final ItemStackResponseSlotInfo... slots) {

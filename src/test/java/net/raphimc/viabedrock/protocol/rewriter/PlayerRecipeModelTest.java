@@ -10,17 +10,30 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.util.GsonUtil;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.data.FullMappings;
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import io.netty.buffer.Unpooled;
+import io.netty.buffer.ByteBufUtil;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
+import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.protocol.model.InventoryOptions;
+import net.raphimc.viabedrock.protocol.model.ItemStorageProperties;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.storage.InventoryOptionsStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.NativePlayerRecipeState;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
@@ -65,6 +78,76 @@ import static org.mockito.Mockito.*;
 class PlayerRecipeModelTest {
 
     private static final int IDENTIFIER = 30001;
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void dynamicBundleContentsRefreshTheInputRevisionWhenRecipePresentationIsUnchanged() throws Exception {
+        final var f = installed(false, false);
+        final var user = f.context.items.user();
+        final var inventory = f.context.inventory.inventory();
+        final var registry = spy(f.context.items.getItemRegistry());
+        doReturn(new ItemStorageProperties(true, 4, 64, 12)).when(registry)
+                .storageProperties(argThat((BedrockItem item) -> item.identifier() == 30010));
+        doReturn(registry).when(f.context.items).getItemRegistry();
+        final var preview = javaItem();
+        doAnswer(call -> preview.copy()).when(f.context.items).javaItem(any(BedrockItem.class));
+        final var session = mock(GameSessionStorage.class);
+        when(session.isInventoryServerAuthoritative()).thenReturn(true);
+        when(session.getLevelGameType()).thenReturn(GameType.Survival);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
+        when(resources.getTexts().translate(anyString())).thenAnswer(call -> call.getArgument(0));
+        when(resources.getJsonUiProgram()).thenReturn(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        when(user.get(ResourcePackStorage.class)).thenReturn(resources);
+        final var root = new BedrockItem(30010, (short) 0, (byte) 1);
+        root.setNetId(55);
+        root.setTag(new CompoundTag());
+        root.tag().putInt("bundle_id", 42);
+        inventory.getInventoryContainer().setItem(10, root);
+        final var name = new FullContainerName(ContainerEnumName.DynamicContainer, 42);
+        final var bundle = new BundleContainer(user, name);
+        final var dynamic = InventoryTracker.class.getDeclaredField("dynamicContainerRegistry");
+        dynamic.setAccessible(true);
+        ((Map<FullContainerName, BundleContainer>) dynamic.get(inventory)).put(name, bundle);
+        final var state = spy(f.state);
+        doReturn(true).when(state).actionsEnabled();
+        when(user.get(NativePlayerRecipeState.class)).thenReturn(state);
+        final var advertised = NativePlayerRecipeState.class.getDeclaredField("actionsAdvertised");
+        advertised.setAccessible(true);
+        advertised.setBoolean(state, true);
+        final List<NativePlayerInventoryMessage> sent = new ArrayList<>();
+        try (var packets = mockStatic(PacketWrapper.class);
+             var output = mockStatic(PacketFactory.class)) {
+            final var packet = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(any(PacketType.class), eq(user))).thenReturn(packet);
+            doAnswer(call -> {
+                sent.add(call.getArgument(1));
+                return null;
+            }).when(packet).write(eq(NativePlayerInventoryMessage.TYPE), any());
+            f.screens.request(new PlayerInventoryScreenRequest(1, true));
+            f.acknowledge();
+            for (int tick = 0; tick < 20; tick++) {
+                state.tick();
+            }
+            final var before = state.publication();
+            assertNotNull(before);
+            state.tick();
+            assertSame(before, state.publication());
+            bundle.setItem(3, new BedrockItem(IDENTIFIER, (short) 0, (byte) 2));
+            state.tick();
+            final var after = state.publication();
+            assertTrue(after.revision() > before.revision());
+            assertEquals(before.snapshot(), after.snapshot());
+            assertEquals(before.items().keySet(), after.items().keySet());
+            for (final int index : before.items().keySet()) {
+                assertArrayEquals(previewBytes(before.items().get(index)), previewBytes(after.items().get(index)));
+            }
+            assertSame(after, sent.getLast());
+            assertFalse(state.handleBundleAction(new NativeBundleAction(before.menuId(), before.opening(), before.generation(), before.revision(),
+                    1, "inventory_items", 1, NativeBundleAction.Kind.SECONDARY, 2)));
+            Mockito.verify(user.get(InventoryRequestTracker.class), never()).nextRequestId();
+        }
+    }
 
     @Test
     void lockedUnavailableSelectionPublishesOnlyGhostsAndKeepsThemThroughSearchUntilReopening() throws Exception {
@@ -594,6 +677,16 @@ class PlayerRecipeModelTest {
         lookup.setAccessible(true);
         lookup.set(data, mock(FullMappings.class));
         return new StructuredItem(1, 1, data);
+    }
+
+    private static byte[] previewBytes(final Item item) {
+        final var buffer = Unpooled.buffer();
+        try {
+            VersionedTypes.V26_3.item.write(buffer, item);
+            return ByteBufUtil.getBytes(buffer);
+        } finally {
+            buffer.release();
+        }
     }
 
     private record Installed(Context context, PlayerInventoryScreenTracker screens, NativePlayerRecipeState state) {

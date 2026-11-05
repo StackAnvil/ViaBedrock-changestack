@@ -27,9 +27,11 @@ import java.util.logging.Level;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
+import net.raphimc.viabedrock.api.model.NativeBundleAction;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.NativeBundleInputSession;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCrafting;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
@@ -74,6 +76,7 @@ public final class NativePlayerRecipeState extends StoredObject {
     private InventoryOptions preferences;
     private Inputs inputs;
     private NativePlayerInventoryMessage publication;
+    private NativeBundleInputSession bundleInputs;
     private JsonUiProgram publishedProgram;
     private boolean publicationFailed;
     private boolean presentationDirty = true;
@@ -194,7 +197,8 @@ public final class NativePlayerRecipeState extends StoredObject {
                 : this.user().get(PlayerInventoryScreenTracker.class).acknowledgedContainer(this.opening) == null ? 0 : inventory.currentContainerGeneration();
         final var resources = this.user().get(ResourcePackStorage.class);
         final var program = resources.getJsonUiProgram();
-        if (!this.presentationDirty && program == this.publishedProgram && this.publication != null && this.publication.generation() == generation) {
+        final boolean bundleChanged = this.bundleInputs != null && !this.bundleInputs.current();
+        if (!this.presentationDirty && !bundleChanged && program == this.publishedProgram && this.publication != null && this.publication.generation() == generation) {
             return;
         }
         try {
@@ -209,12 +213,13 @@ public final class NativePlayerRecipeState extends StoredObject {
             if (this.publication == null || !message.snapshot().equals(this.publication.snapshot())
                     || !message.items().equals(this.publication.items())
                     || !message.craftingPreview().equals(this.publication.craftingPreview())
-                    || generation != this.publication.generation() || program != this.publishedProgram) {
+                    || generation != this.publication.generation() || program != this.publishedProgram || bundleChanged) {
                 final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
                 packet.write(Types.STRING, NativePlayerInventoryMessage.CHANNEL);
                 packet.write(NativePlayerInventoryMessage.TYPE, message);
                 packet.send(BedrockProtocol.class);
                 this.publication = message;
+                this.bundleInputs = NativeBundleInputSession.capture(this.user(), message);
             }
             this.publishedProgram = program;
             this.presentationDirty = false;
@@ -239,9 +244,31 @@ public final class NativePlayerRecipeState extends StoredObject {
         }
         final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, available ? "minecraft:register" : "minecraft:unregister");
-        packet.write(Types.REMAINING_BYTES, (NativePlayerInventoryAction.CHANNEL + "\0" + NativePlayerInventoryAction.AUTO_DESTROY_CHANNEL).getBytes(StandardCharsets.UTF_8));
+        packet.write(Types.REMAINING_BYTES, (NativePlayerInventoryAction.CHANNEL + "\0" + NativePlayerInventoryAction.AUTO_DESTROY_CHANNEL
+                + "\0" + NativeBundleAction.CHANNEL).getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
         this.actionsAdvertised = available;
+    }
+
+    /** Refresh before admitting a command: an older preview cannot authorize a changed source or opening. */
+    public boolean handleBundleAction(final NativeBundleAction action) {
+        this.tick();
+        final var message = this.publication();
+        if (!this.actionsEnabled() || !action.belongsTo(message, this.lastRequest) || !this.canRequest(message)) {
+            return false;
+        }
+        this.lastRequest = action.request();
+        final var result = this.bundleInputs == null ? null : this.bundleInputs.execute(action);
+        if (result == null) {
+            return false;
+        }
+        this.presentationDirty = true;
+        final var inventory = this.user().get(InventoryTracker.class);
+        PacketFactory.sendJavaContainerSetContent(this.user(), inventory.getCurrentContainer());
+        if (inventory.getCurrentContainer() != inventory.getInventoryContainer()) {
+            PacketFactory.sendJavaContainerSetContent(this.user(), inventory.getInventoryContainer());
+        }
+        return result.successful();
     }
 
     /** Refresh before admitting a command: an older preview cannot authorize a changed source or opening. */
@@ -660,6 +687,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         this.preferences = null;
         this.inputs = null;
         this.publication = null;
+        this.bundleInputs = null;
         this.publishedProgram = null;
         this.presentationDirty = true;
         this.publicationFailed = false;

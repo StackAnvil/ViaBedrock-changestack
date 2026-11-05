@@ -258,17 +258,24 @@ public final class NativeBundleActionSession {
     }
 
     private static boolean owned(final InventoryTracker inventory, final Container owner, final int slot) {
-        if (owner == null || slot < 0 || slot >= owner.size()) {
+        if (owner == null || slot < 0 || owner.itemIndex(slot) < 0 || owner.itemIndex(slot) >= owner.size()) {
             return false;
         }
-        final int requestSlot = owner.requestSlot(slot);
-        final var name = owner.getFullContainerName(slot);
-        return owner.ownsBedrockSlot(name, requestSlot) && owner.slotFromRequest(requestSlot) == slot
-                && inventory.getContainerFromName(name, requestSlot) == owner;
+        try {
+            final int requestSlot = owner.requestSlot(slot);
+            final var name = owner.getFullContainerName(slot);
+            return owner.ownsBedrockSlot(name, requestSlot) && owner.slotFromRequest(requestSlot) == slot
+                    && inventory.getContainerFromName(name, requestSlot) == owner;
+        } catch (final IllegalArgumentException invalid) {
+            return false;
+        }
     }
 
     private static boolean unchanged(final InventoryTracker inventory, final Container owner, final Container snapshot) {
-        return owned(inventory, owner, 0) && owner.serverRevision() == snapshot.serverRevision()
+        final boolean current = owner == inventory.getCurrentContainer() || owner == inventory.getInventoryContainer()
+                || owner == inventory.getHudContainer() || owner == inventory.getArmorContainer() || owner == inventory.getOffhandContainer()
+                || owner instanceof BundleContainer && inventory.getDynamicContainer(owner.getFullContainerName(0)) == owner;
+        return current && owner.serverRevision() == snapshot.serverRevision()
                 && Arrays.equals(owner.getItems(), snapshot.getItems());
     }
 
