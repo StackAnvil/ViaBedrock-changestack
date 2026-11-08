@@ -17,6 +17,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class NativeRecipeQuantityTest {
 
     @Test
+    void outputCountingSkipsEmptyPlaceholdersAndRetainsLaterValidRecipes() {
+        final var placeholders = List.of(production(0, -1, Set.of(), 1), production(1, 0, Set.of(), 1));
+        assertEquals(new NativeRecipeCounter.Quantity(0, 0), quantity(placeholders, 8, 3));
+        assertEquals(new NativeRecipeCounter.Quantity(32, 8), quantity(
+                List.of(placeholders.get(0), placeholders.get(1), production(1, -1, Set.of(1), 4)), 8, 3));
+    }
+
+    @Test
     void alternativeLogRecipesMatchNativeDisplayedPlankQuantity() {
         // Official 1.26.60.5 classic player inventory: eight logs and three stripped logs show 44 planks.
         final var candidates = List.of(

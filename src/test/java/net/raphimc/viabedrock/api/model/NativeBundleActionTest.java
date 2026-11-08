@@ -38,6 +38,32 @@ class NativeBundleActionTest {
     }
 
     @Test
+    void selectedExtractionRequiresTheNegotiatedCodecAndPreservesTheDisplayedCell() {
+        final var action = new NativeBundleAction(0, 7, 3, 11, 2, "inventory_items", 1,
+                NativeBundleAction.Kind.SECONDARY, 2, 3);
+        final var buffer = Unpooled.buffer();
+        try {
+            assertThrows(IllegalArgumentException.class, () -> NativeBundleAction.TYPE.write(buffer, action));
+            assertEquals(0, buffer.writerIndex());
+            NativeBundleAction.SELECTION_TYPE.write(buffer, action);
+            assertEquals(action, NativeBundleAction.SELECTION_TYPE.read(buffer));
+            buffer.readerIndex(0);
+            assertThrows(IllegalArgumentException.class, () -> NativeBundleAction.TYPE.read(buffer));
+            buffer.clear();
+            NativeBundleAction.TYPE.write(buffer, new NativeBundleAction(0, 7, 3, 11, 2,
+                    "inventory_items", 1, NativeBundleAction.Kind.SECONDARY, 2));
+            assertThrows(IllegalArgumentException.class, () -> NativeBundleAction.SELECTION_TYPE.read(buffer));
+            assertEquals(NativeBundleAction.SELECTION_CHANNEL, action.channel());
+        } finally {
+            buffer.release();
+        }
+        assertThrows(IllegalArgumentException.class, () -> new NativeBundleAction(0, 7, 3, 11, 2,
+                "inventory_items", 1, NativeBundleAction.Kind.PRIMARY, 2, 3));
+        assertThrows(IllegalArgumentException.class, () -> new NativeBundleAction(0, 7, 3, 11, 2,
+                "inventory_items", 1, NativeBundleAction.Kind.SECONDARY, 0, 3));
+    }
+
+    @Test
     void decoderRejectsTrailingFieldsUnknownKindsAndUnboundedInput() {
         final var action = new NativeBundleAction(0, 7, 3, 11, 2, "inventory_items", 1, NativeBundleAction.Kind.PRIMARY, 0);
         for (int mutation = 0; mutation < 4; mutation++) {

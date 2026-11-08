@@ -133,12 +133,11 @@ public class Entity {
         if (data == null || !(data.value() instanceof Number number)) {
             return Optional.empty();
         }
-        final float baseValue = number.floatValue();
-        final float scale = this.scale();
-        final float value = baseValue * scale;
-        // The native AABB producer clamps collapsed dimensions to .005 blocks.
-        return Float.isFinite(baseValue) && baseValue >= 0F && Float.isFinite(scale) && scale >= 0F
-                && Float.isFinite(value) && value < 1E9F ? Optional.of(Math.max(0.005F, value)) : Optional.empty();
+        try {
+            return Optional.of(NativeActorBoundsMessage.scaledDimension(number.floatValue(), this.scale()));
+        } catch (final IllegalArgumentException unavailableDimensions) {
+            return Optional.empty();
+        }
     }
 
     public final Map<String, Object> entityProperties() {

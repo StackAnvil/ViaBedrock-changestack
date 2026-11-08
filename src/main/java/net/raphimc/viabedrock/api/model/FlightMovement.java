@@ -69,15 +69,11 @@ public final class FlightMovement {
             horizontal = context.legacyFriction() ? (friction * context.frictionModifier()) * 0.91F
                     : retainedFriction(friction, context.dragModifier()) * retainedFriction(0.91F, context.dragModifier());
         }
-        return new Position3f(cutoff(motion.x(), horizontal), verticalDrag(motion.y(), context.dragModifier()), cutoff(motion.z(), horizontal));
+        return new Position3f(MotionFriction.apply(motion.x(), horizontal), verticalDrag(motion.y(), context.dragModifier()), MotionFriction.apply(motion.z(), horizontal));
     }
 
     private static float retainedFriction(final float base, final float modifier) {
         return Math.max(0F, 1F - Math.max(0F, (1F - base) * modifier));
-    }
-
-    private static float cutoff(final float velocity, final float friction) {
-        return (Math.abs(velocity) <= 1.1920929E-7F ? 0F : friction) * velocity;
     }
 
 }

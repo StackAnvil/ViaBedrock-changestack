@@ -21,6 +21,7 @@ import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -47,6 +48,7 @@ class WrittenBookUsePacketTest {
         when(container.getSelectedHotbarSlot()).thenReturn((byte) slot);
         when(container.getSelectedHotbarItem()).thenReturn(held);
         stores.put(InventoryTracker.class, inventory);
+        stores.put(PlayerInputStorage.class, new PlayerInputStorage(user));
         stores.put(EntityTracker.class, mock(EntityTracker.class));
         stores.put(InventoryTransactionRewriter.class, mock(InventoryTransactionRewriter.class));
         final ItemRewriter items = mock(ItemRewriter.class);

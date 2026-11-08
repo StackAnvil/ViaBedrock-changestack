@@ -19,6 +19,8 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleAction;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleResult;
 import net.raphimc.viabedrock.api.model.NativeBundleResult;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.protocol.storage.NativePlayerRecipeState;
@@ -29,11 +31,19 @@ import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 
 import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.storage.NativeCookingUiState;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
 import net.raphimc.viabedrock.api.model.NativeCookingProgress;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
 import net.raphimc.viabedrock.api.model.NativeCookingAction;
+import net.raphimc.viabedrock.api.model.NativeCookingHoldAction;
+import net.raphimc.viabedrock.api.model.NativeCookingHoldResult;
+import net.raphimc.viabedrock.api.model.NativeCookingSourceAction;
+import net.raphimc.viabedrock.api.model.NativeCookingSourceResult;
+import net.raphimc.viabedrock.api.model.NativeCookingQuery;
+import net.raphimc.viabedrock.api.model.NativeCookingQueryResult;
 import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.model.NativeFurnaceOptions;
 import net.raphimc.viabedrock.protocol.storage.InventoryOptionsStorage;
@@ -68,6 +78,7 @@ import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerBlockUse;
 import net.raphimc.viabedrock.api.model.BlockUsePrediction;
+import net.raphimc.viabedrock.api.model.ItemUsePrediction;
 import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.VehiclePrediction;
@@ -220,11 +231,63 @@ public final class MultiStatePackets {
             }
             return;
         }
-        if (channel.equals(NativeBundleAction.CHANNEL)) {
+        if (channel.equals(NativeCookingQuery.CHANNEL)) {
+            if (NativeCookingUiState.queriesEnabled(wrapper.user())) {
+                try {
+                    final var query = wrapper.read(NativeCookingQuery.TYPE);
+                    final var state = wrapper.user().get(NativeCookingUiState.class);
+                    final boolean accepted = state.handleQuery(query);
+                    NativeCookingUiState.sendUpdate(wrapper.user());
+                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    result.write(Types.STRING, NativeCookingQueryResult.CHANNEL);
+                    result.write(NativeCookingQueryResult.TYPE, new NativeCookingQueryResult(query, accepted));
+                    result.send(BedrockProtocol.class);
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Search never authorizes a transfer or selects another opening.
+                }
+            }
+            return;
+        }
+        if (channel.equals(NativeCookingSourceAction.CHANNEL)) {
+            if (NativeCookingUiState.sourcesEnabled(wrapper.user())) {
+                try {
+                    final var action = wrapper.read(NativeCookingSourceAction.TYPE);
+                    final var state = wrapper.user().get(NativeCookingUiState.class);
+                    final boolean accepted = state.handleSourceAction(action);
+                    NativeCookingUiState.sendUpdate(wrapper.user());
+                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    result.write(Types.STRING, NativeCookingSourceResult.CHANNEL);
+                    result.write(NativeCookingSourceResult.TYPE, new NativeCookingSourceResult(action, accepted, state.current(action.source())));
+                    result.send(BedrockProtocol.class);
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // A malformed source command cannot start or replace a transfer gesture.
+                }
+            }
+            return;
+        }
+        if (channel.equals(NativeCookingBundleAction.CHANNEL)) {
+            if (NativeCookingUiState.bundlesEnabled(wrapper.user())) {
+                try {
+                    final var action = wrapper.read(NativeCookingBundleAction.TYPE);
+                    final var state = wrapper.user().get(NativeCookingUiState.class);
+                    final var outcome = state.handleBundleAction(action);
+                    NativeCookingUiState.sendUpdate(wrapper.user());
+                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    result.write(Types.STRING, NativeCookingBundleResult.CHANNEL);
+                    result.write(NativeCookingBundleResult.TYPE,
+                            NativeCookingBundleResult.reply(action, outcome == null ? null : outcome.successful(), state.current(action.source())));
+                    result.send(BedrockProtocol.class);
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Bundle inputs cannot replace the cooking publication's source authority.
+                }
+            }
+            return;
+        }
+        if (channel.equals(NativeBundleAction.CHANNEL) || channel.equals(NativeBundleAction.SELECTION_CHANNEL)) {
             final var state = wrapper.user().get(NativePlayerRecipeState.class);
             if (state != null && state.actionsEnabled()) {
                 try {
-                    final var action = wrapper.read(NativeBundleAction.TYPE);
+                    final var action = wrapper.read(channel.equals(NativeBundleAction.SELECTION_CHANNEL) ? NativeBundleAction.SELECTION_TYPE : NativeBundleAction.TYPE);
                     final var outcome = state.handleBundleAction(action);
                     state.tick();
                     final var message = state.publication();
@@ -259,6 +322,28 @@ public final class MultiStatePackets {
                     result.send(BedrockProtocol.class);
                 } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
                     // Invalid or stale controls cannot choose a replacement opening's recipe.
+                }
+            }
+            return;
+        }
+        if (channel.equals(NativeCookingHoldAction.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && NativeCookingUiState.holdsEnabled(wrapper.user())) {
+                try {
+                    final var user = wrapper.user();
+                    final var action = wrapper.read(NativeCookingHoldAction.TYPE);
+                    user.get(NativeCookingUiState.class).handleHoldAction(action, reply -> {
+                        if (user.getProtocolInfo().getClientState() != State.PLAY) {
+                            return;
+                        }
+                        final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+                        result.write(Types.STRING, NativeCookingHoldResult.CHANNEL);
+                        result.write(NativeCookingHoldResult.TYPE, reply);
+                        result.send(BedrockProtocol.class);
+                    });
+                    NativeCookingUiState.sendUpdate(wrapper.user());
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid hold phases cannot mutate inventory.
                 }
             }
             return;
@@ -362,10 +447,16 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            if (channels.contains(Container.INCREMENTAL_DRAG_CHANNEL)) {
+                wrapper.user().get(InventoryTracker.class).cancelQuickCraft();
+            }
             if (channels.contains(PlayerBlockUse.CHANNEL) || channels.contains(BlockUsePrediction.CHANNEL)
                     || channels.contains(BlockUsePrediction.AIR_CHANNEL)
                     || channels.contains(PlayerInputPermissions.CHANNEL)) {
                 InteractionPackets.stopBlockUse(wrapper.user());
+            }
+            if (channels.contains(ItemUsePrediction.CHANNEL) || channels.contains(PlayerInputPermissions.CHANNEL)) {
+                wrapper.user().get(PlayerInputStorage.class).clearItemUsePrediction();
             }
             if (channels.contains(NativeSkinFragment.CHANNEL) || channels.contains(NativeSkinChange.Result.CHANNEL)) {
                 SkinChangeStorage.refreshCapability(wrapper.user());
@@ -432,6 +523,17 @@ public final class MultiStatePackets {
             }
             return;
         }
+        if (channel.equals(ItemUsePrediction.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final ItemUsePrediction prediction = wrapper.read(ItemUsePrediction.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected item-use prediction fields");
+                }
+                wrapper.user().get(PlayerInputStorage.class).recordItemUsePrediction(prediction);
+            }
+            return;
+        }
         if (channel.equals(BlockUsePrediction.CHANNEL) || channel.equals(BlockUsePrediction.AIR_CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
                     && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
@@ -487,6 +589,7 @@ public final class MultiStatePackets {
                 wrapper.user().get(InventoryOptionsStorage.class).sendNativeSnapshot(wrapper.user());
             }
             WorldPackets.sendNativeCommandCapability(wrapper.user());
+            InventoryPackets.sendIncrementalDragCapability(wrapper.user());
             if (channels.contains(LocatorBarSnapshot.CHANNEL) && wrapper.user().has(PlayerWaypointTracker.class)) {
                 wrapper.user().get(PlayerWaypointTracker.class).sendSnapshot();
             }

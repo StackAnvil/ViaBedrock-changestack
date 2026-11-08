@@ -62,14 +62,14 @@ public record NativeActorBoundsMessage(UUID uuid, UUID lifetime, boolean localPl
 
     /** Retain raw metadata in transport; only physical bounds apply scale and the native collapsed-box clamp. */
     public static float scaledDimension(final Float base, final float scale) {
-        if (base == null || !Float.isFinite(base) || base < 0 || !Float.isFinite(scale) || scale < 0) {
+        if (base == null || !Float.isFinite(base) || base < 0 || !Float.isFinite(scale)) {
             throw new IllegalArgumentException("Native actor dimension is unavailable");
         }
-        final float value = base * scale;
+        final float value = Math.max(.005F, base * scale);
         if (!Float.isFinite(value) || value >= 1E9F) {
             throw new IllegalArgumentException("Invalid native actor dimension");
         }
-        return Math.max(.005F, value);
+        return value;
     }
 
 }

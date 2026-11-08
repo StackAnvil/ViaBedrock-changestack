@@ -497,18 +497,14 @@ public final class HudPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.DEATH_INFO, null, wrapper -> {
             wrapper.cancel();
             final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
-            final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final String message = wrapper.read(BedrockTypes.STRING); // death cause message
             final String[] parameters = wrapper.read(BedrockTypes.STRING_ARRAY); // parameters
 
             final Function<String, String> translator = wrapper.user().get(ResourcePackStorage.class).getTexts().lookup();
-            gameSession.setDeathMessage(TextUtil.stringToTextComponent(BedrockTranslator.translate(message, translator, parameters)));
-            if (entityTracker.getClientPlayer().isDead()) {
-                final PacketWrapper playerCombatKill = PacketWrapper.create(ClientboundPackets26_3.PLAYER_COMBAT_KILL, wrapper.user());
-                playerCombatKill.write(Types.VAR_INT, entityTracker.getClientPlayer().javaId()); // entity id
-                playerCombatKill.write(Types.TAG, TextUtil.textComponentToNbt(gameSession.getDeathMessage())); // message
-                playerCombatKill.send(BedrockProtocol.class);
-            }
+            final String translated = BedrockTranslator.translate(message, translator, parameters);
+            gameSession.setDeathMessageSource(translated);
+            gameSession.setDeathMessage(TextUtil.stringToTextComponent(translated));
+            PacketFactory.sendJavaDeathMessage(wrapper.user());
         });
     }
 

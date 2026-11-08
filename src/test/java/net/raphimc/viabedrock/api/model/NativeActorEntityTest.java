@@ -14,6 +14,7 @@ import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -76,6 +77,28 @@ class NativeActorEntityTest {
         actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.INT, 1));
         assertNull(actor.nativeActorBounds().width());
         assertNotEquals(before.lifetime(), new Entity(null, 1, 2, "minecraft:npc", 3, actor.javaUuid(), EntityTypes26_3.INTERACTION).nativeActorBounds().lifetime());
+    }
+
+    @Test
+    void negativeScaleCollapsesBoundsWithoutDiscardingMetadata() {
+        final Entity actor = new Entity(null, 1, 2, "minecraft:boat", 3, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 1.4F));
+        actor.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, .455F));
+        for (float scale : new float[]{-.5F, -2F, -Float.MAX_VALUE, -0F}) {
+            actor.entityData().put(ActorDataIds.RESERVED_038, new EntityData(38, EntityDataTypesBedrock.FLOAT, scale));
+            final var snapshot = actor.nativeActorSnapshot();
+            final var bounds = actor.nativeActorBounds();
+            assertEquals(scale, snapshot.scale());
+            assertEquals(1.4F, bounds.width());
+            assertEquals(.455F, bounds.height());
+            assertEquals(Optional.of(.005F), actor.boundingBoxDimensions().width());
+            assertEquals(Optional.of(.005F), actor.boundingBoxDimensions().height());
+            assertEquals(.005F, NativeActorBoundsMessage.scaledDimension(bounds.width(), snapshot.scale()));
+            assertEquals(.005F, NativeActorBoundsMessage.scaledDimension(bounds.height(), snapshot.scale()));
+        }
+        actor.entityData().put(ActorDataIds.RESERVED_038, new EntityData(38, EntityDataTypesBedrock.FLOAT, 2F));
+        assertEquals(Optional.of(2.8F), actor.boundingBoxDimensions().width());
+        assertEquals(Optional.of(.91F), actor.boundingBoxDimensions().height());
     }
 
     @Test

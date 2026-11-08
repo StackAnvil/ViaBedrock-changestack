@@ -141,6 +141,42 @@ class EntityTrackerTest {
     }
 
     @Test
+    void staleVehicleUnlinkCannotTeleportPlayerOffReplacementMount() {
+        final UserConnection user = user();
+        final EntityTracker tracker = new EntityTracker(user);
+        final int[] corrections = {0};
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0)) {
+            @Override
+            public void scheduleDismountPositionCorrection() {
+                corrections[0]++;
+            }
+        };
+        tracker.addEntity(player, false);
+        final Entity first = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
+        final Entity second = tracker.addEntity(20, 200, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
+        second.setPosition(new Position3f(12F, 64F, 8F));
+        final Position3f position = new Position3f(3F, 75F, 4F);
+        player.setPosition(position);
+        tracker.applyEntityLink(link(first.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
+        tracker.applyEntityLink(link(second.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
+        tracker.drainPassengerUpdates();
+
+        tracker.applyEntityLink(link(first.uniqueId(), player.uniqueId(), ActorLinkType.None));
+
+        assertEquals(second.runtimeId(), player.mountEntityRuntimeId());
+        assertEquals(position, player.position());
+        assertEquals(0, corrections[0]);
+        assertEquals(List.of(), tracker.drainPassengerUpdates());
+
+        tracker.applyEntityLink(link(second.uniqueId(), player.uniqueId(), ActorLinkType.None));
+        tracker.applyEntityLink(link(second.uniqueId(), player.uniqueId(), ActorLinkType.None));
+        assertEquals(-1, player.mountEntityRuntimeId());
+        assertEquals(1, corrections[0]);
+        assertEquals(List.of(), second.passengers());
+    }
+
+    @Test
     void repeatedRiderLinkPreservesExistingSeatOwnership() {
         final UserConnection user = user();
         final EntityTracker tracker = new EntityTracker(user);

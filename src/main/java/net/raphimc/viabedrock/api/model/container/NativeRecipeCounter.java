@@ -30,7 +30,11 @@ public final class NativeRecipeCounter {
      */
     public static Result count(final Recipe recipe, final List<Source> sources,
                                final ToIntFunction<BedrockItem> descriptorHash) {
-        final int ingredientCount = recipe.ingredientCount();
+        return count(recipe, recipe.ingredientCount(), sources, descriptorHash);
+    }
+
+    private static Result count(final Recipe recipe, final int ingredientCount, final List<Source> sources,
+                                final ToIntFunction<BedrockItem> descriptorHash) {
         final Map<Integer, Group> byHash = new HashMap<>();
         final List<Group> groups = new ArrayList<>();
         for (final Source source : sources) {
@@ -135,7 +139,11 @@ public final class NativeRecipeCounter {
             if (candidate.requiresCraftingTable && !workbench) {
                 continue;
             }
-            final Result result = count(candidate.recipe, sources.get(), descriptorHash);
+            final int ingredientCount = candidate.recipe.ingredientCount();
+            if (!hasIngredient(candidate.recipe, ingredientCount)) {
+                continue;
+            }
+            final Result result = count(candidate.recipe, ingredientCount, sources.get(), descriptorHash);
             if (result.count > 0) {
                 return filtering ? 0 : 1;
             }
@@ -162,17 +170,11 @@ public final class NativeRecipeCounter {
             if (candidate.requiresCraftingTable && !workbench) {
                 continue;
             }
-            boolean hasIngredient = false;
-            for (int position = 0; position < candidate.recipe.ingredientCount(); position++) {
-                if (!candidate.recipe.emptyIngredient(position)) {
-                    hasIngredient = true;
-                    break;
-                }
-            }
-            if (!hasIngredient) {
+            final int ingredientCount = candidate.recipe.ingredientCount();
+            if (!hasIngredient(candidate.recipe, ingredientCount)) {
                 continue;
             }
-            final var round = count(candidate.recipe, sources, descriptorHash).rounds.getFirst();
+            final var round = count(candidate.recipe, ingredientCount, sources, descriptorHash).rounds.getFirst();
             int minimum = Integer.MAX_VALUE;
             int matched = 0;
             for (int position = 0; position < round.size(); position++) {
@@ -195,6 +197,15 @@ public final class NativeRecipeCounter {
         return bestCount > 0 ? counted : partial;
     }
 
+    private static boolean hasIngredient(final Recipe recipe, final int ingredientCount) {
+        for (int position = 0; position < ingredientCount; position++) {
+            if (!recipe.emptyIngredient(position)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Count outputs across candidates without spending the same source descriptor twice. */
     public static Quantity quantity(final List<Production> candidates,
                                     final List<Source> sources, final ToIntFunction<BedrockItem> descriptorHash) {
@@ -215,7 +226,11 @@ public final class NativeRecipeCounter {
         for (final Production production : NativeSort.sorted(candidates,
                 Comparator.comparingInt(value -> value.candidate.priority))) {
             final Candidate candidate = production.candidate;
-            for (final List<IngredientCount> round : count(candidate.recipe, sources, descriptorHash).rounds) {
+            final int ingredientCount = candidate.recipe.ingredientCount();
+            if (!hasIngredient(candidate.recipe, ingredientCount)) {
+                continue;
+            }
+            for (final List<IngredientCount> round : count(candidate.recipe, ingredientCount, sources, descriptorHash).rounds) {
                 int crafts = Integer.MAX_VALUE;
                 final Map<Integer, Integer> positions = new HashMap<>();
                 final Map<Integer, Integer> consumption = new HashMap<>();

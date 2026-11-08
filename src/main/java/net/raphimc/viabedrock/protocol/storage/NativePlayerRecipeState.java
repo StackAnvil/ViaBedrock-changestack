@@ -246,7 +246,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, available ? "minecraft:register" : "minecraft:unregister");
         packet.write(Types.REMAINING_BYTES, (NativePlayerInventoryAction.CHANNEL + "\0" + NativePlayerInventoryAction.AUTO_DESTROY_CHANNEL
-                + "\0" + NativeBundleAction.CHANNEL).getBytes(StandardCharsets.UTF_8));
+                + "\0" + NativeBundleAction.CHANNEL + "\0" + NativeBundleAction.SELECTION_CHANNEL).getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
         this.actionsAdvertised = available;
     }

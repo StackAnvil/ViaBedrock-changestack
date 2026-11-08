@@ -43,7 +43,7 @@ public final class CookingUi {
         final JsonObject controller = new JsonObject();
         controller.addProperty("$container_title", title.raw());
         controller.addProperty("#tab_label_text", menu.book.tabLabel);
-        final JsonObject exported = this.program.export(Set.of(family.host, "furnace.furnace_panel"), controller);
+        final JsonObject exported = HelpUi.exportProgram(this.program, Set.of(family.host, "furnace.furnace_panel"), controller);
         if (!exported.getAsJsonObject("definitions").has(family.host)) {
             throw new IllegalArgumentException("Missing native cooking host");
         }
@@ -72,6 +72,11 @@ public final class CookingUi {
         return new CookingUi(ui, selected, new ContainerUi.Title(title.getAsString(), localize.getAsBoolean()));
     }
 
+    /** All three native cooking controllers open the Furnace encyclopedia topic. */
+    public JsonObject help(final int selected) {
+        return HelpUi.resolve(this.program, true, selected);
+    }
+
     private static boolean isString(final JsonElement value) {
         return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString();
     }
@@ -81,12 +86,21 @@ public final class CookingUi {
     }
 
     public JsonObject resolve(final MenuView menu, final BundleTooltipUi.View tooltip) {
+        return this.resolve(menu, tooltip, QuantitySelection.inactive());
+    }
+
+    public JsonObject resolve(final MenuView menu, final BundleTooltipUi.View tooltip, final QuantitySelection quantity) {
+        return this.resolve(menu, tooltip, quantity, null);
+    }
+
+    public JsonObject resolve(final MenuView menu, final BundleTooltipUi.View tooltip, final QuantitySelection quantity,
+                              final ContainerUi.SelectedItem selected) {
         if (this.family != null && menu.family != this.family) {
             throw new IllegalArgumentException("Cooking program belongs to another family");
         }
         final var resolved = this.program.resolve(menu.family.host,
-                new Controller(menu, this.title == null ? menu.title : this.title)
-                        .bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION)));
+                new Controller(menu, this.title == null ? menu.title : this.title, quantity)
+                        .bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION)).selectedItem(selected));
         if (resolved.root() == null || !"screen".equals(UiExpression.text(resolved.root().get("type")))
                 || !resolved.requiredDefinitions().contains(menu.family.host) || !resolved.missingTemplates().isEmpty()) {
             throw new IllegalArgumentException("Incomplete native cooking program");
@@ -206,6 +220,19 @@ public final class CookingUi {
             throw new IllegalArgumentException("Unknown native cooking control state");
         }
         return value.getAsBoolean();
+    }
+
+    /** Desktop held-quantity bindings retain the original source count until completion. */
+    public record QuantitySelection(int total, int current) {
+        public QuantitySelection {
+            if (total < 0 || total > 255 || current < 0 || current > total || total > 0 && current == 0) {
+                throw new IllegalArgumentException("Invalid native quantity selection");
+            }
+        }
+
+        public static QuantitySelection inactive() {
+            return new QuantitySelection(0, 0);
+        }
     }
 
     public record RecipeActionScope(Map<Integer, Set<String>> actions) {
@@ -331,7 +358,7 @@ public final class CookingUi {
         private static final Set<String> RECIPE_ACTIONS = Set.of("button.recipe_select", "button.recipe_secondary", "button.recipe_tertiary");
         private final Selection selection;
 
-        private Controller(final MenuView menu, final ContainerUi.Title title) {
+        private Controller(final MenuView menu, final ContainerUi.Title title, final QuantitySelection quantity) {
             super(3, menu.slots, menu.cursor, title, true);
             this.selection = menu.book.selection;
             this.globals.put("$food_index", new JsonPrimitive(1));
@@ -361,6 +388,8 @@ public final class CookingUi {
             this.globals.put("#recipe_book_total_items", new JsonPrimitive(recipes.size()));
             this.globals.put("#tab_label_text", new JsonPrimitive(menu.book.tabLabel));
             this.globals.put("#text_box_item_name", new JsonPrimitive(menu.book.searchText));
+            this.globals.put("#show_clear_text_button", new JsonPrimitive(!menu.book.searchText.isEmpty()));
+            this.globals.put("#text_box_enabled", new JsonPrimitive(true));
             this.globals.put("#filtering_enabled", new JsonPrimitive(menu.book.filtering));
             this.globals.put("#is_survival_layout", new JsonPrimitive(menu.book.effectiveLayout() == 1 && !menu.book.forcedRecipeBookLayout));
             this.globals.put("#is_recipe_book_layout", new JsonPrimitive(menu.book.effectiveLayout() == 2 || menu.book.forcedRecipeBookLayout));
@@ -382,6 +411,9 @@ public final class CookingUi {
             this.globals.put("#food_tab_offset", offset(0, verticalTabs));
             this.globals.put("#items_tab_offset", offset(food ? 0 : -tabSpacing, verticalTabs));
             this.globals.put("#blocks_tab_offset", offset(((food ? -1 : -2) + (items ? 1 : 0)) * tabSpacing, verticalTabs));
+            this.globals.put("#progress_bar_visible", new JsonPrimitive(quantity.total > 0));
+            this.globals.put("#progress_bar_total_amount", new JsonPrimitive(quantity.total));
+            this.globals.put("#progress_bar_current_amount", new JsonPrimitive(quantity.current));
             this.globals.put("#furnace_arrow_ratio", new JsonPrimitive(menu.progress.arrowRatio(menu.family)));
             this.globals.put("#furnace_flame_ratio", new JsonPrimitive(menu.progress.flameRatio(menu.family)));
         }
@@ -416,7 +448,8 @@ public final class CookingUi {
         @Override
         public void decorate(final JsonObject node, final JsonObject control, final Map<String, JsonElement> resolved, final Scope scope) {
             super.decorate(node, control, resolved, scope);
-            if (scope == null || !"recipe_book".equals(scope.collection())) {
+            if (scope == null || !"recipe_book".equals(scope.collection()) || node.has("inventory_selected_slot")
+                    || new JsonPrimitive(true).equals(node.get("inventory_cursor"))) {
                 return;
             }
             node.addProperty("recipe_id", this.variables(scope).get("#item_renderer_data").getAsJsonObject().get("recipe_id").getAsInt());

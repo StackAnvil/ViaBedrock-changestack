@@ -712,13 +712,18 @@ public final class JsonUiProgram {
     }
 
     static JsonElement resolveValue(final JsonElement value, final Map<String, JsonElement> values, final int depth) {
+        return resolveValue(value, values, depth, false);
+    }
+
+    /** Property data expands variables and expressions but retains binding names and aggregate values. */
+    private static JsonElement resolveValue(final JsonElement value, final Map<String, JsonElement> values, final int depth, final boolean propertyData) {
         if (depth > 32) {
             throw new IllegalArgumentException("Recursive UI variable");
         }
         if (value == null || value.isJsonNull()) {
             return JsonNull.INSTANCE;
         }
-        if (value.isJsonArray()) {
+        if (value.isJsonArray() && !propertyData) {
             final JsonArray result = new JsonArray();
             for (final JsonElement entry : value.getAsJsonArray()) {
                 result.add(resolveValue(entry, values, depth + 1));
@@ -729,7 +734,7 @@ public final class JsonUiProgram {
             return value.deepCopy();
         }
         final String text = value.getAsString();
-        if (text.startsWith("$") || text.startsWith("#")) {
+        if (text.startsWith("$") || !propertyData && text.startsWith("#")) {
             final JsonElement source = values.containsKey(text) ? values.get(text) : values.get(text + "|default");
             if (source == null) {
                 return JsonNull.INSTANCE;
@@ -740,7 +745,7 @@ public final class JsonUiProgram {
             if (source == value) {
                 throw new IllegalArgumentException("Recursive UI variable " + text);
             }
-            return resolveValue(source, values, depth + 1);
+            return resolveValue(source, values, depth + 1, propertyData);
         }
         if (text.startsWith("(")) {
             return UiExpression.evaluate(text, key -> resolveValue(new JsonPrimitive(key), values, depth + 1));
@@ -1088,7 +1093,7 @@ public final class JsonUiProgram {
                 if (entry.getKey().startsWith("$") || Set.of("bindings", "variables", "controls", "factory", "property_bag", "modifications").contains(entry.getKey())) {
                     continue;
                 }
-                node.add(entry.getKey(), resolveValue(entry.getValue(), values, 0));
+                node.add(entry.getKey(), resolveValue(entry.getValue(), values, 0, entry.getKey().equals("text_box_name")));
             }
             for (final String property : List.of("text", "hover_text", "texture", "texture_file_system", "visible", "enabled", "alpha", "clip_ratio", "collection_length", "maximum_grid_items", "toggle_state", "slider_value", "slider_steps", "slider_text", "text_edit_box_text", "item_id_aux", "touch_progress_bar_visible", "progress_bar_visible", "progress_bar_total_amount", "progress_bar_current_amount", "disabled_filter_visible", "filtered_light_multiplier")) {
                 if (values.containsKey("#" + property) && (bound.contains("#" + property)
@@ -1705,10 +1710,10 @@ public final class JsonUiProgram {
 
         private Set<String> bind(final JsonObject control, final Map<String, JsonElement> values, final UiBindings.Scope scope) {
             final Set<String> bound = new HashSet<>();
-            final JsonElement propertyBag = resolveValue(control.get("property_bag"), values, 0);
+            final JsonElement propertyBag = resolveValue(control.get("property_bag"), values, 0, true);
             if (propertyBag.isJsonObject()) {
                 for (final Map.Entry<String, JsonElement> entry : propertyBag.getAsJsonObject().entrySet()) {
-                    values.put(entry.getKey(), resolveValue(entry.getValue(), values, 0));
+                    values.put(entry.getKey(), resolveValue(entry.getValue(), values, 0, true));
                     bound.add(entry.getKey());
                 }
             }

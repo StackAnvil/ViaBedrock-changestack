@@ -67,6 +67,7 @@ public final class ItemDataRewriter {
     public static final String BEDROCK_IDENTIFIER_TAG = "viabedrock:item_identifier";
     public static final String BEDROCK_ANIMATION_TAG = "viabedrock:item_animation";
     public static final String BEDROCK_USE_DURATION_TAG = "viabedrock:item_use_duration";
+    public static final String BEDROCK_AIR_USE_TAG = "viabedrock:item_air_use";
 
     private static final Set<String> DYED_LEATHER_ARMOR_ITEMS = Set.of(
             "minecraft:leather_helmet", "minecraft:leather_chestplate",
@@ -242,14 +243,22 @@ public final class ItemDataRewriter {
 
     public static BannerPatternLayer[] bannerPatterns(final CompoundTag tag, final CompoundTag registry,
                                                      final Map<String, String> mappings) {
+        return bannerPatterns(tag, registry, mappings, false);
+    }
+
+    private static BannerPatternLayer[] bannerPatterns(final CompoundTag tag, final CompoundTag registry,
+                                                       final Map<String, String> mappings, final boolean shield) {
         final ListTag<CompoundTag> patterns = tag.getListTag("Patterns", CompoundTag.class);
         if (patterns == null) {
             return new BannerPatternLayer[0];
         }
         final List<BannerPatternLayer> result = new ArrayList<>();
-        for (final CompoundTag layer : patterns) {
-            final String name = mappings.get(layer.getString("Pattern", ""));
-            final DyeColor color = DyeColor.getByBedrockId(layer.getInt("Color", DyeColor.BLACK.bedrockId()));
+        for (int index = 0; index < (shield ? Math.min(6, patterns.size()) : patterns.size()); index++) {
+            final CompoundTag layer = patterns.get(index);
+            final String code = layer.getString("Pattern", "");
+            final String name = shield ? mappings.getOrDefault(code, "minecraft:base") : mappings.get(code);
+            final int value = layer.getInt("Color", DyeColor.BLACK.bedrockId());
+            final DyeColor color = shield ? DyeColor.getByBedrockId(value & 255, DyeColor.PURPLE) : DyeColor.getByBedrockId(value);
             final int id = name == null ? -1 : registryIndex(registry, name);
             if (id >= 0 && color != null) {
                 result.add(new BannerPatternLayer(Holder.of(id), color.javaId()));
@@ -287,10 +296,17 @@ public final class ItemDataRewriter {
                 }
             }
 
-            if (identifier.equals("minecraft:banner")) {
+            if (identifier.equals("minecraft:banner") || identifier.equals("minecraft:shield")) {
                 javaItem.dataContainer().set(StructuredDataKey.BANNER_PATTERNS,
                         bannerPatterns(bedrockTag, BedrockProtocol.MAPPINGS.getJavaRegistries().getCompoundTag(RegistryKeys.BANNER_PATTERN),
-                                BedrockProtocol.MAPPINGS.getBedrockToJavaBannerPatterns()));
+                                BedrockProtocol.MAPPINGS.getBedrockToJavaBannerPatterns(), identifier.equals("minecraft:shield")));
+                final var patterns = bedrockTag.getListTag("Patterns", CompoundTag.class);
+                if (identifier.equals("minecraft:shield") && (bedrockTag.get("Base") instanceof IntTag
+                        || patterns != null && !patterns.isEmpty())) {
+                    final int base = bedrockTag.getInt("Base", 0);
+                    final DyeColor color = DyeColor.getByBedrockId(base == -1 ? 15 : base & 255, DyeColor.PURPLE);
+                    javaItem.dataContainer().set(StructuredDataKey.BASE_COLOR, (int) color.javaId());
+                }
             }
 
             if (DYED_LEATHER_ARMOR_ITEMS.contains(identifier)
@@ -368,8 +384,14 @@ public final class ItemDataRewriter {
 
     /** Retain native identity and animation context across Java mappings and proxy connections. */
     static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final ItemAnimationData animation, final NativeItemStackData nativeStack) {
+        return withBedrockItemData(javaData, identifier, animation, nativeStack, false);
+    }
+
+    static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final ItemAnimationData animation,
+                                         final NativeItemStackData nativeStack, final boolean retainsAirUse) {
         final CompoundTag data = javaData == null ? new CompoundTag() : javaData.copy();
         data.putString(BEDROCK_IDENTIFIER_TAG, identifier);
+        data.putBoolean(BEDROCK_AIR_USE_TAG, retainsAirUse);
         data.put(BEDROCK_STACK_TAG, nativeStack.toTag());
         if (animation.useDurationTicks() != null) {
             data.putInt(BEDROCK_USE_DURATION_TAG, animation.useDurationTicks());

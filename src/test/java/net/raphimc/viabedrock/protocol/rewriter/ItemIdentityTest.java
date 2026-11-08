@@ -45,6 +45,17 @@ class ItemIdentityTest {
     }
 
     @Test
+    void replacesAirContinuationMetadataWithoutMutatingThePreviousStack() {
+        final CompoundTag projectile = ItemDataRewriter.withBedrockItemData(null, "probe:shared_carrier",
+                ItemAnimationData.EMPTY, STACK, true);
+        final CompoundTag ordinary = ItemDataRewriter.withBedrockItemData(projectile, "probe:shared_carrier",
+                ItemAnimationData.EMPTY, STACK, false);
+        assertTrue(projectile.getBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG));
+        assertFalse(ordinary.getBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG));
+        assertTrue(ordinary.contains(ItemDataRewriter.BEDROCK_AIR_USE_TAG));
+    }
+
+    @Test
     void keepsDifferentNativeAliasesDistinctDespiteTheirSharedJavaMapping() {
         final String first = "minecraft:apple";
         final String second = "probe:apple";

@@ -37,6 +37,7 @@ final class ItemDefinitionProperties {
     private final List<CompoundTag> updates = new ArrayList<>();
     private ItemStackingProperties stacking;
     private ItemStorageProperties storage = ItemStorageProperties.NONE;
+    private ItemAirUseProperties airUse = ItemAirUseProperties.NONE;
     private ItemStoragePolicy storagePolicySource;
     private NativeStoragePolicy storagePolicy;
     private Integer storagePolicyVersion;
@@ -57,6 +58,9 @@ final class ItemDefinitionProperties {
         this.kind = kind;
         this.builtin = builtin;
         this.block = block;
+        if (kind == Kind.BUILTIN) {
+            this.airUse = ItemAirUseProperties.builtinConstructor(identifier);
+        }
         this.minimumBaseGameVersion = minimumBaseGameVersion;
         this.tags = switch (kind) {
             case BUILTIN, BLOCK, SLAB, DOOR -> BuiltinItemFactories.tags(identifier);
@@ -75,6 +79,7 @@ final class ItemDefinitionProperties {
 
     void read(final CompoundTag components, final Function<String, String> resolveBlock) {
         this.updates.add(components.copy());
+        this.airUse = this.airUse.withComponentData(components, this.component());
         this.food = this.food.withComponentData(components, this.component());
         this.stacking = this.stacking.withComponentData(components);
         this.storage = this.storage.withComponentData(components);
@@ -166,6 +171,10 @@ final class ItemDefinitionProperties {
 
     String block() {
         return this.block;
+    }
+
+    ItemAirUseProperties airUse() {
+        return this.airUse;
     }
 
     ItemBlockPlacer blockPlacer() {

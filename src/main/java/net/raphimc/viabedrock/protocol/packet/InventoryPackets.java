@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import java.nio.charset.StandardCharsets;
+
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
@@ -31,6 +33,7 @@ import com.viaversion.nbt.tag.Tag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.minecraft.item.Item;
@@ -81,7 +84,6 @@ import net.raphimc.viabedrock.api.model.container.NativeStorageContainers;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
-import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.HorseContainer;
 import net.raphimc.viabedrock.api.model.container.block.*;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -134,6 +136,36 @@ public final class InventoryPackets {
     private static final String DIALOG_FAKE_BUTTON_TEXT =
             "This is not actually a button, but has to be one because dialogs don't support adding"
                 + " text only elements. Clicking it has the same effect as closing the dialog.";
+
+    public static void handleContainerClose(final UserConnection user, final Container container) {
+        if (!user.get(InventoryRequestTracker.class).deferDragClose(container, () -> closeContainer(user, container))) {
+            closeContainer(user, container);
+        }
+    }
+
+    private static void closeContainer(final UserConnection user, final Container container) {
+        final var inventory = user.get(InventoryTracker.class);
+        if (container instanceof LecternContainer lectern) {
+            lectern.sendPageUpdate();
+            inventory.setCurrentContainerClosed(false);
+        } else {
+            container.beginClose();
+        }
+    }
+
+    static void sendIncrementalDragCapability(final UserConnection user) {
+        final var game = user.get(GameSessionStorage.class);
+        final var channels = user.get(ChannelStorage.class);
+        if (user.getProtocolInfo().getClientState() != State.PLAY
+                || game == null || !game.isInventoryServerAuthoritative()
+                || channels == null || !channels.hasChannel(Container.INCREMENTAL_DRAG_CHANNEL)) {
+            return;
+        }
+        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        packet.write(Types.STRING, "minecraft:register");
+        packet.write(Types.REMAINING_BYTES, Container.INCREMENTAL_DRAG_CHANNEL.getBytes(StandardCharsets.UTF_8));
+        packet.send(BedrockProtocol.class);
+    }
 
     static void handleStonecutterSelection(final PacketWrapper wrapper) {
         wrapper.cancel();
@@ -1030,6 +1062,9 @@ public final class InventoryPackets {
                     }
                     final Container container =
                             inventoryTracker.getContainerServerbound((byte) containerId);
+                    if (wrapper.user().get(InventoryRequestTracker.class).isWaitingForDragClose()) {
+                        return;
+                    }
                     final InventoryRequestTracker requestTracker =
                             wrapper.user().get(InventoryRequestTracker.class);
                     final var nativeContainer = wrapper.user().get(NativeContainerUiState.class);
@@ -1329,21 +1364,8 @@ public final class InventoryPackets {
                                         return;
                                     }
 
-                                    if (container.javaContainerId() != container.containerId()) {
-                                        wrapper.set(Types.BYTE, 0, container.containerId());
-                                    }
-                                    if (container instanceof LecternContainer lectern) {
-                                        wrapper.cancel();
-                                        lectern.sendPageUpdate();
-                                        inventoryTracker.setCurrentContainerClosed(false);
-                                        return;
-                                    }
-                                    if (container instanceof InputContainer temporary) {
-                                        wrapper.cancel();
-                                        temporary.beginClose();
-                                        return;
-                                    }
-                                    inventoryTracker.markPendingClose(container);
+                                    wrapper.cancel();
+                                    handleContainerClose(wrapper.user(), container);
                                 });
                     }
                 });

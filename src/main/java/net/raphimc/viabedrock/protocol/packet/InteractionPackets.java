@@ -23,10 +23,13 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockUsePrediction;
+import net.raphimc.viabedrock.api.model.ItemUsePrediction;
+import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -59,6 +62,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
 import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -68,6 +72,8 @@ import java.util.Set;
 import java.util.logging.Level;
 
 public final class InteractionPackets {
+
+    private static final String ITEM_USE_STOP_CHANNEL = "viabedrock:item_use_stop";
 
     private static final Set<String> CONSUMING_AIR_USE_ITEMS = Set.of(
             "minecraft:ender_pearl", "minecraft:wind_charge");
@@ -268,7 +274,8 @@ public final class InteractionPackets {
             final InventoryTransactionRewriter inventoryTransactionRewriter = wrapper.user().get(InventoryTransactionRewriter.class);
 
             final int javaHand = wrapper.read(Types.VAR_INT); // hand
-            wrapper.read(Types.VAR_INT); // sequence
+            final int sequence = wrapper.read(Types.VAR_INT); // sequence
+            final ItemUsePrediction prediction = wrapper.user().get(PlayerInputStorage.class).takeItemUsePrediction(sequence);
             wrapper.read(Types.FLOAT); // yaw
             wrapper.read(Types.FLOAT); // pitch
 
@@ -301,7 +308,7 @@ public final class InteractionPackets {
             final BedrockInventoryTransaction transaction = beginItemUse(clientPlayer,
                     wrapper.user().get(InventoryTracker.class), hand,
                     inventoryContainer.getSelectedHotbarSlot(), usedItem, itemIdentifier,
-                    startUsingItem);
+                    startUsingItem, prediction);
             if (transaction == null) {
                 wrapper.cancel();
                 if (hand == InteractionHand.OFF_HAND && !"minecraft:shield".equals(itemIdentifier)) {
@@ -386,6 +393,16 @@ public final class InteractionPackets {
                 case NormalTransaction -> {
                     break; // Nothing to do here for now
                 }
+                case ItemReleaseTransaction -> {
+                    final var release = (InventoryTransactionData.ReleaseItemTransactionData) inventoryTransaction.transactionData();
+                    if (release.actionType() == ItemReleaseActionType.Use
+                            && wrapper.user().get(ChannelStorage.class).hasChannel(ITEM_USE_STOP_CHANNEL)) {
+                        // Native applies the server callback to the current local use, without local food feedback.
+                        final PacketWrapper stop = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                        stop.write(Types.STRING, ITEM_USE_STOP_CHANNEL);
+                        stop.send(BedrockProtocol.class);
+                    }
+                }
                 default -> {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unsupported inventory transaction type: " + inventoryTransaction.transactionType());
                 }
@@ -438,11 +455,24 @@ public final class InteractionPackets {
         final BedrockItem remainder = inventory.getItem(debit.slot()).copy();
         remainder.setAmount(debit.toItem().amount());
         inventory.setItem(debit.slot(), remainder.isEmpty() ? BedrockItem.empty() : remainder);
+        // Java can send use while cooldown suppresses its local debit. Publish the core-owned prediction.
+        final PacketWrapper quantity = PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_SLOT, wrapper.user());
+        quantity.write(Types.VAR_INT, (int) inventory.javaContainerId());
+        quantity.write(Types.VAR_INT, 0);
+        quantity.write(Types.SHORT, (short) inventory.javaSlot(debit.slot()));
+        quantity.write(VersionedTypes.V26_3.item, inventory.getJavaItem(debit.slot()));
+        quantity.send(BedrockProtocol.class);
     }
 
     static BedrockInventoryTransaction beginItemUse(final ClientPlayerEntity player,
             final InventoryTracker inventory, final InteractionHand hand, final int hotbarSlot, final BedrockItem item,
             final String identifier, final boolean startUsingItem) {
+        return beginItemUse(player, inventory, hand, hotbarSlot, item, identifier, startUsingItem, null);
+    }
+
+    static BedrockInventoryTransaction beginItemUse(final ClientPlayerEntity player,
+            final InventoryTracker inventory, final InteractionHand hand, final int hotbarSlot, final BedrockItem item,
+            final String identifier, final boolean startUsingItem, final ItemUsePrediction prediction) {
         if (item.isEmpty()) {
             return null;
         }
@@ -458,12 +488,13 @@ public final class InteractionPackets {
             player.addAuthInputData(PlayerAuthInputData.StartUsingItem);
         }
         final boolean flightRocket = isFlightRocket(identifier, player.isGliding());
-        final boolean predictsConsumption = flightRocket || (identifier != null && CONSUMING_AIR_USE_ITEMS.contains(identifier));
+        final boolean consumingAirUse = flightRocket || (identifier != null && CONSUMING_AIR_USE_ITEMS.contains(identifier));
+        final boolean predictsConsumption = consumingAirUse && (prediction == null || prediction.consumed());
         int legacyRequestId = 0;
         List<LegacySetItemSlotData> legacySlots = null;
         List<InventoryActionData> actions = null;
         final BedrockItem heldItem = item.copy();
-        if (predictsConsumption) {
+        if (consumingAirUse) {
             heldItem.setNetId(null);
         }
         if (predictsConsumption && player.javaGameMode() != GameMode.CREATIVE) {

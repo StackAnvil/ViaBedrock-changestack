@@ -17,8 +17,24 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.NativeCookingControl;
+import net.raphimc.viabedrock.api.model.NativeCookingQuery;
+import net.raphimc.viabedrock.api.model.NativeCookingQueryResult;
 import net.raphimc.viabedrock.api.model.NativeCookingAction;
 import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
+import net.raphimc.viabedrock.api.model.NativeCookingHoldAction;
+import net.raphimc.viabedrock.api.model.NativeCookingHoldResult;
+import net.raphimc.viabedrock.api.model.NativeCookingSourceAction;
+import net.raphimc.viabedrock.api.model.NativeCookingSourceResult;
+import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
+import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
+import java.util.logging.Logger;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.packet.MultiStatePackets;
 import net.raphimc.viabedrock.protocol.packet.WorldPackets;
@@ -48,11 +64,13 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,6 +80,566 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class NativeCookingUiStateTest {
+
+    @Test
+    void sourceTransportBindsItsFirstDestinationAndWithdrawalStopsFurtherDrawing() throws Exception {
+        final var f = sourceFixture();
+        final var frame = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        final var action = new NativeCookingSourceAction(NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE),
+                0, 4, 9, NativeCookingSourceAction.Kind.DRAW, 1);
+        final var outbound = new ArrayList<PacketWrapper>();
+        try (var world = mockStatic(WorldPackets.class);
+             var packets = mockStatic(PacketFactory.class);
+             var factory = mockStatic(PacketWrapper.class)) {
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, f.user)).thenAnswer(_ -> {
+                final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, f.user));
+                doNothing().when(packet).send(BedrockProtocol.class);
+                outbound.add(packet);
+                return packet;
+            });
+            f.state.refreshActionCapability();
+            assertTrue(outbound.stream().anyMatch(packet -> packet.get(Types.STRING, 0).equals("minecraft:register")
+                    && Arrays.equals(NativeCookingSourceAction.CHANNEL.getBytes(StandardCharsets.UTF_8), packet.get(Types.REMAINING_BYTES, 0))));
+            sourcePacket(f, action);
+            assertEquals(new NativeCookingSourceResult(action, true, false), outbound.getLast().get(NativeCookingSourceResult.TYPE, 0));
+            assertTrue(f.station.getItem(0).isEmpty());
+            assertEquals(9, f.station.getItemInJavaSlot((short) 4).amount());
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+            assertTrue(f.station.hasIncrementalDrag());
+            channels(f, "minecraft:unregister", NativeCookingSourceResult.CHANNEL);
+            assertFalse(f.station.hasIncrementalDrag());
+            assertTrue(f.user.get(InventoryRequestTracker.class).hasPending());
+            final int withdrawn = outbound.size();
+            sourcePacket(f, action);
+            assertEquals(withdrawn, outbound.size());
+            packets.verify(() -> PacketFactory.sendBedrockCursorItemDrag(eq(f.user), anyBoolean()), never());
+        }
+    }
+
+    @Test
+    void staleAndReplayedSourceTapsCannotChangeTheCurrentOpening() {
+        final var f = sourceFixture();
+        final var frame = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        final var action = new NativeCookingSourceAction(NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE),
+                0, 4, 4, NativeCookingSourceAction.Kind.TAP, 1);
+        f.station.markServerUpdate();
+        final var newer = f.state.update().message();
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertFalse(f.state.handleSourceAction(action));
+            assertEquals(9, f.station.getItem(0).amount());
+            assertTrue(f.station.getItemInJavaSlot((short) 4).isEmpty());
+            packets.verifyNoInteractions();
+            final var current = new NativeCookingSourceAction(NativeCookingControl.forMessage(newer, NativeCookingControl.Mode.ACTIVATE),
+                    0, 4, 4, NativeCookingSourceAction.Kind.TAP, 2);
+            assertTrue(f.state.handleSourceAction(current));
+            assertFalse(f.state.handleSourceAction(current));
+            assertEquals(5, f.station.getItem(0).amount());
+            assertEquals(4, f.station.getItemInJavaSlot((short) 4).amount());
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any()), times(1));
+        }
+    }
+
+    @Test
+    void settledSourceDrawingBlocksSearchUntilItsDeliveredCompletion() {
+        final var f = sourceFixture();
+        f.user.get(ChannelStorage.class).addChannels(List.of(NativeCookingQueryResult.CHANNEL));
+        final var frame = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        final var requests = f.user.get(InventoryRequestTracker.class);
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertTrue(f.state.handleSourceAction(new NativeCookingSourceAction(
+                    NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE), 0, 4, 9, NativeCookingSourceAction.Kind.DRAW, 1)));
+            acceptSourcePlacement(f, packets, 9);
+            assertFalse(requests.hasPending());
+            final var update = f.state.update().message();
+            final var query = NativeCookingQuery.forMessage(update, 2, "food");
+            assertFalse(f.state.handleQuery(query));
+            assertTrue(f.station.handleClick(0, (short) -999, (byte) 2, ContainerInput.QUICK_CRAFT));
+            assertTrue(f.state.handleQuery(query));
+        }
+    }
+
+    @Test
+    void retiringOldSourcePublicationPreservesNewerCursorOriginDrag() {
+        final var f = sourceFixture();
+        final var frame = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        final var requests = f.user.get(InventoryRequestTracker.class);
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertTrue(f.state.handleSourceAction(new NativeCookingSourceAction(
+                    NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE), 0, 4, 9, NativeCookingSourceAction.Kind.DRAW, 1)));
+            acceptSourcePlacement(f, packets, 9);
+            assertTrue(f.station.handleClick(0, (short) -999, (byte) 2, ContainerInput.QUICK_CRAFT));
+            requests.setPredictingClick(true);
+            final var cursor = new BedrockItem(2, (short) 0, (byte) 3);
+            cursor.setNetId(555);
+            f.inventory.getHudContainer().setItem(0, cursor);
+            requests.setPredictingClick(false);
+            assertTrue(f.station.handleClick(0, (short) -999, (byte) 0, ContainerInput.QUICK_CRAFT));
+            f.state.clear();
+            assertTrue(f.station.hasIncrementalDrag());
+            assertTrue(f.station.handleClick(0, (short) 5, (byte) 1, ContainerInput.QUICK_CRAFT));
+            assertEquals(3, f.station.getItemInJavaSlot((short) 5).amount());
+        }
+    }
+
+    @Test
+    void sourceRetirementUsesItsOriginalFrameAndWaitsForTheEarlierTransfer() {
+        final var f = sourceFixture();
+        final var frame = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        final var start = new NativeCookingSourceAction(NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE),
+                0, 4, 9, NativeCookingSourceAction.Kind.DRAW, 1);
+        final var requests = f.user.get(InventoryRequestTracker.class);
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertTrue(f.state.handleSourceAction(start));
+            assertTrue(f.state.update().message().updateSequence() > frame.updateSequence());
+            assertFalse(f.state.current(start.source()));
+            final var retire = new NativeCookingSourceAction(start.source(), 0, 4, 9, NativeCookingSourceAction.Kind.RETIRE, 2);
+            assertTrue(f.state.handleSourceAction(retire));
+            assertTrue(f.station.hasIncrementalDrag());
+            acceptSourcePlacement(f, packets, 9);
+            assertFalse(requests.hasPending());
+            assertFalse(f.station.hasIncrementalDrag());
+            assertEquals(9, f.station.getItemInJavaSlot((short) 4).amount());
+            requests.setPredictingClick(true);
+            final var cursor = new BedrockItem(2, (short) 0, (byte) 3);
+            cursor.setNetId(555);
+            f.inventory.getHudContainer().setItem(0, cursor);
+            requests.setPredictingClick(false);
+            assertTrue(f.station.handleClick(0, (short) -999, (byte) 0, ContainerInput.QUICK_CRAFT));
+            assertFalse(f.state.handleSourceAction(new NativeCookingSourceAction(start.source(), 0, 4, 9, NativeCookingSourceAction.Kind.RETIRE, 3)));
+            assertTrue(f.station.hasIncrementalDrag());
+        }
+    }
+
+    private static Fixture sourceFixture() {
+        final var f = heldFixture();
+        f.user.get(ChannelStorage.class).addChannels(List.of(NativeCookingSourceResult.CHANNEL, Container.INCREMENTAL_DRAG_CHANNEL));
+        final var requests = f.user.get(InventoryRequestTracker.class);
+        requests.setPredictingClick(true);
+        final var source = f.inventory.getHudContainer().getItem(0).copy();
+        f.inventory.getHudContainer().setItem(0, BedrockItem.empty());
+        f.station.setItem(0, source);
+        requests.setPredictingClick(false);
+        f.station.markServerUpdate();
+        return f;
+    }
+
+    private static void sourcePacket(final Fixture f, final NativeCookingSourceAction action) throws Exception {
+        final var buffer = Unpooled.buffer();
+        try {
+            Types.STRING.write(buffer, NativeCookingSourceAction.CHANNEL);
+            NativeCookingSourceAction.TYPE.write(buffer, action);
+            MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(new PacketWrapperImpl(ServerboundPackets26_3.CUSTOM_PAYLOAD, buffer, f.user));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    private static void acceptSourcePlacement(final Fixture f, final MockedStatic<PacketFactory> packets, final int amount) {
+        final var requests = f.user.get(InventoryRequestTracker.class);
+        final var sent = ArgumentCaptor.forClass(ItemStackRequestInfo[].class);
+        packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), sent.capture()));
+        final var request = sent.getValue()[0];
+        final var place = (ItemStackRequestAction.PlaceAction) request.actions().getFirst();
+        requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, request.requestId(), List.of(
+                new ItemStackResponseContainerInfo(place.source().container(), List.of(
+                        new ItemStackResponseSlotInfo(place.source().slot(), place.source().slot(), (byte) 0, 0, "", null, 0))),
+                new ItemStackResponseContainerInfo(place.destination().container(), List.of(
+                        new ItemStackResponseSlotInfo(place.destination().slot(), place.destination().slot(), (byte) amount, 222, "", null, 0))))));
+    }
+
+    @Test
+    void heldCursorReturnCannotSwapAnIncompatibleSourceOrOverflowItsCapacity() {
+        for (final boolean incompatible : new boolean[]{true, false}) {
+            final var f = heldFixture();
+            final var requests = f.user.get(InventoryRequestTracker.class);
+            requests.setPredictingClick(true);
+            final var source = new BedrockItem(incompatible ? 4 : 2, (short) 0, (byte) (incompatible ? 1 : 60));
+            source.setNetId(44);
+            f.station.setItem(0, source);
+            requests.setPredictingClick(false);
+            final var frame = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+            final var start = new NativeCookingHoldAction(NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE),
+                    0, NativeCookingHoldAction.Phase.START, 0, 1);
+            final var results = new ArrayList<NativeCookingHoldResult>();
+            try (var packets = mockStatic(PacketFactory.class)) {
+                f.state.handleHoldAction(start, results::add);
+                assertEquals(List.of(new NativeCookingHoldResult(start, false)), results);
+                assertEquals(source, f.station.getItem(0));
+                assertEquals(9, f.inventory.getHudContainer().getItem(0).amount());
+                assertFalse(requests.hasPending());
+                packets.verifyNoInteractions();
+            }
+        }
+    }
+
+    @Test
+    void transportRetirementCancelsTheQueuedPickupBeforeTheReturnReply() {
+        final var f = heldFixture();
+        final var requests = f.user.get(InventoryRequestTracker.class);
+        final var frame = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        final var start = new NativeCookingHoldAction(NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE),
+                0, NativeCookingHoldAction.Phase.START, 0, 1);
+        final var complete = new NativeCookingHoldAction(start.source(), 0, NativeCookingHoldAction.Phase.COMPLETE, 3, 2);
+        final var retire = new NativeCookingHoldAction(start.source(), 0, NativeCookingHoldAction.Phase.RETIRE, 0, 3);
+        final var results = new ArrayList<NativeCookingHoldResult>();
+        final var sent = new ArrayList<ItemStackRequestInfo>();
+        try (var world = mockStatic(WorldPackets.class);
+             var packets = mockStatic(PacketFactory.class)) {
+            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
+                for (final var request : (ItemStackRequestInfo[]) call.getArgument(1)) {
+                    requests.getRequest(request.requestId()).capturePrediction(f.inventory);
+                    sent.add(request);
+                }
+                return null;
+            });
+            f.state.handleHoldAction(start, results::add);
+            f.state.handleHoldAction(complete, results::add);
+            f.state.handleHoldAction(retire, results::add);
+            assertEquals(List.of(new NativeCookingHoldResult(start, true), new NativeCookingHoldResult(complete, false),
+                    new NativeCookingHoldResult(retire, true)), results);
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, sent.getFirst().actions().getFirst());
+            requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, sent.getFirst().requestId(), List.of(
+                    new ItemStackResponseContainerInfo(place.destination().container(), List.of(
+                            new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 9, 222, "", "", 0))),
+                    new ItemStackResponseContainerInfo(place.source().container(), List.of(
+                            new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 0, 0, "", "", 0))))));
+            f.state.update();
+            assertEquals(1, sent.size());
+            assertEquals(9, f.station.getItem(0).amount());
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+        }
+    }
+
+    @Test
+    void aHoldReleasedBeforeTheInitialPickupReplyPreservesAllThreeRequestOwners() {
+        final var f = heldFixture();
+        final var requests = f.user.get(InventoryRequestTracker.class);
+        final var sent = new ArrayList<ItemStackRequestInfo>();
+        final var results = new ArrayList<NativeCookingHoldResult>();
+        requests.setPredictingClick(true);
+        f.station.setItem(0, f.inventory.getHudContainer().getItem(0).copy());
+        f.inventory.getHudContainer().setItem(0, BedrockItem.empty());
+        requests.setPredictingClick(false);
+        try (var world = mockStatic(WorldPackets.class);
+             var packets = mockStatic(PacketFactory.class)) {
+            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
+                for (final var request : (ItemStackRequestInfo[]) call.getArgument(1)) {
+                    requests.getRequest(request.requestId()).capturePrediction(f.inventory);
+                    sent.add(request);
+                }
+                return null;
+            });
+            assertTrue(f.station.handleClick(0, (short) 0, (byte) 0,
+                    ContainerInput.PICKUP));
+            final var frame = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+            final var start = new NativeCookingHoldAction(NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE),
+                    0, NativeCookingHoldAction.Phase.START, 0, 1);
+            final var complete = new NativeCookingHoldAction(start.source(), 0, NativeCookingHoldAction.Phase.COMPLETE, 3, 2);
+            f.state.handleHoldAction(start, results::add);
+            f.state.handleHoldAction(complete, results::add);
+            assertTrue(results.isEmpty());
+            assertEquals(1, sent.size());
+            final var pickup = assertInstanceOf(ItemStackRequestAction.TakeAction.class, sent.getFirst().actions().getFirst());
+            requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, sent.getFirst().requestId(), List.of(
+                    new ItemStackResponseContainerInfo(pickup.source().container(), List.of(
+                            new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 0, 0, "", "", 0))),
+                    new ItemStackResponseContainerInfo(pickup.destination().container(), List.of(
+                            new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 9, 333, "", "", 0))))));
+            f.state.update();
+            assertEquals(List.of(new NativeCookingHoldResult(start, true)), results);
+            assertEquals(2, sent.size());
+            final var returned = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, sent.getLast().actions().getFirst());
+            assertEquals(333, returned.source().stackNetworkId());
+            requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, sent.getLast().requestId(), List.of(
+                    new ItemStackResponseContainerInfo(returned.source().container(), List.of(
+                            new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 0, 0, "", "", 0))),
+                    new ItemStackResponseContainerInfo(returned.destination().container(), List.of(
+                            new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 9, 444, "", "", 0))))));
+            f.state.update();
+            assertEquals(List.of(new NativeCookingHoldResult(start, true), new NativeCookingHoldResult(complete, true)), results);
+            assertEquals(3, sent.size());
+            final var completion = assertInstanceOf(ItemStackRequestAction.TakeAction.class, sent.getLast().actions().getFirst());
+            assertEquals(444, completion.source().stackNetworkId());
+            assertEquals(3, completion.count());
+            assertEquals(6, f.station.getItem(0).amount());
+            assertEquals(3, f.inventory.getHudContainer().getItem(0).amount());
+        }
+    }
+
+    @Test
+    void rejectedCursorReturnCancelsTheQueuedPickupWithoutAnotherRequest() {
+        final var f = heldFixture();
+        final var requests = f.user.get(InventoryRequestTracker.class);
+        final var frame = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        final var start = new NativeCookingHoldAction(NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE),
+                0, NativeCookingHoldAction.Phase.START, 0, 1);
+        final var complete = new NativeCookingHoldAction(start.source(), 0, NativeCookingHoldAction.Phase.COMPLETE, 3, 2);
+        final var results = new ArrayList<NativeCookingHoldResult>();
+        final var sent = new ArrayList<ItemStackRequestInfo>();
+        try (var world = mockStatic(WorldPackets.class);
+             var packets = mockStatic(PacketFactory.class);
+             var via = mockStatic(ViaBedrock.class)) {
+            final var platform = mock(ViaBedrockPlatform.class);
+            when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+            via.when(ViaBedrock::getPlatform).thenReturn(platform);
+            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
+                for (final var request : (ItemStackRequestInfo[]) call.getArgument(1)) {
+                    requests.getRequest(request.requestId()).capturePrediction(f.inventory);
+                    sent.add(request);
+                }
+                return null;
+            });
+            f.state.handleHoldAction(start, results::add);
+            f.state.handleHoldAction(complete, results::add);
+            assertEquals(1, results.size());
+            requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Error, sent.getFirst().requestId(), List.of()));
+            f.state.update();
+            assertEquals(List.of(new NativeCookingHoldResult(start, true), new NativeCookingHoldResult(complete, false)), results);
+            assertEquals(1, sent.size());
+            assertEquals(9, f.inventory.getHudContainer().getItem(0).amount());
+            assertTrue(f.station.getItem(0).isEmpty());
+        }
+    }
+
+    @Test
+    void reopeningRetiresQueuedHeldPickupBeforeTheSameMenuIdIsReused() {
+        final var f = heldFixture();
+        final var requests = f.user.get(InventoryRequestTracker.class);
+        final var frame = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        final var start = new NativeCookingHoldAction(NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE),
+                0, NativeCookingHoldAction.Phase.START, 0, 1);
+        final var complete = new NativeCookingHoldAction(start.source(), 0, NativeCookingHoldAction.Phase.COMPLETE, 3, 2);
+        final var results = new ArrayList<NativeCookingHoldResult>();
+        final var sent = new ArrayList<ItemStackRequestInfo>();
+        try (var world = mockStatic(WorldPackets.class);
+             var packets = mockStatic(PacketFactory.class)) {
+            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
+                for (final var request : (ItemStackRequestInfo[]) call.getArgument(1)) {
+                    requests.getRequest(request.requestId()).capturePrediction(f.inventory);
+                    sent.add(request);
+                }
+                return null;
+            });
+            f.state.handleHoldAction(start, results::add);
+            f.state.handleHoldAction(complete, results::add);
+            final var reopened = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+            assertEquals(List.of(new NativeCookingHoldResult(start, true), new NativeCookingHoldResult(complete, false)), results);
+            assertTrue(reopened.sequence() > frame.sequence());
+            f.state.handleHoldAction(new NativeCookingHoldAction(start.source(), 0, NativeCookingHoldAction.Phase.COMPLETE, 3, 3), results::add);
+            assertFalse(results.getLast().accepted());
+            assertEquals(1, sent.size());
+            assertEquals(9, f.station.getItem(0).amount());
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+        }
+    }
+
+    private static Fixture heldFixture() {
+        final var f = fixture(CookingUi.Family.FURNACE);
+        prepareActions(f);
+        f.user.get(ChannelStorage.class).addChannels(List.of(NativeCookingMessage.CHANNEL, NativeCookingProgress.CHANNEL,
+                NativeCookingActionResult.CHANNEL, NativeCookingHoldResult.CHANNEL));
+        final var requests = f.user.get(InventoryRequestTracker.class);
+        requests.setPredictingClick(true);
+        f.inventory.getInventoryContainer().setSelectedHotbarSlot(8);
+        final var cursor = new BedrockItem(2, (short) 0, (byte) 9);
+        cursor.setNetId(91);
+        f.inventory.getHudContainer().setItem(0, cursor);
+        requests.setPredictingClick(false);
+        f.station.markServerUpdate();
+        return f;
+    }
+
+    @Test
+    void heldQuantityWaitsForTheReturnedStackIdentityAndRejectionRestoresAllNineItems() {
+        for (final int slot : new int[]{0, 30}) {
+            final var f = fixture(CookingUi.Family.FURNACE);
+            prepareActions(f);
+            f.user.get(ChannelStorage.class).addChannels(List.of(NativeCookingMessage.CHANNEL,
+                    NativeCookingProgress.CHANNEL, NativeCookingActionResult.CHANNEL, NativeCookingHoldResult.CHANNEL));
+            final var requests = f.user.get(InventoryRequestTracker.class);
+            f.inventory.getInventoryContainer().setSelectedHotbarSlot(8);
+            requests.setPredictingClick(true);
+            f.inventory.getInventoryContainer().setItem(0, BedrockItem.empty());
+            final var carried = new BedrockItem(2, (short) 0, (byte) 9);
+            carried.setNetId(91);
+            f.inventory.getHudContainer().setItem(0, carried);
+            requests.setPredictingClick(false);
+            f.station.markServerUpdate();
+            final var frame = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+            final var start = new NativeCookingHoldAction(NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE),
+                    slot, NativeCookingHoldAction.Phase.START, 0, 1);
+            final var finish = new NativeCookingHoldAction(start.source(), slot, NativeCookingHoldAction.Phase.COMPLETE, 3, 2);
+            final var results = new ArrayList<NativeCookingHoldResult>();
+            final var sent = new ArrayList<ItemStackRequestInfo>();
+            try (var world = mockStatic(WorldPackets.class);
+                 var packets = mockStatic(PacketFactory.class);
+                 var via = mockStatic(ViaBedrock.class)) {
+                final var platform = mock(ViaBedrockPlatform.class);
+                when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+                via.when(ViaBedrock::getPlatform).thenReturn(platform);
+                packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
+                    for (final var request : (ItemStackRequestInfo[]) call.getArgument(1)) {
+                        requests.getRequest(request.requestId()).capturePrediction(f.inventory);
+                        sent.add(request);
+                    }
+                    return null;
+                });
+                f.state.handleHoldAction(start, results::add);
+                assertEquals(List.of(new NativeCookingHoldResult(start, true)), results);
+                assertEquals(1, sent.size());
+                final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, sent.getFirst().actions().getFirst());
+                assertEquals(9, place.count());
+                assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+                assertEquals(9, f.station.getItemInJavaSlot((short) slot).amount());
+                f.state.handleHoldAction(finish, results::add);
+                assertEquals(1, results.size(), "Completion waits for the return response");
+                assertEquals(1, sent.size());
+                requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, sent.getFirst().requestId(), List.of(
+                        new ItemStackResponseContainerInfo(place.destination().container(), List.of(
+                                new ItemStackResponseSlotInfo((byte) place.destination().slot(), (byte) place.destination().slot(),
+                                        (byte) 9, 222, "", "", 0))),
+                        new ItemStackResponseContainerInfo(place.source().container(), List.of(
+                                new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 0, 0, "", "", 0))))));
+                f.state.update();
+                assertEquals(List.of(new NativeCookingHoldResult(start, true), new NativeCookingHoldResult(finish, true)), results);
+                assertEquals(2, sent.size());
+                final var take = assertInstanceOf(ItemStackRequestAction.TakeAction.class, sent.getLast().actions().getFirst());
+                assertEquals(3, take.count());
+                assertEquals(222, take.source().stackNetworkId());
+                assertEquals(6, f.station.getItemInJavaSlot((short) slot).amount());
+                assertEquals(3, f.inventory.getHudContainer().getItem(0).amount());
+                requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Error, sent.getLast().requestId(), List.of()));
+                assertEquals(9, f.station.getItemInJavaSlot((short) slot).amount());
+                assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+                assertFalse(requests.hasPending());
+            }
+        }
+    }
+
+    @Test
+    void searchFiltersOnlyTheSearchTabAndRetainsRawTextWhenTheFurnaceReopens() {
+        final var f = fixture(CookingUi.Family.FURNACE);
+        prepareActions(f);
+        f.user.get(ChannelStorage.class).addChannels(List.of(NativeCookingMessage.CHANNEL, NativeCookingProgress.CHANNEL,
+                NativeCookingActionResult.CHANNEL, NativeCookingQueryResult.CHANNEL));
+        when(f.items.itemPrimaryName(any())).thenAnswer(call -> switch (((BedrockItem) call.getArgument(0)).identifier()) {
+            case 4 -> "Cooked Food";
+            case 5 -> "Smooth Stone";
+            default -> "Iron Ingot";
+        });
+        when(f.items.itemSecondaryDescription(any())).thenReturn("");
+        f.user.get(InventoryOptionsStorage.class).apply(new FurnaceOptions(1, 4, false, 2));
+        f.station.markServerUpdate();
+        final var first = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        assertEquals(3, first.view().book().visibleRecipes().size());
+        assertTrue(f.state.handleQuery(NativeCookingQuery.forMessage(first, 1, "stone")));
+        final var publication = f.state.update();
+        assertNotNull(publication, "An accepted edit must publish its search state");
+        final var searched = publication.message();
+        assertEquals("stone", searched.view().book().searchText());
+        assertEquals(List.of("block"), searched.view().book().recipes().stream()
+                .filter(recipe -> searched.view().book().visibleRecipes().contains(recipe.id())).map(CookingUi.Recipe::outputName).toList());
+        assertTrue(f.state.handleQuery(NativeCookingQuery.forMessage(searched, 2, "stone")));
+        final var repeated = f.state.update().message();
+        assertTrue(repeated.updateSequence() > searched.updateSequence());
+        assertEquals("stone", repeated.view().book().searchText());
+        assertEquals(1, searched.view().book().blockCount());
+        assertEquals(1, searched.view().book().foodCount());
+        f.user.get(InventoryOptionsStorage.class).apply(new FurnaceOptions(1, 1, false, 2));
+        final var food = f.state.update().message();
+        assertEquals("stone", food.view().book().searchText());
+        assertEquals(List.of("output_food"), food.view().book().recipes().stream()
+                .filter(recipe -> food.view().book().visibleRecipes().contains(recipe.id())).map(CookingUi.Recipe::outputName).toList());
+        final var reopened = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        assertEquals("stone", reopened.view().book().searchText());
+        assertTrue(reopened.sequence() > first.sequence());
+        assertFalse(f.state.handleQuery(NativeCookingQuery.forMessage(food, 2, "old opening")));
+        assertTrue(f.state.handleQuery(NativeCookingQuery.forMessage(reopened, 1, "")));
+        final var cleared = f.state.update().message();
+        assertEquals("", cleared.view().book().searchText());
+        assertFalse(f.state.handleQuery(NativeCookingQuery.forMessage(reopened, 1, "replayed")));
+    }
+
+    @Test
+    void queryPacketsRetireOldRecipeAuthorityAndWithdrawalStopsFurtherEdits() throws Exception {
+        final var f = fixture(CookingUi.Family.FURNACE);
+        prepareActions(f);
+        when(f.items.itemPrimaryName(any())).thenReturn("Cooked Food");
+        when(f.items.itemSecondaryDescription(any())).thenReturn("");
+        f.user.get(ChannelStorage.class).addChannels(List.of(NativeCookingMessage.CHANNEL, NativeCookingProgress.CHANNEL,
+                NativeCookingActionResult.CHANNEL));
+        f.user.get(InventoryOptionsStorage.class).apply(new FurnaceOptions(1, 4, false, 2));
+        f.station.markServerUpdate();
+        final var first = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        final var outbound = new ArrayList<PacketWrapper>();
+        try (var world = mockStatic(WorldPackets.class);
+             var packets = mockStatic(PacketFactory.class);
+             var factory = mockStatic(PacketWrapper.class)) {
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, f.user)).thenAnswer(_ -> {
+                final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, f.user));
+                doNothing().when(packet).send(BedrockProtocol.class);
+                outbound.add(packet);
+                return packet;
+            });
+            channels(f, "minecraft:register", NativeCookingQueryResult.CHANNEL);
+            assertTrue(outbound.stream().anyMatch(packet -> "minecraft:register".equals(packet.get(Types.STRING, 0))
+                    && java.util.Arrays.equals(NativeCookingQuery.CHANNEL.getBytes(StandardCharsets.UTF_8), packet.get(Types.REMAINING_BYTES, 0))));
+            final var edit = NativeCookingQuery.forMessage(first, 1, "no match");
+            queryPacket(f, edit);
+            assertEquals(new NativeCookingQueryResult(edit, true), outbound.getLast().get(NativeCookingQueryResult.TYPE, 0));
+            final var searched = outbound.stream().filter(packet -> NativeCookingMessage.CHANNEL.equals(packet.get(Types.STRING, 0)))
+                    .map(packet -> packet.get(NativeCookingMessage.TYPE, 0)).findFirst().orElseThrow();
+            assertTrue(searched.view().book().visibleRecipes().isEmpty());
+            assertFalse(f.state.handleAction(action(first, first.view().book().visibleRecipes().iterator().next(), 0, 2)));
+            queryPacket(f, edit);
+            assertFalse(outbound.getLast().get(NativeCookingQueryResult.TYPE, 0).accepted());
+            queryPacket(f, NativeCookingQuery.forMessage(searched, 2, ""));
+            assertTrue(outbound.getLast().get(NativeCookingQueryResult.TYPE, 0).accepted());
+            channels(f, "minecraft:unregister", NativeCookingQueryResult.CHANNEL);
+            assertEquals("minecraft:unregister", outbound.getLast().get(Types.STRING, 0));
+            assertArrayEquals(NativeCookingQuery.CHANNEL.getBytes(StandardCharsets.UTF_8), outbound.getLast().get(Types.REMAINING_BYTES, 0));
+            final int count = outbound.size();
+            queryPacket(f, NativeCookingQuery.forMessage(searched, 3, "withdrawn"));
+            assertEquals(count, outbound.size());
+            packets.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void furnaceAndSmokerQueriesRemainIndependentAcrossReplacementOpenings() {
+        final var f = fixture(CookingUi.Family.FURNACE);
+        prepareActions(f);
+        f.user.get(ChannelStorage.class).addChannels(List.of(NativeCookingMessage.CHANNEL, NativeCookingProgress.CHANNEL,
+                NativeCookingActionResult.CHANNEL, NativeCookingQueryResult.CHANNEL));
+        f.station.markServerUpdate();
+        final var first = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        assertTrue(f.state.handleQuery(NativeCookingQuery.forMessage(first, 1, "stone")));
+        final var smoker = new SmokerContainer(f.user, (byte) 5, null, null);
+        f.inventory.setCurrentContainerClosed(false);
+        f.inventory.setCurrentContainer(smoker);
+        smoker.markServerUpdate();
+        final var second = f.state.begin(new ContainerUi.Title("container.smoker", true)).message();
+        assertEquals("", second.view().book().searchText());
+        assertFalse(f.state.handleQuery(NativeCookingQuery.forMessage(first, 2, "wrong family")));
+        assertTrue(f.state.handleQuery(NativeCookingQuery.forMessage(second, 1, "beef")));
+        f.inventory.setCurrentContainerClosed(false);
+        f.inventory.setCurrentContainer(f.station);
+        final var reopened = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        assertEquals("stone", reopened.view().book().searchText());
+        assertFalse(f.state.handleQuery(NativeCookingQuery.forMessage(second, 2, "wrong opening")));
+    }
+
+    private static void queryPacket(final Fixture fixture, final NativeCookingQuery query) throws Exception {
+        final var buffer = Unpooled.buffer();
+        try {
+            Types.STRING.write(buffer, NativeCookingQuery.CHANNEL);
+            NativeCookingQuery.TYPE.write(buffer, query);
+            MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(new PacketWrapperImpl(ServerboundPackets26_3.CUSTOM_PAYLOAD, buffer, fixture.user));
+        } finally {
+            buffer.release();
+        }
+    }
 
     @Test
     void receiverNegotiationAdvertisesTheServerboundChannelAndWithdrawalRetiresHeldInput() throws Exception {

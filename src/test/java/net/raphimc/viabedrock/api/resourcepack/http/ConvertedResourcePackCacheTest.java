@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.resourcepack.http;
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
@@ -151,15 +152,19 @@ class ConvertedResourcePackCacheTest {
     }
 
     @Test
-    void emptyBoxesUseTheSameCacheIdentityAsDisabledShapes() {
+    void flatBoundsThatChangeTheCameraEnvelopeInvalidateTheConvertedPack() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of());
-        final var empty = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
-                List.of(new CustomBlockVisual.Box(0, 0, 0, 0, 1, 1)), List.of(), false, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
-        storage.setCustomBlockVisuals(Map.of(42, empty));
+        final var plane = new CustomBlockVisual.Box(0, 0, 0, 0, 1, 1);
+        final var volume = new CustomBlockVisual.Box(0.25, 0, 0.25, 0.5, 1, 0.5);
+        final var mixed = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                List.of(plane, volume), List.of(), false, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
+        final var solid = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                List.of(volume), List.of(), false, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
+        storage.setCustomBlockVisuals(Map.of(42, mixed));
         final String fingerprint = ConvertedResourcePackCache.fingerprint(storage);
-        storage.setCustomBlockVisuals(Map.of(42, new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
-                List.of(), List.of(), false, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE)));
-        assertEquals(fingerprint, ConvertedResourcePackCache.fingerprint(storage));
+        storage.setCustomBlockVisuals(Map.of(42, solid));
+        assertNotEquals(CustomBlockProperties.of(mixed).cameraBoxesAt(0, 64, 0), CustomBlockProperties.of(solid).cameraBoxesAt(0, 64, 0));
+        assertNotEquals(fingerprint, ConvertedResourcePackCache.fingerprint(storage));
     }
 
     @Test

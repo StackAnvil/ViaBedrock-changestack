@@ -40,9 +40,11 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,12 +52,16 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 
 public abstract class Container {
+
+    /** Negotiates incremental ordinary-stack input using the existing quick-craft phases. */
+    public static final String INCREMENTAL_DRAG_CHANNEL = "viabedrock:incremental_drag_v1";
 
     private static final Set<String> FURNACE_FUEL_ITEMS = Set.of(
             "minecraft:coal_block", "minecraft:blaze_rod", "minecraft:lava_bucket",
@@ -77,6 +83,7 @@ public abstract class Container {
     private final Map<Integer, Integer> data = new HashMap<>();
     private long serverDataRevision;
     private QuickCraftState quickCraftState;
+    private NativeDrag nativeDrag;
 
     public Container(
             final UserConnection user,
@@ -121,6 +128,15 @@ public abstract class Container {
             final ContainerInput action) {
         if (action != ContainerInput.QUICK_CRAFT) {
             this.cancelQuickCraft();
+        }
+        if (action == ContainerInput.QUICK_CRAFT && (this.nativeDrag != null
+                || (button == 0 || button == 4) && this.supportsIncrementalDrag())) {
+            try {
+                return this.handleNativeDrag(revision, javaSlot, button);
+            } catch (final RuntimeException error) {
+                this.cancelQuickCraft();
+                throw error;
+            }
         }
         if (action == ContainerInput.QUICK_CRAFT && this.handleQuickCraftPhase(javaSlot, button)) {
             return true;
@@ -170,6 +186,85 @@ public abstract class Container {
             inventoryRequestTracker.setPredictingClick(false);
         }
 
+        return this.sendClickRequest(clickContext, revision, itemActions);
+    }
+
+    /** Copy the native item behind a Java slot without exposing mutable authoritative storage. */
+    public BedrockItem getItemInJavaSlot(final short javaSlot) {
+        final var source = javaSlot < 0 ? null : this.resolveJavaSlot(this.user.get(InventoryTracker.class), javaSlot);
+        return source == null ? null : source.container().getItem(source.bedrockSlot()).copy();
+    }
+
+    /** Complete a native held quantity without approximating it with repeated Java clicks. */
+    public boolean handleNativeQuantityPickup(final int revision, final short javaSlot, final int amount) {
+        final var inventory = this.user.get(InventoryTracker.class);
+        final var requests = this.user.get(InventoryRequestTracker.class);
+        if (javaSlot < 0 || amount < 1 || amount > 255 || inventory.getCurrentContainer() != this
+                || !this.user.get(GameSessionStorage.class).isInventoryServerAuthoritative()
+                || !requests.canStartRecipePlacement() || requests.isPredictingClick()
+                || !inventory.getHudContainer().getItem(0).isEmpty()) {
+            return false;
+        }
+        final var source = this.resolveJavaSlot(inventory, javaSlot);
+        if (source == null) {
+            return false;
+        }
+        final var item = source.container().getItem(source.bedrockSlot());
+        if (item.isEmpty() || item.netId() == null || item.netId() <= 0 || item.amount() < amount
+                || !source.container().canTakeItem(source.bedrockSlot(), amount)
+                || !inventory.getHudContainer().canPlaceItem(0, item, amount)) {
+            return false;
+        }
+        this.cancelQuickCraft();
+        final var context = new ClickContext(source.container(), source.bedrockSlot(), inventory, requests);
+        context.snapshot(source.container());
+        requests.setPredictingClick(true);
+        final ItemStackRequestAction take;
+        try {
+            take = this.handlePickupTake(context, source.container(), source.bedrockSlot(), amount, item);
+        } finally {
+            requests.setPredictingClick(false);
+        }
+        return this.sendClickRequest(context, revision, this.singletonAction(take));
+    }
+
+    /** Return the whole cursor to its retained source before native quantity selection starts. */
+    public boolean handleNativeCursorReturn(final int revision, final short javaSlot) {
+        final var inventory = this.user.get(InventoryTracker.class);
+        final var requests = this.user.get(InventoryRequestTracker.class);
+        if (javaSlot < 0 || inventory.getCurrentContainer() != this
+                || !this.user.get(GameSessionStorage.class).isInventoryServerAuthoritative()
+                || !requests.canStartRecipePlacement() || requests.isPredictingClick()) {
+            return false;
+        }
+        final var source = this.resolveJavaSlot(inventory, javaSlot);
+        if (source == null) {
+            return false;
+        }
+        final var cursor = inventory.getHudContainer().getItem(0);
+        final var item = source.container().getItem(source.bedrockSlot());
+        if (cursor.isEmpty() || cursor.netId() == null || cursor.netId() <= 0
+                || !item.isEmpty() && !this.user.get(ItemRewriter.class).canMerge(cursor, item)
+                || cursor.amount() + item.amount() > source.container().maxStackSize(source.bedrockSlot(), cursor)
+                || !inventory.getHudContainer().canTakeItem(0, cursor.amount())
+                || !source.container().canPlaceItem(source.bedrockSlot(), cursor, cursor.amount())) {
+            return false;
+        }
+        this.cancelQuickCraft();
+        final var context = new ClickContext(source.container(), source.bedrockSlot(), inventory, requests);
+        context.snapshot(source.container());
+        requests.setPredictingClick(true);
+        final ItemStackRequestAction place;
+        try {
+            place = this.handlePickupPlace(context, source.container(), source.bedrockSlot(), (byte) 0, cursor, item);
+        } finally {
+            requests.setPredictingClick(false);
+        }
+        return this.sendClickRequest(context, revision, this.singletonAction(place));
+    }
+
+    private boolean sendClickRequest(final ClickContext clickContext, final int revision,
+                                     final List<ItemStackRequestAction> itemActions) {
         if (itemActions.isEmpty()) {
             return false;
         }
@@ -258,6 +353,12 @@ public abstract class Container {
             final byte button,
             final BedrockItem item) {
         final int amountToTake = (button == 0 ? NativeTransferQuantity.ALL : NativeTransferQuantity.HALF).count(item.amount());
+        return this.handlePickupTake(clickContext, container, bedrockSlot, amountToTake, item);
+    }
+
+    private ItemStackRequestAction handlePickupTake(
+            final ClickContext clickContext, final Container container, final int bedrockSlot,
+            final int amountToTake, final BedrockItem item) {
         if (!container.canTakeItem(bedrockSlot, amountToTake)) {
             return null;
         }
@@ -506,12 +607,282 @@ public abstract class Container {
         return this.dropItem(container, source.bedrockSlot(), button == 0 ? 1 : item.amount());
     }
 
+    /** Close after retained input is reconciled. Temporary input containers return items first. */
+    public void beginClose() {
+        this.user.get(InventoryTracker.class).markPendingClose(this);
+        PacketFactory.sendBedrockContainerClose(this.user, this.containerId, ContainerType.NONE);
+    }
+
     public void cancelQuickCraft() {
-        if (this.quickCraftState == null) {
+        if (this.quickCraftState == null && this.nativeDrag == null) {
             return;
         }
         this.user.get(InventoryTracker.class).setCursorItemDrag(false);
         this.quickCraftState = null;
+        this.nativeDrag = null;
+    }
+
+    /** Retain accepted pointer input until its server replies settle before closing this opening. */
+    public boolean hasIncrementalDrag() {
+        return this.nativeDrag != null;
+    }
+
+    /** A retired source publication must not cancel a later cursor-origin gesture. */
+    public boolean hasSelectedSourceDrag() {
+        return this.nativeDrag != null && !this.nativeDrag.cursorSource;
+    }
+
+    public boolean supportsIncrementalDrag() {
+        return this.incrementalDragEnabled()
+                && !this.user.get(ItemRewriter.class).isBundle(this.user.get(InventoryTracker.class).getHudContainer().getItem(0));
+    }
+
+    private boolean incrementalDragEnabled() {
+        final var channels = this.user.get(ChannelStorage.class);
+        final var game = this.user.get(GameSessionStorage.class);
+        return channels != null && channels.hasChannel(INCREMENTAL_DRAG_CHANNEL)
+                && game != null && game.isInventoryServerAuthoritative();
+    }
+
+    /** Complete an ordinary selected-source tap without manufacturing a cursor pickup. */
+    public boolean handleNativeSourceTap(final int revision, final short sourceSlot,
+                                         final short destinationSlot, final int quantity) {
+        final var inventory = this.user.get(InventoryTracker.class);
+        if (destinationSlot < 0 || sourceSlot == destinationSlot
+                || this.resolveJavaSlot(inventory, destinationSlot) == null
+                || !this.beginNativeSourceDrag(sourceSlot, quantity)) {
+            return false;
+        }
+        try {
+            // Native ordinary taps signal an operation even when a full destination moves nothing.
+            // Drawing uses the same transfer owner without these Start/Stop signals.
+            inventory.setCursorItemDrag(true);
+            return this.handleNativeDrag(revision, destinationSlot, (byte) 1);
+        } finally {
+            this.cancelQuickCraft();
+        }
+    }
+
+    /** Start an admitted selected-source gesture without moving its budget onto the cursor. */
+    public boolean beginNativeSourceDrag(final short javaSlot, final int quantity) {
+        final var inventory = this.user.get(InventoryTracker.class);
+        final var requests = this.user.get(InventoryRequestTracker.class);
+        if (!this.incrementalDragEnabled() || this.nativeDrag != null || this.quickCraftState != null
+                || requests.hasPending() || requests.isPredictingClick() || requests.isRecovering()
+                || requests.isWaitingForInventoryOpen() || requests.isWaitingForDragClose()
+                || inventory.getContainerServerbound(this.javaContainerId()) != this
+                || !inventory.getHudContainer().getItem(0).isEmpty()) {
+            return false;
+        }
+        final var source = javaSlot < 0 ? null : this.resolveJavaSlot(inventory, javaSlot);
+        final var context = new ClickContext(this, 0, inventory, requests);
+        if (source == null || !this.isOrdinaryItemSlot(context, source)) {
+            return false;
+        }
+        final var item = source.container().getItem(source.bedrockSlot());
+        if (item.isEmpty() || item.netId() == null || item.netId() <= 0
+                || quantity <= 0 || quantity > item.amount()
+                || !source.container().canTakeItem(source.bedrockSlot(), quantity)
+                || this.user.get(ItemRewriter.class).isBundle(item)) {
+            return false;
+        }
+        this.nativeDrag = new NativeDrag(0, item.copy(), inventory.currentContainerGeneration(), source, quantity, false);
+        return true;
+    }
+
+    private boolean handleNativeDrag(final int revision, final short javaSlot, final byte button) {
+        final int mode = button >> 2;
+        final int phase = button & 3;
+        final var inventory = this.user.get(InventoryTracker.class);
+        final var requests = this.user.get(InventoryRequestTracker.class);
+        if (phase == 0) {
+            this.cancelQuickCraft();
+            final var cursor = inventory.getHudContainer().getItem(0);
+            if (cursor.isEmpty() || cursor.netId() == null || cursor.netId() <= 0
+                    || inventory.getContainerServerbound(this.javaContainerId()) != this) {
+                return false;
+            }
+            this.nativeDrag = new NativeDrag(mode, cursor.copy(), inventory.currentContainerGeneration(),
+                    new SlotRef(inventory.getHudContainer(), 0), cursor.amount(), true);
+            inventory.setCursorItemDrag(true);
+            return true;
+        }
+        final var drag = this.nativeDrag;
+        if (drag == null || drag.mode != mode || !this.incrementalDragEnabled()
+                || inventory.getContainerServerbound(this.javaContainerId()) != this
+                || inventory.currentContainerGeneration() != drag.generation) {
+            this.cancelQuickCraft();
+            return false;
+        }
+        if (phase == 2) {
+            this.cancelQuickCraft();
+            return true;
+        }
+        if (phase != 1 || requests.hasPending() || requests.isRecovering() || requests.isWaitingForInventoryOpen()) {
+            return false;
+        }
+        final var destination = javaSlot < 0 ? null : this.resolveJavaSlot(inventory, javaSlot);
+        if (destination == null || destination.equals(drag.source) || drag.destinations.containsKey(destination)) {
+            return true;
+        }
+        final var context = new ClickContext(this, 0, inventory, requests);
+        final var cursorSlot = new SlotRef(inventory.getHudContainer(), 0);
+        if (!this.matchesDragItem(drag.source, drag.expectedSource)
+                || !drag.cursorSource && !cursorSlot.container().getItem(0).isEmpty()) {
+            this.cancelQuickCraft();
+            return false;
+        }
+        for (final var entry : drag.destinations.entrySet()) {
+            if (!this.matchesDragItem(entry.getKey(), entry.getValue().expected)) {
+                this.cancelQuickCraft();
+                return false;
+            }
+        }
+        if (drag.destinations.size() >= drag.item.amount() || !this.canDistributeTo(context, destination, drag.item)) {
+            return true;
+        }
+        final var allocations = new LinkedHashMap<>(drag.destinations);
+        allocations.put(destination, new DragAllocation(destination.container().getItem(destination.bedrockSlot()).amount(), 0,
+                destination.container().getItem(destination.bedrockSlot()).copy()));
+        final int share = quickCraftAmount(drag.item.amount(), allocations.size(), drag.mode);
+        final var changes = new LinkedHashMap<SlotRef, Integer>();
+        final var returns = new ArrayList<DragTransfer>();
+        final var placements = new ArrayList<DragTransfer>();
+        for (final var entry : allocations.entrySet()) {
+            final var slot = entry.getKey();
+            final var allocation = entry.getValue();
+            final int count = Math.min(share, slot.container().maxStackSize(slot.bedrockSlot(), drag.item) - allocation.base);
+            if (count < 0) {
+                this.cancelQuickCraft();
+                return false;
+            }
+            final int delta = count - allocation.placed;
+            if (delta < 0) {
+                if (!slot.container().canTakeItem(slot.bedrockSlot(), -delta)
+                        || drag.cursorSource && !cursorSlot.container().canPlaceItem(0, drag.item, -delta)) {
+                    return false;
+                }
+                returns.add(new DragTransfer(slot, drag.source, -delta));
+            } else if (delta > 0) {
+                if (!slot.container().canPlaceItem(slot.bedrockSlot(), drag.item, delta)) {
+                    return false;
+                }
+                placements.add(new DragTransfer(drag.source, slot, delta));
+            }
+            changes.put(slot, count);
+        }
+        final List<DragTransfer> transfers;
+        if (drag.cursorSource) {
+            returns.addAll(placements);
+            transfers = returns;
+        } else {
+            // Native source distribution redistributes prior contributions directly. Only the
+            // unallocated part of the selected budget can come from the retained source.
+            transfers = sourceDragTransfers(drag, returns, placements);
+            for (final var transfer : transfers) {
+                if (!transfer.source.container().canTakeItem(transfer.source.bedrockSlot(), transfer.count)
+                        || !transfer.destination.container().canPlaceItem(transfer.destination.bedrockSlot(), drag.item, transfer.count)) {
+                    return false;
+                }
+            }
+        }
+        if (transfers.isEmpty()) {
+            return true;
+        }
+        // Validate identities before prediction, including destinations which may be used later.
+        for (final var transfer : transfers) {
+            for (final var slot : List.of(transfer.source, transfer.destination)) {
+                final var item = slot.container().getItem(slot.bedrockSlot());
+                if (!item.isEmpty() && (item.netId() == null || item.netId() <= 0)) {
+                    return false;
+                }
+            }
+        }
+        final var batch = new ArrayList<InventoryRequestStorage>();
+        requests.setPredictingClick(true);
+        try {
+            for (final var transfer : transfers) {
+                final var before = new ClickContext(this, 0, inventory, requests);
+                before.snapshot(this);
+                if (transfer.source.container() != cursorSlot.container()) {
+                    before.snapshot(transfer.source.container());
+                }
+                if (transfer.destination.container() != cursorSlot.container()) {
+                    before.snapshot(transfer.destination.container());
+                }
+                final var source = transfer.source.container().getItem(transfer.source.bedrockSlot());
+                final var target = transfer.destination.container().getItem(transfer.destination.bedrockSlot());
+                final int id = requests.nextRequestId();
+                final var from = transfer.source.container().requestSlotInfo(transfer.source.bedrockSlot(), source.netId());
+                final var to = transfer.destination.container().requestSlotInfo(transfer.destination.bedrockSlot(), target.isEmpty() ? 0 : target.netId());
+                final ItemStackRequestAction action = transfer.destination.equals(cursorSlot)
+                        ? new ItemStackRequestAction.TakeAction(transfer.count, from, to)
+                        : new ItemStackRequestAction.PlaceAction(transfer.count, from, to);
+                final var remaining = this.itemAfterRemovingAmount(source, transfer.count);
+                if (!remaining.isEmpty()) {
+                    remaining.setNetId(id);
+                }
+                final var placed = target.isEmpty() ? source.copy() : target.copy();
+                placed.setAmount(target.amount() + transfer.count);
+                placed.setNetId(id);
+                transfer.source.container().setItem(transfer.source.bedrockSlot(), remaining);
+                transfer.destination.container().setItem(transfer.destination.bedrockSlot(), placed);
+                final var storage = new InventoryRequestStorage(new ItemStackRequestInfo(id, List.of(action), List.of(), TextProcessingEventOrigin.unknown),
+                        revision, before.prevCursorContainer, before.prevContainers);
+                storage.capturePrediction(inventory);
+                batch.add(storage);
+            }
+        } finally {
+            requests.setPredictingClick(false);
+        }
+        requests.sendTransferBatch(batch);
+        if (this.nativeDrag == drag) {
+            drag.retain(allocations, changes, drag.source.container().getItem(drag.source.bedrockSlot()));
+        }
+        PacketFactory.sendJavaContainerSetContent(this.user, this);
+        PacketFactory.sendJavaContainerSetContent(this.user, inventory.getInventoryContainer());
+        return true;
+    }
+
+    private static List<DragTransfer> sourceDragTransfers(final NativeDrag drag, final List<DragTransfer> excess,
+                                                          final List<DragTransfer> placements) {
+        final var transfers = new ArrayList<DragTransfer>();
+        final int[] remaining = excess.stream().mapToInt(DragTransfer::count).toArray();
+        int index = 0;
+        int available = drag.item.amount() - drag.destinations.values().stream().mapToInt(DragAllocation::placed).sum();
+        for (final var placement : placements) {
+            int needed = placement.count;
+            while (needed > 0 && index < excess.size()) {
+                final int count = Math.min(needed, remaining[index]);
+                if (count > 0) {
+                    transfers.add(new DragTransfer(excess.get(index).source, placement.destination, count));
+                    remaining[index] -= count;
+                    needed -= count;
+                }
+                if (remaining[index] == 0) {
+                    index++;
+                }
+            }
+            if (needed > available) {
+                throw new IllegalStateException("Native drag exceeds its retained source budget");
+            }
+            if (needed > 0) {
+                transfers.add(new DragTransfer(drag.source, placement.destination, needed));
+                available -= needed;
+            }
+        }
+        for (; index < excess.size(); index++) {
+            if (remaining[index] > 0) {
+                transfers.add(new DragTransfer(excess.get(index).source, drag.source, remaining[index]));
+            }
+        }
+        return transfers;
+    }
+
+    private boolean matchesDragItem(final SlotRef slot, final BedrockItem expected) {
+        final var item = slot.container().getItem(slot.bedrockSlot());
+        return expected.isEmpty() ? item.isEmpty() : !item.isEmpty() && item.amount() == expected.amount()
+                && this.user.get(ItemRewriter.class).canMerge(item, expected);
     }
 
     private boolean handleQuickCraftPhase(final short javaSlot, final byte button) {
@@ -1239,6 +1610,39 @@ public abstract class Container {
 
         private QuickCraftState(final int mode) {
             this.mode = mode;
+        }
+    }
+
+    private record DragAllocation(int base, int placed, BedrockItem expected) { }
+
+    private record DragTransfer(SlotRef source, SlotRef destination, int count) { }
+
+    private static final class NativeDrag {
+        private final int mode;
+        private final BedrockItem item;
+        private final long generation;
+        private final Map<SlotRef, DragAllocation> destinations = new LinkedHashMap<>();
+        private final SlotRef source;
+        private final boolean cursorSource;
+        private BedrockItem expectedSource;
+
+        private NativeDrag(final int mode, final BedrockItem item, final long generation,
+                           final SlotRef source, final int quantity, final boolean cursorSource) {
+            this.mode = mode;
+            this.expectedSource = item.copy();
+            this.item = item.copy();
+            this.item.setAmount(quantity);
+            this.generation = generation;
+            this.source = source;
+            this.cursorSource = cursorSource;
+        }
+
+        private void retain(final Map<SlotRef, DragAllocation> allocations, final Map<SlotRef, Integer> changes,
+                            final BedrockItem source) {
+            this.destinations.clear();
+            changes.forEach((slot, count) -> this.destinations.put(slot,
+                    new DragAllocation(allocations.get(slot).base, count, slot.container().getItem(slot.bedrockSlot()).copy())));
+            this.expectedSource = source.copy();
         }
     }
 

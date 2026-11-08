@@ -172,6 +172,32 @@ class BundleTooltipUiTest {
                 "selected_item_details_factory").getAsJsonArray("children").isEmpty());
     }
 
+    @Test
+    void transportedSceneUsesInputModeAndPersistentHoverIndependentlyOfClassicLayoutAndBundleContents() {
+        final String ui = """
+                {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[
+                  {"persistent":{"type":"label","text":"Selected bundle item","bindings":[
+                    {"binding_name":"#show_persistent_bundle_hover_text","binding_name_override":"#visible"}]}},
+                  {"touch":{"type":"panel","bindings":[{"binding_name":"#is_using_touch","binding_name_override":"#visible"}]}},
+                  {"gamepad":{"type":"panel","bindings":[{"binding_name":"#is_using_gamepad","binding_name_override":"#visible"}]}},
+                  {"classic":{"type":"panel","visible":"$desktop_screen"}}]}}
+                """;
+        final var source = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest.json", ui.getBytes(StandardCharsets.UTF_8)))));
+        final var imported = ContainerUi.fromProgram(source.exportProgram(ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Chest", false)));
+        final var slots = IntStream.range(0, 63).mapToObj(slot -> new ContainerUi.Slot(slot, Map.of())).toList();
+        final var menu = new ContainerUi.MenuView(7, ContainerUi.Kind.CHEST_3_ROWS, "Chest", slots, Map.of(), List.of());
+        for (final int mode : new int[]{1, 2, 3}) {
+            final var frame = new BundleTooltipUi.View(0, mode, false, null, null, null, List.of());
+            final var shown = imported.resolve(menu, frame.withPersistentHoverText(true).withDetails(List.of()));
+            assertTrue(node(shown, "persistent").get("visible").getAsBoolean());
+            assertEquals(mode == 2, node(shown, "touch").get("visible").getAsBoolean());
+            assertEquals(mode == 3, node(shown, "gamepad").get("visible").getAsBoolean());
+            assertTrue(node(shown, "classic").get("visible").getAsBoolean());
+            final var expired = imported.resolve(menu, frame.withDetails(List.of()).withPersistentHoverText(false));
+            assertFalse(node(expired, "persistent").get("visible").getAsBoolean());
+        }
+    }
+
     private static JsonObject node(final JsonObject root, final String name) {
         return nodes(root.has("root") ? root.getAsJsonObject("root") : root).stream()
                 .filter(node -> name.equals(JsonUiProgram.string(node, "name"))).findFirst().orElseThrow();

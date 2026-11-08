@@ -173,6 +173,14 @@ public final class ItemRegistry {
         return definition != null ? ((ItemDefinitionProperties) definition.receiver()).stacking() : null;
     }
 
+    public ItemAirUseProperties airUseProperties(final NativeItemDefinitions.Definition<?> definition) {
+        return definition != null ? ((ItemDefinitionProperties) definition.receiver()).airUse() : ItemAirUseProperties.NONE;
+    }
+
+    public ItemAirUseProperties airUseProperties(final BedrockItem item) {
+        return this.airUseProperties(this.definition(item));
+    }
+
     public ItemStorageProperties storageProperties(final BedrockItem item) {
         final var definition = this.definition(item);
         return definition != null ? ((ItemDefinitionProperties) definition.receiver()).storage() : ItemStorageProperties.NONE;

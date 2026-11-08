@@ -66,10 +66,18 @@ public final class CookingNavigation {
         if (forcedRecipeBook) {
             return new LayoutTransition(current, savedTab, false, false);
         }
+        // Native retains Inventory (tab 5), independently of the selected recipe category.
+        return new LayoutTransition(layout(false, current, direction), current == 1 && rememberInventory ? 5 : savedTab, true, true);
+    }
+
+    public static int layout(final boolean forcedRecipeBook, final int current, final Direction direction) {
+        Objects.requireNonNull(direction);
+        if (forcedRecipeBook) {
+            return current;
+        }
         final boolean advance = direction == Direction.NEXT ? current >= 0 : current >= 2;
         final int candidate = current + (direction == Direction.NEXT ? 1 : -1);
-        final int layout = advance ? Integer.compareUnsigned(candidate, 3) < 0 ? candidate : 1 : 2;
-        return new LayoutTransition(layout, current == 1 && rememberInventory ? tab : savedTab, true, true);
+        return advance ? Integer.compareUnsigned(candidate, 3) < 0 ? candidate : 1 : 2;
     }
 
     public enum Direction {

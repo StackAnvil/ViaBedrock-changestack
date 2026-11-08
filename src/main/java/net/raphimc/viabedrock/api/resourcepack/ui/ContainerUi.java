@@ -269,6 +269,16 @@ public final class ContainerUi {
         }
     }
 
+    /** A retained source image uses selected-item bindings without becoming the real cursor. */
+    public record SelectedItem(int sourceSlot, int count, Map<String, JsonElement> presentation) {
+        public SelectedItem {
+            if (sourceSlot < 0 || sourceSlot > Short.MAX_VALUE || count < 1 || count > 255) {
+                throw new IllegalArgumentException("Invalid selected inventory item");
+            }
+            presentation = copy(presentation);
+        }
+    }
+
     public record MenuView(int menuId, Kind kind, String title, List<Slot> slots, Map<String, JsonElement> cursor,
                            List<Integer> data) {
 
@@ -306,6 +316,7 @@ public final class ContainerUi {
         protected final Map<String, Collection> collections = new HashMap<>();
         protected final Map<String, JsonElement> globals = new HashMap<>();
         private List<UiFactoryInstances.Instance> itemDetails = List.of();
+        private SelectedItem selectedItem;
 
         private final Set<String> singletonCollections = new HashSet<>();
         private final Map<Integer, Slot> slots = new HashMap<>();
@@ -346,6 +357,24 @@ public final class ContainerUi {
             this.itemDetails = tooltip.details();
             this.globals.putAll(BundleTooltipUi.bindings(tooltip, emptyDescription));
             this.collections.put("bundle_items", BundleTooltipUi.collection(tooltip));
+            return this;
+        }
+
+        final Controller selectedItem(final SelectedItem selected) {
+            if (selected == null) {
+                return this;
+            }
+            final Slot source = this.slots.get(selected.sourceSlot);
+            if (source == null || !source.presentation.containsKey("#inventory_stack_count")
+                    || selected.count > source.presentation.get("#inventory_stack_count").getAsInt()) {
+                throw new IllegalArgumentException("Selected inventory item differs from its source slot");
+            }
+            this.selectedItem = selected;
+            this.globals.putAll(selected.presentation);
+            final JsonObject reference = new JsonObject();
+            reference.addProperty("selected_slot", selected.sourceSlot);
+            this.globals.put("#inventory_selected_item", reference);
+            this.globals.put("#inventory_selected_item_stack_count", new JsonPrimitive(selected.count));
             return this;
         }
 
@@ -465,9 +494,19 @@ public final class ContainerUi {
                 node.addProperty("inventory_slot", reference.get("java_slot").getAsInt());
                 node.addProperty("collection", collection);
                 node.addProperty("collection_index", 0);
-            } else if ("inventory_item_renderer".equals(JsonUiProgram.string(node, "renderer"))
-                    && resolved.get("#item_id_aux") instanceof JsonObject reference && reference.has("cursor")) {
-                node.addProperty("inventory_cursor", true);
+            }
+            if ("inventory_item_renderer".equals(JsonUiProgram.string(node, "renderer"))
+                    && resolved.get("#item_id_aux") instanceof JsonObject reference
+                    && (reference.has("selected_slot") || reference.has("cursor"))) {
+                // Explicit image bindings take precedence over an enclosing collection cell.
+                node.remove("inventory_slot");
+                node.remove("bundle_slot");
+                node.remove("bundle_identity");
+                if (reference.has("selected_slot")) {
+                    node.addProperty("inventory_selected_slot", reference.get("selected_slot").getAsInt());
+                } else {
+                    node.addProperty("inventory_cursor", true);
+                }
             }
             if ("label".equals(JsonUiProgram.string(node, "type"))) {
                 final String countSource = countSource(control, resolved);
@@ -476,7 +515,13 @@ public final class ContainerUi {
                 } else if (node.has("bundle_slot") && "#inventory_stack_count".equals(countSource)) {
                     node.addProperty("inventory_count", "bundle");
                 } else if ("#inventory_selected_item_stack_count".equals(countSource)) {
-                    node.addProperty("inventory_count", "cursor");
+                    node.remove("inventory_slot");
+                    node.remove("bundle_slot");
+                    node.remove("bundle_identity");
+                    node.addProperty("inventory_count", this.selectedItem == null ? "cursor" : "selected");
+                    if (this.selectedItem != null) {
+                        node.addProperty("inventory_selected_slot", this.selectedItem.sourceSlot);
+                    }
                 }
             }
             if (!node.has("button_mappings") || !node.get("button_mappings").isJsonArray()) {

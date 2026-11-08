@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.protocol.rewriter;
 import com.viaversion.nbt.tag.*;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.definition.CustomBlockDefinition;
@@ -52,27 +53,236 @@ class CustomBlockModelSelectionTest {
     }
 
     @Test
-    void emptyBoxesRemainEmptyBeforeAndAfterTransformation() {
+    void decodesCollisionFlagsAndEnabledEmptyBoxesFromTheNativeWireForm() throws Exception {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+        final CompoundTag collision = new CompoundTag();
+        collision.putByte("enabled", (byte) 1);
+        collision.put("boxes", new ListTag<>(CompoundTag.class));
+        components.put("minecraft:collision_box", collision);
+        final var buffer = Unpooled.buffer();
+        try {
+            BedrockTypes.NETWORK_TAG.write(buffer, components);
+            final CompoundTag decoded = (CompoundTag) BedrockTypes.NETWORK_TAG.read(buffer);
+            assertEquals(List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 1, 1)),
+                    CustomBlockModel.compile(storage, "test:block", 42, decoded).collisionBoxes());
+            decoded.getCompoundTag("minecraft:collision_box").remove("enabled");
+            assertTrue(CustomBlockModel.compile(storage, "test:block", 42, decoded).collisionBoxes().isEmpty());
+            decoded.getCompoundTag("minecraft:collision_box").putInt("enabled", 1);
+            assertTrue(CustomBlockModel.compile(storage, "test:block", 42, decoded).collisionBoxes().isEmpty());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void clampsCollisionEndpointsBeforeConvertingToBlockUnits() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+        final CompoundTag collision = new CompoundTag();
+        collision.putByte("enabled", (byte) 1);
+        collision.put("boxes", new ListTag<>(List.of(collisionBox(-8, -2, 3, 24, 32, 12))));
+        components.put("minecraft:collision_box", collision);
+        assertEquals(List.of(new CustomBlockVisual.Box(0, 0, 0.1875, 1, 1.5, 0.75)),
+                CustomBlockModel.compile(storage, "test:block", 42, components).collisionBoxes());
+    }
+
+    @Test
+    void defaultsMissingAndNonFloatCollisionCoordinatesToZero() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+        final CompoundTag box = collisionBox(0, 0, 0, 16, 16, 16);
+        final CompoundTag collision = new CompoundTag();
+        collision.putByte("enabled", (byte) 1);
+        collision.put("boxes", new ListTag<>(List.of(box)));
+        components.put("minecraft:collision_box", collision);
+        box.remove("maxX");
+        assertTrue(CustomBlockProperties.of(CustomBlockModel.compile(storage, "test:block", 42, components)).collisionBoxesAt(0, 0, 0).isEmpty());
+        box.putInt("maxX", 16);
+        assertTrue(CustomBlockProperties.of(CustomBlockModel.compile(storage, "test:block", 42, components)).collisionBoxesAt(0, 0, 0).isEmpty());
+    }
+
+    private static CompoundTag collisionBox(final float minX, final float minY, final float minZ,
+                                             final float maxX, final float maxY, final float maxZ) {
+        final CompoundTag box = new CompoundTag();
+        box.putFloat("minX", minX);
+        box.putFloat("minY", minY);
+        box.putFloat("minZ", minZ);
+        box.putFloat("maxX", maxX);
+        box.putFloat("maxY", maxY);
+        box.putFloat("maxZ", maxZ);
+        return box;
+    }
+
+    @Test
+    void retainsFlatCollisionBoundsUntilNativeVolumeQueries() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
         for (int axis = 0; axis < 3; axis++) {
-            for (boolean rotated : new boolean[]{false, true}) {
-                final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
-                final CompoundTag shape = new CompoundTag();
-                shape.put("origin", new ListTag<>(List.of(new FloatTag(-8), new FloatTag(0), new FloatTag(-8))));
-                shape.put("size", new ListTag<>(List.of(new FloatTag(axis == 0 ? 0 : 16), new FloatTag(axis == 1 ? 0 : 16), new FloatTag(axis == 2 ? 0 : 16))));
-                components.put("minecraft:collision_box", shape);
-                components.put("minecraft:selection_box", shape.copy());
-                if (rotated) {
-                    final CompoundTag transform = new CompoundTag();
-                    transform.put("rotation", new ListTag<>(List.of(new FloatTag(45), new FloatTag(45), new FloatTag(0))));
-                    components.put("minecraft:transformation", transform);
-                }
-                final var visual = CustomBlockModel.compile(storage, "test:block", 42, components);
-                assertTrue(visual.collisionBoxes().isEmpty());
-                assertTrue(visual.selectionBoxes().isEmpty());
-                assertFalse(JsonParser.parseString(visual.modelJson()).getAsJsonObject().getAsJsonArray("elements").isEmpty());
-            }
+            final CompoundTag components = components("geometry.test", "ruby", "opaque");
+            final CompoundTag shape = new CompoundTag();
+            shape.putByte("enabled", (byte) 1);
+            shape.put("origin", new ListTag<>(List.of(new FloatTag(-8), new FloatTag(0), new FloatTag(-8))));
+            shape.put("size", new ListTag<>(List.of(new FloatTag(axis == 0 ? 0 : 16), new FloatTag(axis == 1 ? 0 : 16), new FloatTag(axis == 2 ? 0 : 16))));
+            final CompoundTag collision = new CompoundTag();
+            collision.putByte("enabled", (byte) 1);
+            collision.put("boxes", new ListTag<>(List.of(collisionBox(0, 0, 0,
+                    axis == 0 ? 0 : 16, axis == 1 ? 0 : 16, axis == 2 ? 0 : 16))));
+            components.put("minecraft:collision_box", collision);
+            components.put("minecraft:selection_box", shape);
+            final var visual = CustomBlockModel.compile(storage, "test:block", 42, components);
+            assertFalse(visual.collisionBoxes().isEmpty());
+            assertTrue(CustomBlockProperties.of(visual).collisionBoxesAt(0, 0, 0).isEmpty());
+            assertFalse(visual.selectionBoxes().isEmpty());
+            assertTrue(CustomBlockProperties.of(visual).selectionBoxesAt(0, 0, 0).isEmpty());
+            assertFalse(JsonParser.parseString(visual.modelJson()).getAsJsonObject().getAsJsonArray("elements").isEmpty());
         }
+    }
+
+    @Test
+    void reflectsAndTransformsNativeSelectionCoordinates() {
+        final CompoundTag selection = nativeSelection();
+        assertEquals(List.of(new CustomBlockVisual.Box(0.125, 0.0625, 0.25, 0.375, 0.5625, 0.875)),
+                selectionVisual(selection, null).selectionBoxes());
+        final CompoundTag transform = unitScale();
+        transform.putInt("RY", 1);
+        assertEquals(List.of(new CustomBlockVisual.Box(0.24999997F, 0.0625F, 0.625F, 0.8749999F, 0.5625F, 0.875F)),
+                selectionVisual(selection, transform).selectionBoxes());
+    }
+
+    @Test
+    void clampsSelectionHeightToOneBlockAndPreservesFlatBounds() {
+        final CompoundTag selection = nativeSelection();
+        selection.put("origin", new ListTag<>(List.of(new FloatTag(-8), new FloatTag(16), new FloatTag(-8))));
+        selection.put("size", new ListTag<>(List.of(new FloatTag(16), new FloatTag(16), new FloatTag(16))));
+        final var visual = selectionVisual(selection, null);
+        assertEquals(List.of(new CustomBlockVisual.Box(0, 1, 0, 1, 1, 1)), visual.selectionBoxes());
+        assertTrue(CustomBlockProperties.of(visual).selectionBoxesAt(0, 64, 0).isEmpty());
+    }
+
+    @Test
+    void defaultsShortAndNonFloatSelectionVectorsToZero() {
+        final CompoundTag selection = nativeSelection();
+        selection.put("origin", new ListTag<>(List.of(new FloatTag(2))));
+        selection.put("size", new ListTag<>(List.of(new FloatTag(4))));
+        assertEquals(List.of(new CustomBlockVisual.Box(0.125, 0, 0.5, 0.375, 0, 0.5)),
+                selectionVisual(selection, null).selectionBoxes());
+        selection.put("origin", new ListTag<>(List.of(new IntTag(2), new IntTag(1), new IntTag(-4))));
+        selection.put("size", new ListTag<>(List.of(new IntTag(4), new IntTag(8), new IntTag(10))));
+        assertEquals(List.of(new CustomBlockVisual.Box(0.5, 0, 0.5, 0.5, 0, 0.5)),
+                selectionVisual(selection, null).selectionBoxes());
+    }
+
+    @Test
+    void requiresByteEnabledAndBothSelectionVectors() {
+        final CompoundTag selection = nativeSelection();
+        selection.putByte("enabled", (byte) 0);
+        assertTrue(selectionVisual(selection, null).selectionBoxes().isEmpty());
+        selection.putInt("enabled", 1);
+        assertTrue(selectionVisual(selection, null).selectionBoxes().isEmpty());
+        selection.remove("enabled");
+        assertTrue(selectionVisual(selection, null).selectionBoxes().isEmpty());
+        selection.putByte("enabled", (byte) 1);
+        selection.remove("origin");
+        assertTrue(selectionVisual(selection, null).selectionBoxes().isEmpty());
+    }
+
+    private static CompoundTag nativeSelection() {
+        final CompoundTag selection = new CompoundTag();
+        selection.putByte("enabled", (byte) 1);
+        selection.put("origin", new ListTag<>(List.of(new FloatTag(2), new FloatTag(1), new FloatTag(-4))));
+        selection.put("size", new ListTag<>(List.of(new FloatTag(4), new FloatTag(8), new FloatTag(10))));
+        return selection;
+    }
+
+    private static CustomBlockVisual selectionVisual(final CompoundTag selection, final CompoundTag transform) {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("geometry.test", "ruby", "opaque");
+        components.put("minecraft:selection_box", selection);
+        if (transform != null) {
+            components.put("minecraft:transformation", transform);
+        }
+        return CustomBlockModel.compile(storage, "test:block", 42, components);
+    }
+
+    @Test
+    void preservesLegacyBoundsWithoutPhysicalComponent() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("geometry.test", "ruby", "opaque");
+        components.put("minecraft:transformation", new CompoundTag());
+        final var visual = CustomBlockModel.compile(storage, "test:block", 42, components);
+        final var unit = List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 1, 1));
+        assertEquals(unit, visual.collisionBoxes());
+        assertEquals(unit, visual.selectionBoxes());
+    }
+
+    @Test
+    void requiresIntegerQuarterTurnsForPhysicalBlockRotation() {
+        final CompoundTag transform = unitScale();
+        transform.putInt("RX", 1);
+        assertEquals(new CustomBlockVisual.Box(0.125F, 0.12500003F, 0.0625F, 0.375F, 0.75F, 0.5625F),
+                collisionVisual(transform).collisionBoxes().getFirst());
+        transform.putFloat("RX", 0.5F);
+        final var unchanged = new CustomBlockVisual.Box(0.125F, 0.0625F, 0.25F, 0.375F, 0.5625F, 0.875F);
+        assertEquals(unchanged, collisionVisual(transform).collisionBoxes().getFirst());
+        transform.putInt("RX", -1);
+        assertEquals(unchanged, collisionVisual(transform).collisionBoxes().getFirst());
+    }
+
+    @Test
+    void usesZeroForMissingAndNonFloatPhysicalScale() {
+        final CompoundTag transform = unitScale();
+        transform.remove("SX");
+        assertTrue(CustomBlockProperties.of(collisionVisual(transform)).collisionBoxesAt(0, 64, 0).isEmpty());
+        transform.putInt("SX", 1);
+        assertTrue(CustomBlockProperties.of(collisionVisual(transform)).collisionBoxesAt(0, 64, 0).isEmpty());
+    }
+
+    @Test
+    void preservesQuaternionAndPairedProjectionRoundingInPhysicalBounds() {
+        final CompoundTag transform = unitScale();
+        transform.putInt("RY", 1);
+        assertEquals(new CustomBlockVisual.Box(0.24999997F, 0.0625F, 0.625F, 0.8749999F, 0.5625F, 0.875F),
+                collisionVisual(transform).collisionBoxes().getFirst());
+        transform.putInt("RX", 1);
+        transform.putInt("RY", 2);
+        assertEquals(new CustomBlockVisual.Box(0.625F, 0.12500003F, 0.4375F, 0.875F, 0.75F, 0.9375F),
+                collisionVisual(transform).collisionBoxes().getFirst());
+    }
+
+    @Test
+    void appliesScalePivotsAndTranslationBeforeWorldFloatRounding() {
+        final CompoundTag transform = unitScale();
+        transform.putFloat("TX", 0.1F);
+        transform.putFloat("TY", 0.2F);
+        transform.putFloat("TZ", 0.3F);
+        transform.putFloat("SX", 0.5F);
+        transform.putFloat("SY", 2F);
+        transform.putFloat("SZ", -1F);
+        transform.putFloat("SXP", 0.3F);
+        transform.putFloat("SYP", 0.25F);
+        transform.putFloat("SZP", -0.5F);
+        final var properties = CustomBlockProperties.of(collisionVisual(transform));
+        assertEquals(List.of(new CustomBlockVisual.Box(0.5625F, 63.575F, -0.575F, 0.6875F, 64.575F, 0.050000012F)),
+                properties.cameraBoxesAt(0, 64, 0));
+    }
+
+    private static CompoundTag unitScale() {
+        final CompoundTag transform = new CompoundTag();
+        transform.putFloat("SX", 1F);
+        transform.putFloat("SY", 1F);
+        transform.putFloat("SZ", 1F);
+        return transform;
+    }
+
+    private static CustomBlockVisual collisionVisual(final CompoundTag transform) {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag components = components("geometry.test", "ruby", "opaque");
+        final CompoundTag collision = new CompoundTag();
+        collision.putByte("enabled", (byte) 1);
+        collision.put("boxes", new ListTag<>(List.of(collisionBox(2, 1, 4, 6, 9, 14))));
+        components.put("minecraft:collision_box", collision);
+        components.put("minecraft:transformation", transform);
+        return CustomBlockModel.compile(storage, "test:block", 42, components);
     }
 
     @Test
@@ -275,9 +485,10 @@ class CustomBlockModelSelectionTest {
         box.putFloat("maxZ", 16);
         final ListTag<CompoundTag> boxes = new ListTag<>(CompoundTag.class);
         boxes.add(box);
+        collision.putByte("enabled", (byte) 1);
         collision.put("boxes", boxes);
         components.put("minecraft:collision_box", collision);
-        final CompoundTag transform = new CompoundTag();
+        final CompoundTag transform = unitScale();
         transform.putInt("RY", 1);
         components.put("minecraft:transformation", transform);
         final CustomBlockVisual visual = CustomBlockModel.compile(storage, "test:bench[facing=east]", 123, components);
@@ -289,8 +500,8 @@ class CustomBlockModelSelectionTest {
         final var bounds = visual.collisionBoxes().get(0);
         assertEquals(0, bounds.minX(), 1E-8);
         assertEquals(1, bounds.maxX(), 1E-8);
-        assertEquals(0, bounds.minZ(), 1E-8);
-        assertEquals(0.5, bounds.maxZ(), 1E-8);
+        assertEquals(0.5, bounds.minZ(), 1E-8);
+        assertEquals(1, bounds.maxZ(), 1E-8);
         assertEquals(0.5, bounds.maxY(), 1E-8);
         assertFalse(visual.occluding());
         assertParticleTexture(model);

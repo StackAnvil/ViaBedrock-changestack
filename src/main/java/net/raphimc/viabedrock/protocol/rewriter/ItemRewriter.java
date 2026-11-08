@@ -431,7 +431,8 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,
                 ItemDataRewriter.withBedrockItemData(javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA),
                         identifier, new ItemAnimationData(animation.useDurationTicks(), this.registry.tags(bedrockItem),
-                                animation.swingDurationTicks(), animation.kineticWeapon()), nativeStack));
+                                animation.swingDurationTicks(), animation.kineticWeapon()), nativeStack,
+                        this.registry.airUseProperties(bedrockItem).retainsAirUse()));
         if (this.registry.storageProperties(bedrockItem).storage()) {
             final var storageSource = new NativeItemStorageData.Source() {
                 @Override

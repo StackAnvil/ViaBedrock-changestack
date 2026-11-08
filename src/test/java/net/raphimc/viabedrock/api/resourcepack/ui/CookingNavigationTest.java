@@ -38,6 +38,34 @@ final class CookingNavigationTest {
     }
 
     @Test
+    void leavingInventoryRemembersItsTabIndependentlyOfTheSelectedCategory() {
+        for (final var direction : CookingNavigation.Direction.values()) {
+            assertEquals(5, CookingNavigation.moveLayout(false, 1, 2, 3, true, direction).savedTab());
+            assertEquals(3, CookingNavigation.moveLayout(false, 1, 2, 3, false, direction).savedTab());
+        }
+    }
+
+    @Test
+    void layoutTransitionsMatchCurrentNativeCallbacks() throws Exception {
+        final String fixture = System.getenv("STACKANVIL_NATIVE_COOKING_LAYOUT_2225");
+        assumeTrue(fixture != null && Files.isRegularFile(Path.of(fixture)));
+        final var reference = JsonParser.parseString(Files.readString(Path.of(fixture))).getAsJsonObject();
+        assertEquals("1.26.60.5", reference.get("version").getAsString());
+        assertEquals(2225, reference.get("protocol").getAsInt());
+        assertEquals(384, reference.getAsJsonArray("rows").size());
+        for (final var element : reference.getAsJsonArray("rows")) {
+            final var row = element.getAsJsonObject();
+            final var actual = CookingNavigation.moveLayout(row.get("forced").getAsBoolean(), row.get("layout").getAsInt(),
+                    row.get("tab").getAsInt(), 3, row.get("rememberInventory").getAsBoolean(), row.get("delta").getAsInt() > 0
+                            ? CookingNavigation.Direction.NEXT : CookingNavigation.Direction.PREVIOUS);
+            assertEquals(row.get("nextLayout").getAsInt(), actual.layout(), row.toString());
+            assertEquals(row.get("savedTab").getAsInt(), actual.savedTab(), row.toString());
+            assertEquals(row.get("hoverLength").getAsInt() == 0, actual.clearHover(), row.toString());
+            assertEquals(row.get("refreshes").getAsInt() != 0, actual.refresh(), row.toString());
+        }
+    }
+
+    @Test
     void categoryAvailabilityAndForcedLayoutRetainNativeNavigationOrder() {
         assertEquals(List.of(2, 4), CookingNavigation.tabs(false, 0, 2, 0));
         assertEquals(List.of(4, 2, 5), CookingNavigation.tabs(true, 0, 2, 0));

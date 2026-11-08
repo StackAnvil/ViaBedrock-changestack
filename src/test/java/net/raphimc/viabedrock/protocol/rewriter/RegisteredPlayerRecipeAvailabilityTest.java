@@ -55,6 +55,23 @@ class RegisteredPlayerRecipeAvailabilityTest {
     private static final int IDENTIFIER_BASE = 30000;
 
     @Test
+    void emptyRegisteredTemplatesDoNotAbortAvailabilityOrReadRetiredSources() throws Exception {
+        final var context = PlayerRecipeAvailabilityTest.context(false, IDENTIFIER_BASE);
+        final var tracker = new CraftingDataTracker(context.items().user());
+        final var output = item(1);
+        final var placeholders = List.of(recipe(RecipeType.SHAPELESS, 1, 0, 0, List.of()),
+                recipe(RecipeType.SHAPED, 2, 1, 1, List.of(new ItemDescriptor.InvalidDescriptor())));
+        tracker.updateCraftingDataList(placeholders, true);
+        assertEquals(3, tracker.playerRecipeAvailability(output, BedrockItem.empty(), context.owner(), false, true));
+        assertEquals(3, tracker.playerRecipeAvailability(output, BedrockItem.empty(), context.owner().copy(), false, true));
+        assertEquals(2, tracker.playerRecipeAvailability(output, output, context.owner().copy(), false, true));
+        tracker.updateCraftingDataList(List.of(recipe(RecipeType.SHAPED, 3, 1, 1, List.of(name(1, 1)))), false);
+        context.inventory().getInventoryContainer().setItem(9, output.copy());
+        assertEquals(1, tracker.playerRecipeAvailability(output, BedrockItem.empty(), context.owner(), false, true));
+        assertEquals(0, tracker.playerRecipeAvailability(output, BedrockItem.empty(), context.owner(), true, true));
+    }
+
+    @Test
     void retainedOwnersKeepFirstNameResolutionAndTagAdmission() throws Exception {
         for (final ItemDescriptor late : List.of(new ItemDescriptor.ItemNameDescriptor("test:late", 0),
                 new ItemDescriptor.ItemTagDescriptor("test:late"))) {

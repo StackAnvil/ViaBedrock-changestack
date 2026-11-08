@@ -101,6 +101,11 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
                 }
                 return;
             }
+            if (this.requests().isWaitingForDragClose()) {
+                this.latestOpening = request.opening();
+                this.sendClose(this.latestOpening);
+                return;
+            }
             this.requests().clearQueuedScreenInteractions();
             this.latestOpening = request.opening();
             this.requested = true;
@@ -119,9 +124,12 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
             if (request.opening() != this.latestOpening || !this.requested) {
                 return;
             }
+            final var owner = this.acknowledgedContainer(request.opening());
             this.requested = false;
             this.closePresentation();
-            this.requests().clearQueuedScreenInteractions();
+            if (!this.requests().deferDragClose(owner, this::service)) {
+                this.requests().clearQueuedScreenInteractions();
+            }
         }
         this.service();
     }
@@ -192,10 +200,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
             this.requested = false;
             this.closePresentation();
             if (this.enabled()) {
-                final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
-                packet.write(Types.STRING, PlayerInventoryScreenClose.CHANNEL);
-                packet.write(PlayerInventoryScreenClose.TYPE, new PlayerInventoryScreenClose(this.latestOpening));
-                packet.send(BedrockProtocol.class);
+                this.sendClose(this.latestOpening);
             }
         }
         this.requests().clearQueuedScreenInteractions();
@@ -218,7 +223,17 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
         this.service();
     }
 
+    private void sendClose(final long opening) {
+        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        packet.write(Types.STRING, PlayerInventoryScreenClose.CHANNEL);
+        packet.write(PlayerInventoryScreenClose.TYPE, new PlayerInventoryScreenClose(opening));
+        packet.send(BedrockProtocol.class);
+    }
+
     private void service() {
+        if (this.requests().isWaitingForDragClose()) {
+            return;
+        }
         final var inventory = this.inventory();
         if (this.nativeOpening != 0 && inventory.getCurrentContainer() instanceof InventoryContainer
                 && (!this.requested || this.nativeOpening != this.latestOpening)) {

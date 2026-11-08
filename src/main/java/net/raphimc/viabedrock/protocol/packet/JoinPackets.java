@@ -227,7 +227,8 @@ public final class JoinPackets {
                 wrapper.read(BedrockTypes.SHORT_LE); // spawn biome type
                 wrapper.read(BedrockTypes.STRING); // custom biome name
                 final Dimension dimension = Dimension.values()[wrapper.read(BedrockTypes.VAR_INT)]; // dimension
-                final GeneratorType generatorType = GeneratorType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GeneratorType.Undefined); // generator id
+                final int generator = wrapper.read(BedrockTypes.VAR_INT); // generator id
+                final GeneratorType generatorType = GeneratorType.getByValue(generator, GeneratorType.Undefined);
                 final GameType levelGameType = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined); // level game type
                 final boolean hardcore = wrapper.read(Types.BOOLEAN); // hardcore
                 final Difficulty difficulty = Difficulty.getByValue(wrapper.read(BedrockTypes.VAR_INT), Difficulty.Unknown); // difficulty
@@ -343,7 +344,9 @@ public final class JoinPackets {
                 }
 
                 gameSession.setBedrockVanillaVersion(version);
+                gameSession.setBedrockBaseGameVersionText(vanillaVersion);
                 gameSession.setFlatGenerator(generatorType == GeneratorType.Flat);
+                gameSession.setBedrockGenerator(generator);
                 gameSession.setMovementRewindHistorySize(rewindHistorySize);
                 wrapper.user().get(PlayerPredictionStorage.class).configureHistory(rewindHistorySize);
                 gameSession.setLevelGameType(levelGameType);
@@ -579,6 +582,7 @@ public final class JoinPackets {
         user.get(CameraEffectsStorage.class).sendSnapshot();
 
         WorldPackets.sendNativeCommandCapability(user);
+        InventoryPackets.sendIncrementalDragCapability(user);
         SkinChangeStorage.refreshCapability(user);
 
         clientPlayer.createTeam();

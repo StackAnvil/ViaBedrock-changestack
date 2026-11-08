@@ -26,6 +26,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.DimensionDefinition;
 import net.raphimc.viabedrock.protocol.model.BaseGameVersion;
 import net.raphimc.viabedrock.protocol.data.JavaRegistries;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GeneratorType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ChatRestrictionLevel;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Difficulty;
@@ -37,6 +38,7 @@ import java.util.Set;
 
 public class GameSessionStorage extends StoredObject {
 
+    private String bedrockBaseGameVersionText = "";
     private CompoundTag javaRegistries;
     private CompoundTag bedrockBiomeDefinitions = BedrockProtocol.MAPPINGS.getBedrockBiomeDefinitions();
     private final Map<String, DimensionDefinition> bedrockDimensionDefinitions = new HashMap<>();
@@ -44,6 +46,7 @@ public class GameSessionStorage extends StoredObject {
     private Semver bedrockVanillaVersion;
     private BaseGameVersion bedrockBaseGameVersion = BaseGameVersion.INVALID;
     private boolean flatGenerator;
+    private int bedrockGenerator = GeneratorType.Undefined.getValue();
     private int movementRewindHistorySize;
     private GameType levelGameType;
     private Difficulty difficulty = Difficulty.Unknown;
@@ -58,6 +61,7 @@ public class GameSessionStorage extends StoredObject {
 
     private boolean immutableWorld;
     private TextComponent deathMessage;
+    private String deathMessageSource;
 
     public GameSessionStorage(final UserConnection user) {
         super(user);
@@ -120,6 +124,22 @@ public class GameSessionStorage extends StoredObject {
 
     public void setBedrockVanillaVersion(final Semver bedrockVanillaVersion) {
         this.bedrockVanillaVersion = bedrockVanillaVersion;
+    }
+
+    public String getBedrockBaseGameVersionText() {
+        return this.bedrockBaseGameVersionText;
+    }
+
+    public void setBedrockBaseGameVersionText(final String version) {
+        this.bedrockBaseGameVersionText = version;
+    }
+
+    public int getBedrockGenerator() {
+        return this.bedrockGenerator;
+    }
+
+    public void setBedrockGenerator(final int generator) {
+        this.bedrockGenerator = generator;
     }
 
     public boolean isFlatGenerator() {
@@ -216,6 +236,14 @@ public class GameSessionStorage extends StoredObject {
 
     public void setImmutableWorld(final boolean immutableWorld) {
         this.immutableWorld = immutableWorld;
+    }
+
+    public String getDeathMessageSource() {
+        return this.deathMessageSource;
+    }
+
+    public void setDeathMessageSource(final String deathMessageSource) {
+        this.deathMessageSource = deathMessageSource;
     }
 
     public TextComponent getDeathMessage() {

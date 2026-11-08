@@ -30,6 +30,8 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.libs.gson.JsonNull;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeDeathText;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -47,6 +49,10 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.NativeCookingUiState;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.array.ArrayType;
 import net.raphimc.viabedrock.protocol.types.inventory.ItemStackRequestType;
@@ -54,6 +60,29 @@ import net.raphimc.viabedrock.protocol.types.inventory.ItemStackRequestType;
 import java.util.Arrays;
 
 public final class PacketFactory {
+
+    public static void sendJavaDeathMessage(final UserConnection user) {
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        final var message = user.get(GameSessionStorage.class).getDeathMessage();
+        if (!player.isDead() || message == null) {
+            return;
+        }
+        final boolean showReason = Boolean.TRUE.equals(user.get(GameRulesStorage.class).getGameRule("showDeathMessages"));
+        final var channels = user.get(ChannelStorage.class);
+        final String source = user.get(GameSessionStorage.class).getDeathMessageSource();
+        final String projected = showReason ? message.asUnformattedString() : "";
+        if (channels != null && channels.hasChannel(NativeDeathText.CHANNEL) && NativeActorMessage.hasStateChannel(channels::hasChannel)
+                && NativeDeathText.canEncode(source, projected)) {
+            final PacketWrapper nativeText = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+            nativeText.write(Types.STRING, NativeDeathText.CHANNEL);
+            nativeText.write(NativeDeathText.TYPE, new NativeDeathText(player.nativeActorSnapshot().lifetime(), showReason ? source : "", projected));
+            nativeText.send(BedrockProtocol.class);
+        }
+        final PacketWrapper death = PacketWrapper.create(ClientboundPackets26_3.PLAYER_COMBAT_KILL, user);
+        death.write(Types.VAR_INT, player.javaId()); // entity id
+        death.write(Types.TAG, showReason ? TextUtil.textComponentToNbt(message) : TextUtil.stringToNbt("")); // message
+        death.send(BedrockProtocol.class);
+    }
 
     public static void sendJavaBlockDestroyProgress(
             final UserConnection user,

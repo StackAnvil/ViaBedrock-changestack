@@ -81,6 +81,7 @@ public class InventoryRequestTracker extends StoredObject {
     private CraftedItemSynchronization craftedItemSynchronization;
     private TransferBatch transferBatch;
     private Set<Container> batchChanges;
+    private DeferredDragClose deferredDragClose;
     private MineBlockRequest mineBlockRequest;
     private PendingLegacyOffhand pendingLegacyOffhand;
     private PendingLegacyCursorPlacement pendingLegacyCursorPlacement;
@@ -235,9 +236,12 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public boolean canStartRecipePlacement() {
+        final var inventory = this.user().get(InventoryTracker.class);
+        final var container = inventory == null ? null : inventory.getCurrentContainer();
         return !this.hasPending() && !this.recovery.isActive() && !this.isWaitingForInventoryOpen()
                 && !this.isWaitingForLegacyOffhand() && !this.isRecoveringLegacyOffhand()
-                && !this.hasLegacyOffhandCursor();
+                && !this.hasLegacyOffhandCursor()
+                && (container == null || !container.hasIncrementalDrag());
     }
 
     public boolean isPredictingClick() {
@@ -333,7 +337,21 @@ public class InventoryRequestTracker extends StoredObject {
 
     public boolean queueClick(final Container container, final int revision, final short slot,
                               final byte button, final ContainerInput action) {
-        return this.queueInteraction(new QueuedClick(this.user(), container, revision, slot, button, action));
+        final var click = new QueuedClick(this.user(), container, revision, slot, button, action);
+        if (action == ContainerInput.QUICK_CRAFT && (button == 1 || button == 5)
+                && !this.recovery.isActive() && !this.isWaitingForDragClose()
+                && container.supportsIncrementalDrag() && container.getItemInJavaSlot(slot) != null) {
+            final long generation = this.user().get(InventoryTracker.class).currentContainerGeneration();
+            if (this.queuedInteractions.peekLast() instanceof QueuedDragVisits visits
+                    && visits.container() == container && visits.button() == button && visits.generation() == generation) {
+                visits.add(click);
+                return true;
+            }
+            final var visits = new QueuedDragVisits(container, button, generation);
+            visits.add(click);
+            return this.queueInteraction(visits);
+        }
+        return this.queueInteraction(click);
     }
 
     public boolean isWaitingForInventoryOpen() {
@@ -366,7 +384,7 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     void closeTemporaryInventoryIfIdle() {
-        if (!this.closeTemporaryInventory || this.hasPending()
+        if (!this.closeTemporaryInventory || this.hasPending() || this.isWaitingForDragClose()
                 || this.isWaitingForInventoryOpen() || !this.queuedInteractions.isEmpty()) {
             return;
         }
@@ -412,6 +430,47 @@ public class InventoryRequestTracker extends StoredObject {
         });
     }
 
+    /** Preserve only input received before this close, on the same native drag opening. */
+    public boolean deferDragClose(final Container container, final Runnable close) {
+        final var inventory = this.user().get(InventoryTracker.class);
+        if (this.deferredDragClose != null) {
+            return this.deferredDragClose.container() == container
+                    && this.deferredDragClose.generation() == inventory.currentContainerGeneration();
+        }
+        final boolean queuedStart = container != null && container.supportsIncrementalDrag()
+                && this.queuedInteractions.stream().anyMatch(interaction -> interaction instanceof QueuedClick click
+                    && click.container() == container && click.action() == ContainerInput.QUICK_CRAFT
+                    && (click.button() == 0 || click.button() == 4));
+        if (container == null || !container.hasIncrementalDrag() && !queuedStart
+                || inventory.getCurrentContainer() != container
+                || !this.hasPending() && this.queuedInteractions.isEmpty()) {
+            return false;
+        }
+        this.deferredDragClose = new DeferredDragClose(container, inventory.currentContainerGeneration(), close);
+        return true;
+    }
+
+    public boolean isWaitingForDragClose() {
+        return this.deferredDragClose != null;
+    }
+
+    private void finishDragClose() {
+        final var close = this.deferredDragClose;
+        if (close == null) {
+            return;
+        }
+        final var inventory = this.user().get(InventoryTracker.class);
+        if (inventory.getCurrentContainer() != close.container()
+                || inventory.currentContainerGeneration() != close.generation()) {
+            this.deferredDragClose = null;
+            return;
+        }
+        if (!this.hasPending() && this.queuedInteractions.isEmpty() && !this.recovery.isActive()) {
+            this.deferredDragClose = null;
+            close.close().run();
+        }
+    }
+
     public boolean queueContainerClose(final InputContainer container) {
         return this.queueInteraction(new QueuedContainerClose(container));
     }
@@ -429,6 +488,9 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     boolean queueInteraction(final QueuedInteraction interaction) {
+        if (this.deferredDragClose != null && interaction.isScreenInteraction()) {
+            return false;
+        }
         if (this.recovery.isActive() || this.queuedInteractions.size() >= MAX_QUEUED_INTERACTIONS) {
             this.queuedInteractions.clear();
             return false;
@@ -475,6 +537,7 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public void tick() {
+        this.finishDragClose();
         if ((this.pendingLegacyOffhand != null
                 && System.nanoTime() - this.pendingLegacyOffhand.sentAtNanos()
                 >= RESPONSE_TIMEOUT_NANOS)
@@ -666,6 +729,7 @@ public class InventoryRequestTracker extends StoredObject {
             this.drainQueuedInteractions();
         }
 
+        this.finishDragClose();
         for (Container container : changed) {
             PacketFactory.sendJavaContainerSetContent(this.user(), container);
         }
@@ -702,6 +766,7 @@ public class InventoryRequestTracker extends StoredObject {
         if (batch.responses().values().stream().allMatch(response -> response.response().result() == ItemStackNetResult.Success)) {
             this.drainQueuedInteractions();
         }
+        this.finishDragClose();
         for (final var container : changed) {
             PacketFactory.sendJavaContainerSetContent(this.user(), container);
         }
@@ -899,13 +964,20 @@ public class InventoryRequestTracker extends StoredObject {
             final QueuedInteraction interaction = this.queuedInteractions.removeFirst();
             if (!interaction.isValid(tracker) || !interaction.apply()) {
                 this.clearQueuedInteractions();
+                this.finishDragClose();
                 final Container current = tracker.getCurrentContainer();
                 PacketFactory.sendJavaContainerSetContent(this.user(),
                         current != null ? current : tracker.getInventoryContainer());
                 return;
             }
+            if (interaction instanceof QueuedDragVisits visits && !visits.clicks().isEmpty()) {
+                this.queuedInteractions.addFirst(visits);
+            }
         }
+        this.finishDragClose();
     }
+
+    private record DeferredDragClose(Container container, long generation, Runnable close) { }
 
     private record MineBlockRequest(int requestId, int hotbarSlot, int stackNetworkId,
                                     long sentAtNanos) { }
@@ -1056,6 +1128,31 @@ public class InventoryRequestTracker extends StoredObject {
             return InventoryPackets.handleLegacyOffhandClick(
                     this.user, this.container, this.slot, this.button, this.action)
                     || this.container.handleClick(this.revision, this.slot, this.button, this.action);
+        }
+    }
+
+    /** One pointer path remains one queued interaction, bounded by the menu's unique Java slots. */
+    private record QueuedDragVisits(Container container, byte button, long generation, ArrayDeque<QueuedClick> clicks,
+                                    Set<Short> slots) implements QueuedInteraction {
+
+        private QueuedDragVisits(final Container container, final byte button, final long generation) {
+            this(container, button, generation, new ArrayDeque<>(), new HashSet<>());
+        }
+
+        private void add(final QueuedClick click) {
+            if (this.slots.add(click.slot())) {
+                this.clicks.addLast(click);
+            }
+        }
+
+        @Override
+        public boolean isValid(final InventoryTracker tracker) {
+            return QueuedInteraction.super.isValid(tracker) && tracker.currentContainerGeneration() == this.generation;
+        }
+
+        @Override
+        public boolean apply() {
+            return this.clicks.removeFirst().apply();
         }
     }
 

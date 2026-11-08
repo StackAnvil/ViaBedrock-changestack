@@ -33,6 +33,43 @@ import static org.mockito.Mockito.*;
 class PlayerInventoryScreenTrackerTest {
 
     @Test
+    void aNewOpeningCannotDiscardTheDragRetainedByThePreviousClose() throws Exception {
+        try (var f = new Fixture()) {
+            f.request(1, true);
+            f.acknowledge();
+            final var owner = f.inventory.getCurrentContainer();
+            doReturn(true).when(owner).hasIncrementalDrag();
+            final var visited = new ArrayList<Integer>();
+            assertTrue(f.requests.queueInteraction(new InventoryRequestTracker.QueuedInteraction() {
+                @Override
+                public Container container() {
+                    return owner;
+                }
+
+                @Override
+                public boolean apply() {
+                    visited.add(1);
+                    return true;
+                }
+            }));
+            f.request(1, false);
+            assertTrue(f.requests.isWaitingForDragClose());
+            f.request(2, true);
+            assertEquals(List.of(2L), f.closedScreens());
+            assertEquals(1, f.opens());
+            assertTrue(visited.isEmpty());
+            f.requests.drainQueuedInteractions();
+            assertEquals(List.of(1), visited);
+            assertFalse(f.requests.isWaitingForDragClose());
+            assertSame(owner, f.inventory.getPendingCloseContainer());
+            f.inventory.setCurrentContainerClosed(false);
+            assertEquals(1, f.opens());
+            f.request(3, true);
+            assertEquals(2, f.opens());
+        }
+    }
+
+    @Test
     void deferredScreenBecomesReadyOnlyAfterItsNativeAcknowledgement() throws Exception {
         try (var f = new Fixture()) {
             f.user.get(ChannelStorage.class).addChannels(List.of(PlayerInventoryScreenReady.CHANNEL));
@@ -309,7 +346,7 @@ class PlayerInventoryScreenTrackerTest {
         }
 
         private InventoryContainer newInventory() {
-            return new InventoryContainer(this.user, (byte) 0, null, this.inventory.getInventoryContainer());
+            return spy(new InventoryContainer(this.user, (byte) 0, null, this.inventory.getInventoryContainer()));
         }
 
         private void acknowledge() {

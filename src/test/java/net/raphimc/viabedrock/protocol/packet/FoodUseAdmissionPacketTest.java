@@ -30,6 +30,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import io.netty.buffer.Unpooled;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -62,6 +63,7 @@ class FoodUseAdmissionPacketTest {
         });
         final var inventory = new InventoryTracker(user);
         stores.put(InventoryTracker.class, inventory);
+        stores.put(PlayerInputStorage.class, new PlayerInputStorage(user));
         final var held = new BedrockItem(261);
         held.setAmount(8);
         inventory.getInventoryContainer().setItem(0, held);
@@ -117,6 +119,7 @@ class FoodUseAdmissionPacketTest {
         stores.put(InventoryRequestTracker.class, requests);
         final var inventory = new InventoryTracker(user);
         stores.put(InventoryTracker.class, inventory);
+        stores.put(PlayerInputStorage.class, new PlayerInputStorage(user));
         final var held = new BedrockItem(1);
         held.setAmount(8);
         inventory.getInventoryContainer().setItem(0, held);

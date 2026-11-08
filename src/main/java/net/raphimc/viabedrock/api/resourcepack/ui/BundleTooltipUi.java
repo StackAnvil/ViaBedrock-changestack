@@ -34,6 +34,9 @@ public final class BundleTooltipUi {
         dimensions.add(layout.rows());
         values.put("#bundle_tooltip_grid_dimensions", dimensions);
         values.put("#using_touch", new JsonPrimitive(view.inputMode == 2));
+        values.put("#is_using_touch", new JsonPrimitive(view.inputMode == 2));
+        values.put("#is_using_gamepad", new JsonPrimitive(view.inputMode == 3));
+        values.put("#show_persistent_bundle_hover_text", new JsonPrimitive(view.persistentHoverText));
         values.put("#show_bundle_tooltip_hover", new JsonPrimitive(view.mode == 2 && view.inputMode != 2));
         values.put("#show_bundle_tooltip_pocket", new JsonPrimitive(view.mode == 1 && view.inputMode == 2 && !view.hidden));
         values.put("#bundle_name", new JsonPrimitive(active ? view.contents.primaryName() + (view.inputMode == 2 ? "  " : "") : "Bundle"));
@@ -87,10 +90,16 @@ public final class BundleTooltipUi {
     /** Modes 1 and 2 activate the retained tooltip source. Selection is a grid cell. */
     public record View(int mode, int inputMode, boolean hidden, Integer selectedCell,
                        NativeBundleTooltipData contents, NativeItemStorageData storage, List<Item> items,
-                       List<UiFactoryInstances.Instance> details) {
+                       List<UiFactoryInstances.Instance> details, boolean persistentHoverText) {
         public View(final int mode, final int inputMode, final boolean hidden, final Integer selectedCell,
                     final NativeBundleTooltipData contents, final NativeItemStorageData storage, final List<Item> items) {
-            this(mode, inputMode, hidden, selectedCell, contents, storage, items, List.of());
+            this(mode, inputMode, hidden, selectedCell, contents, storage, items, List.of(), false);
+        }
+
+        public View(final int mode, final int inputMode, final boolean hidden, final Integer selectedCell,
+                    final NativeBundleTooltipData contents, final NativeItemStorageData storage, final List<Item> items,
+                    final List<UiFactoryInstances.Instance> details) {
+            this(mode, inputMode, hidden, selectedCell, contents, storage, items, details, false);
         }
 
         public View {
@@ -107,7 +116,12 @@ public final class BundleTooltipUi {
         }
 
         public View withDetails(final List<UiFactoryInstances.Instance> instances) {
-            return new View(this.mode, this.inputMode, this.hidden, this.selectedCell, this.contents, this.storage, this.items, instances);
+            return new View(this.mode, this.inputMode, this.hidden, this.selectedCell, this.contents, this.storage, this.items, instances, this.persistentHoverText);
+        }
+
+        public View withPersistentHoverText(final boolean persistentHoverText) {
+            return new View(this.mode, this.inputMode, this.hidden, this.selectedCell, this.contents, this.storage, this.items,
+                    this.details, persistentHoverText);
         }
 
         boolean active() {

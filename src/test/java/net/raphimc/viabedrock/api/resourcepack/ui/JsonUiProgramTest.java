@@ -44,6 +44,38 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void propertyBagFieldsKeepNativePropertyNamesWhileBindingsStillUpdateValues() {
+        final var authored = JsonParser.parseString("""
+                {"#property_field":"#item_name","#indirect":"$name_key","#quantity":"($count + 1)","#caption":"#initial"}
+                """).getAsJsonObject();
+        for (final String bag : List.of(authored.toString(), "\"$bag\"")) {
+            final var ui = program("""
+                    {"namespace":"example","root":{"type":"edit_box","text_box_name":"$name_key","property_bag":%s,
+                     "bindings":[{"binding_type":"view","source_property_name":"#desired_caption","target_property_name":"#caption"}]}}
+                    """.formatted(bag));
+            final var bindings = new Bindings();
+            bindings.globals.put("$bag", authored);
+            bindings.globals.put("$name_key", new JsonPrimitive("#item_name"));
+            bindings.globals.put("$count", new JsonPrimitive(2));
+            bindings.globals.put("#item_name", new JsonPrimitive("Inventory label"));
+            bindings.globals.put("#desired_caption", new JsonPrimitive("First caption"));
+            final var scene = ui.resolve("example.root", bindings);
+            final var properties = scene.root().getAsJsonObject("property_bag");
+            assertEquals(new JsonPrimitive("#item_name"), properties.get("#property_field"));
+            assertEquals(new JsonPrimitive("#item_name"), properties.get("#indirect"));
+            assertEquals(3, properties.get("#quantity").getAsInt());
+            assertEquals("First caption", properties.get("#caption").getAsString());
+            assertEquals("#item_name", scene.root().get("text_box_name").getAsString());
+            final var replay = JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()));
+            assertEquals(scene.root(), replay.resolve("example.root", bindings).root());
+            bindings.globals.put("#desired_caption", new JsonPrimitive("Updated caption"));
+            final var updated = replay.resolve("example.root", bindings).root().getAsJsonObject("property_bag");
+            assertEquals("#item_name", updated.get("#property_field").getAsString());
+            assertEquals("Updated caption", updated.get("#caption").getAsString());
+        }
+    }
+
+    @Test
     void collectionDetailsPopulateLocalEventBagsWithoutBindingNames() {
         final var ui = program("""
                 {"namespace":"example","root":{"type":"panel","bindings":[

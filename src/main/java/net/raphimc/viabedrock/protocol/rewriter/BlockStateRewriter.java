@@ -18,6 +18,8 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
+import net.raphimc.viabedrock.api.model.NativeBlockFriction;
 import com.viaversion.nbt.tag.*;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.libs.fastutil.ints.*;
@@ -30,6 +32,7 @@ import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptors;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemStates;
 import net.raphimc.viabedrock.api.chunk.blockstate.BuiltinBlockNames;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
+import net.raphimc.viabedrock.api.model.NativeBlockPrimaryGeometry;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockRegistryNames;
 import net.raphimc.viabedrock.api.chunk.blockstate.RuntimeBlockPalette;
@@ -43,6 +46,7 @@ import net.raphimc.viabedrock.protocol.model.BlockProperties;
 import net.raphimc.viabedrock.protocol.model.CustomBlockStates;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockModel;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.NativeBlockCollision;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.*;
@@ -56,6 +60,9 @@ public class BlockStateRewriter implements StorableObject {
     private final RuntimeBlockPalette palette;
     private final BlockItemDescriptors blockItemDescriptors;
     private final BlockItemStates blockItemStates;
+    private final Set<BlockState> genericCustomStates = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<BlockState, NativeBlockGeometry> customBlockGeometry = new IdentityHashMap<>();
+    private final Set<String> nativeVanillaBlocks;
     private final Map<BedrockBlockState, CompoundTag> customBlockComponents = new IdentityHashMap<>();
     private final Map<BedrockBlockState, Integer> customBlockItemOwners = new IdentityHashMap<>();
     private final Map<String, Integer> registeredBlockItemIds = new HashMap<>();
@@ -73,6 +80,11 @@ public class BlockStateRewriter implements StorableObject {
         final Map<BlockState, BlockState> bedrockToJavaBlockStates = BedrockProtocol.MAPPINGS.getBedrockToJavaBlockStates();
         final Map<String, String> blockTags = BedrockProtocol.MAPPINGS.getBedrockCustomBlockTags();
         final Set<String> bedrockBlockIdentifiers = bedrockBlockStates.stream().map(BedrockBlockState::namespacedIdentifier).collect(Collectors.toSet());
+        final Set<String> nativeBlockIdentifiers = BedrockProtocol.MAPPINGS.getBedrockBlockStates().stream()
+                .map(BedrockBlockState::namespacedIdentifier).collect(Collectors.toSet());
+        this.nativeVanillaBlocks = bedrockBlockIdentifiers.stream()
+                .filter(identifier -> !BedrockProtocol.MAPPINGS.getBedrockDataDrivenBlocks().contains(identifier))
+                .collect(Collectors.toUnmodifiableSet());
         final List<BedrockBlockState> customBlockStates = new ArrayList<>();
         final Map<BlockState, BlockItemDescriptor> customDescriptors = new IdentityHashMap<>();
         final Map<BlockState, Integer> customJavaStates = new HashMap<>();
@@ -117,6 +129,9 @@ public class BlockStateRewriter implements StorableObject {
 
                 final BedrockBlockState blockState = BedrockBlockState.fromNbt(blockStateTag);
                 customBlockStates.add(blockState);
+                if (!nativeBlockIdentifiers.contains(blockProperty.getKey()) && NativeBlockCollision.usesBaseFactory(blockProperty.getValue().properties())) {
+                    this.genericCustomStates.add(blockState);
+                }
                 this.customBlockItemOwners.put(blockState, BlockItemDescriptor.numericItemId(blockProperty.getValue().legacyId()));
                 if (generic) {
                     customDescriptors.put(blockState, new BlockItemDescriptor(blockProperty.getValue().legacyId(), state.metadata()));
@@ -139,7 +154,12 @@ public class BlockStateRewriter implements StorableObject {
             final CustomBlockDefinition definition = compiledDefinitions.get(state.namespacedIdentifier());
             if (definition != null) {
                 try {
-                    this.customBlockComponents.put(state, definition.resolve(state.blockStateTag().getCompoundTag("states")));
+                    final CompoundTag components = definition.resolve(state.blockStateTag().getCompoundTag("states"));
+                    this.customBlockComponents.put(state, components);
+                    if (this.genericCustomStates.contains(state)) {
+                        this.customBlockGeometry.put(state, new NativeBlockGeometry(NativeBlockCollision.decode(components),
+                                CustomBlockOffset.fromComponent(components.getCompoundTag("minecraft:random_offset"))));
+                    }
                 } catch (final Exception e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to resolve custom block " + state.toBlockStateString(), e);
                 }
@@ -229,10 +249,35 @@ public class BlockStateRewriter implements StorableObject {
                 BedrockProtocol.MAPPINGS.getBedrockLegacyBlocks(), BedrockProtocol.MAPPINGS.getBedrockLegacyBlockStates());
     }
 
+    /** Native coefficients are independent of visual compilation and Java carrier assignment. */
+    public Float blockFriction(final int runtimeId) {
+        final BlockState state = this.blockState(runtimeId);
+        if (state == null) {
+            return null;
+        }
+        if (this.nativeVanillaBlocks.contains(state.namespacedIdentifier())) {
+            return NativeBlockFriction.vanilla(state.namespacedIdentifier());
+        }
+        final Float explicit = NativeBlockFriction.explicit(this.customBlockComponents.get(state));
+        return explicit != null ? explicit : this.genericCustomStates.contains(state) ? 0.6F : null;
+    }
+
     /** Return an isolated snapshot for this registered runtime-state owner. */
     public CompoundTag blockComponents(final int runtimeId) {
         final CompoundTag components = this.customBlockComponents.get(this.blockState(runtimeId));
         return components != null ? components.copy() : null;
+    }
+
+    /** Null preserves unresolved native classes; an empty geometry is a verified non-colliding state. */
+    public NativeBlockGeometry blockGeometry(final int runtimeId) {
+        final BlockState state = this.blockState(runtimeId);
+        if (state != null) {
+            final NativeBlockGeometry primary = NativeBlockPrimaryGeometry.forState(state);
+            if (primary != null) {
+                return primary;
+            }
+        }
+        return this.customBlockGeometry.get(state);
     }
 
     public boolean isRestrictionGroup(final String identifier) {

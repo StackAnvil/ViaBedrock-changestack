@@ -29,7 +29,7 @@ class CustomBlockPropertiesTest {
     }
 
     @Test
-    void canonicalizesEmptyPhysicalBoxesWithoutRejectingThePack() {
+    void retainsDegenerateMetadataAndOmitsEmptyPhysicalVolumes() {
         final var volume = new CustomBlockVisual.Box(0, 0, 0, 1, 1, 1);
         final List<CustomBlockVisual.Box> boxes = List.of(volume,
                 new CustomBlockVisual.Box(0, 0, 0, 0, 1, 1),
@@ -38,10 +38,33 @@ class CustomBlockPropertiesTest {
         final var visual = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
                 boxes, boxes.subList(1, 4), false, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
         final var properties = CustomBlockProperties.of(visual);
-        assertEquals(List.of(volume), properties.collisionBoxes());
-        assertTrue(properties.selectionBoxes().isEmpty());
+        assertEquals(boxes, properties.collisionBoxes());
+        assertEquals(boxes.subList(1, 4), properties.selectionBoxes());
+        assertEquals(List.of(volume), properties.collisionBoxesAt(0, 0, 0));
+        assertTrue(properties.selectionBoxesAt(0, 0, 0).isEmpty());
         assertEquals(properties, CustomBlockProperties.decode(CustomBlockProperties.encode(List.of(visual))).get(42));
         assertEquals(4, visual.collisionBoxes().size());
+    }
+
+    @Test
+    void retainsCameraEnvelopeWhenIndividualBoxesCollapseAtLargeWorldCoordinates() {
+        final var boxes = List.of(new CustomBlockVisual.Box(0, 0, 0, 0.0625, 1, 0.0625),
+                new CustomBlockVisual.Box(0.5, 0, 0.5, 0.5625, 1, 0.5625));
+        final var properties = new CustomBlockProperties("test:split", 42, boxes, boxes, false, 0, 15, CustomBlockOffset.NONE);
+        assertEquals(List.of(new CustomBlockVisual.Box(1048576, 64, 1048576, 1048576.5, 65, 1048576.5)),
+                properties.cameraBoxesAt(1048576, 64, 1048576));
+        assertTrue(properties.selectionBoxesAt(1048576, 64, 1048576).isEmpty());
+        assertTrue(properties.collisionBoxesAt(1048576, 64, 1048576).isEmpty());
+    }
+
+    @Test
+    void retainsFlatBoxesInCameraBoundsWithoutCreatingMovementVolume() {
+        final var plane = new CustomBlockVisual.Box(0, 0, 0, 0, 1, 1);
+        final var volume = new CustomBlockVisual.Box(0.25, 0, 0.25, 0.5, 1, 0.5);
+        final var properties = new CustomBlockProperties("test:mixed", 42, List.of(plane, volume), List.of(),
+                false, 0, 15, CustomBlockOffset.NONE);
+        assertEquals(List.of(new CustomBlockVisual.Box(0, 64, 0, 0.5, 65, 1)), properties.cameraBoxesAt(0, 64, 0));
+        assertEquals(List.of(new CustomBlockVisual.Box(0.25, 64, 0.25, 0.5, 65, 0.5)), properties.collisionBoxesAt(0, 64, 0));
     }
 
     @Test

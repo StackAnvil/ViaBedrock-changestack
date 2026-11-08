@@ -51,9 +51,9 @@ public record CustomBlockProperties(String bedrockState, int javaState, List<Cus
         return this.translated(this.selectionBoxes, x, y, z, false);
     }
 
-    /** Camera collision uses the continuous envelope of the component boxes. */
+    /** Native camera bounds combine local boxes before world-float translation can collapse them. */
     public List<CustomBlockVisual.Box> cameraBoxesAt(final int x, final int y, final int z) {
-        return this.translated(this.collisionBoxes, x, y, z, false);
+        return NativeBlockGeometry.cameraBoxesAt(this.collisionBoxes, this.randomOffset, x, y, z);
     }
 
     private List<CustomBlockVisual.Box> translated(final List<CustomBlockVisual.Box> boxes, final int x, final int y, final int z,
@@ -133,18 +133,14 @@ public record CustomBlockProperties(String bedrockState, int javaState, List<Cus
         if (boxes == null || boxes.size() > MAX_BOXES) {
             throw new IllegalArgumentException("Too many custom block boxes");
         }
-        final List<CustomBlockVisual.Box> nonempty = new ArrayList<>();
         for (CustomBlockVisual.Box box : boxes) {
             if (box == null || !Double.isFinite(box.minX()) || !Double.isFinite(box.minY()) || !Double.isFinite(box.minZ())
                     || !Double.isFinite(box.maxX()) || !Double.isFinite(box.maxY()) || !Double.isFinite(box.maxZ())
                     || box.minX() > box.maxX() || box.minY() > box.maxY() || box.minZ() > box.maxZ()) {
                 throw new IllegalArgumentException("Invalid custom block box");
             }
-            if (box.minX() < box.maxX() && box.minY() < box.maxY() && box.minZ() < box.maxZ()) {
-                nonempty.add(box);
-            }
         }
-        return List.copyOf(nonempty);
+        return List.copyOf(boxes);
     }
 
 }

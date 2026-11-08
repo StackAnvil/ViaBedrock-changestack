@@ -160,6 +160,12 @@ class BundleInventoryActionTest {
     @Test
     void singleSlotSecondaryQuickCraftExtractsCursorBundleAfterDuplicateAdds() throws Exception {
         final Fixture f = new Fixture(true);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(Container.INCREMENTAL_DRAG_CHANNEL));
+        f.storage.put(ChannelStorage.class, channels);
+        final var game = mock(GameSessionStorage.class);
+        when(game.isInventoryServerAuthoritative()).thenReturn(true);
+        f.storage.put(GameSessionStorage.class, game);
         final BundleContainer bundle = f.bundle(0);
         bundle.setItem(0, item(306, 4, 4));
         f.inventory.getHudContainer().setItem(0, bundleItem(0));

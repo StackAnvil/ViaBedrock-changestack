@@ -10,6 +10,21 @@ import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleAction;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleResult;
+import net.raphimc.viabedrock.api.model.NativeCookingControl;
+import net.raphimc.viabedrock.api.model.NativeCookingMessage;
+import net.raphimc.viabedrock.api.model.NativeCookingProgress;
+import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
+import net.raphimc.viabedrock.api.model.NativeCookingQuery;
+import net.raphimc.viabedrock.api.model.NativeCookingQueryResult;
+import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
+import net.raphimc.viabedrock.api.model.container.block.SmokerContainer;
+import net.raphimc.viabedrock.api.model.container.block.BlastFurnaceContainer;
+import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import net.raphimc.viabedrock.api.model.NativeBundleResult;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
@@ -55,6 +70,116 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class NativeBundleActionSessionTest {
+
+    @Test
+    void cookingBundleRequestsRetainAllSnapshotFieldsAndShareSearchReplayProtection() {
+        try (var f = new Fixture()) {
+            final var state = f.cookingState();
+            f.bundle.setItem(0, item(30031, 2, 100));
+            f.bundle.setItem(3, item(30032, 5, 103));
+            f.bundle.setItem(7, item(30031, 9, 107));
+            final var message = state.begin(new ContainerUi.Title("container.furnace", true)).message();
+            final var source = NativeCookingControl.forMessage(message, NativeCookingControl.Mode.ACTIVATE);
+            for (int changed = 0; changed < 6; changed++) {
+                final var wrong = new NativeCookingControl(changed == 0 ? source.menuId() + 1 : source.menuId(),
+                        source.sequence() + (changed == 1 ? 1 : 0), source.updateSequence() + (changed == 2 ? 1 : 0),
+                        source.menuRevision() + (changed == 3 ? 1 : 0), source.inventoryRevision() + (changed == 4 ? 1 : 0),
+                        source.cursorRevision() + (changed == 5 ? 1 : 0), NativeCookingControl.Mode.ACTIVATE);
+                assertNull(state.handleBundleAction(new NativeCookingBundleAction(wrong, "inventory_items", 0,
+                        NativeBundleAction.Kind.SECONDARY, 2, 2, 1)));
+            }
+            for (final String absent : List.of("crafting_input_items", "container_items")) {
+                assertNull(state.handleBundleAction(new NativeCookingBundleAction(source, absent, 0,
+                        NativeBundleAction.Kind.SECONDARY, 2, 2, 1)));
+            }
+            assertTrue(f.sent.isEmpty());
+            final var input = new NativeCookingBundleAction(source, "inventory_items", 0,
+                    NativeBundleAction.Kind.SECONDARY, 2, 2, 2);
+            assertEquals(new NativeBundleActionSession.Outcome(true, 1), state.handleBundleAction(input));
+            final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
+            assertEquals(f.bundle.requestSlotInfo(3, 103), take.source());
+            assertEquals(f.inventory.getHudContainer().requestSlotInfo(0, 0), take.destination());
+            assertTrue(state.update().message().updateSequence() > message.updateSequence());
+            assertNull(state.handleBundleAction(input));
+            assertFalse(state.handleQuery(new NativeCookingQuery(source, 2, "late")));
+            f.requests.handleResponse(rejected(f.sent.getFirst()));
+            assertEquals(item(30032, 5, 103), f.bundle.getItem(3));
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+            final var replacement = state.update().message();
+            assertTrue(replacement.updateSequence() > message.updateSequence());
+            assertNull(state.handleBundleAction(new NativeCookingBundleAction(source, "inventory_items", 0,
+                    NativeBundleAction.Kind.SECONDARY, 2, 2, 3)));
+            assertTrue(state.handleQuery(NativeCookingQuery.forMessage(replacement, 3, "fresh")));
+            assertEquals(1, f.sent.size());
+        }
+    }
+
+    @Test
+    void cookingStationAliasesUseThePhysicalBundleAndPreserveBothSourcesAfterRejection() {
+        for (final var family : CookingUi.Family.values()) {
+            try (var f = new Fixture()) {
+                final var state = f.cookingState(family);
+                final var station = f.inventory.getCurrentContainer();
+                station.setItem(0, f.player.getItem(9));
+                f.player.setItem(9, BedrockItem.empty());
+                f.inventory.getHudContainer().setItem(0, item(30031, 5, 201));
+                final var frame = state.begin(new ContainerUi.Title("container.furnace", true)).message();
+                final var action = new NativeCookingBundleAction(NativeCookingControl.forMessage(frame, NativeCookingControl.Mode.ACTIVATE),
+                        "furnace_ingredient_items", 0, NativeBundleAction.Kind.PRIMARY, 2, -1, 1);
+                assertEquals(new NativeBundleActionSession.Outcome(true, 1), state.handleBundleAction(action), family.toString());
+                final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
+                assertEquals(f.inventory.getHudContainer().requestSlotInfo(0, 201), take.source());
+                assertEquals(f.bundle.requestSlotInfo(0, 0), take.destination());
+                f.requests.handleResponse(rejected(f.sent.getFirst()));
+                assertEquals(item(30031, 5, 201), f.inventory.getHudContainer().getItem(0));
+                assertTrue(f.bundle.getItem(0).isEmpty());
+                assertEquals(30030, station.getItem(0).identifier());
+                f.player.setItem(10, f.inventory.getHudContainer().getItem(0));
+                f.inventory.getHudContainer().setItem(0, station.getItem(0));
+                station.setItem(0, BedrockItem.empty());
+                f.bundle.setItem(3, item(30032, 5, 103));
+                // Declare destination refusal independently of a station's fuel metadata.
+                final var refusing = spy(station);
+                doReturn(false).when(refusing).canPlaceItem(eq(1), any(), anyInt());
+                f.inventory.setCurrentContainerClosed(false);
+                f.inventory.setCurrentContainer(refusing);
+                final var unchanged = state.begin(new ContainerUi.Title("container.furnace", true)).message();
+                final var nonmutating = new NativeCookingBundleAction(NativeCookingControl.forMessage(unchanged,
+                        NativeCookingControl.Mode.ACTIVATE), "furnace_fuel_items", 0, NativeBundleAction.Kind.SECONDARY, 2, 3, 1);
+                assertEquals(new NativeBundleActionSession.Outcome(true, 0), state.handleBundleAction(nonmutating));
+                assertTrue(state.current(nonmutating.source()), "A refused destination does not require a new item publication");
+                assertNull(state.update());
+                assertEquals(1, f.sent.size());
+                assertEquals(item(30032, 5, 103), f.bundle.getItem(3));
+            }
+        }
+    }
+
+    @Test
+    void cookingDynamicContentsRepublishWithoutRootChangesAndAnOldOpeningCannotExtract() {
+        try (var f = new Fixture()) {
+            final var state = f.cookingState();
+            f.bundle.setItem(3, item(30032, 5, 103));
+            final var first = state.begin(new ContainerUi.Title("container.furnace", true)).message();
+            final var source = NativeCookingControl.forMessage(first, NativeCookingControl.Mode.ACTIVATE);
+            f.bundle.setItem(3, item(30032, 4, 104));
+            final var changed = state.update();
+            assertNotNull(changed, "Dynamic bundle contents must publish new cooking authority");
+            final var next = changed.message();
+            assertEquals(first.menuRevision(), next.menuRevision());
+            assertEquals(first.inventoryRevision(), next.inventoryRevision());
+            assertEquals(first.cursorRevision(), next.cursorRevision());
+            assertTrue(next.updateSequence() > first.updateSequence());
+            assertNull(state.handleBundleAction(new NativeCookingBundleAction(source, "inventory_items", 0,
+                    NativeBundleAction.Kind.SECONDARY, 2, 3, 1)));
+            final var reopened = state.begin(new ContainerUi.Title("container.furnace", true)).message();
+            assertTrue(reopened.sequence() > next.sequence());
+            assertNull(state.handleBundleAction(new NativeCookingBundleAction(NativeCookingControl.forMessage(next,
+                    NativeCookingControl.Mode.ACTIVATE), "inventory_items", 0, NativeBundleAction.Kind.SECONDARY, 2, 3, 1)));
+            assertTrue(f.sent.isEmpty());
+            assertEquals(item(30032, 4, 104), f.bundle.getItem(3));
+        }
+    }
 
     @Test
     void workbenchInputsRetainSparseNativeSlotsThroughPredictionAndRejection() {
@@ -132,6 +257,84 @@ class NativeBundleActionSessionTest {
                 final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
                 assertEquals(f.bundle.requestSlotInfo(3, 103), take.source());
                 assertEquals(rootOnCursor ? f.player.requestSlotInfo(10, 0) : cursor.requestSlotInfo(0, 0), take.destination());
+            }
+        }
+    }
+
+    @Test
+    void selectedPublishedCellExtractsItsSparsePhysicalSlotAndRejectionRestoresAllItems() {
+        for (final boolean rootOnCursor : new boolean[]{false, true}) {
+            try (var f = new Fixture()) {
+                f.bundle.setItem(0, item(30031, 2, 100));
+                f.bundle.setItem(3, item(30032, 5, 103));
+                f.bundle.setItem(7, item(30031, 9, 107));
+                final var cursor = f.inventory.getHudContainer();
+                if (rootOnCursor) {
+                    cursor.setItem(0, f.player.getItem(9));
+                    f.player.setItem(9, BedrockItem.empty());
+                }
+                final var published = f.publication();
+                final var input = NativeBundleInputSession.capture(f.user, published);
+                assertNotNull(input);
+                final var action = new NativeBundleAction(published.menuId(), published.opening(), published.generation(),
+                        published.revision(), 1, "inventory_items", rootOnCursor ? 1 : 0,
+                        NativeBundleAction.Kind.SECONDARY, 2, 2);
+                assertEquals(new NativeBundleActionSession.Outcome(true, 1), input.execute(action));
+                final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
+                assertEquals(f.bundle.requestSlotInfo(3, 103), take.source());
+                assertEquals(rootOnCursor ? f.player.requestSlotInfo(10, 0) : cursor.requestSlotInfo(0, 0), take.destination());
+                assertTrue(f.bundle.getItem(3).isEmpty());
+                assertEquals(item(30031, 9, 107), f.bundle.getItem(7));
+                f.requests.handleResponse(rejected(f.sent.getFirst()));
+                assertEquals(item(30031, 2, 100), f.bundle.getItem(0));
+                assertEquals(item(30032, 5, 103), f.bundle.getItem(3));
+                assertEquals(item(30031, 9, 107), f.bundle.getItem(7));
+                assertTrue(rootOnCursor ? f.player.getItem(10).isEmpty() : cursor.getItem(0).isEmpty());
+            }
+        }
+    }
+
+    @Test
+    void lastCellInFullBundleResolvesBeyondPhysicalSlots() {
+        try (var f = new Fixture()) {
+            for (int slot = 0; slot < 64; slot++) {
+                f.bundle.setItem(slot, item(slot == 0 ? 30032 : 30031, 1, 100 + slot));
+            }
+            final var published = f.publication();
+            final var input = NativeBundleInputSession.capture(f.user, published);
+            assertNotNull(input);
+            final var outcome = input.execute(new NativeBundleAction(published.menuId(), published.opening(), published.generation(),
+                    published.revision(), 1, "inventory_items", 0, NativeBundleAction.Kind.SECONDARY, 2, 65));
+            assertNotNull(outcome);
+            assertTrue(outcome.successful());
+            final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
+            assertEquals(f.bundle.requestSlotInfo(0, 100), take.source());
+            assertEquals(30032, f.inventory.getHudContainer().getItem(0).identifier());
+            assertEquals(1, f.inventory.getHudContainer().getItem(0).amount());
+            assertEquals(63, Arrays.stream(f.bundle.getItems()).mapToInt(BedrockItem::amount).sum());
+        }
+    }
+
+    @Test
+    void selectedInputRejectsPaddingOverflowLabelsAndChangedPublishedBundles() {
+        for (final int count : new int[]{3, 13}) {
+            try (var f = new Fixture(12)) {
+                for (int slot = 0; slot < count; slot++) {
+                    f.bundle.setItem(slot, item(30031, 1, 100 + slot));
+                }
+                final var published = f.publication();
+                final var input = NativeBundleInputSession.capture(f.user, published);
+                assertNotNull(input);
+                for (final int cell : count == 3 ? new int[]{0, 4, 63} : new int[]{0, 2, 11, 12}) {
+                    assertNull(input.execute(new NativeBundleAction(published.menuId(), published.opening(), published.generation(),
+                            published.revision(), 1, "inventory_items", 0, NativeBundleAction.Kind.SECONDARY, 2, cell)));
+                }
+                assertTrue(f.sent.isEmpty());
+                f.bundle.setItem(1, item(30032, 2, 999));
+                assertNull(input.execute(new NativeBundleAction(published.menuId(), published.opening(), published.generation(),
+                        published.revision(), 2, "inventory_items", 0, NativeBundleAction.Kind.SECONDARY, 2, 3)));
+                assertTrue(f.sent.isEmpty());
+                assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
             }
         }
     }
@@ -523,6 +726,10 @@ class NativeBundleActionSessionTest {
         private final List<ItemStackRequestInfo> sent = new ArrayList<>();
 
         private Fixture() {
+            this(64);
+        }
+
+        private Fixture(final int viewableSlots) {
             when(this.user.get(any())).thenAnswer(call -> this.storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
             final var platform = mock(ViaBedrockPlatform.class);
             when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
@@ -555,7 +762,7 @@ class NativeBundleActionSessionTest {
             for (final var field : Map.of("minecraft:storage_weight_modifier", "weight_in_storage_item",
                     "minecraft:storage_weight_limit", "max_weight_limit", "minecraft:bundle_interaction", "num_viewable_slots").entrySet()) {
                 final var value = new CompoundTag();
-                value.putInt(field.getValue(), field.getValue().equals("weight_in_storage_item") ? 4 : 64);
+                value.putInt(field.getValue(), field.getValue().equals("weight_in_storage_item") ? 4 : field.getValue().equals("num_viewable_slots") ? viewableSlots : 64);
                 components.put(field.getKey(), value);
             }
             final var data = new CompoundTag();
@@ -580,6 +787,34 @@ class NativeBundleActionSessionTest {
                 this.sent.addAll(List.of((ItemStackRequestInfo[]) call.getArgument(1)));
                 return null;
             });
+        }
+
+        private NativeCookingUiState cookingState() {
+            return this.cookingState(CookingUi.Family.FURNACE);
+        }
+
+        private NativeCookingUiState cookingState(final CookingUi.Family family) {
+            final var info = mock(ProtocolInfo.class);
+            when(info.getClientState()).thenReturn(State.PLAY);
+            when(this.user.getProtocolInfo()).thenReturn(info);
+            final var channels = new ChannelStorage();
+            channels.addChannels(List.of(NativeCookingMessage.CHANNEL, NativeCookingProgress.CHANNEL,
+                    NativeCookingActionResult.CHANNEL, NativeCookingBundleResult.CHANNEL, NativeCookingQueryResult.CHANNEL));
+            this.storage.put(ChannelStorage.class, channels);
+            this.storage.put(ResourcePackStorage.class, new ResourcePackStorage(List.of()));
+            this.storage.put(InventoryOptionsStorage.class, new InventoryOptionsStorage());
+            this.storage.put(CraftingDataTracker.class, new CraftingDataTracker(this.user));
+            this.inventory.setCurrentContainerClosed(false);
+            final var station = switch (family) {
+                case FURNACE -> new FurnaceContainer(this.user, (byte) 5, null, null);
+                case SMOKER -> new SmokerContainer(this.user, (byte) 5, null, null);
+                case BLAST_FURNACE -> new BlastFurnaceContainer(this.user, (byte) 5, null, null);
+            };
+            this.inventory.setCurrentContainer(station);
+            station.markServerUpdate();
+            final var state = new NativeCookingUiState(this.user);
+            this.storage.put(NativeCookingUiState.class, state);
+            return state;
         }
 
         private NativePlayerRecipeState state(final NativePlayerInventoryMessage published) throws Exception {

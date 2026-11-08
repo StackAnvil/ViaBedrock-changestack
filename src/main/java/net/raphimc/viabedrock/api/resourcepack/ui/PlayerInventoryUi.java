@@ -36,37 +36,13 @@ public final class PlayerInventoryUi {
     }
 
     public JsonObject exportProgram(final boolean workbench) {
-        final JsonObject result = this.program.export(Set.of(host(workbench), "how_to_play.how_to_play_screen", "encyclopedia.encyclopedia_screen"), new JsonObject());
+        final JsonObject result = HelpUi.exportProgram(this.program, Set.of(host(workbench)), new JsonObject());
         if (!result.getAsJsonObject("definitions").has(host(workbench))) {
             throw new IllegalArgumentException("Missing authored player inventory host");
         }
         result.getAsJsonObject("translations").addProperty(BundleTooltipUi.EMPTY_DESCRIPTION, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
         result.addProperty("player_workbench", workbench);
-        this.exportHelpTranslations(result.get("definitions"), result.getAsJsonObject("translations"));
         return result;
-    }
-
-    private void exportHelpTranslations(final JsonElement value, final JsonObject translations) {
-        if (value.isJsonArray()) {
-            for (final var child : value.getAsJsonArray()) {
-                this.exportHelpTranslations(child, translations);
-            }
-        } else if (value.isJsonObject()) {
-            for (final var entry : value.getAsJsonObject().entrySet()) {
-                final var child = entry.getValue();
-                if (Set.of("$section_topic", "$category").contains(entry.getKey()) && child.isJsonPrimitive() && child.getAsJsonPrimitive().isString()) {
-                    final String name = child.getAsString();
-                    if (!name.isEmpty() && !name.startsWith("$") && !name.startsWith("(")) {
-                        final String key = (entry.getKey().equals("$section_topic") ? "howtoplay." : "howtoplay.category.") + name;
-                        translations.addProperty(key, this.program.translate(key));
-                        if (entry.getKey().equals("$section_topic")) {
-                            translations.addProperty(key + ".title", this.program.translate(key + ".title"));
-                        }
-                    }
-                }
-                this.exportHelpTranslations(child, translations);
-            }
-        }
     }
 
     public static PlayerInventoryUi fromProgram(final JsonObject program) {
@@ -109,24 +85,7 @@ public final class PlayerInventoryUi {
 
     /** Resolve the actual guide topics without replacing the inventory's owner or source collections. */
     public JsonObject help(final boolean creative, final int selected) {
-        if (selected < 0) {
-            throw new IllegalArgumentException("Invalid native Help topic");
-        }
-        final String host = creative ? "encyclopedia.encyclopedia_screen" : "how_to_play.how_to_play_screen";
-        final var bindings = new HelpBindings(this.program, selected, "");
-        this.program.resolve(host, bindings);
-        if (bindings.title == null) {
-            throw new IllegalArgumentException("Missing authored Help topic");
-        }
-        final var resolved = this.program.resolve(host, new HelpBindings(this.program, selected, bindings.title));
-        if (resolved.root() == null || !resolved.missingTemplates().isEmpty()) {
-            throw new IllegalArgumentException("Incomplete authored Help scene");
-        }
-        final JsonObject scene = new JsonObject();
-        scene.addProperty("format", 1);
-        scene.add("root", resolved.root());
-        scene.add("missing_templates", new JsonArray());
-        return scene;
+        return HelpUi.resolve(this.program, creative, selected);
     }
 
     public record Cell(int id, int sourceId, int groupIndex, int modifier, int availability, int quantity,
@@ -183,96 +142,6 @@ public final class PlayerInventoryUi {
                 }
             }
         }
-    }
-
-    private static final class HelpBindings implements UiBindings {
-
-        private final JsonUiProgram program;
-        private final int selected;
-        private final Map<String, JsonElement> globals;
-        private String title;
-
-        private HelpBindings(final JsonUiProgram program, final int selected, final String title) {
-            this.program = program;
-            this.selected = selected;
-            this.globals = Map.of(
-                    "#keyboard_being_used", new JsonPrimitive(true), "#gamepad_being_used", new JsonPrimitive(false),
-                    "#touch_being_used", new JsonPrimitive(false), "#help_selected_index", new JsonPrimitive(selected),
-                    "$toggle_binding_type", new JsonPrimitive("global"),
-                    "$toggle_state_binding_name", new JsonPrimitive("($toggle_group_forced_index = #help_selected_index)"),
-                    "#section_title", new JsonPrimitive(title));
-        }
-
-        @Override
-        public Map<String, JsonElement> globals() {
-            return this.globals;
-        }
-
-        @Override
-        public String defaultCollection() {
-            return "";
-        }
-
-        @Override
-        public boolean ownsCollection(final String name) {
-            return false;
-        }
-
-        @Override
-        public Collection collection(final String name, final Scope parent) {
-            throw new IllegalArgumentException("Unsupported Help collection " + name);
-        }
-
-        @Override
-        public Map<String, JsonElement> variables(final Scope scope) {
-            return this.globals;
-        }
-
-        @Override
-        public Map<String, JsonElement> bindings(final Scope scope) {
-            return this.globals;
-        }
-
-        @Override
-        public String factoryKey() {
-            return "";
-        }
-
-        @Override
-        public void decorate(final JsonObject node, final JsonObject control, final Map<String, JsonElement> resolved, final Scope scope) {
-            if (JsonUiProgram.string(node, "type").equals("toggle") && node.has("toggle_group_forced_index")) {
-                final int index = node.get("toggle_group_forced_index").getAsInt();
-                node.addProperty("help_topic", index);
-                if (index == this.selected && resolved.containsKey("$section_topic")) {
-                    this.title = this.program.translate("howtoplay." + resolved.get("$section_topic").getAsString() + ".title");
-                }
-            }
-            final String text = JsonUiProgram.string(node, "text");
-            if (text.startsWith("#pre_process_")) {
-                final String translated = this.program.translate(text.substring("#pre_process_".length()));
-                node.addProperty("text", translated);
-                node.add("text_component", this.program.textComponent(translated));
-                node.addProperty("localize", false);
-            }
-            if (node.has("button_mappings")) {
-                for (final var value : node.getAsJsonArray("button_mappings")) {
-                    final var mapping = value.getAsJsonObject();
-                    for (final String field : List.of("from_button_id", "to_button_id", "mapping_type")) {
-                        if (mapping.has(field)) {
-                            mapping.addProperty(field, UiExpression.text(JsonUiProgram.resolveValue(mapping.get(field), resolved, 0)));
-                        }
-                    }
-                    if (mapping.has("ignored")) {
-                        mapping.addProperty("ignored", UiExpression.truth(JsonUiProgram.resolveValue(mapping.get("ignored"), resolved, 0)));
-                    }
-                    if (JsonUiProgram.string(node, "type").equals("button") && JsonUiProgram.string(mapping, "to_button_id").equals("button.menu_exit")) {
-                        node.addProperty("help_close", true);
-                        node.addProperty("action", 0);
-                    }
-                }
-            }
-        }
-
     }
 
     private static final class Controller extends ContainerUi.Controller {

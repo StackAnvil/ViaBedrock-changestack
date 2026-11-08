@@ -49,10 +49,14 @@ public record NativeBundleResult(NativePlayerInventoryResult result, Sound sound
 
     /** Null means no operation ran, including a stale publication or unavailable source. */
     public static NativeBundleResult reply(final NativeBundleAction action, final long revision, final Boolean successful) {
-        final Sound sound = successful == null ? Sound.NONE : action.kind() == NativeBundleAction.Kind.PRIMARY
-                ? successful ? Sound.INSERT : Sound.INSERT_FAIL : successful ? Sound.REMOVE_ONE : Sound.NONE;
+        final Sound sound = sound(action.kind(), successful);
         return new NativeBundleResult(new NativePlayerInventoryResult(action.opening(), action.generation(), action.request(), revision,
                 Boolean.TRUE.equals(successful)), sound);
+    }
+
+    public static Sound sound(final NativeBundleAction.Kind kind, final Boolean successful) {
+        return successful == null ? Sound.NONE : kind == NativeBundleAction.Kind.PRIMARY
+                ? successful ? Sound.INSERT : Sound.INSERT_FAIL : successful ? Sound.REMOVE_ONE : Sound.NONE;
     }
 
     public enum Sound {

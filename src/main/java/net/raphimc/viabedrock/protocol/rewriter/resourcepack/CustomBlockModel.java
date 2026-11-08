@@ -17,7 +17,6 @@ import org.cube.converter.converter.enums.RotationType;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.cube.converter.model.impl.java.JavaItemModel;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Comparator;
 import java.util.Map;
@@ -427,47 +426,14 @@ public final class CustomBlockModel {
     }
 
     private static List<CustomBlockVisual.Box> boxes(final CompoundTag component, final boolean selection, final Transform transform) {
-        if (component != null && component.get("enabled") instanceof NumberTag enabled && enabled.asInt() == 0) {
-            return List.of();
+        if (component == null) {
+            return List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 1, 1));
         }
-        final List<double[]> bounds = new ArrayList<>();
-        final ListTag<CompoundTag> boxes = component == null ? null : component.getListTag("boxes", CompoundTag.class);
-        if (boxes != null) {
-            for (CompoundTag box : boxes) {
-                bounds.add(new double[]{number(box, "minX", 0), number(box, "minY", 0), number(box, "minZ", 0),
-                        number(box, "maxX", 16), number(box, "maxY", 16), number(box, "maxZ", 16)});
-            }
-        } else if (component != null && component.getListTag("origin") != null && component.getListTag("size") != null) {
-            final ListTag<?> origin = component.getListTag("origin");
-            final ListTag<?> size = component.getListTag("size");
-            final double x = ((NumberTag) origin.get(0)).asDouble() + 8;
-            final double y = ((NumberTag) origin.get(1)).asDouble();
-            final double z = ((NumberTag) origin.get(2)).asDouble() + 8;
-            bounds.add(new double[]{x, y, z, x + ((NumberTag) size.get(0)).asDouble(), y + ((NumberTag) size.get(1)).asDouble(), z + ((NumberTag) size.get(2)).asDouble()});
-        } else {
-            bounds.add(new double[]{0, 0, 0, 16, 16, 16});
+        if (selection) {
+            final CustomBlockVisual.Box selected = NativeBlockSelection.decode(component);
+            return selected == null ? List.of() : List.of(transform.physical.box(selected));
         }
-        final List<CustomBlockVisual.Box> result = new ArrayList<>();
-        for (double[] box : bounds) {
-            // An empty native shape stays empty even if rotation expands its enclosing bounds.
-            if (box[0] == box[3] || box[1] == box[4] || box[2] == box[5]) {
-                continue;
-            }
-            final double[] min = new double[]{Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
-            final double[] max = new double[]{Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
-            for (int corner = 0; corner < 8; corner++) {
-                final double[] point = transform.point(new double[]{box[(corner & 1) == 0 ? 0 : 3], box[(corner & 2) == 0 ? 1 : 4], box[(corner & 4) == 0 ? 2 : 5]});
-                for (int i = 0; i < 3; i++) {
-                    min[i] = Math.min(min[i], point[i]);
-                    max[i] = Math.max(max[i], point[i]);
-                }
-            }
-            if (min[0] == max[0] || min[1] == max[1] || min[2] == max[2]) {
-                continue;
-            }
-            result.add(new CustomBlockVisual.Box(min[0] / 16, min[1] / 16, min[2] / 16, max[0] / 16, max[1] / 16, max[2] / 16));
-        }
-        return List.copyOf(result);
+        return NativeBlockCollision.decode(component, transform.physical);
     }
 
     private static double number(final CompoundTag tag, final String key, final double fallback) {
@@ -527,6 +493,7 @@ public final class CustomBlockModel {
     }
 
     static final class Transform {
+        private final NativeBlockTransform physical;
         private final double[] scale;
         private final double[] translation;
         private final double[] rotationPivot;
@@ -534,6 +501,7 @@ public final class CustomBlockModel {
         private final double[][] rotation;
 
         Transform(final CompoundTag tag) {
+            this.physical = new NativeBlockTransform(tag);
             this.scale = new double[]{number(tag, "SX", 1), number(tag, "SY", 1), number(tag, "SZ", 1)};
             this.translation = new double[]{number(tag, "TX", 0) * 16, number(tag, "TY", 0) * 16, number(tag, "TZ", 0) * 16};
             this.rotationPivot = new double[]{8 + number(tag, "RXP", 0) * 16, 8 + number(tag, "RYP", 0) * 16, 8 + number(tag, "RZP", 0) * 16};
@@ -542,6 +510,7 @@ public final class CustomBlockModel {
         }
 
         Transform(final Parent bone) {
+            this.physical = new NativeBlockTransform(null);
             this.scale = new double[]{1, 1, 1};
             this.translation = new double[]{0, 0, 0};
             this.rotationPivot = new double[]{8 - bone.getPivot().getX(), bone.getPivot().getY(), 8 + bone.getPivot().getZ()};
