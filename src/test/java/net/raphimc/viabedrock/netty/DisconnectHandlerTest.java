@@ -1,11 +1,17 @@
 package net.raphimc.viabedrock.netty;
 
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
 import org.cloudburstmc.netty.channel.raknet.RakDisconnectReason;
 import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -44,6 +50,87 @@ final class DisconnectHandlerTest {
         } finally {
             channel.finishAndReleaseAll();
         }
+    }
+
+    @Test
+    void packetsKeepFlowUntilTheApplicationClosesTheSession() {
+        final var application = new Application();
+        final var channel = new EmbeddedChannel(true, true, new PendingDisconnectTransport(), new DisconnectHandler(), application);
+        final ByteBuf queued = Unpooled.wrappedBuffer(new byte[]{63, 0, 0});
+        try {
+            channel.pipeline().fireChannelRead(Unpooled.wrappedBuffer(new byte[]{5}));
+            assertEquals(1, application.received.size());
+
+            channel.close();
+            assertTrue(channel.isOpen(), "RakNet is still finishing the disconnect handshake");
+            channel.pipeline().fireChannelRead(queued);
+
+            assertEquals(1, application.received.size());
+            assertEquals(0, queued.refCnt());
+        } finally {
+            application.received.forEach(ByteBuf::release);
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    @Test
+    void packetsAfterTransportDisconnectAreReleased() {
+        final var application = new Application();
+        final var channel = new EmbeddedChannel(true, true, new Transport(), new DisconnectHandler(), application);
+        final ByteBuf queued = Unpooled.wrappedBuffer(new byte[]{63, 0, 0});
+        try {
+            channel.pipeline().fireUserEventTriggered(RakDisconnectReason.TIMED_OUT);
+            channel.pipeline().fireChannelRead(queued);
+
+            assertTrue(application.received.isEmpty());
+            assertEquals(0, queued.refCnt());
+        } finally {
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    @Test
+    void packetsAfterDisconnectInTheSameBatchAreDiscarded() {
+        final Application application = new Application() {
+            @Override
+            public void channelRead(final ChannelHandlerContext ctx, final Object msg) {
+                super.channelRead(ctx, msg);
+                if (((ByteBuf) msg).getByte(0) == 5) {
+                    ctx.channel().close(); // The Java client leaves the session when it handles Disconnect.
+                }
+            }
+        };
+        final var channel = new EmbeddedChannel(true, true, new PendingDisconnectTransport(), new DisconnectHandler(),
+                new BatchLengthCodec(), application);
+        final ByteBuf batch = Unpooled.wrappedBuffer(new byte[]{1, 9, 1, 5, 3, 63, 0, 0, 1, 14});
+        try {
+            channel.pipeline().fireChannelRead(batch);
+            assertEquals(List.of(9, 5), application.received.stream().map(packet -> (int) packet.getByte(0)).toList());
+            application.received.forEach(ByteBuf::release);
+            assertEquals(0, batch.refCnt(), "The discarded remainder is released");
+        } finally {
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    private static class Application extends ChannelInboundHandlerAdapter {
+
+        private final List<ByteBuf> received = new ArrayList<>();
+
+        @Override
+        public void channelRead(final ChannelHandlerContext ctx, final Object msg) {
+            this.received.add((ByteBuf) msg);
+        }
+
+    }
+
+    private static final class PendingDisconnectTransport extends ChannelOutboundHandlerAdapter {
+
+        @Override
+        public void disconnect(final ChannelHandlerContext ctx, final ChannelPromise promise) {
+            // RakNet completes the promise after the peer acknowledges or the session times out.
+        }
+
     }
 
     private static final class Transport extends ChannelOutboundHandlerAdapter {

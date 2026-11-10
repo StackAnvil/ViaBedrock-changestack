@@ -70,6 +70,47 @@ class HudRootUiTest {
         assertEquals(11, visuals.getFirst().getAsJsonArray("size").get(0).getAsInt());
     }
 
+    @Test
+    void authoredBossBarControlsReplaceTheNativeBossPanelForPrefixedBars() {
+        final var nativeFiles = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[
+                  {"boss_health_grid@hud.boss_health_grid":{}}
+                ]},
+                "boss_health_grid":{"type":"grid","grid_dimension_binding":"#boss_grid_dimension","grid_item_template":"hud.boss_health_panel",
+                  "collection_name":"boss_bars","bindings":[{"binding_name":"(not #on_new_death_screen)","binding_name_override":"#visible"}]},
+                "boss_health_panel":{"type":"panel","size":[182,20],"controls":[
+                  {"boss_name":{"type":"label","text":"#bossName","bindings":[{"binding_name":"#bossName","binding_type":"collection","binding_collection_name":"boss_bars"}]}},
+                  {"bar":{"type":"image","texture":"textures/ui/empty_progress_bar"}}
+                ],"bindings":[{"binding_name":"#bar_visible","binding_type":"collection","binding_collection_name":"boss_bars","binding_name_override":"#visible"}]}}
+                """));
+        final var accepted = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","boss_health_panel":{"$prefix":"tip*","bindings":[
+                  {"binding_name":"#bossName","binding_type":"collection","binding_collection_name":"boss_bars"},
+                  {"binding_type":"view","source_property_name":"((#bossName - $prefix) = #bossName)","target_property_name":"#visible"}]},
+                "root_panel":{"modifications":[{"array_name":"controls","operation":"insert_back","value":[{"tips":{"type":"panel",
+                  "bindings":[{"binding_name":"#exp_bar_and_text_offset_y","binding_name_override":"#anchored_offset_value_y"}],"controls":[
+                  {"grid":{"type":"grid","grid_dimensions":[1,8],"grid_item_template":"hud.tip","collection_name":"boss_bars",
+                    "bindings":[{"binding_name":"(not #on_new_death_screen)","binding_name_override":"#visible"}]}}]}}]}]},
+                "tip":{"type":"label","$prefix":"tip*","text":"#text","bindings":[
+                  {"binding_name":"#bossName","binding_type":"collection","binding_collection_name":"boss_bars"},
+                  {"binding_type":"view","source_property_name":"(not ((#bossName - $prefix) = #bossName))","target_property_name":"#visible"},
+                  {"binding_type":"view","source_property_name":"(#bossName - ('%.7s' * #bossName))","target_property_name":"#text"}]}}
+                """));
+        final var names = List.of("tip*100Go!", "Ender Dragon");
+        final var program = new JsonUiProgram(nativeFiles, List.of(accepted));
+
+        assertEquals(List.of(false, true), HudRootUi.bossBarVisibility(program, names));
+        assertEquals(List.of(true, true), HudRootUi.bossBarVisibility(new JsonUiProgram(nativeFiles, List.of()), names));
+
+        final var root = new HudRootUi(names).resolve(program);
+        assertNotNull(root);
+        final var labels = visuals(root.getAsJsonObject("root")).stream()
+                .filter(node -> node.get("type").getAsString().equals("label") && node.get("visible").getAsBoolean())
+                .map(node -> node.get("text").getAsString()).toList();
+        assertEquals(List.of("Go!"), labels);
+        assertNotNull(new HudRootUi().resolve(program), "Authored decorations remain without boss bars");
+    }
+
     private static byte[] bytes(final String json) {
         return json.getBytes(StandardCharsets.UTF_8);
     }

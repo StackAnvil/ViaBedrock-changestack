@@ -35,6 +35,8 @@ import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.packet.HudPackets;
+import net.raphimc.viabedrock.protocol.storage.NativeHudBossBars;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -171,6 +173,10 @@ public class Entity {
             bossEvent.write(Types.UUID, this.javaUuid()); // uuid
             bossEvent.write(Types.VAR_INT, BossEventOperationType.REMOVE.ordinal()); // operation
             bossEvent.send(BedrockProtocol.class);
+        }
+        final NativeHudBossBars bossBars = this.user.get(NativeHudBossBars.class);
+        if (bossBars != null && bossBars.remove(this.uniqueId) != null) {
+            HudPackets.presentBossBars(this.user);
         }
         removeEntityReferences(this.user, this);
     }

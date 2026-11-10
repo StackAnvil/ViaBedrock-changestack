@@ -41,9 +41,12 @@ public final class UiExpression {
 
     public static JsonElement evaluate(final String input, final Function<String, JsonElement> values) {
         final UiExpression parser = new UiExpression(input, values);
-        final JsonElement result = parser.expression(0);
+        JsonElement result = parser.expression(0);
         parser.space();
+        // An unmatched closing parenthesis completes every open operation. Authored packs also continue after it,
+        // for example "((a = b)) and (c = d)) and (e = f)", so the completed value is the next left operand.
         while (parser.take(')')) {
+            result = parser.operations(result, 0);
             parser.space();
         }
         if (parser.offset != input.length()) {
@@ -78,20 +81,23 @@ public final class UiExpression {
             throw new IllegalArgumentException("UI expression is too deep");
         }
         try {
-            JsonElement left = this.atom();
-            while (true) {
-                this.space();
-                final int start = this.offset;
-                final String operator = this.operator();
-                final int precedence = precedence(operator);
-                if (precedence < minimum) {
-                    this.offset = start;
-                    return left;
-                }
-                left = apply(operator, left, this.expression(precedence + 1));
-            }
+            return this.operations(this.atom(), minimum);
         } finally {
             this.depth--;
+        }
+    }
+
+    private JsonElement operations(JsonElement left, final int minimum) {
+        while (true) {
+            this.space();
+            final int start = this.offset;
+            final String operator = this.operator();
+            final int precedence = precedence(operator);
+            if (precedence < minimum) {
+                this.offset = start;
+                return left;
+            }
+            left = apply(operator, left, this.expression(precedence + 1));
         }
     }
 

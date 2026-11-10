@@ -64,6 +64,19 @@ class UiExpressionTest {
     }
 
     @Test
+    void unmatchedClosingParenthesisContinuesWithTheCompletedOperand() {
+        // Authored boss bar predicates close one group too many between conjunctions.
+        final String predicate = "(((#name - $red) = #name)) and ((#name - $prefix) = #name)) and ((#name - $score) = #name))";
+        final var plain = Map.<String, JsonElement>of("#name", new JsonPrimitive("Boss"), "$red", new JsonPrimitive("§4§m"),
+                "$prefix", new JsonPrimitive("hotbar*"), "$score", new JsonPrimitive("score*"));
+        assertTrue(UiExpression.evaluate(predicate, plain).getAsBoolean());
+        final var prefixed = Map.<String, JsonElement>of("#name", new JsonPrimitive("hotbar*100Tip"), "$red", new JsonPrimitive("§4§m"),
+                "$prefix", new JsonPrimitive("hotbar*"), "$score", new JsonPrimitive("score*"));
+        assertFalse(UiExpression.evaluate(predicate, prefixed).getAsBoolean());
+        assertEquals(7, UiExpression.evaluate("(1)) + 2 * 3", Map.of()).getAsInt());
+    }
+
+    @Test
     void boundsAndSyntaxCannotEscapeTheBindingEvaluator() {
         assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("(".repeat(65) + "1" + ")".repeat(65), Map.of()));
         assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("(1 / 0)", Map.of()));

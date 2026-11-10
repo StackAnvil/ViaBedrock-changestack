@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.GameProfile;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
@@ -42,9 +43,11 @@ import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudRootUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.util.*;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.IdentityDefinition_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.ObjectiveAction;
@@ -72,17 +75,110 @@ public final class HudPackets {
     }
 
     static void sendNativeRoot(final UserConnection user) {
-        if (user.getProtocolInfo().getClientState() != com.viaversion.viaversion.api.protocol.packet.State.PLAY
+        updateBossBarPresentation(user);
+        sendNativeRoot(user, false);
+    }
+
+    private static void sendNativeRoot(final UserConnection user, final boolean onlyChanged) {
+        if (user.getProtocolInfo().getClientState() != State.PLAY
                 || !user.get(ChannelStorage.class).hasChannel(NativeHudMessage.ROOT_CHANNEL)) {
             return;
         }
-        final var root = new HudRootUi()
+        final NativeHudBossBars bossBars = user.get(NativeHudBossBars.class);
+        final var root = new HudRootUi(bossBars == null ? List.of() : bossBars.names())
                 .resolve(user.get(ResourcePackStorage.class).getJsonUiProgram());
+        final String scene = root == null ? "" : root.toString();
+        if (bossBars != null && !bossBars.retainRoot(scene) && onlyChanged) {
+            return;
+        }
         final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, NativeHudMessage.ROOT_CHANNEL);
-        packet.write(NativeHudMessage.TYPE, new NativeHudMessage(root == null ? "" : root.toString(), true,
-                NativeHudMessage.ANIMATION_LIFETIME));
+        packet.write(NativeHudMessage.TYPE, new NativeHudMessage(scene, true, NativeHudMessage.ANIMATION_LIFETIME));
         packet.send(BedrockProtocol.class);
+    }
+
+    /**
+     * The Bedrock client answers each boss bar it adds or removes with PlayerAdded or PlayerRemoved for the same
+     * actor. Servers can wait for these replies before finishing a load, and repeat the request until they arrive.
+     * Native 1.26.60 replies echo the name, filtered name and percent and always carry BLUE and PROGRESS.
+     */
+    private static void acknowledgeBossEvent(final UserConnection user, final long bossEntityUniqueId, final BossEventUpdateType request,
+                                     final String name, final String filteredName, final float healthPercent) {
+        final PacketWrapper reply = PacketWrapper.create(ServerboundBedrockPackets.BOSS_EVENT, user);
+        reply.write(BedrockTypes.VAR_LONG, bossEntityUniqueId); // boss entity unique id
+        reply.write(Types.BYTE, (byte) (request == BossEventUpdateType.Add
+                ? BossEventUpdateType.PlayerAdded : BossEventUpdateType.PlayerRemoved).getValue()); // update type
+        reply.write(BedrockTypes.STRING, name); // boss name
+        reply.write(BedrockTypes.STRING, filteredName); // filtered boss name
+        reply.write(BedrockTypes.FLOAT_LE, healthPercent); // health percent
+        reply.write(Types.BYTE, (byte) BossBarColor.BLUE.getValue()); // color
+        reply.write(Types.BYTE, (byte) BossBarOverlay.PROGRESS.getValue()); // overlay
+        reply.sendToServer(BedrockProtocol.class);
+    }
+
+    /**
+     * Native boss bars are rows of the HUD's boss_bars collection. An accepted HUD can present a row through
+     * its own controls and hide it from the native boss panel, so the Java bar follows that authored panel.
+     */
+    public static void presentBossBars(final UserConnection user) {
+        updateBossBarPresentation(user);
+        sendNativeRoot(user, true);
+    }
+
+    private static void updateBossBarPresentation(final UserConnection user) {
+        final ResourcePackStorage resources = user.get(ResourcePackStorage.class);
+        if (resources == null || !user.has(NativeHudBossBars.class)
+                || user.getProtocolInfo().getClientState() != State.PLAY) {
+            return;
+        }
+        final JsonUiProgram program = resources.getJsonUiProgram();
+        final boolean nativeHudAvailable = user.get(ChannelStorage.class).hasChannel(NativeHudMessage.ROOT_CHANNEL);
+        final EntityTracker entityTracker = user.get(EntityTracker.class);
+        for (final NativeHudBossBars.Change change : user.get(NativeHudBossBars.class)
+                .present(nativeHudAvailable, names -> HudRootUi.bossBarVisibility(program, names))) {
+            final Entity entity = entityTracker.getEntityByUid(change.bar().uniqueId());
+            if (entity == null) {
+                continue;
+            }
+            if (change.added()) {
+                entity.setHasBossBar(true);
+                sendJavaBossEvent(user, entity, BossEventOperationType.ADD, change.bar());
+            } else if (change.removed()) {
+                entity.setHasBossBar(false);
+                sendJavaBossEvent(user, entity, BossEventOperationType.REMOVE, change.bar());
+            } else {
+                sendJavaBossEvent(user, entity, BossEventOperationType.UPDATE_NAME, change.bar());
+            }
+        }
+    }
+
+    private static void sendJavaBossEvent(final UserConnection user, final Entity entity, final BossEventOperationType operation,
+                                          final NativeHudBossBars.Bar bar) {
+        final PacketWrapper bossEvent = PacketWrapper.create(ClientboundPackets26_3.BOSS_EVENT, user);
+        bossEvent.write(Types.UUID, entity.javaUuid()); // uuid
+        bossEvent.write(Types.VAR_INT, operation.ordinal()); // operation
+        switch (operation) {
+            case ADD -> {
+                bossEvent.write(Types.TAG, bossName(user, bar)); // name
+                bossEvent.write(Types.FLOAT, bar.progress()); // progress
+                bossEvent.write(Types.VAR_INT, bar.color()); // color
+                bossEvent.write(Types.VAR_INT, bar.overlay()); // overlay
+                bossEvent.write(Types.UNSIGNED_BYTE, (short) 0); // flags
+            }
+            case UPDATE_PROGRESS -> bossEvent.write(Types.FLOAT, bar.progress()); // progress
+            case UPDATE_NAME -> bossEvent.write(Types.TAG, bossName(user, bar)); // name
+            case UPDATE_STYLE -> {
+                bossEvent.write(Types.VAR_INT, bar.color()); // color
+                bossEvent.write(Types.VAR_INT, bar.overlay()); // overlay
+            }
+            default -> {
+            }
+        }
+        bossEvent.send(BedrockProtocol.class);
+    }
+
+    private static Tag bossName(final UserConnection user, final NativeHudBossBars.Bar bar) {
+        return TextUtil.stringToNbt(user.get(ResourcePackStorage.class).getTexts().translate(bar.name()));
     }
 
     public static void register(final BedrockProtocol protocol) {
@@ -436,63 +532,78 @@ public final class HudPackets {
                 handler(wrapper -> wrapper.user().get(ScoreboardTracker.class).removeObjective(wrapper.get(Types.STRING, 0)));
             }
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.BOSS_EVENT, ClientboundPackets26_3.BOSS_EVENT, wrapper -> {
-            final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
+        protocol.registerClientbound(ClientboundBedrockPackets.BOSS_EVENT, null, wrapper -> {
+            wrapper.cancel();
             final long bossEntityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // boss entity unique id
             final int rawUpdateType = wrapper.read(Types.BYTE); // update type
             final BossEventUpdateType updateType = BossEventUpdateType.getByValue(rawUpdateType);
             if (updateType == null) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown BossEventUpdateType: " + rawUpdateType);
-                wrapper.cancel();
                 return;
             }
 
             final String bossName = wrapper.read(BedrockTypes.STRING);
-            wrapper.read(BedrockTypes.STRING); // filtered boss name
+            final String filteredBossName = wrapper.read(BedrockTypes.STRING); // filtered boss name
             final float healthPercent = wrapper.read(BedrockTypes.FLOAT_LE);
-            final int color = wrapper.read(Types.BYTE);
+            final int color = MathUtil.getOrFallback(wrapper.read(Types.BYTE), 0, 5, 0);
             final int overlay = wrapper.read(Types.BYTE);
 
-            final Entity entity = entityTracker.getEntityByUid(bossEntityUniqueId);
+            final UserConnection user = wrapper.user();
+            final Entity entity = user.get(EntityTracker.class).getEntityByUid(bossEntityUniqueId);
             if (entity == null) {
-                wrapper.cancel();
                 return;
             }
-            wrapper.write(Types.UUID, entity.javaUuid()); // uuid
+            if (updateType == BossEventUpdateType.Add || updateType == BossEventUpdateType.Remove) {
+                acknowledgeBossEvent(user, bossEntityUniqueId, updateType, bossName, filteredBossName, healthPercent);
+            }
+            final NativeHudBossBars bossBars = user.get(NativeHudBossBars.class);
+            final NativeHudBossBars.Bar bar = bossBars.get(bossEntityUniqueId);
             switch (updateType) {
                 case Add -> {
-                    if (!entity.hasBossBar()) {
-                        entity.setHasBossBar(true);
-                        wrapper.write(Types.VAR_INT, BossEventOperationType.ADD.ordinal()); // operation
-                        wrapper.write(Types.TAG, TextUtil.stringToNbt(wrapper.user().get(ResourcePackStorage.class).getTexts().translate(bossName))); // name
-                        wrapper.write(Types.FLOAT, healthPercent); // progress
-                        wrapper.write(Types.VAR_INT, MathUtil.getOrFallback(color, 0, 5, 0)); // color
-                        wrapper.write(Types.VAR_INT, overlay); // overlay
-                        wrapper.write(Types.UNSIGNED_BYTE, (short) 0); // flags
-                    } else {
-                        wrapper.cancel();
+                    if (!bossBars.add(bossEntityUniqueId, bossName, healthPercent, color, overlay)) {
+                        return;
                     }
                 }
                 case Remove -> {
-                    entity.setHasBossBar(false);
-                    wrapper.write(Types.VAR_INT, BossEventOperationType.REMOVE.ordinal()); // operation
+                    if (bar == null) {
+                        return;
+                    }
+                    bossBars.remove(bossEntityUniqueId);
+                    if (entity.hasBossBar()) {
+                        entity.setHasBossBar(false);
+                        sendJavaBossEvent(user, entity, BossEventOperationType.REMOVE, null);
+                    }
                 }
                 case Update_Percent -> {
-                    wrapper.write(Types.VAR_INT, BossEventOperationType.UPDATE_PROGRESS.ordinal()); // operation
-                    wrapper.write(Types.FLOAT, healthPercent); // progress
+                    if (bar != null) {
+                        bar.setProgress(healthPercent);
+                        if (entity.hasBossBar()) {
+                            sendJavaBossEvent(user, entity, BossEventOperationType.UPDATE_PROGRESS, bar);
+                        }
+                    }
+                    return;
                 }
                 case Update_Name -> {
-                    wrapper.write(Types.VAR_INT, BossEventOperationType.UPDATE_NAME.ordinal()); // operation
-                    wrapper.write(Types.TAG, TextUtil.stringToNbt(wrapper.user().get(ResourcePackStorage.class).getTexts().translate(bossName))); // name
+                    if (bar == null) {
+                        return;
+                    }
+                    bar.setName(bossName);
                 }
                 case Update_Properties, Update_Style -> {
-                    wrapper.write(Types.VAR_INT, BossEventOperationType.UPDATE_STYLE.ordinal()); // operation
-                    wrapper.write(Types.VAR_INT, MathUtil.getOrFallback(color, 0, 5, 0)); // color
-                    wrapper.write(Types.VAR_INT, overlay); // overlay
+                    if (bar != null) {
+                        bar.setStyle(color, overlay);
+                        if (entity.hasBossBar()) {
+                            sendJavaBossEvent(user, entity, BossEventOperationType.UPDATE_STYLE, bar);
+                        }
+                    }
+                    return;
                 }
-                case PlayerAdded, PlayerRemoved, Query -> wrapper.cancel();
+                case PlayerAdded, PlayerRemoved, Query -> {
+                    return;
+                }
                 default -> throw new IllegalStateException("Unhandled BossEventUpdateType: " + updateType);
             }
+            presentBossBars(user);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.DEATH_INFO, null, wrapper -> {
             wrapper.cancel();

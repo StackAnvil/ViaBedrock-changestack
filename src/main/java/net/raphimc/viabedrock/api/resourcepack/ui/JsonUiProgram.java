@@ -18,8 +18,10 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -242,13 +244,14 @@ public final class JsonUiProgram {
     public Resolution resolveHudDecorations(final UiBindings bindings) {
         final Session session = new Session(bindings);
         final JsonObject selected = this.hudDecorationBranch("hud.root_panel", new JsonObject(), new JsonObject(),
-                session.initial, session.requiredDefinitions, new int[1], 0);
+                session.initial, bindings, session.requiredDefinitions, new int[1], 0);
         final JsonObject root = selected == null ? null : session.expand("hud.root_panel", selected, session.initial, null, null, 0);
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
     }
 
     private JsonObject hudDecorationBranch(final String reference, final JsonObject overrides, final JsonObject nativeOverrides,
-                                          final Map<String, JsonElement> inherited, final Set<String> required, final int[] count, final int depth) {
+                                          final Map<String, JsonElement> inherited, final UiBindings bindings,
+                                          final Set<String> required, final int[] count, final int depth) {
         if (++count[0] > MAX_NODES || depth > 64) {
             throw new IllegalArgumentException("HUD decoration exceeds limits");
         }
@@ -263,12 +266,16 @@ public final class JsonUiProgram {
         final JsonObject control = template == null ? new JsonObject() : template;
         merge(control, overrides);
         applyModifications(control);
+        // A template grid over a collection the HUD controller supplies expands like its native grid.
+        final boolean collectionGrid = "grid".equals(string(control, "type")) && control.has("grid_item_template")
+                && !control.has("collection_index") && control.has("collection_name")
+                && bindings.ownsCollection(UiExpression.text(resolveValue(control.get("collection_name"), inherited, 0)));
         if (control.has("factory") || "factory".equals(string(control, "type"))
-                || control.has("collection_name") || control.has("collection_index")) {
+                || !collectionGrid && (control.has("collection_name") || control.has("collection_index"))) {
             return null;
         }
         final String type = control.has("type") ? string(control, "type") : "panel";
-        if (!Set.of("panel", "stack_panel", "image", "label").contains(type)) {
+        if (!collectionGrid && !Set.of("panel", "stack_panel", "image", "label").contains(type)) {
             return null;
         }
         final Map<String, JsonElement> values = new HashMap<>(inherited);
@@ -276,7 +283,7 @@ public final class JsonUiProgram {
             values.put("$__namespace", new JsonPrimitive(base.substring(0, base.indexOf('.'))));
         }
         declarations(control, values);
-        if (!supportedHudBindings(control, values)) {
+        if (!supportedHudBindings(control, values, bindings)) {
             return null;
         }
         if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
@@ -303,7 +310,7 @@ public final class JsonUiProgram {
                 for (final var entry : child.getAsJsonObject().entrySet()) {
                     try {
                         final JsonObject branch = this.hudDecorationBranch(entry.getKey(), entry.getValue().getAsJsonObject(),
-                                originalChildren.get(entry.getKey()), values, required, count, depth + 1);
+                                originalChildren.get(entry.getKey()), values, bindings, required, count, depth + 1);
                         if (branch != null) {
                             final JsonObject declaration = new JsonObject();
                             declaration.add(entry.getKey(), branch);
@@ -316,7 +323,8 @@ public final class JsonUiProgram {
             }
         }
         if (selected.isEmpty()) {
-            if (!type.equals("label") && !type.equals("image") || control.equals(original)) {
+            // The client presents native boss bars itself; only an accepted change to a collection grid is a decoration.
+            if (!collectionGrid && !type.equals("label") && !type.equals("image") || control.equals(original)) {
                 return null;
             }
         }
@@ -324,7 +332,7 @@ public final class JsonUiProgram {
         return control;
     }
 
-    private static boolean supportedHudBindings(final JsonObject control, final Map<String, JsonElement> values) {
+    private static boolean supportedHudBindings(final JsonObject control, final Map<String, JsonElement> values, final UiBindings controller) {
         final JsonArray bindings = control.getAsJsonArray("bindings");
         if (bindings == null) {
             return true;
@@ -332,11 +340,25 @@ public final class JsonUiProgram {
         for (final JsonElement entry : bindings) {
             final JsonObject binding = entry.getAsJsonObject();
             final String name = string(binding, "binding_name");
-            if (name.isEmpty() || !values.containsKey(name)) {
+            final String collection = string(binding, "binding_collection_name");
+            if (!collection.isEmpty() ? !controller.ownsCollection(collection) : name.isEmpty() || !values.containsKey(name) && !knownExpression(name, values)) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** Binding names can be expressions, such as native {@code (not #on_new_death_screen)}, over known controller values. */
+    private static boolean knownExpression(final String expression, final Map<String, JsonElement> values) {
+        final var references = BINDING_REFERENCE.matcher(expression);
+        boolean referenced = false;
+        while (references.find()) {
+            if (!values.containsKey(references.group())) {
+                return false;
+            }
+            referenced = true;
+        }
+        return referenced && expression.startsWith("(");
     }
 
     private JsonObject nativeTemplate(final String name) {
@@ -900,6 +922,8 @@ public final class JsonUiProgram {
         private Map<String, JsonElement> factoryProperties = Map.of();
         private final Map<CollectionKey, UiBindings.Collection> collections = new HashMap<>();
         private final Map<UiBindings.Scope, UiBindings.Collection> generatedCollections = new IdentityHashMap<>();
+        // Named controls under each expanding parent, in pre-order, for bindings that resolve their sibling scope.
+        private final Deque<Map<String, Map<String, JsonElement>>> siblingScopes = new ArrayDeque<>();
         private int nodes;
 
         private Session(final UiBindings bindings) {
@@ -1075,8 +1099,12 @@ public final class JsonUiProgram {
             values.put("#alpha", control.has("alpha") ? resolveValue(control.get("alpha"), values, 0) : new JsonPrimitive(1));
             values.put("#propagateAlpha", control.has("propagate_alpha")
                     ? resolveValue(control.get("propagate_alpha"), values, 0) : new JsonPrimitive(false));
-            final Set<String> bound = this.bind(control, values, selectedScope);
-            this.controls.put(name, new HashMap<>(values));
+            final Set<String> bound = this.bind(control, name, values, selectedScope);
+            final Map<String, JsonElement> registered = new HashMap<>(values);
+            this.controls.put(name, registered);
+            for (final Map<String, Map<String, JsonElement>> siblings : this.siblingScopes) {
+                siblings.putIfAbsent(name, registered);
+            }
             final String toggleAlias = UiExpression.text(resolveValue(control.get("toggle_view_binding_name"), values, 0));
             if (!toggleAlias.isEmpty()) {
                 this.controls.put(toggleAlias, new HashMap<>(values));
@@ -1236,6 +1264,18 @@ public final class JsonUiProgram {
                 node.add("children", children);
                 return node;
             }
+            this.siblingScopes.push(new HashMap<>());
+            try {
+                this.expandChildren(control, node, children, values, selectedScope, depth);
+            } finally {
+                this.siblingScopes.pop();
+            }
+            node.add("children", children);
+            return node;
+        }
+
+        private void expandChildren(final JsonObject control, final JsonObject node, final JsonArray children,
+                                    final Map<String, JsonElement> values, final UiBindings.Scope selectedScope, final int depth) {
             final JsonElement childControls = resolveValue(control.get("controls"), values, 0);
             if (childControls.isJsonArray()) {
                 this.children(childControls.getAsJsonArray(), children, values, selectedScope, depth, stateControls(node), manualGrid(node));
@@ -1260,8 +1300,6 @@ public final class JsonUiProgram {
             if (templateGrid && !factoryOwnsCells) {
                 this.gridCollection(UiExpression.text(resolveValue(control.get("grid_item_template"), values, 0)), node, children, values, selectedScope, depth);
             }
-            node.add("children", children);
-            return node;
         }
 
         private int animation(final String reference, final Map<String, JsonElement> values,
@@ -1708,7 +1746,20 @@ public final class JsonUiProgram {
             return rows;
         }
 
-        private Set<String> bind(final JsonObject control, final Map<String, JsonElement> values, final UiBindings.Scope scope) {
+        /**
+         * A sibling-scoped source is the first control with that name under the same parent: an earlier sibling or
+         * its descendant, otherwise the binding control itself. Galaxite's form image panel shares the name "image"
+         * with its child and reads its own bound texture; a stale control from another button must not answer.
+         */
+        private Map<String, JsonElement> siblingSource(final String sourceControl, final String name, final Map<String, JsonElement> values) {
+            final Map<String, Map<String, JsonElement>> siblings = this.siblingScopes.peek();
+            if (siblings != null && siblings.containsKey(sourceControl)) {
+                return siblings.get(sourceControl);
+            }
+            return sourceControl.equals(name) ? values : this.controls.getOrDefault(sourceControl, values);
+        }
+
+        private Set<String> bind(final JsonObject control, final String name, final Map<String, JsonElement> values, final UiBindings.Scope scope) {
             final Set<String> bound = new HashSet<>();
             final JsonElement propertyBag = resolveValue(control.get("property_bag"), values, 0, true);
             if (propertyBag.isJsonObject()) {
@@ -1765,7 +1816,9 @@ public final class JsonUiProgram {
                     continue;
                 }
                 final String sourceControl = bindingName(binding, "source_control_name", values);
-                final Map<String, JsonElement> source = sourceControl.isEmpty() ? values : this.controls.getOrDefault(sourceControl, values);
+                final Map<String, JsonElement> source = sourceControl.isEmpty() ? values
+                        : UiExpression.truth(resolveValue(binding.get("resolve_sibling_scope"), values, 0))
+                        ? this.siblingSource(sourceControl, name, values) : this.controls.getOrDefault(sourceControl, values);
                 final String expression = binding.has("source_property_name") ? bindingName(binding, "source_property_name", values) : bindingName(binding, "binding_name", values);
                 if (expression.isEmpty()) {
                     continue;

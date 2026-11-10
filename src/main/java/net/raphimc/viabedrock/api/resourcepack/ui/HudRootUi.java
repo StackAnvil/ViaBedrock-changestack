@@ -5,15 +5,54 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
-import java.util.Map;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-/** Persistent accepted-pack HUD decorations independent of title and actionbar lifetimes. */
+/**
+ * Persistent accepted-pack HUD decorations independent of title and actionbar lifetimes.
+ * The native HUD controller publishes active boss bars as the {@code boss_bars} collection, so
+ * authored decorations can bind to it as well as the native boss health grid.
+ */
 public final class HudRootUi extends HudFactoryUi {
 
+    public static final String BOSS_BARS = "boss_bars";
+    private static final int MAX_BOSS_BARS = 64;
+
+    private final List<Map<String, JsonElement>> bossBars;
+
     public HudRootUi() {
-        super("", "", Map.of());
+        this(List.of());
+    }
+
+    public HudRootUi(final List<String> bossNames) {
+        super("", "", controller(bossNames));
+        final List<Map<String, JsonElement>> rows = new ArrayList<>();
+        for (final String name : bossNames.subList(0, Math.min(bossNames.size(), MAX_BOSS_BARS))) {
+            rows.add(Map.of("#bossName", new JsonPrimitive(name), "#bar_visible", new JsonPrimitive(true)));
+        }
+        this.bossBars = List.copyOf(rows);
+    }
+
+    private static Map<String, JsonElement> controller(final List<String> bossNames) {
+        final JsonArray dimensions = new JsonArray();
+        dimensions.add(1);
+        dimensions.add(Math.min(bossNames.size(), MAX_BOSS_BARS));
+        final Map<String, JsonElement> values = new HashMap<>();
+        values.put("#boss_grid_dimension", dimensions);
+        // The Java client presents its own death screen and touch controls.
+        values.put("#on_new_death_screen", new JsonPrimitive(false));
+        values.put("#interact_visible", new JsonPrimitive(false));
+        // The client does not report the native XP-bar offset; keep the authored anchor at its native rest position.
+        values.put("#exp_bar_and_text_offset_y", new JsonPrimitive(0));
+        return values;
     }
 
     @Override
@@ -30,6 +69,73 @@ public final class HudRootUi extends HudFactoryUi {
         } catch (final RuntimeException unsupported) {
             return null;
         }
+    }
+
+    /**
+     * Evaluates the native boss health grid for each boss bar. An authored panel can hide a bar's name and
+     * progress, for example when another HUD control presents that bar. Unresolved grids keep every bar visible.
+     */
+    public static List<Boolean> bossBarVisibility(final JsonUiProgram program, final List<String> bossNames) {
+        final List<Boolean> visible = new ArrayList<>(Collections.nCopies(bossNames.size(), true));
+        if (bossNames.isEmpty() || bossNames.size() > MAX_BOSS_BARS) {
+            return visible;
+        }
+        try {
+            final var resolution = program.resolve("hud.boss_health_grid", new HudRootUi(bossNames));
+            if (resolution.root() == null || !resolution.missingTemplates().isEmpty()) {
+                return visible;
+            }
+            final JsonArray cells = resolution.root().getAsJsonArray("children");
+            if (cells == null || cells.size() != bossNames.size()) {
+                return visible;
+            }
+            for (int i = 0; i < cells.size(); i++) {
+                visible.set(i, drawsContent(cells.get(i).getAsJsonObject()));
+            }
+        } catch (final RuntimeException unsupported) {
+            Collections.fill(visible, true);
+        }
+        return visible;
+    }
+
+    private static boolean drawsContent(final JsonObject node) {
+        if (node.has("visible") && !node.get("visible").getAsBoolean()) {
+            return false;
+        }
+        final String type = node.has("type") ? node.get("type").getAsString() : "";
+        if (type.equals("label") && node.has("text") && !UiExpression.text(node.get("text")).isEmpty()
+                || type.equals("image") && node.has("texture") && !UiExpression.text(node.get("texture")).isEmpty()) {
+            return true;
+        }
+        final JsonArray children = node.getAsJsonArray("children");
+        if (children != null) {
+            for (final JsonElement child : children) {
+                if (drawsContent(child.getAsJsonObject())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean ownsCollection(final String name) {
+        return BOSS_BARS.equals(name);
+    }
+
+    @Override
+    public Collection collection(final String name, final Scope parent) {
+        return BOSS_BARS.equals(name) ? new Collection(this.bossBars, this.globals()) : super.collection(name, parent);
+    }
+
+    @Override
+    public Map<String, JsonElement> bindings(final Scope scope) {
+        if (scope == null || !BOSS_BARS.equals(scope.collection()) || scope.index() < 0 || scope.index() >= this.bossBars.size()) {
+            return super.bindings(scope);
+        }
+        final Map<String, JsonElement> values = new HashMap<>(this.globals());
+        values.putAll(this.bossBars.get(scope.index()));
+        return values;
     }
 
 }

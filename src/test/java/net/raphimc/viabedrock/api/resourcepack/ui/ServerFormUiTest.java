@@ -68,6 +68,40 @@ class ServerFormUiTest {
     }
 
     @Test
+    void siblingScopedImageBindingsReadTheirOwnButtonAfterButtonsWithoutImages() {
+        // Galaxite's selector names an image panel and its child "image"; the panel reads its own bound texture.
+        final var ui = new ServerFormUi(List.of(definitions("""
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"grid","collection_name":"form_buttons","grid_item_template":"server_form.tile"},
+                 "tile":{"type":"button","$pressed_button_name":"button.form_button_click","controls":[{"image@server_form.tile_image":{}}]},
+                 "tile_image":{"type":"panel","bindings":[
+                   {"binding_collection_name":"form_buttons","binding_name":"#form_button_texture","binding_name_override":"#texture","binding_type":"collection"},
+                   {"binding_type":"view","resolve_sibling_scope":true,"source_control_name":"image","source_property_name":"(not (#texture = ''))","target_property_name":"#visible"}],
+                   "controls":[{"image":{"type":"image","bindings":[
+                     {"binding_collection_name":"form_buttons","binding_name":"#form_button_texture","binding_name_override":"#texture","binding_type":"collection"},
+                     {"binding_collection_name":"form_buttons","binding_name":"#form_button_texture_file_system","binding_name_override":"#texture_file_system","binding_type":"collection"}]}},
+                   {"loading":{"type":"panel","bindings":[{"binding_type":"view","resolve_sibling_scope":true,"source_control_name":"image",
+                     "source_property_name":"(#texture = 'loading')","target_property_name":"#visible"}]}}]}}
+                """)));
+        final var form = form("Plain", "Pictured");
+        final var image = new JsonObject();
+        image.addProperty("type", "url");
+        image.addProperty("data", "https://example.invalid/tile.png");
+        form.getAsJsonArray("elements").get(1).getAsJsonObject().add("image", image);
+        final var scene = ui.resolve(form);
+        assertNotNull(scene);
+        final var tiles = scene.getAsJsonObject("root").getAsJsonArray("children");
+        final var plain = tiles.get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
+        final var pictured = tiles.get(1).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
+        assertFalse(plain.get("visible").getAsBoolean());
+        assertTrue(pictured.get("visible").getAsBoolean());
+        final var picture = pictured.getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals("https://example.invalid/tile.png", picture.get("texture").getAsString());
+        assertEquals("url", picture.get("texture_file_system").getAsString());
+        assertFalse(pictured.getAsJsonArray("children").get(1).getAsJsonObject().get("visible").getAsBoolean());
+    }
+
+    @Test
     void descendantFactoryOverrideSelectsTheAuthoredResponses() {
         final var ui = new ServerFormUi(List.of(definitions("""
                 {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
