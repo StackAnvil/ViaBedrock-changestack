@@ -57,6 +57,7 @@ public final class JsonUiProgram {
     private final Set<String> jpegTextures = new LinkedHashSet<>();
     private final UiFonts fonts = new UiFonts();
     private final Set<String> customizedFiles = new HashSet<>();
+    private final Map<String, String> fileNamespaces = new HashMap<>();
     private final UnaryOperator<String> translator;
     private final Map<Character, Integer> formattingColors = new HashMap<>();
     private final boolean nativeHurtPolicy;
@@ -493,7 +494,17 @@ public final class JsonUiProgram {
         final JsonObject metadata = new JsonObject();
         this.textureFiles.forEach((key, value) -> {
             if (key.endsWith(".json")) {
-                metadata.add(key, JsonParser.parseString(new String(value, StandardCharsets.UTF_8)));
+                final JsonElement parsed = JsonParser.parseString(new String(value, StandardCharsets.UTF_8));
+                if (parsed.isJsonObject()) {
+                    final JsonObject properties = parsed.getAsJsonObject();
+                    final JsonObject selected = new JsonObject();
+                    final List<String> fields = properties.has("meta") && !properties.get("meta").isJsonNull()
+                            ? List.of("meta", "frames") : List.of("nineslice_size", "base_size");
+                    fields.stream().filter(properties::has).forEach(field -> selected.add(field, properties.get(field)));
+                    if (!selected.isEmpty()) {
+                        metadata.add(key, selected);
+                    }
+                }
             }
         });
         result.add("texture_metadata", metadata);
@@ -572,10 +583,12 @@ public final class JsonUiProgram {
                     this.formattingColors.putAll(TextFormattingDefinitions.uiColors(this.globals));
                     continue;
                 }
-                final String namespace = string(document, "namespace");
+                final String declaredNamespace = string(document, "namespace");
+                final String namespace = declaredNamespace.isEmpty() ? this.fileNamespaces.getOrDefault(file.getKey(), "") : declaredNamespace;
                 if (namespace.isEmpty() || namespace.length() > 128) {
                     continue;
                 }
+                this.fileNamespaces.put(file.getKey(), namespace);
                 for (final Map.Entry<String, JsonElement> entry : document.entrySet()) {
                     if (!entry.getValue().isJsonObject()) {
                         continue;
@@ -1054,6 +1067,9 @@ public final class JsonUiProgram {
                     || UiExpression.truth(inherited.get("$__effective_visible"));
             values.put("#enabled", new JsonPrimitive(true));
             declarations(control, values);
+            if (control.has("collection_name")) {
+                values.put("$__collection_name", resolveValue(control.get("collection_name"), values, 0));
+            }
             final JsonElement collectionIndex = resolveValue(control.get("collection_index"), values, 0);
             final UiBindings.Scope selectedScope;
             if (parentGrid != null) {
@@ -1079,6 +1095,7 @@ public final class JsonUiProgram {
                 }
                 final String collection = control.has("collection_name")
                         ? UiExpression.text(resolveValue(control.get("collection_name"), values, 0))
+                        : values.containsKey("$__collection_name") ? UiExpression.text(values.get("$__collection_name"))
                         : scope == null ? this.bindings.defaultCollection() : scope.collection();
                 final UiBindings.Scope parent = scope != null && collection.equals(scope.collection()) ? scope.parent() : scope;
                 selectedScope = this.scope(collection, collectionIndex.getAsInt(), parent, scope);
@@ -1127,6 +1144,13 @@ public final class JsonUiProgram {
                 if (values.containsKey("#" + property) && (bound.contains("#" + property)
                         || property.equals("collection_length") && control.has(property)
                         || Set.of("visible", "enabled", "alpha").contains(property))) {
+                    final JsonElement authored = control.get(property);
+                    if (property.equals("text") && authored != null && authored.isJsonPrimitive()
+                            && authored.getAsJsonPrimitive().isString()
+                            && Set.of('#', '$', '(').contains(authored.getAsString().isEmpty() ? ' ' : authored.getAsString().charAt(0))) {
+                        // #text can be an intermediate event value; the declared expression owns the caption.
+                        continue;
+                    }
                     final JsonElement value = values.get("#" + property);
                     node.add(property, property.equals("collection_length") && value.isJsonArray()
                             ? new JsonPrimitive(value.getAsJsonArray().size()) : value);
@@ -1284,8 +1308,9 @@ public final class JsonUiProgram {
             }
             final boolean templateGrid = "grid".equals(string(control, "type")) && control.has("grid_item_template");
             final JsonObject factory = control.has("factory") && control.get("factory").isJsonObject() ? control.getAsJsonObject("factory") : null;
+            final JsonElement factoryIds = factory == null ? JsonNull.INSTANCE : resolveValue(factory.get("control_ids"), values, 0);
             final boolean factoryOwnsCells = factory != null && (factory.has("control_name")
-                    || factory.has("control_ids") && factory.get("control_ids").isJsonObject() && !factory.getAsJsonObject("control_ids").isEmpty());
+                    || factoryIds.isJsonObject() && !factoryIds.getAsJsonObject().isEmpty());
             if (factory != null) {
                 if (templateGrid && factory.has("control_name")) {
                     node.addProperty("factory_name", UiExpression.text(resolveValue(factory.get("name"), values, 0)));
@@ -1436,13 +1461,23 @@ public final class JsonUiProgram {
 
         private void factory(final JsonObject factory, final JsonObject node, final JsonArray children,
                              final Map<String, JsonElement> values, final UiBindings.Scope scope, final int depth) {
+            final JsonElement controlIds = resolveValue(factory.get("control_ids"), values, 0);
             node.addProperty("factory_name", UiExpression.text(resolveValue(factory.get("name"), values, 0)));
             final String name = string(node, "factory_name").isEmpty() ? string(node, "name") : string(node, "factory_name");
             final List<UiFactoryInstances.Instance> instances = this.bindings.factoryInstances(name, this.controllerScope(scope));
             if (instances != null) {
                 node.addProperty("factory_name", name);
                 final Set<Long> identities = new HashSet<>();
-                for (final var instance : instances) {
+                final JsonElement maximum = resolveValue(factory.get("max_children_size"), values, 0);
+                int start = 0;
+                if (!maximum.isJsonNull()) {
+                    if (!maximum.isJsonPrimitive() || !maximum.getAsJsonPrimitive().isNumber()
+                            || maximum.getAsDouble() != maximum.getAsInt() || maximum.getAsInt() < 0 || maximum.getAsInt() > MAX_NODES) {
+                        throw new IllegalArgumentException("Invalid UI factory child limit");
+                    }
+                    start = Math.max(0, instances.size() - maximum.getAsInt());
+                }
+                for (final var instance : instances.subList(start, instances.size())) {
                     if (!identities.add(instance.id())) {
                         throw new IllegalArgumentException("Duplicate UI factory creation identity");
                     }
@@ -1463,8 +1498,8 @@ public final class JsonUiProgram {
                     this.collection(reference, children, values, scope, string(node, "collection_name"), depth,
                             length == null ? null : collectionCount(length));
                 }
-            } else if (factory.has("control_ids") && factory.get("control_ids").isJsonObject()) {
-                final JsonObject ids = factory.getAsJsonObject("control_ids");
+            } else if (controlIds.isJsonObject()) {
+                final JsonObject ids = controlIds.getAsJsonObject();
                 if ("factory".equals(string(node, "type"))) {
                     final JsonElement selected = ids.get(this.bindings.factoryKey());
                     if (selected != null) {
@@ -1501,11 +1536,12 @@ public final class JsonUiProgram {
         private void factoryInstance(final JsonObject factory, final JsonArray children, final Map<String, JsonElement> values,
                                      final UiBindings.Scope scope, final int depth, final UiFactoryInstances.Instance instance) {
             final JsonObject properties = instance.properties();
+            final JsonElement controlIds = resolveValue(factory.get("control_ids"), values, 0);
             final JsonElement template;
             if (factory.has("control_name")) {
                 template = factory.get("control_name");
-            } else if (factory.has("control_ids") && factory.get("control_ids").isJsonObject() && properties.has("control_id")) {
-                template = factory.getAsJsonObject("control_ids").get(properties.get("control_id").getAsString());
+            } else if (controlIds.isJsonObject() && properties.has("control_id")) {
+                template = controlIds.getAsJsonObject().get(properties.get("control_id").getAsString());
             } else {
                 return;
             }
@@ -1825,10 +1861,16 @@ public final class JsonUiProgram {
                 }
                 final String collection = bindingName(binding, "binding_collection_name", values);
                 final Map<String, JsonElement> engine = this.engine(scope, collection, "collection_details".equals(bindingType));
-                final JsonElement value = !"view".equals(bindingType) && sourceControl.isEmpty() && engine.containsKey(expression)
-                        ? engine.get(expression) : resolveValue(new JsonPrimitive(expression), source, 0);
                 final String target = binding.has("target_property_name") ? bindingName(binding, "target_property_name", values)
                         : binding.has("binding_name_override") ? bindingName(binding, "binding_name_override", values) : expression;
+                // A controller that supplies no value has not updated this control's authored default.
+                if (!"view".equals(bindingType) && sourceControl.isEmpty() && expression.startsWith("#")
+                        && !engine.containsKey(expression) && !source.containsKey(expression)
+                        && propertyBag.isJsonObject() && propertyBag.getAsJsonObject().has(target)) {
+                    continue;
+                }
+                final JsonElement value = !"view".equals(bindingType) && sourceControl.isEmpty() && engine.containsKey(expression)
+                        ? engine.get(expression) : resolveValue(new JsonPrimitive(expression), source, 0);
                 if (target.startsWith("#") && value != null) {
                     values.put(target, value);
                     bound.add(target);

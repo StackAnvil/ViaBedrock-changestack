@@ -37,6 +37,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ResourcePack
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ResourcePackAction;
 import net.raphimc.viabedrock.protocol.model.Experiment;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
+import net.raphimc.viabedrock.protocol.storage.JavaResourcePackRequest;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackDownloadTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackLoadStateTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -219,12 +220,18 @@ public final class ResourcePackPackets {
         protocol.registerServerboundTransition(ServerboundConfigurationPackets1_21_9.RESOURCE_PACK, ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, wrapper -> {
             final UUID id = wrapper.read(Types.UUID); // id
             final ResourcePackAction action = ResourcePackAction.values()[wrapper.read(Types.VAR_INT)]; // action
+            final JavaResourcePackRequest request = wrapper.user().get(JavaResourcePackRequest.class);
+            if (request == null || !id.equals(request.id()) || action == ResourcePackAction.DISCARDED) {
+                // Removing a previous server's pack must not complete this server's negotiation.
+                wrapper.cancel();
+                return;
+            }
             final CustomBlockPackStorage customBlocks = wrapper.user().get(CustomBlockPackStorage.class);
             if (customBlocks != null) {
                 wrapper.cancel();
                 switch (action) {
                     case SUCCESSFULLY_LOADED -> customBlocks.complete(id, true);
-                    case FAILED_DOWNLOAD, FAILED_RELOAD, DISCARDED, DECLINED, INVALID_URL -> customBlocks.complete(id, false);
+                    case FAILED_DOWNLOAD, FAILED_RELOAD, DECLINED, INVALID_URL -> customBlocks.complete(id, false);
                     case ACCEPTED, DOWNLOADED -> { }
                     default -> throw new IllegalStateException("Unhandled ResourcePackAction: " + action);
                 }
@@ -243,7 +250,7 @@ public final class ResourcePackPackets {
                     }
                     ResourcePackClientResponse.write(wrapper, ResourcePackResponse.ResourcePackStackFinished);
                 }
-                case FAILED_DOWNLOAD, FAILED_RELOAD, DISCARDED -> {
+                case FAILED_DOWNLOAD, FAILED_RELOAD -> {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Client resource pack download/load failed");
                     ResourcePackClientResponse.write(wrapper, ResourcePackResponse.ResourcePackStackFinished);
                 }
@@ -379,6 +386,12 @@ public final class ResourcePackPackets {
     }
 
     private static void sendJavaResourcePack(final UserConnection user, final ConvertedResourcePackCache.Pack pack, final UUID httpToken) {
+        user.put(new JavaResourcePackRequest(pack.id()));
+        // Each conversion contains the whole accepted stack, including custom-block supplements.
+        // Keeping previous server packs consumes atlas space and can shadow the destination's assets.
+        final PacketWrapper remove = PacketWrapper.create(ClientboundConfigurationPackets26_3.RESOURCE_PACK_POP, user);
+        remove.write(Types.OPTIONAL_UUID, null);
+        remove.scheduleSend(BedrockProtocol.class);
         final PacketWrapper resourcePack = PacketWrapper.create(ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH, user);
         resourcePack.write(Types.UUID, pack.id()); // id
         resourcePack.write(Types.STRING, ViaBedrock.getResourcePackServer().getUrl() + "?token=" + httpToken); // url

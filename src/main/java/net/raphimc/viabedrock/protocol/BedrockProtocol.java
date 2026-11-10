@@ -188,6 +188,7 @@ public class BedrockProtocol
         user.put(new NativeCookingUiState(user));
         user.put(new NativeHudTitleState());
         user.put(new NativeHudActionbarState());
+        user.put(new NativeHudChatState());
         user.put(new NativeHudBossBars());
         user.put(new NativeSkinStorage(user));
         user.put(new PlayerInputStorage(user));

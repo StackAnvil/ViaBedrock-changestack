@@ -9,6 +9,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
 import com.viaversion.viaversion.libs.mcstructs.converter.impl.v1_21_5.NbtConverter_v1_21_5;
 import com.viaversion.viaversion.libs.mcstructs.dialog.body.PlainMessageBody;
@@ -43,6 +44,48 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ModalFormTransitionTest {
+
+    @Test
+    void rawtextStoryFormUsesAcceptedTranslationsWithoutChangingItsResponseShape() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeFormMessage.CUSTOM_CHANNEL));
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", """
+                {"format_version":2,"header":{"uuid":"11111111-1111-1111-1111-111111111111",
+                "version":[1,0,0],"name":"Story language probe"}}
+                """);
+        content.putString("texts/en_US.lang", "story.title=Opening story\nstory.body=Find the exit.\n");
+        final var packs = spy(new ResourcePackStorage(List.of(new ResourcePack(content))));
+        doReturn(true).when(packs).isLoadedOnJavaClient();
+        final var forms = mock(ServerFormUi.class);
+        doReturn(forms).when(packs).getServerFormUi();
+        when(forms.resolve(any())).thenReturn(new JsonObject());
+        when(user.get(ResourcePackStorage.class)).thenReturn(packs);
+        final var input = Unpooled.buffer();
+        try (var packets = mockStatic(PacketFactory.class)) {
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 42);
+            BedrockTypes.STRING.write(input, """
+                    {"type":"custom_form","title":{"rawtext":[{"translate":"story.title"}]},
+                    "content":[{"type":"label","text":{"rawtext":[{"translate":"story.body"}]}}]}
+                    """);
+            final var request = new PacketWrapperImpl(100, input, user);
+            InventoryPackets.handleModalFormRequest(request);
+            assertFalse(request.isCancelled());
+            assertEquals(42, inventory.getCurrentForm().leftInt());
+            assertEquals(NativeFormMessage.CUSTOM_CHANNEL, request.get(Types.STRING, 0));
+            final var decoded = JsonParser.parseString(
+                    FormSerializer.serialize(inventory.getCurrentForm().right())).getAsJsonObject();
+            assertEquals("Opening story", decoded.get("title").getAsString());
+            assertEquals("Find the exit.", decoded.getAsJsonArray("content").get(0).getAsJsonObject().get("text").getAsString());
+            assertEquals("[null]", ServerFormUi.responseValues(decoded, null).toString());
+        } finally {
+            input.release();
+        }
+    }
 
     @Test
     void actionDialogTranslatesButtonsWithTheSamePackAsItsTitleAndBody() throws Exception {

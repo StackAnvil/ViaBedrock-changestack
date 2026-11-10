@@ -64,6 +64,48 @@ class ServerCustomFormUiTest {
     }
 
     @Test
+    void unrelatedAtlasIndexesDoNotDisplaceCustomFormControlsFromTransport() {
+        final var ui = new ServerFormUi(List.of(Map.of(
+                "ui/server_form.json", """
+                        {"namespace":"server_form","main_screen_content":{"type":"panel","controls":[
+                        {"picture":{"type":"image","texture":"textures/ui/panel"}}]}}
+                        """.getBytes(StandardCharsets.UTF_8),
+                "textures/ui/panel.json", "{\"nineslice_size\":2,\"base_size\":[16,16]}".getBytes(StandardCharsets.UTF_8),
+                "textures/item_texture.json", ("{\"texture_data\":\"" + "A".repeat(1 << 20) + "\"}").getBytes(StandardCharsets.UTF_8))));
+        final var form = JsonParser.parseString("{\"type\":\"custom_form\",\"title\":\"Settings\",\"content\":[]}").getAsJsonObject();
+        final var scene = ui.resolve(form);
+        assertNotNull(scene);
+        assertTrue(ServerFormUi.transport(scene).getBytes(StandardCharsets.UTF_8).length < (1 << 20));
+        final var program = scene.getAsJsonObject("program");
+        final var restored = ServerFormUi.fromProgram(program).resolve(form);
+        assertNotNull(restored);
+        assertEquals(scene.get("root"), restored.get("root"));
+        final var picture = nodes(restored.getAsJsonObject("root")).stream()
+                .filter(node -> node.get("type").getAsString().equals("image")).findFirst().orElseThrow();
+        assertEquals(2, picture.get("nineslice_size").getAsInt());
+        assertEquals("[16,16]", picture.get("base_size").toString());
+    }
+
+    @Test
+    void customFormRebuildsWithinTheWireLimitWithoutDuplicatingItsRoot() {
+        final JsonObject form = form();
+        form.getAsJsonArray("content").get(0).getAsJsonObject().addProperty("text", "A".repeat(270_000));
+        final JsonObject scene = ui().resolve(form);
+        assertNotNull(scene);
+        assertTrue(scene.toString().getBytes(StandardCharsets.UTF_8).length > (1 << 20));
+        final String message = ServerFormUi.transport(scene);
+        assertTrue(message.getBytes(StandardCharsets.UTF_8).length <= (1 << 20));
+        final JsonObject received = JsonParser.parseString(message).getAsJsonObject();
+        assertFalse(received.has("root"));
+        final JsonObject program = received.getAsJsonObject("program");
+        final JsonObject rebuilt = ServerFormUi.fromProgram(program).resolve(program.getAsJsonObject("form"),
+                received.getAsJsonArray("values"), Set.of());
+        assertNotNull(rebuilt);
+        assertEquals(scene.get("root"), rebuilt.get("root"));
+        assertEquals(scene.get("inputs"), rebuilt.get("inputs"));
+    }
+
+    @Test
     void stateRetainsOriginalNullSlotsAndTypedDefaults() {
         final JsonArray state = ServerFormUi.responseValues(form(), null);
         assertEquals(8, state.size());

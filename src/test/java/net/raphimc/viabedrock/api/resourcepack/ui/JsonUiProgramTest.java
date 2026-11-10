@@ -44,6 +44,40 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void namespaceLessOverrideUsesTheSameFilesLowerNamespace() {
+        final var nativeFiles = Map.of("ui/example.json", """
+                {"namespace":"example","root":{"type":"label","text":"Original"}}
+                """.getBytes(StandardCharsets.UTF_8));
+        final var override = Map.of("ui/example.json", """
+                {"root":{"text":"Server caption"}}
+                """.getBytes(StandardCharsets.UTF_8));
+        final var ui = new JsonUiProgram(nativeFiles, List.of(override));
+        assertTrue(ui.customizes("ui/example.json"));
+        assertEquals("Server caption", ui.resolve("example.root", new Bindings()).root().get("text").getAsString());
+        final var unrelated = new JsonUiProgram(nativeFiles, List.of(Map.of("ui/unknown.json", override.get("ui/example.json"))));
+        assertEquals("Original", unrelated.resolve("example.root", new Bindings()).root().get("text").getAsString());
+        assertFalse(unrelated.customizes("ui/unknown.json"));
+    }
+
+    @Test
+    void variableFactoryTemplatesKeepAuthoredEventsUntilControllerUpdates() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","collection_name":"events",
+                  "$templates":{"caption":"example.caption"},
+                  "property_bag":{"#collection_length":["caption"]},
+                  "factory":{"control_ids":"$templates"},
+                  "bindings":[{"binding_name":"#unavailable_controller","binding_name_override":"#collection_length"}]},
+                 "caption":{"type":"label","text":"Authored menu"}}
+                """);
+        final var bindings = new Bindings();
+        final var children = ui.resolve("example.root", bindings).root().getAsJsonArray("children");
+        assertEquals(1, children.size());
+        assertEquals("Authored menu", children.get(0).getAsJsonObject().get("text").getAsString());
+        bindings.globals.put("#unavailable_controller", JsonParser.parseString("[]"));
+        assertTrue(ui.resolve("example.root", bindings).root().getAsJsonArray("children").isEmpty());
+    }
+
+    @Test
     void propertyBagFieldsKeepNativePropertyNamesWhileBindingsStillUpdateValues() {
         final var authored = JsonParser.parseString("""
                 {"#property_field":"#item_name","#indirect":"$name_key","#quantity":"($count + 1)","#caption":"#initial"}

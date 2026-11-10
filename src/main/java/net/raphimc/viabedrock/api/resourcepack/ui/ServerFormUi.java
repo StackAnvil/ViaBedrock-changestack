@@ -136,10 +136,21 @@ public final class ServerFormUi {
         final JsonArray missing = new JsonArray();
         resolution.missingTemplates().forEach(missing::add);
         scene.add("missing_templates", missing);
-        if (scene.toString().getBytes(StandardCharsets.UTF_8).length > NativeFormMessage.MAX_PAYLOAD_BYTES) {
+        if (transport(scene).getBytes(StandardCharsets.UTF_8).length > NativeFormMessage.MAX_PAYLOAD_BYTES) {
             throw new IllegalArgumentException("UI scene exceeds the payload limit");
         }
         return scene;
+    }
+
+    /** Custom-form clients rebuild the root from the retained program and input state. */
+    public static String transport(final JsonObject scene) {
+        if (!scene.has("format") || scene.get("format").getAsInt() != 2) {
+            return scene.toString();
+        }
+        final JsonObject message = new JsonObject();
+        scene.entrySet().stream().filter(entry -> !entry.getKey().equals("root"))
+                .forEach(entry -> message.add(entry.getKey(), entry.getValue()));
+        return message.toString();
     }
 
     public static JsonArray responseValues(final JsonObject form, final JsonArray values) {

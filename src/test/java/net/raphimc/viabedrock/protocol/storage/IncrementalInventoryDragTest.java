@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -42,6 +43,45 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class IncrementalInventoryDragTest {
+
+    @Test
+    void unstackableCursorMovesIntoEmptySlots() {
+        try (var f = new Fixture()) {
+            f.inventory.getHudContainer().setItem(0, item(1, 11));
+            final var items = f.user.get(ItemRewriter.class);
+            doReturn(false).when(items).canMerge(any(), any());
+            assertTrue(f.click(-999, 0));
+            assertTrue(f.click(9, 1));
+            assertEquals(1, f.sent.size());
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class,
+                    f.batch.getFirst().actions().getFirst());
+            assertEquals(1, place.count());
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+            f.accept();
+            assertEquals(1, f.menu.getItem(9).amount());
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+        }
+    }
+
+    @Test
+    void changedUnstackableCursorCancelsDrawingWithoutMovingItems() {
+        try (var f = new Fixture()) {
+            f.inventory.getHudContainer().setItem(0, item(1, 11));
+            final var items = f.user.get(ItemRewriter.class);
+            doReturn(false).when(items).canMerge(any(), any());
+            assertTrue(f.click(-999, 0));
+            final var changed = item(1, 11);
+            final var tag = new CompoundTag();
+            tag.putString("name", "Changed item");
+            changed.setTag(tag);
+            f.inventory.getHudContainer().setItem(0, changed);
+            assertFalse(f.click(9, 1));
+            assertFalse(f.menu.hasIncrementalDrag());
+            assertTrue(f.sent.isEmpty());
+            assertTrue(f.menu.getItem(9).isEmpty());
+            assertEquals(changed, f.inventory.getHudContainer().getItem(0));
+        }
+    }
 
     @ParameterizedTest
     @CsvSource({"9,0,9", "4,0,4", "1,0,1", "9,60,4", "4,64,0"})

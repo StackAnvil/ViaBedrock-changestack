@@ -15,6 +15,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 public record NativeHudMessage(String scene, boolean restart, int ticks) {
 
     public static final String CHANNEL = "viabedrock:native_hud_title";
+    public static final String CHAT_CHANNEL = "viabedrock:native_hud_chat_v1";
     public static final String ROOT_CHANNEL = "viabedrock:native_hud_root_v1";
     public static final String ACTIONBAR_CHANNEL = "viabedrock:native_hud_actionbar_v2";
     /** Keep a factory instance until an authored animation destroys its controls. */

@@ -52,6 +52,48 @@ class ServerFormUiTest {
     }
 
     @Test
+    void indexedButtonsUseTheirParentsDeclaredCollectionInsideAnUnrelatedFactory() {
+        final var ui = new ServerFormUi(List.of(definitions("""
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"panel","collection_name":"events",
+                   "property_bag":{"#collection_length":["entry"]},
+                   "factory":{"control_ids":{"entry":"server_form.responses"}}},
+                 "responses":{"type":"panel","collection_name":"form_buttons","controls":[
+                   {"first@server_form.response":{"collection_index":0}},
+                   {"second@server_form.response":{"collection_index":1}}]},
+                 "response":{"type":"button","$pressed_button_name":"button.form_button_click","controls":[
+                   {"caption":{"type":"label","text":"#form_button_text"}}]}}
+                """)));
+        final var scene = ui.resolve(form("First response", "Second response"));
+        assertNotNull(scene);
+        final var buttons = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject().getAsJsonArray("children");
+        for (int index = 0; index < 2; index++) {
+            final var button = buttons.get(index).getAsJsonObject();
+            assertEquals(index, button.get("action").getAsInt());
+            assertEquals(index == 0 ? "First response" : "Second response",
+                    button.getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
+        }
+    }
+
+    @Test
+    void aFormClickOutsideTheResponseCollectionCancelsWithoutSelectingTheFirstButton() {
+        final var ui = new ServerFormUi(List.of(definitions("""
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"panel","controls":[
+                   {"close":{"type":"button","$pressed_button_name":"button.form_button_click"}},
+                   {"responses":{"type":"grid","collection_name":"form_buttons","grid_item_template":"server_form.row"}}]},
+                 "row":{"type":"button","$pressed_button_name":"button.form_button_click"}}
+                """)));
+        final var scene = ui.resolve(form("First response", "Second response"));
+        assertNotNull(scene);
+        final var controls = scene.getAsJsonObject("root").getAsJsonArray("children");
+        assertEquals(-1, controls.get(0).getAsJsonObject().get("action").getAsInt());
+        final var responses = controls.get(1).getAsJsonObject().getAsJsonArray("children");
+        assertEquals(0, responses.get(0).getAsJsonObject().get("action").getAsInt());
+        assertEquals(1, responses.get(1).getAsJsonObject().get("action").getAsInt());
+    }
+
+    @Test
     void factoriesPreserveOriginalIndicesAcrossHiddenRowsAndApplyInheritedVariables() {
         final var scene = new ServerFormUi(List.of(definitions(UI))).resolve(form("tile:One", "unused", "tile:Three"));
         assertNotNull(scene);

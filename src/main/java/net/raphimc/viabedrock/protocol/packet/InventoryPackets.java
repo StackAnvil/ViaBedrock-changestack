@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.FormText;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
@@ -345,9 +346,11 @@ public final class InventoryPackets {
             return;
         }
 
+        final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
         final Form form;
         try {
-            form = FormSerializer.deserialize(data);
+            form = FormSerializer.deserialize(FormText.resolve(JsonParser.parseString(data).getAsJsonObject(),
+                    resourcePackStorage.getTexts()::translate).toString());
         } catch (final Throwable e) { // Bedrock client shows error modal form
             ViaBedrock.getPlatform()
                     .getLogger()
@@ -358,8 +361,6 @@ public final class InventoryPackets {
             wrapper.cancel();
             return;
         }
-        final ResourcePackStorage resourcePackStorage =
-                wrapper.user().get(ResourcePackStorage.class);
         form.setTranslator(resourcePackStorage.getTexts()::translate);
         if (form instanceof ActionForm actionForm) {
             // ActionForm does not propagate its translator to element labels.
@@ -377,7 +378,7 @@ public final class InventoryPackets {
             wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
             wrapper.write(Types.STRING, nativeCustom ? NativeFormMessage.CUSTOM_CHANNEL : NativeFormMessage.CHANNEL);
             wrapper.write(NativeFormMessage.TYPE,
-                    new NativeFormMessage(id, scene.toString()));
+                    new NativeFormMessage(id, ServerFormUi.transport(scene)));
             return;
         }
         final var presentation = scene == null || nativeCustom ? null

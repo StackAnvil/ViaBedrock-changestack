@@ -123,13 +123,18 @@ final class FormBindings implements UiBindings {
             .mapToObj(index -> this.engine(new Scope(name, index, parent))).toList(), Map.of());
     }
 
-    private int elementIndex(final Scope scope) {
+    private Scope elementScope(final Scope scope) {
         for (Scope candidate = scope; candidate != null; candidate = candidate.parent()) {
             if (candidate.collection().equals(this.defaultCollection())) {
-                return candidate.index() >= 0 && candidate.index() < this.elements.size() ? candidate.index() : -1;
+                return candidate;
             }
         }
-        return -1;
+        return null;
+    }
+
+    private int elementIndex(final Scope scope) {
+        final Scope element = this.elementScope(scope);
+        return element != null && element.index() >= 0 && element.index() < this.elements.size() ? element.index() : -1;
     }
 
     @Override
@@ -173,7 +178,7 @@ final class FormBindings implements UiBindings {
                     }
                 }
             }
-            if (action.equals("button.menu_exit")) {
+            if (action.equals("button.menu_exit") || !this.custom && action.equals("button.form_button_click") && this.elementScope(scope) == null && !values.containsKey("#collection_index")) {
                 node.addProperty("action", -1);
             } else if (action.equals("button.form_button_click") && selectedElement >= 0
                 && this.buttonIndices[selectedElement] >= 0) {

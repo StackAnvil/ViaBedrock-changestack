@@ -881,8 +881,15 @@ public abstract class Container {
 
     private boolean matchesDragItem(final SlotRef slot, final BedrockItem expected) {
         final var item = slot.container().getItem(slot.bedrockSlot());
-        return expected.isEmpty() ? item.isEmpty() : !item.isEmpty() && item.amount() == expected.amount()
-                && this.user.get(ItemRewriter.class).canMerge(item, expected);
+        if (expected.isEmpty()) {
+            return item.isEmpty();
+        }
+        // Server acknowledgements renew network IDs without replacing the held item.
+        // Merge admission cannot identify snapshots: unstackable items reject even themselves.
+        final BedrockItem snapshot = expected.copy();
+        snapshot.setNetId(item.netId());
+        snapshot.setWasPickedUp(item.wasPickedUp());
+        return item.equals(snapshot);
     }
 
     private boolean handleQuickCraftPhase(final short javaSlot, final byte button) {
