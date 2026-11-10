@@ -700,6 +700,9 @@ public final class InventoryPackets {
                     final Container container =
                             inventoryTracker.getContainerClientbound(
                                     (byte) containerId, containerName, storageItem);
+                    if (container != null) {
+                        container.retainStackIdentities(items);
+                    }
                     if (container != null && container.setItems(items)) {
                         container.markServerUpdate();
                         if (container == inventoryTracker.getHudContainer()
@@ -749,6 +752,9 @@ public final class InventoryPackets {
                     final Container container =
                             inventoryTracker.getContainerClientboundSlot(
                                     (byte) containerId, slot, containerName, storageItem);
+                    if (container != null) {
+                        container.retainStackIdentity(slot, item);
+                    }
                     if (container != null && container.setItem(slot, item)) {
                         container.markServerUpdate();
                         wrapper.user().get(InventoryRequestTracker.class)

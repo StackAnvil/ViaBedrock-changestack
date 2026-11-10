@@ -50,6 +50,19 @@ class HudChatUiTest {
         assertEquals(List.of("Second"), labels);
     }
 
+    @Test
+    void ordinaryChatStaysVisibleWhenPackRowOnlyFiltersToastText() {
+        final var program = new JsonUiProgram(List.of(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud",
+                 "chat_label":{"type":"label","text":"#text","bindings":[
+                   {"binding_name":"#chat_text","binding_name_override":"#text","binding_type":"collection","binding_collection_name":"chat_text_grid"}]},
+                 "chat_grid_item":{"type":"panel","controls":[{"chat_text@hud.chat_label":{"bindings":[
+                   {"binding_type":"view","source_property_name":"(not(('%.7s' * #text) = '%toast%'))","target_property_name":"#visible"}]}}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        assertTrue(new HudChatUi("You do not have the permission to do that.", List.of()).javaVisible(program));
+        assertFalse(new HudChatUi("%toast%cCoins received", List.of()).javaVisible(program));
+    }
+
     private static JsonUiProgram program() {
         return program(15);
     }

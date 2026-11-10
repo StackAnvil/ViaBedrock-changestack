@@ -359,7 +359,8 @@ public abstract class Container {
     private ItemStackRequestAction handlePickupTake(
             final ClickContext clickContext, final Container container, final int bedrockSlot,
             final int amountToTake, final BedrockItem item) {
-        if (!container.canTakeItem(bedrockSlot, amountToTake)) {
+        // A request must name the source stack. Leave stacks without a known identity untouched.
+        if (item.netId() == null || !container.canTakeItem(bedrockSlot, amountToTake)) {
             return null;
         }
 
@@ -389,7 +390,7 @@ public abstract class Container {
                         : Math.min(
                                 container.maxStackSize(bedrockSlot, item) - item.amount(),
                                 amt);
-        if (amountToPlace <= 0 || !container.canPlaceItem(bedrockSlot, cursorItem, amountToPlace)
+        if (amountToPlace <= 0 || cursorItem.netId() == null || !container.canPlaceItem(bedrockSlot, cursorItem, amountToPlace)
                 || !clickContext.inventoryTracker.getHudContainer().canTakeItem(0, amountToPlace)) {
             return null;
         }
@@ -421,7 +422,8 @@ public abstract class Container {
             final BedrockItem cursorItem,
             final BedrockItem item) {
         final Container cursor = clickContext.inventoryTracker.getHudContainer();
-        if (!container.canPlaceItem(bedrockSlot, cursorItem, cursorItem.amount())
+        if (cursorItem.netId() == null || item.netId() == null
+                || !container.canPlaceItem(bedrockSlot, cursorItem, cursorItem.amount())
                 || !cursor.canPlaceItem(0, item, item.amount())
                 || !container.canTakeItem(bedrockSlot, item.amount())
                 || !cursor.canTakeItem(0, cursorItem.amount())) {
@@ -1331,6 +1333,38 @@ public abstract class Container {
 
     public BedrockItem[] getItems() {
         return Arrays.copyOf(this.items, this.items.length);
+    }
+
+    /**
+     * Keeps a server-assigned stack identity when an authoritative update repeats the same stack
+     * without one. Some servers follow a crafting response with a slot update that omits the
+     * network ID the response just assigned. Any other change takes the update as sent.
+     */
+    public void retainStackIdentity(final int slot, final BedrockItem incoming) {
+        this.retainIdentityAt(this.itemIndex(slot), incoming);
+    }
+
+    public void retainStackIdentities(final BedrockItem[] incoming) {
+        if (incoming.length == this.items.length) {
+            for (int index = 0; index < incoming.length; index++) {
+                this.retainIdentityAt(index, incoming[index]);
+            }
+        }
+    }
+
+    private void retainIdentityAt(final int itemIndex, final BedrockItem incoming) {
+        if (incoming.isEmpty() || incoming.netId() != null || itemIndex < 0 || itemIndex >= this.items.length) {
+            return;
+        }
+        final BedrockItem current = this.items[itemIndex];
+        if (current.netId() == null || current.netId() <= 0) {
+            return;
+        }
+        final BedrockItem anonymous = current.copy();
+        anonymous.setNetId(null);
+        if (anonymous.equals(incoming)) {
+            incoming.setNetId(current.netId());
+        }
     }
 
     public boolean setItem(final int slot, final BedrockItem item) {

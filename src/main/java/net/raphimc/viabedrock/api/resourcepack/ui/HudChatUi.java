@@ -130,6 +130,9 @@ public final class HudChatUi extends HudFactoryUi {
     private Map<String, JsonElement> chatValues() {
         final Map<String, JsonElement> values = new HashMap<>(this.globals());
         values.put("#chat_text", new JsonPrimitive(this.text));
+        // hud.chat_label binds #chat_text to #text. A pack row that declares only its own
+        // view bindings, such as MegaSMP's toast filter, still reads the message as #text.
+        values.put("#text", new JsonPrimitive(this.text));
         return values;
     }
 

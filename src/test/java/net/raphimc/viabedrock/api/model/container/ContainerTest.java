@@ -63,6 +63,37 @@ class ContainerTest {
     }
 
     @Test
+    void slotUpdateWithoutNetworkIdKeepsTheIdentityOfTheSameRemainingStack() {
+        final SnapshotContainer grid = new SnapshotContainer();
+        final BedrockItem remaining = new BedrockItem(418);
+        remaining.setNetId(12);
+        grid.setItem(0, remaining);
+
+        // Lifeboat follows the crafting response with the same leftover stack and no network ID.
+        final BedrockItem repeated = new BedrockItem(418);
+        grid.retainStackIdentity(0, repeated);
+        assertEquals(12, repeated.netId());
+
+        final BedrockItem changed = new BedrockItem(418);
+        changed.setAmount(2);
+        grid.retainStackIdentity(0, changed);
+        assertNull(changed.netId());
+
+        final BedrockItem renewed = new BedrockItem(418);
+        renewed.setNetId(13);
+        grid.retainStackIdentity(0, renewed);
+        assertEquals(13, renewed.netId());
+
+        final BedrockItem predicted = new BedrockItem(418);
+        predicted.setNetId(-7);
+        grid.setItem(1, predicted);
+        final BedrockItem[] contents = {new BedrockItem(418), new BedrockItem(418)};
+        grid.retainStackIdentities(contents);
+        assertEquals(12, contents[0].netId());
+        assertNull(contents[1].netId());
+    }
+
+    @Test
     void snapshotCallbacksObserveTheCompleteReplacement() {
         final SnapshotContainer container = new SnapshotContainer();
         final BedrockItem first = new BedrockItem(1);

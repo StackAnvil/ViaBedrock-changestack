@@ -34,10 +34,10 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.logging.Level;
 import net.lenni0451.mcstructs_bedrock.text.components.RootBedrockComponent;
-import net.lenni0451.mcstructs_bedrock.text.components.TranslationBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
@@ -312,11 +312,7 @@ public final class HudPackets {
             try {
                 if (type.getValue() >= SetTitlePacket_TitleType.TitleTextObject.getValue() && type.getValue() <= SetTitlePacket_TitleType.ActionbarTextObject.getValue()) {
                     final RootBedrockComponent rootComponent = BedrockComponentSerializer.deserialize(text);
-                    rootComponent.forEach(c -> {
-                        if (c instanceof TranslationBedrockComponent) {
-                            ((TranslationBedrockComponent) c).setTranslator(translator);
-                        }
-                    });
+                    TextUtil.setTranslator(rootComponent, translator);
                     text = rootComponent.asString();
                 }
 
