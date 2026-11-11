@@ -301,22 +301,26 @@ public final class ResourcePackPackets {
                     user.remove(ResourcePackLoadStateTracker.class);
                     user.put(storage);
                     if (shouldTranslate(user)) {
-                        ViaBedrock.getResourcePackServer().prepare(storage).whenCompleteAsync((pack, conversionError) -> {
-                            if (!user.getChannel().isActive() || user.get(ResourcePackStorage.class) != storage) {
-                                return;
-                            }
-                            if (conversionError != null) {
-                                BedrockProtocol.kickForIllegalState(user, "Failed to convert the server resource packs.", conversionError);
-                                return;
-                            }
-                            try {
-                                final UUID httpToken = UUID.randomUUID();
-                                ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
-                                sendJavaResourcePack(user, pack, httpToken);
-                            } catch (final Throwable publicationError) {
-                                BedrockProtocol.kickForIllegalState(user, "Failed to advertise the server resource packs.", publicationError);
-                            }
-                        }, user.getChannel().eventLoop());
+                        // A converted-pack cache hit skips UI conversion. Prime its shared program on bounded workers
+                        // before advertising the pack, so the first HUD packet cannot initialize it on the event loop.
+                        ViaBedrock.getResourcePackServer().prepare(storage)
+                                .thenCombine(ViaBedrock.getResourcePackServer().prepareResources(storage::getJsonUiProgram), (pack, ui) -> pack)
+                                .whenCompleteAsync((pack, conversionError) -> {
+                                    if (!user.getChannel().isActive() || user.get(ResourcePackStorage.class) != storage) {
+                                        return;
+                                    }
+                                    if (conversionError != null) {
+                                        BedrockProtocol.kickForIllegalState(user, "Failed to convert the server resource packs.", conversionError);
+                                        return;
+                                    }
+                                    try {
+                                        final UUID httpToken = UUID.randomUUID();
+                                        ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
+                                        sendJavaResourcePack(user, pack, httpToken);
+                                    } catch (final Throwable publicationError) {
+                                        BedrockProtocol.kickForIllegalState(user, "Failed to advertise the server resource packs.", publicationError);
+                                    }
+                                }, user.getChannel().eventLoop());
                     } else {
                         sendStackFinished(user);
                     }
@@ -355,8 +359,9 @@ public final class ResourcePackPackets {
         response.scheduleSendToServer(BedrockProtocol.class);
     }
 
-    public static void loadCustomBlocks(final UserConnection user, final Consumer<Boolean> joined) {
-        final WorldPacketBuffer buffered = new WorldPacketBuffer();
+    /** A non-null held buffer keeps its packets ahead of world packets that arrive while Java loads the blocks. */
+    public static void loadCustomBlocks(final UserConnection user, final WorldPacketBuffer held, final Consumer<Boolean> joined) {
+        final WorldPacketBuffer buffered = held != null ? held : new WorldPacketBuffer();
         final CustomBlockPackStorage gate = new CustomBlockPackStorage(loaded -> {
             user.remove(CustomBlockPackStorage.class);
             user.remove(WorldPacketBuffer.class);
@@ -365,20 +370,29 @@ public final class ResourcePackPackets {
         });
         user.put(gate);
         user.put(buffered);
-        ViaBedrock.getResourcePackServer().prepare(user.get(ResourcePackStorage.class)).thenAccept(pack ->
-                user.getChannel().eventLoop().execute(() -> {
-                    if (!user.getChannel().isActive() || user.get(CustomBlockPackStorage.class) != gate) {
-                        return;
-                    }
-                    gate.expect(pack.id());
-                    user.get(ResourcePackStorage.class).setCustomBlockPackId(pack.id());
-                    final UUID token = UUID.randomUUID();
-                    ViaBedrock.getResourcePackServer().addConnection(token, user, pack);
-                    sendJavaResourcePack(user, pack, token);
-                })).exceptionally(error -> {
+        final ResourcePackStorage storage = user.get(ResourcePackStorage.class);
+        ViaBedrock.getResourcePackServer().prepare(storage).whenComplete((pack, error) -> {
+            storage.getConversionStages().close();
+            user.getChannel().eventLoop().execute(() -> {
+                // Failures of a replaced or closed join must not kick its successor.
+                if (!user.getChannel().isActive() || user.get(CustomBlockPackStorage.class) != gate) {
+                    return;
+                }
+                if (error != null) {
                     BedrockProtocol.kickForIllegalState(user, "Failed to prepare custom block models.", error);
-                    return null;
-                });
+                    return;
+                }
+                gate.expect(pack.id());
+                storage.setCustomBlockPackId(pack.id());
+                final UUID token = UUID.randomUUID();
+                ViaBedrock.getResourcePackServer().addConnection(token, user, pack);
+                sendJavaResourcePack(user, pack, token);
+            });
+        });
+        if (held != null) {
+            // Pre-play packets resume now, as they would have without off-thread block preparation.
+            held.release(user);
+        }
     }
 
     private static boolean shouldTranslate(final UserConnection user) {

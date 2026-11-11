@@ -245,7 +245,7 @@ public class BedrockProtocol
             if (worldPackets != null && packet == ClientboundBedrockPackets.START_GAME) {
                 throw CancelException.generate();
             }
-            if (worldPackets != null && (!BEFORE_PLAY_STATE_WHITELIST.contains(packet) || packet == ClientboundBedrockPackets.PLAY_STATUS)) {
+            if (worldPackets != null && (worldPackets.holdsAll() || !BEFORE_PLAY_STATE_WHITELIST.contains(packet) || packet == ClientboundBedrockPackets.PLAY_STATUS)) {
                 final ByteBuf input = ((PacketWrapperImpl) wrapper).getInputBuffer();
                 final byte[] payload = new byte[input.readableBytes()];
                 input.getBytes(input.readerIndex(), payload);

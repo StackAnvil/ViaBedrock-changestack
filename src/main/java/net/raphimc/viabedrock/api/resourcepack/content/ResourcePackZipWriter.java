@@ -51,7 +51,9 @@ public final class ResourcePackZipWriter {
         try (output) {
             final List<Entry> entries = new ArrayList<>();
             for (final String path : content.getFilesDeep("", "").stream().sorted().toList()) {
-                entries.add(new Entry(path, content.get(path), content.isStored(path)));
+                final boolean compressed = path.endsWith(".png") || path.endsWith(".jpg")
+                        || path.endsWith(".jpeg") || path.endsWith(".ogg");
+                entries.add(new Entry(path, content.get(path), content.isStored(path) || compressed));
             }
             write(entries, output);
         }

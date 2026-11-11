@@ -25,6 +25,34 @@ public final class WorldPacketBuffer implements StorableObject {
     private static final int MAX_PACKETS = 10000;
     private final Queue<Packet> packets = new ArrayDeque<>();
     private int bytes;
+    private boolean holdsAll;
+
+    /** Holds every clientbound packet, including pre-play packets, until {@link #release(UserConnection)}. */
+    public static WorldPacketBuffer holdingAll() {
+        final WorldPacketBuffer buffer = new WorldPacketBuffer();
+        buffer.holdsAll = true;
+        return buffer;
+    }
+
+    public boolean holdsAll() {
+        return this.holdsAll;
+    }
+
+    /**
+     * Stops holding pre-play packets and replays the held packets in their original order.
+     * Packets that this buffer still holds as world packets return to its queue in the same order.
+     */
+    public void release(final UserConnection user) {
+        this.release((type, payload) -> replay(user, type, payload));
+    }
+
+    void release(final BiConsumer<ClientboundBedrockPackets, byte[]> receiver) {
+        this.holdsAll = false;
+        // Replayed world packets can return to this queue, so replay a detached snapshot.
+        final WorldPacketBuffer held = new WorldPacketBuffer();
+        this.drain(held::queue);
+        held.drain(receiver);
+    }
 
     public void awaitClient(final UserConnection user) {
         user.put(this);
@@ -47,14 +75,7 @@ public final class WorldPacketBuffer implements StorableObject {
     }
 
     public void drain(final UserConnection user) {
-        this.drain((type, payload) -> {
-            final ByteBuf input = Unpooled.wrappedBuffer(payload);
-            try {
-                PacketFactory.replayClientbound(PacketWrapper.create(type, input, user));
-            } finally {
-                input.release();
-            }
-        });
+        this.drain((type, payload) -> replay(user, type, payload));
     }
 
     public void drain(final BiConsumer<ClientboundBedrockPackets, byte[]> receiver) {
@@ -62,6 +83,15 @@ public final class WorldPacketBuffer implements StorableObject {
         while ((packet = this.packets.poll()) != null) {
             this.bytes -= packet.payload.length;
             receiver.accept(packet.type, packet.payload);
+        }
+    }
+
+    private static void replay(final UserConnection user, final ClientboundBedrockPackets type, final byte[] payload) {
+        final ByteBuf input = Unpooled.wrappedBuffer(payload);
+        try {
+            PacketFactory.replayClientbound(PacketWrapper.create(type, input, user));
+        } finally {
+            input.release();
         }
     }
 

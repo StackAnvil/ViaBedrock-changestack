@@ -12,7 +12,9 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
@@ -195,7 +197,10 @@ public final class CustomBlockCulling {
                 copy.put(direction, List.copyOf(rectangles));
             });
             slices = Map.copyOf(copy);
-            directions = Set.copyOf(directions);
+            // Model JSON enters the disk-cache fingerprint. Immutable hash sets randomize their iteration per JVM.
+            final Set<Direction> orderedDirections = EnumSet.noneOf(Direction.class);
+            orderedDirections.addAll(directions);
+            directions = Collections.unmodifiableSet(orderedDirections);
         }
 
         public List<Rectangle> slice(final Direction direction) {

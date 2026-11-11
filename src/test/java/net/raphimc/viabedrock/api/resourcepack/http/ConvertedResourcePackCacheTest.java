@@ -36,6 +36,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.UUID;
 import java.util.Map;
 import java.util.Random;
@@ -165,6 +166,37 @@ class ConvertedResourcePackCacheTest {
         storage.setCustomBlockVisuals(Map.of(42, solid));
         assertNotEquals(CustomBlockProperties.of(mixed).cameraBoxesAt(0, 64, 0), CustomBlockProperties.of(solid).cameraBoxesAt(0, 64, 0));
         assertNotEquals(fingerprint, ConvertedResourcePackCache.fingerprint(storage));
+    }
+
+    @Test
+    void runtimeTextureSelectionsAndPixelMethodsInvalidateTheConvertedPack() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of());
+        storage.setCustomBlockVisuals(Map.of(42, texturedVisual(Map.of("all", "first"), Map.of("all", "opaque"))));
+        final String original = ConvertedResourcePackCache.fingerprint(storage);
+        storage.setCustomBlockVisuals(Map.of(42, texturedVisual(Map.of("all", "second"), Map.of("all", "opaque"))));
+        assertNotEquals(original, ConvertedResourcePackCache.fingerprint(storage));
+        storage.setCustomBlockVisuals(Map.of(42, texturedVisual(Map.of("all", "first"), Map.of("all", "alpha_test"))));
+        assertNotEquals(original, ConvertedResourcePackCache.fingerprint(storage));
+    }
+
+    @Test
+    void bindingIterationOrderDoesNotInvalidateAnIdenticalConvertedPack() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of());
+        final Map<String, String> first = new LinkedHashMap<>();
+        first.put("side", "wall");
+        first.put("top", "roof");
+        final Map<String, String> reversed = new LinkedHashMap<>();
+        reversed.put("top", "roof");
+        reversed.put("side", "wall");
+        storage.setCustomBlockVisuals(Map.of(42, texturedVisual(first, Map.of("side", "opaque", "top", "opaque"))));
+        final String original = ConvertedResourcePackCache.fingerprint(storage);
+        storage.setCustomBlockVisuals(Map.of(42, texturedVisual(reversed, Map.of("top", "opaque", "side", "opaque"))));
+        assertEquals(original, ConvertedResourcePackCache.fingerprint(storage));
+    }
+
+    private static CustomBlockVisual texturedVisual(final Map<String, String> textures, final Map<String, String> methods) {
+        return new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque", List.of(), List.of(),
+                false, 0, 15, textures, methods, CustomBlockOffset.NONE);
     }
 
     @Test

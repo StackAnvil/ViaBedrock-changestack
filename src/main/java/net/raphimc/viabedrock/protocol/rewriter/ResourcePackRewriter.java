@@ -21,6 +21,7 @@ import net.raphimc.viabedrock.protocol.rewriter.resourcepack.JsonUiResourceRewri
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureAliases;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CartographyUiResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
@@ -74,10 +75,12 @@ public final class ResourcePackRewriter {
             throw new RuntimeException("Resource pack rewriting tasks did not complete within the timeout");
         }
 
-        final Content javaContent = new InMemoryContent();
+        final Content merged = new InMemoryContent();
         for (CompletableFuture<Content> task : tasks) {
-            javaContent.putAll(task.getNow(null));
+            merged.putAll(task.getNow(null));
         }
+        // Rewriters run independently, so UI images can share other outputs only after every output exists.
+        final Content javaContent = UiTextureAliases.share(merged);
         javaContent.putJson("pack.mcmeta", createPackManifest());
         final JsonObject rendering = new JsonObject();
         rendering.addProperty("format", 1);

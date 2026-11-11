@@ -9,13 +9,52 @@ import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.UUID;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class SoundTranslationsTest {
+
+    @Test
+    void deferredLocalesKeepTheirSnapshotWhenTheInputChanges() {
+        final byte[] german = "key=original".getBytes(StandardCharsets.UTF_8);
+        final Map<String, byte[]> pack = new HashMap<>(Map.of("texts/de_DE.lang", german));
+        final var translations = new SoundTranslations(List.of(pack));
+        java.util.Arrays.fill(german, (byte) 'x');
+        pack.clear();
+        assertEquals("original", translations.translate("key", "de_DE"));
+    }
+
+    @Test
+    void concurrentLocaleChangesKeepOverridesAndEnglishFallbacksIsolated() throws Exception {
+        final var lower = new SoundTranslations(List.of(Map.of(
+                "texts/en_US.lang", "fallback=english\nkey=base".getBytes(StandardCharsets.UTF_8),
+                "texts/de_DE.lang", "key=deutsch".getBytes(StandardCharsets.UTF_8))));
+        final var upper = lower.withOverrides(List.of(Map.of(
+                "texts/fr_FR.lang", "key=français\nempty=".getBytes(StandardCharsets.UTF_8),
+                "texts/en_US.lang", "key=override".getBytes(StandardCharsets.UTF_8))));
+        try (var executor = Executors.newFixedThreadPool(4)) {
+            final var calls = IntStream.range(0, 60).mapToObj(index -> (Callable<String>) () -> switch (index % 3) {
+                case 0 -> upper.translate("key", "de_DE");
+                case 1 -> upper.translate("key", "FR_fr");
+                default -> upper.translate("key", "unknown");
+            }).toList();
+            final var results = executor.invokeAll(calls);
+            for (int index = 0; index < results.size(); index++) {
+                assertEquals(List.of("deutsch", "français", "override").get(index % 3), results.get(index).get());
+            }
+        }
+        assertEquals("english", upper.translate("fallback", "fr_FR"));
+        assertEquals("", upper.translate("empty", "fr_FR"));
+        assertEquals("base", lower.translate("key", "unknown"));
+    }
 
     @Test
     void resolvesLocaleOverridesAndFallbacksFromTheSharedArchive() throws Exception {

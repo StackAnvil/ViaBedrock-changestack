@@ -7,12 +7,26 @@ package net.raphimc.viabedrock.api.model;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 import static net.raphimc.viabedrock.api.model.CustomBlockCulling.*;
 
 class CustomBlockCullingTest {
+
+    @Test
+    void serializesDirectionSnapshotsInCanonicalOrderForDiskCacheReuse() {
+        final Set<Direction> input = new LinkedHashSet<>(List.of(Direction.EAST, Direction.WEST, Direction.SOUTH,
+                Direction.NORTH, Direction.UP, Direction.DOWN));
+        final var definition = new Definition("test:block", "test:block", "test:layer", Map.of(), input);
+        input.clear();
+        assertEquals("[\"DOWN\",\"UP\",\"NORTH\",\"SOUTH\",\"WEST\",\"EAST\"]",
+                json(definition).getAsJsonObject().getAsJsonArray("directions").toString());
+        assertThrows(UnsupportedOperationException.class, () -> definition.directions().clear());
+        final var empty = new Definition("test:block", "test:block", "test:layer", Map.of(), Set.of());
+        assertEquals("[]", json(empty).getAsJsonObject().getAsJsonArray("directions").toString());
+    }
 
     @Test
     void acceptsOnlyTheAuthoredConditionsSupportedByTheTargetNativeParser() {

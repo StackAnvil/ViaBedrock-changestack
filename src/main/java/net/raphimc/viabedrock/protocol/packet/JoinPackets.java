@@ -62,6 +62,12 @@ import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
 public final class JoinPackets {
@@ -369,36 +375,22 @@ public final class JoinPackets {
                 wrapper.user().put(new JoinGameStorage(levelName, difficulty, rainLevel, lightningLevel, dayCycleStopTime, chunkTickRange));
                 wrapper.user().put(new GameRulesStorage(wrapper.user(), gameRules));
                 resourcePackStorage.setVoxelShapes(wrapper.user().get(VoxelShapeRegistry.class).snapshot());
-                wrapper.user().put(new BlockStateRewriter(blockProperties, hashedRuntimeBlockIds, resourcePackStorage));
-                wrapper.user().put(new ItemRewriter(wrapper.user(), new ItemEntry[0]));
-                wrapper.user().put(new ChunkTracker(wrapper.user(), dimension));
-                final EntityTracker entityTracker = new EntityTracker(wrapper.user());
-                entityTracker.addEntity(clientPlayer, false);
-                wrapper.user().put(entityTracker);
-
-                final PacketWrapper brandCustomPayload = PacketWrapper.create(ClientboundConfigurationPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
-                brandCustomPayload.write(Types.STRING, "minecraft:brand"); // channel
-                brandCustomPayload.write(Types.STRING, "Bedrock" + (!serverEngine.isEmpty() ? " @" + serverEngine : "") + " v: " + vanillaVersion); // content
-                brandCustomPayload.send(BedrockProtocol.class);
-
-                if (!enabledFeatures.isEmpty()) {
-                    enabledFeatures.add("minecraft:vanilla");
-                    final PacketWrapper updateEnabledFeatures = PacketWrapper.create(ClientboundConfigurationPackets26_3.UPDATE_ENABLED_FEATURES, wrapper.user());
-                    updateEnabledFeatures.write(Types.STRING_ARRAY, enabledFeatures.toArray(new String[0])); // enabled features
-                    updateEnabledFeatures.send(BedrockProtocol.class);
+                final UserConnection user = wrapper.user();
+                final ResourcePackStorage acceptedResources = resourcePackStorage;
+                final String brand = "Bedrock" + (!serverEngine.isEmpty() ? " @" + serverEngine : "") + " v: " + vanillaVersion;
+                final Supplier<BlockStateRewriter> blockStates = () -> new BlockStateRewriter(blockProperties, hashedRuntimeBlockIds, acceptedResources);
+                if (ViaBedrock.getResourcePackServer() == null || !acceptedResources.isLoadedOnJavaClient()) {
+                    continueStartGame(user, blockStates.get(), dimension, clientPlayer, brand, enabledFeatures, null);
+                    return;
                 }
-
-                if (!resourcePackStorage.getCustomBlockVisuals().isEmpty()) {
-                    final UserConnection user = wrapper.user();
-                    ResourcePackPackets.loadCustomBlocks(user, loaded -> {
-                        if (!loaded) {
-                            user.get(BlockStateRewriter.class).disableCustomBlocks(user.get(ResourcePackStorage.class));
-                        }
-                        finishJoin(user);
-                    });
-                } else {
-                    finishJoin(wrapper.user());
-                }
+                // Compiling custom block visuals can take about a second. Hold every later packet in order while a
+                // bounded worker builds the rewriter, so no handler observes a partial join.
+                final WorldPacketBuffer held = WorldPacketBuffer.holdingAll();
+                user.put(held);
+                prepareBlockStates(ViaBedrock.getResourcePackServer()::prepareResources, user.getChannel().eventLoop(),
+                        () -> user.getChannel().isActive() && user.get(WorldPacketBuffer.class) == held && user.get(ResourcePackStorage.class) == acceptedResources,
+                        blockStates, blockStateRewriter -> continueStartGame(user, blockStateRewriter, dimension, clientPlayer, brand, enabledFeatures, held),
+                        error -> BedrockProtocol.kickForIllegalState(user, "Failed to prepare block states.", error));
             }, State.PLAY, (PacketHandler) PacketWrapper::cancel // Bedrock client ignores multiple start game packets
         );
         protocol.registerClientboundTransition(ClientboundBedrockPackets.BIOME_DEFINITION_LIST,
@@ -492,6 +484,65 @@ public final class JoinPackets {
             case LoginFailed_EditorMismatchEditorToVanilla -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.editor.mismatchEditorToVanilla"));
             case PlayerSpawn, LoginSuccess -> wrapper.cancel();
             default -> throw new IllegalStateException("Unhandled PlayStatus: " + status);
+        }
+    }
+
+    /**
+     * Builds block states only on the bounded workers. A full queue fails the join through the normal error path,
+     * because building them on the event loop would stall every packet of that connection.
+     */
+    static <T> void prepareBlockStates(final Function<Supplier<T>, CompletableFuture<T>> workers, final Executor eventLoop,
+                                       final BooleanSupplier current, final Supplier<T> work, final Consumer<T> publish,
+                                       final Consumer<Throwable> failed) {
+        ResourcePackPreparation.prepare(workers, eventLoop, current, work, (prepared, error) -> {
+            if (error != null) {
+                failed.accept(error);
+            } else {
+                publish.accept(prepared);
+            }
+        }, failed);
+    }
+
+    /** Finishes START_GAME on the event loop. A non-null held buffer contains the packets received after START_GAME. */
+    private static void continueStartGame(final UserConnection user, final BlockStateRewriter blockStateRewriter, final Dimension dimension,
+                                          final ClientPlayerEntity clientPlayer, final String brand, final List<String> enabledFeatures,
+                                          final WorldPacketBuffer held) {
+        user.put(blockStateRewriter);
+        user.put(new ItemRewriter(user, new ItemEntry[0]));
+        user.put(new ChunkTracker(user, dimension));
+        final EntityTracker entityTracker = new EntityTracker(user);
+        entityTracker.addEntity(clientPlayer, false);
+        user.put(entityTracker);
+
+        final PacketWrapper brandCustomPayload = PacketWrapper.create(ClientboundConfigurationPackets26_3.CUSTOM_PAYLOAD, user);
+        brandCustomPayload.write(Types.STRING, "minecraft:brand"); // channel
+        brandCustomPayload.write(Types.STRING, brand); // content
+        brandCustomPayload.send(BedrockProtocol.class);
+
+        if (!enabledFeatures.isEmpty()) {
+            enabledFeatures.add("minecraft:vanilla");
+            final PacketWrapper updateEnabledFeatures = PacketWrapper.create(ClientboundConfigurationPackets26_3.UPDATE_ENABLED_FEATURES, user);
+            updateEnabledFeatures.write(Types.STRING_ARRAY, enabledFeatures.toArray(new String[0])); // enabled features
+            updateEnabledFeatures.send(BedrockProtocol.class);
+        }
+
+        final ResourcePackStorage resourcePackStorage = user.get(ResourcePackStorage.class);
+        if (!resourcePackStorage.getCustomBlockVisuals().isEmpty()) {
+            ResourcePackPackets.loadCustomBlocks(user, held, loaded -> {
+                if (!loaded) {
+                    user.get(BlockStateRewriter.class).disableCustomBlocks(user.get(ResourcePackStorage.class));
+                }
+                finishJoin(user);
+            });
+        } else {
+            resourcePackStorage.getConversionStages().close();
+            if (held != null) {
+                user.remove(WorldPacketBuffer.class);
+            }
+            finishJoin(user);
+            if (held != null) {
+                held.drain(user);
+            }
         }
     }
 

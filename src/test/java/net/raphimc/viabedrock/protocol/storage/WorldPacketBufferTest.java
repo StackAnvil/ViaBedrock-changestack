@@ -103,6 +103,31 @@ class WorldPacketBufferTest {
     }
 
     @Test
+    void releasingHeldStartGameFollowersProcessesPrePlayPacketsAndKeepsWorldPacketsQueuedInOrder() {
+        final WorldPacketBuffer held = WorldPacketBuffer.holdingAll();
+        held.queue(ClientboundBedrockPackets.AVAILABLE_COMMANDS, new byte[]{1});
+        held.queue(ClientboundBedrockPackets.LEVEL_CHUNK, new byte[]{2});
+        held.queue(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, new byte[]{3});
+        held.queue(ClientboundBedrockPackets.SET_TIME, new byte[]{4});
+        final List<Integer> processed = new ArrayList<>();
+
+        // Replay re-enters the protocol, which returns world packets to the installed buffer.
+        held.release((type, payload) -> {
+            assertFalse(held.holdsAll());
+            if (type == ClientboundBedrockPackets.LEVEL_CHUNK || type == ClientboundBedrockPackets.SET_TIME) {
+                held.queue(type, payload);
+            } else {
+                processed.add((int) payload[0]);
+            }
+        });
+
+        assertEquals(List.of(1, 3), processed);
+        final List<Integer> world = new ArrayList<>();
+        held.drain((type, payload) -> world.add((int) payload[0]));
+        assertEquals(List.of(2, 4), world);
+    }
+
+    @Test
     void resumesTypedPacketsWithoutRepeatingBaseProtocolsAndKeepsCancellationSemantics() {
         final List<ClientboundBedrockPackets> handled = new ArrayList<>();
         final List<Integer> sent = new ArrayList<>();

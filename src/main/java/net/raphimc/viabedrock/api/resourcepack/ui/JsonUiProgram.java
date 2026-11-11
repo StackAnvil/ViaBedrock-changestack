@@ -992,8 +992,8 @@ public final class JsonUiProgram {
     }
 
     public static String builtinIdentity() {
-        // Include image and font conversion revisions in the converted-pack cache identity.
-        return "8:" + Builtins.IDENTITY;
+        // Include image, font and shared-image conversion revisions in the converted-pack cache identity.
+        return "9:" + Builtins.IDENTITY;
     }
 
     public static String textureId(final String path) {

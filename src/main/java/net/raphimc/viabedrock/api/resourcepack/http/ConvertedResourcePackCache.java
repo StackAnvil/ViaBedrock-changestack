@@ -17,8 +17,10 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.http;
 
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
@@ -54,6 +56,7 @@ import java.util.logging.Level;
 
 public class ConvertedResourcePackCache {
 
+    private static final int ZIP_FORMAT_VERSION = 1;
     private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-offsets-and-forms-17";
     // Advance when the set or format of emitted resources changes independently of converter profiles.
     private static final int RESOURCE_FORMAT_VERSION = 10;
@@ -288,6 +291,7 @@ public class ConvertedResourcePackCache {
         final MessageDigest digest = digest("SHA-256");
         try (var output = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
             writeString(output, ViaBedrock.IMPL_VERSION);
+            output.writeInt(ZIP_FORMAT_VERSION);
             output.writeInt(RESOURCE_FORMAT_VERSION);
             writeString(output, conversionVersion);
             for (ResourcePack pack : packs) {
@@ -322,9 +326,18 @@ public class ConvertedResourcePackCache {
         storage.getCustomBlockVisuals().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
             final var visual = entry.getValue();
             identity.append('\n').append(entry.getKey()).append(':').append(visual.bedrockState()).append(':').append(visual.modelJson())
-                    .append(':').append(net.raphimc.viabedrock.api.model.CustomBlockProperties.of(visual));
+                    .append(':').append(CustomBlockProperties.of(visual))
+                    .append(':').append(textureIdentity(visual.textures()))
+                    .append(':').append(textureIdentity(visual.textureRenderMethods()));
         });
         return HexFormat.of().formatHex(digest("SHA-256").digest(identity.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String textureIdentity(final Map<String, String> bindings) {
+        final JsonObject identity = new JsonObject();
+        bindings.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> identity.addProperty(entry.getKey(), entry.getValue()));
+        return identity.toString();
     }
 
     private static void writeString(final DataOutputStream output, final String value) throws IOException {

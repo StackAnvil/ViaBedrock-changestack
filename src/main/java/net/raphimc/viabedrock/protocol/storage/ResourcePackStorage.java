@@ -25,6 +25,7 @@ import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackStageCache;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import java.io.IOException;
@@ -37,6 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class ResourcePackStorage implements StorableObject {
 
+    private final ResourcePackStageCache conversionStages = new ResourcePackStageCache();
     private final Set<ResourcePack> packStackBottomToTop = Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75F, true));
     private final Set<ResourcePack> packStackTopToBottom = Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75F, false));
     private final Set<ResourcePack> serverPacks = new HashSet<>();
@@ -204,6 +206,16 @@ public class ResourcePackStorage implements StorableObject {
 
     public void setLoadedOnJavaClient() {
         this.loadedOnJavaClient = true;
+    }
+
+    /** Stable outputs shared by the initial and custom-block conversions of this accepted stack. */
+    public ResourcePackStageCache getConversionStages() {
+        return this.conversionStages;
+    }
+
+    @Override
+    public void onRemove() {
+        this.conversionStages.close();
     }
 
     public Map<String, Object> getConverterData() {

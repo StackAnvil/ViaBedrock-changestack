@@ -178,6 +178,27 @@ class ResourcePackZipWriterTest {
     }
 
     @Test
+    void convertedMediaKeepsItsBytesWithoutDeflationInSmallAndLargePacks() throws Exception {
+        for (final int size : List.of(32, 3 * 1024 * 1024)) {
+            final Content content = new InMemoryContent();
+            for (final String extension : List.of("png", "jpg", "jpeg", "ogg", "tga", "json", "lang")) {
+                content.put("assets/pack/file." + extension, new byte[size]);
+            }
+            final byte[] archive = content.toZip();
+            assertArrayEquals(archive, content.toZip());
+            try (var zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
+                for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
+                    final String path = entry.getName();
+                    final boolean media = List.of("png", "jpg", "jpeg", "ogg").stream()
+                            .anyMatch(extension -> path.endsWith("." + extension));
+                    assertEquals(media ? ZipEntry.STORED : ZipEntry.DEFLATED, entry.getMethod(), entry.getName());
+                    assertArrayEquals(content.get(entry.getName()), zip.readAllBytes());
+                }
+            }
+        }
+    }
+
+    @Test
     void outputFailureRemovesAllWorkerFilesAndAllowsRetry() throws Exception {
         final var entries = entries();
         final OutputStream failing = new OutputStream() {
