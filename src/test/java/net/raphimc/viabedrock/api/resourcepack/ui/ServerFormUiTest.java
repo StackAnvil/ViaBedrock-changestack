@@ -31,6 +31,27 @@ class ServerFormUiTest {
                "controls":[{"caption":{"type":"label","text":"$label","size":["100%",20]}}]}}
             """;
 
+    private static final String BUILT_IN_FORM_FACTORY = """
+            {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+             "main_screen_content":{"type":"panel","controls":[{"server_form_factory":{"type":"factory",
+               "control_ids":{"long_form":"@server_form.hidden","custom_form":"@server_form.custom"}}}]},
+             "hidden":{"type":"panel","visible":false},
+             "custom":{"type":"stack_panel","controls":[{"submit":{"type":"button","$pressed_button_name":"button.submit_custom_form"}}]}}
+            """;
+
+    private static final String PANEL_HOSTED_FORM_FACTORY = """
+            {"namespace":"server_form",
+             "main_screen_content":{"modifications":[{"array_name":"controls","operation":"insert_back","value":[
+               {"authored_forms":{"type":"panel","factory":{"name":"server_form_factory","control_ids":{"long_form":"@server_form.authored"}}}},
+               {"unrelated":{"type":"panel","factory":{"name":"social_icons_factory","control_ids":{"icon":"@server_form.authored"}}}}]}]},
+             "authored":{"type":"stack_panel","collection_name":"form_buttons",
+               "bindings":[{"binding_name":"#form_button_contents","binding_name_override":"#collection_length"}],
+               "factory":{"name":"rows","control_ids":{"button":"server_form.action","header":"server_form.prose"}}},
+             "action":{"type":"button","$pressed_button_name":"button.form_button_click",
+               "controls":[{"caption":{"type":"label","text":"#form_button_text"}}]},
+             "prose":{"type":"label","text":"#form_button_text"}}
+            """;
+
     private static Map<String, byte[]> definitions(final String content) {
         return Map.of("ui/server_form.json", content.getBytes(StandardCharsets.UTF_8));
     }
@@ -168,6 +189,45 @@ class ServerFormUiTest {
         for (int index = 0; index < rows.size(); index++) {
             assertEquals(index, rows.get(index).getAsJsonObject().get("action").getAsInt());
         }
+    }
+
+    @Test
+    void panelHostedServerFormFactoryReceivesTheFormControlWithOriginalResponseIndices() {
+        final var ui = new ServerFormUi(List.of(definitions(BUILT_IN_FORM_FACTORY), definitions(PANEL_HOSTED_FORM_FACTORY)));
+        final JsonObject form = form("Heading", "First", "Second");
+        form.getAsJsonArray("elements").get(0).getAsJsonObject().addProperty("type", "header");
+        final var scene = ui.resolve(form);
+        assertNotNull(scene);
+        final JsonArray hosts = scene.getAsJsonObject("root").getAsJsonArray("children");
+        assertEquals(3, hosts.size());
+        final JsonArray authored = hosts.get(1).getAsJsonObject().getAsJsonArray("children");
+        assertEquals(1, authored.size());
+        final JsonArray rows = authored.get(0).getAsJsonObject().getAsJsonArray("children");
+        assertEquals(3, rows.size());
+        assertEquals("Heading", rows.get(0).getAsJsonObject().get("text").getAsString());
+        assertFalse(rows.get(0).getAsJsonObject().has("action"));
+        assertEquals(0, rows.get(1).getAsJsonObject().get("action").getAsInt());
+        assertEquals(1, rows.get(2).getAsJsonObject().get("action").getAsInt());
+        assertEquals(Map.of(0, "First", 1, "Second"), ServerFormUi.presentation(scene).buttons());
+        final JsonObject unrelated = hosts.get(2).getAsJsonObject();
+        assertTrue(!unrelated.has("children") || unrelated.getAsJsonArray("children").isEmpty());
+    }
+
+    @Test
+    void customFormsKeepTheBuiltInFactoryWhenOnlyTheLongFormIsPanelHosted() {
+        final var ui = new ServerFormUi(List.of(definitions(BUILT_IN_FORM_FACTORY), definitions(PANEL_HOSTED_FORM_FACTORY)));
+        final JsonObject form = JsonParser.parseString("""
+                {"type":"custom_form","title":"Settings","content":[{"type":"toggle","text":"Toggle","default":true}]}
+                """).getAsJsonObject();
+        final var scene = ui.resolve(form);
+        assertNotNull(scene);
+        final JsonArray hosts = scene.getAsJsonObject("root").getAsJsonArray("children");
+        final JsonObject submit = hosts.get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals("submit", submit.get("command").getAsString());
+        assertTrue(!hosts.get(1).getAsJsonObject().has("children") || hosts.get(1).getAsJsonObject().getAsJsonArray("children").isEmpty());
+        final var program = scene.getAsJsonObject("program");
+        assertEquals(scene.get("root"), ServerFormUi.fromProgram(program).resolve(form).get("root"));
     }
 
     @Test

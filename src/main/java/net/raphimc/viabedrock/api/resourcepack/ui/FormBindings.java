@@ -22,6 +22,8 @@ import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 /** Original form response ordinals and custom input values supplied to a shared UI session. */
 final class FormBindings implements UiBindings {
 
+    private static final String SERVER_FORM_FACTORY = "server_form_factory";
+
     private final JsonArray elements;
     final JsonArray state;
     private final boolean custom;
@@ -160,6 +162,21 @@ final class FormBindings implements UiBindings {
     @Override
     public String factoryKey() {
         return this.custom ? "custom_form" : "long_form";
+    }
+
+    /**
+     * The native form controller creates one form control in each factory named {@code server_form_factory}.
+     * Packs can host that factory on a panel instead of the built-in factory control, so creation follows the
+     * factory name. Other factories keep their declarative expansion.
+     */
+    @Override
+    public List<UiFactoryInstances.Instance> factoryInstances(final String name, final Scope scope) {
+        if (!SERVER_FORM_FACTORY.equals(name)) {
+            return null;
+        }
+        final JsonObject properties = new JsonObject();
+        properties.addProperty("control_id", this.factoryKey());
+        return List.of(new UiFactoryInstances.Instance(1, properties));
     }
 
     @Override

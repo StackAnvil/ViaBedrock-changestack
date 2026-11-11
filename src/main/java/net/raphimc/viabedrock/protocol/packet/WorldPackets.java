@@ -294,7 +294,8 @@ public final class WorldPackets {
                             }
                         }
 
-                        dataBuf.skipBytes(1); // border blocks
+                        // Border blocks: an unsigned column count, then one packed X/Z byte per column.
+                        dataBuf.skipBytes(dataBuf.readUnsignedByte()); // border block columns
                         while (dataBuf.isReadable()) {
                             final Tag tag = BedrockTypes.NETWORK_TAG.read(dataBuf); // block entity tag
                             if (tag instanceof CompoundTag) { // Ignore non-compound tags

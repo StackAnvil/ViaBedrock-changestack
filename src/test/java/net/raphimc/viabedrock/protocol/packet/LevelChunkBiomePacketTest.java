@@ -43,6 +43,21 @@ class LevelChunkBiomePacketTest {
     @ParameterizedTest
     @CsvSource({"0, false", "0, true", "1, false", "1, true", "9, false", "9, true"})
     void readsDimensionBiomesBeforeBlockEntities(final int sectionCount, final boolean cached) throws Exception {
+        decodesBlockEntityAfterTail(sectionCount, cached, 0, 0);
+    }
+
+    // Protocol 2225 servers send counts of 1 and 16; 200 covers the unsigned byte range.
+    @ParameterizedTest
+    @CsvSource({"1, false, 1, 1", "9, true, 16, 16", "1, false, 200, 200", "0, true, 16, 3"})
+    void skipsCountedBorderColumnsBeforeBlockEntities(final int sectionCount, final boolean cached, final int borderCount,
+                                                      final int coordinateBytes) throws Exception {
+        decodesBlockEntityAfterTail(sectionCount, cached, borderCount, coordinateBytes);
+    }
+
+    /** A truncated border list ends the column like other short payloads, without a block entity or warning. */
+    private static void decodesBlockEntityAfterTail(final int sectionCount, final boolean cached, final int borderCount,
+                                                    final int coordinateBytes) throws Exception {
+        final boolean truncated = coordinateBytes < borderCount;
         final var protocol = mock(BedrockProtocol.class);
         WorldPackets.register(protocol);
         final var handler = ArgumentCaptor.forClass(PacketHandler.class);
@@ -84,13 +99,18 @@ class LevelChunkBiomePacketTest {
                     BedrockTypes.VAR_INT.writePrimitive(blob, 40 + i);
                 }
             }
-            tail.writeByte(0); // border blocks
+            tail.writeByte(borderCount); // border block columns
+            for (int i = 0; i < coordinateBytes; i++) {
+                tail.writeByte(i == 0 ? 10 : i * 17); // packed Z/X; 10 is also the compound tag ID
+            }
             final var tag = new CompoundTag();
             tag.putString("id", "Chest");
             tag.putInt("x", 3);
             tag.putInt("y", 70);
             tag.putInt("z", 5);
-            BedrockTypes.NETWORK_TAG.write(tail, tag);
+            if (!truncated) {
+                BedrockTypes.NETWORK_TAG.write(tail, tag);
+            }
             BedrockTypes.VAR_INT.writePrimitive(packet, 0);
             BedrockTypes.VAR_INT.writePrimitive(packet, 0);
             BedrockTypes.VAR_INT.writePrimitive(packet, Dimension.OVERWORLD.ordinal());
@@ -133,8 +153,12 @@ class LevelChunkBiomePacketTest {
                     assertEquals(40 + i - 1, sections[i - 1].palette(PaletteType.BIOMES).idAt(0));
                 }
             }
-            assertEquals(1, chunk.blockEntities().size());
-            assertEquals(tag, chunk.getBlockEntityAt(new BlockPosition(3, 70, 5)).tag());
+            if (truncated) {
+                assertTrue(chunk.blockEntities().isEmpty());
+            } else {
+                assertEquals(1, chunk.blockEntities().size());
+                assertEquals(tag, chunk.getBlockEntityAt(new BlockPosition(3, 70, 5)).tag());
+            }
             verify(tracker).sendChunkInNextTick(0, 0);
             verifyNoInteractions(logger);
         } finally {
