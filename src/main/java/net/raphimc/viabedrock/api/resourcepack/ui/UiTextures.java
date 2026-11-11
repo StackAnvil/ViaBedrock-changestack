@@ -22,6 +22,37 @@ final class UiTextures {
     private UiTextures() {
     }
 
+    /** Applies a normalized layer with the same shared admission limit and cross-format replacement as a source layer. */
+    static void merge(final Map<String, byte[]> source, final Map<String, byte[]> prepared, final Map<String, byte[]> result) {
+        final Set<String> images = new LinkedHashSet<>();
+        for (final var entry : source.entrySet()) {
+            final String path = entry.getKey();
+            if (!path.startsWith("textures/") || !JsonUiProgram.safePath(path) || entry.getValue().length > UiTextureLimits.MAX_ENCODED_BYTES) {
+                continue;
+            }
+            if (path.endsWith(".json")) {
+                final byte[] metadata = prepared.get(path);
+                if (metadata != null && (result.size() < MAX_FILES || result.containsKey(path))) {
+                    result.put(path, metadata);
+                }
+            } else if (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")) {
+                images.add(path.substring(0, path.length() - 4));
+            }
+        }
+        for (final String basename : images) {
+            if (result.size() >= MAX_FILES && !result.containsKey(basename + ".png") && !result.containsKey(basename + ".jpg")) {
+                continue;
+            }
+            final String path = prepared.containsKey(basename + ".jpg") ? basename + ".jpg" : basename + ".png";
+            final byte[] image = prepared.get(path);
+            if (image != null) {
+                result.remove(basename + ".png");
+                result.remove(basename + ".jpg");
+                result.put(path, image);
+            }
+        }
+    }
+
     static void load(final Map<String, byte[]> files, final Map<String, byte[]> result) {
         final Set<String> images = new LinkedHashSet<>();
         for (final var entry : files.entrySet()) {

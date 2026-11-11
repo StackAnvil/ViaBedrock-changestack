@@ -73,8 +73,7 @@ public final class JsonUiProgram {
         this.nativeHurtPolicy = true;
         this.translator = storage.getTexts()::translate;
         final Map<String, byte[]> builtin = Builtins.FILES;
-        this.loadFiles(builtin, false);
-        UiTextures.load(builtin, this.textureFiles);
+        this.loadLayer(builtin, builtin, false);
         this.fonts.load(builtin);
         for (final ResourcePack pack : storage.getPackStackBottomToTop()) {
             final Map<String, byte[]> files = new LinkedHashMap<>();
@@ -84,7 +83,6 @@ public final class JsonUiProgram {
                     files.put(path, bytes);
                 }
             }
-            this.loadFiles(files, storage.isServerPack(pack));
             final Map<String, byte[]> textures = new LinkedHashMap<>();
             for (final String path : pack.content().getFilesDeep("textures/", "")) {
                 if (safePath(path)) {
@@ -94,7 +92,7 @@ public final class JsonUiProgram {
                     }
                 }
             }
-            UiTextures.load(textures, this.textureFiles);
+            this.loadLayer(files, textures, storage.isServerPack(pack));
             final Map<String, byte[]> fontFiles = new LinkedHashMap<>();
             for (final String path : pack.content().getFilesDeep("font/", "")) {
                 final byte[] bytes = pack.content().get(path);
@@ -147,7 +145,9 @@ public final class JsonUiProgram {
     }
 
     public Map<String, byte[]> textures() {
-        return Collections.unmodifiableMap(this.textureFiles);
+        final Map<String, byte[]> result = new LinkedHashMap<>();
+        this.textureFiles.forEach((path, bytes) -> result.put(path, bytes.clone()));
+        return Collections.unmodifiableMap(result);
     }
 
     public Map<String, byte[]> bitmapFontResources() {
@@ -676,8 +676,26 @@ public final class JsonUiProgram {
     }
 
     private void loadFiles(final Map<String, byte[]> files, final boolean server) {
-        for (final Map.Entry<String, byte[]> file : files.entrySet()) {
-            if (!safePath(file.getKey()) || file.getValue().length > MAX_FILE_BYTES || !file.getKey().endsWith(".json")) {
+        this.loadDocuments(files, server, true);
+    }
+
+    private void loadLayer(final Map<String, byte[]> files, final Map<String, byte[]> textures, final boolean server) {
+        final UiPreparedLayer.Prepared prepared = UiPreparedLayer.load(files, textures);
+        final Map<String, byte[]> orderedDocuments = new LinkedHashMap<>();
+        for (final String path : files.keySet()) {
+            final byte[] document = prepared.documents().get(path);
+            if (document != null) {
+                orderedDocuments.put(path, document);
+            }
+        }
+        this.loadDocuments(orderedDocuments, server, false);
+        UiTextures.merge(textures, prepared.textures(), this.textureFiles);
+    }
+
+    private void loadDocuments(final Map<String, byte[]> documents, final boolean server, final boolean normalize) {
+        for (final Map.Entry<String, byte[]> file : documents.entrySet()) {
+            final int limit = normalize ? MAX_FILE_BYTES : UiPreparedLayer.MAX_NORMALIZED_DOCUMENT_BYTES;
+            if (!safePath(file.getKey()) || file.getValue().length > limit || !file.getKey().endsWith(".json")) {
                 continue;
             }
             try {
@@ -686,7 +704,9 @@ public final class JsonUiProgram {
                     continue;
                 }
                 final JsonObject document = parsed.getAsJsonObject();
-                withoutOmittedArrayValues(document);
+                if (normalize) {
+                    withoutOmittedArrayValues(document);
+                }
                 if (file.getKey().equals("ui/_global_variables.json")) {
                     document.entrySet().forEach(entry -> this.globals.put(entry.getKey(), entry.getValue()));
                     this.formattingColors.clear();
@@ -719,7 +739,7 @@ public final class JsonUiProgram {
      * Gson's lenient reader instead inserts a null element for the omitted value, which no UI property or
      * control declaration can use. Removing it keeps one stray comma from rejecting every control in the file.
      */
-    private static void withoutOmittedArrayValues(final JsonElement element) {
+    static void withoutOmittedArrayValues(final JsonElement element) {
         if (element.isJsonObject()) {
             element.getAsJsonObject().entrySet().forEach(entry -> withoutOmittedArrayValues(entry.getValue()));
         } else if (element.isJsonArray()) {

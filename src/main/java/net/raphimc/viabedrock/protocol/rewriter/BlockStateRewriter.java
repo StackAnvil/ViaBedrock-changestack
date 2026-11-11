@@ -46,6 +46,7 @@ import net.raphimc.viabedrock.protocol.model.BlockProperties;
 import net.raphimc.viabedrock.protocol.model.CustomBlockStates;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockModel;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockVisualCache;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockTextures;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.NativeBlockCollision;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -167,49 +168,16 @@ public class BlockStateRewriter implements StorableObject {
             }
         }
         if (resourcePackStorage.isLoadedOnJavaClient()) {
-            final List<Integer> carriers = CustomBlockResourceRewriter.availableStates();
-            final Map<Integer, CustomBlockVisual> visuals = new LinkedHashMap<>();
-            final Map<VisualKey, Integer> sharedVisuals = new HashMap<>();
-            final CustomBlockTextures textures = new CustomBlockTextures(resourcePackStorage);
-            final List<BedrockBlockState> orderedCustomStates = customBlockStates.stream()
-                    .sorted(Comparator.comparing(BlockState::toBlockStateString)).toList();
-            int exhaustedStates = 0;
-            for (BedrockBlockState customState : orderedCustomStates) {
-                try {
-                    final CompoundTag components = this.customBlockComponents.get(customState);
-                    if (components == null) {
-                        continue;
-                    }
-                    // Continue checking shared visuals after capacity is reached.
-                    final int carrier = carriers.get(Math.min(visuals.size(), carriers.size() - 1));
-                    final CustomBlockVisual visual = CustomBlockModel.compile(resourcePackStorage, textures, customState.toBlockStateString(), carrier, components);
-                    if (visual != null) {
-                        final VisualKey key = new VisualKey(visual.textures(),
-                                visual.modelJson().replace("viabedrock:block/custom/slot_" + carrier, "viabedrock:block/custom/slot"),
-                                visual.renderMethod(), visual.collisionBoxes(), visual.selectionBoxes(), visual.occluding(), visual.lightEmission(), visual.lightDampening(), visual.randomOffset());
-                        final Integer sharedCarrier = sharedVisuals.get(key);
-                        if (sharedCarrier != null) {
-                            customJavaStates.put(customState, sharedCarrier);
-                        } else if (visuals.size() < carriers.size()) {
-                            visuals.put(carrier, visual);
-                            sharedVisuals.put(key, carrier);
-                            customJavaStates.put(customState, carrier);
-                        } else {
-                            exhaustedStates++;
-                        }
-                    }
-                } catch (final Exception e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to resolve custom block " + customState.toBlockStateString(), e);
+            final CustomBlockVisualCache.Snapshot compiled = CustomBlockVisualCache.load(resourcePackStorage, blockProperties,
+                    () -> this.compileCustomBlockVisuals(resourcePackStorage, customBlockStates));
+            resourcePackStorage.setCustomBlockVisuals(compiled.visuals());
+            resourcePackStorage.setCustomBlockStateMappings(compiled.mappings());
+            for (final BedrockBlockState state : customBlockStates) {
+                final Integer carrier = compiled.mappings().get(state.toBlockStateString());
+                if (carrier != null) {
+                    customJavaStates.put(state, carrier);
                 }
             }
-            if (exhaustedStates != 0) {
-                ViaBedrock.getPlatform().getLogger().warning("Custom block carrier capacity exhausted: " + exhaustedStates
-                        + " states could not be assigned after filling " + carriers.size() + " carriers");
-            }
-            resourcePackStorage.setCustomBlockVisuals(visuals);
-            final Map<String, Integer> stateMappings = new LinkedHashMap<>();
-            customJavaStates.forEach((state, carrier) -> stateMappings.put(state.toBlockStateString(), carrier));
-            resourcePackStorage.setCustomBlockStateMappings(stateMappings);
         }
         bedrockBlockStates.sort((a, b) -> HashedPaletteComparator.INSTANCE.compare(a.namespacedIdentifier(), b.namespacedIdentifier()));
 
@@ -249,6 +217,50 @@ public class BlockStateRewriter implements StorableObject {
         this.registryNames = new BlockRegistryNames(this.validBlockStates.keySet());
         this.blockItemStates = new BlockItemStates(bedrockBlockStates, this.registryNames, this.blockItemDescriptors,
                 BedrockProtocol.MAPPINGS.getBedrockLegacyBlocks(), BedrockProtocol.MAPPINGS.getBedrockLegacyBlockStates());
+    }
+
+    private CustomBlockVisualCache.Snapshot compileCustomBlockVisuals(final ResourcePackStorage storage, final List<BedrockBlockState> customBlockStates) {
+        final List<Integer> carriers = CustomBlockResourceRewriter.availableStates();
+        final Map<Integer, CustomBlockVisual> visuals = new LinkedHashMap<>();
+        final Map<String, Integer> stateMappings = new LinkedHashMap<>();
+        final Map<VisualKey, Integer> sharedVisuals = new HashMap<>();
+        final CustomBlockTextures textures = new CustomBlockTextures(storage);
+        final List<BedrockBlockState> orderedCustomStates = customBlockStates.stream()
+                .sorted(Comparator.comparing(BlockState::toBlockStateString)).toList();
+        int exhaustedStates = 0;
+        for (BedrockBlockState customState : orderedCustomStates) {
+            try {
+                final CompoundTag components = this.customBlockComponents.get(customState);
+                if (components == null) {
+                    continue;
+                }
+                // Continue checking shared visuals after capacity is reached.
+                final int carrier = carriers.get(Math.min(visuals.size(), carriers.size() - 1));
+                final CustomBlockVisual visual = CustomBlockModel.compile(storage, textures, customState.toBlockStateString(), carrier, components);
+                if (visual != null) {
+                    final VisualKey key = new VisualKey(visual.textures(),
+                            visual.modelJson().replace("viabedrock:block/custom/slot_" + carrier, "viabedrock:block/custom/slot"),
+                            visual.renderMethod(), visual.collisionBoxes(), visual.selectionBoxes(), visual.occluding(), visual.lightEmission(), visual.lightDampening(), visual.randomOffset());
+                    final Integer sharedCarrier = sharedVisuals.get(key);
+                    if (sharedCarrier != null) {
+                        stateMappings.put(customState.toBlockStateString(), sharedCarrier);
+                    } else if (visuals.size() < carriers.size()) {
+                        visuals.put(carrier, visual);
+                        sharedVisuals.put(key, carrier);
+                        stateMappings.put(customState.toBlockStateString(), carrier);
+                    } else {
+                        exhaustedStates++;
+                    }
+                }
+            } catch (final Exception e) {
+                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to resolve custom block " + customState.toBlockStateString(), e);
+            }
+        }
+        if (exhaustedStates != 0) {
+            ViaBedrock.getPlatform().getLogger().warning("Custom block carrier capacity exhausted: " + exhaustedStates
+                    + " states could not be assigned after filling " + carriers.size() + " carriers");
+        }
+        return new CustomBlockVisualCache.Snapshot(visuals, stateMappings);
     }
 
     /** Native coefficients are independent of visual compilation and Java carrier assignment. */

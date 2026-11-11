@@ -26,6 +26,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -42,7 +43,8 @@ public class KeepAliveTask implements Runnable {
                             || (info.getProtocolInfo().protocolVersion().newerThanOrEqualTo(ProtocolVersion.v1_20_2)
                                 && currentState != info.getProtocolInfo().getClientState())
                             || (currentState != State.PLAY && currentState != State.CONFIGURATION)
-                            || !info.getProtocolInfo().getPipeline().contains(BedrockProtocol.class)) {
+                            || !info.getProtocolInfo().getPipeline().contains(BedrockProtocol.class)
+                            || !Via.getManager().getProviders().get(NettyPipelineProvider.class).isJavaOutboundReady(info)) {
                         return;
                     }
 

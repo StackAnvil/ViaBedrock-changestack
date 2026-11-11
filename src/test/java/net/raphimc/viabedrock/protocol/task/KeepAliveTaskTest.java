@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.task;
 
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
+import com.viaversion.viaversion.api.platform.providers.ViaProviders;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -15,6 +16,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigu
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoop;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
@@ -26,11 +28,15 @@ import static org.mockito.Mockito.*;
 class KeepAliveTaskTest {
 
     @Test
-    void sendsKeepAlivesOnlyAfterBothProtocolsAcknowledgeTheTransition() throws Exception {
+    void sendsKeepAlivesAfterProtocolAcknowledgmentAndNativeEncoderReadiness() throws Exception {
         final UserConnection user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
         final Channel channel = mock(Channel.class);
         final EventLoop loop = mock(EventLoop.class);
         final ViaManager manager = mock(ViaManager.class, RETURNS_DEEP_STUBS);
+        final NettyPipelineProvider pipeline = mock(NettyPipelineProvider.class);
+        final ViaProviders providers = new ViaProviders();
+        providers.use(NettyPipelineProvider.class, pipeline);
+        when(manager.getProviders()).thenReturn(providers);
         final PacketWrapper packet = mock(PacketWrapper.class);
         final Queue<Runnable> pending = new ArrayDeque<>();
         when(user.getChannel()).thenReturn(channel);
@@ -55,6 +61,11 @@ class KeepAliveTaskTest {
             packets.verifyNoInteractions();
 
             when(user.getProtocolInfo().getClientState()).thenReturn(State.CONFIGURATION);
+            task.run();
+            pending.remove().run();
+            packets.verifyNoInteractions();
+
+            when(pipeline.isJavaOutboundReady(user)).thenReturn(true);
             task.run();
             pending.remove().run();
             verify(packet).send(BedrockProtocol.class);

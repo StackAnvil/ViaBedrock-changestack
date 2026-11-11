@@ -283,7 +283,8 @@ public class ConvertedResourcePackCache {
         }
     }
 
-    static String fingerprint(final Collection<ResourcePack> packs) {
+    /** Content and converter identity shared by resource-only preparation caches. */
+    public static String fingerprint(final Collection<ResourcePack> packs) {
         return fingerprint(packs, CONVERSION_VERSION);
     }
 

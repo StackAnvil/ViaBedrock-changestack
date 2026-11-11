@@ -15,6 +15,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import java.util.HashMap;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +39,25 @@ class JsonUiProgramTest {
               {"binding_collection_name":"options","binding_name":"#caption","binding_name_override":"#text"},
               {"binding_type":"collection_details","binding_collection_name":"first","binding_name":"#total","binding_name_override":"#maximum_grid_items"}]}}
             """;
+
+    @Test
+    void reusedUiResourcesKeepEachAcceptedStacksTranslations() {
+        final byte[] image = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6N1sAAAAASUVORK5CYII=");
+        for (final String caption : List.of("First server", "Second server", "First server")) {
+            final var content = new InMemoryContent();
+            content.putString("manifest.json", """
+                    {"format_version":2,"header":{"uuid":"5ac628cf-8151-4269-9f14-048830a02d8a","version":[1,0,0],"name":"cache"}}
+                    """);
+            content.putString("ui/_ui_defs.json", "{\"ui_defs\":[\"ui/cache.json\"]}");
+            content.putString("ui/cache.json", "{\"namespace\":\"cache\",\"root\":{\"type\":\"label\",\"text\":\"cache.caption\"}}");
+            content.putString("texts/en_US.lang", "cache.caption=" + caption + "\n");
+            content.put("textures/ui/cache_icon.png", image);
+            final var program = new ResourcePackStorage(List.of(new ResourcePack(content))).getJsonUiProgram();
+            assertEquals(caption, program.resolve("cache.root", new Bindings()).root().get("text").getAsString());
+            program.textures().get("textures/ui/cache_icon.png")[0] = 0;
+            assertArrayEquals(image, program.textures().get("textures/ui/cache_icon.png"));
+        }
+    }
 
     private static JsonUiProgram program(final String definition) {
         return new JsonUiProgram(List.of(Map.of("ui/example.json", definition.getBytes(StandardCharsets.UTF_8))));
