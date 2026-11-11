@@ -11,20 +11,24 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.libs.fastutil.longs.LongLinkedOpenHashSet;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.light.ChunkLight;
+import net.raphimc.viabedrock.api.chunk.light.LightEngine;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.Executor;
@@ -40,11 +44,69 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class ChunkTrackerTest {
+
+    @Test
+    void nativeBarrierRoofsTransmitLightWithoutChangingTheirSharedOpaqueCarrier() {
+        final var user = mock(UserConnection.class);
+        final var rewriter = mock(BlockStateRewriter.class);
+        final var tracker = mock(ChunkTracker.class, CALLS_REAL_METHODS);
+        when(tracker.user()).thenReturn(user);
+        when(user.get(BlockStateRewriter.class)).thenReturn(rewriter);
+        when(rewriter.javaId(0)).thenReturn(0);
+        when(rewriter.javaId(1)).thenReturn(1);
+        when(rewriter.javaId(2)).thenReturn(1);
+        when(rewriter.javaId(3)).thenReturn(1);
+        when(rewriter.blockState(0)).thenReturn(BlockState.fromString("minecraft:air"));
+        when(rewriter.blockState(1)).thenReturn(BlockState.fromString("minecraft:barrier"));
+        when(rewriter.blockState(2)).thenReturn(BlockState.fromString("minecraft:invisible_bedrock"));
+        when(rewriter.blockState(3)).thenReturn(BlockState.fromString("minecraft:client_request_placeholder_block"));
+        final byte[] opacity = {0, 15, 0};
+        final byte[] emission = {0, 0, 15};
+        for (int nativeId = 1; nativeId <= 3; nativeId++) {
+            final var section = new BedrockChunkSectionImpl();
+            final var palette = new BedrockDataPalette();
+            palette.addId(0);
+            section.addPalette(PaletteType.BLOCKS, palette);
+            // A sealed shaft and tunnel exclude sideways light around the sampled roof.
+            for (int index = 0; index < 4096; index++) {
+                palette.setIdAt(index, 3);
+            }
+            for (int y = 1; y < 16; y++) {
+                palette.setIdAt(8, y, 8, 0);
+            }
+            palette.setIdAt(8, 12, 8, nativeId);
+            palette.setIdAt(7, 8, 4, nativeId);
+            palette.setIdAt(8, 8, 4, 0);
+            final int[] snapshot = tracker.buildJavaBlockStates(section);
+            final int[][][] region = new int[9][1][4096];
+            for (final int[][] chunk : region) {
+                Arrays.fill(chunk[0], 1);
+            }
+            region[4][0] = snapshot;
+            final var sky = LightEngine.computeCenterLight(region, 1, true, emission, opacity);
+            assertEquals(nativeId == 3 ? 0 : 15, lightAt(sky.skyLight(1), 8, 5, 8));
+            snapshot[(8 << 8) | (4 << 4) | 6] = 2;
+            final var block = LightEngine.computeCenterLight(region, 1, false, emission, opacity);
+            assertEquals(nativeId == 3 ? 0 : 14, lightAt(block.blockLight(1), 7, 8, 4));
+            assertEquals(nativeId == 3 ? 0 : 13, lightAt(block.blockLight(1), 8, 8, 4));
+            assertEquals(nativeId, palette.idAt(8, 12, 8));
+            assertEquals(1, tracker.getJavaBlockState(section, 8, 12, 8));
+            final int previous = tracker.getLightBlockState(section, 8, 12, 8);
+            palette.setIdAt(8, 12, 8, nativeId == 3 ? 1 : 3);
+            final int current = tracker.getLightBlockState(section, 8, 12, 8);
+            assertTrue(ChunkTracker.changesLight(previous, current, emission, opacity));
+        }
+    }
+
+    private static int lightAt(final byte[] data, final int x, final int y, final int z) {
+        return data == null ? 0 : (data[(y << 7) | (z << 3) | (x >> 1)] >>> ((x & 1) << 2)) & 15;
+    }
 
     @Test
     void slowResultDeliveryBoundsRetainedLightJobsAcrossRepeatedSubmissionBursts() {

@@ -524,7 +524,17 @@ class ServerFormUiTest {
         assertEquals(4, button.get("nineslice_size").getAsInt());
         assertEquals(JsonUiProgram.textureId("textures/ui/card"), button.get("texture").getAsString());
         assertArrayEquals(png, program.textures().get("textures/ui/card.png"));
-        assertNull(new ServerFormUi(List.of(base, Map.of("textures/ui/card.json", "{".getBytes(StandardCharsets.UTF_8)))).resolve(form("tile:One")));
+        final var malformedProgram = new JsonUiProgram(List.of(base, Map.of("textures/ui/card.json",
+                "{\"nineslice_size\":3.\n\"base_size\":[7,7]}".getBytes(StandardCharsets.UTF_8))));
+        final var retained = new ServerFormUi(malformedProgram).resolve(form("tile:One"));
+        assertNotNull(retained);
+        final var plainButton = retained.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals(JsonUiProgram.textureId("textures/ui/card"), plainButton.get("texture").getAsString());
+        assertFalse(plainButton.has("nineslice_size"));
+        assertFalse(plainButton.has("base_size"));
+        assertArrayEquals(png, malformedProgram.textures().get("textures/ui/card.png"));
+        assertEquals(Map.of(0, "One"), ServerFormUi.presentation(retained).buttons());
     }
 
     @Test

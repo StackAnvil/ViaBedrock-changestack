@@ -370,6 +370,22 @@ public class ChunkTracker extends StoredObject {
         return remappedBlockState;
     }
 
+    int getLightBlockState(final BedrockChunkSection section, final int x, final int y, final int z) {
+        final int nativeState = section.palettes(PaletteType.BLOCKS).get(0).idAt(x, y, z);
+        return this.lightBlockState(nativeState, this.getJavaBlockState(section, x, y, z));
+    }
+
+    private int lightBlockState(final int nativeState, final int javaState) {
+        final BlockState state = this.user().get(BlockStateRewriter.class).blockState(nativeState);
+        // These native blocks transmit light, but share an opaque Java carrier with the
+        // client request placeholder. Substitute only in light snapshots, never render states.
+        if (state != null && (state.namespacedIdentifier().equals("minecraft:barrier")
+                || state.namespacedIdentifier().equals("minecraft:invisible_bedrock"))) {
+            return ProtocolConstants.JAVA_AIR_ID;
+        }
+        return javaState;
+    }
+
     public BedrockBlockEntity getBlockEntity(final BlockPosition blockPosition) {
         final BedrockChunk chunk = this.getChunk(blockPosition.x() >> 4, blockPosition.z() >> 4);
         if (chunk == null) {
@@ -553,10 +569,10 @@ public class ChunkTracker extends StoredObject {
         }
         final DataPalette palette = section.palettes(PaletteType.BLOCKS).get(layer);
         final int prevBlockState = palette.idAt(sectionX, sectionY, sectionZ);
-        final int previousJavaState = this.getJavaBlockState(section, sectionX, sectionY, sectionZ);
+        final int previousJavaState = this.getLightBlockState(section, sectionX, sectionY, sectionZ);
         final String prevTag = blockStateRewriter.tag(prevBlockState);
         palette.setIdAt(sectionX, sectionY, sectionZ, blockState);
-        final int currentJavaState = this.getJavaBlockState(section, sectionX, sectionY, sectionZ);
+        final int currentJavaState = this.getLightBlockState(section, sectionX, sectionY, sectionZ);
         final String tag = blockStateRewriter.tag(blockState);
 
         int remappedBlockState = this.getJavaBlockState(blockPosition);
@@ -1138,10 +1154,10 @@ public class ChunkTracker extends StoredObject {
     }
 
     /**
-     * Converts the bedrock block states of a chunk section into java block states, indexed with
+     * Converts a section into light-only Java states, preserving native filtering, indexed with
      * {@code y * 256 | z * 16 | x}. Uniform sections retain only their one state.
      */
-    private int[] buildJavaBlockStates(final BedrockChunkSection section) {
+    int[] buildJavaBlockStates(final BedrockChunkSection section) {
         final List<DataPalette> blockPalettes = section.palettes(PaletteType.BLOCKS);
         if (blockPalettes.isEmpty()) {
             return new int[]{ProtocolConstants.JAVA_AIR_ID}; // All air
@@ -1152,7 +1168,7 @@ public class ChunkTracker extends StoredObject {
         final int[] entryJavaIds = new int[layer0.size()];
         for (int i = 0; i < entryJavaIds.length; i++) {
             final int javaId = blockStateRewriter.javaId(layer0.idByIndex(i));
-            entryJavaIds[i] = javaId != -1 ? javaId : ProtocolConstants.JAVA_AIR_ID;
+            entryJavaIds[i] = this.lightBlockState(layer0.idByIndex(i), javaId != -1 ? javaId : ProtocolConstants.JAVA_AIR_ID);
         }
         if (layer0.size() == 1 && blockPalettes.size() == 1) {
             return entryJavaIds;

@@ -9,6 +9,7 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonNull;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParseException;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.io.IOException;
@@ -1016,6 +1017,20 @@ public final class JsonUiProgram {
         return textureId(basename + (jpeg ? ".jpg" : ".png"));
     }
 
+    private JsonObject textureMetadata(final String texture) {
+        final byte[] metadata = this.textureFiles.get(textureBasename(texture) + ".json");
+        if (metadata == null) {
+            return null;
+        }
+        try {
+            final JsonElement parsed = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8));
+            return parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
+        } catch (final JsonParseException malformed) {
+            // Optional slicing metadata must not suppress a valid image or its entire screen.
+            return null;
+        }
+    }
+
     private static String textureBasename(final String path) {
         return path.replaceAll("\\.(png|jpg|tga)$", "");
     }
@@ -1361,18 +1376,14 @@ public final class JsonUiProgram {
                     }
                 } else if (!texture.isEmpty() && safePath(texture)) {
                     node.addProperty("texture", JsonUiProgram.this.resolvedTextureId(texture));
-                    final byte[] metadata = JsonUiProgram.this.textureFiles.get(textureBasename(texture) + ".json");
-                    if (metadata != null) {
-                        final JsonElement parsed = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8));
-                        if (parsed.isJsonObject()) {
-                            final JsonObject properties = parsed.getAsJsonObject();
-                            if (properties.has("meta") && !properties.get("meta").isJsonNull()) {
-                                node.add("aseprite", UiAsepriteMetadata.resolve(properties));
-                            } else {
-                                for (final String property : List.of("nineslice_size", "base_size")) {
-                                    if (properties.has(property)) {
-                                        node.add(property, properties.get(property));
-                                    }
+                    final JsonObject properties = JsonUiProgram.this.textureMetadata(texture);
+                    if (properties != null) {
+                        if (properties.has("meta") && !properties.get("meta").isJsonNull()) {
+                            node.add("aseprite", UiAsepriteMetadata.resolve(properties));
+                        } else {
+                            for (final String property : List.of("nineslice_size", "base_size")) {
+                                if (properties.has(property)) {
+                                    node.add(property, properties.get(property));
                                 }
                             }
                         }
