@@ -61,7 +61,8 @@ if (stackAnvilMavenRepo.present) {
     configurations.configureEach {
         withDependencies { declaredDependencies ->
             def upstreamCubeConverter = declaredDependencies.find {
-                it.group == "com.github.oryxel1" && it.name == "CubeConverter"
+                (it.group == "com.github.oryxel1" && it.name == "CubeConverter") ||
+                        (it.group == "com.github.oryxel1.CubeConverter" && it.name == "vv-json")
             }
             if (upstreamCubeConverter != null) {
                 declaredDependencies.remove(upstreamCubeConverter)
@@ -128,8 +129,8 @@ dependencies {
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:6.1.3"
 
     compileOnly "org.yaml:snakeyaml:2.7"
-    compileOnly "com.google.guava:guava:33.7.2-jre"
-    compileOnly "io.netty:netty-handler:4.2.19.Final"
+    compileOnly "com.google.guava:guava:33.8.0-jre"
+    compileOnly "io.netty:netty-handler:4.2.20.Final"
     compileOnly "com.google.code.gson:gson:2.15.0"
     compileOnly "org.cloudburstmc.netty:netty-transport-raknet:2.0.0.CR4-20260921.144528-1"
     compileOnly "org.cloudburstmc.netty:netty-transport-nethernet:2.0.0.CR4-20260921.144528-1"
@@ -161,15 +162,15 @@ dependencies {
     implementation "commons-io:commons-io:2.20.0"
     api "com.vdurmont:semver4j:3.1.0"
     api "com.mojang:brigadier:1.3.10"
-    api "at.yawk.lz4:lz4-java:1.12.1"
-    api("com.github.oryxel1:CubeConverter:8a7b73a8ed") {
+    api "at.yawk.lz4:lz4-java:1.13.0"
+    api("com.github.oryxel1.CubeConverter:vv-json:1.3.0") {
         transitive = false
     }
     api("org.redlance.mochafloats:runtime:6.1.0") {
         exclude group: "io.netty"
     }
 
-    toolImplementation "org.jsoup:jsoup:1.23.2"
+    toolImplementation "org.jsoup:jsoup:1.24.1"
     toolImplementation "org.ow2.asm:asm-tree:9.11.1"
     toolImplementation "net.lenni0451.commons:asm:1.9.2"
 
