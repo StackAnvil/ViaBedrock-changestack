@@ -46,6 +46,7 @@ import net.raphimc.viabedrock.protocol.model.BlockProperties;
 import net.raphimc.viabedrock.protocol.model.CustomBlockStates;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockModel;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockTextures;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.NativeBlockCollision;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
@@ -169,6 +170,7 @@ public class BlockStateRewriter implements StorableObject {
             final List<Integer> carriers = CustomBlockResourceRewriter.availableStates();
             final Map<Integer, CustomBlockVisual> visuals = new LinkedHashMap<>();
             final Map<VisualKey, Integer> sharedVisuals = new HashMap<>();
+            final CustomBlockTextures textures = new CustomBlockTextures(resourcePackStorage);
             final List<BedrockBlockState> orderedCustomStates = customBlockStates.stream()
                     .sorted(Comparator.comparing(BlockState::toBlockStateString)).toList();
             int exhaustedStates = 0;
@@ -180,7 +182,7 @@ public class BlockStateRewriter implements StorableObject {
                     }
                     // Continue checking shared visuals after capacity is reached.
                     final int carrier = carriers.get(Math.min(visuals.size(), carriers.size() - 1));
-                    final CustomBlockVisual visual = CustomBlockModel.compile(resourcePackStorage, customState.toBlockStateString(), carrier, components);
+                    final CustomBlockVisual visual = CustomBlockModel.compile(resourcePackStorage, textures, customState.toBlockStateString(), carrier, components);
                     if (visual != null) {
                         final VisualKey key = new VisualKey(visual.textures(),
                                 visual.modelJson().replace("viabedrock:block/custom/slot_" + carrier, "viabedrock:block/custom/slot"),

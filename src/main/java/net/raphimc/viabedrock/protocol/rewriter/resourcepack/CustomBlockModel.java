@@ -36,6 +36,11 @@ public final class CustomBlockModel {
     }
 
     public static CustomBlockVisual compile(final ResourcePackStorage storage, final String state, final int javaState, final CompoundTag components) {
+        return compile(storage, new CustomBlockTextures(storage), state, javaState, components);
+    }
+
+    public static CustomBlockVisual compile(final ResourcePackStorage storage, final CustomBlockTextures textures, final String state,
+                                            final int javaState, final CompoundTag components) {
         final Tag geometryTag = components.get("minecraft:geometry");
         String geometry = geometryTag instanceof StringTag name ? name.getValue()
                 : geometryTag instanceof CompoundTag details && details.get("identifier") instanceof StringTag name ? name.getValue() : "";
@@ -87,7 +92,7 @@ public final class CustomBlockModel {
             if (!List.of("opaque", "alpha_test", "alpha_test_single_sided", "blend").contains(method)) {
                 return null;
             }
-            final var image = CustomBlockResourceRewriter.terrainTexture(storage, texture.getValue());
+            final var image = textures.get(texture.getValue());
             final String vanillaTexture = image == null ? CustomBlockResourceRewriter.vanillaTexture(texture.getValue()) : null;
             if (image == null && vanillaTexture == null) {
                 return null;
@@ -96,14 +101,14 @@ public final class CustomBlockModel {
             textureBindings.put(binding, texture.getValue());
             textureMethods.put(binding, method);
             textureIds.put(direction, image == null ? vanillaTexture : "viabedrock:block/custom/slot_" + javaState + '/' + binding);
-            visibleSprites.put(textureIds.get(direction), CustomBlockResourceRewriter.hasVisiblePixels(image, method));
+            visibleSprites.put(textureIds.get(direction), textures.hasVisiblePixels(image, method));
             directionMethods.put(direction, method);
             final float exponent = material.get("ambient_occlusion") instanceof NumberTag value ? value.asFloat() : 1F;
             if (!Float.isFinite(exponent) || exponent < 0F || exponent > 10F) {
                 return null;
             }
             faceLighting.put(face, new CustomBlockLighting(exponent, !(material.get("face_dimming") instanceof NumberTag value) || value.asInt() != 0));
-            opaque &= method.equals("opaque") || !method.equals("blend") && CustomBlockResourceRewriter.hasOpaquePixels(image);
+            opaque &= method.equals("opaque") || !method.equals("blend") && textures.hasOpaquePixels(image);
             ao |= exponent != 0F;
             if (method.equals("blend") || renderMethod.equals("opaque")) {
                 renderMethod = method;

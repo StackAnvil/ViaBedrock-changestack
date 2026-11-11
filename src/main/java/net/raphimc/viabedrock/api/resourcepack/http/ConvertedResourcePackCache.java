@@ -314,6 +314,9 @@ public class ConvertedResourcePackCache {
 
     private static String fingerprint(final ResourcePackStorage storage, final String conversionVersion) {
         final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom(), conversionVersion));
+        if (!storage.getCustomBlockVisuals().isEmpty()) {
+            identity.append("\nshared-custom-block-textures:1");
+        }
         identity.append("\nbase-game:").append(storage.getBaseGameVersion());
         identity.append("\nui:").append(JsonUiProgram.builtinIdentity());
         storage.getCustomBlockVisuals().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
