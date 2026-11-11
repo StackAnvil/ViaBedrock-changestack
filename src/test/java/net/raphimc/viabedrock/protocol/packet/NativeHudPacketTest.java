@@ -17,6 +17,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,9 @@ import java.util.UUID;
 import java.util.logging.Logger;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
+import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
+import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
+import net.raphimc.viabedrock.protocol.storage.ScoreboardTracker;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -40,6 +44,31 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class NativeHudPacketTest {
+
+    @Test
+    void oversizedSidebarSnapshotsClearTheNativePresentationWithoutRejectingOrdinaryScores() {
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        when(user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
+        final var channels = new ChannelStorage();
+        doReturn(channels).when(user).get(ChannelStorage.class);
+        final var tracker = new ScoreboardTracker();
+        doReturn(tracker).when(user).get(ScoreboardTracker.class);
+        final var objective = mock(ScoreboardObjective.class);
+        when(objective.sidebarRows()).thenReturn(Collections.nCopies(1025, new ScoreboardUi.Row("Row", 0)));
+        tracker.addObjective("active", objective);
+        tracker.setSidebar("active", "Title");
+        final var packet = mock(PacketWrapper.class);
+        try (var wrappers = mockStatic(PacketWrapper.class)) {
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(packet);
+            HudPackets.sendNativeScoreboard(user);
+            wrappers.verifyNoInteractions();
+            channels.addChannels(List.of(NativeHudMessage.SCOREBOARD_CHANNEL));
+            HudPackets.sendNativeScoreboard(user);
+            verify(packet).write(Types.STRING, NativeHudMessage.SCOREBOARD_CHANNEL);
+            verify(packet).write(NativeHudMessage.TYPE, new NativeHudMessage("", true, NativeHudMessage.ANIMATION_LIFETIME));
+            assertSame(objective, tracker.getObjective("active"));
+        }
+    }
 
     @Test
     void negotiatesActionbarSeparatelyAndFlattensTextObjectsBeforeNativeDispatch() throws Exception {

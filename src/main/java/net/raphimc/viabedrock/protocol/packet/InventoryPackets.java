@@ -378,9 +378,11 @@ public final class InventoryPackets {
         final var scene = (form instanceof ActionForm || nativeCustom) && resourcePackStorage.isLoadedOnJavaClient()
                 ? resourcePackStorage.getServerFormUi().resolve(
                         JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject()) : null;
-        if (scene != null && (nativeCustom || wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CHANNEL))) {
+        final String nativeChannel = nativeCustom ? NativeFormMessage.CUSTOM_CHANNEL
+                : scene != null && ServerFormUi.usesProgram(scene) ? NativeFormMessage.PROGRAM_CHANNEL : NativeFormMessage.CHANNEL;
+        if (scene != null && wrapper.user().get(ChannelStorage.class).hasChannel(nativeChannel)) {
             wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
-            wrapper.write(Types.STRING, nativeCustom ? NativeFormMessage.CUSTOM_CHANNEL : NativeFormMessage.CHANNEL);
+            wrapper.write(Types.STRING, nativeChannel);
             wrapper.write(NativeFormMessage.TYPE,
                     new NativeFormMessage(id, ServerFormUi.transport(scene)));
             if (form instanceof ActionForm) {
@@ -1331,7 +1333,8 @@ public final class InventoryPackets {
                         return;
                     }
 
-                    if (form instanceof CustomForm && payload.getBoolean("fallback", false)) {
+                    if ((form instanceof CustomForm || form instanceof ActionForm) && payload.getBoolean("fallback", false)) {
+                        inventoryTracker.setCurrentFormTextLimits(List.of());
                         wrapper.cancel();
                         final Dialog dialog = createFormDialog(wrapper.user(), formId, form, null);
                         final PacketWrapper fallback = PacketWrapper.create(ClientboundPackets26_3.SHOW_DIALOG, wrapper.user());

@@ -26,6 +26,7 @@ import net.raphimc.viabedrock.api.model.NativeFormMessage;
 public final class ServerFormUi {
 
     public static final int MAX_BUTTONS = 1024;
+    private static final int MAX_EXPANDED_BYTES = 16 << 20;
     private static final Set<String> CUSTOM_TYPES = Set.of("label", "header", "divider", "toggle", "input", "slider", "step_slider", "dropdown");
     private final JsonUiProgram program;
     private final boolean customized;
@@ -149,6 +150,13 @@ public final class ServerFormUi {
         final JsonArray missing = new JsonArray();
         resolution.missingTemplates().forEach(missing::add);
         scene.add("missing_templates", missing);
+        final int expandedBytes = scene.toString().getBytes(StandardCharsets.UTF_8).length;
+        if (expandedBytes > MAX_EXPANDED_BYTES) {
+            throw new IllegalArgumentException("UI scene exceeds the local expansion limit");
+        }
+        if (!custom && expandedBytes > NativeFormMessage.MAX_PAYLOAD_BYTES) {
+            scene.add("program", this.export(form, resolution.requiredDefinitions()));
+        }
         if (transport(scene).getBytes(StandardCharsets.UTF_8).length > NativeFormMessage.MAX_PAYLOAD_BYTES) {
             throw new IllegalArgumentException("UI scene exceeds the payload limit");
         }
@@ -226,14 +234,22 @@ public final class ServerFormUi {
         return List.copyOf(limits);
     }
 
-    /** Custom-form clients rebuild the root from the retained program and input state. */
+    /** Large action forms require separate negotiation from the original resolved-scene renderer. */
+    public static boolean usesProgram(final JsonObject scene) {
+        return scene.has("format") && scene.get("format").getAsInt() == 1 && scene.has("program");
+    }
+
+    /** Program clients rebuild the root locally; the wire budget stays unchanged. */
     public static String transport(final JsonObject scene) {
-        if (!scene.has("format") || scene.get("format").getAsInt() != 2) {
+        if ((!scene.has("format") || scene.get("format").getAsInt() != 2) && !usesProgram(scene)) {
             return scene.toString();
         }
         final JsonObject message = new JsonObject();
         scene.entrySet().stream().filter(entry -> !entry.getKey().equals("root"))
                 .forEach(entry -> message.add(entry.getKey(), entry.getValue()));
+        if (usesProgram(scene)) {
+            message.addProperty("format", 3);
+        }
         return message.toString();
     }
 

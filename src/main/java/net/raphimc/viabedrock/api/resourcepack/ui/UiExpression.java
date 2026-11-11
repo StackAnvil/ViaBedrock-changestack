@@ -207,12 +207,16 @@ public final class UiExpression {
                 }
                 yield arithmetic(numeric(left) / numeric(right), left, right);
             }
-            case "<" -> new JsonPrimitive(numeric(left) < numeric(right));
-            case ">" -> new JsonPrimitive(numeric(left) > numeric(right));
-            case "<=" -> new JsonPrimitive(numeric(left) <= numeric(right));
-            case ">=" -> new JsonPrimitive(numeric(left) >= numeric(right));
+            case "<" -> new JsonPrimitive(isString(left) && isString(right) ? stringOrder(left, right) < 0 : numeric(left) < numeric(right));
+            case ">" -> new JsonPrimitive(isString(left) && isString(right) ? stringOrder(left, right) > 0 : numeric(left) > numeric(right));
+            case "<=" -> new JsonPrimitive(isString(left) && isString(right) ? stringOrder(left, right) <= 0 : numeric(left) <= numeric(right));
+            case ">=" -> new JsonPrimitive(isString(left) && isString(right) ? stringOrder(left, right) >= 0 : numeric(left) >= numeric(right));
             default -> throw new IllegalArgumentException("Unsupported UI operator");
         };
+    }
+
+    private static int stringOrder(final JsonElement left, final JsonElement right) {
+        return Arrays.compareUnsigned(text(left).getBytes(StandardCharsets.UTF_8), text(right).getBytes(StandardCharsets.UTF_8));
     }
 
     /**

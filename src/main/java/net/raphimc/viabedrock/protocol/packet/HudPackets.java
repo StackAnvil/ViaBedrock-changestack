@@ -43,6 +43,8 @@ import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudRootUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.util.*;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -77,6 +79,24 @@ public final class HudPackets {
     static void sendNativeRoot(final UserConnection user) {
         updateBossBarPresentation(user);
         sendNativeRoot(user, false);
+        sendNativeScoreboard(user);
+    }
+
+    static void sendNativeScoreboard(final UserConnection user) {
+        if (user.getProtocolInfo().getClientState() != State.PLAY
+                || !user.get(ChannelStorage.class).hasChannel(NativeHudMessage.SCOREBOARD_CHANNEL)) {
+            return;
+        }
+        final ScoreboardTracker tracker = user.get(ScoreboardTracker.class);
+        final ScoreboardObjective sidebar = tracker == null ? null : tracker.sidebar();
+        final var rows = sidebar == null ? List.<ScoreboardUi.Row>of() : sidebar.sidebarRows();
+        final var scene = sidebar == null || rows.size() > ServerFormUi.MAX_BUTTONS ? null : new ScoreboardUi(tracker.sidebarTitle(), rows)
+                .resolve(user.get(ResourcePackStorage.class).getJsonUiProgram());
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        packet.write(Types.STRING, NativeHudMessage.SCOREBOARD_CHANNEL);
+        packet.write(NativeHudMessage.TYPE, new NativeHudMessage(scene == null ? "" : scene.toString(), true,
+                NativeHudMessage.ANIMATION_LIFETIME));
+        packet.send(BedrockProtocol.class);
     }
 
     private static void sendNativeRoot(final UserConnection user, final boolean onlyChanged) {
@@ -85,7 +105,9 @@ public final class HudPackets {
             return;
         }
         final NativeHudBossBars bossBars = user.get(NativeHudBossBars.class);
-        final var root = new HudRootUi(bossBars == null ? List.of() : bossBars.names())
+        final var bars = bossBars == null ? List.<NativeHudBossBars.Bar>of() : bossBars.bars();
+        final var root = new HudRootUi(bars.stream().map(NativeHudBossBars.Bar::name).toList(),
+                bars.stream().map(NativeHudBossBars.Bar::progress).toList())
                 .resolve(user.get(ResourcePackStorage.class).getJsonUiProgram());
         final String scene = root == null ? "" : root.toString();
         if (bossBars != null && !bossBars.retainRoot(scene) && onlyChanged) {
@@ -389,7 +411,11 @@ public final class HudPackets {
             }
             wrapper.write(Types.STRING, objectiveName); // objective name
 
+            if (displaySlot.equals("sidebar")) {
+                scoreboardTracker.setSidebar(objectiveName, displayName);
+            }
             if (objectiveName.isEmpty()) {
+                sendNativeScoreboard(wrapper.user());
                 return;
             }
 
@@ -410,6 +436,7 @@ public final class HudPackets {
                     newObjective ? ObjectiveAction.ADD : ObjectiveAction.CHANGE,
                     title, displaySlot.equals("sidebar"));
             scoreboardObjective.send(BedrockProtocol.class);
+            sendNativeScoreboard(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_SCORE, null, wrapper -> {
             wrapper.cancel();
@@ -472,6 +499,7 @@ public final class HudPackets {
                     }
                 }
             }
+            sendNativeScoreboard(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_SCOREBOARD_IDENTITY, null, wrapper -> {
             wrapper.cancel();
@@ -519,13 +547,17 @@ public final class HudPackets {
                     default -> throw new IllegalStateException("Unhandled ScoreboardIdentityPacketType: " + action);
                 }
             }
+            sendNativeScoreboard(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_OBJECTIVE, ClientboundPackets26_3.SET_OBJECTIVE, new PacketHandlers() {
             @Override
             protected void register() {
                 map(BedrockTypes.STRING, Types.STRING); // objective name
                 create(Types.BYTE, (byte) ObjectiveAction.REMOVE.ordinal()); // mode
-                handler(wrapper -> wrapper.user().get(ScoreboardTracker.class).removeObjective(wrapper.get(Types.STRING, 0)));
+                handler(wrapper -> {
+                    wrapper.user().get(ScoreboardTracker.class).removeObjective(wrapper.get(Types.STRING, 0));
+                    sendNativeScoreboard(wrapper.user());
+                });
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.BOSS_EVENT, null, wrapper -> {
@@ -576,6 +608,7 @@ public final class HudPackets {
                         if (entity.hasBossBar()) {
                             sendJavaBossEvent(user, entity, BossEventOperationType.UPDATE_PROGRESS, bar);
                         }
+                        sendNativeRoot(user, true);
                     }
                     return;
                 }

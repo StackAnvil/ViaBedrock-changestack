@@ -111,6 +111,36 @@ class HudRootUiTest {
         assertNotNull(new HudRootUi().resolve(program), "Authored decorations remain without boss bars");
     }
 
+    @Test
+    void anAuthoredBossGridReplacesTheJavaBarWhileUnchangedGridsRetainIt() {
+        final var nativeFiles = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[{"boss_health_grid@hud.boss_health_grid":{}}]},
+                 "boss_health_grid":{"type":"grid","grid_dimension_binding":"#boss_grid_dimension",
+                   "grid_item_template":"hud.ordinary","collection_name":"boss_bars"},
+                 "ordinary":{"type":"label","text":"#bossName","bindings":[{"binding_name":"#bossName",
+                   "binding_type":"collection","binding_collection_name":"boss_bars"}]}}
+                """));
+        final var accepted = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","boss_health_grid":{"grid_item_template":"hud.authored"},
+                 "authored":{"type":"panel","controls":[{"name@hud.ordinary":{}},
+                   {"bar":{"type":"image","texture":"textures/ui/custom_bar","clip_direction":"left","bindings":[
+                   {"binding_type":"collection","binding_collection_name":"boss_bars","binding_name":"#progress_percentage",
+                     "binding_name_override":"#clip_ratio"}]}}]}}
+                """));
+        final var names = List.of("Capture the objective");
+        assertEquals(List.of(true), HudRootUi.bossBarVisibility(new JsonUiProgram(nativeFiles, List.of()), names));
+        final var program = new JsonUiProgram(nativeFiles, List.of(accepted));
+        final var root = new HudRootUi(names, List.of(0.25F)).resolve(program);
+        assertNotNull(root);
+        assertEquals(List.of(0.75F), visuals(root.getAsJsonObject("root")).stream()
+                .filter(node -> node.get("type").getAsString().equals("image"))
+                .map(node -> node.get("clip_ratio").getAsFloat()).toList());
+        assertEquals(List.of("Capture the objective"), visuals(root.getAsJsonObject("root")).stream()
+                .filter(node -> node.get("type").getAsString().equals("label"))
+                .map(node -> node.get("text").getAsString()).toList());
+        assertEquals(List.of(false), HudRootUi.bossBarVisibility(program, names));
+    }
+
     private static byte[] bytes(final String json) {
         return json.getBytes(StandardCharsets.UTF_8);
     }

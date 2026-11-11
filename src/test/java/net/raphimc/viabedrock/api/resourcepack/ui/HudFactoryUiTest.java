@@ -1,0 +1,52 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2026 RK_01/RaphiMC and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.api.resourcepack.ui;
+
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class HudFactoryUiTest {
+
+    @Test
+    void screenBackgroundFactoriesPresentImagesWhileRoutingTextStaysHidden() {
+        final var program = new JsonUiProgram(List.of(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","hud_screen":{"type":"screen","$screen_bg_content":"hud.background","$screen_content":"hud.root_panel"},
+                 "background":{"type":"panel","factory":{"name":"hud_actionbar_text_factory",
+                   "control_ids":{"hud_actionbar_text":"hud.image"}}},
+                 "image":{"type":"image","texture":"textures/ui/crosshair","ignored":"(not ($actionbar_text = 'route.crosshair'))"},
+                 "root_panel":{"type":"panel","factory":{"name":"hud_actionbar_text_factory",
+                   "control_ids":{"hud_actionbar_text":"hud.label"}}},
+                 "label":{"type":"label","text":"$actionbar_text","$visible|default":true,
+                   "variables":[{"requires":"(($actionbar_text > 'route.') and ($actionbar_text < 'route/'))","$visible":false}],
+                   "visible":"$visible"}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var routed = new HudActionbarUi("route.crosshair").resolve(program);
+        assertNotNull(routed);
+        final var visuals = new ArrayList<JsonObject>();
+        collect(routed.getAsJsonObject("root"), visuals);
+        assertEquals(List.of("image"), visuals.stream().map(node -> node.get("type").getAsString()).toList());
+        assertTrue(visuals.getFirst().has("texture"));
+        final var ordinary = new HudActionbarUi("Ordinary message").resolve(program);
+        visuals.clear();
+        collect(ordinary.getAsJsonObject("root"), visuals);
+        assertEquals(List.of("Ordinary message"), visuals.stream().map(node -> node.get("text").getAsString()).toList());
+    }
+
+    private static void collect(final JsonObject node, final List<JsonObject> result) {
+        if (node.get("type").getAsString().equals("label") || node.get("type").getAsString().equals("image")) {
+            result.add(node);
+        }
+        for (final var child : node.getAsJsonArray("children")) {
+            collect(child.getAsJsonObject(), result);
+        }
+    }
+
+}

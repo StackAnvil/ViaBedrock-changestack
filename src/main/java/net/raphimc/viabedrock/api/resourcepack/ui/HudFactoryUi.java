@@ -44,7 +44,7 @@ public abstract class HudFactoryUi implements UiBindings {
     }
 
     private JsonObject resolveScene(final JsonUiProgram program) {
-        final JsonUiProgram.Resolution resolution = program.resolveFactory("hud.root_panel", this.factoryName, this);
+        final JsonUiProgram.Resolution resolution = program.resolveHudFactory(this.factoryName, this);
         final JsonObject root = this.factoryBranches(resolution.root());
         if (root == null || !resolution.missingTemplates().isEmpty()) {
             return null;

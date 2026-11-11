@@ -73,6 +73,38 @@ class ServerFormUiTest {
     }
 
     @Test
+    void repeatedRowsUseRetainedProgramsAndRebuildWithOriginalOrdinals() {
+        final String ui = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"grid","collection_name":"form_buttons","grid_item_template":"server_form.row"},
+                 "row":{"type":"button","$pressed_button_name":"button.form_button_click","controls":[
+                   {"caption":{"type":"label","text":"#form_button_text"}},
+                   {"decoration":{"type":"label","visible":false,"text":"DECORATION"}}]}}
+                """.replace("DECORATION", "x".repeat(8192));
+        final String[] labels = new String[160];
+        for (int index = 0; index < labels.length; index++) {
+            labels[index] = "Response " + index;
+        }
+        final JsonObject form = form(labels);
+        final JsonObject scene = new ServerFormUi(List.of(definitions(ui))).resolve(form);
+        assertNotNull(scene);
+        assertTrue(ServerFormUi.usesProgram(scene));
+        assertTrue(scene.toString().getBytes(StandardCharsets.UTF_8).length > 1 << 20);
+        final String transport = ServerFormUi.transport(scene);
+        assertTrue(transport.getBytes(StandardCharsets.UTF_8).length < 1 << 20);
+        final JsonObject message = JsonParser.parseString(transport).getAsJsonObject();
+        assertEquals(3, message.get("format").getAsInt());
+        assertFalse(message.has("root"));
+        final JsonObject program = message.getAsJsonObject("program");
+        final JsonObject rebuilt = ServerFormUi.fromProgram(program).resolve(program.getAsJsonObject("form"));
+        assertNotNull(rebuilt);
+        assertEquals(scene.get("root"), rebuilt.get("root"));
+        assertEquals("Response 159", ServerFormUi.presentation(rebuilt).buttons().get(159));
+        assertEquals(159, rebuilt.getAsJsonObject("root").getAsJsonArray("children").get(159)
+                .getAsJsonObject().get("action").getAsInt());
+    }
+
+    @Test
     void indexedButtonsUseTheirParentsDeclaredCollectionInsideAnUnrelatedFactory() {
         final var ui = new ServerFormUi(List.of(definitions("""
                 {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},

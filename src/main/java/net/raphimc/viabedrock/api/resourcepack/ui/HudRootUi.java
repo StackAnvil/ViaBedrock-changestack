@@ -33,10 +33,23 @@ public final class HudRootUi extends HudFactoryUi {
     }
 
     public HudRootUi(final List<String> bossNames) {
+        this(bossNames, Collections.nCopies(bossNames.size(), 1F));
+    }
+
+    public HudRootUi(final List<String> bossNames, final List<Float> progress) {
         super("", "", controller(bossNames));
+        if (progress.size() != bossNames.size()) {
+            throw new IllegalArgumentException("Boss bar progress must match its names");
+        }
         final List<Map<String, JsonElement>> rows = new ArrayList<>();
-        for (final String name : bossNames.subList(0, Math.min(bossNames.size(), MAX_BOSS_BARS))) {
-            rows.add(Map.of("#bossName", new JsonPrimitive(name), "#bar_visible", new JsonPrimitive(true)));
+        for (int index = 0; index < Math.min(bossNames.size(), MAX_BOSS_BARS); index++) {
+            final float value = progress.get(index);
+            if (!Float.isFinite(value)) {
+                throw new IllegalArgumentException("Invalid boss bar progress");
+            }
+            // Native filled_progress_bar binds this value directly to the fraction clipped off the image.
+            rows.add(Map.of("#bossName", new JsonPrimitive(bossNames.get(index)), "#bar_visible", new JsonPrimitive(true),
+                    "#progress_percentage", new JsonPrimitive(1F - Math.clamp(value, 0F, 1F))));
         }
         this.bossBars = List.copyOf(rows);
     }
@@ -89,13 +102,36 @@ public final class HudRootUi extends HudFactoryUi {
             if (cells == null || cells.size() != bossNames.size()) {
                 return visible;
             }
+            final JsonObject decorations = new HudRootUi(bossNames).resolve(program);
+            final JsonObject presented = decorations == null ? null : bossGrid(decorations.getAsJsonObject("root"));
+            final JsonArray presentedCells = presented == null ? null : presented.getAsJsonArray("children");
             for (int i = 0; i < cells.size(); i++) {
-                visible.set(i, drawsContent(cells.get(i).getAsJsonObject()));
+                final boolean authored = presentedCells != null && presentedCells.size() == cells.size()
+                        && drawsContent(presentedCells.get(i).getAsJsonObject());
+                visible.set(i, !authored && drawsContent(cells.get(i).getAsJsonObject()));
             }
         } catch (final RuntimeException unsupported) {
             Collections.fill(visible, true);
         }
         return visible;
+    }
+
+    /** The decoration selector includes the native boss grid only when an accepted pack replaces its presentation. */
+    private static JsonObject bossGrid(final JsonObject node) {
+        final String name = node.has("name") ? node.get("name").getAsString() : "";
+        if (name.equals("boss_health_grid") || name.equals("hud.boss_health_grid")) {
+            return node;
+        }
+        final JsonArray children = node.getAsJsonArray("children");
+        if (children != null) {
+            for (final JsonElement child : children) {
+                final JsonObject found = bossGrid(child.getAsJsonObject());
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static boolean drawsContent(final JsonObject node) {

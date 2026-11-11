@@ -14,6 +14,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class UiExpressionTest {
 
     @Test
+    void stringRangesSelectRoutingTextWithoutNumericCoercion() {
+        final var values = Map.<String, JsonElement>of("$text", new JsonPrimitive("route.crosshair.1"));
+        assertTrue(UiExpression.evaluate("(($text > 'route.') and ($text < 'route/'))", values).getAsBoolean());
+        assertTrue(UiExpression.evaluate("('route.' <= 'route.')", values).getAsBoolean());
+        assertTrue(UiExpression.evaluate("('route/' >= 'route/')", values).getAsBoolean());
+        assertFalse(UiExpression.evaluate("('route.' > 'route.')", values).getAsBoolean());
+        assertFalse(UiExpression.evaluate("('Hello' > 'route.')", values).getAsBoolean());
+        assertTrue(UiExpression.evaluate("(10 > 2)", values).getAsBoolean());
+    }
+
+    @Test
     void nestedCollectionConditionsAndDataSlicingPreservePayloadBoundaries() {
         final Map<String, JsonElement> values = Map.of("#payload", new JsonPrimitive("``````````Amber`Blue`Green"),
                 "$flag", new JsonPrimitive("Amber"), "#using_gamepad", new JsonPrimitive(false));

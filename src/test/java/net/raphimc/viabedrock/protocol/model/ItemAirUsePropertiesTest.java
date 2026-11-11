@@ -31,4 +31,19 @@ final class ItemAirUsePropertiesTest {
         assertTrue(ItemAirUseProperties.NONE.withComponentData(trigger, true).retainsAirUse());
     }
 
+    @Test
+    void shooterReleaseSurvivesOmittedUpdatesWithoutRetainingAirRepeats() {
+        final CompoundTag shooter = new CompoundTag();
+        shooter.put("minecraft:shooter", new CompoundTag());
+        final var properties = ItemAirUseProperties.NONE.withComponentData(shooter, true);
+        assertTrue(properties.releaseOnStop());
+        assertTrue(properties.withComponentData(new CompoundTag(), true).releaseOnStop());
+        assertFalse(properties.retainsAirUse());
+        assertFalse(ItemAirUseProperties.NONE.withComponentData(shooter, false).releaseOnStop());
+        final CompoundTag projectile = new CompoundTag();
+        projectile.put("minecraft:projectile", new CompoundTag());
+        assertFalse(ItemAirUseProperties.NONE.withComponentData(projectile, true).releaseOnStop());
+        assertFalse(ItemAirUseProperties.legacyConstructor("minecraft:ender_pearl").releaseOnStop());
+    }
+
 }

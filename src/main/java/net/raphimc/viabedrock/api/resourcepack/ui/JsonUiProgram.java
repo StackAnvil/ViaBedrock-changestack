@@ -374,6 +374,40 @@ public final class JsonUiProgram {
         return templateCopy(this.nativeTemplates.get(name));
     }
 
+    /** Event factories can live in the HUD screen's background as well as its ordinary content. */
+    public Resolution resolveHudFactory(final String factory, final UiBindings bindings) {
+        final Session session = new Session(bindings);
+        final JsonObject host = this.template("hud.hud_screen", session.requiredDefinitions);
+        if (host == null) {
+            return this.resolveFactory("hud.root_panel", factory, bindings);
+        }
+        final Map<String, JsonElement> values = new HashMap<>(session.initial);
+        declarations(host, values);
+        final JsonArray controls = new JsonArray();
+        for (final String key : List.of("$screen_bg_content", "$screen_content")) {
+            final String reference = UiExpression.text(resolveValue(new JsonPrimitive(key), values, 0));
+            if (reference.isEmpty()) {
+                continue;
+            }
+            final JsonObject branch = this.factoryBranch(reference, new JsonObject(), values,
+                    factory, session.requiredDefinitions, new int[1], 0);
+            if (branch != null) {
+                final JsonObject control = new JsonObject();
+                control.add(reference, branch);
+                controls.add(control);
+            }
+        }
+        if (controls.isEmpty()) {
+            return this.resolveFactory("hud.root_panel", factory, bindings);
+        }
+        // Screen entrance/exit animations belong to the HUD screen, not to each new event factory instance.
+        final JsonObject selected = new JsonObject();
+        selected.addProperty("type", "panel");
+        selected.add("controls", controls);
+        final JsonObject root = session.expand("hud.factory_content", selected, values, null, null, 0);
+        return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
+    }
+
     /** Selects authored factory hosts before expansion, so unrelated HUD collections need no controller data. */
     public Resolution resolveFactory(final String reference, final String factory, final UiBindings bindings) {
         final Session session = new Session(bindings);

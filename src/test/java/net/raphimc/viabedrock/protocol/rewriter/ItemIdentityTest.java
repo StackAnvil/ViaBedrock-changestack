@@ -47,10 +47,12 @@ class ItemIdentityTest {
     @Test
     void replacesAirContinuationMetadataWithoutMutatingThePreviousStack() {
         final CompoundTag projectile = ItemDataRewriter.withBedrockItemData(null, "probe:shared_carrier",
-                ItemAnimationData.EMPTY, STACK, true);
+                ItemAnimationData.EMPTY, STACK, true, true);
         final CompoundTag ordinary = ItemDataRewriter.withBedrockItemData(projectile, "probe:shared_carrier",
                 ItemAnimationData.EMPTY, STACK, false);
         assertTrue(projectile.getBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG));
+        assertTrue(projectile.getBoolean(ItemDataRewriter.BEDROCK_USE_RELEASE_TAG));
+        assertFalse(ordinary.getBoolean(ItemDataRewriter.BEDROCK_USE_RELEASE_TAG));
         assertFalse(ordinary.getBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG));
         assertTrue(ordinary.contains(ItemDataRewriter.BEDROCK_AIR_USE_TAG));
     }

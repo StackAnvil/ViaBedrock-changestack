@@ -45,6 +45,51 @@ import static org.mockito.Mockito.*;
 
 class ModalFormTransitionTest {
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void actionProgramsRequireTheirOwnCapabilityAndOtherwiseUseOrdinaryControls(final boolean programClient) throws Exception {
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeFormMessage.CHANNEL));
+        if (programClient) {
+            channels.addChannels(List.of(NativeFormMessage.PROGRAM_CHANNEL));
+        }
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        final var packs = spy(new ResourcePackStorage(List.of()));
+        doReturn(true).when(packs).isLoadedOnJavaClient();
+        final var forms = mock(ServerFormUi.class);
+        doReturn(forms).when(packs).getServerFormUi();
+        when(forms.resolve(any())).thenReturn(JsonParser.parseString("""
+                {"format":1,"root":{"type":"button","action":0,"children":[{"type":"label","text":"First"}]},"program":{"form":{}},
+                 "fallback":{"title":"Choices","content":"Body","buttons":[{"text":"First"}]}}
+                """).getAsJsonObject());
+        when(user.get(ResourcePackStorage.class)).thenReturn(packs);
+        final var input = Unpooled.buffer();
+        try (var packets = mockStatic(PacketFactory.class)) {
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 17);
+            BedrockTypes.STRING.write(input, """
+                    {"type":"form","title":"Choices","content":"Body","buttons":[{"text":"First"}]}
+                    """);
+            final var request = new PacketWrapperImpl(100, input, user);
+            InventoryPackets.handleModalFormRequest(request);
+            assertEquals(17, inventory.getCurrentForm().leftInt());
+            if (programClient) {
+                assertEquals(NativeFormMessage.PROGRAM_CHANNEL, request.get(Types.STRING, 0));
+                final var scene = JsonParser.parseString(request.get(NativeFormMessage.TYPE, 0).scene()).getAsJsonObject();
+                assertEquals(3, scene.get("format").getAsInt());
+                assertFalse(scene.has("root"));
+            } else {
+                final var dialog = DialogSerializer.V1_21_6.getDirectCodec().deserialize(
+                        NbtConverter_v1_21_5.INSTANCE, request.get(Types.TRUSTED_COMPOUND_TAG_HOLDER, 0).value()).get();
+                assertEquals("First", ((MultiActionDialog) dialog).getActions().get(0).getLabel().asUnformattedString());
+            }
+        } finally {
+            input.release();
+        }
+    }
+
     @Test
     void rawtextStoryFormUsesAcceptedTranslationsWithoutChangingItsResponseShape() throws Exception {
         final var user = mock(UserConnection.class);

@@ -1,0 +1,74 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2026 RK_01/RaphiMC and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.api.resourcepack.ui;
+
+import com.viaversion.viaversion.libs.gson.JsonElement;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** The sidebar controller supplies raw names to authored bindings before text formatting. */
+public final class ScoreboardUi extends HudFactoryUi {
+
+    private static final String PLAYERS = "scoreboard_players";
+    private final List<Map<String, JsonElement>> rows;
+
+    public ScoreboardUi(final String title, final List<Row> rows) {
+        super("", "", Map.of("#objective_sidebar_name", new JsonPrimitive(title),
+                "#scoreboard_sidebar_size", new JsonPrimitive(rows.size())));
+        if (rows.size() > ServerFormUi.MAX_BUTTONS) {
+            throw new IllegalArgumentException("Too many sidebar rows");
+        }
+        this.rows = rows.stream().map(row -> Map.<String, JsonElement>of(
+                "#player_name_sidebar", new JsonPrimitive(row.name()),
+                "#player_score_sidebar", new JsonPrimitive(row.score()))).toList();
+    }
+
+    @Override
+    public JsonObject resolve(final JsonUiProgram program) {
+        try {
+            if (!program.customizes("ui/scoreboards.json")) {
+                return null;
+            }
+            final var resolution = program.resolve("scoreboard.scoreboard_sidebar", this);
+            if (resolution.root() == null || !resolution.missingTemplates().isEmpty()) {
+                return null;
+            }
+            final JsonObject scene = new JsonObject();
+            scene.addProperty("format", 1);
+            scene.add("root", resolution.root());
+            return scene.toString().getBytes(StandardCharsets.UTF_8).length <= JsonUiProgram.MAX_PAYLOAD_BYTES ? scene : null;
+        } catch (final RuntimeException unsupported) {
+            return null;
+        }
+    }
+
+    @Override
+    public boolean ownsCollection(final String name) {
+        return PLAYERS.equals(name);
+    }
+
+    @Override
+    public Collection collection(final String name, final Scope parent) {
+        return PLAYERS.equals(name) ? new Collection(this.rows, this.globals()) : super.collection(name, parent);
+    }
+
+    @Override
+    public Map<String, JsonElement> bindings(final Scope scope) {
+        if (scope == null || !PLAYERS.equals(scope.collection()) || scope.index() < 0 || scope.index() >= this.rows.size()) {
+            return super.bindings(scope);
+        }
+        final Map<String, JsonElement> values = new HashMap<>(this.globals());
+        values.putAll(this.rows.get(scope.index()));
+        return values;
+    }
+
+    public record Row(String name, int score) { }
+
+}

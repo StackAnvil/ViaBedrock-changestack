@@ -11,12 +11,16 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import java.util.Set;
 
 /** Native item predicates that retain air-only input after an admitted use. */
-public record ItemAirUseProperties(boolean throwableItem, boolean useableItem) {
+public record ItemAirUseProperties(boolean throwableItem, boolean useableItem, boolean releaseOnStop) {
 
     public static final ItemAirUseProperties NONE = new ItemAirUseProperties(false, false);
     private static final Set<String> LEGACY_THROWABLES = Set.of(
             "minecraft:egg", "minecraft:ender_pearl", "minecraft:ender_eye", "minecraft:experience_bottle",
             "minecraft:trident", "minecraft:splash_potion", "minecraft:lingering_potion");
+
+    public ItemAirUseProperties(final boolean throwableItem, final boolean useableItem) {
+        this(throwableItem, useableItem, false);
+    }
 
     public static ItemAirUseProperties legacyConstructor(final String identifier) {
         return LEGACY_THROWABLES.contains(identifier) ? new ItemAirUseProperties(true, false) : NONE;
@@ -42,7 +46,8 @@ public record ItemAirUseProperties(boolean throwableItem, boolean useableItem) {
             return this;
         }
         return new ItemAirUseProperties(this.throwableItem || components.get("minecraft:throwable") instanceof CompoundTag,
-                this.useableItem || components.get("minecraft:legacy_trigger_on_use") instanceof CompoundTag);
+                this.useableItem || components.get("minecraft:legacy_trigger_on_use") instanceof CompoundTag,
+                this.releaseOnStop || components.get("minecraft:shooter") instanceof CompoundTag);
     }
 
     public boolean retainsAirUse() {
