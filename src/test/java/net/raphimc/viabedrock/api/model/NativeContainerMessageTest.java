@@ -17,7 +17,8 @@ class NativeContainerMessageTest {
     @Test
     void roundTripsNegotiatedMenuFamiliesAndUnicodeWithoutInventorySnapshots() {
         for (final var kind : ContainerUi.Kind.values()) {
-            final var message = new NativeContainerMessage(7, Long.MAX_VALUE, kind, "§aTitle 😀", "{\"definitions\":{}}", kind.initialData());
+            final var message = new NativeContainerMessage(7, Long.MAX_VALUE, kind, "§aTitle 😀", "{\"definitions\":{}}", kind.initialData(),
+                    slots(kind));
             final var buffer = Unpooled.buffer();
             try {
                 NativeContainerMessage.WORKSTATIONS_TYPE.write(buffer, message);
@@ -32,7 +33,7 @@ class NativeContainerMessageTest {
     @Test
     void rejectsAdditionalFamiliesBeforeWritingToOlderChannels() {
         for (final var kind : ContainerUi.Kind.values()) {
-            final var message = new NativeContainerMessage(7, 1, kind, "", "{}", kind.initialData());
+            final var message = new NativeContainerMessage(7, 1, kind, "", "{}", kind.initialData(), slots(kind));
             for (final var entry : Map.of(1, NativeContainerMessage.TYPE, 2, NativeContainerMessage.CURRENT_TYPE,
                     3, NativeContainerMessage.FAMILIES_TYPE).entrySet()) {
                 final var codec = entry.getValue();
@@ -50,6 +51,30 @@ class NativeContainerMessageTest {
                 }
             }
         }
+    }
+
+    @Test
+    void logicalFamilyCarriesItsMetadataSizeWithinBounds() {
+        final var message = new NativeContainerMessage(6, 3, ContainerUi.Kind.LOGICAL_CHEST, "cc_custom*eggwars_shop", "{}", List.of(), 549);
+        final var buffer = Unpooled.buffer();
+        try {
+            NativeContainerMessage.FAMILIES_TYPE.write(buffer, message);
+            final var read = NativeContainerMessage.FAMILIES_TYPE.read(buffer);
+            assertEquals(549, read.containerSlots());
+            assertEquals(ContainerUi.Kind.LOGICAL_CHEST, read.kind());
+        } finally {
+            buffer.release();
+        }
+        for (final int size : new int[] {-1, 27, 54, ContainerUi.Kind.MAX_LOGICAL_SLOTS + 1}) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> new NativeContainerMessage(6, 3, ContainerUi.Kind.LOGICAL_CHEST, "", "{}", List.of(), size));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> new NativeContainerMessage(6, 3, ContainerUi.Kind.CHEST_3_ROWS, "", "{}", List.of(), 549));
+    }
+
+    private static int slots(final ContainerUi.Kind kind) {
+        return kind.logical() ? 126 : kind.containerSlots();
     }
 
     @Test

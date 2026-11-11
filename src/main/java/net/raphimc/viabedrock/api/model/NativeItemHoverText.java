@@ -13,12 +13,18 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 /** The executed native custom-name/lore branch, without guessed default item localization. */
 public final class NativeItemHoverText {
 
+    public static final String RETAINED_TEXT_TAG = "viabedrock:hover_text";
     private static final int MAX_TEXT = 32768;
 
     private NativeItemHoverText() { }
 
     /** Null means the retained inputs require an unsupported native formatter branch. */
     public static String custom(final boolean empty, final CompoundTag data) {
+        return custom(empty, data, null);
+    }
+
+    /** Additional stack fields are admitted only with their definition-owned description. */
+    public static String custom(final boolean empty, final CompoundTag data, final Description description) {
         if (empty) {
             return "";
         }
@@ -26,7 +32,8 @@ public final class NativeItemHoverText {
             return null;
         }
         for (final String key : data.keySet()) {
-            if (!key.equals("display") && !key.equals("minecraft:item_lock")) {
+            if (!key.equals("display") && !key.equals("minecraft:item_lock")
+                    && !(description != null && (key.equals("ench") || key.equals("customColor")))) {
                 return null;
             }
         }
@@ -45,7 +52,15 @@ public final class NativeItemHoverText {
         if (name.length() > MAX_TEXT) {
             return null;
         }
-        final StringBuilder text = new StringBuilder("§o§f").append(name).append("§r");
+        final String color = description == null ? "§f" : description.nameColor();
+        final String sections = description == null ? "" : description.beforeLore();
+        if (color == null || sections == null || color.length() > 16 || sections.length() > MAX_TEXT) {
+            return null;
+        }
+        final StringBuilder text = new StringBuilder("§o").append(color).append(name).append("§r").append(sections);
+        if (text.length() > MAX_TEXT) {
+            return null;
+        }
         if (display.get("Lore") instanceof final ListTag<?> lore) {
             if (lore.size() > 256) {
                 return null;
@@ -102,5 +117,8 @@ public final class NativeItemHoverText {
             return value;
         }
     }
+
+    /** Definition-owned name color and sections before lore, resolved against the current language. */
+    public record Description(String nameColor, String beforeLore) { }
 
 }

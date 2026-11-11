@@ -42,7 +42,7 @@ final class BuiltinItemDescriptions {
         };
     }
 
-    private static String enchantments(final CompoundTag data, final Function<String, String> translate) {
+    static String enchantments(final CompoundTag data, final Function<String, String> translate) {
         if (data == null || !(data.get("ench") instanceof ListTag<?> entries)) {
             return "";
         }

@@ -54,7 +54,8 @@ public final class NativeContainerLegacyActions implements NativeContainerUiStat
 
     public static NativeContainerLegacyActions create(final UserConnection user, final NativeContainerMessage message) {
         final Container menu = user.get(InventoryTracker.class).getCurrentContainer();
-        if (user.get(GameSessionStorage.class).isInventoryServerAuthoritative()
+        // Logical slots need the server-authoritative request backend; legacy transactions have no logical source.
+        if (user.get(GameSessionStorage.class).isInventoryServerAuthoritative() || message.kind().logical()
                 || !NativeStorageContainers.matches(menu, message.kind())
                 || Byte.toUnsignedInt(menu.javaContainerId()) != message.menuId()) {
             return null;

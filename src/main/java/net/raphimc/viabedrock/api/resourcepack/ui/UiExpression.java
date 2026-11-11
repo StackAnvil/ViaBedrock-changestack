@@ -20,7 +20,8 @@ public final class UiExpression {
     private static final int MAX_STRING_BYTES = 1 << 20;
     private static final Pattern INTEGER_PREFIX = Pattern.compile("^[\\t\\n\\r ]*[+-]?[0-9]+");
     private static final Pattern FLOAT_VALUE = Pattern.compile("[+-]?(?:[0-9]+\\.[0-9]*|[0-9]*\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
-    private static final Pattern STRING_PREFIX = Pattern.compile("%\\.[0-9]{1,5}s");
+    /** A printf string conversion: optional zero flag, minimum width and byte precision. */
+    private static final Pattern STRING_FORMAT = Pattern.compile("%(0?)([0-9]{1,5})?(?:\\.([0-9]{1,5}))?s");
 
     private final String input;
     private final Function<String, JsonElement> values;
@@ -109,7 +110,10 @@ public final class UiExpression {
         if (this.take('(')) {
             final JsonElement value = this.expression(0);
             this.space();
-            if (!this.take(')')) {
+            // The end of the expression closes every open group. The CubeCraft EggWars shop hides its
+            // cannot-afford button with "((not (#hover_text = '')) and (#inventory_stack_count = '')",
+            // and the native client shows that button only on priced rows.
+            if (!this.take(')') && this.offset < this.input.length()) {
                 throw new IllegalArgumentException("Unclosed UI expression");
             }
             return value;
@@ -194,8 +198,8 @@ public final class UiExpression {
                     : numeric(left) == numeric(right));
             case "+" -> strings ? generated(text(left) + text(right)) : arithmetic(numeric(left) + numeric(right), left, right);
             case "-" -> strings ? generated(isString(left) && isString(right) ? text(left).replace(text(right), "") : text(left)) : arithmetic(numeric(left) - numeric(right), left, right);
-            case "*" -> isString(left) && STRING_PREFIX.matcher(text(left)).matches()
-                    ? truncate(text(right), Integer.parseInt(text(left).substring(2, text(left).length() - 1)))
+            case "*" -> isString(left) && STRING_FORMAT.matcher(text(left)).matches()
+                    ? format(text(left), text(right))
                     : isString(left) ? new JsonPrimitive("") : isString(right) ? left : arithmetic(numeric(left) * numeric(right), left, right);
             case "/" -> {
                 if (isString(left) || isString(right)) {
@@ -211,9 +215,24 @@ public final class UiExpression {
         };
     }
 
-    private static JsonElement truncate(final String value, final int count) {
-        final byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        return generated(new String(Arrays.copyOf(bytes, Math.min(count, bytes.length)), StandardCharsets.UTF_8));
+    /**
+     * Formats one string like printf: the precision keeps at most that many UTF-8 bytes, then the width pads on the
+     * left to that many bytes. A value at least as wide stays unchanged, which packs test with
+     * {@code ('%0700s' * #text) = #text}.
+     */
+    private static JsonElement format(final String format, final String value) {
+        final var matcher = STRING_FORMAT.matcher(format);
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Unsupported UI string format");
+        }
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        if (matcher.group(3) != null) {
+            bytes = Arrays.copyOf(bytes, Math.min(Integer.parseInt(matcher.group(3)), bytes.length));
+        }
+        final String text = new String(bytes, StandardCharsets.UTF_8);
+        final int width = matcher.group(2) == null ? 0 : Integer.parseInt(matcher.group(2));
+        final int padding = width - bytes.length;
+        return generated(padding > 0 ? (matcher.group(1).isEmpty() ? " " : "0").repeat(padding) + text : text);
     }
 
     /** Native string operators feed their output back into the unquoted-value parser. */

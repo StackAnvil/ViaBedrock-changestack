@@ -53,4 +53,23 @@ final class NativeItemHoverTextTest {
         assertNull(NativeItemHoverText.custom(false, tag));
     }
 
+    @Test
+    void keepsDefinitionSectionsBeforeLoreAndRequiresThemForEnchantedOrDyedStacks() {
+        final var tag = new CompoundTag();
+        final var display = new CompoundTag();
+        display.putString("Name", "Title");
+        final var lore = new ListTag<>(StringTag.class);
+        lore.add(new StringTag("Details"));
+        display.put("Lore", lore);
+        tag.put("display", display);
+        tag.put("ench", new ListTag<>(CompoundTag.class));
+        tag.putInt("customColor", 65280);
+        assertNull(NativeItemHoverText.custom(false, tag));
+        final var description = new NativeItemHoverText.Description("§b", "\n§r§9Protection IV§r§r\n§9+3 Armor§r\n\nDyed");
+        assertEquals("§o§bTitle§r\n§r§9Protection IV§r§r\n§9+3 Armor§r\n\nDyed\n§5§oDetails",
+                NativeItemHoverText.custom(false, tag, description));
+        tag.put("Trim", new CompoundTag());
+        assertNull(NativeItemHoverText.custom(false, tag, description));
+    }
+
 }

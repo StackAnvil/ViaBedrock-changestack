@@ -19,17 +19,21 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import java.nio.charset.StandardCharsets;
 
+import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonNull;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.FormText;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
+import net.raphimc.viabedrock.api.model.NativeContainerItems;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ByteArrayTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
@@ -379,6 +383,9 @@ public final class InventoryPackets {
             wrapper.write(Types.STRING, nativeCustom ? NativeFormMessage.CUSTOM_CHANNEL : NativeFormMessage.CHANNEL);
             wrapper.write(NativeFormMessage.TYPE,
                     new NativeFormMessage(id, ServerFormUi.transport(scene)));
+            if (form instanceof ActionForm) {
+                inventoryTracker.setCurrentFormTextLimits(ServerFormUi.actionTextLimits(scene));
+            }
             return;
         }
         final var presentation = scene == null || nativeCustom ? null
@@ -395,6 +402,42 @@ public final class InventoryPackets {
                                         .serialize(
                                                 NbtConverter_v1_21_5.INSTANCE, dialog)
                                         .get())); // dialog data
+    }
+
+    /**
+     * Returns the JSON response for presented action-form text values, or null for a mismatched payload. An optional
+     * {@code text_set} byte per value marks fields that never gained focus or text: native clients send those as
+     * {@code null}, and every other field as its string, including an empty one.
+     */
+    static String actionTextResponse(final CompoundTag payload, final List<Integer> limits) {
+        if (limits.isEmpty() || payload.contains("button_id") || payload.contains("exit")
+                || !(payload.get("text_values") instanceof ListTag<?> values) || values.size() != limits.size()) {
+            return null;
+        }
+        final byte[] set;
+        if (payload.contains("text_set")) {
+            if (!(payload.get("text_set") instanceof ByteArrayTag flags) || flags.getValue().length != values.size()) {
+                return null;
+            }
+            set = flags.getValue();
+        } else {
+            set = null;
+        }
+        final JsonArray response = new JsonArray();
+        for (int index = 0; index < values.size(); index++) {
+            if (!(values.get(index) instanceof StringTag value) || value.getValue().length() > limits.get(index)) {
+                return null;
+            }
+            if (set != null && set[index] != 1) {
+                if (set[index] != 0 || !value.getValue().isEmpty()) {
+                    return null;
+                }
+                response.add(JsonNull.INSTANCE);
+            } else {
+                response.add(value.getValue());
+            }
+        }
+        return response.toString();
     }
 
     public static void register(final BedrockProtocol protocol) {
@@ -503,6 +546,7 @@ public final class InventoryPackets {
                             && blockEntity.tag().contains("pairlead")) {
                         size = 54;
                     }
+                    final int logicalSize = screenType == ContainerType.CONTAINER ? logicalContainerSize(containerEntity) : -1;
                     final String defaultTitle = defaultContainerTitle(screenType, blockTag, size);
                     final ContainerTitle openingTitle = containerTitle(wrapper.user(), screenType, containerEntity, blockEntity, defaultTitle);
                     final TextComponent title = openingTitle.caption();
@@ -522,8 +566,9 @@ public final class InventoryPackets {
                             return;
                         }
                         case CONTAINER ->
-                        container =
-                                        new ChestContainer(
+                        container = logicalSize > 0
+                                        ? ChestContainer.logical(wrapper.user(), containerId, title, logicalSize)
+                                        : new ChestContainer(
                                                 wrapper.user(), containerId, type, title,
                                                 containerPosition, size);
                         case MINECART_CHEST, CHEST_BOAT ->
@@ -651,7 +696,7 @@ public final class InventoryPackets {
                     }
 
                     wrapper.write(Types.VAR_INT, (int) containerId); // container id
-                    final int javaMenuId = screenType == ContainerType.CONTAINER && size == 54
+                    final int javaMenuId = screenType == ContainerType.CONTAINER && container.javaSize() == 54
                                     ? BedrockProtocol.MAPPINGS.getJavaMenuId(
                                             "minecraft:generic_9x6")
                                     : BedrockProtocol.MAPPINGS
@@ -667,7 +712,9 @@ public final class InventoryPackets {
                         wrapper.cancel();
                         NativeCookingUiState.sendOpening(wrapper.user(), openingTitle.presentation());
                     } else {
-                        sendNativeContainerPresentation(wrapper, nativeContainerKind(screenType, blockTag, container.size()), openingTitle.presentation());
+                        sendNativeContainerPresentation(wrapper, container instanceof ChestContainer chest && chest.logical()
+                                ? ContainerUi.Kind.LOGICAL_CHEST
+                                : nativeContainerKind(screenType, blockTag, container.size()), openingTitle.presentation());
                     }
                 });
         protocol.registerClientbound(
@@ -773,6 +820,11 @@ public final class InventoryPackets {
                                     wrapper, inventoryTracker.getInventoryContainer());
                             return;
                         }
+                        if (container instanceof CraftingTableContainer table && slot >= 32 && slot <= 40) {
+                            table.refreshOutput();
+                            wrapper.cancel();
+                            return;
+                        }
                         if (container.type() == ContainerType.HUD
                                 && ((slot >= 28 && slot <= 31) || slot == 50)) {
                             inventoryTracker.getInventoryContainer().refreshCraftingOutput();
@@ -790,6 +842,7 @@ public final class InventoryPackets {
                         if ((container.type() == ContainerType.HUD && slot == 0) || bundleOnCursor) { // cursor item
                             wrapper.setPacketType(ClientboundPackets26_3.SET_CURSOR_ITEM);
                         } else {
+                            PacketFactory.sendNativeContainerItems(wrapper.user(), container);
                             if (container.javaSlot(slot) < 0) {
                                 wrapper.cancel();
                                 return;
@@ -1287,7 +1340,22 @@ public final class InventoryPackets {
                         fallback.send(BedrockProtocol.class);
                         return;
                     }
+                    final List<Integer> textLimits = inventoryTracker.getCurrentFormTextLimits();
                     inventoryTracker.setCurrentForm(null);
+                    if (form instanceof ActionForm && payload.contains("text_values")) {
+                        // A native action form submits its authored text values as a JSON string array.
+                        final String response = actionTextResponse(payload, textLimits);
+                        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
+                        wrapper.write(Types.BOOLEAN, response != null); // has response
+                        if (response != null) {
+                            wrapper.write(BedrockTypes.STRING, response + '\n'); // response
+                        }
+                        wrapper.write(Types.BOOLEAN, response == null); // has cancel reason
+                        if (response == null) {
+                            wrapper.write(Types.BYTE, (byte) ModalFormCancelReason.UserClosed.getValue()); // cancel reason
+                        }
+                        return;
+                    }
                     if (payload.contains("exit") && payload.getBoolean("exit")) {
                         wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
                         wrapper.write(Types.BOOLEAN, false); // has response
@@ -1489,6 +1557,19 @@ public final class InventoryPackets {
         return new ContainerTitle(new TranslationComponent(fallback), fallback, true);
     }
 
+    /**
+     * The native client sizes an actor's generic container from its CONTAINER_SIZE metadata. A size above every Java
+     * chest menu becomes a logical container; smaller sizes keep the existing chest handling.
+     */
+    static int logicalContainerSize(final Entity actor) {
+        final var data = actor == null ? null : actor.entityData().get(ActorDataIds.CONTAINER_SIZE);
+        if (data == null || data.dataType() != EntityDataTypesBedrock.INT || !(data.value() instanceof Integer size)
+                || size < ContainerUi.Kind.MIN_LOGICAL_SLOTS || size > ContainerUi.Kind.MAX_LOGICAL_SLOTS) {
+            return -1;
+        }
+        return size;
+    }
+
     private static String actorTitle(final Entity actor, final ActorDataIds field) {
         final var data = actor.entityData().get(field);
         return data != null && data.dataType() == EntityDataTypesBedrock.STRING && data.value() instanceof String value ? value : "";
@@ -1528,6 +1609,11 @@ public final class InventoryPackets {
         final boolean nativeActions = !workstations && channels.hasChannel(NativeContainerMessage.CURRENT_CHANNEL)
                 && channels.hasChannel(net.raphimc.viabedrock.api.model.NativeContainerStatus.CHANNEL)
                 && NativeStorageContainers.matches(wrapper.user().get(InventoryTracker.class).getCurrentContainer(), kind);
+        // A logical container presents its high slots only through the item channel and count-one actions.
+        if (kind.logical() && (!families || !nativeActions || !channels.hasChannel(NativeContainerItems.CHANNEL)
+                || !wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative())) {
+            return;
+        }
         if (!workstations && !families && !nativeActions && !channels.hasChannel(NativeContainerMessage.CHANNEL)) {
             return;
         }
@@ -1542,7 +1628,9 @@ public final class InventoryPackets {
                 || Byte.toUnsignedInt(container.javaContainerId()) != wrapper.get(Types.VAR_INT, 0))) {
             return;
         }
-        final var message = nativeActions ? state.prepareActions(wrapper.get(Types.VAR_INT, 0), kind, title, ui,
+        final int containerSlots = kind.logical() ? wrapper.user().get(InventoryTracker.class).getCurrentContainer().size()
+                : kind.containerSlots();
+        final var message = nativeActions ? state.prepareActions(wrapper.get(Types.VAR_INT, 0), kind, containerSlots, title, ui,
                 value -> wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()
                         ? net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(wrapper.user(), value)
                         : net.raphimc.viabedrock.api.model.container.NativeContainerLegacyActions.create(wrapper.user(), value))
@@ -1558,6 +1646,9 @@ public final class InventoryPackets {
         presentation.write(workstations ? NativeContainerMessage.WORKSTATIONS_TYPE : families ? NativeContainerMessage.FAMILIES_TYPE
                 : nativeActions ? NativeContainerMessage.CURRENT_TYPE : NativeContainerMessage.TYPE, message);
         presentation.send(BedrockProtocol.class);
+        if (kind.logical()) {
+            PacketFactory.sendNativeContainerItems(wrapper.user(), wrapper.user().get(InventoryTracker.class).getCurrentContainer());
+        }
     }
 
     private static List<Integer> nativeContainerData(final Container container) {

@@ -8,12 +8,22 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.List;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
+import net.raphimc.viabedrock.api.model.NativeContainerItems;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class NativeContainerUiStateTest {
+
+    @BeforeAll
+    static void initializeStructuredDataKeys() throws ClassNotFoundException {
+        // Item codecs need the structured data keys before VersionedTypes initializes.
+        Class.forName(StructuredDataKey.class.getName());
+    }
 
     @Test
     void staleActionsCannotRetireTheCurrentPresentationOrAuthorizeAnEmptyScope() {
@@ -76,6 +86,50 @@ final class NativeContainerUiStateTest {
         assertNotNull(next);
         assertTrue(next.sequence() > first.sequence());
         assertEquals(List.of(400, 19, 20), first.data());
+    }
+
+    @Test
+    void logicalItemsResetOnceThenCarryOnlyChangedFullSlots() {
+        final var program = ContainerUi.fromProgram(JsonParser.parseString("""
+                {"definitions":{
+                  "chest.small_chest_screen":{"parent":"","value":{"$screen_content":"chest.small_chest_panel"}},
+                  "chest.small_chest_panel":{"parent":"","value":{"type":"panel"}}
+                }}
+                """).getAsJsonObject());
+        final var actions = mock(NativeContainerUiState.Actions.class);
+        when(actions.current()).thenReturn(true);
+        final var state = new NativeContainerUiState();
+        final var title = new ContainerUi.Title("cc_custom*eggwars_shop", false);
+        assertNull(state.prepare(6, ContainerUi.Kind.LOGICAL_CHEST, title, program, List.of()));
+        final var message = state.prepareActions(6, ContainerUi.Kind.LOGICAL_CHEST, 549, title, program, value -> actions);
+        assertNotNull(message);
+        assertEquals(549, message.containerSlots());
+        final BedrockItem[] items = BedrockItem.emptyArray(549);
+        items[0] = item(3);
+        items[487] = item(1);
+        final var reset = state.publishItems(6, items, slot -> null);
+        assertEquals(1, reset.size());
+        assertTrue(reset.getFirst().reset());
+        assertEquals(List.of(0, 487), reset.getFirst().entries().stream().map(NativeContainerItems.Entry::slot).toList());
+        assertEquals(message.sequence(), reset.getFirst().sequence());
+        assertTrue(state.publishItems(6, items, slot -> null).isEmpty());
+        items[487] = BedrockItem.empty();
+        final var delta = state.publishItems(6, items, slot -> null);
+        assertFalse(delta.getFirst().reset());
+        assertEquals(List.of(487), delta.getFirst().entries().stream().map(NativeContainerItems.Entry::slot).toList());
+        assertTrue(state.publishItems(7, items, slot -> null).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> state.publishItems(6, BedrockItem.emptyArray(54), slot -> null));
+        when(actions.current()).thenReturn(false);
+        assertTrue(state.publishItems(6, items, slot -> null).isEmpty());
+        when(actions.current()).thenReturn(true);
+        state.clearActions();
+        assertTrue(state.publishItems(6, items, slot -> null).isEmpty());
+    }
+
+    private static BedrockItem item(final int amount) {
+        final var item = new BedrockItem(1);
+        item.setAmount(amount);
+        return item;
     }
 
     private static NativeContainerAction action(final long sequence, final NativeContainerAction.Mode mode) {

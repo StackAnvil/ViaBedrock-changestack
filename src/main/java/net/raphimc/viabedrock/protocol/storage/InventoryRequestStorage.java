@@ -17,11 +17,13 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 
@@ -123,6 +125,36 @@ public final class InventoryRequestStorage {
         }
     }
 
+    /**
+     * Resolves a response slot byte to the container slot it reports, or -1. A logical container can share one byte
+     * among several slots. This request's own prediction then selects the one slot it changed under that byte, so
+     * the response never updates a different slot through a truncated index.
+     */
+    public int responseSlot(final Container container, final FullContainerName name, final int requestSlot) {
+        if (!container.ownsBedrockSlot(name, requestSlot)) {
+            return -1;
+        }
+        final int direct = container.slotFromRequest(requestSlot);
+        if (direct >= 0 || !(container instanceof ChestContainer chest) || !chest.logical() || this.prediction == null) {
+            return direct;
+        }
+        int match = -1;
+        for (final ContainerPrediction snapshot : this.prediction.containers()) {
+            if (snapshot.owner() != container) {
+                continue;
+            }
+            for (final int slot : chest.requestSlotAliases(requestSlot)) {
+                if (!snapshot.before().getItem(slot).equals(snapshot.after().getItem(slot))) {
+                    if (match >= 0 && match != slot) {
+                        return -1;
+                    }
+                    match = slot;
+                }
+            }
+        }
+        return match;
+    }
+
     public BedrockItem predictedItem(final Container target, final int slot) {
         if (this.prediction == null) {
             throw new IllegalStateException("Inventory request prediction has not been captured");
@@ -176,9 +208,9 @@ public final class InventoryRequestStorage {
             for (final var slotInfo : containerInfo.slots()) {
                 final int requestSlot = Byte.toUnsignedInt(slotInfo.slot());
                 final Container container = tracker.getContainerFromName(containerInfo.containerName(), requestSlot);
-                if (container != null && container.ownsBedrockSlot(containerInfo.containerName(), requestSlot)
-                        && this.acceptsResponse(tracker, container, container.slotFromRequest(requestSlot))) {
-                    reported.computeIfAbsent(container, key -> new HashSet<>()).add(container.slotFromRequest(requestSlot));
+                final int slot = container == null ? -1 : this.responseSlot(container, containerInfo.containerName(), requestSlot);
+                if (slot >= 0 && this.acceptsResponse(tracker, container, slot)) {
+                    reported.computeIfAbsent(container, key -> new HashSet<>()).add(slot);
                 }
             }
         }

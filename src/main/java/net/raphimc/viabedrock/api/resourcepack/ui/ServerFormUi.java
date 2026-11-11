@@ -107,6 +107,19 @@ public final class ServerFormUi {
         final JsonObject scene = new JsonObject();
         scene.addProperty("format", custom ? 2 : 1);
         scene.add("root", root);
+        if (!custom) {
+            final JsonArray textInputs = bindings.actionTextInputs();
+            if (textInputs.isEmpty()) {
+                removeActionTextControls(root);
+            } else {
+                for (final JsonElement input : textInputs) {
+                    final JsonObject entry = input.getAsJsonObject();
+                    final String placeholder = actionTextPlaceholder(root, entry.get("index").getAsInt());
+                    entry.addProperty("placeholder", placeholder == null ? "" : placeholder);
+                }
+                scene.add("text_inputs", textInputs);
+            }
+        }
         if (custom) {
             scene.add("inputs", bindings.inputs());
             scene.add("values", bindings.state.deepCopy());
@@ -140,6 +153,77 @@ public final class ServerFormUi {
             throw new IllegalArgumentException("UI scene exceeds the payload limit");
         }
         return scene;
+    }
+
+    /** Without one unambiguous submitted value, action-form edit boxes and submit controls stay inert. */
+    private static void removeActionTextControls(final JsonObject node) {
+        if ("edit_box".equals(string(node, "type"))) {
+            node.remove("input");
+        }
+        if ("submit".equals(string(node, "command"))) {
+            node.remove("command");
+        }
+        if (node.has("children")) {
+            for (final JsonElement child : node.getAsJsonArray("children")) {
+                removeActionTextControls(child.getAsJsonObject());
+            }
+        }
+    }
+
+    /** The authored placeholder label text of the edit box that holds an action-form text value. */
+    private static String actionTextPlaceholder(final JsonObject node, final int index) {
+        if ("edit_box".equals(string(node, "type")) && node.has("input")
+                && node.getAsJsonObject("input").get("index").getAsInt() == index) {
+            final JsonObject label = descendant(node, string(node, "place_holder_control"));
+            return label == null ? "" : string(label, "text");
+        }
+        if (node.has("children")) {
+            for (final JsonElement child : node.getAsJsonArray("children")) {
+                final String placeholder = actionTextPlaceholder(child.getAsJsonObject(), index);
+                if (placeholder != null) {
+                    return placeholder;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static JsonObject descendant(final JsonObject node, final String name) {
+        if (name.isEmpty() || !node.has("children")) {
+            return null;
+        }
+        for (final JsonElement entry : node.getAsJsonArray("children")) {
+            final JsonObject child = entry.getAsJsonObject();
+            if (name.equals(string(child, "name"))) {
+                return child;
+            }
+            final JsonObject found = descendant(child, name);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The length limit of each submitted action-form text value, in response order. An empty list means that the
+     * action form responds only with button ordinals.
+     */
+    public static List<Integer> actionTextLimits(final JsonObject scene) {
+        if (scene == null || !scene.has("text_inputs")) {
+            return List.of();
+        }
+        final JsonArray inputs = scene.getAsJsonArray("text_inputs");
+        final List<Integer> limits = new ArrayList<>();
+        for (int index = 0; index < inputs.size(); index++) {
+            final JsonObject input = inputs.get(index).getAsJsonObject();
+            final int maxLength = input.get("max_length").getAsInt();
+            if (input.get("index").getAsInt() != index || maxLength < 0 || maxLength > FormBindings.MAX_ACTION_TEXT_LENGTH) {
+                throw new IllegalArgumentException("Invalid action form text inputs");
+            }
+            limits.add(maxLength);
+        }
+        return List.copyOf(limits);
     }
 
     /** Custom-form clients rebuild the root from the retained program and input state. */

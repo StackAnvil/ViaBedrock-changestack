@@ -51,6 +51,16 @@ public class HudContainer extends InventoryRedirectContainer {
     }
 
     @Override
+    public boolean ownsBedrockSlot(final FullContainerName name, final int slot) {
+        // Responses still reconcile grid slots that have no Java slot while no table is open.
+        try {
+            return name.equals(this.getFullContainerName(slot));
+        } catch (final IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    @Override
     public int bedrockSlot(final int javaSlot) {
         return javaSlot == 0 ? 50 : javaSlot + 27;
     }
@@ -71,6 +81,8 @@ public class HudContainer extends InventoryRedirectContainer {
         }
         if (slot >= 28 && slot <= 31) {
             return slot - 27;
+        } else if (slot >= 32 && slot <= 40) {
+            return -1; // The workbench grid has no player menu slot; the open table owns it.
         } else {
             return super.javaSlot(slot);
         }

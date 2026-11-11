@@ -619,4 +619,68 @@ class ServerFormUiTest {
         assertEquals(java.util.Set.of(0), ServerFormUi.presentation(scene).buttons().keySet());
     }
 
+    private static String searchForm(final boolean editBox, final boolean secondEditBox) {
+        final String box = """
+                {"%s":{"type":"edit_box","max_length":40,"text_edit_box_grid_collection_name":"custom_form",
+                  "place_holder_control":"hint","controls":[{"hint":{"type":"label","text":"search..."}}]}},
+                """;
+        return """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"stack_panel","controls":[%s%s
+                   {"submit":{"type":"button","$pressed_button_name":"button.submit_custom_form",
+                     "bindings":[{"binding_name":"#submit_button_visible","binding_name_override":"#visible"}]}},
+                   {"rows":{"type":"grid","grid_dimensions":[1,2],"factory":{"control_name":"server_form.row"}}}]},
+                 "row":{"type":"button","$pressed_button_name":"button.form_button_click"}}
+                """.formatted(editBox ? box.formatted("search") : "", secondEditBox ? box.formatted("other") : "");
+    }
+
+    private static JsonObject named(final JsonObject node, final String name) {
+        if (name.equals(JsonUiProgram.string(node, "name"))) {
+            return node;
+        }
+        if (node.has("children")) {
+            for (final JsonElement child : node.getAsJsonArray("children")) {
+                final JsonObject found = named(child.getAsJsonObject(), name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void actionFormSearchBoxSubmitsItsTextWhileRowsKeepButtonOrdinals() {
+        final var scene = new ServerFormUi(List.of(definitions(searchForm(true, false)))).resolve(form("One", "Two"));
+        assertNotNull(scene);
+        assertEquals(JsonParser.parseString("[{\"index\":0,\"max_length\":40,\"placeholder\":\"search...\"}]"), scene.get("text_inputs"));
+        assertEquals(List.of(40), ServerFormUi.actionTextLimits(scene));
+        final JsonObject root = scene.getAsJsonObject("root");
+        assertEquals(JsonParser.parseString("{\"index\":0,\"type\":\"input\"}"), named(root, "search").get("input"));
+        final JsonObject submit = named(root, "submit");
+        assertEquals("submit", submit.get("command").getAsString());
+        assertTrue(submit.get("visible").getAsBoolean());
+        assertFalse(submit.has("action"));
+        final JsonObject rows = named(root, "rows");
+        final JsonArray cells = rows.getAsJsonArray("children");
+        assertEquals(0, cells.get(0).getAsJsonObject().get("action").getAsInt());
+        assertEquals(1, cells.get(1).getAsJsonObject().get("action").getAsInt());
+    }
+
+    @Test
+    void actionFormSubmitControlStaysInertWithoutOneUnambiguousTextValue() {
+        for (final boolean duplicate : List.of(false, true)) {
+            final var scene = new ServerFormUi(List.of(definitions(searchForm(duplicate, duplicate)))).resolve(form("One"));
+            assertNotNull(scene);
+            assertFalse(scene.has("text_inputs"));
+            assertEquals(List.of(), ServerFormUi.actionTextLimits(scene));
+            final JsonObject root = scene.getAsJsonObject("root");
+            assertFalse(named(root, "submit").has("command"));
+            if (duplicate) {
+                assertFalse(named(root, "search").has("input"));
+                assertFalse(named(root, "other").has("input"));
+            }
+        }
+    }
+
 }

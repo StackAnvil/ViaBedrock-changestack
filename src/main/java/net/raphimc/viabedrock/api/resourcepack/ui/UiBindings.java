@@ -32,6 +32,11 @@ public interface UiBindings {
 
     Map<String, JsonElement> bindings(Scope scope);
 
+    /** Local component state belongs to the view, independently of inventory authority. */
+    default Map<String, JsonElement> controlBindings(final String name) {
+        return Map.of();
+    }
+
     String factoryKey();
 
     /** Null retains declarative expansion; an empty list leaves an event-driven factory dormant. */

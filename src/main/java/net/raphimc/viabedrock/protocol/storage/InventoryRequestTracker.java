@@ -851,8 +851,9 @@ public class InventoryRequestTracker extends StoredObject {
                 if (container != null && !request.acceptsResponse(tracker, container)) {
                     continue;
                 }
-                if (container == null
-                        || !container.ownsBedrockSlot(containerInfo.containerName(), requestSlot)) {
+                final int slot = container == null
+                        ? -1 : request.responseSlot(container, containerInfo.containerName(), requestSlot);
+                if (slot < 0) {
                     ViaBedrock.getPlatform()
                             .getLogger()
                             .warning(
@@ -862,7 +863,6 @@ public class InventoryRequestTracker extends StoredObject {
                                             + requestSlot);
                     continue;
                 }
-                final int slot = container.slotFromRequest(requestSlot);
                 if (!request.acceptsResponse(tracker, container, slot)) {
                     continue;
                 }

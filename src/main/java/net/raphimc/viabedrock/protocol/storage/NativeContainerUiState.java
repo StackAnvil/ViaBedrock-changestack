@@ -6,12 +6,17 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
+import com.viaversion.viaversion.api.minecraft.item.Item;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
+import net.raphimc.viabedrock.api.model.NativeContainerItems;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 
 /** Connection-local presentation ownership; the selected inventory backend retains item authority. */
 public final class NativeContainerUiState implements StorableObject {
@@ -22,6 +27,8 @@ public final class NativeContainerUiState implements StorableObject {
     private boolean active;
     private ContainerUi.Kind kind;
     private List<Integer> data = List.of();
+    private int containerSlots;
+    private BedrockItem[] published;
 
     public NativeContainerMessage prepare(final int menuId, final ContainerUi.Kind kind,
                                          final ContainerUi.Title title, final ContainerUi ui, final List<Integer> data) {
@@ -31,17 +38,30 @@ public final class NativeContainerUiState implements StorableObject {
     public NativeContainerMessage prepareActions(final int menuId, final ContainerUi.Kind kind,
                                                 final ContainerUi.Title title, final ContainerUi ui,
                                                 final Function<NativeContainerMessage, Actions> backend) {
+        return this.prepareActions(menuId, kind, kind == null ? 0 : kind.containerSlots(), title, ui, backend);
+    }
+
+    /** A logical family needs native actions, because its high slots have no Java menu slot for vanilla input. */
+    public NativeContainerMessage prepareActions(final int menuId, final ContainerUi.Kind kind, final int containerSlots,
+                                                final ContainerUi.Title title, final ContainerUi ui,
+                                                final Function<NativeContainerMessage, Actions> backend) {
         if (backend == null) {
             throw new IllegalArgumentException("Native container action backend is required");
         }
-        return this.prepare(menuId, kind, title, ui, backend, kind == null ? List.of() : kind.initialData());
+        return this.prepare(menuId, kind, containerSlots, title, ui, backend, kind == null ? List.of() : kind.initialData());
     }
 
     private NativeContainerMessage prepare(final int menuId, final ContainerUi.Kind kind,
                                           final ContainerUi.Title title, final ContainerUi ui,
                                           final Function<NativeContainerMessage, Actions> backend, final List<Integer> data) {
+        return this.prepare(menuId, kind, kind == null ? 0 : kind.containerSlots(), title, ui, backend, data);
+    }
+
+    private NativeContainerMessage prepare(final int menuId, final ContainerUi.Kind kind, final int containerSlots,
+                                          final ContainerUi.Title title, final ContainerUi ui,
+                                          final Function<NativeContainerMessage, Actions> backend, final List<Integer> data) {
         this.clearActions();
-        if (kind == null || ui == null || this.sequence == Long.MAX_VALUE) {
+        if (kind == null || ui == null || this.sequence == Long.MAX_VALUE || kind.logical() && backend == null) {
             return null;
         }
         final var exported = ui.exportProgram(kind, title, backend != null);
@@ -52,7 +72,8 @@ public final class NativeContainerUiState implements StorableObject {
             exported.addProperty("awaiting_contents", true);
         }
         try {
-            final var message = new NativeContainerMessage(menuId, this.sequence + 1, kind, title.raw(), exported.toString(), data);
+            final var message = new NativeContainerMessage(menuId, this.sequence + 1, kind, title.raw(), exported.toString(),
+                    data, containerSlots);
             final Actions actions = backend == null ? null : backend.apply(message);
             if (backend != null && (actions == null || !actions.current())) {
                 return null;
@@ -62,6 +83,7 @@ public final class NativeContainerUiState implements StorableObject {
             this.sequence = message.sequence();
             this.kind = kind;
             this.data = message.data();
+            this.containerSlots = message.containerSlots();
             return message;
         } catch (final IllegalArgumentException unsupported) {
             return null;
@@ -108,12 +130,47 @@ public final class NativeContainerUiState implements StorableObject {
         return update;
     }
 
+    /**
+     * Returns the messages that bring the presented logical container up to date with {@code items}. The first call
+     * after a presentation resets every slot; later calls send only the slots that changed. Returns no messages when
+     * no logical presentation owns {@code menuId}.
+     */
+    public List<NativeContainerItems> publishItems(final int menuId, final BedrockItem[] items, final IntFunction<Item> javaItem) {
+        if (this.kind == null || !this.kind.logical() || this.menuId != menuId || this.actions == null
+                || !this.actions.current()) {
+            return List.of();
+        }
+        if (items.length != this.containerSlots) {
+            throw new IllegalArgumentException("Logical container size differs from its presentation");
+        }
+        final boolean reset = this.published == null;
+        final List<NativeContainerItems.Entry> entries = new ArrayList<>();
+        for (int slot = 0; slot < items.length; slot++) {
+            final boolean changed = reset ? !items[slot].isEmpty() : !this.published[slot].equals(items[slot]);
+            if (changed) {
+                entries.add(new NativeContainerItems.Entry(slot, javaItem.apply(slot)));
+            }
+        }
+        if (!reset && entries.isEmpty()) {
+            return List.of();
+        }
+        final var messages = NativeContainerItems.messages(menuId, this.sequence, this.containerSlots, reset, entries);
+        final BedrockItem[] snapshot = new BedrockItem[items.length];
+        for (int slot = 0; slot < items.length; slot++) {
+            snapshot[slot] = items[slot].copy();
+        }
+        this.published = snapshot;
+        return messages;
+    }
+
     public void clearActions() {
         this.actions = null;
         this.menuId = -1;
         this.active = false;
         this.kind = null;
         this.data = List.of();
+        this.containerSlots = 0;
+        this.published = null;
     }
 
     /** The genuine current-menu backend, not a client-supplied item or destination plan. */

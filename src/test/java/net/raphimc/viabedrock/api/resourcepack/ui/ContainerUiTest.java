@@ -76,6 +76,32 @@ class ContainerUiTest {
     }
 
     @Test
+    void localTabStateSelectsOnePanelThroughProgramExport() {
+        final String document = """
+                {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[
+                  {"first_tab":{"type":"toggle"}},
+                  {"second":{"type":"toggle","toggle_view_binding_name":"second_tab"}},
+                  {"first_panel":{"type":"panel","bindings":[{"binding_type":"view",
+                    "source_control_name":"first_tab","source_property_name":"#toggle_state","target_property_name":"#visible"}]}},
+                  {"second_panel":{"type":"panel","bindings":[{"binding_type":"view",
+                    "source_control_name":"second_tab","source_property_name":"#toggle_state","target_property_name":"#visible"}]}}
+                ]}}
+                """;
+        final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest.json", document.getBytes(StandardCharsets.UTF_8)))));
+        final var view = menu(ContainerUi.Kind.CHEST_3_ROWS, "Tabs", 3);
+        final var program = ContainerUi.fromProgram(ui.exportProgram(view.kind(), new ContainerUi.Title(view.title(), false)));
+        for (final boolean first : List.of(true, false)) {
+            final var scene = program.resolve(view, Map.of("first_tab", first, "second_tab", !first));
+            assertNotNull(scene);
+            final var controls = nodes(scene.getAsJsonObject("root"));
+            assertEquals(first, controls.stream().filter(node -> node.get("name").getAsString().equals("first_panel"))
+                    .findFirst().orElseThrow().get("visible").getAsBoolean());
+            assertEquals(!first, controls.stream().filter(node -> node.get("name").getAsString().equals("second_panel"))
+                    .findFirst().orElseThrow().get("visible").getAsBoolean());
+        }
+    }
+
+    @Test
     void importedLegacyProgramsCannotEnableHurtPolicyThroughAuthoredProperties() {
         final var document = JsonParser.parseString(UI).getAsJsonObject();
         document.getAsJsonObject("small_chest_screen").addProperty("close_on_player_hurt", true);
@@ -96,6 +122,9 @@ class ContainerUiTest {
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         for (final var kind : ContainerUi.Kind.values()) {
+            if (kind.logical()) {
+                continue;
+            }
             final var view = menu(kind, "Container", 16);
             final var exported = ui.exportProgram(kind, new ContainerUi.Title(view.title(), false));
             assertNotNull(exported, kind.name());

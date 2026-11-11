@@ -40,6 +40,10 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.NativeItemNames;
+import net.raphimc.viabedrock.api.model.NativeItemHoverText;
+import net.raphimc.viabedrock.protocol.model.NativeEquipmentHoverText;
+import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;
+import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
 import net.raphimc.viabedrock.api.model.NativeItemStacking;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.api.model.NativeItemStorageData;
@@ -48,9 +52,7 @@ import net.raphimc.viabedrock.api.model.NativeBundleTooltipItems;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import com.viaversion.nbt.tag.ByteArrayTag;
-import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
-import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
 import net.raphimc.viabedrock.api.model.container.NativeStoragePolicy;
 import net.raphimc.viabedrock.api.model.container.RecipeIngredientMatcher;
 import net.raphimc.viabedrock.api.model.container.Container;
@@ -433,6 +435,11 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                         identifier, new ItemAnimationData(animation.useDurationTicks(), this.registry.tags(bedrockItem),
                                 animation.swingDurationTicks(), animation.kineticWeapon()), nativeStack,
                         this.registry.airUseProperties(bedrockItem).retainsAirUse()));
+        javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).remove(NativeItemHoverText.RETAINED_TEXT_TAG);
+        final String hover = this.itemHoverText(bedrockItem);
+        if (hover != null) {
+            javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).putString(NativeItemHoverText.RETAINED_TEXT_TAG, hover);
+        }
         if (this.registry.storageProperties(bedrockItem).storage()) {
             final var storageSource = new NativeItemStorageData.Source() {
                 @Override
@@ -556,6 +563,22 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
     public String itemPrimaryName(final BedrockItem item) {
         return this.registry.primaryName(item, this.itemNameContext(),
                 (key, arguments) -> this.user().get(ResourcePackStorage.class).getTexts().translate(key, arguments.toArray()));
+    }
+
+    /** Resolve retained hover text once, before Java tooltip conversion changes its contents. */
+    public String itemHoverText(final BedrockItem item) {
+        if (item.isEmpty()) {
+            return "";
+        }
+        final String identifier = this.itemIdentifier(item);
+        if (identifier == null) {
+            return NativeItemHoverText.custom(false, item.tag());
+        }
+        if (this.componentItems.contains(identifier)) {
+            return NativeItemHoverText.custom(item.isEmpty(), item.tag());
+        }
+        return NativeEquipmentHoverText.describe(item.isEmpty(), identifier, item.tag(),
+                key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key));
     }
 
     /** The native label flag follows raw game type and level default, independently of Instabuild. */

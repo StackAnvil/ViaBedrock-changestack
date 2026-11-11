@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -46,7 +47,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.raphimc.viabedrock.api.model.NativeContainerItems;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+import net.raphimc.viabedrock.api.model.container.ChestContainer;
+import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.api.model.NativeContainerStatus;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.block.HopperContainer;
@@ -78,6 +83,8 @@ class NativeContainerOpeningPacketTest {
 
     @BeforeAll
     static void loadActualJavaMenuRegistry() throws Exception {
+        // Item codecs need the structured data keys before VersionedTypes initializes.
+        Class.forName(StructuredDataKey.class.getName());
         packs = createPacks();
         final var menus = new ArrayList<String>();
         try (var reader = new InputStreamReader(NativeContainerOpeningPacketTest.class.getResourceAsStream(
@@ -184,6 +191,10 @@ class NativeContainerOpeningPacketTest {
             factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user))
                     .thenAnswer(call -> outbound(ClientboundPackets26_3.CUSTOM_PAYLOAD, user, sent));
             for (final var kind : ContainerUi.Kind.values()) {
+                if (kind.logical()) {
+                    // A logical container also needs native actions and its item channel; see its own test.
+                    continue;
+                }
                 channels.addChannels(List.of(NativeContainerMessage.CHANNEL));
                 final var old = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
                 old.write(Types.VAR_INT, 7);
@@ -457,6 +468,68 @@ class NativeContainerOpeningPacketTest {
         }
     }
 
+    /** CubeCraft actors set CONTAINER_SIZE 549 (EggWars shop) and 126 (Skyblock quests) before ContainerOpen. */
+    @Test
+    void actorMetadataAboveJavaChestsOpensLogicalContainerWithItsFullItemState() throws Exception {
+        try (var fixture = new OpeningFixture()) {
+            fixture.user.get(ChannelStorage.class).addChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL,
+                    NativeContainerMessage.CURRENT_CHANNEL, NativeContainerStatus.CHANNEL, NativeContainerItems.CHANNEL));
+            final var game = mock(GameSessionStorage.class);
+            when(game.isInventoryServerAuthoritative()).thenReturn(true);
+            fixture.storage.put(GameSessionStorage.class, game);
+            final Entity actor = fixture.actor("cc_custom*eggwars_shopEggWars Shop", EntityDataTypesBedrock.STRING);
+            actor.entityData().put(ActorDataIds.CONTAINER_SIZE, new EntityData(45, EntityDataTypesBedrock.INT, 549));
+            fixture.open(123, 3);
+            final var menu = (ChestContainer) fixture.inventory.getCurrentContainer();
+            assertTrue(menu.logical());
+            assertEquals(549, menu.size());
+            assertEquals(54, menu.javaSize());
+            final var message = fixture.message();
+            assertEquals(ContainerUi.Kind.LOGICAL_CHEST, message.kind());
+            assertEquals(549, message.containerSlots());
+            final var opened = fixture.items(2);
+            assertTrue(opened.reset());
+            assertTrue(opened.entries().isEmpty());
+            assertEquals(message.sequence(), opened.sequence());
+
+            final BedrockItem[] contents = BedrockItem.emptyArray(549);
+            for (int slot = 0; slot < contents.length; slot++) {
+                contents[slot] = new BedrockItem(1);
+                contents[slot].setAmount(1 + slot % 64);
+            }
+            assertTrue(menu.setItems(contents));
+            PacketFactory.sendNativeContainerItems(fixture.user, menu);
+            final var full = fixture.items(3);
+            assertFalse(full.reset());
+            assertEquals(549, full.entries().size());
+            assertEquals(548, full.entries().getLast().slot());
+            final var high = new BedrockItem(2);
+            high.setAmount(1);
+            assertTrue(menu.setItem(487, high));
+            PacketFactory.sendNativeContainerItems(fixture.user, menu);
+            assertEquals(List.of(487), fixture.items(4).entries().stream().map(NativeContainerItems.Entry::slot).toList());
+            assertEquals(5, fixture.sent.size());
+        }
+    }
+
+    @Test
+    void actorMetadataSizesSelectOnlyBoundedLogicalContainers() {
+        try (var fixture = new OpeningFixture()) {
+            final Entity actor = fixture.actor("Profile", EntityDataTypesBedrock.STRING);
+            assertEquals(-1, InventoryPackets.logicalContainerSize(actor));
+            for (final int size : new int[] {27, 54, ContainerUi.Kind.MAX_LOGICAL_SLOTS + 1}) {
+                actor.entityData().put(ActorDataIds.CONTAINER_SIZE, new EntityData(45, EntityDataTypesBedrock.INT, size));
+                assertEquals(-1, InventoryPackets.logicalContainerSize(actor), Integer.toString(size));
+            }
+            for (final int size : new int[] {126, 549}) {
+                actor.entityData().put(ActorDataIds.CONTAINER_SIZE, new EntityData(45, EntityDataTypesBedrock.INT, size));
+                assertEquals(size, InventoryPackets.logicalContainerSize(actor));
+            }
+            actor.entityData().put(ActorDataIds.CONTAINER_SIZE, new EntityData(45, EntityDataTypesBedrock.STRING, "549"));
+            assertEquals(-1, InventoryPackets.logicalContainerSize(actor));
+        }
+    }
+
     @Test
     void malformedFilteredMetadataDoesNotMaskNameAndMissingNamesKeepDefault() throws Exception {
         try (var fixture = new OpeningFixture()) {
@@ -604,6 +677,10 @@ class NativeContainerOpeningPacketTest {
         }
 
         private void open(final long actorId) throws Exception {
+            this.open(actorId, 2);
+        }
+
+        private void open(final long actorId, final int packets) throws Exception {
             final var input = Unpooled.buffer();
             try {
                 input.writeByte(8);
@@ -626,12 +703,12 @@ class NativeContainerOpeningPacketTest {
                 this.protocol.translate(packet);
                 assertTrue(packet.isCancelled());
                 assertEquals(0, input.readableBytes());
-                assertEquals(2, this.sent.size());
+                assertEquals(packets, this.sent.size());
                 final var open = Unpooled.wrappedBuffer(this.sent.getFirst());
                 try {
                     assertEquals(ClientboundPackets26_3.OPEN_SCREEN.getId(), Types.VAR_INT.readPrimitive(open));
                     assertEquals(8, Types.VAR_INT.readPrimitive(open));
-                    assertEquals(BedrockProtocol.MAPPINGS.getJavaMenuId(this.inventory.getCurrentContainer().size() == 54
+                    assertEquals(BedrockProtocol.MAPPINGS.getJavaMenuId(this.inventory.getCurrentContainer().javaSize() == 54
                             ? "minecraft:generic_9x6" : "minecraft:generic_9x3"), Types.VAR_INT.readPrimitive(open));
                     assertEquals(TextUtil.textComponentToNbt(this.inventory.getCurrentContainer().title()), Types.TAG.read(open));
                     assertFalse(open.isReadable());
@@ -652,6 +729,19 @@ class NativeContainerOpeningPacketTest {
                 final var message = (families ? NativeContainerMessage.FAMILIES_TYPE : NativeContainerMessage.TYPE).read(payload);
                 assertFalse(payload.isReadable());
                 return message;
+            } finally {
+                payload.release();
+            }
+        }
+
+        private NativeContainerItems items(final int index) {
+            final var payload = Unpooled.wrappedBuffer(this.sent.get(index));
+            try {
+                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                assertEquals(NativeContainerItems.CHANNEL, Types.STRING.read(payload));
+                final var items = NativeContainerItems.TYPE.read(payload);
+                assertFalse(payload.isReadable());
+                return items;
             } finally {
                 payload.release();
             }

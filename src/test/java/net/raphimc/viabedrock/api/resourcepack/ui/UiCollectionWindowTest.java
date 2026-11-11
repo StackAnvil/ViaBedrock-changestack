@@ -30,7 +30,12 @@ class UiCollectionWindowTest {
     @Test
     void aLargeCollectionKeepsItsFullExtentAndOriginalRowBindingsAcrossWindows() {
         final var program = program(UI);
-        assertThrows(IllegalArgumentException.class, () -> program.resolve("example.root", new Rows(5000, null)));
+        // Without a window, 5000 rows of eight-node cells exceed the scene node bound.
+        final String extra = ",{\"a\":{\"type\":\"label\"}},{\"b\":{\"type\":\"label\"}},{\"c\":{\"type\":\"label\"}},"
+                + "{\"d\":{\"type\":\"label\"}},{\"e\":{\"type\":\"label\"}}";
+        final var heavy = program(UI.replace("{\"icon\":{\"type\":\"image\",\"size\":[16,16]}}",
+                "{\"icon\":{\"type\":\"image\",\"size\":[16,16]}}" + extra));
+        assertThrows(IllegalArgumentException.class, () -> heavy.resolve("example.root", new Rows(5000, null)));
         final var resolved = program.resolve("example.root", new Rows(5000, new UiBindings.Window(4500, 6)));
         final var root = resolved.root();
         assertEquals(5000, root.get("collection_size").getAsInt());

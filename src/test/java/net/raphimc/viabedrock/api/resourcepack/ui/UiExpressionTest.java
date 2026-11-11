@@ -42,6 +42,16 @@ class UiExpressionTest {
         assertEquals("é", UiExpression.evaluate("('%.2s' * 'éé')", values).getAsString());
     }
 
+    /** CubeCraft shows a tooltip control only when the item's hover text reaches a fixed byte width. */
+    @Test
+    void stringFormatWidthLeavesWideValuesUnchangedAndPadsNarrowOnes() {
+        final var values = Map.<String, JsonElement>of("#short", new JsonPrimitive("Back"), "#wide", new JsonPrimitive("é".repeat(4) + "tail"));
+        assertTrue(UiExpression.evaluate("(('%012s' * #wide) = #wide)", values).getAsBoolean());
+        assertFalse(UiExpression.evaluate("(('%013s' * #wide) = #wide)", values).getAsBoolean());
+        assertFalse(UiExpression.evaluate("(('%0250s' * #short) = #short)", values).getAsBoolean());
+        assertEquals("  Back", UiExpression.evaluate("('%6s' * #short)", values).getAsString());
+    }
+
     @Test
     void booleanArithmeticRetainsTheNativeIntegerTypeUsedByFactoryCounts() {
         final var values = Map.<String, JsonElement>of("#enabled", new JsonPrimitive(true), "$real", new JsonPrimitive(1.5F));
@@ -74,6 +84,18 @@ class UiExpressionTest {
                 "$prefix", new JsonPrimitive("hotbar*"), "$score", new JsonPrimitive("score*"));
         assertFalse(UiExpression.evaluate(predicate, prefixed).getAsBoolean());
         assertEquals(7, UiExpression.evaluate("(1)) + 2 * 3", Map.of()).getAsInt());
+    }
+
+    @Test
+    void endOfExpressionClosesOpenGroups() {
+        // The EggWars shop cannot-afford button omits its last parenthesis; natively it shows only on priced rows.
+        final String predicate = "((not (#hover_text = '')) and (#inventory_stack_count = '')";
+        assertTrue(UiExpression.evaluate(predicate, Map.of("#hover_text", new JsonPrimitive("Buy"),
+                "#inventory_stack_count", new JsonPrimitive(""))).getAsBoolean());
+        assertFalse(UiExpression.evaluate(predicate, Map.of("#hover_text", new JsonPrimitive(""),
+                "#inventory_stack_count", new JsonPrimitive(""))).getAsBoolean());
+        assertEquals(9, UiExpression.evaluate("((1 + 2) * 3", Map.of()).getAsInt());
+        assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("(1 2)", Map.of()));
     }
 
     @Test

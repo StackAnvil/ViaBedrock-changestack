@@ -16,9 +16,12 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-/** Presentation for an existing Java menu; ordinary inventory packets retain item authority. */
+/**
+ * Presentation for an existing Java menu; ordinary inventory packets retain item authority. A logical family also
+ * carries its container size, and {@link NativeContainerItems} carries the slots that the Java menu cannot hold.
+ */
 public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind kind, String conditionTitle, String program,
-                                     List<Integer> data) {
+                                     List<Integer> data, int containerSlots) {
 
     public static final String CHANNEL = "viabedrock:native_container";
     public static final String CURRENT_CHANNEL = "viabedrock:native_container_v2";
@@ -48,13 +51,14 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
                 final long sequence = Types.VAR_LONG.readPrimitive(buffer);
                 final ContainerUi.Kind kind = ContainerUi.Kind.fromWireId(buffer.readUnsignedByte());
                 requireFamily(format, kind);
+                final int containerSlots = kind.logical() ? Types.VAR_INT.readPrimitive(buffer) : kind.containerSlots();
                 final String title = readString(buffer, MAX_TITLE_BYTES);
                 final String program = readString(buffer, MAX_PAYLOAD_BYTES - HEADER_RESERVE);
                 final List<Integer> data = format >= 4 ? NativeContainerData.readData(buffer, kind) : List.of();
                 if (buffer.isReadable()) {
                     throw new IllegalArgumentException("Trailing native container data");
                 }
-                return new NativeContainerMessage(menuId, sequence, kind, title, program, data);
+                return new NativeContainerMessage(menuId, sequence, kind, title, program, data, containerSlots);
             }
 
             @Override
@@ -67,6 +71,9 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
                 Types.VAR_INT.writePrimitive(buffer, value.menuId);
                 Types.VAR_LONG.writePrimitive(buffer, value.sequence);
                 buffer.writeByte(value.kind.wireId());
+                if (value.kind.logical()) {
+                    Types.VAR_INT.writePrimitive(buffer, value.containerSlots);
+                }
                 writeString(buffer, title);
                 writeString(buffer, program);
                 if (format >= 4) {
@@ -76,10 +83,16 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
         };
     }
 
+    public NativeContainerMessage(final int menuId, final long sequence, final ContainerUi.Kind kind, final String conditionTitle,
+                                  final String program, final List<Integer> data) {
+        this(menuId, sequence, kind, conditionTitle, program, data, kind == null ? 0 : kind.containerSlots());
+    }
+
     public NativeContainerMessage {
         if (menuId < 0 || menuId > 255 || sequence <= 0 || kind == null || conditionTitle == null || program == null) {
             throw new IllegalArgumentException("Invalid native container identity");
         }
+        kind.validateContainerSlots(containerSlots);
         data = List.copyOf(data);
         kind.validateData(data);
         final int titleBytes = conditionTitle.getBytes(StandardCharsets.UTF_8).length;

@@ -21,6 +21,10 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
+import java.util.Arrays;
+
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
@@ -30,7 +34,11 @@ import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 
 public class ChestContainer extends Container {
 
+    /** The largest Java chest menu. A larger logical container shows its first slots there. */
+    public static final int JAVA_WINDOW_SLOTS = 54;
+
     private ContainerEnumName requestName;
+    private final int javaSlots;
 
     public ChestContainer(
             final UserConnection user,
@@ -48,6 +56,17 @@ public class ChestContainer extends Container {
             final TextComponent title,
             final BlockPosition position,
             final int size) {
+        this(user, containerId, type, title, position, size, size);
+    }
+
+    private ChestContainer(
+            final UserConnection user,
+            final byte containerId,
+            final ContainerType type,
+            final TextComponent title,
+            final BlockPosition position,
+            final int size,
+            final int javaSlots) {
         super(
                 user,
                 containerId,
@@ -60,11 +79,26 @@ public class ChestContainer extends Container {
                 CustomBlockTags.BARREL,
                 CustomBlockTags.SHULKER_BOX,
                 CustomBlockTags.ENDER_CHEST);
+        this.javaSlots = javaSlots;
         final String tag = position == null
                 ? null
                 : user.get(BlockStateRewriter.class)
                         .tag(user.get(ChunkTracker.class).getBlockState(position));
         this.requestName = requestName(tag);
+    }
+
+    /**
+     * Creates a logical container for an actor whose metadata size exceeds every Java chest menu. Its Java menu holds
+     * the first {@value #JAVA_WINDOW_SLOTS} slots, so a client without the native presentation keeps ordinary chest
+     * controls for them. The model keeps every slot.
+     */
+    public static ChestContainer logical(
+            final UserConnection user,
+            final byte containerId,
+            final TextComponent title,
+            final int size) {
+        ContainerUi.Kind.LOGICAL_CHEST.validateContainerSlots(size);
+        return new ChestContainer(user, containerId, ContainerType.CONTAINER, title, null, size, JAVA_WINDOW_SLOTS);
     }
 
     @Override
@@ -80,6 +114,62 @@ public class ChestContainer extends Container {
     @Override
     public FullContainerName getFullContainerName(final int slot) {
         return new FullContainerName(this.requestName, null);
+    }
+
+    /** True when the container has more slots than its Java menu. */
+    public boolean logical() {
+        return this.javaSlots != this.size();
+    }
+
+    @Override
+    public int javaSize() {
+        return this.javaSlots;
+    }
+
+    @Override
+    public int javaSlot(final int slot) {
+        return slot >= 0 && slot < this.javaSlots ? slot : -1;
+    }
+
+    @Override
+    protected BedrockItem[] itemsInJavaOrder(final BedrockItem[] items) {
+        return this.logical() ? Arrays.copyOf(items, this.javaSlots) : items;
+    }
+
+    /**
+     * Item stack requests and responses carry a container slot as one byte, as the native client sends it: logical
+     * slot 487 becomes 231. A byte that names one logical slot resolves here. A byte shared by several slots returns
+     * -1; only the request that used it can say which slot it meant.
+     */
+    @Override
+    public int slotFromRequest(final int slot) {
+        if (!this.logical()) {
+            return super.slotFromRequest(slot);
+        }
+        final int[] aliases = this.requestSlotAliases(slot);
+        return aliases.length == 1 ? aliases[0] : -1;
+    }
+
+    @Override
+    public boolean ownsBedrockSlot(final FullContainerName name, final int slot) {
+        if (!this.logical()) {
+            return super.ownsBedrockSlot(name, slot);
+        }
+        // An ambiguous byte still names this container; InventoryRequestStorage selects its slot.
+        return name.equals(this.getFullContainerName(0)) && this.requestSlotAliases(slot).length > 0;
+    }
+
+    /** Every logical slot whose request byte equals {@code requestSlot}. */
+    public int[] requestSlotAliases(final int requestSlot) {
+        if (requestSlot < 0 || requestSlot > 255) {
+            return new int[0];
+        }
+        final int count = requestSlot < this.size() ? (this.size() - 1 - requestSlot) / 256 + 1 : 0;
+        final int[] aliases = new int[count];
+        for (int index = 0; index < count; index++) {
+            aliases[index] = requestSlot + index * 256;
+        }
+        return aliases;
     }
 
     private static ContainerEnumName requestName(final String tag) {

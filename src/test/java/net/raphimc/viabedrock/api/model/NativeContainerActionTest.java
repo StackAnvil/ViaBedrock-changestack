@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.api.model;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 
 import org.junit.jupiter.api.Test;
 
@@ -58,7 +59,10 @@ final class NativeContainerActionTest {
                 IllegalArgumentException.class,
                 () ->
                         new NativeContainerAction(
-                                6, 1, 0, NativeContainerAction.Mode.AUTO_PLACE_ONE, 54));
+                                6, 1, 0, NativeContainerAction.Mode.AUTO_PLACE_ONE,
+                                ContainerUi.Kind.MAX_LOGICAL_SLOTS));
+        // Logical slots keep their full index on this channel; the core encodes the request byte.
+        assertEquals(487, new NativeContainerAction(6, 1, 0, NativeContainerAction.Mode.AUTO_PLACE_ONE, 487).sourceSlot());
     }
 
     @Test

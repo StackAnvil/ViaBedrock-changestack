@@ -40,7 +40,7 @@ public final class NativeContainerActionBackend implements NativeContainerUiStat
                 || !NativeContainerAutoPlacement.supported(menu)
                 || Byte.toUnsignedInt(menu.javaContainerId()) != message.menuId()
                 || !NativeStorageContainers.matches(menu, message.kind())
-                || menu.size() != message.kind().containerSlots()) {
+                || menu.size() != message.containerSlots()) {
             return null;
         }
         return new NativeContainerActionBackend(user,

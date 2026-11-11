@@ -10,11 +10,12 @@ import com.viaversion.viaversion.api.type.Types;
 
 import io.netty.buffer.ByteBuf;
 
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 /**
  * Only a clicked source ordinal is client supplied. Items, providers and destinations remain server
- * owned.
+ * owned. The ordinal is a full logical slot; the server request encodes it only at its own boundary.
  */
 public record NativeContainerAction(
         int menuId, long sequence, int revision, Mode mode, int sourceSlot) {
@@ -84,7 +85,7 @@ public record NativeContainerAction(
                 || revision < 0
                 || mode == null
                 || (mode == Mode.AUTO_PLACE_ONE
-                        ? sourceSlot < 0 || sourceSlot >= 54
+                        ? sourceSlot < 0 || sourceSlot >= ContainerUi.Kind.MAX_LOGICAL_SLOTS
                         : sourceSlot != -1)) {
             throw new IllegalArgumentException("Invalid native container action identity");
         }

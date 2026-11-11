@@ -20,6 +20,11 @@ import java.util.Set;
 /** Native container scenes bound to actual Java menu slots, without a second inventory authority. */
 public final class ContainerUi {
 
+    /**
+     * Container scenes resolve where they are used and never cross the network; only their program does. The
+     * accepted 549-slot CubeCraft EggWars shop scene is 6.5 MB of JSON.
+     */
+    static final int MAX_SCENE_BYTES = 1 << 24;
     private final JsonUiProgram program;
     private final Title title;
     private final boolean nativeActions;
@@ -90,12 +95,38 @@ public final class ContainerUi {
         }
     }
 
+    /** Local component values affect presentation, independently of inventory authority. */
+    public JsonObject resolve(final MenuView menu, final Map<String, Boolean> toggles) {
+        try {
+            return this.resolveScene(menu, toggles);
+        } catch (final IllegalArgumentException | IllegalStateException unsupported) {
+            return null;
+        }
+    }
+
+    public JsonObject resolve(final MenuView menu, final BundleTooltipUi.View tooltip, final Map<String, Boolean> toggles) {
+        try {
+            return this.resolveScene(menu, tooltip, toggles);
+        } catch (final IllegalArgumentException | IllegalStateException unsupported) {
+            return null;
+        }
+    }
+
     JsonObject resolveScene(final MenuView menu) {
         return this.resolveScene(menu, BundleTooltipUi.View.inactive());
     }
 
+    private JsonObject resolveScene(final MenuView menu, final Map<String, Boolean> toggles) {
+        return this.resolveScene(menu, BundleTooltipUi.View.inactive(), toggles);
+    }
+
     private JsonObject resolveScene(final MenuView menu, final BundleTooltipUi.View tooltip) {
+        return this.resolveScene(menu, tooltip, Map.of());
+    }
+
+    private JsonObject resolveScene(final MenuView menu, final BundleTooltipUi.View tooltip, final Map<String, Boolean> toggles) {
         final Controller controller = new Controller(menu, this.title == null ? new Title(menu.title, false) : this.title, this.nativeActions);
+        controller.toggles = Map.copyOf(toggles);
         controller.bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
         final String host = menu.kind.host;
         final var resolved = this.program.resolve(host, controller);
@@ -109,7 +140,7 @@ public final class ContainerUi {
         final JsonArray missing = new JsonArray();
         resolved.missingTemplates().forEach(missing::add);
         scene.add("missing_templates", missing);
-        if (scene.toString().getBytes(StandardCharsets.UTF_8).length > JsonUiProgram.MAX_PAYLOAD_BYTES) {
+        if (scene.toString().getBytes(StandardCharsets.UTF_8).length > MAX_SCENE_BYTES) {
             throw new IllegalArgumentException("Container UI exceeds the payload limit");
         }
         return scene;
@@ -199,7 +230,17 @@ public final class ContainerUi {
         HOPPER(5, 5, "redstone.hopper_screen"),
         DISPENSER(6, 9, "redstone.dispenser_screen"),
         DROPPER(7, 9, "redstone.dropper_screen"),
-        BREWING_STAND(8, 5, "brewing_stand.brewing_stand_screen");
+        BREWING_STAND(8, 5, "brewing_stand.brewing_stand_screen"),
+        /**
+         * An actor-backed generic container whose metadata size has no Java chest equivalent. Bedrock still hosts it
+         * in the small chest screen, and its authored grids address every logical slot.
+         */
+        LOGICAL_CHEST(9, -1, "chest.small_chest_screen");
+
+        /** Logical containers start above the largest Java chest menu. */
+        public static final int MIN_LOGICAL_SLOTS = 55;
+        /** Bounds client-side storage and native action slot indices. */
+        public static final int MAX_LOGICAL_SLOTS = 1024;
 
         private final int wireId;
         private final int containerSlots;
@@ -215,8 +256,20 @@ public final class ContainerUi {
             return this.wireId;
         }
 
+        /** The fixed container slot count, or -1 for {@link #LOGICAL_CHEST}, whose size travels separately. */
         public int containerSlots() {
             return this.containerSlots;
+        }
+
+        public boolean logical() {
+            return this == LOGICAL_CHEST;
+        }
+
+        /** Checks a negotiated container size against this family. */
+        public void validateContainerSlots(final int slots) {
+            if (this.logical() ? slots < MIN_LOGICAL_SLOTS || slots > MAX_LOGICAL_SLOTS : slots != this.containerSlots) {
+                throw new IllegalArgumentException("Invalid native container size");
+            }
         }
 
         public boolean legacy() {
@@ -279,13 +332,20 @@ public final class ContainerUi {
         }
     }
 
+    /** Scene slot indices: container slots first, then 27 inventory and 9 hotbar slots. */
     public record MenuView(int menuId, Kind kind, String title, List<Slot> slots, Map<String, JsonElement> cursor,
-                           List<Integer> data) {
+                           List<Integer> data, int containerSlots) {
+
+        public MenuView(final int menuId, final Kind kind, final String title, final List<Slot> slots,
+                        final Map<String, JsonElement> cursor, final List<Integer> data) {
+            this(menuId, kind, title, slots, cursor, data, kind == null ? 0 : kind.containerSlots);
+        }
 
         public MenuView {
             if (menuId < 0 || kind == null || title == null || title.length() > 8192) {
                 throw new IllegalArgumentException("Invalid Java menu identity");
             }
+            kind.validateContainerSlots(containerSlots);
             slots = List.copyOf(slots);
             cursor = copy(cursor);
             data = List.copyOf(data);
@@ -296,7 +356,7 @@ public final class ContainerUi {
                     throw new IllegalArgumentException("Duplicate Java menu slot");
                 }
             }
-            if (ids.size() != kind.containerSlots + 36) {
+            if (ids.size() != containerSlots + 36) {
                 throw new IllegalArgumentException("Incomplete Java container menu");
             }
             for (int index = 0; index < ids.size(); index++) {
@@ -308,6 +368,8 @@ public final class ContainerUi {
     }
 
     static class Controller implements UiBindings {
+
+        private Map<String, Boolean> toggles = Map.of();
 
         private static final Set<String> ACTIONS = Set.of("button.container_take_all_place_all", "button.container_take_half_place_one",
                 "button.container_auto_place", "button.drop_one", "button.drop_all", "button.coalesce_stack", "button.shape_drawing",
@@ -322,7 +384,7 @@ public final class ContainerUi {
         private final Map<Integer, Slot> slots = new HashMap<>();
 
         private Controller(final MenuView menu, final Title title, final boolean nativeActions) {
-            this(menu.kind.containerSlots, menu.slots, menu.cursor, title, nativeActions);
+            this(menu.containerSlots, menu.slots, menu.cursor, title, nativeActions);
             if (menu.kind == Kind.BREWING_STAND) {
                 this.collections.put("brewing_result_items", collection(this.slots, 0, 3));
                 this.registerSingleton("brewing_input_item", 3, "");
@@ -461,6 +523,12 @@ public final class ContainerUi {
                         ? "#empty_bottle_image_visible" : "#empty_fuel_image_visible", new JsonPrimitive(count.getAsInt() == 0));
             }
             return values;
+        }
+
+        @Override
+        public Map<String, JsonElement> controlBindings(final String name) {
+            final Boolean checked = this.toggles.get(name);
+            return checked == null ? Map.of() : Map.of("#toggle_state", new JsonPrimitive(checked));
         }
 
         @Override

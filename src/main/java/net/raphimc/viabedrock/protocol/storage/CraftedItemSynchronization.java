@@ -68,11 +68,8 @@ final class CraftedItemSynchronization {
             }
             final int requestSlot = Byte.toUnsignedInt(destination.slot());
             final Container target = inventory.getContainerFromName(destination.container(), requestSlot);
-            if (target == null || !target.ownsBedrockSlot(destination.container(), requestSlot)) {
-                continue;
-            }
-            final int slot = target.slotFromRequest(requestSlot);
-            if (!request.acceptsResponse(inventory, target, slot)) {
+            final int slot = target == null ? -1 : request.responseSlot(target, destination.container(), requestSlot);
+            if (slot < 0 || !request.acceptsResponse(inventory, target, slot)) {
                 continue;
             }
             final BedrockItem acknowledged = target.getItem(slot);
@@ -86,8 +83,8 @@ final class CraftedItemSynchronization {
                     final int responseSlot = Byte.toUnsignedInt(slotInfo.slot());
                     final Container container = inventory.getContainerFromName(
                             containerInfo.containerName(), responseSlot);
-                    if (container == target && container.ownsBedrockSlot(containerInfo.containerName(), responseSlot)
-                            && container.slotFromRequest(responseSlot) == slot && slotInfo.amount() != 0) {
+                    if (container == target && slotInfo.amount() != 0
+                            && request.responseSlot(container, containerInfo.containerName(), responseSlot) == slot) {
                         targets.add(new Target(target, slot, slotInfo.itemNetId(),
                                 Byte.toUnsignedInt(slotInfo.amount())));
                     }

@@ -44,6 +44,11 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 public final class JsonUiProgram {
 
     public static final int MAX_NODES = 8192;
+    /**
+     * Bounds one resolved scene. Authored logical containers repeat a cell template for every slot: the accepted
+     * 549-slot CubeCraft EggWars shop resolves to 15,296 nodes.
+     */
+    public static final int MAX_SCENE_NODES = 1 << 15;
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int MAX_FILE_BYTES = 1 << 20;
     private static final Pattern BINDING_REFERENCE = Pattern.compile("[#$][A-Za-z_][A-Za-z0-9_]*");
@@ -1009,7 +1014,7 @@ public final class JsonUiProgram {
 
         private JsonObject expand(final String reference, final JsonObject overrides,
                                   final Map<String, JsonElement> inherited, final UiBindings.Scope scope, final ManualGrid parentGrid, final int depth) {
-            if (++this.nodes > MAX_NODES || depth > 64) {
+            if (++this.nodes > MAX_SCENE_NODES || depth > 64) {
                 throw new IllegalArgumentException("UI scene exceeds limits");
             }
             final String resolvedName = substitute(reference, inherited);
@@ -1117,6 +1122,10 @@ public final class JsonUiProgram {
             values.put("#propagateAlpha", control.has("propagate_alpha")
                     ? resolveValue(control.get("propagate_alpha"), values, 0) : new JsonPrimitive(false));
             final Set<String> bound = this.bind(control, name, values, selectedScope);
+            final String componentAlias = UiExpression.text(resolveValue(control.get("toggle_view_binding_name"), values, 0));
+            final var componentState = this.bindings.controlBindings(componentAlias.isEmpty() ? name : componentAlias);
+            values.putAll(componentState);
+            bound.addAll(componentState.keySet());
             final Map<String, JsonElement> registered = new HashMap<>(values);
             this.controls.put(name, registered);
             for (final Map<String, Map<String, JsonElement>> siblings : this.siblingScopes) {
@@ -1852,9 +1861,14 @@ public final class JsonUiProgram {
                     continue;
                 }
                 final String sourceControl = bindingName(binding, "source_control_name", values);
-                final Map<String, JsonElement> source = sourceControl.isEmpty() ? values
+                Map<String, JsonElement> source = sourceControl.isEmpty() ? values
                         : UiExpression.truth(resolveValue(binding.get("resolve_sibling_scope"), values, 0))
                         ? this.siblingSource(sourceControl, name, values) : this.controls.getOrDefault(sourceControl, values);
+                final var componentState = this.bindings.controlBindings(sourceControl);
+                if (!sourceControl.isEmpty() && !componentState.isEmpty()) {
+                    source = new HashMap<>(source);
+                    source.putAll(componentState);
+                }
                 final String expression = binding.has("source_property_name") ? bindingName(binding, "source_property_name", values) : bindingName(binding, "binding_name", values);
                 if (expression.isEmpty()) {
                     continue;

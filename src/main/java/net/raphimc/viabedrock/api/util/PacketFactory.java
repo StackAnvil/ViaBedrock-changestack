@@ -32,6 +32,8 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeDeathText;
+import net.raphimc.viabedrock.api.model.NativeContainerItems;
+import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -46,6 +48,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.CustomChatCompl
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
 import net.raphimc.viabedrock.protocol.storage.NativeCookingUiState;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -58,6 +61,7 @@ import net.raphimc.viabedrock.protocol.types.array.ArrayType;
 import net.raphimc.viabedrock.protocol.types.inventory.ItemStackRequestType;
 
 import java.util.Arrays;
+import java.util.List;
 
 public final class PacketFactory {
 
@@ -163,6 +167,32 @@ public final class PacketFactory {
         final PacketWrapper cursor = PacketWrapper.create(ClientboundPackets26_3.SET_CURSOR_ITEM, user);
         cursor.write(VersionedTypes.V26_3.item, tracker.getHudContainer().getJavaItem(0));
         cursor.send(BedrockProtocol.class);
+    }
+
+    /**
+     * Sends the changed slots of a presented logical container. Its Java menu holds only the first slots, so every
+     * path that refreshes that menu also refreshes the logical item state.
+     */
+    public static void sendNativeContainerItems(final UserConnection user, final Container container) {
+        if (!(container instanceof ChestContainer chest) || !chest.logical()
+                || user.get(InventoryTracker.class).getCurrentContainer() != chest) {
+            return;
+        }
+        final List<NativeContainerItems> messages;
+        try {
+            messages = user.get(NativeContainerUiState.class).publishItems(
+                    Byte.toUnsignedInt(chest.javaContainerId()), chest.getItems(), chest::getJavaItem);
+        } catch (final IllegalArgumentException unsupported) {
+            // The presentation cannot follow this state; the Java menu keeps its ordinary first slots.
+            user.get(NativeContainerUiState.class).clearActions();
+            return;
+        }
+        for (final NativeContainerItems message : messages) {
+            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+            payload.write(Types.STRING, NativeContainerItems.CHANNEL);
+            payload.write(NativeContainerItems.TYPE, message);
+            payload.send(BedrockProtocol.class);
+        }
     }
 
     public static void sendBedrockInventoryRequest(
@@ -305,6 +335,7 @@ public final class PacketFactory {
             wrapper.write(VersionedTypes.V26_3.item, tracker.getHudContainer().getJavaItem(0));
             return;
         }
+        sendNativeContainerItems(wrapper.user(), javaContainer);
         wrapper.write(Types.VAR_INT, (int) javaContainer.javaContainerId()); // container id
         wrapper.write(Types.VAR_INT, 0); // revision
         Item[] items = javaContainer.getJavaItems();

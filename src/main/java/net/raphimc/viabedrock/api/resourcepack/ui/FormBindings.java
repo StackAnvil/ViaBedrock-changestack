@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.UnaryOperator;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 
@@ -23,6 +24,7 @@ import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 final class FormBindings implements UiBindings {
 
     private static final String SERVER_FORM_FACTORY = "server_form_factory";
+    static final int MAX_ACTION_TEXT_LENGTH = 100;
 
     private final JsonArray elements;
     final JsonArray state;
@@ -32,6 +34,9 @@ final class FormBindings implements UiBindings {
     private final UnaryOperator<String> translator;
     private final Map<String, JsonElement> initial = new HashMap<>();
     final Set<Integer> actions = new HashSet<>();
+    /** Action-form text values keyed by their {@code custom_form} collection index, with each value's length limit. */
+    final Map<Integer, Integer> actionTextInputs = new TreeMap<>();
+    boolean ambiguousActionTextInputs;
 
     FormBindings(final JsonObject form, final JsonArray state, final Set<Integer> expanded, final UnaryOperator<String> translator) {
         this.translator = translator;
@@ -56,8 +61,9 @@ final class FormBindings implements UiBindings {
         this.initial.put("#custom_form_length", this.custom ? types : new JsonArray());
         if (this.custom) {
             this.initial.put("#submit_text", new JsonPrimitive(this.translator.apply("gui.submit")));
-            this.initial.put("#submit_button_visible", new JsonPrimitive(true));
         }
+        // Native 1.26.60 shows an authored submit control in action forms as well.
+        this.initial.put("#submit_button_visible", new JsonPrimitive(true));
         this.initial.put("#is_using_gamepad", new JsonPrimitive(false));
         this.initial.put("$is_console", new JsonPrimitive(false));
         this.initial.put("#is_using_touch", new JsonPrimitive(false));
@@ -222,6 +228,9 @@ final class FormBindings implements UiBindings {
                 node.addProperty("command", "expand");
             }
         }
+        if (!this.custom) {
+            this.decorateActionTextInput(node, values);
+        }
         if (this.custom && ("button".equals(JsonUiProgram.string(node, "type")) || "toggle".equals(JsonUiProgram.string(node, "type")))) {
             final String pressed = UiExpression.text(JsonUiProgram.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0));
             if (pressed.equals("button.submit_custom_form")) {
@@ -230,6 +239,50 @@ final class FormBindings implements UiBindings {
                 node.addProperty("command", "cancel");
             }
         }
+    }
+
+    /**
+     * Native action forms keep an edit box bound to the {@code custom_form} collection as a submitted value.
+     * Its {@code button.submit_custom_form} control sends the values as a JSON string array instead of a button
+     * ordinal. A control without an explicit collection index uses index 0, which matches the native response.
+     */
+    private void decorateActionTextInput(final JsonObject node, final Map<String, JsonElement> values) {
+        final String widget = JsonUiProgram.string(node, "type");
+        if ("edit_box".equals(widget) && "custom_form".equals(JsonUiProgram.string(node, "text_edit_box_grid_collection_name"))) {
+            if (node.has("collection_index")) {
+                this.ambiguousActionTextInputs = true;
+                return;
+            }
+            final JsonElement limit = node.get("max_length");
+            final int maxLength = limit != null && limit.isJsonPrimitive() && limit.getAsJsonPrimitive().isNumber()
+                ? Math.clamp(limit.getAsInt(), 0, MAX_ACTION_TEXT_LENGTH) : MAX_ACTION_TEXT_LENGTH;
+            if (this.actionTextInputs.putIfAbsent(0, maxLength) != null) {
+                this.ambiguousActionTextInputs = true;
+                return;
+            }
+            final JsonObject input = new JsonObject();
+            input.addProperty("index", 0);
+            input.addProperty("type", "input");
+            node.add("input", input);
+        } else if (("button".equals(widget) || "toggle".equals(widget)) && !node.has("action")
+            && UiExpression.text(JsonUiProgram.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0)).equals("button.submit_custom_form")) {
+            node.addProperty("command", "submit");
+        }
+    }
+
+    /** The action form's submitted text inputs, or an empty array when the form has none or they are ambiguous. */
+    JsonArray actionTextInputs() {
+        final JsonArray inputs = new JsonArray();
+        if (this.custom || this.ambiguousActionTextInputs) {
+            return inputs;
+        }
+        this.actionTextInputs.forEach((index, maxLength) -> {
+            final JsonObject input = new JsonObject();
+            input.addProperty("index", index);
+            input.addProperty("max_length", maxLength);
+            inputs.add(input);
+        });
+        return inputs;
     }
 
     private Map<String, JsonElement> engine(final Scope scope) {
