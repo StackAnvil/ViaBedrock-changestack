@@ -377,11 +377,13 @@ public class ChunkTracker extends StoredObject {
 
     private int lightBlockState(final int nativeState, final int javaState) {
         final BlockState state = this.user().get(BlockStateRewriter.class).blockState(nativeState);
-        // These native blocks transmit light, but share an opaque Java carrier with the
-        // client request placeholder. Substitute only in light snapshots, never render states.
-        if (state != null && (state.namespacedIdentifier().equals("minecraft:barrier")
-                || state.namespacedIdentifier().equals("minecraft:invisible_bedrock"))) {
-            return ProtocolConstants.JAVA_AIR_ID;
+        // Some native blocks light differently from the Java carrier they share with another
+        // native block. Substitute only in light snapshots, never render or collision states.
+        if (state != null) {
+            final int lightState = BedrockProtocol.MAPPINGS.getNativeLightState(state.namespacedIdentifier());
+            if (lightState != -1) {
+                return lightState;
+            }
         }
         return javaState;
     }
@@ -1199,6 +1201,11 @@ public class ChunkTracker extends StoredObject {
                                 continue;
                             }
                             final int index = (y << 8) | (z << 4) | x;
+                            // Light-only states have no Java waterlogged variant. The secondary
+                            // water snapshot still applies native water filtering to them.
+                            if (BedrockProtocol.MAPPINGS.isNativeLightState(states[index])) {
+                                continue;
+                            }
                             final int waterlogged = blockStateRewriter.waterlog(states[index]);
                             if (waterlogged != -1) {
                                 states[index] = waterlogged;

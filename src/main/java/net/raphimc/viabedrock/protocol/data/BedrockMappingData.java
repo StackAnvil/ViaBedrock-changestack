@@ -73,11 +73,26 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.GZIPInputStream;
 
 public class BedrockMappingData extends MappingDataBase {
+
+    /**
+     * Measured light of native blocks that differ from their Java carrier. Another native block,
+     * or the client request placeholder, shares each carrier, so the carrier's values cannot change.
+     * These entries apply only to light snapshots; rendering, collision and redstone keep the carrier.
+     */
+    public static final List<NativeLight> NATIVE_LIGHT = List.of(
+            // Barrier and invisible bedrock transmit full sky and block light, unlike the placeholder.
+            new NativeLight("minecraft:barrier", 0, 0),
+            new NativeLight("minecraft:invisible_bedrock", 0, 0),
+            // Crying obsidian carrier; first air cells read 12, 11, 10 where crying obsidian reads 9.
+            new NativeLight("minecraft:glowingobsidian", 15, 13),
+            // Amethyst cluster carrier; every face reads 4 at the source and 3 in the first air cell.
+            new NativeLight("minecraft:ice_crystal", 0, 4));
 
     // Bedrock misc
     private Map<ResourcePack.Key, ResourcePack> bedrockResourcePacks;
@@ -109,6 +124,7 @@ public class BedrockMappingData extends MappingDataBase {
     private Set<String> dataDrivenBedrockBlocks;
     private byte[] javaBlockLightEmission;
     private byte[] javaBlockOpacity;
+    private int nativeLightStateStart;
 
     // Biomes
     private CompoundTag bedrockBiomeDefinitions;
@@ -1352,10 +1368,10 @@ public class BedrockMappingData extends MappingDataBase {
         }
 
         final int stateCount = this.javaBlockStates.size();
-        this.javaBlockLightEmission = new byte[stateCount];
-        this.javaBlockOpacity = new byte[stateCount];
+        final byte[] javaEmission = new byte[stateCount];
+        final byte[] javaOpacity = new byte[stateCount];
         Arrays.fill(
-                this.javaBlockOpacity,
+                javaOpacity,
                 (byte) 15); // Blocks that are not listed are treated as full opaque cubes
         for (Map.Entry<BlockState, Integer> entry : this.javaBlockStates.entrySet()) {
             final BlockState blockState = entry.getKey();
@@ -1363,27 +1379,48 @@ public class BedrockMappingData extends MappingDataBase {
             final String identifier = blockState.namespacedIdentifier();
 
             final Integer opacity = opacityByIdentifier.get(identifier);
-            this.javaBlockOpacity[stateId] = (byte) getStateLightOpacity(blockState, opacity != null ? opacity : 15);
+            javaOpacity[stateId] = (byte) getStateLightOpacity(blockState, opacity != null ? opacity : 15);
 
             // State dependent emission rules take precedence over the static values from the data
             // asset
             final int stateEmission = getStateLightEmission(blockState);
             if (stateEmission != -1) {
-                this.javaBlockLightEmission[stateId] = (byte) stateEmission;
+                javaEmission[stateId] = (byte) stateEmission;
             } else {
                 final Integer emission = emissionByIdentifier.get(identifier);
-                this.javaBlockLightEmission[stateId] = emission != null ? emission.byteValue() : 0;
+                javaEmission[stateId] = emission != null ? emission.byteValue() : 0;
             }
         }
+        this.javaBlockLightEmission = withNativeLightStates(javaEmission, NativeLight::emission);
+        this.javaBlockOpacity = withNativeLightStates(javaOpacity, NativeLight::opacity);
+        this.nativeLightStateStart = stateCount;
+    }
+
+    /** Appends one light-only state per {@link #NATIVE_LIGHT} entry after the Java states. */
+    public static byte[] withNativeLightStates(final byte[] javaValues, final ToIntFunction<NativeLight> value) {
+        final byte[] values = Arrays.copyOf(javaValues, javaValues.length + NATIVE_LIGHT.size());
+        for (int i = 0; i < NATIVE_LIGHT.size(); i++) {
+            values[javaValues.length + i] = (byte) value.applyAsInt(NATIVE_LIGHT.get(i));
+        }
+        return values;
     }
 
     static int getStateLightOpacity(final BlockState blockState, final int defaultOpacity) {
+        final String identifier = blockState.identifier();
         // Bedrock single slabs diffuse skylight; doubles are opaque. Java uses the same block
         // identifier for both, so identifier-only opacity cannot represent their filtering.
-        if (blockState.identifier().endsWith("_slab")) {
+        if (identifier.endsWith("_slab")) {
             return blockState.hasProperty("type", "double") ? 15 : 1;
         }
-        return blockState.hasProperty("waterlogged", "true") ? Math.max(defaultOpacity, 1) : defaultOpacity;
+        final int opacity = switch (identifier) {
+            // Native ice, frosted ice and brewing stands filter three levels. Native bottle
+            // states could not be held for measurement, so filled stands use the empty value.
+            case "ice", "frosted_ice", "brewing_stand" -> 3;
+            // These native blocks pass full skylight where the Java data filters or blocks it.
+            case "honey_block", "slime_block", "spawner", "amethyst_cluster" -> 0;
+            default -> identifier.endsWith("shulker_box") ? 0 : defaultOpacity;
+        };
+        return blockState.hasProperty("waterlogged", "true") ? Math.max(opacity, 1) : opacity;
     }
 
     /**
@@ -1583,14 +1620,35 @@ public class BedrockMappingData extends MappingDataBase {
         return this.dataDrivenBedrockBlocks;
     }
 
-    /** Light emission (0-15) of every java block state, indexed by java block state id. */
+    /**
+     * Returns the light-only state for a native block whose light differs from its Java carrier,
+     * or -1. Index the light tables with it, never Java block state lookups.
+     */
+    public int getNativeLightState(final String bedrockIdentifier) {
+        for (int i = 0; i < NATIVE_LIGHT.size(); i++) {
+            if (NATIVE_LIGHT.get(i).identifier().equals(bedrockIdentifier)) {
+                return this.nativeLightStateStart + i;
+            }
+        }
+        return -1;
+    }
+
+    /** Returns whether a light table index is a light-only state without a Java block state. */
+    public boolean isNativeLightState(final int lightState) {
+        return lightState >= this.nativeLightStateStart;
+    }
+
+    /**
+     * Light emission (0-15) of every java block state, indexed by java block state id.
+     * Native light-only states follow the Java states.
+     */
     public byte[] getJavaBlockLightEmission() {
         return this.javaBlockLightEmission;
     }
 
     /**
      * Light opacity (0-15) of every java block state, indexed by java block state id. Values of 15
-     * or above fully block light propagation.
+     * or above fully block light propagation. Native light-only states follow the Java states.
      */
     public byte[] getJavaBlockOpacity() {
         return this.javaBlockOpacity;
@@ -1944,5 +2002,8 @@ public class BedrockMappingData extends MappingDataBase {
 
     public record JavaItemMapping(
             int id, String identifier, String name, CompoundTag overrideTag) { }
+
+    public record NativeLight(String identifier, int opacity, int emission) {
+    }
 
 }

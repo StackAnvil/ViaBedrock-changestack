@@ -44,7 +44,23 @@ class BlockLightFilteringTest {
                 new Measurement("minecraft:oak_leaves", 14, 14),
                 new Measurement("minecraft:water", 14, 14),
                 new Measurement("minecraft:glass", 15, 14),
-                new Measurement("minecraft:stone", 0, 0));
+                new Measurement("minecraft:stone", 0, 0),
+                // BDS 1.26.60.6 build 52886190: native IDs ice, frosted_ice ages 0/3 and the
+                // empty brewing_stand read 12 at the roof and tunnel block, then 11.
+                new Measurement("minecraft:ice", 12, 12),
+                new Measurement("minecraft:frosted_ice[age=0]", 12, 12),
+                new Measurement("minecraft:frosted_ice[age=3]", 12, 12),
+                new Measurement("minecraft:brewing_stand[has_bottle_0=false,has_bottle_1=false,has_bottle_2=false]", 12, 12),
+                // Native honey_block, slime, mob_spawner, all 17 shulker boxes and amethyst_cluster
+                // pass full skylight and lose only the normal block-light step.
+                new Measurement("minecraft:honey_block", 15, 14),
+                new Measurement("minecraft:slime_block", 15, 14),
+                new Measurement("minecraft:spawner", 15, 14),
+                new Measurement("minecraft:shulker_box[facing=up]", 15, 14),
+                new Measurement("minecraft:white_shulker_box[facing=up]", 15, 14),
+                new Measurement("minecraft:light_gray_shulker_box[facing=down]", 15, 14),
+                new Measurement("minecraft:black_shulker_box[facing=north]", 15, 14),
+                new Measurement("minecraft:amethyst_cluster[facing=up,waterlogged=false]", 15, 14));
         for (final Measurement measurement : measurements) {
             final BlockState state = BlockState.fromString(measurement.state());
             final var configured = opacityData.get(state.namespacedIdentifier());

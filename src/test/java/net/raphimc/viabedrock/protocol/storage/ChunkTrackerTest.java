@@ -20,15 +20,19 @@ import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.light.ChunkLight;
 import net.raphimc.viabedrock.api.chunk.light.LightEngine;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
+import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
+import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.Executor;
@@ -51,57 +55,191 @@ import static org.mockito.Mockito.when;
 
 class ChunkTrackerTest {
 
-    @Test
-    void nativeBarrierRoofsTransmitLightWithoutChangingTheirSharedOpaqueCarrier() {
+    // Java carrier IDs: air, opaque cube, glowstone, crying obsidian and amethyst cluster.
+    private static final byte[] JAVA_EMISSION = {0, 0, 15, 10, 5};
+    private static final byte[] JAVA_OPACITY = {0, 15, 0, 15, 0};
+    private static final byte[] LIGHT_EMISSION = BedrockMappingData.withNativeLightStates(JAVA_EMISSION, BedrockMappingData.NativeLight::emission);
+    private static final byte[] LIGHT_OPACITY = BedrockMappingData.withNativeLightStates(JAVA_OPACITY, BedrockMappingData.NativeLight::opacity);
+    // Native runtime IDs used by the light identity tests.
+    private static final int AIR = 0;
+    private static final int BARRIER = 1;
+    private static final int INVISIBLE_BEDROCK = 2;
+    private static final int PLACEHOLDER = 3;
+    private static final int CRYING_OBSIDIAN = 4;
+    private static final int GLOWING_OBSIDIAN = 5;
+    private static final int AMETHYST_CLUSTER = 6;
+    private static final int ICE_CRYSTAL = 7;
+    private static final int WATER = 8;
+    private static final int STONE = 9;
+    private static final int GLOWSTONE = 10;
+
+    private static ChunkTracker nativeLightTracker() {
         final var user = mock(UserConnection.class);
         final var rewriter = mock(BlockStateRewriter.class);
         final var tracker = mock(ChunkTracker.class, CALLS_REAL_METHODS);
         when(tracker.user()).thenReturn(user);
         when(user.get(BlockStateRewriter.class)).thenReturn(rewriter);
-        when(rewriter.javaId(0)).thenReturn(0);
-        when(rewriter.javaId(1)).thenReturn(1);
-        when(rewriter.javaId(2)).thenReturn(1);
-        when(rewriter.javaId(3)).thenReturn(1);
-        when(rewriter.blockState(0)).thenReturn(BlockState.fromString("minecraft:air"));
-        when(rewriter.blockState(1)).thenReturn(BlockState.fromString("minecraft:barrier"));
-        when(rewriter.blockState(2)).thenReturn(BlockState.fromString("minecraft:invisible_bedrock"));
-        when(rewriter.blockState(3)).thenReturn(BlockState.fromString("minecraft:client_request_placeholder_block"));
-        final byte[] opacity = {0, 15, 0};
-        final byte[] emission = {0, 0, 15};
-        for (int nativeId = 1; nativeId <= 3; nativeId++) {
-            final var section = new BedrockChunkSectionImpl();
-            final var palette = new BedrockDataPalette();
-            palette.addId(0);
-            section.addPalette(PaletteType.BLOCKS, palette);
-            // A sealed shaft and tunnel exclude sideways light around the sampled roof.
-            for (int index = 0; index < 4096; index++) {
-                palette.setIdAt(index, 3);
-            }
-            for (int y = 1; y < 16; y++) {
-                palette.setIdAt(8, y, 8, 0);
-            }
-            palette.setIdAt(8, 12, 8, nativeId);
-            palette.setIdAt(7, 8, 4, nativeId);
-            palette.setIdAt(8, 8, 4, 0);
-            final int[] snapshot = tracker.buildJavaBlockStates(section);
-            final int[][][] region = new int[9][1][4096];
-            for (final int[][] chunk : region) {
-                Arrays.fill(chunk[0], 1);
-            }
-            region[4][0] = snapshot;
-            final var sky = LightEngine.computeCenterLight(region, 1, true, emission, opacity);
-            assertEquals(nativeId == 3 ? 0 : 15, lightAt(sky.skyLight(1), 8, 5, 8));
-            snapshot[(8 << 8) | (4 << 4) | 6] = 2;
-            final var block = LightEngine.computeCenterLight(region, 1, false, emission, opacity);
-            assertEquals(nativeId == 3 ? 0 : 14, lightAt(block.blockLight(1), 7, 8, 4));
-            assertEquals(nativeId == 3 ? 0 : 13, lightAt(block.blockLight(1), 8, 8, 4));
-            assertEquals(nativeId, palette.idAt(8, 12, 8));
-            assertEquals(1, tracker.getJavaBlockState(section, 8, 12, 8));
-            final int previous = tracker.getLightBlockState(section, 8, 12, 8);
-            palette.setIdAt(8, 12, 8, nativeId == 3 ? 1 : 3);
-            final int current = tracker.getLightBlockState(section, 8, 12, 8);
-            assertTrue(ChunkTracker.changesLight(previous, current, emission, opacity));
+        final String[] nativeIds = {"air", "barrier", "invisible_bedrock", "client_request_placeholder_block",
+            "crying_obsidian", "glowingobsidian", "amethyst_cluster", "ice_crystal", "water", "stone", "glowstone"};
+        final int[] carriers = {0, 1, 1, 1, 3, 3, 4, 4, 0, 1, 2};
+        for (int id = 0; id < nativeIds.length; id++) {
+            when(rewriter.javaId(id)).thenReturn(carriers[id]);
+            when(rewriter.blockState(id)).thenReturn(BlockState.fromString("minecraft:" + nativeIds[id]));
         }
+        when(rewriter.bedrockId(BedrockBlockState.AIR)).thenReturn(AIR);
+        when(rewriter.tag(WATER)).thenReturn(CustomBlockTags.WATER);
+        return tracker;
+    }
+
+    private static void withNativeLightStates(final Runnable test) {
+        try {
+            final var start = BedrockMappingData.class.getDeclaredField("nativeLightStateStart");
+            start.setAccessible(true);
+            final Object previous = start.get(BedrockProtocol.MAPPINGS);
+            start.set(BedrockProtocol.MAPPINGS, JAVA_EMISSION.length);
+            try {
+                test.run();
+            } finally {
+                start.set(BedrockProtocol.MAPPINGS, previous);
+            }
+        } catch (final ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** A sealed stone section with an open vertical shaft at x=8, z=8 from y=1 upward. */
+    private static BedrockDataPalette sealedSection(final BedrockChunkSectionImpl section) {
+        final var palette = new BedrockDataPalette();
+        palette.addId(AIR);
+        section.addPalette(PaletteType.BLOCKS, palette);
+        for (int index = 0; index < 4096; index++) {
+            palette.setIdAt(index, STONE);
+        }
+        for (int y = 1; y < 16; y++) {
+            palette.setIdAt(8, y, 8, AIR);
+        }
+        return palette;
+    }
+
+    private static int[][][] centeredRegion(final int[] center) {
+        final int[][][] region = new int[9][1][4096];
+        for (final int[][] chunk : region) {
+            Arrays.fill(chunk[0], 1);
+        }
+        region[4][0] = center;
+        return region;
+    }
+
+    @Test
+    void nativeBarrierRoofsTransmitLightWithoutChangingTheirSharedOpaqueCarrier() {
+        final ChunkTracker tracker = nativeLightTracker();
+        withNativeLightStates(() -> {
+            for (final int nativeId : new int[]{BARRIER, INVISIBLE_BEDROCK, PLACEHOLDER}) {
+                final var section = new BedrockChunkSectionImpl();
+                final var palette = sealedSection(section);
+                // A sealed shaft and tunnel exclude sideways light around the sampled roof.
+                palette.setIdAt(8, 12, 8, nativeId);
+                palette.setIdAt(6, 8, 4, GLOWSTONE);
+                palette.setIdAt(7, 8, 4, nativeId);
+                palette.setIdAt(8, 8, 4, AIR);
+                final int[][][] region = centeredRegion(tracker.buildJavaBlockStates(section));
+                final var sky = LightEngine.computeCenterLight(region, 1, true, LIGHT_EMISSION, LIGHT_OPACITY);
+                assertEquals(nativeId == PLACEHOLDER ? 0 : 15, lightAt(sky.skyLight(1), 8, 5, 8));
+                final var block = LightEngine.computeCenterLight(region, 1, false, LIGHT_EMISSION, LIGHT_OPACITY);
+                assertEquals(nativeId == PLACEHOLDER ? 0 : 14, lightAt(block.blockLight(1), 7, 8, 4));
+                assertEquals(nativeId == PLACEHOLDER ? 0 : 13, lightAt(block.blockLight(1), 8, 8, 4));
+                assertEquals(1, tracker.getJavaBlockState(section, 8, 12, 8));
+                final int previous = tracker.getLightBlockState(section, 8, 12, 8);
+                palette.setIdAt(8, 12, 8, nativeId == PLACEHOLDER ? BARRIER : PLACEHOLDER);
+                final int current = tracker.getLightBlockState(section, 8, 12, 8);
+                assertEquals(1, tracker.getJavaBlockState(section, 8, 12, 8));
+                assertTrue(ChunkTracker.changesLight(previous, current, LIGHT_EMISSION, LIGHT_OPACITY));
+            }
+        });
+    }
+
+    @Test
+    void nativeSourcesSharingOneCarrierKeepTheirMeasuredFirstAirLight() {
+        final ChunkTracker tracker = nativeLightTracker();
+        // BDS 1.26.60.6 isolated sources: first three air cells above each source.
+        final int[][] measured = {
+            {CRYING_OBSIDIAN, 9, 8, 7},
+            {GLOWING_OBSIDIAN, 12, 11, 10},
+            {AMETHYST_CLUSTER, 4, 3, 2},
+            {ICE_CRYSTAL, 3, 2, 1}
+        };
+        withNativeLightStates(() -> {
+            for (final int[] source : measured) {
+                final var section = new BedrockChunkSectionImpl();
+                sealedSection(section).setIdAt(8, 1, 8, source[0]);
+                final var block = LightEngine.computeCenterLight(centeredRegion(tracker.buildJavaBlockStates(section)),
+                        1, false, LIGHT_EMISSION, LIGHT_OPACITY);
+                for (int distance = 1; distance <= 3; distance++) {
+                    assertEquals(source[distance], lightAt(block.blockLight(1), 8, 1 + distance, 8), "native " + source[0]);
+                }
+                assertEquals(source[0] <= GLOWING_OBSIDIAN ? 3 : 4, tracker.getJavaBlockState(section, 8, 1, 8));
+            }
+        });
+    }
+
+    @Test
+    void sharedCarrierTransitionsRelightIncrementallyLikeFreshSnapshots() {
+        final ChunkTracker tracker = nativeLightTracker();
+        withNativeLightStates(() -> {
+            final var section = new BedrockChunkSectionImpl();
+            final var palette = sealedSection(section);
+            palette.setIdAt(8, 1, 8, CRYING_OBSIDIAN);
+            final int[][][] before = centeredRegion(tracker.buildJavaBlockStates(section));
+            final ChunkLight[] cached = LightEngine.computeRegionLight(before, 1, false, LIGHT_EMISSION, LIGHT_OPACITY);
+            final int previous = tracker.getLightBlockState(section, 8, 1, 8);
+            palette.setIdAt(8, 1, 8, GLOWING_OBSIDIAN);
+            final int current = tracker.getLightBlockState(section, 8, 1, 8);
+            // The Java block update is a no-op, but the light state still changes.
+            assertEquals(3, tracker.getJavaBlockState(section, 8, 1, 8));
+            assertTrue(ChunkTracker.changesLight(previous, current, LIGHT_EMISSION, LIGHT_OPACITY));
+            assertEquals(LIGHT_OPACITY[previous], LIGHT_OPACITY[current]);
+            final int[][][] after = centeredRegion(tracker.buildJavaBlockStates(section));
+            final ChunkLight[] incremental = LightEngine.brightenBlockLight(after, 1, 8, 1, 8,
+                    LIGHT_EMISSION[current], LIGHT_OPACITY, cached);
+            final ChunkLight[] full = LightEngine.computeRegionLight(after, 1, false, LIGHT_EMISSION, LIGHT_OPACITY);
+            for (int y = 2; y <= 4; y++) {
+                assertEquals(14 - y, lightAt(full[4].blockLight(1), 8, y, 8));
+                assertEquals(14 - y, lightAt(incremental[4].blockLight(1), 8, y, 8));
+            }
+
+            palette.setIdAt(8, 1, 8, AMETHYST_CLUSTER);
+            final int amethyst = tracker.getLightBlockState(section, 8, 1, 8);
+            palette.setIdAt(8, 1, 8, ICE_CRYSTAL);
+            assertTrue(ChunkTracker.changesLight(amethyst, tracker.getLightBlockState(section, 8, 1, 8), LIGHT_EMISSION, LIGHT_OPACITY));
+            assertEquals(4, tracker.getJavaBlockState(section, 8, 1, 8));
+        });
+    }
+
+    @Test
+    void wetLightOnlyStatesKeepTheirEmissionAndNativeWaterFilter() {
+        final ChunkTracker tracker = nativeLightTracker();
+        withNativeLightStates(() -> {
+            final var section = new BedrockChunkSectionImpl();
+            final var palette = sealedSection(section);
+            palette.setIdAt(8, 12, 8, ICE_CRYSTAL);
+            final var water = new BedrockDataPalette();
+            water.addId(AIR);
+            section.addPalette(PaletteType.BLOCKS, water);
+            water.setIdAt(8, 12, 8, WATER);
+            final int[] states = tracker.buildJavaBlockStates(section);
+            assertEquals(tracker.getLightBlockState(section, 8, 12, 8), states[(12 << 8) | (8 << 4) | 8]);
+            final int[][][] region = centeredRegion(states);
+            final BitSet[][] secondaryWater = new BitSet[9][];
+            secondaryWater[4] = new BitSet[]{ChunkTracker.secondaryWater(water, id -> id == WATER)};
+            final var sky = LightEngine.computeCenterLight(region, secondaryWater, 1, true, LIGHT_EMISSION, LIGHT_OPACITY);
+            final var dry = LightEngine.computeCenterLight(region, 1, true, LIGHT_EMISSION, LIGHT_OPACITY);
+            // Native water filters one level at the block, like the measured water roof.
+            assertEquals(14, lightAt(sky.skyLight(1), 8, 12, 8));
+            assertEquals(13, lightAt(sky.skyLight(1), 8, 11, 8));
+            assertEquals(15, lightAt(dry.skyLight(1), 8, 11, 8));
+            final var block = LightEngine.computeCenterLight(region, secondaryWater, 1, false, LIGHT_EMISSION, LIGHT_OPACITY);
+            assertEquals(3, lightAt(block.blockLight(1), 8, 11, 8));
+        });
     }
 
     private static int lightAt(final byte[] data, final int x, final int y, final int z) {
