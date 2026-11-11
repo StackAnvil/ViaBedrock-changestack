@@ -37,11 +37,24 @@ public interface UiBindings {
         return Map.of();
     }
 
+    /**
+     * Null evaluates visibility_changed bindings on every resolution. A controller that re-resolves a long-lived
+     * view supplies its retained state, so those bindings update only when their control's visibility changes.
+     */
+    default UiRetainedBindings retainedBindings() {
+        return null;
+    }
+
     String factoryKey();
 
     /** Null retains declarative expansion; an empty list leaves an event-driven factory dormant. */
     default List<UiFactoryInstances.Instance> factoryInstances(final String name, final Scope scope) {
         return null;
+    }
+
+    /** False leaves a factory creation of this control definition to another presentation. */
+    default boolean createsFactoryControl(final String definition) {
+        return true;
     }
 
     void decorate(JsonObject node, JsonObject control, Map<String, JsonElement> resolved, Scope scope);

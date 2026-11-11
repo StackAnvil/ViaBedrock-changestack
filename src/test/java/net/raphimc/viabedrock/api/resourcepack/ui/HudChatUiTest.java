@@ -15,6 +15,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class HudChatUiTest {
 
+    private static final String VANILLA_CHAT = """
+            {"namespace":"hud",
+             "chat_wait":{"anim_type":"wait","duration":"$chat_item_lifetime"},
+             "chat_label":{"type":"label","text":"#text","anims":["@hud.chat_wait"],"bindings":[
+               {"binding_name":"#chat_text","binding_name_override":"#text","binding_type":"collection","binding_collection_name":"chat_text_grid"}]},
+             "chat_grid_item":{"type":"panel","controls":[{"chat_text@hud.chat_label":{}}]},
+             "chat_panel":{"type":"panel","controls":[{"stack_panel":{"type":"stack_panel",
+               "factory":{"name":"chat_item_factory","control_ids":{"chat_item":"chat_item@hud.chat_grid_item"}}}}]},
+             "root_panel":{"type":"panel","controls":[{"chat_stack":{"type":"stack_panel","controls":[
+               {"padding":{"type":"panel"}},{"chat_panel@hud.chat_panel":{}}]}}]}}
+            """;
+
     @Test
     void filteredFactoryEventsKeepIndependentTextAndOrdinaryChatRemainsVisible() {
         final var program = program();
@@ -63,6 +75,52 @@ class HudChatUiTest {
         assertFalse(new HudChatUi("%toast%cCoins received", List.of()).javaVisible(program));
     }
 
+    @Test
+    void replacementChatAndKillfeedHostsShareEachEventAfterVanillaChatIsRemoved() {
+        final var program = new JsonUiProgram(Map.of("ui/hud_screen.json", VANILLA_CHAT.getBytes(StandardCharsets.UTF_8)),
+                List.of(Map.of("ui/hud_screen.json", """
+                        {"namespace":"hud",
+                         "root_panel":{"modifications":[{"array_name":"controls","operation":"insert_front","value":[
+                           {"kills@hud.kill_feed":{}},{"custom_chat@hud.custom_chat":{}}]}]},
+                         "root_panel/chat_stack":{"modifications":[{"control_name":"chat_panel","operation":"remove"}]},
+                         "chat_label":{"visible":false},
+                         "custom_chat":{"type":"panel","controls":[{"rows":{"type":"stack_panel",
+                           "factory":{"name":"chat_item_factory","control_ids":{"chat_item":"chat_item@hud.custom_row"}}}}]},
+                         "custom_row@hud.chat_grid_item":{"controls":[{"chat_text@chat_label":{"visible":true,"bindings":[
+                           {"binding_type":"view","source_property_name":"(not (('%.6s' * #text) = 'killf.'))","target_property_name":"#visible"}]}}]},
+                         "kill_feed":{"type":"stack_panel","factory":{"name":"chat_item_factory","control_ids":{"chat_item":"chat_item@hud.kill_row"}}},
+                         "kill_row":{"type":"label","text":"#victim","bindings":[
+                           {"binding_type":"view","source_control_name":"chat_label","source_property_name":"#text","target_property_name":"#text"},
+                           {"binding_type":"view","source_property_name":"(#text - 'killf.')","target_property_name":"#victim"},
+                           {"binding_type":"view","source_property_name":"(('%.6s' * #text) = 'killf.')","target_property_name":"#visible"}]}}
+                        """.getBytes(StandardCharsets.UTF_8))));
+        for (final String text : List.of("Player: hello", "killf.Victim")) {
+            final var controller = new HudChatUi(text, List.of(HudChatUi.instance(1, text)));
+            assertFalse(controller.javaVisible(program));
+            final List<String> labels = new ArrayList<>();
+            labels(controller.resolve(program).getAsJsonObject("root"), labels);
+            assertEquals(List.of(text.startsWith("killf.") ? "Victim" : text), labels);
+        }
+        // Rows inheriting chat_label keep the native default 10-second chat lifetime before fading.
+        final var row = new HudChatUi("Player: hello", List.of(HudChatUi.instance(1, "Player: hello"))).resolve(program).toString();
+        assertTrue(row.contains("\"anim_type\":\"wait\",\"duration\":10"), row);
+    }
+
+    @Test
+    void javaChatAloneShowsVanillaChatRowsThatPacksRestyle() {
+        final var program = new JsonUiProgram(Map.of("ui/hud_screen.json", VANILLA_CHAT.getBytes(StandardCharsets.UTF_8)),
+                List.of(Map.of("ui/hud_screen.json", """
+                        {"namespace":"hud",
+                         "chat_grid_item":{"controls":[{"chat_text@hud.chat_label":{"bindings":[
+                           {"binding_type":"view","source_property_name":"(not(('%.7s' * #text) = '%toast%'))","target_property_name":"#visible"}]}}]}}
+                        """.getBytes(StandardCharsets.UTF_8))));
+        final var ordinary = new HudChatUi("Player: hello", List.of(HudChatUi.instance(1, "Player: hello")));
+        assertTrue(ordinary.javaVisible(program));
+        final var scene = ordinary.resolve(program);
+        assertNotNull(scene);
+        assertFalse(HudChatUi.hasContent(scene));
+    }
+
     private static JsonUiProgram program() {
         return program(15);
     }
@@ -85,7 +143,7 @@ class HudChatUiTest {
         if (node.has("visible") && !node.get("visible").getAsBoolean()) {
             return;
         }
-        if (node.has("text")) {
+        if (node.has("text") && "label".equals(JsonUiProgram.string(node, "type"))) {
             labels.add(node.get("text").getAsString());
         }
         for (final var child : node.getAsJsonArray("children")) {

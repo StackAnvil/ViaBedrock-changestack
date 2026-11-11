@@ -27,6 +27,7 @@ public final class HudRootUi extends HudFactoryUi {
     private static final int MAX_BOSS_BARS = 64;
 
     private final List<Map<String, JsonElement>> bossBars;
+    private final UiRetainedBindings retained;
 
     public HudRootUi() {
         this(List.of());
@@ -37,7 +38,18 @@ public final class HudRootUi extends HudFactoryUi {
     }
 
     public HudRootUi(final List<String> bossNames, final List<Float> progress) {
-        super("", "", controller(bossNames));
+        this(bossNames, progress, "", "", null);
+    }
+
+    /**
+     * The native HUD controller also publishes the current title strings to persistent controls. Accepted packs
+     * read them to present prefixed titles in their own panels; the retained state carries their
+     * visibility_changed bindings between resolutions.
+     */
+    public HudRootUi(final List<String> bossNames, final List<Float> progress, final String title, final String subtitle,
+                     final UiRetainedBindings retained) {
+        super("", "", controller(bossNames, title, subtitle));
+        this.retained = retained;
         if (progress.size() != bossNames.size()) {
             throw new IllegalArgumentException("Boss bar progress must match its names");
         }
@@ -54,7 +66,7 @@ public final class HudRootUi extends HudFactoryUi {
         this.bossBars = List.copyOf(rows);
     }
 
-    private static Map<String, JsonElement> controller(final List<String> bossNames) {
+    private static Map<String, JsonElement> controller(final List<String> bossNames, final String title, final String subtitle) {
         final JsonArray dimensions = new JsonArray();
         dimensions.add(1);
         dimensions.add(Math.min(bossNames.size(), MAX_BOSS_BARS));
@@ -65,6 +77,8 @@ public final class HudRootUi extends HudFactoryUi {
         values.put("#interact_visible", new JsonPrimitive(false));
         // The client does not report the native XP-bar offset; keep the authored anchor at its native rest position.
         values.put("#exp_bar_and_text_offset_y", new JsonPrimitive(0));
+        values.put("#hud_title_text_string", new JsonPrimitive(title));
+        values.put("#hud_subtitle_text_string", new JsonPrimitive(subtitle));
         return values;
     }
 
@@ -152,6 +166,11 @@ public final class HudRootUi extends HudFactoryUi {
             }
         }
         return false;
+    }
+
+    @Override
+    public UiRetainedBindings retainedBindings() {
+        return this.retained;
     }
 
     @Override

@@ -797,6 +797,38 @@ class JsonUiProgramTest {
         });
     }
 
+    @Test
+    void removeModificationsDropOnlyTheirTargetsAndKeepSiblingOrder() {
+        final var nativeFiles = Map.of("ui/example.json", """
+                {"namespace":"example","root":{"type":"panel","controls":[
+                  {"first":{"type":"label","text":"First"}},
+                  {"vanilla_chat@example.caption":{}},
+                  {"last":{"type":"label","text":"Last"}}]},
+                 "caption":{"type":"label","text":"Authored",
+                  "bindings":[{"binding_name":"#title","binding_name_override":"#text"}]}}
+                """.getBytes(StandardCharsets.UTF_8));
+        final var override = Map.of("ui/example.json", """
+                {"root":{"modifications":[
+                  {"array_name":"controls","operation":"insert_front","value":[{"custom_chat@example.caption":{}}]},
+                  {"control_name":"vanilla_chat","operation":"remove"},
+                  {"control_name":"absent","operation":"remove"}]},
+                 "root/vanilla_chat":{"visible":false},
+                 "caption":{"modifications":[{"array_name":"bindings","operation":"remove","where":{"binding_name":"#title"}}]}}
+                """.getBytes(StandardCharsets.UTF_8));
+        final var bindings = new Bindings();
+        bindings.globals.put("#title", new JsonPrimitive("Bound"));
+        final var children = new JsonUiProgram(nativeFiles, List.of(override)).resolve("example.root", bindings)
+                .root().getAsJsonArray("children");
+        assertEquals(List.of("custom_chat", "first", "last"),
+                children.asList().stream().map(child -> child.getAsJsonObject().get("name").getAsString()).toList());
+        assertEquals(List.of("Authored", "First", "Last"),
+                children.asList().stream().map(child -> child.getAsJsonObject().get("text").getAsString()).toList());
+        final var untargeted = program("""
+                {"namespace":"example","root":{"type":"panel","controls":[],"modifications":[{"operation":"remove"}]}}
+                """);
+        assertThrows(IllegalArgumentException.class, () -> untargeted.resolve("example.root", new Bindings()));
+    }
+
     private static final class Bindings implements UiBindings {
 
         private final Map<String, List<UiFactoryInstances.Instance>> factories = new HashMap<>();

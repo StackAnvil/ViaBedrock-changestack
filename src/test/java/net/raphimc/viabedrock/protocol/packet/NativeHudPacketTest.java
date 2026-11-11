@@ -16,6 +16,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import io.netty.buffer.Unpooled;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -26,6 +27,7 @@ import java.util.logging.Logger;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
 import net.raphimc.viabedrock.protocol.storage.ScoreboardTracker;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
@@ -34,6 +36,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetTitlePacket_TitleType;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.NativeHudActionbarState;
+import net.raphimc.viabedrock.protocol.storage.NativeHudBossBars;
 import net.raphimc.viabedrock.protocol.storage.NativeHudTitleState;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -142,6 +145,91 @@ final class NativeHudPacketTest {
             assertTrue(translate(protocol, user, SetTitlePacket_TitleType.Actionbar, "").isCancelled());
             assertEquals(1, sent.size());
         }
+    }
+
+    @Test
+    void prefixedTitlesReachAnAuthoredRootPanelInsteadOfTheJavaTitle() throws Exception {
+        final var program = new JsonUiProgram(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","hud_screen":{"type":"screen","$screen_content":"hud.root_panel"},
+                 "root_panel":{"type":"panel","controls":[
+                   {"titles":{"type":"panel","factory":{"name":"hud_title_text_factory","control_ids":{"hud_title_text":"hud.title"}}}}]},
+                 "title":{"type":"label","text":"#text","bindings":[{"binding_name":"#hud_title_text_string","binding_name_override":"#text"}]}}
+                """.getBytes(StandardCharsets.UTF_8)), List.of(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","hud_screen":{"$screen_bg_content":"objective.root"},
+                 "title":{"bindings":[{"binding_name":"#hud_title_text_string","binding_name_override":"#text"},
+                   {"binding_type":"view","target_property_name":"#visible",
+                   "source_property_name":"(not (#text = '') and ((#text < '%') or (#text > '&')))"}]}}
+                """.getBytes(StandardCharsets.UTF_8), "ui/objective.json", """
+                {"namespace":"objective","root":{"type":"panel","controls":[
+                  {"data":{"type":"panel","bindings":[
+                    {"binding_name":"#hud_title_text_string"},
+                    {"binding_name":"#hud_title_text_string","binding_name_override":"#kept","binding_condition":"visibility_changed"},
+                    {"binding_type":"view","target_property_name":"#visible","source_property_name":
+                      "(not (#hud_title_text_string = #kept) and not ((#hud_title_text_string - '%obj%') = #hud_title_text_string))"}]}},
+                  {"text":{"type":"label","font_scale_factor":0.5,"text":"#shown","bindings":[
+                    {"binding_type":"view","source_control_name":"data","resolve_sibling_scope":true,
+                      "source_property_name":"#kept","target_property_name":"#kept"},
+                    {"binding_type":"view","source_property_name":"(#kept - '%obj%')","target_property_name":"#shown"},
+                    {"binding_type":"view","source_property_name":"(not (#kept = ''))","target_property_name":"#visible"}]}}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
+        when(resources.isLoadedOnJavaClient()).thenReturn(true);
+        when(resources.getJsonUiProgram()).thenReturn(program);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeHudMessage.CHANNEL, NativeHudMessage.ROOT_CHANNEL));
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        storage.put(ResourcePackStorage.class, resources);
+        storage.put(ChannelStorage.class, channels);
+        storage.put(NativeHudTitleState.class, new NativeHudTitleState());
+        storage.put(NativeHudBossBars.class, new NativeHudBossBars());
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        when(user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
+        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        final var sent = new ArrayList<Map.Entry<String, NativeHudMessage>>();
+        final var protocol = new TestProtocol();
+        try (var wrappers = mockStatic(PacketWrapper.class)) {
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenAnswer(call -> {
+                final var payload = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, user));
+                doAnswer(send -> {
+                    final var buffer = Unpooled.buffer();
+                    try {
+                        payload.writeToBuffer(buffer);
+                        Types.VAR_INT.readPrimitive(buffer);
+                        sent.add(Map.entry(Types.STRING.read(buffer), NativeHudMessage.TYPE.read(buffer)));
+                    } finally {
+                        buffer.release();
+                    }
+                    return null;
+                }).when(payload).send(BedrockProtocol.class);
+                return payload;
+            });
+            assertTrue(translate(protocol, user, SetTitlePacket_TitleType.Title, "%obj%Chop 5 logs").isCancelled(),
+                    "The routed title must not reach the Java title renderer");
+            assertEquals(List.of("Chop 5 logs"), rootText(sent));
+            assertEquals(List.of(), titleText(sent));
+            final int delivered = sent.size();
+            translate(protocol, user, SetTitlePacket_TitleType.Title, "%obj%Chop 5 logs");
+            assertEquals(1, sent.subList(delivered, sent.size()).size(), "A repeated title resends only the title scene");
+            translate(protocol, user, SetTitlePacket_TitleType.Title, "Arena opens");
+            assertEquals(List.of("Chop 5 logs"), rootText(sent));
+            assertEquals(List.of("Arena opens"), titleText(sent));
+        }
+    }
+
+    private static List<String> rootText(final List<Map.Entry<String, NativeHudMessage>> sent) {
+        return latestText(sent, NativeHudMessage.ROOT_CHANNEL);
+    }
+
+    private static List<String> titleText(final List<Map.Entry<String, NativeHudMessage>> sent) {
+        return latestText(sent, NativeHudMessage.CHANNEL);
+    }
+
+    private static List<String> latestText(final List<Map.Entry<String, NativeHudMessage>> sent, final String channel) {
+        final var latest = sent.reversed().stream().filter(entry -> entry.getKey().equals(channel)).findFirst().orElseThrow();
+        final var nodes = new ArrayList<JsonObject>();
+        collect(JsonParser.parseString(latest.getValue().scene()).getAsJsonObject().getAsJsonObject("root"), nodes);
+        return nodes.stream().filter(node -> node.get("type").getAsString().equals("label")
+                && node.get("visible").getAsBoolean()).map(node -> node.get("text").getAsString()).toList();
     }
 
     private static PacketWrapper translate(final TestProtocol protocol, final UserConnection user,

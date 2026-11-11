@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudTitleUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.UiRetainedBindings;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetTitlePacket_TitleType;
 
 /** Retains subtitle-before-title ordering without restarting a live title for subtitle updates. */
@@ -18,6 +19,21 @@ public final class NativeHudTitleState implements StorableObject {
     private Timing configuredTiming = Timing.DEFAULT;
     private Timing activeTiming = Timing.DEFAULT;
     private boolean nativeTitle;
+    private final UiRetainedBindings rootBindings = new UiRetainedBindings();
+
+    /** The native HUD controller publishes the current title text to persistent controls as well as title factories. */
+    public String title() {
+        return this.title;
+    }
+
+    public String subtitle() {
+        return this.subtitle;
+    }
+
+    /** Persistent HUD controls keep visibility_changed binding values across the connection's title updates. */
+    public UiRetainedBindings rootBindings() {
+        return this.rootBindings;
+    }
 
     public NativeHudMessage update(final SetTitlePacket_TitleType type, final String text,
                                    final int in, final int hold, final int out, final ResourcePackStorage resources) {

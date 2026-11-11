@@ -51,6 +51,7 @@ public final class JsonUiProgram {
     public static final int MAX_SCENE_NODES = 1 << 15;
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int MAX_FILE_BYTES = 1 << 20;
+    private static final int MAX_VISIBILITY_CHANGES = 4;
     private static final Pattern BINDING_REFERENCE = Pattern.compile("[#$][A-Za-z_][A-Za-z0-9_]*");
     private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/redstone_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/hud_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
@@ -249,15 +250,51 @@ public final class JsonUiProgram {
     /** Select accepted-pack visual additions without replaying the native default HUD or its factories. */
     public Resolution resolveHudDecorations(final UiBindings bindings) {
         final Session session = new Session(bindings);
+        final Set<JsonObject> dataControls = Collections.newSetFromMap(new IdentityHashMap<>());
         final JsonObject selected = this.hudDecorationBranch("hud.root_panel", new JsonObject(), new JsonObject(),
-                session.initial, bindings, session.requiredDefinitions, new int[1], 0);
-        final JsonObject root = selected == null ? null : session.expand("hud.root_panel", selected, session.initial, null, null, 0);
+                session.initial, bindings, session.requiredDefinitions, dataControls, new int[1], 0);
+        // base_screen draws $screen_bg_content behind the HUD content. Vanilla leaves it as an empty panel, so an
+        // accepted pack that assigns it a control owns that whole branch, for example a persistent objective panel.
+        final Map<String, JsonElement> screenValues = new HashMap<>(session.initial);
+        final JsonObject host = this.template("hud.hud_screen", session.requiredDefinitions);
+        String background = "";
+        if (host != null) {
+            declarations(host, screenValues);
+            background = UiExpression.text(resolveValue(new JsonPrimitive("$screen_bg_content"), screenValues, 0));
+        }
+        JsonObject backgroundBranch = null;
+        if (!background.isEmpty() && !background.startsWith("$") && !background.equals("common.base_screen_empty_panel")) {
+            try {
+                backgroundBranch = this.hudDecorationBranch(background, new JsonObject(), null, screenValues, bindings,
+                        session.requiredDefinitions, dataControls, new int[1], 0);
+            } catch (final RuntimeException unsupported) {
+                // An unsupported background cannot hide supported root decorations.
+            }
+        }
+        if (backgroundBranch == null) {
+            final JsonObject root = selected == null ? null : session.expand("hud.root_panel", selected, session.initial, null, null, 0);
+            return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
+        }
+        final JsonArray controls = new JsonArray();
+        final JsonObject backgroundControl = new JsonObject();
+        backgroundControl.add(background, backgroundBranch);
+        controls.add(backgroundControl);
+        if (selected != null) {
+            final JsonObject rootControl = new JsonObject();
+            rootControl.add("root_panel@hud.root_panel", selected);
+            controls.add(rootControl);
+        }
+        final JsonObject content = new JsonObject();
+        content.addProperty("type", "panel");
+        content.add("controls", controls);
+        final JsonObject root = session.expand("hud.decoration_content", content, screenValues, null, null, 0);
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
     }
 
     private JsonObject hudDecorationBranch(final String reference, final JsonObject overrides, final JsonObject nativeOverrides,
                                           final Map<String, JsonElement> inherited, final UiBindings bindings,
-                                          final Set<String> required, final int[] count, final int depth) {
+                                          final Set<String> required, final Set<JsonObject> dataControls,
+                                          final int[] count, final int depth) {
         if (++count[0] > MAX_NODES || depth > 64) {
             throw new IllegalArgumentException("HUD decoration exceeds limits");
         }
@@ -311,16 +348,18 @@ public final class JsonUiProgram {
         }
         final JsonElement rawChildren = resolveValue(control.get("controls"), values, 0);
         final JsonArray selected = new JsonArray();
+        boolean draws = false;
         if (rawChildren.isJsonArray()) {
             for (final JsonElement child : rawChildren.getAsJsonArray()) {
                 for (final var entry : child.getAsJsonObject().entrySet()) {
                     try {
                         final JsonObject branch = this.hudDecorationBranch(entry.getKey(), entry.getValue().getAsJsonObject(),
-                                originalChildren.get(entry.getKey()), values, bindings, required, count, depth + 1);
+                                originalChildren.get(entry.getKey()), values, bindings, required, dataControls, count, depth + 1);
                         if (branch != null) {
                             final JsonObject declaration = new JsonObject();
                             declaration.add(entry.getKey(), branch);
                             selected.add(declaration);
+                            draws |= !dataControls.contains(branch);
                         }
                     } catch (final RuntimeException unsupported) {
                         // An unsupported decoration cannot hide its independent supported siblings.
@@ -328,7 +367,13 @@ public final class JsonUiProgram {
                 }
             }
         }
-        if (selected.isEmpty()) {
+        if (!draws) {
+            // A childless panel can hold binding state that drawn siblings read through source_control_name.
+            // It is kept only beside another selected decoration, so it never makes a branch a decoration alone.
+            if (type.equals("panel") && !rawChildren.isJsonArray() && control.has("bindings")) {
+                dataControls.add(control);
+                return control;
+            }
             // The client presents native boss bars itself; only an accepted change to a collection grid is a decoration.
             if (!collectionGrid && !type.equals("label") && !type.equals("image") || control.equals(original)) {
                 return null;
@@ -338,16 +383,40 @@ public final class JsonUiProgram {
         return control;
     }
 
+    /**
+     * A decoration can bind controller values this HUD controller publishes, owned collections, or view expressions over
+     * properties that its earlier bindings or a named source control produce during expansion.
+     */
     private static boolean supportedHudBindings(final JsonObject control, final Map<String, JsonElement> values, final UiBindings controller) {
         final JsonArray bindings = control.getAsJsonArray("bindings");
         if (bindings == null) {
             return true;
         }
+        final Set<String> bound = new HashSet<>();
         for (final JsonElement entry : bindings) {
             final JsonObject binding = entry.getAsJsonObject();
             final String name = string(binding, "binding_name");
             final String collection = string(binding, "binding_collection_name");
-            if (!collection.isEmpty() ? !controller.ownsCollection(collection) : name.isEmpty() || !values.containsKey(name) && !knownExpression(name, values)) {
+            if ("view".equals(string(binding, "binding_type"))) {
+                final String source = string(binding, "source_property_name");
+                if (source.isEmpty() || string(binding, "source_control_name").isEmpty() && !viewSourceKnown(source, values, bound)) {
+                    return false;
+                }
+            } else if (!collection.isEmpty() ? !controller.ownsCollection(collection) : name.isEmpty() || !values.containsKey(name) && !knownExpression(name, values)) {
+                return false;
+            }
+            final String target = binding.has("target_property_name") ? string(binding, "target_property_name")
+                    : binding.has("binding_name_override") ? string(binding, "binding_name_override") : name;
+            bound.add(target);
+        }
+        return true;
+    }
+
+    private static boolean viewSourceKnown(final String expression, final Map<String, JsonElement> values, final Set<String> bound) {
+        final var references = BINDING_REFERENCE.matcher(expression);
+        while (references.find()) {
+            final String reference = references.group();
+            if (!values.containsKey(reference) && !bound.contains(reference)) {
                 return false;
             }
         }
@@ -616,6 +685,7 @@ public final class JsonUiProgram {
                     continue;
                 }
                 final JsonObject document = parsed.getAsJsonObject();
+                withoutOmittedArrayValues(document);
                 if (file.getKey().equals("ui/_global_variables.json")) {
                     document.entrySet().forEach(entry -> this.globals.put(entry.getKey(), entry.getValue()));
                     this.formattingColors.clear();
@@ -640,6 +710,21 @@ public final class JsonUiProgram {
             } catch (final RuntimeException malformed) {
                 // A malformed unrelated UI file cannot activate an unused control.
             }
+        }
+    }
+
+    /**
+     * Bedrock's UI reader accepts a trailing comma before an array closes, and authored packs ship that form.
+     * Gson's lenient reader instead inserts a null element for the omitted value, which no UI property or
+     * control declaration can use. Removing it keeps one stray comma from rejecting every control in the file.
+     */
+    private static void withoutOmittedArrayValues(final JsonElement element) {
+        if (element.isJsonObject()) {
+            element.getAsJsonObject().entrySet().forEach(entry -> withoutOmittedArrayValues(entry.getValue()));
+        } else if (element.isJsonArray()) {
+            final JsonArray array = element.getAsJsonArray();
+            array.asList().removeIf(JsonElement::isJsonNull);
+            array.forEach(JsonUiProgram::withoutOmittedArrayValues);
         }
     }
 
@@ -737,8 +822,14 @@ public final class JsonUiProgram {
         }
         for (final JsonElement entry : modifications) {
             final JsonObject modification = entry.getAsJsonObject();
-            final String name = string(modification, "array_name");
+            // A modification that names only its target control edits the controls array.
+            final String declaredName = string(modification, "array_name");
+            final String name = declaredName.isEmpty() ? "controls" : declaredName;
             final String operation = string(modification, "operation");
+            if (operation.equals("remove")) {
+                removeModificationTarget(control, name, modification);
+                continue;
+            }
             if (!operation.equals("insert_back") && !operation.equals("insert_front")) {
                 throw new IllegalArgumentException("Unsupported UI array modification: " + operation);
             }
@@ -759,6 +850,40 @@ public final class JsonUiProgram {
             control.add(name, result);
         }
         control.remove("modifications");
+    }
+
+    /**
+     * Removes the first entry that a control name or where object selects. Remaining entries keep their
+     * identities and order. A target absent from the inherited array leaves it unchanged.
+     */
+    private static void removeModificationTarget(final JsonObject control, final String name, final JsonObject modification) {
+        final String controlName = string(modification, "control_name");
+        final JsonElement declaredWhere = modification.get("where");
+        final JsonObject where = declaredWhere != null && declaredWhere.isJsonObject() && !declaredWhere.getAsJsonObject().isEmpty()
+                ? declaredWhere.getAsJsonObject() : null;
+        if (controlName.isEmpty() == (where == null)) {
+            throw new IllegalArgumentException("UI array removal needs exactly one control_name or where target");
+        }
+        final JsonElement array = control.get(name);
+        if (array == null || !array.isJsonArray()) {
+            return;
+        }
+        final List<JsonElement> entries = array.getAsJsonArray().asList();
+        for (int index = 0; index < entries.size(); index++) {
+            final JsonElement candidate = entries.get(index);
+            if (!candidate.isJsonObject()) {
+                continue;
+            }
+            final JsonObject object = candidate.getAsJsonObject();
+            final boolean matches = controlName.isEmpty()
+                    ? where.entrySet().stream()
+                    .allMatch(field -> field.getValue().equals(object.get(field.getKey())))
+                    : object.size() == 1 && controlName.equals(object.keySet().iterator().next().split("@", 2)[0]);
+            if (matches) {
+                array.getAsJsonArray().remove(index);
+                return;
+            }
+        }
     }
 
     private static void declarations(final JsonObject control, final Map<String, JsonElement> values) {
@@ -1274,7 +1399,9 @@ public final class JsonUiProgram {
             if (node.has("anims") && node.get("anims").isJsonArray()) {
                 for (final JsonElement animationReference : node.getAsJsonArray("anims")) {
                     if (!animationReference.isJsonPrimitive() || !animationReference.getAsJsonPrimitive().isString()) {
-                        throw new IllegalArgumentException("Unsupported UI animation reference");
+                        // Vanilla anims arrays contain only "@namespace.name" references. An authored inline object
+                        // has no verified native meaning, so this control stays static instead of rejecting the scene.
+                        continue;
                     }
                     final int trackCount = animationTracks.size();
                     try {
@@ -1591,6 +1718,12 @@ public final class JsonUiProgram {
             if (template == null) {
                 return;
             }
+            final String[] reference = substitute(UiExpression.text(resolveValue(template, values, 0)), values).split("@", 2);
+            final String declared = reference[reference.length - 1];
+            if (!this.bindings.createsFactoryControl(declared.contains(".") ? declared
+                    : UiExpression.text(values.get("$__namespace")) + "." + declared)) {
+                return;
+            }
             final Map<String, JsonElement> context = new HashMap<>(values);
             properties.entrySet().stream().filter(entry -> entry.getKey().startsWith("$"))
                     .forEach(entry -> context.put(entry.getKey(), entry.getValue()));
@@ -1888,43 +2021,105 @@ public final class JsonUiProgram {
                     bound.add("#" + prefix + "collection_index");
                 }
             }
+            final UiRetainedBindings retained = this.bindings.retainedBindings();
+            final List<JsonObject> ordered = new ArrayList<>();
+            final Set<JsonObject> conditioned = Collections.newSetFromMap(new IdentityHashMap<>());
             for (final JsonElement element : bindings.getAsJsonArray()) {
                 final JsonObject binding = element.getAsJsonObject();
-                final String bindingType = bindingName(binding, "binding_type", values);
-                if (bindingType.equals("none") || UiExpression.truth(resolveValue(binding.get("ignored"), values, 0))) {
-                    continue;
-                }
-                final String sourceControl = bindingName(binding, "source_control_name", values);
-                Map<String, JsonElement> source = sourceControl.isEmpty() ? values
-                        : UiExpression.truth(resolveValue(binding.get("resolve_sibling_scope"), values, 0))
-                        ? this.siblingSource(sourceControl, name, values) : this.controls.getOrDefault(sourceControl, values);
-                final var componentState = this.bindings.controlBindings(sourceControl);
-                if (!sourceControl.isEmpty() && !componentState.isEmpty()) {
-                    source = new HashMap<>(source);
-                    source.putAll(componentState);
-                }
-                final String expression = binding.has("source_property_name") ? bindingName(binding, "source_property_name", values) : bindingName(binding, "binding_name", values);
-                if (expression.isEmpty()) {
-                    continue;
-                }
-                final String collection = bindingName(binding, "binding_collection_name", values);
-                final Map<String, JsonElement> engine = this.engine(scope, collection, "collection_details".equals(bindingType));
-                final String target = binding.has("target_property_name") ? bindingName(binding, "target_property_name", values)
-                        : binding.has("binding_name_override") ? bindingName(binding, "binding_name_override", values) : expression;
-                // A controller that supplies no value has not updated this control's authored default.
-                if (!"view".equals(bindingType) && sourceControl.isEmpty() && expression.startsWith("#")
-                        && !engine.containsKey(expression) && !source.containsKey(expression)
-                        && propertyBag.isJsonObject() && propertyBag.getAsJsonObject().has(target)) {
-                    continue;
-                }
-                final JsonElement value = !"view".equals(bindingType) && sourceControl.isEmpty() && engine.containsKey(expression)
-                        ? engine.get(expression) : resolveValue(new JsonPrimitive(expression), source, 0);
-                if (target.startsWith("#") && value != null) {
-                    values.put(target, value);
-                    bound.add(target);
+                ordered.add(binding);
+                if (retained != null && "visibility_changed".equals(bindingName(binding, "binding_condition", values))) {
+                    conditioned.add(binding);
                 }
             }
+            if (conditioned.isEmpty()) {
+                for (final JsonObject binding : ordered) {
+                    this.applyBinding(binding, name, values, scope, propertyBag, bound);
+                }
+                return bound;
+            }
+            // Re-resolving a retained view replays native visibility events: conditioned bindings keep their last
+            // values until the control's visibility changes, and each change can make the control change again.
+            final String key = UiExpression.text(values.get("$__instance_path")) + "|" + scope;
+            final UiRetainedBindings.Control previous = retained.get(key);
+            final UiRetainedBindings.Control state = previous == null ? UiRetainedBindings.Control.created() : previous;
+            final Map<String, JsonElement> kept = new HashMap<>(state.values());
+            for (final JsonObject binding : conditioned) {
+                final String target = bindingTarget(binding, values);
+                if (!kept.containsKey(target)) {
+                    kept.put(target, propertyBag.isJsonObject() && propertyBag.getAsJsonObject().has(target)
+                            ? values.get(target) : new JsonPrimitive(""));
+                }
+            }
+            values.putAll(kept);
+            bound.addAll(kept.keySet());
+            boolean visible = state.visible();
+            for (int change = 0; change <= MAX_VISIBILITY_CHANGES; change++) {
+                for (final JsonObject binding : ordered) {
+                    if (!conditioned.contains(binding)) {
+                        this.applyBinding(binding, name, values, scope, propertyBag, bound);
+                    }
+                }
+                final boolean now = UiExpression.truth(values.get("#visible"));
+                if (now == visible || change == MAX_VISIBILITY_CHANGES) {
+                    visible = now;
+                    break;
+                }
+                visible = now;
+                for (final JsonObject binding : ordered) {
+                    final String target = conditioned.contains(binding) ? this.applyBinding(binding, name, values, scope, propertyBag, bound) : null;
+                    if (target != null) {
+                        kept.put(target, values.get(target));
+                    }
+                }
+            }
+            retained.put(key, new UiRetainedBindings.Control(visible, kept));
             return bound;
+        }
+
+        /** Applies one binding and returns its updated property, or null when the binding did not update one. */
+        private String applyBinding(final JsonObject binding, final String name, final Map<String, JsonElement> values,
+                                    final UiBindings.Scope scope, final JsonElement propertyBag, final Set<String> bound) {
+            final String bindingType = bindingName(binding, "binding_type", values);
+            if (bindingType.equals("none") || UiExpression.truth(resolveValue(binding.get("ignored"), values, 0))) {
+                return null;
+            }
+            final String sourceControl = bindingName(binding, "source_control_name", values);
+            Map<String, JsonElement> source = sourceControl.isEmpty() ? values
+                    : UiExpression.truth(resolveValue(binding.get("resolve_sibling_scope"), values, 0))
+                    ? this.siblingSource(sourceControl, name, values) : this.controls.getOrDefault(sourceControl, values);
+            final var componentState = this.bindings.controlBindings(sourceControl);
+            if (!sourceControl.isEmpty() && !componentState.isEmpty()) {
+                source = new HashMap<>(source);
+                source.putAll(componentState);
+            }
+            final String expression = binding.has("source_property_name") ? bindingName(binding, "source_property_name", values) : bindingName(binding, "binding_name", values);
+            if (expression.isEmpty()) {
+                return null;
+            }
+            final String collection = bindingName(binding, "binding_collection_name", values);
+            final Map<String, JsonElement> engine = this.engine(scope, collection, "collection_details".equals(bindingType));
+            final String target = binding.has("target_property_name") ? bindingName(binding, "target_property_name", values)
+                    : binding.has("binding_name_override") ? bindingName(binding, "binding_name_override", values) : expression;
+            // A controller that supplies no value has not updated this control's authored default.
+            if (!"view".equals(bindingType) && sourceControl.isEmpty() && expression.startsWith("#")
+                    && !engine.containsKey(expression) && !source.containsKey(expression)
+                    && propertyBag.isJsonObject() && propertyBag.getAsJsonObject().has(target)) {
+                return null;
+            }
+            final JsonElement value = !"view".equals(bindingType) && sourceControl.isEmpty() && engine.containsKey(expression)
+                    ? engine.get(expression) : resolveValue(new JsonPrimitive(expression), source, 0);
+            if (target.startsWith("#") && value != null) {
+                values.put(target, value);
+                bound.add(target);
+                return target;
+            }
+            return null;
+        }
+
+        private static String bindingTarget(final JsonObject binding, final Map<String, JsonElement> values) {
+            final String expression = binding.has("source_property_name") ? bindingName(binding, "source_property_name", values) : bindingName(binding, "binding_name", values);
+            return binding.has("target_property_name") ? bindingName(binding, "target_property_name", values)
+                    : binding.has("binding_name_override") ? bindingName(binding, "binding_name_override", values) : expression;
         }
     }
 

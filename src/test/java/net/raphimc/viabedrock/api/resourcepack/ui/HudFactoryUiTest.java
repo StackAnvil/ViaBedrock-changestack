@@ -40,6 +40,29 @@ class HudFactoryUiTest {
         assertEquals(List.of("Ordinary message"), visuals.stream().map(node -> node.get("text").getAsString()).toList());
     }
 
+    @Test
+    void aTrailingCommaInTheAcceptedHudStillRoutesPrefixedTitlesAwayFromTheTitleFactory() {
+        final var program = new JsonUiProgram(List.of(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","hud_screen":{"type":"screen","$screen_content":"hud.root_panel"},
+                 "root_panel":{"type":"panel","controls":[
+                   {"titles":{"type":"panel","factory":{"name":"hud_title_text_factory","control_ids":{"hud_title_text":"hud.title"}}}},
+                   {"routes":{"type":"panel","controls":[{"note":{"type":"panel"}},]}},
+                 ]},
+                 "title":{"type":"label","text":"#text","bindings":[
+                   {"binding_name":"#hud_title_text_string","binding_name_override":"#text"},
+                   {"binding_type":"view","source_property_name":"(not (#text = '') and ((#text < '%') or (#text > '&')))","target_property_name":"#visible"}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var routed = new HudTitleUi("%obj%Chop 5 logs", "", 10, 70, 20).resolve(program);
+        assertNotNull(routed, "A resolved scene replaces the Java title");
+        final var visuals = new ArrayList<JsonObject>();
+        collect(routed.getAsJsonObject("root"), visuals);
+        assertEquals(List.of(), visuals);
+        final var ordinary = new HudTitleUi("Welcome", "", 10, 70, 20).resolve(program);
+        visuals.clear();
+        collect(ordinary.getAsJsonObject("root"), visuals);
+        assertEquals(List.of("Welcome"), visuals.stream().map(node -> node.get("text").getAsString()).toList());
+    }
+
     private static void collect(final JsonObject node, final List<JsonObject> result) {
         if (node.get("type").getAsString().equals("label") || node.get("type").getAsString().equals("image")) {
             result.add(node);

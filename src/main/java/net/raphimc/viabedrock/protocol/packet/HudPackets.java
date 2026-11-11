@@ -106,8 +106,11 @@ public final class HudPackets {
         }
         final NativeHudBossBars bossBars = user.get(NativeHudBossBars.class);
         final var bars = bossBars == null ? List.<NativeHudBossBars.Bar>of() : bossBars.bars();
+        final NativeHudTitleState titles = user.get(NativeHudTitleState.class);
         final var root = new HudRootUi(bars.stream().map(NativeHudBossBars.Bar::name).toList(),
-                bars.stream().map(NativeHudBossBars.Bar::progress).toList())
+                bars.stream().map(NativeHudBossBars.Bar::progress).toList(),
+                titles == null ? "" : titles.title(), titles == null ? "" : titles.subtitle(),
+                titles == null ? null : titles.rootBindings())
                 .resolve(user.get(ResourcePackStorage.class).getJsonUiProgram());
         final String scene = root == null ? "" : root.toString();
         if (bossBars != null && !bossBars.retainRoot(scene) && onlyChanged) {
@@ -348,6 +351,10 @@ public final class HudPackets {
                     }
                     final var hud = actionbar ? wrapper.user().get(NativeHudActionbarState.class).update(type, text, resources)
                             : wrapper.user().get(NativeHudTitleState.class).update(type, text, fadeInTicks, stayTicks, fadeOutTicks, resources);
+                    if (!actionbar) {
+                        // Accepted packs can present prefixed titles in persistent root controls instead of the title factory.
+                        sendNativeRoot(wrapper.user(), true);
+                    }
                     if (hud != null) {
                         final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
                         payload.write(Types.STRING, nativeChannel);

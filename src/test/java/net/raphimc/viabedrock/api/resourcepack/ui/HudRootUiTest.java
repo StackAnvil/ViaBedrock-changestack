@@ -141,6 +141,52 @@ class HudRootUiTest {
         assertEquals(List.of(false), HudRootUi.bossBarVisibility(program, names));
     }
 
+    @Test
+    void anAuthoredScreenBackgroundKeepsTheLastPrefixedTitleThroughUnrelatedTitles() {
+        final Map<String, byte[]> nativeFiles = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","hud_screen":{"type":"screen","$screen_content":"hud.root_panel"},
+                 "root_panel":{"type":"panel","controls":[{"default":{"type":"label","size":[31,9]}}]}}
+                """));
+        // Mirrors an accepted MegaSMP objective panel, including the trailing comma it ships.
+        final Map<String, byte[]> accepted = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","hud_screen":{"$screen_bg_content":"objective.root"}}
+                """), "ui/objective.json", bytes("""
+                {"namespace":"objective","root":{"type":"panel","controls":[
+                  {"data":{"type":"panel","size":[0,0],"bindings":[
+                    {"binding_name":"#hud_title_text_string"},
+                    {"binding_name":"#hud_title_text_string","binding_name_override":"#kept","binding_condition":"visibility_changed"},
+                    {"binding_type":"view","target_property_name":"#visible","source_property_name":
+                      "(not (#hud_title_text_string = #kept) and not ((#hud_title_text_string - '%obj%') = #hud_title_text_string))"}]}},
+                  {"text":{"type":"label","font_scale_factor":0.5,"text":"#shown","bindings":[
+                    {"binding_type":"view","source_control_name":"data","resolve_sibling_scope":true,
+                      "source_property_name":"#kept","target_property_name":"#kept"},
+                    {"binding_type":"view","source_property_name":"(#kept - '%obj%')","target_property_name":"#shown"},
+                    {"binding_type":"view","source_property_name":"(not (#kept = ''))","target_property_name":"#visible"}]}},
+                ]}}
+                """));
+        final var program = new JsonUiProgram(nativeFiles, List.of(accepted));
+        final var state = new UiRetainedBindings();
+        assertEquals(List.of("Chop 5 logs"), shownText(program, "%obj%Chop 5 logs", state));
+        assertEquals(0.5F, shownLabels(program, "%obj%Chop 5 logs", state).getFirst().get("font_scale_factor").getAsFloat());
+        assertEquals(List.of("Chop 5 logs"), shownText(program, "%note%Welcome back", state));
+        assertEquals(List.of("Chop 5 logs"), shownText(program, "Arena opens", state));
+        assertEquals(List.of("Sell them in /shop"), shownText(program, "%obj%Sell them in /shop", state));
+        assertEquals(List.of(), shownText(program, "Arena opens", new UiRetainedBindings()));
+    }
+
+    private static List<String> shownText(final JsonUiProgram program, final String title, final UiRetainedBindings state) {
+        return shownLabels(program, title, state).stream().map(node -> node.get("text").getAsString()).toList();
+    }
+
+    private static List<JsonObject> shownLabels(final JsonUiProgram program, final String title, final UiRetainedBindings state) {
+        final var root = new HudRootUi(List.of(), List.of(), title, "", state).resolve(program);
+        assertNotNull(root);
+        return visuals(root.getAsJsonObject("root")).stream()
+                .filter(node -> node.get("type").getAsString().equals("label") && node.get("visible").getAsBoolean()
+                        && node.has("font_scale_factor"))
+                .toList();
+    }
+
     private static byte[] bytes(final String json) {
         return json.getBytes(StandardCharsets.UTF_8);
     }

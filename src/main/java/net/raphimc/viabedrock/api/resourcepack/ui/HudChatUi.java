@@ -20,7 +20,10 @@ public final class HudChatUi extends HudFactoryUi {
     private final List<UiFactoryInstances.Instance> instances;
 
     public HudChatUi(final String text, final List<UiFactoryInstances.Instance> instances) {
-        super("chat_item_factory", "chat_item", Map.of("#on_new_death_screen", new JsonPrimitive(false)));
+        // The native HUD supplies the chat duration option to chat_label animations. Bedrock 1.26.60.5
+        // stores chat_message_duration index 1 by default, the 10-second choice of 3, 10 and 30 seconds.
+        super("chat_item_factory", "chat_item", Map.of("#on_new_death_screen", new JsonPrimitive(false),
+                "$chat_item_lifetime", new JsonPrimitive(10)));
         this.text = text;
         this.instances = List.copyOf(instances);
     }
@@ -109,12 +112,21 @@ public final class HudChatUi extends HudFactoryUi {
         properties.addProperty("name", "chat_grid_item");
         properties.addProperty("$chat_text", text);
         properties.addProperty("#chat_text", text);
+        // Like the ordinary chat row below, an authored event row reads the message as #text
+        // even when its label replaces hud.chat_label's #chat_text binding with view filters.
+        properties.addProperty("#text", text);
         return new UiFactoryInstances.Instance(id, properties);
     }
 
     @Override
     public List<UiFactoryInstances.Instance> factoryInstances(final String name, final Scope scope) {
         return name.equals("chat_item_factory") ? this.instances : null;
+    }
+
+    /** Java chat already presents hud.chat_grid_item rows whenever javaVisible keeps the message. */
+    @Override
+    public boolean createsFactoryControl(final String definition) {
+        return !definition.equals("hud.chat_grid_item");
     }
 
     @Override

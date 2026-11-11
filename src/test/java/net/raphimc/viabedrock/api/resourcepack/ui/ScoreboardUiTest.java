@@ -39,4 +39,26 @@ class ScoreboardUiTest {
                 .getAsJsonArray("children").isEmpty());
     }
 
+    @Test
+    void anInlineAnimationObjectInAnUnusedBannerKeepsTheAuthoredSidebar() {
+        // Galaxite declares a winner banner with an inline flip-book object in its anims array.
+        final var program = new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """
+                {"namespace":"scoreboard","scoreboard_sidebar":{"type":"panel","controls":[
+                 {"players":{"type":"stack_panel","collection_name":"scoreboard_players",
+                   "bindings":[{"binding_name":"#scoreboard_sidebar_size","binding_name_override":"#collection_length"}],
+                   "factory":{"name":"player_list_factory","control_name":"scoreboard.row"}}}]},
+                 "row":{"type":"panel","controls":[
+                   {"gems":{"type":"label","text":"(#player_name_sidebar - '[1]' - '<gems>')"}},
+                   {"winner":{"type":"panel","visible":false,
+                     "anims":[{"flipbook":{"anim_type":"flip_book","easing":"linear","fps":10,"frame_count":0}}]}}],
+                 "bindings":[{"binding_type":"collection","binding_collection_name":"scoreboard_players",
+                 "binding_name":"#player_name_sidebar"}] }}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var scene = new ScoreboardUi("<galaxite>", List.of(new ScoreboardUi.Row("[1]<gems>70", 0))).resolve(program);
+        assertNotNull(scene, "An unsupported animation entry must not return the raw sidebar to Java");
+        final var row = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals("70", row.getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
+    }
+
 }
