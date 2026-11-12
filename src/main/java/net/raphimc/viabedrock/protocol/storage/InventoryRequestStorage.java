@@ -209,13 +209,16 @@ public final class InventoryRequestStorage {
     }
 
     Set<Container> restoreUnconfirmedPredictions(final InventoryTracker tracker, final ItemStackResponseInfo response) {
-        if (this.responsePolicy == ResponsePolicy.PREDICTED_SLOTS) {
+        // Preserve the ordinary prediction policy unless the response actually redirects a slot.
+        if (this.responsePolicy == ResponsePolicy.PREDICTED_SLOTS && response.containers().stream()
+                .allMatch(container -> container.slots().stream().allMatch(slot -> slot.requestedSlot() == slot.slot()))) {
             return Set.of();
         }
         if (this.prediction == null) {
             throw new IllegalStateException("Inventory request prediction has not been captured");
         }
         final Map<Container, Set<Integer>> reported = new HashMap<>();
+        final Map<Container, Set<Integer>> remapped = new HashMap<>();
         for (final var containerInfo : response.containers()) {
             for (final var slotInfo : containerInfo.slots()) {
                 final int requestSlot = Byte.toUnsignedInt(slotInfo.slot());
@@ -223,32 +226,42 @@ public final class InventoryRequestStorage {
                 final int slot = container == null ? -1 : this.responseSlot(container, containerInfo.containerName(), requestSlot);
                 if (slot >= 0 && this.acceptsResponse(tracker, container, slot)) {
                     reported.computeIfAbsent(container, key -> new HashSet<>()).add(slot);
+                    final int requested = this.responseSlot(container, containerInfo.containerName(), Byte.toUnsignedInt(slotInfo.requestedSlot()));
+                    if (requested >= 0 && requested != slot && this.acceptsResponse(tracker, container, requested)) {
+                        final BedrockItem predicted = this.predictedItem(container, requested);
+                        if (slotInfo.amount() == 0 || predicted != null && !predicted.isEmpty()) {
+                            remapped.computeIfAbsent(container, key -> new HashSet<>()).add(requested);
+                        }
+                    }
                 }
             }
         }
         final Set<Container> restored = new HashSet<>();
-        this.restoreUnconfirmedSlots(tracker, this.prediction.cursor(), reported, restored);
+        this.restoreUnconfirmedSlots(tracker, this.prediction.cursor(), reported, remapped, restored);
         for (final ContainerPrediction snapshot : this.prediction.containers()) {
-            this.restoreUnconfirmedSlots(tracker, snapshot, reported, restored);
+            this.restoreUnconfirmedSlots(tracker, snapshot, reported, remapped, restored);
         }
         return restored;
     }
 
     private void restoreUnconfirmedSlots(final InventoryTracker tracker, final ContainerPrediction snapshot,
-                                        final Map<Container, Set<Integer>> reported, final Set<Container> restored) {
+                                        final Map<Container, Set<Integer>> reported, final Map<Container, Set<Integer>> remapped,
+                                        final Set<Container> restored) {
         final Container owner = snapshot.owner();
         if (resolveSnapshotContainer(tracker, owner) != owner || !this.acceptsResponse(tracker, owner)
                 || owner.serverRevision() != snapshot.before().serverRevision()) {
             return;
         }
         final Set<Integer> acknowledged = reported.getOrDefault(owner, Set.of());
+        final Set<Integer> redirected = remapped.getOrDefault(owner, Set.of());
         for (int slot = 0; slot < owner.size(); slot++) {
             if (!this.acceptsResponse(tracker, owner, slot)) {
                 continue;
             }
             final BedrockItem before = snapshot.before().getItem(slot);
             final BedrockItem after = snapshot.after().getItem(slot);
-            if (!acknowledged.contains(slot) && !before.equals(after) && owner.getItem(slot).equals(after)) {
+            if (!acknowledged.contains(slot) && (this.responsePolicy == ResponsePolicy.REPORTED_SLOTS || redirected.contains(slot))
+                    && !before.equals(after) && owner.getItem(slot).equals(after)) {
                 owner.setItem(slot, before.copy());
                 restored.add(owner);
             }

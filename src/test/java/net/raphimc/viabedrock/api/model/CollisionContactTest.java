@@ -8,10 +8,47 @@ package net.raphimc.viabedrock.api.model;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 class CollisionContactTest {
+
+    @Test
+    void recoversTheCapturedOverlapBeforeTheRequestedAxes() {
+        // Original 1.26.60.5 ActorMove instructions, using the observed local-player allowance.
+        final CollisionContact.Box body = new CollisionContact.Box(0.405F, 65F, 0.2F, 1.005F, 66.8F, 0.8F);
+        final List<CollisionContact.Box> obstacles = List.of(
+                new CollisionContact.Box(0F, 64F, 0F, 1F, 65F, 1F),
+                new CollisionContact.Box(1F, 65F, 0F, 2F, 67F, 1F));
+        final Position3f result = CollisionContact.recover(body, new Position3f(0F, -0.0784F, 0F), obstacles,
+                new Position3f(0.01F, 0.01F, 0.01F));
+        assertEquals(new Position3f(Float.intBitsToFloat(0xBBA3D700), 0F, 0F), result);
+    }
+
+    @Test
+    void retainsRecoveryWhenMovingAwayFromTheWall() {
+        final CollisionContact.Box body = new CollisionContact.Box(0F, 0F, 0F, 0.6F, 1.8F, 0.6F);
+        final List<CollisionContact.Box> obstacles = List.of(new CollisionContact.Box(0.595F, -1F, -1F, 1.5F, 3F, 1.5F));
+        final Position3f result = CollisionContact.recover(body, new Position3f(-0.1F, 0F, 0F), obstacles,
+                new Position3f(0.01F, 0.01F, 0.01F));
+        // The zero Y pass first recovers X; the X pass then adds the movement away.
+        assertEquals(new Position3f(Float.intBitsToFloat(0xBDD70A3D), 0F, 0F), result);
+    }
+
+    @Test
+    void keepsDeepOverlapAndSeparatedBodiesOnTheOrdinaryContactPath() {
+        final CollisionContact.Box body = new CollisionContact.Box(0F, 0F, 0F, 0.6F, 1.8F, 0.6F);
+        final Position3f allowance = new Position3f(0.01F, 0.01F, 0.01F);
+        assertNull(CollisionContact.recover(body, Position3f.ZERO,
+                List.of(new CollisionContact.Box(0.5899F, -1F, -1F, 1.5F, 3F, 1.5F)), allowance));
+        assertNull(CollisionContact.recover(body, new Position3f(0.5F, 0F, 0F),
+                List.of(new CollisionContact.Box(1F, -1F, -1F, 2F, 3F, 2F)), allowance));
+        assertNull(CollisionContact.recover(body, Position3f.ZERO,
+                List.of(new CollisionContact.Box(0.595F, -1F, -1F, 1.5F, 3F, 1.5F)), Position3f.ZERO));
+    }
 
     @Test
     void clipsEveryFaceAndPreservesTangentialMotion() {

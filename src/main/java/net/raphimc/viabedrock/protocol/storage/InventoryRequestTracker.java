@@ -866,15 +866,23 @@ public class InventoryRequestTracker extends StoredObject {
                 if (!request.acceptsResponse(tracker, container, slot)) {
                     continue;
                 }
+                final int requested = request.responseSlot(container, containerInfo.containerName(), Byte.toUnsignedInt(slotInfo.requestedSlot()));
+                if (requested < 0 || !request.acceptsResponse(tracker, container, requested)) {
+                    continue;
+                }
                 final BedrockItem current = container.getItem(slot);
-                final BedrockItem predicted = request.predictedItem(container, slot);
+                final BedrockItem predicted = request.predictedItem(container, requested);
+                if (requested != slot && slotInfo.amount() != 0 && (predicted == null || predicted.isEmpty())) {
+                    continue;
+                }
                 // A full slot update with this network ID carries metadata absent from the response.
                 final boolean authoritativeIdentity = current.netId() != null
                         && current.netId() == slotInfo.itemNetId();
-                final BedrockItem identity = authoritativeIdentity || predicted == null || predicted.isEmpty()
+                final boolean newerIdentity = authoritativeIdentity && request.hasServerUpdate(container);
+                final BedrockItem identity = authoritativeIdentity && (requested == slot || newerIdentity) || predicted == null || predicted.isEmpty()
                         ? current : predicted;
                 container.setItem(slot, reconcileResponseItem(identity, slotInfo,
-                        !authoritativeIdentity || !request.hasServerUpdate(container)));
+                        !newerIdentity));
                 changed.add(container);
             }
         }
