@@ -15,16 +15,20 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Exact native correction, paired with a Java player or controlled-vehicle position packet. */
+/**
+ * Exact native correction, paired with a Java player or controlled-vehicle position packet.
+ * A teleport is an admitted near MovePlayer command. It writes position, clears motion and keeps ground.
+ */
 public record PlayerCorrection(int entityId, UUID uuid, UUID lifetime, int teleportId, long vehicleEpoch,
                                MovementCorrectionTiming timing, Position3f position, Position3f motion,
-                               Position2f rotation, Float angularVelocity, float originOffset, float yawOffset, boolean onGround) {
+                               Position2f rotation, Float angularVelocity, float originOffset, float yawOffset, boolean onGround,
+                               boolean teleport) {
 
-    public static final String CHANNEL = "viabedrock:player_correction_v2";
+    public static final String CHANNEL = "viabedrock:player_correction_v3";
     public static final Type<PlayerCorrection> TYPE = new Type<>(PlayerCorrection.class) {
         @Override
         public PlayerCorrection read(final ByteBuf buffer) {
-            if (Types.VAR_INT.readPrimitive(buffer) != 2
+            if (Types.VAR_INT.readPrimitive(buffer) != 3
                     || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                 throw new IllegalArgumentException("Unsupported player correction");
             }
@@ -33,7 +37,8 @@ public record PlayerCorrection(int entityId, UUID uuid, UUID lifetime, int telep
                     new MovementCorrectionTiming(Types.VAR_LONG.readPrimitive(buffer), Types.VAR_LONG.readPrimitive(buffer),
                             Types.VAR_LONG.readPrimitive(buffer), Types.VAR_LONG.readPrimitive(buffer), Types.VAR_LONG.readPrimitive(buffer)),
                     readVector(buffer), readVector(buffer), new Position2f(buffer.readFloat(), buffer.readFloat()),
-                    buffer.readBoolean() ? buffer.readFloat() : null, buffer.readFloat(), buffer.readFloat(), buffer.readBoolean());
+                    buffer.readBoolean() ? buffer.readFloat() : null, buffer.readFloat(), buffer.readFloat(), buffer.readBoolean(),
+                    buffer.readBoolean());
             if (buffer.isReadable()) {
                 throw new IllegalArgumentException("Unexpected player correction fields");
             }
@@ -42,7 +47,7 @@ public record PlayerCorrection(int entityId, UUID uuid, UUID lifetime, int telep
 
         @Override
         public void write(final ByteBuf buffer, final PlayerCorrection value) {
-            Types.VAR_INT.writePrimitive(buffer, 2);
+            Types.VAR_INT.writePrimitive(buffer, 3);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             Types.VAR_INT.writePrimitive(buffer, value.entityId);
             Types.UUID.write(buffer, value.uuid);
@@ -65,6 +70,7 @@ public record PlayerCorrection(int entityId, UUID uuid, UUID lifetime, int telep
             buffer.writeFloat(value.originOffset);
             buffer.writeFloat(value.yawOffset);
             buffer.writeBoolean(value.onGround);
+            buffer.writeBoolean(value.teleport);
         }
     };
 
@@ -72,7 +78,7 @@ public record PlayerCorrection(int entityId, UUID uuid, UUID lifetime, int telep
         Objects.requireNonNull(uuid, "uuid");
         Objects.requireNonNull(lifetime, "lifetime");
         Objects.requireNonNull(timing, "timing");
-        if (entityId < 0 || (teleportId == 0 ? vehicleEpoch < 0 : vehicleEpoch != -1)) {
+        if (entityId < 0 || (teleportId == 0 ? vehicleEpoch < 0 : vehicleEpoch != -1) || teleport && teleportId == 0) {
             throw new IllegalArgumentException("Invalid player correction identity");
         }
         requireFinite(position);
@@ -82,6 +88,21 @@ public record PlayerCorrection(int entityId, UUID uuid, UUID lifetime, int telep
                 || !Float.isFinite(originOffset) || !Float.isFinite(yawOffset)) {
             throw new IllegalArgumentException("Non-finite player correction");
         }
+    }
+
+    public PlayerCorrection(final int entityId, final UUID uuid, final UUID lifetime, final int teleportId, final long vehicleEpoch,
+                            final MovementCorrectionTiming timing, final Position3f position, final Position3f motion,
+                            final Position2f rotation, final Float angularVelocity, final float originOffset, final float yawOffset,
+                            final boolean onGround) {
+        this(entityId, uuid, lifetime, teleportId, vehicleEpoch, timing, position, motion, rotation, angularVelocity, originOffset,
+                yawOffset, onGround, false);
+    }
+
+    /** Native MovePlayer command core 0x1410ea600 writes StateVector position, zeroes all motion and leaves ground. */
+    public static PlayerCorrection teleport(final int entityId, final UUID uuid, final UUID lifetime, final int teleportId,
+                                            final MovementCorrectionTiming timing, final Position3f position, final float originOffset) {
+        return new PlayerCorrection(entityId, uuid, lifetime, teleportId, -1, timing, position, Position3f.ZERO,
+                new Position2f(0F, 0F), null, originOffset, 0F, false, true);
     }
 
     public boolean vehicle() {
@@ -100,7 +121,7 @@ public record PlayerCorrection(int entityId, UUID uuid, UUID lifetime, int telep
     public boolean differs(final Position3f javaPosition, final Position3f velocity, final boolean ground,
                            final Position2f javaRotation, final Float angular) {
         final Position3f nativePosition = javaPosition.add(0F, this.originOffset, 0F);
-        return this.onGround != ground || squaredDifference(this.position, nativePosition) > 0.00001F
+        return !this.teleport && this.onGround != ground || squaredDifference(this.position, nativePosition) > 0.00001F
                 || squaredDifference(this.motion, velocity) > 0.00001F
                 || this.vehicle() && (squaredDifference(this.rotation, new Position2f(javaRotation.x(), javaRotation.y() + this.yawOffset)) > 0.00001F
                 || this.angularVelocity != null && angular != null && Math.abs(angular - this.angularVelocity) > 0.0001F);

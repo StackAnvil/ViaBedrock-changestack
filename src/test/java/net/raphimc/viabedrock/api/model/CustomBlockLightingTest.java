@@ -14,12 +14,65 @@ import static org.junit.jupiter.api.Assertions.*;
 class CustomBlockLightingTest {
 
     @Test
-    void exponentIncludesDimmingAndKeepsUntintedWorldLightSeparate() {
-        assertEquals(0.16F, new CustomBlockLighting(2F, true).shade(0.5F, 0.8F), 1E-7F);
+    void exponentAppliesToAmbientOcclusionBeforeDirectionalDimming() {
+        // Original Bedrock 1.26.60.5 emitter 0x1468c33f3 results.
+        assertEquals(0.6000000238418579F, new CustomBlockLighting(0F, true).shade(0.5F, 0.6F));
+        assertEquals(0.30000001192092896F, new CustomBlockLighting(1F, true).shade(0.5F, 0.6F));
+        assertEquals(0.15000000596046448F, new CustomBlockLighting(2F, true).shade(0.5F, 0.6F));
+        for (float exponent : new float[]{0F, 1F, 2F}) {
+            assertEquals(0.5F, new CustomBlockLighting(exponent, true).shade(1F, 0.5F));
+        }
         assertEquals(0.25F, new CustomBlockLighting(2F, false).shade(0.5F, 0.8F));
-        assertEquals(1F, new CustomBlockLighting(0F, true).shade(0.2F, 0.5F));
-        assertEquals(0.4F, new CustomBlockLighting(1F, true).shade(0.5F, 0.8F));
+        assertEquals(1F, new CustomBlockLighting(0F, false).shade(0.2F, 0.5F));
         assertEquals(0F, new CustomBlockLighting(10F, true).shade(0F, 0.8F));
+    }
+
+    @Test
+    void directionalDimmingUsesTheWeightedContinuousNormal() {
+        // Native dimension-0 coefficients and dimming-stage results for axis and 30-degree tilted normals.
+        final float[][] normals = {
+            {0F, -1F, 0F}, {0F, 1F, 0F}, {0F, 0F, -1F}, {-1F, 0F, 0F},
+            {0F, 0.5F, -0.8660254F}, {0.5F, 0.8660254F, 0F}, {0.5F, -0.8660254F, 0F}, {0.8660254F, 0F, 0.5F}
+        };
+        final float[] expected = {
+            0.5F, 1F, 0.800000011920929F, 0.6000000238418579F,
+            0.8544003963470459F, 0.9165151715278625F, 0.5267826914787292F, 0.6557438373565674F
+        };
+        for (int i = 0; i < normals.length; i++) {
+            assertEquals(expected[i], CustomBlockLighting.directional(normals[i][0], normals[i][1], normals[i][2],
+                    0.6F, 0.6F, 0.5F, 1F, 0.8F, 0.8F), 1E-7F);
+        }
+    }
+
+    @Test
+    void insetVerticesUseTheCapturedNativeNeighborhood() {
+        // Bedrock 1.26.60.5 live capture: north inset quad at z=0.25 with stone at -X and -Y, glowstone at +X-Y.
+        final float[][] positions = {{0.75F, 0.75F, 0.25F}, {0.75F, 0.25F, 0.25F}, {0.25F, 0.25F, 0.25F}, {0.25F, 0.75F, 0.25F}};
+        final float[] normal = {0F, 0F, -1F};
+        assertTrue(CustomBlockFaceLighting.perVertex(new CustomBlockLighting(1F, true), positions));
+        assertFalse(CustomBlockFaceLighting.perVertex(new CustomBlockLighting(0F, true), positions));
+        final var uniform = CustomBlockFaceLighting.sampleVertices(positions, normal,
+                (x, y, z) -> new CustomBlockFaceLighting.Sample(15 << 20, 1F, false));
+        for (final var vertex : uniform) {
+            assertEquals(1F, vertex.ambient());
+            assertEquals(15 << 20, vertex.light());
+        }
+        // Block light of the captured cells, indexed [x + 1][y + 1][z + 1].
+        final int[][][] block = {
+            {{12, 11, 12}, {11, 0, 11}, {10, 11, 10}},
+            {{13, 0, 13}, {12, 13, 12}, {11, 12, 11}},
+            {{14, 15, 14}, {13, 14, 13}, {12, 13, 12}}
+        };
+        final var occluded = CustomBlockFaceLighting.sampleVertices(positions, normal, (x, y, z) -> {
+            final boolean opaque = x == -1 && y == 0 && z == 0 || x == 0 && y == -1 && z == 0 || x == 1 && y == -1 && z == 0;
+            final int sky = opaque ? 0 : x == -1 && y == -1 && z == 0 ? 14 : 15;
+            return new CustomBlockFaceLighting.Sample(block[x + 1][y + 1][z + 1] << 4 | sky << 20, opaque ? 0.2F : 1F, opaque);
+        });
+        final float[] expected = {0.8888822793960571F, 0.7967658638954163F, 0.7549734115600586F, 0.8560160994529724F};
+        for (int i = 0; i < 4; i++) {
+            assertEquals(expected[i], occluded[i].ambient(), 0F);
+            assertEquals(14 << 4 | 15 << 20, occluded[i].light());
+        }
     }
 
     @Test

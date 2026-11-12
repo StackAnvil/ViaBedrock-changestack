@@ -113,7 +113,8 @@ final class HudTitleUiTest {
         assertEquals(initial.ticks(), revised.ticks());
         assertTrue(state.update(SetTitlePacket_TitleType.Clear, "", 0, 0, 0, resources, 1).inputs().isEmpty());
         assertEquals(24, state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources, 1).ticks());
-        assertTrue(state.update(SetTitlePacket_TitleType.Reset, "", 0, 0, 0, resources, 1).inputs().isEmpty());
+        // Native Reset keeps the visible factory and only restores the timing of later titles.
+        assertNull(state.update(SetTitlePacket_TitleType.Reset, "", 0, 0, 0, resources, 1));
         assertEquals(100, state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources, 1).ticks());
         assertNull(state.update(SetTitlePacket_TitleType.Actionbar, title, 0, 0, 0, resources, 1));
     }

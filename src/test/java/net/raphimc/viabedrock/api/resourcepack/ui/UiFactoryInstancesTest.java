@@ -7,7 +7,10 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,6 +45,46 @@ final class UiFactoryInstancesTest {
         assertNotEquals(first.id(), replacement.id());
         assertFalse(factory.retire(first.id()));
         assertEquals(List.of(replacement), factory.instances());
+    }
+
+    @Test
+    void retainedStateBelongsToEachCreatedFactoryInstance() {
+        // The research composition control: both instances showed "First" and a replacement inherited it.
+        final var program = new JsonUiProgram(Map.of("ui/audit.json", """
+                {"namespace":"audit","root":{"type":"panel","controls":[
+                  {"details":{"type":"factory","control_name":"@audit.popup"}}
+                ]},"popup":{"type":"label","text":"#kept","bindings":[
+                  {"binding_type":"view","source_property_name":"true","target_property_name":"#visible"},
+                  {"binding_type":"view","source_property_name":"#message","target_property_name":"#kept","binding_condition":"visibility_changed"}
+                ]}}
+                """.getBytes(StandardCharsets.UTF_8)), List.of());
+        final var factory = new UiFactoryInstances();
+        factory.create(JsonParser.parseString("{\"name\":\"popup\",\"#message\":\"First\"}").getAsJsonObject());
+        factory.create(JsonParser.parseString("{\"name\":\"popup\",\"#message\":\"Second\"}").getAsJsonObject());
+        final var retained = new UiRetainedBindings();
+        assertEquals(List.of("First", "Second"), texts(program, factory, retained));
+        assertEquals(List.of("First", "Second"), texts(program, factory, retained));
+        factory.create(JsonParser.parseString("{\"name\":\"popup\",\"#message\":\"Replacement\",\"exclusive\":true}").getAsJsonObject());
+        assertEquals(List.of("Replacement"), texts(program, factory, retained));
+    }
+
+    private static List<String> texts(final JsonUiProgram program, final UiFactoryInstances factory, final UiRetainedBindings retained) {
+        final var bindings = new HudFactoryUi("", "", Map.of()) {
+            @Override
+            public List<UiFactoryInstances.Instance> factoryInstances(final String name, final Scope scope) {
+                return name.equals("details") ? factory.instances() : null;
+            }
+
+            @Override
+            public UiRetainedBindings retainedBindings() {
+                return retained;
+            }
+        };
+        final var children = program.resolve("audit.root", bindings).root().getAsJsonArray("children").get(0)
+                .getAsJsonObject().getAsJsonArray("children");
+        final List<String> texts = new ArrayList<>();
+        children.forEach(child -> texts.add(child.getAsJsonObject().get("text").getAsString()));
+        return texts;
     }
 
     private static JsonObject event(final String name, final String exclusive) {

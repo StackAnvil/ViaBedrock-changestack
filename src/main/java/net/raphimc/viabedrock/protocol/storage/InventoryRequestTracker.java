@@ -873,15 +873,23 @@ public class InventoryRequestTracker extends StoredObject {
                         && current.netId() == slotInfo.itemNetId();
                 final BedrockItem identity = authoritativeIdentity || predicted == null || predicted.isEmpty()
                         ? current : predicted;
-                container.setItem(slot, reconcileResponseItem(identity, slotInfo));
+                container.setItem(slot, reconcileResponseItem(identity, slotInfo,
+                        !authoritativeIdentity || !request.hasServerUpdate(container)));
                 changed.add(container);
             }
         }
         return changed;
     }
 
+    /** Applies a successful response's count, network ID, custom name and durability correction to the slot item. */
     static BedrockItem reconcileResponseItem(final BedrockItem current,
                                              final ItemStackResponseSlotInfo slotInfo) {
+        return reconcileResponseItem(current, slotInfo, true);
+    }
+
+    /** A newer authoritative slot update keeps its own durability; the correction belongs to the predicted item. */
+    static BedrockItem reconcileResponseItem(final BedrockItem current,
+                                             final ItemStackResponseSlotInfo slotInfo, final boolean correctDurability) {
         if (slotInfo.amount() == 0) {
             return BedrockItem.empty();
         }
@@ -900,6 +908,13 @@ public class InventoryRequestTracker extends StoredObject {
             if (display.isEmpty()) {
                 tag.remove("display");
             }
+        }
+        // Native response helper 0x1483c3867 compares the correction with the item's IntTag Damage, absent as 0,
+        // and writes a different value as an IntTag. An equal value, including zero without NBT, changes nothing.
+        final var damageTag = tag.getIntTag("Damage");
+        final int damage = damageTag == null ? 0 : damageTag.asInt();
+        if (correctDurability && slotInfo.durability() != damage) {
+            tag.putInt("Damage", slotInfo.durability());
         }
         item.setTag(tag.isEmpty() ? null : tag);
         return item;

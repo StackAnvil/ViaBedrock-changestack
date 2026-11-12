@@ -577,12 +577,7 @@ public final class InventoryPackets {
                         case MINECART_CHEST, CHEST_BOAT ->
                         container =
                                         new ChestContainer(
-                                                wrapper.user(), containerId, type,
-                                                new TranslationComponent(
-                                                        screenType == ContainerType.MINECART_CHEST
-                                                                ? "container.minecart"
-                                                                : "container.chest"),
-                                                null, 27);
+                                                wrapper.user(), containerId, type, title, null, 27);
                         case HOPPER ->
                         container =
                                         new HopperContainer(
@@ -1547,7 +1542,8 @@ public final class InventoryPackets {
 
     private static ContainerTitle containerTitle(final UserConnection user, final ContainerType type, final Entity actor,
                                                 final BedrockBlockEntity blockEntity, final String fallback) {
-        if (type == ContainerType.CONTAINER && actor != null) {
+        // Native chest minecart menus use the actor's literal name like generic actor containers.
+        if ((type == ContainerType.CONTAINER || type == ContainerType.MINECART_CHEST) && actor != null) {
             final String filtered = actorTitle(actor, ActorDataIds.FILTERED_NAME);
             final String name = filtered.isEmpty() ? actorTitle(actor, ActorDataIds.NAME) : filtered;
             if (!name.isEmpty()) {

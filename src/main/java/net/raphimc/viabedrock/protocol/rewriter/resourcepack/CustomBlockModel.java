@@ -114,7 +114,7 @@ public final class CustomBlockModel {
             if (!Float.isFinite(exponent) || exponent < 0F || exponent > 10F) {
                 return null;
             }
-            faceLighting.put(face, new CustomBlockLighting(exponent, !(material.get("face_dimming") instanceof NumberTag value) || value.asInt() != 0));
+            faceLighting.put(face, new CustomBlockLighting(exponent, faceDimming(material)));
             opaque &= method.equals("opaque") || !method.equals("blend") && textures.hasOpaquePixels(image);
             ao |= exponent != 0F;
             if (method.equals("blend") || renderMethod.equals("opaque")) {
@@ -245,6 +245,17 @@ public final class CustomBlockModel {
             }
             faces.add(opposite, back);
         }
+    }
+
+    /**
+     * Protocol 2225 serializes the material's face dimming in bit 0 of packed_bools, without a face_dimming field.
+     * Keep the explicit field for definitions that still carry it. Absent values default to dimming.
+     */
+    static boolean faceDimming(final CompoundTag material) {
+        if (material.get("packed_bools") instanceof NumberTag packed) {
+            return (packed.asInt() & 1) != 0;
+        }
+        return !(material.get("face_dimming") instanceof NumberTag value) || value.asInt() != 0;
     }
 
     private static void applyFaceMaterials(final JsonObject model, final Map<String, CustomBlockLighting> faceLighting, final Map<Direction, String> methods) {

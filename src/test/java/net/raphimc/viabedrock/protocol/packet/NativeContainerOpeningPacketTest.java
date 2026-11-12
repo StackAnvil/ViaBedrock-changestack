@@ -99,7 +99,8 @@ class NativeContainerOpeningPacketTest {
         containersField = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("bedrockToJavaContainers");
         containersField.setAccessible(true);
         previousContainers = containersField.get(BedrockProtocol.MAPPINGS);
-        containersField.set(BedrockProtocol.MAPPINGS, Map.of(ContainerType.CONTAINER, menus.indexOf("minecraft:generic_9x3")));
+        containersField.set(BedrockProtocol.MAPPINGS, Map.of(ContainerType.CONTAINER, menus.indexOf("minecraft:generic_9x3"),
+                ContainerType.MINECART_CHEST, menus.indexOf("minecraft:generic_9x3")));
     }
 
     @AfterAll
@@ -557,6 +558,24 @@ class NativeContainerOpeningPacketTest {
     }
 
     @Test
+    void namedChestMinecartsUseTheirLiteralActorNameAsCaption() throws Exception {
+        // Installed Bedrock 1.26.60.5 headers showed "REA owner A" and "REA owner B" for two named chest minecarts.
+        for (final String name : List.of("REA owner A", "REA owner B")) {
+            try (var fixture = new OpeningFixture()) {
+                fixture.actor("minecraft:chest_minecart", name, EntityDataTypesBedrock.STRING);
+                fixture.open(123);
+                assertEquals(name, fixture.inventory.getCurrentContainer().title().asUnformattedString());
+                assertEquals(name, fixture.message().conditionTitle());
+            }
+        }
+        try (var fixture = new OpeningFixture()) {
+            fixture.actor("minecraft:chest_minecart", "", EntityDataTypesBedrock.STRING);
+            fixture.open(123);
+            assertEquals("container.minecart", fixture.inventory.getCurrentContainer().title().asUnformattedString());
+        }
+    }
+
+    @Test
     void physicalStorageVariantsUseLocalizedDefaultTitles() throws Exception {
         final var titles = Map.of(
                 CustomBlockTags.BARREL, "container.barrel",
@@ -671,7 +690,11 @@ class NativeContainerOpeningPacketTest {
         }
 
         private Entity actor(final Object name, final EntityDataTypesBedrock type) {
-            final var actor = new Entity(this.user, 123, 45, "minecraft:npc", 47, new UUID(0, 2), null);
+            return this.actor("minecraft:npc", name, type);
+        }
+
+        private Entity actor(final String identifier, final Object name, final EntityDataTypesBedrock type) {
+            final var actor = new Entity(this.user, 123, 45, identifier, 47, new UUID(0, 2), null);
             actor.entityData().put(ActorDataIds.NAME, new EntityData(4, type, name));
             when(this.entities.getEntityByUid(123)).thenReturn(actor);
             return actor;

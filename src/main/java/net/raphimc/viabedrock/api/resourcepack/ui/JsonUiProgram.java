@@ -1592,6 +1592,8 @@ public final class JsonUiProgram {
             final Map<String, JsonElement> context = new HashMap<>(values);
             properties.entrySet().stream().filter(entry -> entry.getKey().startsWith("$"))
                     .forEach(entry -> context.put(entry.getKey(), entry.getValue()));
+            // Retained binding state is keyed before the child receives its final name and identity.
+            context.put("$__factory_instance", new JsonPrimitive(instance.id()));
             final var previousProperties = this.factoryProperties;
             final var previousControls = this.controls;
             this.factoryProperties = new HashMap<>();
@@ -1889,14 +1891,18 @@ public final class JsonUiProgram {
             final UiRetainedBindings retained = this.bindings.retainedBindings();
             final List<JsonObject> ordered = new ArrayList<>();
             final Set<JsonObject> conditioned = Collections.newSetFromMap(new IdentityHashMap<>());
+            final Set<JsonObject> once = Collections.newSetFromMap(new IdentityHashMap<>());
             for (final JsonElement element : bindings.getAsJsonArray()) {
                 final JsonObject binding = element.getAsJsonObject();
                 ordered.add(binding);
-                if (retained != null && "visibility_changed".equals(bindingName(binding, "binding_condition", values))) {
+                final String condition = retained == null ? "" : bindingName(binding, "binding_condition", values);
+                if ("visibility_changed".equals(condition)) {
                     conditioned.add(binding);
+                } else if ("once".equals(condition)) {
+                    once.add(binding);
                 }
             }
-            if (conditioned.isEmpty()) {
+            if (conditioned.isEmpty() && once.isEmpty()) {
                 for (final JsonObject binding : ordered) {
                     this.applyBinding(binding, name, values, scope, propertyBag, bound);
                 }
@@ -1904,10 +1910,14 @@ public final class JsonUiProgram {
             }
             // Re-resolving a retained view replays native visibility events: conditioned bindings keep their last
             // values until the control's visibility changes, and each change can make the control change again.
-            final String key = UiExpression.text(values.get("$__instance_path")) + "|" + scope;
+            // A factory instance has its own lifetime, so its creation identity separates its state.
+            final JsonElement instance = values.get("$__factory_instance");
+            final String key = UiExpression.text(values.get("$__instance_path")) + "|" + scope
+                    + (instance == null ? "" : "|" + UiExpression.text(instance));
             final UiRetainedBindings.Control previous = retained.get(key);
             final UiRetainedBindings.Control state = previous == null ? UiRetainedBindings.Control.created() : previous;
             final Map<String, JsonElement> kept = new HashMap<>(state.values());
+            final Map<String, JsonElement> evaluated = new HashMap<>(state.once());
             for (final JsonObject binding : conditioned) {
                 final String target = bindingTarget(binding, values);
                 if (!kept.containsKey(target)) {
@@ -1920,7 +1930,9 @@ public final class JsonUiProgram {
             boolean visible = state.visible();
             for (int change = 0; change <= MAX_VISIBILITY_CHANGES; change++) {
                 for (final JsonObject binding : ordered) {
-                    if (!conditioned.contains(binding)) {
+                    if (once.contains(binding)) {
+                        this.applyOnce(binding, name, values, scope, propertyBag, bound, evaluated);
+                    } else if (!conditioned.contains(binding)) {
                         this.applyBinding(binding, name, values, scope, propertyBag, bound);
                     }
                 }
@@ -1937,8 +1949,28 @@ public final class JsonUiProgram {
                     }
                 }
             }
-            retained.put(key, new UiRetainedBindings.Control(visible, kept));
+            retained.put(key, new UiRetainedBindings.Control(visible, kept, evaluated));
             return bound;
+        }
+
+        /**
+         * Native binding records clear their once flag at construction and set it on the first evaluation that
+         * updates the control, including a valid empty value. The control keeps that value for its lifetime.
+         */
+        private void applyOnce(final JsonObject binding, final String name, final Map<String, JsonElement> values,
+                               final UiBindings.Scope scope, final JsonElement propertyBag, final Set<String> bound,
+                               final Map<String, JsonElement> evaluated) {
+            final String target = bindingTarget(binding, values);
+            if (evaluated.containsKey(target)) {
+                values.put(target, evaluated.get(target));
+                bound.add(target);
+                return;
+            }
+            // A source the controller does not supply yet leaves the evaluation pending.
+            final String updated = this.applyBinding(binding, name, values, scope, propertyBag, bound);
+            if (updated != null && evaluated.size() < UiRetainedBindings.MAX_VALUES) {
+                evaluated.put(updated, values.get(updated));
+            }
         }
 
         /** Applies one binding and returns its updated property, or null when the binding did not update one. */

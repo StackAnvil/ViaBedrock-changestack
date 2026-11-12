@@ -598,6 +598,30 @@ class CustomBlockModelSelectionTest {
     }
 
     @Test
+    void decodesSerializedFaceDimmingFromPackedBoolsBitZero() {
+        // Protocol 2225 BDS definitions carry packed_bools 5 (enabled) or 4 (disabled) and no face_dimming field.
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        for (byte packed : new byte[]{4, 5}) {
+            final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");
+            final CompoundTag material = components.getCompoundTag("minecraft:material_instances").getCompoundTag("*");
+            material.putFloat("ambient_occlusion", 1F);
+            material.putByte("packed_bools", packed);
+            final var visual = CustomBlockModel.compile(storage, "test:packed", 12, components);
+            final var elements = JsonParser.parseString(visual.modelJson()).getAsJsonObject().getAsJsonArray("elements");
+            assertEquals(1, elements.size());
+            final var element = elements.get(0).getAsJsonObject();
+            assertEquals(6, element.getAsJsonObject("faces").size());
+            assertEquals(packed == 4, element.has("shade_direction_override"));
+            for (var face : element.getAsJsonObject("faces").entrySet()) {
+                final var lighting = net.raphimc.viabedrock.api.model.CustomBlockLighting.fromJson(face.getValue().getAsJsonObject()
+                        .getAsJsonObject(net.raphimc.viabedrock.api.model.CustomBlockLighting.KEY));
+                assertEquals(packed == 5, lighting.faceDimming());
+                assertEquals(1F, lighting.ambientOcclusion());
+            }
+        }
+    }
+
+    @Test
     void retainsIndependentFaceExponentsWithMixedAmbientOcclusion() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
         final CompoundTag components = components("minecraft:geometry.full_block", "ruby", "opaque");

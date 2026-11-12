@@ -51,9 +51,25 @@ public record CustomBlockLighting(float ambientOcclusion, boolean faceDimming) {
         return lower * (1F - outer) + upper * outer;
     }
 
-    /** Native terrain applies the exponent after corner averaging and directional attenuation, before tint and world light. */
+    /**
+     * Native emitter 0x1468c33f3 multiplies the dimming factor by powf(AO, exponent) and clamps the product.
+     * Dimming stays outside the exponent; a disabled material uses factor 1.
+     */
     public float shade(final float ambient, final float directional) {
-        return (float) Math.pow(ambient * (this.faceDimming ? directional : 1F), this.ambientOcclusion);
+        final float factor = (this.faceDimming ? directional : 1F) * (float) Math.pow(ambient, this.ambientOcclusion);
+        return Math.clamp(factor, 0F, 1F);
+    }
+
+    /**
+     * Native dimming stage weights each normal component by the coefficient for its sign and returns the
+     * length of the weighted vector. Axis-aligned normals give the cardinal coefficient unchanged.
+     */
+    public static float directional(final float nx, final float ny, final float nz, final float west, final float east,
+                                    final float down, final float up, final float north, final float south) {
+        final float x = nx * (nx < 0F ? west : east);
+        final float y = ny * (ny < 0F ? down : up);
+        final float z = nz * (nz < 0F ? north : south);
+        return (float) Math.sqrt(x * x + y * y + z * z);
     }
 
 }

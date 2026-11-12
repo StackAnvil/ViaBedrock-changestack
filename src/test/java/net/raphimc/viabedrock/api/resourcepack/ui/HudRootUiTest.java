@@ -174,6 +174,33 @@ class HudRootUiTest {
         assertEquals(List.of(), shownText(program, "Arena opens", new UiRetainedBindings()));
     }
 
+    @Test
+    void aPersistentOnceControlKeepsTheInitialEmptyTitleWhileAlwaysFollowsUpdates() {
+        // The installed native A/B/C pair: ONCE consumes the valid empty initial title and stays empty.
+        final Map<String, byte[]> nativeFiles = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","hud_screen":{"type":"screen","$screen_content":"hud.root_panel"},
+                 "root_panel":{"type":"panel","controls":[{"default":{"type":"label","size":[31,9]}}]}}
+                """));
+        final Map<String, byte[]> accepted = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","hud_screen":{"$screen_bg_content":"observer.root"}}
+                """), "ui/observer.json", bytes("""
+                {"namespace":"observer","root":{"type":"panel","controls":[
+                  {"once":{"type":"label","font_scale_factor":1,"text":"#once","bindings":[
+                    {"binding_name":"#hud_title_text_string","binding_name_override":"#once","binding_condition":"once"}]}},
+                  {"always":{"type":"label","font_scale_factor":2,"text":"#always","bindings":[
+                    {"binding_name":"#hud_title_text_string","binding_name_override":"#always","binding_condition":"always"}]}}]}}
+                """));
+        final var program = new JsonUiProgram(nativeFiles, List.of(accepted));
+        final var state = new UiRetainedBindings();
+        // An all-empty root presents nothing, but its controls still evaluate their bindings.
+        new HudRootUi(List.of(), List.of(), "", "", state).resolve(program);
+        for (final String title : List.of("A", "B", "C")) {
+            assertEquals(List.of("", title), shownText(program, title, state));
+            assertEquals(List.of("", title), shownText(program, title, UiRetainedBindings.fromJson(state.toJson())));
+        }
+        assertEquals(List.of("A", "A"), shownText(program, "A", new UiRetainedBindings()));
+    }
+
     private static List<String> shownText(final JsonUiProgram program, final String title, final UiRetainedBindings state) {
         return shownLabels(program, title, state).stream().map(node -> node.get("text").getAsString()).toList();
     }

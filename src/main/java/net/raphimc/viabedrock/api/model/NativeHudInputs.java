@@ -87,7 +87,16 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
     }
 
     public static JsonObject title(final String title, final String subtitle, final int fadeIn, final int stay, final int fadeOut) {
+        return title(title, subtitle, fadeIn, stay, fadeOut, null);
+    }
+
+    /** Title inputs carry the created factory's retained binding state that the backend's resolution started from. */
+    public static JsonObject title(final String title, final String subtitle, final int fadeIn, final int stay, final int fadeOut,
+                                   final UiRetainedBindings retained) {
         final JsonObject inputs = new JsonObject();
+        if (retained != null) {
+            inputs.add("retained", retained.toJson());
+        }
         inputs.addProperty("title", title);
         inputs.addProperty("subtitle", subtitle);
         inputs.addProperty("fade_in", fadeIn);
@@ -156,7 +165,8 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
         final JsonObject inputs = JsonParser.parseString(this.inputs).getAsJsonObject();
         final JsonObject scene = switch (this.kind) {
             case TITLE -> new HudTitleUi(string(inputs, "title"), string(inputs, "subtitle"), inputs.get("fade_in").getAsInt(),
-                    inputs.get("stay").getAsInt(), inputs.get("fade_out").getAsInt()).resolve(program);
+                    inputs.get("stay").getAsInt(), inputs.get("fade_out").getAsInt(),
+                    inputs.has("retained") ? UiRetainedBindings.fromJson(inputs.getAsJsonObject("retained")) : null).resolve(program);
             case ACTIONBAR -> new HudActionbarUi(string(inputs, "text")).resolve(program);
             case CHAT -> {
                 final List<UiFactoryInstances.Instance> instances = new ArrayList<>();

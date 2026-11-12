@@ -27,6 +27,28 @@ class PlayerCorrectionTest {
     }
 
     @Test
+    void nearTeleportClearsMotionAndLeavesGroundToTheReplayedFrame() {
+        final var timing = new MovementCorrectionTiming(9, 10, 2, 8, 3);
+        final var teleport = PlayerCorrection.teleport(42, ACTOR, LIFETIME, 5, timing, new Position3f(0.5F, 66.51F, 1.39F), 1.62F);
+        final var buffer = Unpooled.buffer();
+        try {
+            PlayerCorrection.TYPE.write(buffer, teleport);
+            assertEquals(teleport, PlayerCorrection.TYPE.read(buffer));
+        } finally {
+            buffer.release();
+        }
+        assertTrue(teleport.teleport());
+        assertEquals(Position3f.ZERO, teleport.motion());
+        final var feet = new Position3f(0.5F, 66.51F - 1.62F, 1.39F);
+        final var still = new Position2f(0F, 0F);
+        assertFalse(teleport.differs(feet, Position3f.ZERO, true, still, null));
+        assertFalse(teleport.differs(feet, Position3f.ZERO, false, still, null));
+        assertTrue(teleport.differs(feet, new Position3f(0F, -0.0784F, 0F), true, still, null));
+        assertTrue(teleport.differs(feet.add(0F, 0F, 0.01F), Position3f.ZERO, true, still, null));
+        assertThrows(IllegalArgumentException.class, () -> PlayerCorrection.teleport(42, ACTOR, LIFETIME, 0, timing, Position3f.ZERO, 0F));
+    }
+
+    @Test
     void retainsUnsignedClocksExactMotionAndOptionalAngularState() {
         final var buffer = Unpooled.buffer();
         try {
@@ -41,12 +63,12 @@ class PlayerCorrectionTest {
                     }
                 }
             }
-            for (int version : new int[]{0, 1, 3}) {
+            for (int version : new int[]{0, 1, 2, 4}) {
                 Types.VAR_INT.writePrimitive(buffer, version);
                 assertThrows(IllegalArgumentException.class, () -> PlayerCorrection.TYPE.read(buffer));
                 buffer.clear();
             }
-            Types.VAR_INT.writePrimitive(buffer, 2);
+            Types.VAR_INT.writePrimitive(buffer, 3);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION + 1);
             assertThrows(IllegalArgumentException.class, () -> PlayerCorrection.TYPE.read(buffer));
             buffer.clear();

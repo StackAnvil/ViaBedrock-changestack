@@ -63,6 +63,37 @@ class HudFactoryUiTest {
         assertEquals(List.of("Welcome"), visuals.stream().map(node -> node.get("text").getAsString()).toList());
     }
 
+    @Test
+    void onceKeepsTheFactoryCreationSubtitleUntilAnotherTitleCreatesTheFactory() {
+        // The installed native observer fixture: subtitle-only updates keep ONCE, a new title starts it again.
+        final var program = new JsonUiProgram(List.of(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","hud_screen":{"type":"screen","$screen_content":"hud.root_panel"},
+                 "root_panel":{"type":"panel","controls":[
+                   {"titles":{"type":"panel","factory":{"name":"hud_title_text_factory","control_ids":{"hud_title_text":"hud.title"}}}}]},
+                 "title":{"type":"panel","controls":[
+                   {"once":{"type":"label","text":"#once","bindings":[
+                     {"binding_name":"#hud_subtitle_text_string","binding_name_override":"#once","binding_condition":"once"}]}},
+                   {"always":{"type":"label","text":"#always","bindings":[
+                     {"binding_name":"#hud_subtitle_text_string","binding_name_override":"#always","binding_condition":"always"}]}}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var factory = new UiRetainedBindings();
+        assertEquals(List.of("A", "A"), labels(new HudTitleUi("ONE", "A", 10, 70, 20, factory).resolve(program)));
+        assertEquals(List.of("A", "BBBBBBBB"), labels(new HudTitleUi("ONE", "BBBBBBBB", 10, 70, 20, factory).resolve(program)));
+        final var replacement = new UiRetainedBindings();
+        assertEquals(List.of("", ""), labels(new HudTitleUi("TWO", "", 10, 70, 20, replacement).resolve(program)));
+        assertEquals(List.of("", "CC"), labels(new HudTitleUi("TWO", "CC", 10, 70, 20, replacement).resolve(program)));
+        // The frontend resolves from a snapshot of the same factory state.
+        assertEquals(List.of("", "EEEE"), labels(new HudTitleUi("TWO", "EEEE", 10, 70, 20,
+                UiRetainedBindings.fromJson(replacement.toJson())).resolve(program)));
+    }
+
+    private static List<String> labels(final JsonObject scene) {
+        assertNotNull(scene);
+        final var visuals = new ArrayList<JsonObject>();
+        collect(scene.getAsJsonObject("root"), visuals);
+        return visuals.stream().map(node -> node.get("text").getAsString()).toList();
+    }
+
     private static void collect(final JsonObject node, final List<JsonObject> result) {
         if (node.get("type").getAsString().equals("label") || node.get("type").getAsString().equals("image")) {
             result.add(node);

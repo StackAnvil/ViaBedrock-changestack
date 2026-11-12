@@ -230,6 +230,39 @@ class InventoryRequestTrackerTest {
     }
 
     @Test
+    void successfulResponseCorrectsDurabilityWhenTheStackNetworkIdStaysTheSame() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
+                (proxy, method, args) -> method.getName().equals("get") ? storage.get(args[0]) : null);
+        final InventoryTracker inventory = new InventoryTracker(user);
+        final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+        storage.put(InventoryTracker.class, inventory);
+        storage.put(InventoryRequestTracker.class, requests);
+        requests.setPredictingClick(true);
+        final Container target = inventory.getInventoryContainer();
+        final BedrockItem current = new BedrockItem(388);
+        current.setAmount(1);
+        current.setNetId(29);
+        final CompoundTag tag = new CompoundTag();
+        tag.putInt("Damage", 5);
+        current.setTag(tag);
+        target.setItem(9, current);
+        final InventoryRequestStorage request = new InventoryRequestStorage(
+                new ItemStackRequestInfo(-3, List.of(), List.of(), TextProcessingEventOrigin.unknown),
+                0, inventory.getHudContainer().copy(), List.of(target.copy()));
+        request.capturePrediction(inventory);
+        final byte slot = (byte) target.requestSlot(9);
+        requests.applySuccessfulResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, -3,
+                List.of(new ItemStackResponseContainerInfo(new FullContainerName(ContainerEnumName.CombinedHotbarAndInventoryContainer, null),
+                        List.of(new ItemStackResponseSlotInfo(slot, slot, (byte) 1, 29, "", null, 20))))), request);
+
+        assertEquals(20, target.getItem(9).tag().getInt("Damage"));
+        assertEquals(29, target.getItem(9).netId());
+        assertEquals(5, request.prevContainers().getFirst().getItem(9).tag().getInt("Damage"));
+    }
+
+    @Test
     void successfulResponseRestoresPlayerWindowPredictionAfterWindowCloses() {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(
@@ -439,23 +472,40 @@ class InventoryRequestTrackerTest {
     }
 
     @Test
-    void successfulResponseUpdatesNameAndCountWithoutTreatingDurabilityCorrectionAsDamage() {
+    void successfulResponseAppliesTheNativeDurabilityCorrection() {
         final BedrockItem current = new BedrockItem(276);
         current.setAmount(1);
         current.setNetId(17);
         final CompoundTag originalTag = new CompoundTag();
-        originalTag.putInt("Damage", 7);
+        originalTag.putInt("Damage", 5);
+        originalTag.putString("keep", "unrelated");
         current.setTag(originalTag);
-        final ItemStackResponseSlotInfo slot = new ItemStackResponseSlotInfo(
-                (byte) 4, (byte) 4, (byte) 2, 29, "Repaired", null, 3);
-
-        final BedrockItem reconciled = InventoryRequestTracker.reconcileResponseItem(current, slot);
-
-        assertEquals(2, reconciled.amount());
+        // Installed Bedrock 1.26.60.5 stored and sent Damage 20 after a success response corrected 5 to 20.
+        final BedrockItem reconciled = InventoryRequestTracker.reconcileResponseItem(current, slot(20, "Repaired"));
+        assertEquals(1, reconciled.amount());
         assertEquals(29, reconciled.netId());
-        final CompoundTag tag = reconciled.tag();
-        assertEquals(7, tag.getInt("Damage"));
-        assertEquals("Repaired", tag.getCompoundTag("display").getString("Name"));
+        assertEquals(20, reconciled.tag().getInt("Damage"));
+        assertEquals("unrelated", reconciled.tag().getString("keep"));
+        assertEquals("Repaired", reconciled.tag().getCompoundTag("display").getString("Name"));
+        assertEquals(5, current.tag().getInt("Damage"));
+        // Original helper controls: 7 and 0 are written, an equal value leaves the tag unchanged.
+        assertEquals(7, InventoryRequestTracker.reconcileResponseItem(current, slot(7, null)).tag().getInt("Damage"));
+        assertEquals(0, InventoryRequestTracker.reconcileResponseItem(current, slot(0, null)).tag().getInt("Damage"));
+        assertEquals(5, InventoryRequestTracker.reconcileResponseItem(current, slot(5, null)).tag().getInt("Damage"));
+    }
+
+    @Test
+    void durabilityCorrectionCreatesDamageOnlyWhenItDiffersFromAbsentNbt() {
+        final BedrockItem current = new BedrockItem(276);
+        current.setAmount(1);
+        current.setNetId(17);
+        assertEquals(7, InventoryRequestTracker.reconcileResponseItem(current, slot(7, null)).tag().getInt("Damage"));
+        assertEquals(-1, InventoryRequestTracker.reconcileResponseItem(current, slot(-1, null)).tag().getInt("Damage"));
+        assertNull(InventoryRequestTracker.reconcileResponseItem(current, slot(0, null)).tag());
+    }
+
+    private static ItemStackResponseSlotInfo slot(final int durability, final String name) {
+        return new ItemStackResponseSlotInfo((byte) 1, (byte) 1, (byte) 1, 29, name, null, durability);
     }
 
     @Test

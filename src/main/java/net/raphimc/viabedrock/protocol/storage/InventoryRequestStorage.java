@@ -172,6 +172,18 @@ public final class InventoryRequestStorage {
         return null;
     }
 
+    boolean hasServerUpdate(final Container target) {
+        if (this.prediction.cursor().owner() == target) {
+            return target.serverRevision() != this.prediction.cursor().before().serverRevision();
+        }
+        for (final ContainerPrediction snapshot : this.prediction.containers()) {
+            if (snapshot.owner() == target) {
+                return target.serverRevision() != snapshot.before().serverRevision();
+            }
+        }
+        return false;
+    }
+
     boolean acceptsResponse(final InventoryTracker tracker, final Container container) {
         if (this.prediction == null) {
             throw new IllegalStateException("Inventory request prediction has not been captured");
