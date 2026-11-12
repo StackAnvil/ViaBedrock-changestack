@@ -25,13 +25,14 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 /** A cooking presentation retains Bedrock state independently of Java menu properties. */
-public record NativeCookingMessage(int menuId, long sequence, long updateSequence, long menuRevision,
-                                   long inventoryRevision, long cursorRevision, String program, String snapshot, Map<Integer, Item> recipeItems) {
+public record NativeCookingMessage(int context, int menuId, long sequence, long updateSequence, long menuRevision,
+                                   long inventoryRevision, long cursorRevision, String snapshot, Map<Integer, Item> recipeItems) {
 
-    public static final String CHANNEL = "viabedrock:native_cooking";
+    public static final String CHANNEL = "viabedrock:native_cooking_inputs_v1";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int HEADER_RESERVE = 64;
     public static final int MAX_RECIPE_ITEMS = 4096;
@@ -46,13 +47,13 @@ public record NativeCookingMessage(int menuId, long sequence, long updateSequenc
                         || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                     throw new IllegalArgumentException("Unsupported native cooking message");
                 }
+                final int context = Types.VAR_INT.readPrimitive(buffer);
                 final int menuId = Types.VAR_INT.readPrimitive(buffer);
                 final long sequence = Types.VAR_LONG.readPrimitive(buffer);
                 final long updateSequence = Types.VAR_LONG.readPrimitive(buffer);
                 final long menuRevision = Types.VAR_LONG.readPrimitive(buffer);
                 final long inventoryRevision = Types.VAR_LONG.readPrimitive(buffer);
                 final long cursorRevision = Types.VAR_LONG.readPrimitive(buffer);
-                final String program = readString(buffer);
                 final String snapshot = readString(buffer);
                 final int count = Types.VAR_INT.readPrimitive(buffer);
                 if (count < 0 || count > MAX_RECIPE_ITEMS) {
@@ -75,8 +76,8 @@ public record NativeCookingMessage(int menuId, long sequence, long updateSequenc
                 if (buffer.isReadable()) {
                     throw new IllegalArgumentException("Trailing native cooking data");
                 }
-                return new NativeCookingMessage(menuId, sequence, updateSequence, menuRevision,
-                        inventoryRevision, cursorRevision, program, snapshot, items);
+                return new NativeCookingMessage(context, menuId, sequence, updateSequence, menuRevision,
+                        inventoryRevision, cursorRevision, snapshot, items);
             }
 
             @Override
@@ -97,15 +98,14 @@ public record NativeCookingMessage(int menuId, long sequence, long updateSequenc
     }
 
     public NativeCookingMessage {
-        if (menuId < 0 || menuId > 255 || sequence <= 0 || updateSequence <= 0
-                || menuRevision < 0 || inventoryRevision < 0 || cursorRevision < 0 || program == null || snapshot == null || recipeItems == null) {
+        if (context < 1 || menuId < 0 || menuId > 255 || sequence <= 0 || updateSequence <= 0
+                || menuRevision < 0 || inventoryRevision < 0 || cursorRevision < 0 || snapshot == null || recipeItems == null) {
             throw new IllegalArgumentException("Invalid native cooking identity");
         }
-        if ((long) program.getBytes(StandardCharsets.UTF_8).length + snapshot.getBytes(StandardCharsets.UTF_8).length
-                > MAX_PAYLOAD_BYTES - HEADER_RESERVE) {
+        if (snapshot.getBytes(StandardCharsets.UTF_8).length > MAX_PAYLOAD_BYTES - HEADER_RESERVE) {
             throw new IllegalArgumentException("Native cooking state exceeds the payload limit");
         }
-        if (!StandardCharsets.UTF_8.newEncoder().canEncode(program) || !StandardCharsets.UTF_8.newEncoder().canEncode(snapshot)) {
+        if (!StandardCharsets.UTF_8.newEncoder().canEncode(snapshot)) {
             throw new IllegalArgumentException("Invalid native cooking Unicode");
         }
         final var view = decodeView(snapshot);
@@ -122,21 +122,25 @@ public record NativeCookingMessage(int menuId, long sequence, long updateSequenc
             ownedItems.put(entry.getKey(), item.copy());
         }
         recipeItems = Map.copyOf(ownedItems);
-        final var exported = JsonParser.parseString(program).getAsJsonObject();
-        CookingUi.fromProgram(exported);
-        final var globals = exported.getAsJsonObject("globals");
-        if (view.menuId() != menuId || !view.family().name().equals(exported.get("cooking_family").getAsString())
-                || !view.title().raw().equals(globals.get("$container_title").getAsString())
-                || view.title().localize() != globals.get("$localize_title").getAsBoolean()) {
+        if (view.menuId() != menuId) {
             throw new IllegalArgumentException("Native cooking state belongs to another presentation");
         }
     }
 
-    public static NativeCookingMessage create(final CookingUi ui, final CookingUi.MenuView view, final long sequence,
+    public static NativeCookingMessage create(final int context, final CookingUi ui, final CookingUi.MenuView view, final long sequence,
                                               final long updateSequence, final long menuRevision,
                                               final long inventoryRevision, final long cursorRevision, final Map<Integer, Item> recipeItems) {
-        return new NativeCookingMessage(view.menuId(), sequence, updateSequence, menuRevision, inventoryRevision, cursorRevision,
-                ui.exportProgram(view).toString(), GsonUtil.getGson().toJson(view), recipeItems);
+        if (!ui.presents(view.family())) {
+            throw new IllegalArgumentException("Missing native cooking host");
+        }
+        return new NativeCookingMessage(context, view.menuId(), sequence, updateSequence, menuRevision, inventoryRevision, cursorRevision,
+                GsonUtil.getGson().toJson(view), recipeItems);
+    }
+
+    /** The cooking view that a confirmed program resolves for this message's family and title. */
+    public CookingUi ui(final JsonUiProgram program) {
+        final CookingUi.MenuView view = this.view();
+        return CookingUi.forContext(program, view.family(), view.title());
     }
 
     @Override
@@ -155,13 +159,13 @@ public record NativeCookingMessage(int menuId, long sequence, long updateSequenc
     private static void writeMessage(final ByteBuf buffer, final NativeCookingMessage value, final Supplier<Type<Item>> itemType) {
         Types.VAR_INT.writePrimitive(buffer, 1);
         Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
+        Types.VAR_INT.writePrimitive(buffer, value.context);
         Types.VAR_INT.writePrimitive(buffer, value.menuId);
         Types.VAR_LONG.writePrimitive(buffer, value.sequence);
         Types.VAR_LONG.writePrimitive(buffer, value.updateSequence);
         Types.VAR_LONG.writePrimitive(buffer, value.menuRevision);
         Types.VAR_LONG.writePrimitive(buffer, value.inventoryRevision);
         Types.VAR_LONG.writePrimitive(buffer, value.cursorRevision);
-        writeString(buffer, value.program);
         writeString(buffer, value.snapshot);
         Types.VAR_INT.writePrimitive(buffer, value.recipeItems.size());
         for (final int id : value.recipeItems.keySet().stream().sorted().toList()) {

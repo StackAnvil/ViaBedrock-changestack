@@ -32,8 +32,6 @@ final class UiAsepriteMetadataTest {
         final var form = JsonParser.parseString("{\"type\":\"form\",\"title\":\"\",\"elements\":[{\"type\":\"button\",\"text\":\"\"}]}").getAsJsonObject();
         final var scene = new ServerFormUi(program).resolve(form);
         assertNotNull(scene);
-        final var transported = ServerFormUi.fromProgram(program.export(java.util.Set.of("server_form.main_screen_content", "server_form.frames"), form)).resolve(form);
-        assertEquals(scene, transported);
         final var root = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject();
         assertEquals(UiAsepriteMetadata.resolve(metadata), root.getAsJsonObject("aseprite"));
         assertFalse(root.has("base_size"));

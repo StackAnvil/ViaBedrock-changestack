@@ -64,7 +64,7 @@ class ServerCustomFormUiTest {
     }
 
     @Test
-    void unrelatedAtlasIndexesDoNotDisplaceCustomFormControlsFromTransport() {
+    void unrelatedAtlasIndexesDoNotDisplaceCustomFormControls() {
         final var ui = new ServerFormUi(List.of(Map.of(
                 "ui/server_form.json", """
                         {"namespace":"server_form","main_screen_content":{"type":"panel","controls":[
@@ -75,34 +75,25 @@ class ServerCustomFormUiTest {
         final var form = JsonParser.parseString("{\"type\":\"custom_form\",\"title\":\"Settings\",\"content\":[]}").getAsJsonObject();
         final var scene = ui.resolve(form);
         assertNotNull(scene);
-        assertTrue(ServerFormUi.transport(scene).getBytes(StandardCharsets.UTF_8).length < (1 << 20));
-        final var program = scene.getAsJsonObject("program");
-        final var restored = ServerFormUi.fromProgram(program).resolve(form);
-        assertNotNull(restored);
-        assertEquals(scene.get("root"), restored.get("root"));
-        final var picture = nodes(restored.getAsJsonObject("root")).stream()
+        assertFalse(scene.has("program"));
+        final var picture = nodes(scene.getAsJsonObject("root")).stream()
                 .filter(node -> node.get("type").getAsString().equals("image")).findFirst().orElseThrow();
         assertEquals(2, picture.get("nineslice_size").getAsInt());
         assertEquals("[16,16]", picture.get("base_size").toString());
     }
 
     @Test
-    void customFormRebuildsWithinTheWireLimitWithoutDuplicatingItsRoot() {
+    void largeCustomFormsSendOnlyTheFormAndResolveTheSameSceneFromTheSameSources() {
         final JsonObject form = form();
         form.getAsJsonArray("content").get(0).getAsJsonObject().addProperty("text", "A".repeat(270_000));
         final JsonObject scene = ui().resolve(form);
         assertNotNull(scene);
+        // The resolved scene exceeds the wire bound; only the form crosses the network.
         assertTrue(scene.toString().getBytes(StandardCharsets.UTF_8).length > (1 << 20));
-        final String message = ServerFormUi.transport(scene);
-        assertTrue(message.getBytes(StandardCharsets.UTF_8).length <= (1 << 20));
-        final JsonObject received = JsonParser.parseString(message).getAsJsonObject();
-        assertFalse(received.has("root"));
-        final JsonObject program = received.getAsJsonObject("program");
-        final JsonObject rebuilt = ServerFormUi.fromProgram(program).resolve(program.getAsJsonObject("form"),
-                received.getAsJsonArray("values"), Set.of());
-        assertNotNull(rebuilt);
-        assertEquals(scene.get("root"), rebuilt.get("root"));
-        assertEquals(scene.get("inputs"), rebuilt.get("inputs"));
+        assertTrue(form.toString().getBytes(StandardCharsets.UTF_8).length < (1 << 20));
+        final JsonObject frontend = ui().resolve(JsonParser.parseString(form.toString()).getAsJsonObject());
+        assertNotNull(frontend);
+        assertEquals(scene, frontend);
     }
 
     @Test
@@ -135,11 +126,10 @@ class ServerCustomFormUiTest {
         assertTrue(initialNodes.stream().anyMatch(node -> node.has("command") && node.get("command").getAsString().equals("submit")));
         assertEquals(Set.of(1, 3, 4, 5, 7), initialNodes.stream().filter(node -> node.has("input"))
                 .map(node -> node.getAsJsonObject("input").get("index").getAsInt()).collect(java.util.stream.Collectors.toSet()));
-        final JsonObject program = first.getAsJsonObject("program");
-        final ServerFormUi replay = ServerFormUi.fromProgram(program);
+        final ServerFormUi replay = ui();
         final JsonArray changed = first.getAsJsonArray("values").deepCopy();
         changed.set(7, JsonParser.parseString("1"));
-        final JsonObject open = replay.resolve(program.getAsJsonObject("form"), changed, Set.of(7));
+        final JsonObject open = replay.resolve(form(), changed, Set.of(7));
         assertNotNull(open);
         final List<JsonObject> options = nodes(open.getAsJsonObject("root")).stream()
                 .filter(node -> node.has("input") && node.getAsJsonObject("input").has("option")).toList();
@@ -163,8 +153,7 @@ class ServerCustomFormUiTest {
         final JsonArray changed = first.getAsJsonArray("values").deepCopy();
         changed.set(4, JsonParser.parseString("3.5"));
         changed.set(5, JsonParser.parseString("2"));
-        final JsonObject program = first.getAsJsonObject("program");
-        final JsonObject edited = ServerFormUi.fromProgram(program).resolve(program.getAsJsonObject("form"), changed, Set.of());
+        final JsonObject edited = ui(Map.of("options.sliderLabelFormat", "%2 / %1")).resolve(form, changed, Set.of());
         assertNotNull(edited);
         final List<String> updated = nodes(edited.getAsJsonObject("root")).stream().filter(node -> node.has("text"))
                 .map(node -> node.get("text").getAsString()).toList();

@@ -7,12 +7,13 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.HashMap;
 import java.util.Map;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import net.raphimc.viabedrock.api.resourcepack.ui.UiTestPrograms;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -36,9 +37,14 @@ final class NativeContainerActionBackendTest {
         when(game.isInventoryServerAuthoritative()).thenReturn(true);
         final var menu = new ChestContainer(user, (byte) 6, null, null, 27);
         tracker.setCurrentContainer(menu);
-        final var ui = program();
+        final var program = program();
+        final var ui = new ContainerUi(program);
+        // Backend actions read the accepted program that presented the container.
+        final var resources = mock(ResourcePackStorage.class);
+        when(resources.getJsonUiProgram()).thenReturn(program);
+        stores.put(ResourcePackStorage.class, resources);
         final var title = new ContainerUi.Title("Actual", false);
-        final var message = state.prepareActions(6, ContainerUi.Kind.CHEST_3_ROWS, title, ui,
+        final var message = state.prepareActions(1, 6, ContainerUi.Kind.CHEST_3_ROWS, title, ui,
                 value -> net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(user, value));
         assertNotNull(message);
         final var activate = new NativeContainerAction(6, message.sequence(), 0, NativeContainerAction.Mode.ACTIVATE, -1);
@@ -52,10 +58,10 @@ final class NativeContainerActionBackendTest {
         when(game.isInventoryServerAuthoritative()).thenReturn(false);
         assertFalse(state.handleAction(activate));
         assertFalse(state.blocksVanillaClicks());
-        assertNull(state.prepareActions(6, ContainerUi.Kind.CHEST_3_ROWS, title, ui,
+        assertNull(state.prepareActions(1, 6, ContainerUi.Kind.CHEST_3_ROWS, title, ui,
                 value -> net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(user, value)));
         when(game.isInventoryServerAuthoritative()).thenReturn(true);
-        final var reopened = state.prepareActions(6, ContainerUi.Kind.CHEST_3_ROWS, title, ui,
+        final var reopened = state.prepareActions(1, 6, ContainerUi.Kind.CHEST_3_ROWS, title, ui,
                 value -> net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(user, value));
         assertNotNull(reopened);
         assertFalse(state.handleAction(activate));
@@ -78,8 +84,8 @@ final class NativeContainerActionBackendTest {
         return item;
     }
 
-    private static ContainerUi program() {
-        return ContainerUi.fromProgram(JsonParser.parseString("""
+    private static JsonUiProgram program() {
+        return UiTestPrograms.fromDefinitions("""
                 {"definitions": {
                   "chest.small_chest_screen": {"parent":"", "value":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.small_chest_panel"}},
                   "chest.small_chest_panel": {"parent":"", "value":{"type":"grid", "collection_name":"container_items",
@@ -89,7 +95,7 @@ final class NativeContainerActionBackendTest {
                         {"binding_type":"view", "source_property_name":"(not (#caption = ''))", "target_property_name":"#visible"}],
                       "button_mappings":[{"from_button_id":"button.menu_select", "to_button_id":"button.container_auto_place_one", "mapping_type":"pressed"}]}}]}}
                 }}
-                """).getAsJsonObject());
+                """);
     }
 
 }

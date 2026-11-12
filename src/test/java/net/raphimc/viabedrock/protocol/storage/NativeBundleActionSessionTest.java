@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.api.resourcepack.ui.UiTestPrograms;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -801,7 +802,7 @@ class NativeBundleActionSessionTest {
             channels.addChannels(List.of(NativeCookingMessage.CHANNEL, NativeCookingProgress.CHANNEL,
                     NativeCookingActionResult.CHANNEL, NativeCookingBundleResult.CHANNEL, NativeCookingQueryResult.CHANNEL));
             this.storage.put(ChannelStorage.class, channels);
-            this.storage.put(ResourcePackStorage.class, new ResourcePackStorage(List.of()));
+            this.storage.put(ResourcePackStorage.class, UiTestPrograms.confirmed(new ResourcePackStorage(List.of())));
             this.storage.put(InventoryOptionsStorage.class, new InventoryOptionsStorage());
             this.storage.put(CraftingDataTracker.class, new CraftingDataTracker(this.user));
             this.inventory.setCurrentContainerClosed(false);

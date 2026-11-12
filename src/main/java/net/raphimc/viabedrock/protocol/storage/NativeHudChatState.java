@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import java.util.ArrayList;
 import java.util.List;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudChatUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
@@ -20,7 +21,7 @@ public final class NativeHudChatState implements StorableObject {
     private final List<UiFactoryInstances.Instance> instances = new ArrayList<>();
     private long nextId;
 
-    public Presentation update(final String text, final JsonUiProgram program) {
+    public Presentation update(final String text, final JsonUiProgram program, final int context) {
         final var instance = HudChatUi.instance(this.nextId + 1, text);
         final var candidate = new HudChatUi(text, List.of(instance));
         final boolean javaVisible = candidate.javaVisible(program);
@@ -43,9 +44,10 @@ public final class NativeHudChatState implements StorableObject {
         this.instances.clear();
         this.instances.addAll(next);
         this.nextId++;
-        return new Presentation(javaVisible, new NativeHudMessage(scene.toString(), false, NativeHudMessage.ANIMATION_LIFETIME));
+        return new Presentation(javaVisible, new NativeHudInputs(context, NativeHudInputs.Kind.CHAT,
+                NativeHudInputs.chat(text, next).toString(), false, NativeHudMessage.ANIMATION_LIFETIME));
     }
 
-    public record Presentation(boolean javaVisible, NativeHudMessage notification) { }
+    public record Presentation(boolean javaVisible, NativeHudInputs notification) { }
 
 }

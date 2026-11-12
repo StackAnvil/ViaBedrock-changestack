@@ -27,6 +27,9 @@ import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.http.ConvertedResourcePackCache;
+import java.io.IOException;
+import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -304,6 +307,11 @@ public final class ResourcePackPackets {
                         // A converted-pack cache hit skips UI conversion. Prime its shared program on bounded workers
                         // before advertising the pack, so the first HUD packet cannot initialize it on the event loop.
                         ViaBedrock.getResourcePackServer().prepare(storage)
+                                // Identify the frontend UI program off the event loop, before the pack is advertised.
+                                .thenCompose(pack -> ViaBedrock.getResourcePackServer().prepareResources(() -> {
+                                    storage.setUiContextToken(uiContext(pack));
+                                    return pack;
+                                }))
                                 .thenCombine(ViaBedrock.getResourcePackServer().prepareResources(storage::getJsonUiProgram), (pack, ui) -> pack)
                                 .whenCompleteAsync((pack, conversionError) -> {
                                     if (!user.getChannel().isActive() || user.get(ResourcePackStorage.class) != storage) {
@@ -316,7 +324,7 @@ public final class ResourcePackPackets {
                                     try {
                                         final UUID httpToken = UUID.randomUUID();
                                         ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
-                                        sendJavaResourcePack(user, pack, httpToken);
+                                        sendJavaResourcePack(user, pack, httpToken, true);
                                     } catch (final Throwable publicationError) {
                                         BedrockProtocol.kickForIllegalState(user, "Failed to advertise the server resource packs.", publicationError);
                                     }
@@ -372,10 +380,10 @@ public final class ResourcePackPackets {
         user.put(buffered);
         final ResourcePackStorage storage = user.get(ResourcePackStorage.class);
         ViaBedrock.getResourcePackServer().prepare(storage).whenComplete((pack, error) -> {
-            storage.getConversionStages().close();
             user.getChannel().eventLoop().execute(() -> {
-                // Failures of a replaced or closed join must not kick its successor.
-                if (!user.getChannel().isActive() || user.get(CustomBlockPackStorage.class) != gate) {
+                // A supplement or failure must belong to the base stack that is still accepted.
+                if (!user.getChannel().isActive() || user.get(CustomBlockPackStorage.class) != gate
+                        || user.get(ResourcePackStorage.class) != storage) {
                     return;
                 }
                 if (error != null) {
@@ -386,7 +394,7 @@ public final class ResourcePackPackets {
                 storage.setCustomBlockPackId(pack.id());
                 final UUID token = UUID.randomUUID();
                 ViaBedrock.getResourcePackServer().addConnection(token, user, pack);
-                sendJavaResourcePack(user, pack, token);
+                sendJavaResourcePack(user, pack, token, false);
             });
         });
         if (held != null) {
@@ -395,17 +403,30 @@ public final class ResourcePackPackets {
         }
     }
 
+    /** The frontend UI program token for this pack, or null when it nests no accepted sources. */
+    private static String uiContext(final ConvertedResourcePackCache.Pack pack) {
+        try {
+            final var index = ConvertedResourcePackCache.sourceIndex(pack);
+            return index == null ? null : NativeUiContext.token(BedrockResourcePackPayloads.sourcesKey(index));
+        } catch (final IOException | RuntimeException unreadable) {
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Could not identify the converted pack's UI sources", unreadable);
+            return null;
+        }
+    }
+
     private static boolean shouldTranslate(final UserConnection user) {
         return ViaBedrock.getConfig().shouldTranslateResourcePacks() && user.getProtocolInfo().protocolVersion().newerThanOrEqualTo(ProtocolConstants.JAVA_VERSION);
     }
 
-    private static void sendJavaResourcePack(final UserConnection user, final ConvertedResourcePackCache.Pack pack, final UUID httpToken) {
+    private static void sendJavaResourcePack(final UserConnection user, final ConvertedResourcePackCache.Pack pack, final UUID httpToken,
+                                            final boolean replaceStack) {
         user.put(new JavaResourcePackRequest(pack.id()));
-        // Each conversion contains the whole accepted stack, including custom-block supplements.
-        // Keeping previous server packs consumes atlas space and can shadow the destination's assets.
-        final PacketWrapper remove = PacketWrapper.create(ClientboundConfigurationPackets26_3.RESOURCE_PACK_POP, user);
-        remove.write(Types.OPTIONAL_UUID, null);
-        remove.scheduleSend(BedrockProtocol.class);
+        if (replaceStack) {
+            // A destination base replaces every pack from the previous server, including its block supplement.
+            final PacketWrapper remove = PacketWrapper.create(ClientboundConfigurationPackets26_3.RESOURCE_PACK_POP, user);
+            remove.write(Types.OPTIONAL_UUID, null);
+            remove.scheduleSend(BedrockProtocol.class);
+        }
         final PacketWrapper resourcePack = PacketWrapper.create(ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH, user);
         resourcePack.write(Types.UUID, pack.id()); // id
         resourcePack.write(Types.STRING, ViaBedrock.getResourcePackServer().getUrl() + "?token=" + httpToken); // url

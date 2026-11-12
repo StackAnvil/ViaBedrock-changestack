@@ -184,8 +184,12 @@ class ResourcePackZipWriterTest {
             for (final String extension : List.of("png", "jpg", "jpeg", "ogg", "tga", "json", "lang")) {
                 content.put("assets/pack/file." + extension, new byte[size]);
             }
+            final var ordered = new ByteArrayOutputStream();
+            ResourcePackZipWriter.write(content.getFilesDeep("", "").stream().sorted()
+                    .map(path -> new ResourcePackZipWriter.Entry(path, content.get(path))).toList(), ordered);
             final byte[] archive = content.toZip();
             assertArrayEquals(archive, content.toZip());
+            assertArrayEquals(archive, ordered.toByteArray());
             try (var zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
                 for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
                     final String path = entry.getName();

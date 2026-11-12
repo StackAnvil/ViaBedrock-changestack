@@ -92,11 +92,10 @@ class BundleTooltipUiTest {
     }
 
     @Test
-    void transportedContainerProgramRetainsSparsePhysicalCellsSelectionAndOverflow() throws Exception {
-        final var source = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest.json", UI.getBytes(StandardCharsets.UTF_8))),
-                key -> key.equals(BundleTooltipUi.EMPTY_DESCRIPTION) ? "Resource pack fallback" : key));
-        final var program = source.exportProgram(ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Chest", false));
-        final var imported = ContainerUi.fromProgram(program);
+    void containerSceneRetainsSparsePhysicalCellsSelectionAndOverflow() throws Exception {
+        final var imported = ContainerUi.forContext(new JsonUiProgram(List.of(Map.of("ui/chest.json", UI.getBytes(StandardCharsets.UTF_8))),
+                key -> key.equals(BundleTooltipUi.EMPTY_DESCRIPTION) ? "Resource pack fallback" : key),
+                new ContainerUi.Title("Chest", false), false);
         final var slots = IntStream.range(0, 63).mapToObj(slot -> new ContainerUi.Slot(slot, Map.of())).toList();
         final var menu = new ContainerUi.MenuView(7, ContainerUi.Kind.CHEST_3_ROWS, "Chest", slots, Map.of(), List.of());
         final var inactive = imported.resolve(menu);
@@ -147,14 +146,14 @@ class BundleTooltipUiTest {
     }
 
     @Test
-    void transportedItemDetailsFactoryCreatesOnlyRequestedPopupsAndRetainsTheirCreationIdentity() {
+    void itemDetailsFactoryCreatesOnlyRequestedPopupsAndRetainsTheirCreationIdentity() {
         final String ui = """
                 {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[
                   {"selected_item_details_factory":{"type":"factory","control_name":"@chest.detail"}}]},
                  "detail":{"type":"panel","controls":[{"caption":{"type":"label","text":"#selected_hover_text","localize":false}}]}}
                 """;
-        final var source = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest.json", ui.getBytes(StandardCharsets.UTF_8)))));
-        final var imported = ContainerUi.fromProgram(source.exportProgram(ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Chest", false)));
+        final var imported = ContainerUi.forContext(new JsonUiProgram(List.of(Map.of("ui/chest.json", ui.getBytes(StandardCharsets.UTF_8)))),
+                new ContainerUi.Title("Chest", false), false);
         final var slots = IntStream.range(0, 63).mapToObj(slot -> new ContainerUi.Slot(slot, Map.of())).toList();
         final var menu = new ContainerUi.MenuView(7, ContainerUi.Kind.CHEST_3_ROWS, "Chest", slots, Map.of(), List.of());
         assertTrue(node(imported.resolve(menu), "selected_item_details_factory").getAsJsonArray("children").isEmpty());
@@ -173,7 +172,7 @@ class BundleTooltipUiTest {
     }
 
     @Test
-    void transportedSceneUsesInputModeAndPersistentHoverIndependentlyOfClassicLayoutAndBundleContents() {
+    void sceneUsesInputModeAndPersistentHoverIndependentlyOfClassicLayoutAndBundleContents() {
         final String ui = """
                 {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[
                   {"persistent":{"type":"label","text":"Selected bundle item","bindings":[
@@ -182,8 +181,7 @@ class BundleTooltipUiTest {
                   {"gamepad":{"type":"panel","bindings":[{"binding_name":"#is_using_gamepad","binding_name_override":"#visible"}]}},
                   {"classic":{"type":"panel","visible":"$desktop_screen"}}]}}
                 """;
-        final var source = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest.json", ui.getBytes(StandardCharsets.UTF_8)))));
-        final var imported = ContainerUi.fromProgram(source.exportProgram(ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Chest", false)));
+        final var imported = ContainerUi.forContext(new JsonUiProgram(List.of(Map.of("ui/chest.json", ui.getBytes(StandardCharsets.UTF_8)))), new ContainerUi.Title("Chest", false), false);
         final var slots = IntStream.range(0, 63).mapToObj(slot -> new ContainerUi.Slot(slot, Map.of())).toList();
         final var menu = new ContainerUi.MenuView(7, ContainerUi.Kind.CHEST_3_ROWS, "Chest", slots, Map.of(), List.of());
         for (final int mode : new int[]{1, 2, 3}) {

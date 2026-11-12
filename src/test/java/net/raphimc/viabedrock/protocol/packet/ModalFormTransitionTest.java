@@ -47,22 +47,20 @@ class ModalFormTransitionTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void actionProgramsRequireTheirOwnCapabilityAndOtherwiseUseOrdinaryControls(final boolean programClient) throws Exception {
+    void actionFormsSendOnlyTheFormToConfirmedProgramAndOtherwiseUseOrdinaryControls(final boolean confirmed) throws Exception {
         final var user = mock(UserConnection.class);
         final var inventory = new InventoryTracker(user);
         when(user.get(InventoryTracker.class)).thenReturn(inventory);
         final var channels = new ChannelStorage();
         channels.addChannels(List.of(NativeFormMessage.CHANNEL));
-        if (programClient) {
-            channels.addChannels(List.of(NativeFormMessage.PROGRAM_CHANNEL));
-        }
         when(user.get(ChannelStorage.class)).thenReturn(channels);
         final var packs = spy(new ResourcePackStorage(List.of()));
         doReturn(true).when(packs).isLoadedOnJavaClient();
+        doReturn(confirmed ? 5 : 0).when(packs).getUiContextGeneration();
         final var forms = mock(ServerFormUi.class);
         doReturn(forms).when(packs).getServerFormUi();
         when(forms.resolve(any())).thenReturn(JsonParser.parseString("""
-                {"format":1,"root":{"type":"button","action":0,"children":[{"type":"label","text":"First"}]},"program":{"form":{}},
+                {"format":1,"root":{"type":"button","action":0,"children":[{"type":"label","text":"First"}]},
                  "fallback":{"title":"Choices","content":"Body","buttons":[{"text":"First"}]}}
                 """).getAsJsonObject());
         when(user.get(ResourcePackStorage.class)).thenReturn(packs);
@@ -75,11 +73,16 @@ class ModalFormTransitionTest {
             final var request = new PacketWrapperImpl(100, input, user);
             InventoryPackets.handleModalFormRequest(request);
             assertEquals(17, inventory.getCurrentForm().leftInt());
-            if (programClient) {
-                assertEquals(NativeFormMessage.PROGRAM_CHANNEL, request.get(Types.STRING, 0));
-                final var scene = JsonParser.parseString(request.get(NativeFormMessage.TYPE, 0).scene()).getAsJsonObject();
-                assertEquals(3, scene.get("format").getAsInt());
-                assertFalse(scene.has("root"));
+            if (confirmed) {
+                assertEquals(NativeFormMessage.CHANNEL, request.get(Types.STRING, 0));
+                final var message = request.get(NativeFormMessage.TYPE, 0);
+                assertEquals(5, message.context());
+                assertEquals(17, message.formId());
+                // Only the original form crosses the network; no resolved scene or exported program.
+                final var form = JsonParser.parseString(message.form()).getAsJsonObject();
+                assertEquals("form", form.get("type").getAsString());
+                assertFalse(form.has("root"));
+                assertFalse(form.has("program"));
             } else {
                 final var dialog = DialogSerializer.V1_21_6.getDirectCodec().deserialize(
                         NbtConverter_v1_21_5.INSTANCE, request.get(Types.TRUSTED_COMPOUND_TAG_HOLDER, 0).value()).get();
@@ -96,7 +99,7 @@ class ModalFormTransitionTest {
         final var inventory = new InventoryTracker(user);
         when(user.get(InventoryTracker.class)).thenReturn(inventory);
         final var channels = new ChannelStorage();
-        channels.addChannels(List.of(NativeFormMessage.CUSTOM_CHANNEL));
+        channels.addChannels(List.of(NativeFormMessage.CHANNEL));
         when(user.get(ChannelStorage.class)).thenReturn(channels);
         final var content = new InMemoryContent();
         content.putString("manifest.json", """
@@ -106,6 +109,7 @@ class ModalFormTransitionTest {
         content.putString("texts/en_US.lang", "story.title=Opening story\nstory.body=Find the exit.\n");
         final var packs = spy(new ResourcePackStorage(List.of(new ResourcePack(content))));
         doReturn(true).when(packs).isLoadedOnJavaClient();
+        doReturn(5).when(packs).getUiContextGeneration();
         final var forms = mock(ServerFormUi.class);
         doReturn(forms).when(packs).getServerFormUi();
         when(forms.resolve(any())).thenReturn(new JsonObject());
@@ -121,7 +125,9 @@ class ModalFormTransitionTest {
             InventoryPackets.handleModalFormRequest(request);
             assertFalse(request.isCancelled());
             assertEquals(42, inventory.getCurrentForm().leftInt());
-            assertEquals(NativeFormMessage.CUSTOM_CHANNEL, request.get(Types.STRING, 0));
+            assertEquals(NativeFormMessage.CHANNEL, request.get(Types.STRING, 0));
+            // The frontend receives the translated form itself.
+            assertTrue(request.get(NativeFormMessage.TYPE, 0).form().contains("Opening story"));
             final var decoded = JsonParser.parseString(
                     FormSerializer.serialize(inventory.getCurrentForm().right())).getAsJsonObject();
             assertEquals("Opening story", decoded.get("title").getAsString());
@@ -183,6 +189,7 @@ class ModalFormTransitionTest {
         final var packs = spy(new ResourcePackStorage(List.of()));
         final var forms = mock(ServerFormUi.class);
         doReturn(true).when(packs).isLoadedOnJavaClient();
+        doReturn(5).when(packs).getUiContextGeneration();
         doReturn(forms).when(packs).getServerFormUi();
         when(forms.resolve(any())).thenReturn(new JsonObject());
         storage.put(ResourcePackStorage.class, packs);

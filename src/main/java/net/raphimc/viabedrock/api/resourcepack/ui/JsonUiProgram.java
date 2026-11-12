@@ -33,10 +33,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
+import java.util.function.Predicate;
+import java.util.Collection;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 import java.util.regex.Pattern;
 import java.util.zip.ZipInputStream;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextFormattingDefinitions;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -61,46 +65,57 @@ public final class JsonUiProgram {
     private volatile Map<String, JsonObject> nativeTemplates;
     private final Map<String, JsonElement> globals = new HashMap<>();
     private final Map<String, byte[]> textureFiles = new LinkedHashMap<>();
-    private final Set<String> jpegTextures = new LinkedHashSet<>();
     private final UiFonts fonts = new UiFonts();
     private final Set<String> customizedFiles = new HashSet<>();
     private final Map<String, String> fileNamespaces = new HashMap<>();
     private final UnaryOperator<String> translator;
     private final Map<Character, Integer> formattingColors = new HashMap<>();
-    private final boolean nativeHurtPolicy;
 
     public JsonUiProgram(final ResourcePackStorage storage) {
-        this.nativeHurtPolicy = true;
-        this.translator = storage.getTexts()::translate;
+        this(storage.getPackStackBottomToTop(), storage::isServerPack, storage.getTexts()::translate);
+    }
+
+    /**
+     * The program for an accepted pack stack, independent of other resource definitions. A frontend builds the same
+     * program from the accepted layers nested in the Java pack, so both resolve the same scenes from the same inputs.
+     */
+    public JsonUiProgram(final Collection<ResourcePack> bottomToTop, final Predicate<ResourcePack> server,
+                         final UnaryOperator<String> translator) {
+        this.translator = translator;
         final Map<String, byte[]> builtin = Builtins.FILES;
-        this.loadLayer(builtin, builtin, false);
-        this.fonts.load(builtin);
-        for (final ResourcePack pack : storage.getPackStackBottomToTop()) {
-            final Map<String, byte[]> files = new LinkedHashMap<>();
-            for (final String path : loadedPaths(pack)) {
-                final byte[] bytes = pack.content().get(path);
-                if (bytes != null && bytes.length <= MAX_FILE_BYTES) {
-                    files.put(path, bytes);
+        final ResourcePackExecutor workers = new ResourcePackExecutor(2, 3, "ViaBedrock UI Layer Preparation");
+        final Deque<PendingLayer> pending = new ArrayDeque<>();
+        try {
+            pending.add(new PendingLayer(builtin, builtin, builtin, false,
+                    workers.submit(() -> UiPreparedLayer.load(builtin, builtin))));
+            for (final ResourcePack pack : bottomToTop) {
+                // Keep at most three layers in flight and publish strictly in accepted pack order.
+                if (pending.size() == 3) {
+                    this.finishLayer(pending.removeFirst());
                 }
-            }
-            final Map<String, byte[]> textures = new LinkedHashMap<>();
-            for (final String path : pack.content().getFilesDeep("textures/", "")) {
-                if (safePath(path)) {
+                final Map<String, byte[]> files = new LinkedHashMap<>();
+                for (final String path : loadedPaths(pack)) {
                     final byte[] bytes = pack.content().get(path);
-                    if (bytes.length <= 16 * MAX_FILE_BYTES && textures.size() < UiTextures.MAX_FILES) {
-                        textures.put(path, bytes);
+                    if (bytes != null && bytes.length <= MAX_FILE_BYTES) {
+                        files.put(path, bytes);
                     }
                 }
-            }
-            this.loadLayer(files, textures, storage.isServerPack(pack));
-            final Map<String, byte[]> fontFiles = new LinkedHashMap<>();
-            for (final String path : pack.content().getFilesDeep("font/", "")) {
-                final byte[] bytes = pack.content().get(path);
-                if (safePath(path) && bytes != null && bytes.length <= 16 * MAX_FILE_BYTES && fontFiles.size() < 1024) {
-                    fontFiles.put(path, bytes);
+                final Map<String, byte[]> textures = UiTextures.layer(pack.content().getFilesDeep("textures/", ""), pack.content()::get);
+                final Map<String, byte[]> fontFiles = new LinkedHashMap<>();
+                for (final String path : pack.content().getFilesDeep("font/", "")) {
+                    final byte[] bytes = pack.content().get(path);
+                    if (safePath(path) && bytes != null && bytes.length <= 16 * MAX_FILE_BYTES && fontFiles.size() < 1024) {
+                        fontFiles.put(path, bytes);
+                    }
                 }
+                pending.add(new PendingLayer(files, textures, fontFiles, server.test(pack),
+                        workers.submit(() -> UiPreparedLayer.load(files, textures))));
             }
-            this.fonts.load(fontFiles, !storage.isServerPack(pack));
+            while (!pending.isEmpty()) {
+                this.finishLayer(pending.removeFirst());
+            }
+        } finally {
+            workers.stop();
         }
     }
 
@@ -129,12 +144,6 @@ public final class JsonUiProgram {
 
     private JsonUiProgram(final List<Map<String, byte[]>> layers, final UnaryOperator<String> translator,
                          final Map<Character, Integer> formattingColors) {
-        this(layers, translator, formattingColors, true);
-    }
-
-    private JsonUiProgram(final List<Map<String, byte[]>> layers, final UnaryOperator<String> translator,
-                          final Map<Character, Integer> formattingColors, final boolean nativeHurtPolicy) {
-        this.nativeHurtPolicy = nativeHurtPolicy;
         this.translator = translator;
         for (final Map<String, byte[]> files : layers) {
             this.loadFiles(files, true);
@@ -158,75 +167,6 @@ public final class JsonUiProgram {
         return this.fonts.resources();
     }
 
-    public static JsonUiProgram fromProgram(final JsonObject program) {
-        if (program.toString().getBytes(StandardCharsets.UTF_8).length > MAX_PAYLOAD_BYTES
-                || !program.has("definitions") || !program.get("definitions").isJsonObject()) {
-            throw new IllegalArgumentException("Invalid UI program");
-        }
-        final JsonObject translations = program.has("translations") ? program.getAsJsonObject("translations") : new JsonObject();
-        final Map<Character, Integer> colors = new HashMap<>();
-        if (program.has("formatting_colors")) {
-            program.getAsJsonObject("formatting_colors").entrySet().forEach(entry -> {
-                if (entry.getKey().length() != 1) {
-                    throw new IllegalArgumentException("Invalid UI formatting color");
-                }
-                colors.put(entry.getKey().charAt(0), entry.getValue().getAsInt());
-            });
-        }
-        if (program.has("native_hurt_policy") && !new JsonPrimitive(1).equals(program.get("native_hurt_policy"))) {
-            throw new IllegalArgumentException("Unsupported native UI hurt policy");
-        }
-        final JsonUiProgram ui = new JsonUiProgram(List.of(),
-                key -> translations.has(key) ? translations.get(key).getAsString() : key, Map.copyOf(colors), program.has("native_hurt_policy"));
-        final JsonObject definitions = program.getAsJsonObject("definitions");
-        if (definitions.size() > MAX_NODES) {
-            throw new IllegalArgumentException("Too many UI definitions");
-        }
-        for (final Map.Entry<String, JsonElement> entry : definitions.entrySet()) {
-            final JsonObject definition = entry.getValue().getAsJsonObject();
-            ui.definitions.put(entry.getKey(), new Definition(definition.getAsJsonObject("value").deepCopy(), string(definition, "parent")));
-        }
-        if (program.has("globals")) {
-            program.getAsJsonObject("globals").entrySet().forEach(entry -> ui.globals.put(entry.getKey(), entry.getValue().deepCopy()));
-        }
-        if (program.has("texture_metadata")) {
-            program.getAsJsonObject("texture_metadata").entrySet().forEach(entry -> {
-                if (!safePath(entry.getKey())) {
-                    throw new IllegalArgumentException("Invalid UI texture metadata");
-                }
-                ui.textureFiles.put(entry.getKey(), entry.getValue().toString().getBytes(StandardCharsets.UTF_8));
-            });
-        }
-
-        if (program.has("jpeg_textures")) {
-            final JsonArray textures = program.getAsJsonArray("jpeg_textures");
-            if (textures.size() > UiTextures.MAX_FILES) {
-                throw new IllegalArgumentException("Too many UI JPEG textures");
-            }
-            for (final JsonElement texture : textures) {
-                if (!texture.isJsonPrimitive() || !texture.getAsJsonPrimitive().isString()
-                        || !texture.getAsString().startsWith("textures/") || !safePath(texture.getAsString())) {
-                    throw new IllegalArgumentException("Invalid UI JPEG texture");
-                }
-                ui.jpegTextures.add(texture.getAsString());
-            }
-        }
-
-        if (program.has("bitmap_font_characters")) {
-            ui.fonts.importBitmapCharacters(program.get("bitmap_font_characters").getAsString());
-        }
-        if (program.has("font_ids")) {
-            ui.fonts.importIds(program.getAsJsonObject("font_ids"));
-        }
-        if (program.has("font_glyph_coverage")) {
-            ui.fonts.importGlyphCoverage(program.getAsJsonObject("font_glyph_coverage"));
-        }
-        if (program.has("font_line_heights")) {
-            ui.fonts.importLineHeights(program.getAsJsonObject("font_line_heights"));
-        }
-        return ui;
-    }
-
     public boolean customizes(final String file) {
         return this.customizedFiles.contains(file);
     }
@@ -243,7 +183,7 @@ public final class JsonUiProgram {
         final Session session = new Session(bindings);
         final JsonObject root = session.expand(reference, new JsonObject(), session.initial, null, null, 0);
         if (root != null && UiExpression.truth(root.get("close_on_player_hurt"))) {
-            root.addProperty("native_hurt_policy", this.nativeHurtPolicy ? 1 : 0);
+            root.addProperty("native_hurt_policy", 1);
         }
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
     }
@@ -550,137 +490,21 @@ public final class JsonUiProgram {
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
     }
 
-    public JsonObject export(final Set<String> used, final JsonElement controller) {
-        final Set<String> closure = new LinkedHashSet<>(used);
-        final List<String> pending = new ArrayList<>(used);
-        for (int index = 0; index < pending.size(); index++) {
-            final String name = pending.get(index);
-            final Definition definition = this.definitions.get(name);
-            if (definition == null) {
-                continue;
-            }
-            final Set<String> referenced = new LinkedHashSet<>();
-            referenced.add(definition.parent);
-            this.definitions.keySet().stream().filter(candidate -> candidate.startsWith(name + "/")).forEach(referenced::add);
-            this.references(definition.value, name.substring(0, name.indexOf('.')), referenced);
-            for (final String reference : referenced) {
-                if (this.definitions.containsKey(reference) && closure.add(reference)) {
-                    pending.add(reference);
-                }
-            }
-            if (closure.size() > MAX_NODES) {
-                throw new IllegalArgumentException("UI definition closure exceeds limits");
-            }
-        }
-        final JsonObject result = new JsonObject();
-        if (this.nativeHurtPolicy) {
-            result.addProperty("native_hurt_policy", 1);
-        }
-        final JsonObject definitions = new JsonObject();
-        for (final var entry : this.definitions.entrySet()) {
-            if (closure.contains(entry.getKey())) {
-                final Definition definition = entry.getValue();
-                final JsonObject value = new JsonObject();
-                value.add("value", definition.value.deepCopy());
-                value.addProperty("parent", definition.parent);
-                definitions.add(entry.getKey(), value);
-            }
-        }
-        result.add("definitions", definitions);
-        final JsonObject translations = new JsonObject();
-        this.translations(definitions, translations);
-        this.translations(controller, translations);
-        translations.addProperty("gui.submit", this.translator.apply("gui.submit"));
-        translations.addProperty("gui.close", this.translator.apply("gui.close"));
-        translations.addProperty("options.sliderLabelFormat", this.translator.apply("options.sliderLabelFormat"));
-        result.add("translations", translations);
-        final JsonObject colors = new JsonObject();
-        this.formattingColors.forEach((key, value) -> colors.addProperty(key.toString(), value));
-        result.add("formatting_colors", colors);
-        final JsonObject globals = new JsonObject();
-        this.globals.forEach((key, value) -> globals.add(key, value.deepCopy()));
-        result.add("globals", globals);
-        final JsonObject metadata = new JsonObject();
-        this.textureFiles.forEach((key, value) -> {
-            if (key.endsWith(".json")) {
-                final JsonElement parsed = JsonParser.parseString(new String(value, StandardCharsets.UTF_8));
-                if (parsed.isJsonObject()) {
-                    final JsonObject properties = parsed.getAsJsonObject();
-                    final JsonObject selected = new JsonObject();
-                    final List<String> fields = properties.has("meta") && !properties.get("meta").isJsonNull()
-                            ? List.of("meta", "frames") : List.of("nineslice_size", "base_size");
-                    fields.stream().filter(properties::has).forEach(field -> selected.add(field, properties.get(field)));
-                    if (!selected.isEmpty()) {
-                        metadata.add(key, selected);
-                    }
-                }
-            }
-        });
-        result.add("texture_metadata", metadata);
-        final Set<String> jpegTextures = new LinkedHashSet<>(this.jpegTextures);
-        this.textureFiles.keySet().stream().filter(path -> path.endsWith(".jpg"))
-                .map(JsonUiProgram::textureBasename).forEach(jpegTextures::add);
-        final JsonArray jpeg = new JsonArray();
-        jpegTextures.forEach(jpeg::add);
-        result.add("jpeg_textures", jpeg);
-        final JsonObject fonts = new JsonObject();
-        this.fonts.ids().forEach(fonts::addProperty);
-        result.add("font_ids", fonts);
-        final JsonObject coverage = new JsonObject();
-        this.fonts.glyphCoverage().forEach(coverage::addProperty);
-        result.add("font_glyph_coverage", coverage);
-        result.addProperty("bitmap_font_characters", this.fonts.bitmapCharacters());
-        final JsonObject lineHeights = new JsonObject();
-        this.fonts.lineHeights().forEach(lineHeights::addProperty);
-        result.add("font_line_heights", lineHeights);
-        return result;
-    }
-
-    private void translations(final JsonElement value, final JsonObject translated) {
-        if (value.isJsonObject()) {
-            value.getAsJsonObject().entrySet().forEach(entry -> this.translations(entry.getValue(), translated));
-        } else if (value.isJsonArray()) {
-            value.getAsJsonArray().forEach(entry -> this.translations(entry, translated));
-        } else if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-            final String key = value.getAsString();
-            if (!key.isEmpty() && !"$#@(".contains(key.substring(0, 1))) {
-                final String text = this.translator.apply(key);
-                if (!text.equals(key)) {
-                    translated.addProperty(key, text);
-                }
-            }
-        }
-    }
-
-    private void references(final JsonElement value, final String namespace, final Set<String> result) {
-        if (value.isJsonObject()) {
-            value.getAsJsonObject().entrySet().forEach(entry -> {
-                final String[] key = entry.getKey().split("@", 2);
-                if (key.length == 2) {
-                    result.add(key[1].contains(".") ? key[1] : namespace + "." + key[1]);
-                }
-                this.references(entry.getValue(), namespace, result);
-            });
-        } else if (value.isJsonArray()) {
-            value.getAsJsonArray().forEach(entry -> this.references(entry, namespace, result));
-        } else if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-            final String reference = value.getAsString();
-            final String name = reference.substring(reference.lastIndexOf('@') + 1);
-            if (this.definitions.containsKey(name)) {
-                result.add(name);
-            }
-            if (!name.contains(".") && this.definitions.containsKey(namespace + "." + name)) {
-                result.add(namespace + "." + name);
-            }
-        }
-    }
-
     private void loadFiles(final Map<String, byte[]> files, final boolean server) {
         this.loadDocuments(files, server, true);
     }
 
+    private void finishLayer(final PendingLayer layer) {
+        this.loadLayer(layer.files(), layer.textures(), layer.server(), layer.prepared().join());
+        this.fonts.load(layer.fonts(), !layer.server());
+    }
+
     private void loadLayer(final Map<String, byte[]> files, final Map<String, byte[]> textures, final boolean server) {
-        final UiPreparedLayer.Prepared prepared = UiPreparedLayer.load(files, textures);
+        this.loadLayer(files, textures, server, UiPreparedLayer.load(files, textures));
+    }
+
+    private void loadLayer(final Map<String, byte[]> files, final Map<String, byte[]> textures, final boolean server,
+                           final UiPreparedLayer.Prepared prepared) {
         final Map<String, byte[]> orderedDocuments = new LinkedHashMap<>();
         for (final String path : files.keySet()) {
             final byte[] document = prepared.documents().get(path);
@@ -1012,6 +836,11 @@ public final class JsonUiProgram {
         return result.startsWith("@") ? result.substring(1) : result;
     }
 
+    /** Whether the program declares a control with this namespaced name. */
+    public boolean defines(final String name) {
+        return this.definitions.containsKey(name);
+    }
+
     public static String builtinIdentity() {
         // Include image, font and shared-image conversion revisions in the converted-pack cache identity.
         return "9:" + Builtins.IDENTITY;
@@ -1033,7 +862,7 @@ public final class JsonUiProgram {
 
     private String resolvedTextureId(final String path) {
         final String basename = textureBasename(path);
-        final boolean jpeg = this.jpegTextures.contains(basename) || this.textureFiles.containsKey(basename + ".jpg");
+        final boolean jpeg = this.textureFiles.containsKey(basename + ".jpg");
         return textureId(basename + (jpeg ? ".jpg" : ".png"));
     }
 
@@ -1083,7 +912,12 @@ public final class JsonUiProgram {
         }
     }
 
-    private static Map<String, byte[]> builtinFiles() {
+    /** The bundled UI layer below every accepted pack. Callers must not modify the returned arrays. */
+    static Map<String, byte[]> builtinFiles() {
+        return Builtins.FILES;
+    }
+
+    private static Map<String, byte[]> readBuiltinFiles() {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         try (InputStream source = JsonUiProgram.class.getResourceAsStream("/assets/viabedrock/builtin_ui.zip")) {
 
@@ -2154,9 +1988,13 @@ public final class JsonUiProgram {
         }
     }
 
+    private record PendingLayer(Map<String, byte[]> files, Map<String, byte[]> textures, Map<String, byte[]> fonts,
+                                boolean server, CompletableFuture<UiPreparedLayer.Prepared> prepared) {
+    }
+
     private static final class Builtins {
 
-        private static final Map<String, byte[]> FILES = Collections.unmodifiableMap(builtinFiles());
+        private static final Map<String, byte[]> FILES = Collections.unmodifiableMap(readBuiltinFiles());
         private static final List<String> PATHS = declaredPaths();
         private static final String IDENTITY = identity();
 

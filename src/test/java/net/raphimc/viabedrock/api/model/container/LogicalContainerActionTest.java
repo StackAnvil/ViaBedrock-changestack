@@ -8,7 +8,6 @@ package net.raphimc.viabedrock.api.model.container;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -17,7 +16,6 @@ import static org.mockito.Mockito.when;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.type.Type;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
@@ -27,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.UiTestPrograms;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
@@ -146,7 +145,7 @@ final class LogicalContainerActionTest {
 
     /** A nine-wide shop grid whose only count-one button sits at grid position [1,54]. */
     private static ContainerUi shopProgram() {
-        final var authored = ContainerUi.fromProgram(JsonParser.parseString("""
+        final var authored = UiTestPrograms.fromDefinitions("""
                 {"definitions": {
                   "chest.small_chest_screen": {"parent":"", "value":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.shop"}},
                   "chest.shop": {"parent":"", "value":{"type":"grid", "collection_name":"container_items",
@@ -156,11 +155,8 @@ final class LogicalContainerActionTest {
                         {"binding_type":"view", "source_property_name":"(not (#caption = ''))", "target_property_name":"#visible"}],
                       "button_mappings":[{"from_button_id":"button.menu_select", "to_button_id":"button.container_auto_place_one", "mapping_type":"pressed"}]}}]}}
                 }}
-                """).getAsJsonObject());
-        final var exported = authored.exportProgram(ContainerUi.Kind.LOGICAL_CHEST,
-                new ContainerUi.Title("cc_custom*eggwars_shop", false), true);
-        assertNotNull(exported);
-        return ContainerUi.fromProgram(exported);
+                """);
+        return ContainerUi.forContext(authored, new ContainerUi.Title("cc_custom*eggwars_shop", false), true);
     }
 
     private static final class Fixture {

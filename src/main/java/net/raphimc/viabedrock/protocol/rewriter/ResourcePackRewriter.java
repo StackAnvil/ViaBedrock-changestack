@@ -19,9 +19,9 @@ package net.raphimc.viabedrock.protocol.rewriter;
 
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.JsonUiResourceRewriter;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureAliases;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CartographyUiResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
@@ -50,7 +50,6 @@ public final class ResourcePackRewriter {
         REWRITERS.add(new JsonUiResourceRewriter());
         REWRITERS.add(new CartographyUiResourceRewriter());
         REWRITERS.add(new CustomItemTextureResourceRewriter());
-        REWRITERS.add(new CustomBlockResourceRewriter());
         REWRITERS.add(new VanillaBlockVisualResourceRewriter());
         REWRITERS.add(new CustomAttachableResourceRewriter());
         REWRITERS.add(new CustomEntityResourceRewriter());
@@ -79,14 +78,27 @@ public final class ResourcePackRewriter {
         for (CompletableFuture<Content> task : tasks) {
             merged.putAll(task.getNow(null));
         }
-        // Rewriters run independently, so UI images can share other outputs only after every output exists.
-        final Content javaContent = UiTextureAliases.share(merged);
-        javaContent.putJson("pack.mcmeta", createPackManifest());
-        final JsonObject rendering = new JsonObject();
-        rendering.addProperty("format", 1);
-        rendering.addProperty("bedrock_protocol", ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
-        javaContent.putJson("assets/viabedrock/client_rendering.json", rendering);
+        final Content javaContent = merged;
+        final JsonObject metadata = createPackManifest();
+        if (javaContent.contains("pack.mcmeta")) {
+            final JsonObject sources = javaContent.getJson("pack.mcmeta").getAsJsonObject(BedrockResourcePackPayloads.METADATA_SECTION);
+            if (sources != null) {
+                metadata.add(BedrockResourcePackPayloads.METADATA_SECTION, sources);
+            }
+        }
+        javaContent.putJson("pack.mcmeta", metadata);
         return javaContent;
+    }
+
+    /** Only StartGame-dependent block resources; the accepted base pack must remain below this supplement. */
+    public static Content customBlocksToJava(final ResourcePackStorage resourcePackStorage) {
+        if (resourcePackStorage.getCustomBlockVisuals().isEmpty()) {
+            throw new IllegalArgumentException("Missing custom block visuals");
+        }
+        final Content content = new InMemoryContent();
+        new CustomBlockResourceRewriter().submitTasks(resourcePackStorage, task -> content.putAll(task.get()));
+        content.putJson("pack.mcmeta", createPackManifest());
+        return content;
     }
 
     private static JsonObject createPackManifest() {

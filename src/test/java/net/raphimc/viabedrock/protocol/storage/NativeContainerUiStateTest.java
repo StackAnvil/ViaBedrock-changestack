@@ -5,12 +5,12 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.List;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
 import net.raphimc.viabedrock.api.model.NativeContainerItems;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.UiTestPrograms;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -27,17 +27,17 @@ final class NativeContainerUiStateTest {
 
     @Test
     void staleActionsCannotRetireTheCurrentPresentationOrAuthorizeAnEmptyScope() {
-        final var program = ContainerUi.fromProgram(JsonParser.parseString("""
+        final var program = new ContainerUi(UiTestPrograms.fromDefinitions("""
                 {"definitions":{
                   "chest.small_chest_screen":{"parent":"","value":{"$screen_content":"chest.small_chest_panel"}},
                   "chest.small_chest_panel":{"parent":"","value":{"type":"panel"}}
                 }}
-                """).getAsJsonObject());
+                """));
         final var actions = mock(NativeContainerUiState.Actions.class);
         when(actions.current()).thenReturn(true);
         final var state = new NativeContainerUiState();
         final var title = new ContainerUi.Title("Actual", false);
-        final var first = state.prepareActions(6, ContainerUi.Kind.CHEST_3_ROWS, title, program, message -> actions);
+        final var first = state.prepareActions(1, 6, ContainerUi.Kind.CHEST_3_ROWS, title, program, message -> actions);
         assertNotNull(first);
         assertFalse(state.handleAction(action(first.sequence(), NativeContainerAction.Mode.ACTIVATE)));
         assertFalse(state.blocksVanillaClicks());
@@ -51,7 +51,7 @@ final class NativeContainerUiStateTest {
         assertFalse(state.blocksVanillaClicks());
         verify(actions, never()).autoPlaceOne(anyInt(), anyInt());
         when(actions.current()).thenReturn(true);
-        final var next = state.prepareActions(6, ContainerUi.Kind.CHEST_3_ROWS, title, program, message -> actions);
+        final var next = state.prepareActions(1, 6, ContainerUi.Kind.CHEST_3_ROWS, title, program, message -> actions);
         assertNotNull(next);
         assertFalse(state.handleAction(action(first.sequence(), NativeContainerAction.Mode.ACTIVATE)));
         assertFalse(state.blocksVanillaClicks());
@@ -63,15 +63,15 @@ final class NativeContainerUiStateTest {
 
     @Test
     void counterUpdatesRetainPresentationIdentityAndRetireWithTheMenu() {
-        final var program = ContainerUi.fromProgram(JsonParser.parseString("""
+        final var program = new ContainerUi(UiTestPrograms.fromDefinitions("""
                 {"definitions":{
                   "brewing_stand.brewing_stand_screen":{"parent":"","value":{"$screen_content":"brewing_stand.brewing_stand_panel"}},
                   "brewing_stand.brewing_stand_panel":{"parent":"","value":{"type":"panel"}}
                 }}
-                """).getAsJsonObject());
+                """));
         final var state = new NativeContainerUiState();
         final var title = new ContainerUi.Title("Brewing", false);
-        final var first = state.prepare(6, ContainerUi.Kind.BREWING_STAND, title, program, List.of(400, 19, 20));
+        final var first = state.prepare(1, 6, ContainerUi.Kind.BREWING_STAND, title, program, List.of(400, 19, 20));
         assertNotNull(first);
         assertEquals(List.of(400, 19, 20), first.data());
         assertNull(state.updateData(7, ContainerUi.Kind.BREWING_STAND, List.of(200, 18, 20)));
@@ -82,7 +82,7 @@ final class NativeContainerUiStateTest {
         assertEquals(List.of(200, 65536, Integer.MAX_VALUE), update.data());
         state.clearActions();
         assertNull(state.updateData(6, ContainerUi.Kind.BREWING_STAND, List.of(100, 18, 20)));
-        final var next = state.prepare(6, ContainerUi.Kind.BREWING_STAND, title, program, List.of(0, 0, 0));
+        final var next = state.prepare(1, 6, ContainerUi.Kind.BREWING_STAND, title, program, List.of(0, 0, 0));
         assertNotNull(next);
         assertTrue(next.sequence() > first.sequence());
         assertEquals(List.of(400, 19, 20), first.data());
@@ -90,18 +90,18 @@ final class NativeContainerUiStateTest {
 
     @Test
     void logicalItemsResetOnceThenCarryOnlyChangedFullSlots() {
-        final var program = ContainerUi.fromProgram(JsonParser.parseString("""
+        final var program = new ContainerUi(UiTestPrograms.fromDefinitions("""
                 {"definitions":{
                   "chest.small_chest_screen":{"parent":"","value":{"$screen_content":"chest.small_chest_panel"}},
                   "chest.small_chest_panel":{"parent":"","value":{"type":"panel"}}
                 }}
-                """).getAsJsonObject());
+                """));
         final var actions = mock(NativeContainerUiState.Actions.class);
         when(actions.current()).thenReturn(true);
         final var state = new NativeContainerUiState();
         final var title = new ContainerUi.Title("cc_custom*eggwars_shop", false);
-        assertNull(state.prepare(6, ContainerUi.Kind.LOGICAL_CHEST, title, program, List.of()));
-        final var message = state.prepareActions(6, ContainerUi.Kind.LOGICAL_CHEST, 549, title, program, value -> actions);
+        assertNull(state.prepare(1, 6, ContainerUi.Kind.LOGICAL_CHEST, title, program, List.of()));
+        final var message = state.prepareActions(1, 6, ContainerUi.Kind.LOGICAL_CHEST, 549, title, program, value -> actions);
         assertNotNull(message);
         assertEquals(549, message.containerSlots());
         final BedrockItem[] items = BedrockItem.emptyArray(549);

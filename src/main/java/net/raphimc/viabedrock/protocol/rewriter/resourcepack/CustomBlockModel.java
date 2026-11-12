@@ -18,6 +18,7 @@ import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.cube.converter.model.impl.java.JavaItemModel;
 
 import java.util.List;
+import java.util.IdentityHashMap;
 import java.util.Comparator;
 import java.util.Map;
 import java.util.LinkedHashMap;
@@ -41,6 +42,12 @@ public final class CustomBlockModel {
 
     public static CustomBlockVisual compile(final ResourcePackStorage storage, final CustomBlockTextures textures, final String state,
                                             final int javaState, final CompoundTag components) {
+        return new Compiler(storage, textures).compile(state, javaState, components);
+    }
+
+    private static CustomBlockVisual compile(final ResourcePackStorage storage, final CustomBlockTextures textures,
+                                             final Map<BedrockGeometryModel, JsonObject> geometries, final String state,
+                                             final int javaState, final CompoundTag components) {
         final Tag geometryTag = components.get("minecraft:geometry");
         String geometry = geometryTag instanceof StringTag name ? name.getValue()
                 : geometryTag instanceof CompoundTag details && details.get("identifier") instanceof StringTag name ? name.getValue() : "";
@@ -124,7 +131,11 @@ public final class CustomBlockModel {
             if (bedrockModel == null) {
                 return null;
             }
-            model = geometry(bedrockModel, textureIds);
+            model = geometries.computeIfAbsent(bedrockModel, original -> geometry(original, textureIds)).deepCopy();
+            final JsonObject bindings = model.getAsJsonObject("textures");
+            for (final String key : List.copyOf(bindings.keySet())) {
+                bindings.addProperty(key, textureIds.get(Direction.valueOf(key.toUpperCase(java.util.Locale.ROOT))));
+            }
         }
         final JsonObject modelTextures = model.getAsJsonObject("textures");
         for (String key : List.copyOf(modelTextures.keySet())) {
@@ -495,6 +506,22 @@ public final class CustomBlockModel {
             }
         }
         return result;
+    }
+
+    /** Reuses unbound geometry only within one compilation pass. State-specific edits apply to copies. */
+    public static final class Compiler {
+        private final ResourcePackStorage storage;
+        private final CustomBlockTextures textures;
+        private final Map<BedrockGeometryModel, JsonObject> geometries = new IdentityHashMap<>();
+
+        public Compiler(final ResourcePackStorage storage, final CustomBlockTextures textures) {
+            this.storage = storage;
+            this.textures = textures;
+        }
+
+        public CustomBlockVisual compile(final String state, final int javaState, final CompoundTag components) {
+            return CustomBlockModel.compile(this.storage, this.textures, this.geometries, state, javaState, components);
+        }
     }
 
     static final class Transform {

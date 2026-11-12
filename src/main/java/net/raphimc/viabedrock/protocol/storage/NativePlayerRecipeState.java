@@ -184,6 +184,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         final var channels = this.user().get(ChannelStorage.class);
         return channels != null && channels.hasChannel(NativePlayerInventoryMessage.CHANNEL)
                 && channels.hasChannel(NativePlayerInventoryResult.CHANNEL)
+                && ResourcePackStorage.nativeUiContext(this.user(), NativePlayerInventoryMessage.CHANNEL) != 0
                 && this.user().get(GameSessionStorage.class) != null && this.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()
                 && this.user().getProtocolInfo().getClientState() == State.PLAY;
     }
@@ -205,16 +206,19 @@ public final class NativePlayerRecipeState extends StoredObject {
         try {
             final var snapshot = this.snapshot(generation);
             final int menuId = this.context.workbench() ? Byte.toUnsignedInt(inventory.getCurrentContainer().javaContainerId()) : 0;
-            final String exported = program == this.publishedProgram && this.publication != null
-                    ? this.publication.program() : new PlayerInventoryUi(program).exportProgram(this.context.workbench()).toString();
-            final var message = new NativePlayerInventoryMessage(menuId, this.opening, generation,
-                    this.publication == null ? 1 : Math.incrementExact(this.publication.revision()), exported,
+            final int uiContext = resources.getUiContextGeneration();
+            if (uiContext == 0 || !new PlayerInventoryUi(program).presents(this.context.workbench())) {
+                throw new IllegalArgumentException("Missing authored player inventory host");
+            }
+            final var message = new NativePlayerInventoryMessage(uiContext, menuId, this.opening, generation,
+                    this.publication == null ? 1 : Math.incrementExact(this.publication.revision()),
                     GsonUtil.getGson().toJson(snapshot.state), snapshot.items, snapshot.craftingPreview);
             this.context.requireCurrent();
             if (this.publication == null || !message.snapshot().equals(this.publication.snapshot())
                     || !message.items().equals(this.publication.items())
                     || !message.craftingPreview().equals(this.publication.craftingPreview())
-                    || generation != this.publication.generation() || program != this.publishedProgram || bundleChanged) {
+                    || generation != this.publication.generation() || program != this.publishedProgram
+                    || uiContext != this.publication.context() || bundleChanged) {
                 final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
                 packet.write(Types.STRING, NativePlayerInventoryMessage.CHANNEL);
                 packet.write(NativePlayerInventoryMessage.TYPE, message);

@@ -88,15 +88,10 @@ class ServerFormUiTest {
         final JsonObject form = form(labels);
         final JsonObject scene = new ServerFormUi(List.of(definitions(ui))).resolve(form);
         assertNotNull(scene);
-        assertTrue(ServerFormUi.usesProgram(scene));
+        // The resolved scene exceeds the wire bound; the frontend receives the form and resolves it from the same sources.
         assertTrue(scene.toString().getBytes(StandardCharsets.UTF_8).length > 1 << 20);
-        final String transport = ServerFormUi.transport(scene);
-        assertTrue(transport.getBytes(StandardCharsets.UTF_8).length < 1 << 20);
-        final JsonObject message = JsonParser.parseString(transport).getAsJsonObject();
-        assertEquals(3, message.get("format").getAsInt());
-        assertFalse(message.has("root"));
-        final JsonObject program = message.getAsJsonObject("program");
-        final JsonObject rebuilt = ServerFormUi.fromProgram(program).resolve(program.getAsJsonObject("form"));
+        assertTrue(form.toString().getBytes(StandardCharsets.UTF_8).length < 1 << 20);
+        final JsonObject rebuilt = new ServerFormUi(List.of(definitions(ui))).resolve(JsonParser.parseString(form.toString()).getAsJsonObject());
         assertNotNull(rebuilt);
         assertEquals(scene.get("root"), rebuilt.get("root"));
         assertEquals("Response 159", ServerFormUi.presentation(rebuilt).buttons().get(159));
@@ -258,8 +253,7 @@ class ServerFormUiTest {
                 .getAsJsonArray("children").get(0).getAsJsonObject();
         assertEquals("submit", submit.get("command").getAsString());
         assertTrue(!hosts.get(1).getAsJsonObject().has("children") || hosts.get(1).getAsJsonObject().getAsJsonArray("children").isEmpty());
-        final var program = scene.getAsJsonObject("program");
-        assertEquals(scene.get("root"), ServerFormUi.fromProgram(program).resolve(form).get("root"));
+        assertFalse(scene.has("program"));
     }
 
     @Test

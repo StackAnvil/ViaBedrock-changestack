@@ -7,12 +7,19 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.PreparedUiImages;
 
 /** Normalizes a pack layer using the same image format priority as Bedrock content lookups, retaining JPEG encoding. */
 final class UiTextures {
@@ -20,6 +27,28 @@ final class UiTextures {
     static final int MAX_FILES = 16384;
 
     private UiTextures() {
+    }
+
+    /**
+     * Selects one accepted pack's UI texture files. Paths are sorted before the file limit applies, so the backend and
+     * a client reading the same pack admit the same files regardless of how either one iterates the pack.
+     */
+    static Map<String, byte[]> layer(final Collection<String> paths, final Function<String, byte[]> reader) {
+        final List<String> sorted = new ArrayList<>(paths);
+        Collections.sort(sorted);
+        final Map<String, byte[]> result = new LinkedHashMap<>();
+        for (final String path : sorted) {
+            if (result.size() >= MAX_FILES) {
+                break;
+            }
+            if (path.startsWith("textures/") && JsonUiProgram.safePath(path)) {
+                final byte[] bytes = reader.apply(path);
+                if (bytes != null && bytes.length <= UiTextureLimits.MAX_ENCODED_BYTES) {
+                    result.put(path, bytes);
+                }
+            }
+        }
+        return result;
     }
 
     /** Applies a normalized layer with the same shared admission limit and cross-format replacement as a source layer. */
@@ -78,24 +107,34 @@ final class UiTextures {
                 if (bytes == null || bytes.length > UiTextureLimits.MAX_ENCODED_BYTES) {
                     continue;
                 }
-                try {
-                    validateDimensions(bytes, format);
-                    final Content.LazyImage image = new Content.LazyImage(bytes, format);
-                    final boolean jpeg = format.equals("jpg");
-                    if (jpeg && image.getImage() == null) {
-                        throw new IOException("Invalid UI JPEG");
-                    }
-                    final byte[] encoded = jpeg ? bytes : image.getPngBytes();
-                    if (encoded.length <= UiTextureLimits.MAX_ENCODED_BYTES) {
-                        result.remove(path + ".png");
-                        result.remove(path + ".jpg");
-                        result.put(path + (jpeg ? ".jpg" : ".png"), encoded);
-                    }
-                } catch (final IOException | RuntimeException malformed) {
-                    // An unusable image cannot prevent unrelated controls or textures from loading.
+                final byte[] encoded = encode(bytes, format);
+                if (encoded != null) {
+                    result.remove(path + ".png");
+                    result.remove(path + ".jpg");
+                    result.put(path + (format.equals("jpg") ? ".jpg" : ".png"), encoded);
                 }
                 break;
             }
+        }
+    }
+
+    /**
+     * Converts one native image as a UI texture, or returns null when the image is unusable. An unusable image cannot
+     * prevent unrelated controls or textures from loading, and it never falls back to another format in the same layer.
+     */
+    static byte[] encode(final byte[] bytes, final String format) {
+        try {
+            validateDimensions(bytes, format);
+            final Content.LazyImage image = new Content.LazyImage(bytes, format);
+            final boolean jpeg = format.equals("jpg");
+            if (jpeg && image.getImage() == null) {
+                throw new IOException("Invalid UI JPEG");
+            }
+            final byte[] prepared = format.equals("tga") ? PreparedUiImages.find(bytes) : null;
+            final byte[] encoded = prepared != null ? prepared : jpeg ? bytes : image.getPngBytes();
+            return encoded.length <= UiTextureLimits.MAX_ENCODED_BYTES ? encoded : null;
+        } catch (final IOException | RuntimeException malformed) {
+            return null;
         }
     }
 
@@ -108,7 +147,7 @@ final class UiTextures {
                     Byte.toUnsignedInt(bytes[14]) | Byte.toUnsignedInt(bytes[15]) << 8);
             return;
         }
-        try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+        try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
             final var readers = ImageIO.getImageReaders(input);
             if (!readers.hasNext()) {
                 throw new IOException("Unsupported UI texture");

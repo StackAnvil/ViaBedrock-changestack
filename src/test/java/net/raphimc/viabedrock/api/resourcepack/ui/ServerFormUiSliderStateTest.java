@@ -89,8 +89,7 @@ class ServerFormUiSliderStateTest {
     void serializedStateBranchesRebindWithoutChangingOriginalInputIndices() {
         final JsonObject first = ui(DEFINITIONS).resolve(form());
         assertNotNull(first);
-        final JsonObject program = first.getAsJsonObject("program");
-        final ServerFormUi replay = ServerFormUi.fromProgram(program);
+        final ServerFormUi replay = ui(DEFINITIONS);
         assertEquals(first.get("root"), replay.resolve(form(), first.getAsJsonArray("values"), Set.of()).get("root"));
         final JsonArray values = first.getAsJsonArray("values").deepCopy();
         values.set(1, JsonParser.parseString("7"));

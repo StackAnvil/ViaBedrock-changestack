@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import net.raphimc.viabedrock.api.model.NativeFormMessage;
 
 /** Form response identities and presentation over the shared JSON UI program. */
 public final class ServerFormUi {
@@ -50,16 +49,6 @@ public final class ServerFormUi {
     private ServerFormUi(final JsonUiProgram program, final boolean customized) {
         this.program = program;
         this.customized = customized;
-    }
-
-    public static ServerFormUi fromProgram(final JsonObject program) {
-        return new ServerFormUi(JsonUiProgram.fromProgram(program), true);
-    }
-
-    private JsonObject export(final JsonObject form, final Set<String> required) {
-        final JsonObject result = this.program.export(required, form);
-        result.add("form", form.deepCopy());
-        return result;
     }
 
     public JsonObject resolve(final JsonObject form, final JsonArray values, final Set<Integer> expanded) {
@@ -127,7 +116,6 @@ public final class ServerFormUi {
             final JsonArray opened = new JsonArray();
             expanded.stream().sorted().forEach(opened::add);
             scene.add("expanded", opened);
-            scene.add("program", this.export(form, resolution.requiredDefinitions()));
         }
         final JsonObject fallback = new JsonObject();
         fallback.add("title", form.get("title"));
@@ -153,12 +141,6 @@ public final class ServerFormUi {
         final int expandedBytes = scene.toString().getBytes(StandardCharsets.UTF_8).length;
         if (expandedBytes > MAX_EXPANDED_BYTES) {
             throw new IllegalArgumentException("UI scene exceeds the local expansion limit");
-        }
-        if (!custom && expandedBytes > NativeFormMessage.MAX_PAYLOAD_BYTES) {
-            scene.add("program", this.export(form, resolution.requiredDefinitions()));
-        }
-        if (transport(scene).getBytes(StandardCharsets.UTF_8).length > NativeFormMessage.MAX_PAYLOAD_BYTES) {
-            throw new IllegalArgumentException("UI scene exceeds the payload limit");
         }
         return scene;
     }
@@ -232,25 +214,6 @@ public final class ServerFormUi {
             limits.add(maxLength);
         }
         return List.copyOf(limits);
-    }
-
-    /** Large action forms require separate negotiation from the original resolved-scene renderer. */
-    public static boolean usesProgram(final JsonObject scene) {
-        return scene.has("format") && scene.get("format").getAsInt() == 1 && scene.has("program");
-    }
-
-    /** Program clients rebuild the root locally; the wire budget stays unchanged. */
-    public static String transport(final JsonObject scene) {
-        if ((!scene.has("format") || scene.get("format").getAsInt() != 2) && !usesProgram(scene)) {
-            return scene.toString();
-        }
-        final JsonObject message = new JsonObject();
-        scene.entrySet().stream().filter(entry -> !entry.getKey().equals("root"))
-                .forEach(entry -> message.add(entry.getKey(), entry.getValue()));
-        if (usesProgram(scene)) {
-            message.addProperty("format", 3);
-        }
-        return message.toString();
     }
 
     public static JsonArray responseValues(final JsonObject form, final JsonArray values) {

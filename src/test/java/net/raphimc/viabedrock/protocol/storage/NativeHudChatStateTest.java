@@ -23,18 +23,19 @@ class NativeHudChatStateTest {
         final var state = new NativeHudChatState();
         NativeHudChatState.Presentation presentation = null;
         for (int index = 1; index <= 16; index++) {
-            presentation = state.update("event:" + index, program());
+            presentation = state.update("event:" + index, program(), 1);
             assertFalse(presentation.javaVisible());
             assertNotNull(presentation.notification());
             assertFalse(presentation.notification().restart());
         }
         final var ids = new ArrayList<Long>();
-        ids(JsonParser.parseString(presentation.notification().scene()).getAsJsonObject().getAsJsonObject("root"), ids);
+        // The frontend resolves the bounded notification history from the sent inputs.
+        ids(JsonParser.parseString(presentation.notification().resolve(program()).scene()).getAsJsonObject().getAsJsonObject("root"), ids);
         assertEquals(LongStream.rangeClosed(2, 16).boxed().toList(), ids);
-        final var ordinary = state.update("Ordinary chat", program());
+        final var ordinary = state.update("Ordinary chat", program(), 1);
         assertTrue(ordinary.javaVisible());
         assertNull(ordinary.notification());
-        assertTrue(state.update("event:unknown", new JsonUiProgram(List.of())).javaVisible());
+        assertTrue(state.update("event:unknown", new JsonUiProgram(List.of()), 1).javaVisible());
     }
 
     private static JsonUiProgram program() {

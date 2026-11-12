@@ -30,50 +30,39 @@ public final class NativeContainerUiState implements StorableObject {
     private int containerSlots;
     private BedrockItem[] published;
 
-    public NativeContainerMessage prepare(final int menuId, final ContainerUi.Kind kind,
+    public NativeContainerMessage prepare(final int context, final int menuId, final ContainerUi.Kind kind,
                                          final ContainerUi.Title title, final ContainerUi ui, final List<Integer> data) {
-        return this.prepare(menuId, kind, title, ui, null, data);
+        return this.prepare(context, menuId, kind, kind == null ? 0 : kind.containerSlots(), title, ui, null, data);
     }
 
-    public NativeContainerMessage prepareActions(final int menuId, final ContainerUi.Kind kind,
+    public NativeContainerMessage prepareActions(final int context, final int menuId, final ContainerUi.Kind kind,
                                                 final ContainerUi.Title title, final ContainerUi ui,
                                                 final Function<NativeContainerMessage, Actions> backend) {
-        return this.prepareActions(menuId, kind, kind == null ? 0 : kind.containerSlots(), title, ui, backend);
+        return this.prepareActions(context, menuId, kind, kind == null ? 0 : kind.containerSlots(), title, ui, backend);
     }
 
     /** A logical family needs native actions, because its high slots have no Java menu slot for vanilla input. */
-    public NativeContainerMessage prepareActions(final int menuId, final ContainerUi.Kind kind, final int containerSlots,
+    public NativeContainerMessage prepareActions(final int context, final int menuId, final ContainerUi.Kind kind, final int containerSlots,
                                                 final ContainerUi.Title title, final ContainerUi ui,
                                                 final Function<NativeContainerMessage, Actions> backend) {
         if (backend == null) {
             throw new IllegalArgumentException("Native container action backend is required");
         }
-        return this.prepare(menuId, kind, containerSlots, title, ui, backend, kind == null ? List.of() : kind.initialData());
+        return this.prepare(context, menuId, kind, containerSlots, title, ui, backend, kind == null ? List.of() : kind.initialData());
     }
 
-    private NativeContainerMessage prepare(final int menuId, final ContainerUi.Kind kind,
-                                          final ContainerUi.Title title, final ContainerUi ui,
-                                          final Function<NativeContainerMessage, Actions> backend, final List<Integer> data) {
-        return this.prepare(menuId, kind, kind == null ? 0 : kind.containerSlots(), title, ui, backend, data);
-    }
-
-    private NativeContainerMessage prepare(final int menuId, final ContainerUi.Kind kind, final int containerSlots,
+    private NativeContainerMessage prepare(final int context, final int menuId, final ContainerUi.Kind kind, final int containerSlots,
                                           final ContainerUi.Title title, final ContainerUi ui,
                                           final Function<NativeContainerMessage, Actions> backend, final List<Integer> data) {
         this.clearActions();
-        if (kind == null || ui == null || this.sequence == Long.MAX_VALUE || kind.logical() && backend == null) {
+        if (kind == null || ui == null || title == null || this.sequence == Long.MAX_VALUE || kind.logical() && backend == null
+                || !ui.presents(kind)) {
             return null;
-        }
-        final var exported = ui.exportProgram(kind, title, backend != null);
-        if (exported == null) {
-            return null;
-        }
-        if (backend != null) {
-            exported.addProperty("awaiting_contents", true);
         }
         try {
-            final var message = new NativeContainerMessage(menuId, this.sequence + 1, kind, title.raw(), exported.toString(),
-                    data, containerSlots);
+            // The frontend resolves the screen with its confirmed program; the message carries only the screen identity.
+            final var message = new NativeContainerMessage(context, menuId, this.sequence + 1, kind, title.raw(), title.localize(),
+                    backend != null, backend != null, data, containerSlots);
             final Actions actions = backend == null ? null : backend.apply(message);
             if (backend != null && (actions == null || !actions.current())) {
                 return null;

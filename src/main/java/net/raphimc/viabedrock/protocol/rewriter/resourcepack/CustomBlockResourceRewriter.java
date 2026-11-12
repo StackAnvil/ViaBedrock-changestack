@@ -25,14 +25,12 @@ import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HashMap;
@@ -56,28 +54,6 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
 /** Exports resolved Bedrock block visuals on unused Java carrier states. */
 public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewriter {
 
-    public static Map<String, Integer> assignedStates(final ResourcePackStorage storage) {
-        if (storage.getTextures().serverTerrainTextures().isEmpty()) {
-            return Map.of();
-        }
-
-        final List<Integer> available = availableStates();
-
-        final List<String> textures = new ArrayList<>(storage.getTextures().serverTerrainTextures());
-        textures.sort(Comparator.naturalOrder());
-        final Map<String, Integer> result = new LinkedHashMap<>();
-        int next = 0;
-        for (String texture : textures) {
-            if (next == available.size()) {
-                break;
-            }
-            if (terrainTexture(storage, texture) != null) {
-                result.put(texture, available.get(next++));
-            }
-        }
-        return result;
-    }
-
     public static List<Integer> availableStates() {
         final Set<BlockState> occupied = new HashSet<>(BedrockProtocol.MAPPINGS.getBedrockToJavaBlockStates().values());
         return BedrockProtocol.MAPPINGS.getJavaBlockStates().entrySet().stream()
@@ -90,19 +66,6 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
                 })
                         .thenComparingInt(Map.Entry::getValue))
                 .map(Map.Entry::getValue).toList();
-    }
-
-    public static boolean hasOpaquePixels(final Content.LazyImage texture) {
-        return texture != null && CustomBlockTextures.analyze(texture).opaque();
-    }
-
-    public static Content.LazyImage terrainTexture(final ResourcePackStorage storage, final String texture) {
-        final String path = storage.getTextures().terrainTextures().get(texture);
-        return path == null ? null : findImage(storage, path);
-    }
-
-    public static boolean hasVisiblePixels(final Content.LazyImage texture, final String method) {
-        return texture == null || method.equals("opaque") || CustomBlockTextures.analyze(texture).visible(method);
     }
 
     /** Vanilla terrain assets are available in the Java client even when omitted from the server pack. */
@@ -122,11 +85,6 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
     public void submitTasks(final ResourcePackStorage storage, final Consumer<Supplier<Content>> submitter) {
         if (!storage.getCustomBlockVisuals().isEmpty()) {
             submitter.accept(() -> convertVisuals(storage));
-            return;
-        }
-        final Map<String, Integer> assignments = assignedStates(storage);
-        if (!assignments.isEmpty()) {
-            submitter.accept(() -> convert(storage, assignments));
         }
     }
 
@@ -209,42 +167,9 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
         return "viabedrock:" + path;
     }
 
-    private static Content convert(final ResourcePackStorage storage, final Map<String, Integer> assignments) {
-        final Content result = new InMemoryContent();
-        for (Map.Entry<String, Integer> assignment : assignments.entrySet()) {
-            final int state = assignment.getValue();
-            final Content.LazyImage image = terrainTexture(storage, assignment.getKey());
-            if (image == null) {
-                continue;
-            }
-            result.putPngImage("assets/viabedrock/textures/block/custom/slot_" + state + ".png", image);
-            final JsonObject textures = new JsonObject();
-            textures.addProperty("all", "viabedrock:block/custom/slot_" + state);
-            final JsonObject model = new JsonObject();
-            model.addProperty("parent", "minecraft:block/cube_all");
-            model.add("textures", textures);
-            result.putJson("assets/viabedrock/models/block/custom/slot_" + state + ".json", model);
-        }
-
-        final Map<Integer, String> models = new LinkedHashMap<>();
-        assignments.values().forEach(state -> models.put(state, "viabedrock:block/custom/slot_" + state));
-        writeStateDefinitions(result, models);
-        return result;
-    }
-
     private static void writeStateDefinitions(final Content result, final Map<Integer, String> models) {
         CustomBlockStateDefinitions.create(BedrockProtocol.MAPPINGS.getJavaBlockStates(), models).forEach((block, definition) ->
                 result.putJson("assets/minecraft/blockstates/" + block + ".json", definition));
-    }
-
-    private static Content.LazyImage findImage(final ResourcePackStorage storage, final String path) {
-        for (ResourcePack pack : storage.getPackStackTopToBottom()) {
-            final Content.LazyImage image = pack.content().getShortnameImage(path);
-            if (image != null) {
-                return image;
-            }
-        }
-        return null;
     }
 
 }

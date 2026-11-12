@@ -5,9 +5,9 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiPredicate;
@@ -49,7 +49,7 @@ public final class NativeContainerLegacyActions implements NativeContainerUiStat
         this.menuId = message.menuId();
         this.kind = message.kind();
         this.title = message.conditionTitle();
-        this.program = ContainerUi.fromProgram(JsonParser.parseString(message.program()).getAsJsonObject());
+        this.program = message.ui(user.get(ResourcePackStorage.class).getJsonUiProgram());
     }
 
     public static NativeContainerLegacyActions create(final UserConnection user, final NativeContainerMessage message) {

@@ -11,8 +11,10 @@ import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.definition.CustomBlockDefinition;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockModel;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockTextures;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -27,6 +29,25 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CustomBlockModelSelectionTest {
+
+    @Test
+    void sharedGeometryKeepsCarrierMaterialsAndStateTransformsIndependent() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final var compiler = new CustomBlockModel.Compiler(storage,
+                new CustomBlockTextures(storage));
+        final CompoundTag original = components("geometry.test", "ruby", "opaque");
+        final var first = compiler.compile("test:first", 42, original);
+        final CompoundTag changed = components("geometry.test", "gold", "blend");
+        final CompoundTag transform = new CompoundTag();
+        transform.putFloat("TX", 3);
+        changed.put("minecraft:transformation", transform);
+        final var second = compiler.compile("test:second", 43, changed);
+        assertEquals(CustomBlockModel.compile(storage, "test:second", 43, changed), second);
+        assertNotEquals(first.modelJson(), second.modelJson());
+        assertFalse(second.modelJson().contains("slot_42"));
+        assertEquals("gold", second.textures().get("all"));
+        assertEquals(first, compiler.compile("test:first", 42, original));
+    }
 
     @Test
     void carriesServerPixelOffsetRangesWithoutApplyingThemToCullingOrModelVertices() {
@@ -435,11 +456,13 @@ class CustomBlockModelSelectionTest {
         pixels.setRGB(1, 1, 0xFE123456);
         final ResourcePack partial = pack(pixels);
         final ResourcePackStorage overridden = new ResourcePackStorage(List.of(partial, opaque));
-        assertFalse(CustomBlockResourceRewriter.hasOpaquePixels(CustomBlockResourceRewriter.terrainTexture(overridden, "ruby")));
+        final var textures = new CustomBlockTextures(overridden);
+        assertFalse(textures.hasOpaquePixels(textures.get("ruby")));
         final ResourcePackStorage reverse = new ResourcePackStorage(List.of(opaque, partial));
-        assertTrue(CustomBlockResourceRewriter.hasOpaquePixels(CustomBlockResourceRewriter.terrainTexture(reverse, "ruby")));
-        assertFalse(CustomBlockResourceRewriter.hasOpaquePixels(null));
-        assertFalse(CustomBlockResourceRewriter.hasOpaquePixels(new net.raphimc.viabedrock.api.resourcepack.content.Content.LazyImage(new byte[]{1}, "png")));
+        final var reversedTextures = new CustomBlockTextures(reverse);
+        assertTrue(reversedTextures.hasOpaquePixels(reversedTextures.get("ruby")));
+        assertFalse(textures.hasOpaquePixels(null));
+        assertFalse(textures.hasOpaquePixels(new Content.LazyImage(new byte[]{1}, "png")));
     }
 
     @Test
@@ -666,7 +689,7 @@ class CustomBlockModelSelectionTest {
         pixels.setRGB(0, 0, 0x7F123456);
         pixels.setRGB(1, 0, 0x80123456);
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(pixels)));
-        final var texture = CustomBlockResourceRewriter.terrainTexture(storage, "ruby");
+        final var texture = new CustomBlockTextures(storage).get("ruby");
         final var cutout = CustomBlockResourceRewriter.materialTexture(texture, "alpha_test");
         assertEquals(0, cutout.getRGB(0, 0) >>> 24);
         assertEquals(255, cutout.getRGB(1, 0) >>> 24);

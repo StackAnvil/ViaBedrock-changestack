@@ -61,6 +61,7 @@ import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
@@ -121,6 +122,8 @@ class NativeContainerOpeningPacketTest {
         content.putString("texts/en_US.lang", "actor.key=Social Menu\n");
         final var resources = new ResourcePackStorage(List.of(new ResourcePack(content)));
         resources.setLoadedOnJavaClient();
+        resources.setUiContextToken("d".repeat(64));
+        resources.confirmUiContext(new NativeUiContext.Confirmation(1, "d".repeat(64)));
         return resources;
     }
 
@@ -183,6 +186,8 @@ class NativeContainerOpeningPacketTest {
         final var channels = new ChannelStorage();
         final var resources = new ResourcePackStorage(List.of());
         resources.setLoadedOnJavaClient();
+        resources.setUiContextToken("d".repeat(64));
+        resources.confirmUiContext(new NativeUiContext.Confirmation(1, "d".repeat(64)));
         final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels,
                 NativeContainerUiState.class, new NativeContainerUiState(), ResourcePackStorage.class, resources);
         when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
@@ -244,6 +249,8 @@ class NativeContainerOpeningPacketTest {
         brewing.setData(2, Integer.MAX_VALUE);
         final var resources = new ResourcePackStorage(List.of());
         resources.setLoadedOnJavaClient();
+        resources.setUiContextToken("d".repeat(64));
+        resources.confirmUiContext(new NativeUiContext.Confirmation(1, "d".repeat(64)));
         final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels, InventoryTracker.class, tracker,
                 NativeContainerUiState.class, state, ResourcePackStorage.class, resources);
         when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
@@ -293,7 +300,7 @@ class NativeContainerOpeningPacketTest {
                 } finally {
                     input.release();
                 }
-                assertFalse(JsonParser.parseString(message.program()).getAsJsonObject().has("native_actions"));
+                assertFalse(message.nativeActions());
                 assertFalse(payload.isReadable());
             } finally {
                 payload.release();
@@ -342,7 +349,7 @@ class NativeContainerOpeningPacketTest {
                 assertEquals(index + 1, message.sequence());
                 assertEquals(index == 0 ? ContainerUi.Kind.CHEST_3_ROWS : ContainerUi.Kind.CHEST_6_ROWS, message.kind());
                 assertEquals("Raw authored title", message.conditionTitle());
-                assertNotNull(ContainerUi.fromProgram(JsonParser.parseString(message.program()).getAsJsonObject()));
+                assertEquals(1, message.context());
                 assertFalse(payload.isReadable());
             } finally {
                 open.release();
@@ -410,7 +417,7 @@ class NativeContainerOpeningPacketTest {
                 assertEquals(kind, message.kind());
                 assertEquals(7, message.menuId());
                 assertEquals(1, message.sequence());
-                assertTrue(JsonParser.parseString(message.program()).getAsJsonObject().get("awaiting_contents").getAsBoolean());
+                assertTrue(message.awaitingContents());
                 assertFalse(payload.isReadable());
                 assertFalse(state.blocksVanillaClicks());
             } finally {
@@ -422,11 +429,11 @@ class NativeContainerOpeningPacketTest {
     @Test
     void unsupportedProgramsDoNotConsumePresentationSequence() {
         final var state = new NativeContainerUiState();
-        assertNull(state.prepare(7, null, new ContainerUi.Title("Actual", false), packs.getContainerUi(), List.of()));
-        assertNull(state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, null, packs.getContainerUi(), List.of()));
-        assertNull(state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), new ContainerUi(new JsonUiProgram(List.of())), List.of()));
-        final var first = state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs.getContainerUi(), List.of());
-        final var second = state.prepare(7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs.getContainerUi(), List.of());
+        assertNull(state.prepare(1, 7, null, new ContainerUi.Title("Actual", false), packs.getContainerUi(), List.of()));
+        assertNull(state.prepare(1, 7, ContainerUi.Kind.CHEST_3_ROWS, null, packs.getContainerUi(), List.of()));
+        assertNull(state.prepare(1, 7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), new ContainerUi(new JsonUiProgram(List.of())), List.of()));
+        final var first = state.prepare(1, 7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs.getContainerUi(), List.of());
+        final var second = state.prepare(1, 7, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false), packs.getContainerUi(), List.of());
         assertNotNull(first);
         assertNotNull(second);
         assertEquals(1, first.sequence());
@@ -445,15 +452,13 @@ class NativeContainerOpeningPacketTest {
                 assertEquals(displayed, fixture.inventory.getCurrentContainer().title().asUnformattedString());
                 final var message = fixture.message();
                 assertEquals(selected, message.conditionTitle());
-                final var program = JsonParser.parseString(message.program()).getAsJsonObject();
-                assertEquals(selected, program.getAsJsonObject("globals").get("$container_title").getAsString());
-                assertTrue(program.getAsJsonObject("globals").get("$localize_title").getAsBoolean());
-                assertEquals(selected, program.get("condition_title").getAsString());
+                assertTrue(message.localizeTitle());
                 final var slots = new ArrayList<ContainerUi.Slot>();
                 for (int slot = 0; slot < 63; slot++) {
                     slots.add(new ContainerUi.Slot(slot, Map.of()));
                 }
-                final var scene = ContainerUi.fromProgram(program).resolve(new ContainerUi.MenuView(8,
+                // The frontend view takes the raw title from the message, not from the Java caption.
+                final var scene = message.ui(packs.getJsonUiProgram()).resolve(new ContainerUi.MenuView(8,
                         ContainerUi.Kind.CHEST_3_ROWS, "Java caption must not replace raw conditions", slots, Map.of(), List.of()));
                 assertNotNull(scene);
                 final var content = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject();
@@ -546,8 +551,7 @@ class NativeContainerOpeningPacketTest {
                 }
                 fixture.open(123);
                 assertEquals("container.chest", fixture.inventory.getCurrentContainer().title().asUnformattedString());
-                assertTrue(JsonParser.parseString(fixture.message().program()).getAsJsonObject()
-                        .getAsJsonObject("globals").get("$localize_title").getAsBoolean());
+                assertTrue(fixture.message().localizeTitle());
             }
         }
     }
@@ -568,8 +572,7 @@ class NativeContainerOpeningPacketTest {
                 assertEquals(InventoryPackets.nativeContainerKind(ContainerType.CONTAINER, entry.getKey(), 27), message.kind());
                 assertEquals(fixture.inventory.getCurrentContainer().title().asUnformattedString(), message.conditionTitle());
                 assertEquals(entry.getValue(), message.conditionTitle());
-                assertTrue(JsonParser.parseString(message.program()).getAsJsonObject()
-                        .getAsJsonObject("globals").get("$localize_title").getAsBoolean());
+                assertTrue(message.localizeTitle());
             }
         }
     }
@@ -593,8 +596,7 @@ class NativeContainerOpeningPacketTest {
                 assertEquals(named ? "Social Menu" : "container.chestDouble",
                         fixture.inventory.getCurrentContainer().title().asUnformattedString());
                 assertEquals(named ? "actor.key" : "container.chestDouble", message.conditionTitle());
-                assertEquals(!named, JsonParser.parseString(message.program()).getAsJsonObject()
-                        .getAsJsonObject("globals").get("$localize_title").getAsBoolean());
+                assertEquals(!named, message.localizeTitle());
             }
         }
     }
@@ -606,8 +608,7 @@ class NativeContainerOpeningPacketTest {
             assertEquals("Social Menu", fixture.inventory.getCurrentContainer().title().asUnformattedString());
             final var message = fixture.message();
             assertEquals("actor.key", message.conditionTitle());
-            assertFalse(JsonParser.parseString(message.program()).getAsJsonObject()
-                    .getAsJsonObject("globals").get("$localize_title").getAsBoolean());
+            assertFalse(message.localizeTitle());
         }
     }
 

@@ -10,48 +10,13 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Authored Help resources are shared by inventory controllers. */
 final class HelpUi {
 
     private HelpUi() {
-    }
-
-    static JsonObject exportProgram(final JsonUiProgram program, final Set<String> hosts, final JsonObject globals) {
-        final Set<String> roots = new HashSet<>(hosts);
-        roots.add("how_to_play.how_to_play_screen");
-        roots.add("encyclopedia.encyclopedia_screen");
-        final JsonObject result = program.export(roots, globals);
-        exportTranslations(program, result.get("definitions"), result.getAsJsonObject("translations"));
-        result.getAsJsonObject("translations").addProperty("howtoplay.encyclopedia.title", program.translate("howtoplay.encyclopedia.title"));
-        return result;
-    }
-
-    private static void exportTranslations(final JsonUiProgram program, final JsonElement value, final JsonObject translations) {
-        if (value.isJsonArray()) {
-            for (final var child : value.getAsJsonArray()) {
-                exportTranslations(program, child, translations);
-            }
-        } else if (value.isJsonObject()) {
-            for (final var entry : value.getAsJsonObject().entrySet()) {
-                final var child = entry.getValue();
-                if (Set.of("$section_topic", "$category").contains(entry.getKey()) && child.isJsonPrimitive() && child.getAsJsonPrimitive().isString()) {
-                    final String name = child.getAsString();
-                    if (!name.isEmpty() && !name.startsWith("$") && !name.startsWith("(")) {
-                        final String key = (entry.getKey().equals("$section_topic") ? "howtoplay." : "howtoplay.category.") + name;
-                        translations.addProperty(key, program.translate(key));
-                        if (entry.getKey().equals("$section_topic")) {
-                            translations.addProperty(key + ".title", program.translate(key + ".title"));
-                        }
-                    }
-                }
-                exportTranslations(program, child, translations);
-            }
-        }
     }
 
     /** Resolve the actual guide topics without replacing the inventory's owner or source collections. */

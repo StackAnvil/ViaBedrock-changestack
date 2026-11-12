@@ -16,8 +16,8 @@ class NativeNpcDialogueMessageTest {
 
     @Test
     void openAndMatchingCloseRoundTripWithExactPayloadBoundaries() throws Exception {
-        final var open = new NativeNpcDialogueMessage("viabedrock:npc/2", "{\"text\":\"Ä\n選択\"}");
-        final var close = new NativeNpcDialogueMessage(open.responseIdentifier(), null);
+        final var open = new NativeNpcDialogueMessage(2, "viabedrock:npc/2", "{\"text\":\"Ä\n選択\"}");
+        final var close = new NativeNpcDialogueMessage(open.context(), open.responseIdentifier(), null);
         for (final var message : List.of(open, close)) {
             final var wire = Unpooled.buffer();
             try {
@@ -44,11 +44,12 @@ class NativeNpcDialogueMessageTest {
             wire.clear();
             Types.VAR_INT.write(wire, 1);
             Types.VAR_INT.write(wire, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
+            Types.VAR_INT.write(wire, 1);
             Types.STRING.write(wire, "viabedrock:npc/1");
             Types.VAR_INT.write(wire, -2);
             assertThrows(IllegalArgumentException.class, () -> NativeNpcDialogueMessage.TYPE.read(wire));
             wire.clear();
-            final var oversized = new NativeNpcDialogueMessage("viabedrock:npc/1", "選".repeat(NativeNpcDialogueMessage.MAX_PAYLOAD_BYTES / 2));
+            final var oversized = new NativeNpcDialogueMessage(1, "viabedrock:npc/1", "選".repeat(NativeNpcDialogueMessage.MAX_PAYLOAD_BYTES / 2));
             assertThrows(IllegalArgumentException.class, () -> NativeNpcDialogueMessage.TYPE.write(wire, oversized));
             assertEquals(0, wire.writerIndex());
         } finally {

@@ -13,6 +13,7 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +24,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -79,7 +79,7 @@ class CustomBlockTextureReuseTest {
     }
 
     @Test
-    void sharesExportedSpritesAcrossCarriersAndRetainsEachMaterialAndParticleReference() throws Exception {
+    void exportsOnlySupplementalBlockResourcesWhileSharingSpritesAndRetainingMaterialAndParticleReferences() throws Exception {
         final CountingContent content = content(PIXELS);
         content.put("textures/blocks/copy.png", content.get("textures/blocks/skin.png"));
         final ResourcePackStorage storage = storage(content);
@@ -95,10 +95,14 @@ class CustomBlockTextureReuseTest {
         final Content converted;
         try {
             states.set(BedrockProtocol.MAPPINGS, HashBiMap.create());
-            final List<Supplier<Content>> tasks = new ArrayList<>();
-            new CustomBlockResourceRewriter().submitTasks(storage, tasks::add);
-            assertEquals(1, tasks.size());
-            converted = tasks.getFirst().get();
+            storage.getConverterData().put("ce_base_scale", 2.5F);
+            converted = ResourcePackRewriter.customBlocksToJava(storage);
+            assertEquals(Map.of("ce_base_scale", 2.5F), storage.getConverterData());
+            assertTrue(converted.contains("pack.mcmeta"));
+            assertTrue(converted.getFilesDeep("", "").stream().allMatch(path -> path.equals("pack.mcmeta")
+                    || path.equals("assets/viabedrock/custom_blocks.json") || path.equals("assets/viabedrock/block_culling.json")
+                    || path.startsWith("assets/viabedrock/models/block/custom/") || path.startsWith("assets/viabedrock/textures/block/custom/")
+                    || path.startsWith("assets/minecraft/blockstates/")));
         } finally {
             states.set(BedrockProtocol.MAPPINGS, previous);
         }

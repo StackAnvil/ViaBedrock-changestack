@@ -39,48 +39,14 @@ public final class ContainerUi {
         this.nativeActions = nativeActions;
     }
 
-    public static ContainerUi fromProgram(final JsonObject program) {
-        final JsonObject globals = program.getAsJsonObject("globals");
-        Title title = null;
-        if (globals != null && globals.has("$container_title") && globals.has("$localize_title")) {
-            final JsonElement raw = globals.get("$container_title");
-            final JsonElement localize = globals.get("$localize_title");
-            if (!raw.isJsonPrimitive() || !raw.getAsJsonPrimitive().isString()
-                    || !localize.isJsonPrimitive() || !localize.getAsJsonPrimitive().isBoolean()) {
-                throw new IllegalArgumentException("Invalid container title variables");
-            }
-            title = new Title(raw.getAsString(), localize.getAsBoolean());
-        }
-        return new ContainerUi(JsonUiProgram.fromProgram(program), title,
-                program.has("native_actions") && program.get("native_actions").getAsBoolean());
+    /** A container view over a complete program, with the identity its presentation message carries. */
+    public static ContainerUi forContext(final JsonUiProgram program, final Title title, final boolean nativeActions) {
+        return new ContainerUi(program, title, nativeActions);
     }
 
-    public JsonObject exportProgram(final Kind kind, final Title title) {
-        return this.exportProgram(kind, title, false);
-    }
-
-    public JsonObject exportProgram(final Kind kind, final Title title, final boolean nativeActions) {
-        if (kind == null || title == null) {
-            return null;
-        }
-        try {
-            final String host = kind.host;
-            final JsonObject exported = this.program.export(Set.of(host), new JsonPrimitive(title.raw));
-            exported.getAsJsonObject("translations").addProperty(BundleTooltipUi.EMPTY_DESCRIPTION, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
-            final JsonObject definitions = exported.getAsJsonObject("definitions");
-            if (!definitions.has(host)) {
-                return null;
-            }
-            exported.addProperty("condition_title", title.raw);
-            if (nativeActions) {
-                exported.addProperty("native_actions", true);
-            }
-            exported.getAsJsonObject("globals").addProperty("$container_title", title.raw);
-            exported.getAsJsonObject("globals").addProperty("$localize_title", title.localize);
-            return exported;
-        } catch (final IllegalArgumentException | IllegalStateException unsupported) {
-            return null;
-        }
+    /** Whether the accepted program defines the authored screen for this container kind. */
+    public boolean presents(final Kind kind) {
+        return kind != null && this.program.defines(kind.host);
     }
 
     public JsonObject resolve(final MenuView menu) {

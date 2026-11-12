@@ -5,8 +5,8 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.Set;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
@@ -27,7 +27,7 @@ public final class NativeContainerActionBackend implements NativeContainerUiStat
         this.user = user;
         this.binding = binding;
         this.menuId = message.menuId();
-        final var program = ContainerUi.fromProgram(JsonParser.parseString(message.program()).getAsJsonObject());
+        final var program = message.ui(user.get(ResourcePackStorage.class).getJsonUiProgram());
         this.actions = new NativeContainerActionSession(binding, this.menuId,
                 () -> allowedSlots(user, binding, this.menuId, message.kind(), message.conditionTitle(), program));
     }

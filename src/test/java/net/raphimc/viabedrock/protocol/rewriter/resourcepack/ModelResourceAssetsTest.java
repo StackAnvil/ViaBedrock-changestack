@@ -13,6 +13,7 @@ import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
@@ -22,7 +23,6 @@ import org.cube.converter.util.element.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
@@ -216,9 +216,8 @@ class ModelResourceAssetsTest {
         assertEquals(bindings.get(item).getAsString(), definitions.get(alias).itemCondition(item));
         assertNull(definitions.get(alias).itemCondition("minecraft:apple"));
         assertThrows(UnsupportedOperationException.class, () -> definitions.get(alias).itemBindings().clear());
-        final var restored = ResourcePackStorage.nativeActors(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.decode(
-                new ByteArrayInputStream(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.encode(BaseGameVersion.CURRENT,
-                        storage.getPackStackBottomToTop(), storage::isServerPack))).layers(), BaseGameVersion.CURRENT);
+        final var restored = ResourcePackStorage.nativeActors(NativeActorLibrary.resources(
+                storage.getPackStackBottomToTop(), storage::isServerPack), BaseGameVersion.CURRENT);
         assertEquals(definitions.get(alias).itemBindings(), restored.getAttachables().attachables().get(alias).itemBindings());
     }
 

@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudActionbarUi;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetTitlePacket_TitleType;
@@ -15,7 +16,7 @@ public final class NativeHudActionbarState implements StorableObject {
 
     private boolean nativeActionbar;
 
-    public NativeHudMessage update(final SetTitlePacket_TitleType type, final String text, final ResourcePackStorage resources) {
+    public NativeHudInputs update(final SetTitlePacket_TitleType type, final String text, final ResourcePackStorage resources, final int context) {
         if (type != SetTitlePacket_TitleType.Actionbar && type != SetTitlePacket_TitleType.ActionbarTextObject) {
             return null;
         }
@@ -28,10 +29,11 @@ public final class NativeHudActionbarState implements StorableObject {
                 return null;
             }
             this.nativeActionbar = false;
-            return new NativeHudMessage("", false, 0);
+            return NativeHudInputs.clear(context, NativeHudInputs.Kind.ACTIONBAR);
         }
         this.nativeActionbar = true;
-        return new NativeHudMessage(scene.toString(), true, NativeHudMessage.ANIMATION_LIFETIME);
+        return new NativeHudInputs(context, NativeHudInputs.Kind.ACTIONBAR, NativeHudInputs.actionbar(text).toString(), true,
+                NativeHudMessage.ANIMATION_LIFETIME);
     }
 
 }

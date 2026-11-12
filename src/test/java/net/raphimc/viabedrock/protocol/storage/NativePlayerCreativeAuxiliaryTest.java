@@ -281,9 +281,8 @@ class NativePlayerCreativeAuxiliaryTest {
             opening.setLong(this.state, 1);
             final var snapshot = new PlayerInventoryUi.State(workbench, creative, layout, 2, 5, 2, false, "", "All", "Crafting",
                     List.of(0, 0, 0, 0), List.of(), "", -1);
-            final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
-            this.message = new NativePlayerInventoryMessage(workbench ? 1 : 0, workbench ? 0 : 1, this.inventory.currentContainerGeneration(), 1,
-                    ui.exportProgram(workbench).toString(), GsonUtil.getGson().toJson(snapshot), Map.of());
+            this.message = new NativePlayerInventoryMessage(1, workbench ? 1 : 0, workbench ? 0 : 1, this.inventory.currentContainerGeneration(), 1,
+                    GsonUtil.getGson().toJson(snapshot), Map.of());
             doNothing().when(this.state).tick();
             doReturn(true).when(this.state).actionsEnabled();
             doReturn(this.message).when(this.state).publication();

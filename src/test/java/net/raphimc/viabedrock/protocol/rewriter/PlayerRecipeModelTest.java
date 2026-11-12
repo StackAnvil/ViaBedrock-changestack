@@ -98,6 +98,7 @@ class PlayerRecipeModelTest {
         final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
         when(resources.getTexts().translate(anyString())).thenAnswer(call -> call.getArgument(0));
         when(resources.getJsonUiProgram()).thenReturn(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        when(resources.getUiContextGeneration()).thenReturn(1);
         when(user.get(ResourcePackStorage.class)).thenReturn(resources);
         final var root = new BedrockItem(30010, (short) 0, (byte) 1);
         root.setNetId(55);
@@ -189,11 +190,10 @@ class PlayerRecipeModelTest {
         final var requests = mock(InventoryRequestTracker.class);
         when(user.get(InventoryRequestTracker.class)).thenReturn(requests);
         when(requests.canStartRecipePlacement()).thenReturn(true);
-        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
         final var source = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, false, "stone", "Recipes", "Crafting",
                 List.of(0, 0, 0, 0), List.of(new PlayerInventoryUi.Cell(0, 1, -1, 0, 2, 0, true, false, "", Map.of())), "", -1);
         final long generation = f.context.inventory.inventory().currentContainerGeneration();
-        final var message = new NativePlayerInventoryMessage(0, 1, generation, 1, ui.exportProgram(false).toString(),
+        final var message = new NativePlayerInventoryMessage(1, 0, 1, generation, 1,
                 GsonUtil.getGson().toJson(source), Map.of(0, javaItem()));
         doReturn(message).when(state).publication();
         final var before = f.context.inventory.inventory().playerCraftingSources(true);

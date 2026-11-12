@@ -103,6 +103,7 @@ public final class NativeCookingUiState extends StoredObject {
     public static boolean enabled(final UserConnection user) {
         final var channels = user.get(ChannelStorage.class);
         return channels != null && channels.hasChannel(NativeCookingMessage.CHANNEL) && channels.hasChannel(NativeCookingProgress.CHANNEL)
+                && ResourcePackStorage.nativeUiContext(user, NativeCookingMessage.CHANNEL) != 0
                 && user.getProtocolInfo().getClientState() == State.PLAY
                 && user.get(GameSessionStorage.class).isInventoryServerAuthoritative();
     }
@@ -763,7 +764,7 @@ public final class NativeCookingUiState extends StoredObject {
         }
         final var view = new CookingUi.MenuView(Byte.toUnsignedInt(this.container.javaContainerId()), family, this.title, slots,
                 count(cursorItems[0], true), CookingUi.Progress.fromProperties(this.container.getData()), book);
-        final var next = NativeCookingMessage.create(ui, view, expectedSequence,
+        final var next = NativeCookingMessage.create(this.user().get(ResourcePackStorage.class).getUiContextGeneration(), ui, view, expectedSequence,
                 this.message == null ? 1 : this.message.updateSequence() + 1, menuRevision, inventoryRevision, cursorRevision, previews);
         if (this.container != expectedContainer || this.generation != expectedGeneration || this.sequence != expectedSequence
                 || !this.ownsMenu() || !catalog.current(this.user().get(CraftingDataTracker.class))

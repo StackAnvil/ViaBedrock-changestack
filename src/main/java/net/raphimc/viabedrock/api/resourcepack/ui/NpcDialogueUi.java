@@ -13,6 +13,7 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.protocol.storage.NpcDialogueStorage;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,23 +58,54 @@ public final class NpcDialogueUi {
         return scene;
     }
 
-    public static NpcDialogueUi fromProgram(final JsonObject program) {
-        return new NpcDialogueUi(JsonUiProgram.fromProgram(program));
+    /** The inputs a frontend resolves into the same dialogue scene with its confirmed program. */
+    public static JsonObject dialogueInputs(final NpcDialogueStorage.Session session, final String name, final String text,
+                                            final int variant, final JsonObject actorData) {
+        final JsonObject inputs = new JsonObject();
+        inputs.addProperty("unique_id", session.uniqueId());
+        inputs.addProperty("runtime_id", session.runtimeId());
+        inputs.addProperty("scene", session.scene());
+        inputs.addProperty("response_id", session.responseIdentifier());
+        final JsonArray buttons = new JsonArray();
+        for (final NpcDialogueStorage.Button button : session.buttons()) {
+            final JsonObject entry = new JsonObject();
+            entry.addProperty("index", button.index());
+            entry.addProperty("name", button.name());
+            if (button.url() != null) {
+                entry.addProperty("url", button.url());
+            }
+            buttons.add(entry);
+        }
+        inputs.add("buttons", buttons);
+        inputs.addProperty("name", name);
+        inputs.addProperty("text", text);
+        inputs.addProperty("variant", variant);
+        inputs.add("actor_data", actorData.deepCopy());
+        return inputs;
     }
 
-    public JsonObject resolve(final NpcEditorState state) {
-        return this.resolve(state, true);
+    public JsonObject resolveDialogue(final JsonObject inputs) {
+        final JsonArray entries = inputs.getAsJsonArray("buttons");
+        if (entries.size() > 256) {
+            throw new IllegalArgumentException("NPC dialogue has more than 256 actions");
+        }
+        final List<NpcDialogueStorage.Button> buttons = new ArrayList<>();
+        for (final JsonElement entry : entries) {
+            final JsonObject button = entry.getAsJsonObject();
+            buttons.add(new NpcDialogueStorage.Button(button.get("index").getAsInt(), button.get("name").getAsString(),
+                    button.has("url") ? button.get("url").getAsString() : null));
+        }
+        final var session = new NpcDialogueStorage.Session(inputs.get("unique_id").getAsLong(), inputs.get("runtime_id").getAsLong(),
+                inputs.get("scene").getAsString(), inputs.get("response_id").getAsString(), List.copyOf(buttons), false);
+        return this.resolve(session, inputs.get("name").getAsString(), inputs.get("text").getAsString(),
+                inputs.get("variant").getAsInt(), inputs.getAsJsonObject("actor_data"));
     }
 
     public String placeholder(final NpcEditorState state, final int input) {
         return this.program.translate(state.placeholderKey(input));
     }
 
-    public JsonObject resolveLocal(final NpcEditorState state) {
-        return this.resolve(state, false);
-    }
-
-    private JsonObject resolve(final NpcEditorState state, final boolean exportProgram) {
+    public JsonObject resolve(final NpcEditorState state) {
         final var resolution =
                 this.program.resolveScreen(
                         "npc_interact.npc_screen",
@@ -92,18 +124,6 @@ public final class NpcDialogueUi {
         final var missing = new JsonArray();
         resolution.missingTemplates().forEach(missing::add);
         document.add("missing_templates", missing);
-        if (exportProgram) {
-            final var source = state.source();
-            final var keys = new JsonArray();
-            keys.add("npcscreen.basictitle");
-            keys.add("npcscreen.advancedtitle");
-            keys.add("npcscreen.addtext");
-            keys.add("npcscreen.action.command.placeholder");
-            source.add("translation_keys", keys);
-            final var exported = this.program.export(resolution.requiredDefinitions(), source);
-            exported.add("editor", source);
-            document.add("program", exported);
-        }
         if (document.toString().getBytes(StandardCharsets.UTF_8).length
                 > JsonUiProgram.MAX_PAYLOAD_BYTES) {
             throw new IllegalArgumentException("NPC editor exceeds the payload limit");

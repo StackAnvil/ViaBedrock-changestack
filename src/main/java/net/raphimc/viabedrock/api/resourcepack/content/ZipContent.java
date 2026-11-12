@@ -18,6 +18,11 @@
 package net.raphimc.viabedrock.api.resourcepack.content;
 
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.zip.CRC32;
 import java.util.zip.CheckedInputStream;
 import java.util.zip.ZipException;
@@ -26,8 +31,12 @@ import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 
 public class ZipContent extends InMemoryContent {
 
+    private final byte[] sourceZip;
+    private final Map<String, byte[]> sourceHashes = new HashMap<>();
+
     public ZipContent(final byte[] zipData) throws IOException {
-        try (var channel = new SeekableInMemoryByteChannel(zipData);
+        this.sourceZip = zipData.clone();
+        try (var channel = new SeekableInMemoryByteChannel(this.sourceZip);
              var archive = ZipFile.builder().setSeekableByteChannel(channel).get()) {
             final var entries = archive.getEntriesInPhysicalOrder();
             while (entries.hasMoreElements()) {
@@ -43,6 +52,34 @@ public class ZipContent extends InMemoryContent {
                     }
                 }
             }
+        }
+        final MessageDigest digest = digest();
+        this.content.forEach((path, bytes) -> this.sourceHashes.put(path, digest.digest(bytes)));
+    }
+
+    /** Reuses the received archive only while its expanded contents are unchanged. */
+    public byte[] sourceZip() throws IOException {
+        if (this.sourceHashes.size() == this.content.size()) {
+            boolean unchanged = true;
+            final MessageDigest digest = digest();
+            for (final var entry : this.content.entrySet()) {
+                if (!Arrays.equals(this.sourceHashes.get(entry.getKey()), digest.digest(entry.getValue()))) {
+                    unchanged = false;
+                    break;
+                }
+            }
+            if (unchanged) {
+                return this.sourceZip.clone();
+            }
+        }
+        return this.toZip();
+    }
+
+    private static MessageDigest digest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (final NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
         }
     }
 

@@ -15,6 +15,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.util.GsonUtil;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
@@ -31,11 +32,11 @@ import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
 /** Complete player presentations are compressed within Java's custom-payload limit. */
-public record NativePlayerInventoryMessage(int menuId, long opening, long generation, long revision,
-                                           String program, String snapshot, Map<Integer, Item> items,
+public record NativePlayerInventoryMessage(int context, int menuId, long opening, long generation, long revision,
+                                           String snapshot, Map<Integer, Item> items,
                                            Map<Integer, Item> craftingPreview) {
 
-    public static final String CHANNEL = "viabedrock:native_player_inventory";
+    public static final String CHANNEL = "viabedrock:native_player_inventory_inputs_v1";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     public static final int MAX_STATE_BYTES = 8 << 20;
     public static final Type<NativePlayerInventoryMessage> TYPE = codec(() -> VersionedTypes.V26_3.item);
@@ -73,11 +74,11 @@ public record NativePlayerInventoryMessage(int menuId, long opening, long genera
                     if (decoded.readableBytes() != length || inflater.getRemaining() != 0) {
                         throw new IllegalArgumentException("Trailing or incomplete player inventory state");
                     }
+                    final int context = Types.VAR_INT.readPrimitive(decoded);
                     final int menu = Types.VAR_INT.readPrimitive(decoded);
                     final long opening = Types.VAR_LONG.readPrimitive(decoded);
                     final long generation = Types.VAR_LONG.readPrimitive(decoded);
                     final long revision = Types.VAR_LONG.readPrimitive(decoded);
-                    final String program = readString(decoded);
                     final String state = readString(decoded);
                     final int count = Types.VAR_INT.readPrimitive(decoded);
                     if (count < 0 || count > 4096) {
@@ -120,7 +121,7 @@ public record NativePlayerInventoryMessage(int menuId, long opening, long genera
                     if (decoded.isReadable()) {
                         throw new IllegalArgumentException("Trailing player inventory state");
                     }
-                    return new NativePlayerInventoryMessage(menu, opening, generation, revision, program, state, items, craftingPreview);
+                    return new NativePlayerInventoryMessage(context, menu, opening, generation, revision, state, items, craftingPreview);
                 } catch (final DataFormatException malformed) {
                     throw new IllegalArgumentException("Invalid player inventory compression", malformed);
                 } finally {
@@ -135,11 +136,11 @@ public record NativePlayerInventoryMessage(int menuId, long opening, long genera
                 final ByteBuf encoded = Unpooled.buffer(8192, MAX_PAYLOAD_BYTES);
                 final Deflater deflater = new Deflater();
                 try {
+                    Types.VAR_INT.writePrimitive(state, message.context);
                     Types.VAR_INT.writePrimitive(state, message.menuId);
                     Types.VAR_LONG.writePrimitive(state, message.opening);
                     Types.VAR_LONG.writePrimitive(state, message.generation);
                     Types.VAR_LONG.writePrimitive(state, message.revision);
-                    writeString(state, message.program);
                     writeString(state, message.snapshot);
                     Types.VAR_INT.writePrimitive(state, message.items.size());
                     for (final int id : message.items.keySet().stream().sorted().toList()) {
@@ -194,23 +195,21 @@ public record NativePlayerInventoryMessage(int menuId, long opening, long genera
         };
     }
 
-    public NativePlayerInventoryMessage(final int menuId, final long opening, final long generation, final long revision,
-                                        final String program, final String snapshot, final Map<Integer, Item> items) {
-        this(menuId, opening, generation, revision, program, snapshot, items, Map.of());
+    public NativePlayerInventoryMessage(final int context, final int menuId, final long opening, final long generation, final long revision,
+                                        final String snapshot, final Map<Integer, Item> items) {
+        this(context, menuId, opening, generation, revision, snapshot, items, Map.of());
     }
 
     public NativePlayerInventoryMessage {
-        if (menuId < 0 || menuId > 255 || opening < 0 || generation < 0 || revision <= 0
-                || opening == 0 && generation == 0 || program == null || snapshot == null || items == null || craftingPreview == null) {
+        if (context < 1 || menuId < 0 || menuId > 255 || opening < 0 || generation < 0 || revision <= 0
+                || opening == 0 && generation == 0 || snapshot == null || items == null || craftingPreview == null) {
             throw new IllegalArgumentException("Invalid player inventory identity");
         }
-        if ((long) program.getBytes(StandardCharsets.UTF_8).length + snapshot.getBytes(StandardCharsets.UTF_8).length > MAX_STATE_BYTES) {
+        if (snapshot.getBytes(StandardCharsets.UTF_8).length > MAX_STATE_BYTES) {
             throw new IllegalArgumentException("Player inventory state exceeds its decoded limit");
         }
         final var state = decode(snapshot);
-        PlayerInventoryUi.fromProgram(JsonParser.parseString(program).getAsJsonObject());
-        if (state.workbench() != JsonParser.parseString(program).getAsJsonObject().get("player_workbench").getAsBoolean()
-                || state.workbench() && (opening != 0 || generation == 0) || !state.workbench() && opening == 0) {
+        if (state.workbench() && (opening != 0 || generation == 0) || !state.workbench() && opening == 0) {
             throw new IllegalArgumentException("Player inventory family differs from its opening");
         }
         final Set<Integer> ids = state.cells().stream().map(PlayerInventoryUi.Cell::id).collect(Collectors.toSet());
@@ -329,6 +328,11 @@ public record NativePlayerInventoryMessage(int menuId, long opening, long genera
         final byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
         Types.VAR_INT.writePrimitive(buffer, bytes.length);
         buffer.writeBytes(bytes);
+    }
+
+    /** The player inventory view that a confirmed program resolves for this message's family. */
+    public PlayerInventoryUi ui(final JsonUiProgram program) {
+        return PlayerInventoryUi.forContext(program, decode(this.snapshot).workbench());
     }
 
 }

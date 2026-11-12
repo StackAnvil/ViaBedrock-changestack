@@ -58,9 +58,11 @@ class BaseGameVersionTest {
     void carriesTheWorldCutoffThroughTheProxyArchiveAndNativeStorage() throws Exception {
         final var version = BaseGameVersion.parse("1.20.0");
         final var source = List.of(pack(version));
-        final var archive = NativeActorLibrary.decode(new ByteArrayInputStream(NativeActorLibrary.encode(version, source, _ -> true)));
-        assertEquals(version, archive.version());
-        final var storage = ResourcePackStorage.nativeActors(archive.layers(), archive.version());
+        final var exported = BedrockResourcePackPayloads.export(version.toString(), source, _ -> true);
+        final var accepted = BedrockResourcePackPayloads.prepare(exported.getJson("pack.mcmeta").getAsJsonObject(BedrockResourcePackPayloads.METADATA_SECTION),
+                sha -> new ByteArrayInputStream(exported.get(BedrockResourcePackPayloads.PAYLOAD_DIRECTORY + sha + ".mcpack")));
+        assertEquals(version.toString(), accepted.baseGameVersion());
+        final var storage = ResourcePackStorage.nativeActors(BedrockResourcePackPayloads.decode(accepted), BaseGameVersion.parse(accepted.baseGameVersion()));
         assertEquals(version, storage.getBaseGameVersion());
         assertTrue(storage.isServerPack(storage.getPackStackTopToBottom().iterator().next()));
     }

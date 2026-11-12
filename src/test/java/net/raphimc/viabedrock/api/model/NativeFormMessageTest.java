@@ -15,7 +15,7 @@ class NativeFormMessageTest {
     void retainsUnsignedFormIdentityAndUnicodeSceneWithoutTrailingBytes() {
         final var buffer = Unpooled.buffer();
         try {
-            final var message = new NativeFormMessage(-1, "{\"caption\":\"é 😀 §a\"}");
+            final var message = new NativeFormMessage(3, -1, "{\"caption\":\"é 😀 §a\"}");
             NativeFormMessage.TYPE.write(buffer, message);
             assertEquals(message, NativeFormMessage.TYPE.read(buffer));
             assertEquals(0, buffer.readableBytes());
@@ -28,7 +28,7 @@ class NativeFormMessageTest {
     void rejectsUnsupportedProtocolTruncationAndOversizedUnicodePayloads() {
         final var buffer = Unpooled.buffer();
         try {
-            NativeFormMessage.TYPE.write(buffer, new NativeFormMessage(7, "{}"));
+            NativeFormMessage.TYPE.write(buffer, new NativeFormMessage(3, 7, "{}"));
             final byte[] bytes = new byte[buffer.readableBytes()];
             buffer.getBytes(0, bytes);
             buffer.setByte(0, 2);
@@ -41,7 +41,7 @@ class NativeFormMessageTest {
             assertThrows(IllegalArgumentException.class, () -> NativeFormMessage.TYPE.read(buffer));
             buffer.clear();
             assertThrows(IllegalArgumentException.class, () -> NativeFormMessage.TYPE.write(buffer,
-                    new NativeFormMessage(1, "é".repeat(NativeFormMessage.MAX_PAYLOAD_BYTES / 2 + 1))));
+                    new NativeFormMessage(3, 1, "é".repeat(NativeFormMessage.MAX_PAYLOAD_BYTES / 2 + 1))));
             assertEquals(0, buffer.readableBytes());
         } finally {
             buffer.release();

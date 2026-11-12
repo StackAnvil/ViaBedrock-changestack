@@ -43,7 +43,7 @@ class UiCollectionWindowTest {
         assertEquals(List.of(4500, 4501, 4502, 4503, 4504, 4505), children.asList().stream()
                 .map(child -> child.getAsJsonObject().get("collection_index").getAsInt()).toList());
         assertEquals("4500", children.get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
-        final var imported = JsonUiProgram.fromProgram(program.export(resolved.requiredDefinitions(), new JsonObject()));
+        final var imported = program;
         assertEquals(root, imported.resolve("example.root", new Rows(5000, new UiBindings.Window(4500, 6))).root());
         final var retained = imported.resolve("example.root", new Rows(5000, new UiBindings.Window(4500, 6, 0, 8))).root();
         assertEquals(List.of(0, 1, 2, 3, 4, 5, 6, 7, 4500, 4501, 4502, 4503, 4504, 4505), retained.getAsJsonArray("children").asList().stream()

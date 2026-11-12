@@ -33,7 +33,6 @@ final class UiFontsTest {
                 "font/title.ttf", face(1000, 990, -250)));
         assertNull(fonts.id("First", "WWW"));
         assertEquals(Set.of("Title"), fonts.ids().keySet());
-        assertEquals(Set.of("Title"), fonts.lineHeights().keySet());
     }
 
     @Test
@@ -96,38 +95,6 @@ final class UiFontsTest {
     }
 
     @Test
-    void keepsResolvedFamilyIdentifiersAcrossProgramTransport() {
-        final UiFonts server = new UiFonts();
-        server.load(Map.of("font/font_metadata.json", metadata("Title", "ttf", "font/title"), "font/title.ttf", face(1000, 990, -250)));
-        final JsonObject ids = new JsonObject();
-        server.ids().forEach(ids::addProperty);
-        final UiFonts client = new UiFonts();
-        client.importIds(ids);
-        final JsonObject heights = new JsonObject();
-        server.lineHeights().forEach(heights::addProperty);
-        client.importLineHeights(heights);
-        assertEquals(server.ids(), client.ids());
-        assertEquals(server.lineHeights(), client.lineHeights());
-        for (final double invalid : new double[] {0, -1, Double.NaN, Double.POSITIVE_INFINITY, 4097}) {
-            heights.addProperty("Title", invalid);
-            assertThrows(IllegalArgumentException.class, () -> client.importLineHeights(heights));
-        }
-        heights.remove("Title");
-        heights.addProperty("Unknown", 9);
-        assertThrows(IllegalArgumentException.class, () -> client.importLineHeights(heights));
-        assertTrue(client.resources().isEmpty());
-        final JsonObject lowResolution = JsonParser.parseString(new String(metadata("Title", "ttf", "font/title"), StandardCharsets.UTF_8)).getAsJsonObject();
-        lowResolution.getAsJsonArray("fonts").get(0).getAsJsonObject().addProperty("target_font_render_size", 32);
-        server.load(Map.of("font/font_metadata.json", lowResolution.toString().getBytes(StandardCharsets.UTF_8)));
-        assertEquals(11.625, server.lineHeight("Title"));
-        final String nativePath = "assets/viabedrock/font/" + server.id("Title").substring("viabedrock:".length()) + ".ttf.mcmeta";
-        assertEquals(32, JsonParser.parseString(new String(server.resources().get(nativePath), StandardCharsets.UTF_8))
-                .getAsJsonObject().getAsJsonObject("viabedrock:truetype").get("render_height").getAsInt());
-        ids.addProperty("Unsafe", "other:font");
-        assertThrows(IllegalArgumentException.class, () -> client.importIds(ids));
-    }
-
-    @Test
     void resolvesAuthoredFontTypesAfterControllerProgramRoundTrip() {
         final JsonUiProgram server = new JsonUiProgram(java.util.List.of(Map.of(
                 "font/font_metadata.json", metadata("Title", "ttf", "font/title"),
@@ -180,7 +147,7 @@ final class UiFontsTest {
         final var before = server.resolve("example.title", bindings);
         assertTrue(before.root().has("font"));
         assertEquals(11.8125, before.root().get("font_line_height").getAsDouble());
-        final JsonUiProgram client = JsonUiProgram.fromProgram(server.export(before.requiredDefinitions(), new JsonObject()));
+        final JsonUiProgram client = server;
         final String titleFont = before.root().get("font").getAsString();
         for (final String text : List.of("WWW", "W\nW", "W\tW", "W\rW", "W\r\nW", "§cWWW", "W一W", "W☃W", "WéW", "W😀W", "W" + (char) 0 + "一", "W" + (char) 0 + "\nW",
                 "一W" + (char) 0 + "W", "§cW" + (char) 0 + "§aW", "WWW")) {
@@ -203,13 +170,11 @@ final class UiFontsTest {
             }
         }
         assertEquals(3, server.fontResources().size());
-        assertTrue(client.fontResources().isEmpty());
     }
 
     @Test
     void fallsBackForWholeStringsAndInvalidatesCoverageWhenTheWinningFileChanges() {
         final UiFonts fonts = new UiFonts();
-        fonts.importBitmapCharacters("W");
         fonts.load(Map.of("font/font_metadata.json", metadata("Title", "ttf", "font/title"),
                 "font/title.ttf", faceWithCmap(bitmapCmap())));
         final String title = fonts.id("Title");
@@ -217,24 +182,8 @@ final class UiFontsTest {
         assertEquals(title, fonts.id("Title", "§cWWW"));
         assertNull(fonts.id("Title", "W\nW"));
         assertNull(fonts.id("Title", "W\tW"));
-        assertEquals("viabedrock:unicode", fonts.id("Title", "W一W"));
-        assertEquals("viabedrock:unicode", fonts.id("Title", "W😀W"));
-        assertEquals("viabedrock:unicode", fonts.id("Unknown", "W一W"));
         fonts.load(Map.of("font/title.ttf", faceWithCmap(supplementaryCmap())));
         assertEquals(title, fonts.id("Title", "W😀W"));
-        final var ids = new JsonObject();
-        fonts.ids().forEach(ids::addProperty);
-        final var coverage = new JsonObject();
-        fonts.glyphCoverage().forEach(coverage::addProperty);
-        final var client = new UiFonts();
-        client.importIds(ids);
-        client.importBitmapCharacters("W");
-        client.importGlyphCoverage(coverage);
-        assertEquals(title, client.id("Title", "W😀W"));
-        assertNull(client.id("Title", "W\nW"));
-        coverage.addProperty("Unknown", coverage.get("Title").getAsString());
-        assertThrows(IllegalArgumentException.class, () -> client.importGlyphCoverage(coverage));
-        assertEquals(title, client.id("Title", "W😀W"));
     }
 
     static byte[] bitmapCmap() {

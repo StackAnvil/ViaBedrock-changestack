@@ -54,12 +54,12 @@ final class HudTitleUiTest {
         final String title = UUID.randomUUID().toString();
         final String subtitle = UUID.randomUUID().toString();
         final var state = new NativeHudTitleState();
-        assertNull(state.update(SetTitlePacket_TitleType.Subtitle, subtitle, 0, 0, 0, resources));
-        final var message = state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources);
+        assertNull(state.update(SetTitlePacket_TitleType.Subtitle, subtitle, 0, 0, 0, resources, 1));
+        final var message = state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources, 1);
         assertNotNull(message);
         assertTrue(message.restart());
         assertEquals(100, message.ticks());
-        final var root = JsonParser.parseString(message.scene()).getAsJsonObject().getAsJsonObject("root");
+        final var root = JsonParser.parseString(message.resolve(resources.getJsonUiProgram()).scene()).getAsJsonObject().getAsJsonObject("root");
         final var captions = new ArrayList<String>();
         collectCaptions(root, captions);
         assertResolvedAnimationNumbers(root);
@@ -103,19 +103,19 @@ final class HudTitleUiTest {
         final var state = new NativeHudTitleState();
         final String title = UUID.randomUUID().toString();
         final String subtitle = UUID.randomUUID().toString();
-        assertNull(state.update(SetTitlePacket_TitleType.Subtitle, subtitle, 0, 0, 0, resources));
-        assertNull(state.update(SetTitlePacket_TitleType.Times, "", 4, 8, 12, resources));
-        final var initial = state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources);
+        assertNull(state.update(SetTitlePacket_TitleType.Subtitle, subtitle, 0, 0, 0, resources, 1));
+        assertNull(state.update(SetTitlePacket_TitleType.Times, "", 4, 8, 12, resources, 1));
+        final var initial = state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources, 1);
         assertTrue(initial.restart());
         assertEquals(24, initial.ticks());
-        final var revised = state.update(SetTitlePacket_TitleType.Subtitle, title, 0, 0, 0, resources);
+        final var revised = state.update(SetTitlePacket_TitleType.Subtitle, title, 0, 0, 0, resources, 1);
         assertFalse(revised.restart());
         assertEquals(initial.ticks(), revised.ticks());
-        assertTrue(state.update(SetTitlePacket_TitleType.Clear, "", 0, 0, 0, resources).scene().isEmpty());
-        assertEquals(24, state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources).ticks());
-        assertTrue(state.update(SetTitlePacket_TitleType.Reset, "", 0, 0, 0, resources).scene().isEmpty());
-        assertEquals(100, state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources).ticks());
-        assertNull(state.update(SetTitlePacket_TitleType.Actionbar, title, 0, 0, 0, resources));
+        assertTrue(state.update(SetTitlePacket_TitleType.Clear, "", 0, 0, 0, resources, 1).inputs().isEmpty());
+        assertEquals(24, state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources, 1).ticks());
+        assertTrue(state.update(SetTitlePacket_TitleType.Reset, "", 0, 0, 0, resources, 1).inputs().isEmpty());
+        assertEquals(100, state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources, 1).ticks());
+        assertNull(state.update(SetTitlePacket_TitleType.Actionbar, title, 0, 0, 0, resources, 1));
     }
 
     @Test
@@ -129,22 +129,22 @@ final class HudTitleUiTest {
         final var state = new NativeHudTitleState();
         final String title = UUID.randomUUID().toString();
         final String subtitle = UUID.randomUUID().toString();
-        final var initial = state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources);
+        final var initial = state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources, 1);
         assertEquals(100, initial.ticks());
 
         // Changing the next title's hold time cannot destroy or retime the already visible instance.
-        assertNull(state.update(SetTitlePacket_TitleType.Times, "", -1, 20, -1, resources));
-        final var changedSubtitle = state.update(SetTitlePacket_TitleType.Subtitle, subtitle, 0, 0, 0, resources);
+        assertNull(state.update(SetTitlePacket_TitleType.Times, "", -1, 20, -1, resources, 1));
+        final var changedSubtitle = state.update(SetTitlePacket_TitleType.Subtitle, subtitle, 0, 0, 0, resources, 1);
         assertFalse(changedSubtitle.restart());
         assertEquals(initial.ticks(), changedSubtitle.ticks());
-        assertEquals(alphaSequence(initial), alphaSequence(changedSubtitle));
+        assertEquals(alphaSequence(initial.resolve(resources.getJsonUiProgram())), alphaSequence(changedSubtitle.resolve(resources.getJsonUiProgram())));
 
-        final var next = state.update(SetTitlePacket_TitleType.TitleTextObject, title, 0, 0, 0, resources);
+        final var next = state.update(SetTitlePacket_TitleType.TitleTextObject, title, 0, 0, 0, resources, 1);
         assertTrue(next.restart());
         assertEquals(50, next.ticks());
-        assertNotEquals(alphaSequence(initial), alphaSequence(next));
-        assertNull(state.update(SetTitlePacket_TitleType.Times, "", 0, -1, 0, resources));
-        assertEquals(20, state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources).ticks());
+        assertNotEquals(alphaSequence(initial.resolve(resources.getJsonUiProgram())), alphaSequence(next.resolve(resources.getJsonUiProgram())));
+        assertNull(state.update(SetTitlePacket_TitleType.Times, "", 0, -1, 0, resources, 1));
+        assertEquals(20, state.update(SetTitlePacket_TitleType.Title, title, 0, 0, 0, resources, 1).ticks());
     }
 
     private static JsonArray alphaSequence(final NativeHudMessage message) {

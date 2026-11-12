@@ -22,6 +22,7 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.provider.impl.InMemoryResourcePackProvider;
@@ -31,6 +32,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -55,6 +63,44 @@ class ConvertedResourcePackCacheTest {
     Path directory;
 
     @Test
+    void uiIdentityReadsOnlyMetadataFromMemoryAndDiskPacks() throws Exception {
+        final var output = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(output)) {
+            zip.putNextEntry(new ZipEntry("pack.mcmeta"));
+            zip.write(("{\"" + BedrockResourcePackPayloads.METADATA_SECTION + "\":{\"format\":1}}").getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("unrelated.bin"));
+            zip.write(new byte[1024]);
+        }
+        final byte[] bytes = output.toByteArray();
+        // An unsupported compression method in another member must not affect reading pack.mcmeta.
+        final var fields = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        for (int offset = 0; offset < bytes.length - 46; offset++) {
+            if (fields.getInt(offset) == 0x02014B50 && bytes[offset + 46] == 'u') {
+                fields.putShort(offset + 10, (short) 99);
+                break;
+            }
+        }
+        final Path path = this.directory.resolve("accepted.zip");
+        Files.write(path, bytes);
+        final var memoryIndex = ConvertedResourcePackCache.sourceIndex(ConvertedResourcePackCache.describe(bytes, Map.of()));
+        assertEquals(1, memoryIndex.get("format").getAsInt());
+        assertEquals(memoryIndex, ConvertedResourcePackCache.sourceIndex(ConvertedResourcePackCache.describe(path, Map.of())));
+        assertThrows(IOException.class, () -> new ZipContent(bytes));
+    }
+
+    @Test
+    void sourceContextChangesInvalidateCacheEvenOutsideSelectedSubpack() throws Exception {
+        final InMemoryContent source = new InMemoryContent();
+        source.putAll(pack(new UUID(0, 1), new byte[]{1}).content());
+        source.put("subpacks/unselected/future.custom", new byte[]{1});
+        final ResourcePack pack = new ResourcePack(new SubpackContent(source, ""));
+        final String before = ConvertedResourcePackCache.fingerprint(List.of(pack));
+        source.put("subpacks/unselected/future.custom", new byte[]{2});
+        assertNotEquals(before, ConvertedResourcePackCache.fingerprint(List.of(pack)));
+    }
+
+    @Test
     void streamedDiskOutputMatchesMemoryArchiveAndMetadata() throws Exception {
         final byte[] payload = new byte[2 * 1024 * 1024];
         new Random(2193).nextBytes(payload);
@@ -76,7 +122,7 @@ class ConvertedResourcePackCacheTest {
             assertEquals(expected.size(), streamed.size());
             assertEquals(expected.converterData(), streamed.converterData());
             assertNull(streamed.bytes());
-            assertEquals(streamed.sha1(), ConvertedResourcePackCache.describe(streamed.path()).sha1());
+            assertEquals(streamed.sha1(), ConvertedResourcePackCache.describe(streamed.path(), Map.of()).sha1());
         } finally {
             memory.stop();
             disk.stop();
@@ -146,7 +192,7 @@ class ConvertedResourcePackCacheTest {
             assertEquals(metadata, connection.getConverterData());
             assertEquals(metadata, repaired.converterData());
             assertArrayEquals(complete, Files.readAllBytes(repaired.path()));
-            assertEquals(repaired.sha1(), ConvertedResourcePackCache.describe(repaired.path()).sha1());
+            assertEquals(repaired.sha1(), ConvertedResourcePackCache.describe(repaired.path(), Map.of()).sha1());
         } finally {
             replacement.stop();
         }
@@ -321,13 +367,13 @@ class ConvertedResourcePackCacheTest {
         Files.write(secondPath, second.toZip());
 
         assertArrayEquals(Files.readAllBytes(firstPath), Files.readAllBytes(secondPath));
-        assertEquals(ConvertedResourcePackCache.describe(firstPath).sha1(), ConvertedResourcePackCache.describe(secondPath).sha1());
-        assertEquals(ConvertedResourcePackCache.describe(firstPath).id(), ConvertedResourcePackCache.describe(secondPath).id());
-        assertEquals(ConvertedResourcePackCache.describe(firstPath).id(), ConvertedResourcePackCache.describe(first.toZip()).id());
+        assertEquals(ConvertedResourcePackCache.describe(firstPath, Map.of()).sha1(), ConvertedResourcePackCache.describe(secondPath, Map.of()).sha1());
+        assertEquals(ConvertedResourcePackCache.describe(firstPath, Map.of()).id(), ConvertedResourcePackCache.describe(secondPath, Map.of()).id());
+        assertEquals(ConvertedResourcePackCache.describe(firstPath, Map.of()).id(), ConvertedResourcePackCache.describe(first.toZip(), Map.of()).id());
     }
 
     @Test
-    void restoresConverterMetadataAcrossMissesAndSharedMemoryAndDiskHits() {
+    void restoresConverterMetadataAcrossMissesAndSharedMemoryAndDiskHits() throws Exception {
         final Map<String, Object> expected = Map.of("ce_example:actor_default_scale", 2.5F, "ca_example:armor_default", true,
                 "model_missing_entities/example:actor/default_unused", "missing texture textures/unused",
                 "model_missing_item_textures/example:icon/0", "missing texture textures/absent_icon");
@@ -345,6 +391,9 @@ class ConvertedResourcePackCacheTest {
                 final ResourcePackStorage second = new ResourcePackStorage(List.of());
                 final var cached = cache.prepare(second).join();
                 assertEquals(converted.sha1(), cached.sha1());
+                // Converter metadata is backend state; the downloadable pack holds only converted resources.
+                final byte[] archive = converted.bytes() != null ? converted.bytes() : Files.readAllBytes(converted.path());
+                assertTrue(new ZipContent(archive).getFilesDeep("", "").isEmpty());
                 assertEquals(expected, first.getConverterData());
                 assertEquals(expected, second.getConverterData());
                 assertEquals(1, conversions.get());
@@ -369,13 +418,50 @@ class ConvertedResourcePackCacheTest {
     }
 
     @Test
+    void damagedCacheIndexRebuildsInsteadOfServingPackWithoutMetadata() throws Exception {
+        final Map<String, Object> metadata = Map.of("ce_example_scale", 2.5F);
+        final AtomicInteger conversions = new AtomicInteger();
+        final Function<ResourcePackStorage, Content> converter = storage -> {
+            conversions.incrementAndGet();
+            storage.getConverterData().putAll(metadata);
+            final InMemoryContent content = new InMemoryContent();
+            content.put("assets/example/texture", new byte[]{1, 2, 3});
+            return content;
+        };
+        final ConvertedResourcePackCache first = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, converter);
+        final ConvertedResourcePackCache.Pack original;
+        try {
+            original = first.prepare(new ResourcePackStorage(List.of())).join();
+        } finally {
+            first.stop();
+        }
+        try (var files = Files.list(this.directory)) {
+            for (final Path index : files.filter(path -> path.getFileName().toString().endsWith(".converter.json")).toList()) {
+                final String text = Files.readString(index);
+                Files.writeString(index, text.substring(0, text.length() / 2));
+            }
+        }
+        final ConvertedResourcePackCache replacement = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, converter);
+        try {
+            final ResourcePackStorage connection = new ResourcePackStorage(List.of());
+            final var repaired = replacement.prepare(connection).join();
+            assertEquals(2, conversions.get());
+            assertEquals(original.sha1(), repaired.sha1());
+            assertEquals(metadata, connection.getConverterData());
+            assertEquals(metadata, repaired.converterData());
+        } finally {
+            replacement.stop();
+        }
+    }
+
+    @Test
     void rejectsUnsupportedObjectsAndInvalidScalesInConverterMetadata() {
         assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("ce_example_scale", new Object())));
         assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("ce_example_scale", Double.NaN)));
         assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("ce_example_scale", Double.MAX_VALUE)));
         final var manifest = ConverterDataManifest.encode(Map.of("ce_example_scale", 1F));
         manifest.getAsJsonObject("entity_scales").addProperty("ce_example_scale", Double.MAX_VALUE);
-        assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.decode(manifest.toString()));
+        assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.decode(manifest));
         assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("arbitrary_key", true)));
     }
 

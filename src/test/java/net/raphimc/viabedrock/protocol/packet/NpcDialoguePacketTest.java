@@ -42,6 +42,9 @@ import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.NpcDialogueStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.api.resourcepack.ui.NpcEditorState;
+import net.raphimc.viabedrock.api.resourcepack.ui.NpcDialogueUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 
@@ -160,7 +163,13 @@ class NpcDialoguePacketTest {
         storages.put(GameSessionStorage.class, gameSession);
         storages.put(NpcDialogueStorage.class, storage);
         storages.put(InventoryTracker.class, new InventoryTracker(user));
-        storages.put(ResourcePackStorage.class, new ResourcePackStorage(List.of()));
+        final var resources = new ResourcePackStorage(List.of());
+        resources.setLoadedOnJavaClient();
+        resources.setUiContextToken("c".repeat(64));
+        if (nativeClient) {
+            resources.confirmUiContext(new NativeUiContext.Confirmation(6, "c".repeat(64)));
+        }
+        storages.put(ResourcePackStorage.class, resources);
         final var channels = new ChannelStorage();
         if (nativeClient) {
             channels.addChannels(List.of(NativeNpcDialogueMessage.CHANNEL));
@@ -213,8 +222,12 @@ class NpcDialoguePacketTest {
                         packet.get(Types.STRING, 0));
                 final var message = packet.get(NativeNpcDialogueMessage.TYPE, 0);
                 assertEquals(storage.current().responseIdentifier(), message.responseIdentifier());
-                assertNotNull(message.scene());
-                final var document = JsonParser.parseString(message.scene()).getAsJsonObject();
+                assertEquals(6, message.context());
+                assertNotNull(message.inputs());
+                // The frontend resolves the dialogue or editor inputs with its own program.
+                final var inputs = JsonParser.parseString(message.inputs()).getAsJsonObject();
+                final var resolver = new NpcDialogueUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+                final var document = editor ? resolver.resolve(new NpcEditorState(inputs)) : resolver.resolveDialogue(inputs);
                 assertEquals(editor ? 2 : 1, document.get("format").getAsInt());
                 assertEquals(
                         editor ? "Actor editor" : "Core NPC probe",
@@ -280,7 +293,7 @@ class NpcDialoguePacketTest {
             if (nativeClient) {
                 assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD, packet.getPacketType());
                 assertEquals(
-                        new NativeNpcDialogueMessage(identifier, null),
+                        new NativeNpcDialogueMessage(6, identifier, null),
                         packet.get(NativeNpcDialogueMessage.TYPE, 0));
             } else {
                 assertEquals(ClientboundPackets26_3.CLEAR_DIALOG, packet.getPacketType());

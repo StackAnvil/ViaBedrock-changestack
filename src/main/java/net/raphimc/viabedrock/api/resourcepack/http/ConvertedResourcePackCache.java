@@ -18,13 +18,17 @@
 package net.raphimc.viabedrock.api.resourcepack.http;
 
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
-import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
+import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 import net.raphimc.viabedrock.api.util.FileSystemUtil;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
@@ -49,17 +53,17 @@ import java.util.HashMap;
 import java.util.UUID;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.zip.ZipFile;
+
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.logging.Level;
 
 public class ConvertedResourcePackCache {
 
-    private static final int ZIP_FORMAT_VERSION = 1;
+    private static final int ZIP_FORMAT_VERSION = 2;
     private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-offsets-and-forms-17";
     // Advance when the set or format of emitted resources changes independently of converter profiles.
-    private static final int RESOURCE_FORMAT_VERSION = 10;
+    private static final int RESOURCE_FORMAT_VERSION = 12;
 
     private final Path directory;
     private final String conversionVersion;
@@ -80,7 +84,8 @@ public class ConvertedResourcePackCache {
         this(directory, mode, storage -> {
             try {
                 final long start = System.nanoTime();
-                final Content content = ResourcePackRewriter.bedrockToJava(storage);
+                final Content content = storage.getCustomBlockVisuals().isEmpty()
+                        ? ResourcePackRewriter.bedrockToJava(storage) : ResourcePackRewriter.customBlocksToJava(storage);
                 ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Converted resource packs in " + ((System.nanoTime() - start) / 1_000_000L) + "ms");
                 return content;
             } catch (final Exception e) {
@@ -189,26 +194,25 @@ public class ConvertedResourcePackCache {
     private Pack loadOrConvert(final String key, final ResourcePackStorage storage) {
         try {
             Files.createDirectories(this.directory);
-            final Path index = this.directory.resolve(key + ".sha1");
+            // The index is written after its ZIP, so a present index names a complete archive unless the ZIP was damaged.
+            final Path index = this.directory.resolve(key + ConverterDataManifest.SUFFIX);
             if (Files.isRegularFile(index)) {
-                final String expectedSha1 = Files.readString(index);
-                if (expectedSha1.matches("[0-9a-f]{40}")) {
-                    final Path cachedPath = this.directory.resolve(expectedSha1 + ".zip");
+                try {
+                    final ConverterDataManifest.Index cached = ConverterDataManifest.decodeIndex(Files.readString(index));
+                    final Path cachedPath = this.directory.resolve(cached.sha1() + ".zip");
                     if (Files.isRegularFile(cachedPath)) {
-                        try {
-                            final Pack cached = describe(cachedPath);
-                            if (cached.sha1().equals(expectedSha1)) {
-                                return cached;
-                            }
-                        } catch (final IOException | RuntimeException invalid) {
-                            // Rebuild incomplete ZIPs and obsolete or malformed converter metadata.
+                        final Pack pack = describe(cachedPath, cached.converterData());
+                        if (pack.sha1().equals(cached.sha1())) {
+                            return pack;
                         }
                     }
+                } catch (final IOException | RuntimeException invalid) {
+                    // Rebuild incomplete ZIPs and obsolete or malformed cache indexes.
                 }
             }
 
-            final Content content = this.convertContent(storage);
-            final Map<String, Object> metadata = ConverterDataManifest.decode(content.getString(ConverterDataManifest.PATH));
+            final Content content = this.converter.apply(storage);
+            final Map<String, Object> metadata = Map.copyOf(storage.getConverterData());
             final Path temporary = Files.createTempFile(this.directory, "conversion-", ".tmp");
             try {
                 final MessageDigest digest = digest("SHA-1");
@@ -219,8 +223,9 @@ public class ConvertedResourcePackCache {
                 final UUID id = UUID.nameUUIDFromBytes(("ViaBedrock:" + sha1).getBytes(StandardCharsets.UTF_8));
                 final long size = Files.size(temporary);
                 final Path path = this.directory.resolve(sha1 + ".zip");
+                final byte[] entry = ConverterDataManifest.encodeIndex(sha1, metadata);
                 FileSystemUtil.moveAtomically(temporary, path);
-                FileSystemUtil.writeAtomically(index, sha1.getBytes(StandardCharsets.US_ASCII));
+                FileSystemUtil.writeAtomically(index, entry);
                 return new Pack(path, null, size, sha1, id, metadata);
             } finally {
                 Files.deleteIfExists(temporary);
@@ -232,20 +237,14 @@ public class ConvertedResourcePackCache {
 
     private Pack convert(final ResourcePackStorage storage) {
         try {
-            final Content content = this.convertContent(storage);
-            return describe(content.toZip(), ConverterDataManifest.decode(content.getString(ConverterDataManifest.PATH)));
+            final Content content = this.converter.apply(storage);
+            return describe(content.toZip(), storage.getConverterData());
         } catch (final Exception e) {
             throw new CompletionException("Failed to convert resource packs", e);
         }
     }
 
-    private Content convertContent(final ResourcePackStorage storage) {
-        final Content content = this.converter.apply(storage);
-        content.putJson(ConverterDataManifest.PATH, ConverterDataManifest.encode(storage.getConverterData()));
-        return content;
-    }
-
-    static Pack describe(final Path path) throws IOException {
+    static Pack describe(final Path path, final Map<String, Object> converterData) throws IOException {
         final MessageDigest digest = digest("SHA-1");
         try (var input = Files.newInputStream(path)) {
             final byte[] buffer = new byte[64 * 1024];
@@ -256,30 +255,37 @@ public class ConvertedResourcePackCache {
         }
         final String sha1 = HexFormat.of().formatHex(digest.digest());
         final UUID id = UUID.nameUUIDFromBytes(("ViaBedrock:" + sha1).getBytes(StandardCharsets.UTF_8));
-        final Map<String, Object> converterData;
-        try (ZipFile zip = new ZipFile(path.toFile())) {
-            final var entry = zip.getEntry(ConverterDataManifest.PATH);
-            converterData = entry == null ? Map.of() : ConverterDataManifest.decode(new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8));
-        }
         return new Pack(path, null, Files.size(path), sha1, id, converterData);
     }
 
-    private static Pack describe(final byte[] bytes, final Map<String, Object> converterData) {
+    static Pack describe(final byte[] bytes, final Map<String, Object> converterData) {
         final String sha1 = HexFormat.of().formatHex(digest("SHA-1").digest(bytes));
         final UUID id = UUID.nameUUIDFromBytes(("ViaBedrock:" + sha1).getBytes(StandardCharsets.UTF_8));
         return new Pack(null, bytes, bytes.length, sha1, id, converterData);
     }
 
-    static Pack describe(final byte[] bytes) {
-        final String sha1 = HexFormat.of().formatHex(digest("SHA-1").digest(bytes));
-        final UUID id = UUID.nameUUIDFromBytes(("ViaBedrock:" + sha1).getBytes(StandardCharsets.UTF_8));
-        try {
-            final Content content = new ZipContent(bytes);
-            final Map<String, Object> converterData = content.contains(ConverterDataManifest.PATH)
-                    ? ConverterDataManifest.decode(content.getString(ConverterDataManifest.PATH)) : Map.of();
-            return new Pack(null, bytes, bytes.length, sha1, id, converterData);
-        } catch (final IOException e) {
-            throw new CompletionException("Invalid converted resource pack", e);
+    /** The accepted-source index in a converted pack's pack.mcmeta, or null for a pack without nested sources. */
+    public static JsonObject sourceIndex(final Pack pack) throws IOException {
+        // Inspect only the directory and pack.mcmeta; decoding a ZipContent would expand every nested payload.
+        try (var channel = pack.bytes() == null ? null : new SeekableInMemoryByteChannel(pack.bytes());
+             var zip = channel == null ? ZipFile.builder().setPath(pack.path()).get()
+                     : ZipFile.builder().setSeekableByteChannel(channel).get()) {
+            final var entry = zip.getEntry("pack.mcmeta");
+            if (entry == null) {
+                return null;
+            }
+            if (entry.getSize() < 0 || entry.getSize() > BedrockResourcePackPayloads.MAX_METADATA_BYTES) {
+                throw new IOException("Oversized converted pack metadata");
+            }
+            final byte[] metadata;
+            try (var input = zip.getInputStream(entry)) {
+                metadata = input.readNBytes(BedrockResourcePackPayloads.MAX_METADATA_BYTES + 1);
+            }
+            if (metadata.length > BedrockResourcePackPayloads.MAX_METADATA_BYTES || metadata.length != entry.getSize()) {
+                throw new IOException("Invalid converted pack metadata size");
+            }
+            final var root = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8)).getAsJsonObject();
+            return root.has(BedrockResourcePackPayloads.METADATA_SECTION) ? root.getAsJsonObject(BedrockResourcePackPayloads.METADATA_SECTION) : null;
         }
     }
 
@@ -297,12 +303,14 @@ public class ConvertedResourcePackCache {
             writeString(output, conversionVersion);
             for (ResourcePack pack : packs) {
                 writeString(output, pack.key().toString());
-                final List<String> paths = new ArrayList<>(pack.content().getFilesDeep("", ""));
+                final Content source = pack.content() instanceof SubpackContent selected ? selected.source() : pack.content();
+                writeString(output, pack.content() instanceof SubpackContent selected ? selected.selectedSubpack() : "");
+                final List<String> paths = new ArrayList<>(source.getFilesDeep("", ""));
                 paths.sort(String::compareTo);
                 output.writeInt(paths.size());
                 for (String path : paths) {
                     writeString(output, path);
-                    final byte[] bytes = pack.content().get(path);
+                    final byte[] bytes = source.get(path);
                     output.writeInt(bytes.length);
                     output.write(bytes);
                 }
@@ -318,7 +326,8 @@ public class ConvertedResourcePackCache {
     }
 
     private static String fingerprint(final ResourcePackStorage storage, final String conversionVersion) {
-        final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom(), conversionVersion));
+        final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom(), conversionVersion))
+                .append("\nbase-with-block-supplements:1");
         if (!storage.getCustomBlockVisuals().isEmpty()) {
             identity.append("\nshared-custom-block-textures:1");
         }

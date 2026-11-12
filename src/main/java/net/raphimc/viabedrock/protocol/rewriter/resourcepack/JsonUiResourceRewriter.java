@@ -9,11 +9,13 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
-/** Native UI images retain their pixels; UI controls receive isolated Java resource identifiers. */
+/**
+ * Java font definitions for native UI fonts. UI images are not copied: clients resolve them from the accepted Bedrock
+ * packs nested in the same Java pack through {@link net.raphimc.viabedrock.api.resourcepack.ui.UiTextureSources}.
+ */
 public final class JsonUiResourceRewriter implements ResourcePackRewriter.Rewriter {
 
     @Override
@@ -23,12 +25,6 @@ public final class JsonUiResourceRewriter implements ResourcePackRewriter.Rewrit
 
     public static Content convert(final ResourcePackStorage storage) {
         final Content result = new InMemoryContent();
-        for (final var entry : storage.getJsonUiProgram().textures().entrySet()) {
-            if (entry.getKey().endsWith(".png") || entry.getKey().endsWith(".jpg")) {
-                final String identifier = JsonUiProgram.textureId(entry.getKey());
-                result.put("assets/viabedrock/" + identifier.substring("viabedrock:".length()), entry.getValue());
-            }
-        }
         storage.getJsonUiProgram().fontResources().forEach(result::put);
         return result;
     }

@@ -62,7 +62,7 @@ class FormCollectionActivationTest {
     }
 
     @Test
-    void customFormLeavesActionFactoryEmptyAcrossStateChangesAndProgramRoundTrip() {
+    void customFormLeavesActionFactoryEmptyAcrossLocalStateChanges() {
         final JsonObject form = JsonParser.parseString("""
                 {"type":"custom_form","title":"Settings","content":[
                   {"type":"label","text":"Heading"},{"type":"toggle","text":"Enabled","default":false}]}
@@ -71,8 +71,7 @@ class FormCollectionActivationTest {
         assertNotNull(first);
         final JsonArray changed = first.getAsJsonArray("values").deepCopy();
         changed.set(1, JsonParser.parseString("true"));
-        final JsonObject program = first.getAsJsonObject("program");
-        final JsonObject second = ServerFormUi.fromProgram(program).resolve(program.getAsJsonObject("form"), changed, Set.of());
+        final JsonObject second = ui("form_buttons").resolve(form, changed, Set.of());
         assertNotNull(second);
         final List<JsonObject> nodes = nodes(second.getAsJsonObject("root"));
         assertTrue(nodes.stream().filter(node -> node.get("name").getAsString().equals("action"))

@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import com.viaversion.viaversion.libs.gson.JsonElement;
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -30,6 +31,35 @@ public final class UiRetainedBindings {
             return;
         }
         this.controls.put(key, control);
+    }
+
+    /** A snapshot of the retained state, so a frontend resolves the next scene from the same state as the backend. */
+    public JsonObject toJson() {
+        final JsonObject result = new JsonObject();
+        this.controls.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+            final JsonObject control = new JsonObject();
+            control.addProperty("visible", entry.getValue().visible());
+            final JsonObject values = new JsonObject();
+            entry.getValue().values().entrySet().stream().sorted(Map.Entry.comparingByKey())
+                    .forEach(value -> values.add(value.getKey(), value.getValue().deepCopy()));
+            control.add("values", values);
+            result.add(entry.getKey(), control);
+        });
+        return result;
+    }
+
+    public static UiRetainedBindings fromJson(final JsonObject snapshot) {
+        if (snapshot.size() > MAX_CONTROLS) {
+            throw new IllegalArgumentException("Too many retained UI controls");
+        }
+        final UiRetainedBindings result = new UiRetainedBindings();
+        for (final Map.Entry<String, JsonElement> entry : snapshot.entrySet()) {
+            final JsonObject control = entry.getValue().getAsJsonObject();
+            final Map<String, JsonElement> values = new HashMap<>();
+            control.getAsJsonObject("values").entrySet().forEach(value -> values.put(value.getKey(), value.getValue().deepCopy()));
+            result.controls.put(entry.getKey(), new Control(control.getAsJsonPrimitive("visible").getAsBoolean(), values));
+        }
+        return result;
     }
 
     /** The last evaluated visibility and the values of the control's visibility-conditioned bindings. */

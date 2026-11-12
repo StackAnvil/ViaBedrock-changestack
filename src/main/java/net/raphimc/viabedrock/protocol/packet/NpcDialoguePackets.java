@@ -149,7 +149,7 @@ public final class NpcDialoguePackets {
                                         wrapper.user()
                                                 .get(ResourcePackStorage.class)
                                                 .getJsonUiProgram());
-                        final JsonObject nativeScene;
+                        final JsonObject nativeInputs;
                         if (editor) {
                             final var source = new JsonObject();
                             source.addProperty("response_id", session.responseIdentifier());
@@ -179,15 +179,13 @@ public final class NpcDialoguePackets {
                                             .getBooleanValue(AbilitiesIndex.OperatorCommands));
                             // The pinned client is the retail edition, whose editor omits Add URL.
                             source.addProperty("education", false);
-                            nativeScene = resolver.resolve(new NpcEditorState(source));
+                            // The backend validates the scene; the frontend resolves the same inputs itself.
+                            resolver.resolve(new NpcEditorState(source));
+                            nativeInputs = source;
                         } else {
-                            nativeScene =
-                                    resolver.resolve(
-                                            session,
-                                            texts.translate(name),
-                                            texts.translate(dialogue),
-                                            variant,
-                                            appearance);
+                            nativeInputs = NpcDialogueUi.dialogueInputs(session, texts.translate(name),
+                                    texts.translate(dialogue), variant, appearance);
+                            resolver.resolveDialogue(nativeInputs);
                         }
                         wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
                         wrapper.write(
@@ -198,7 +196,7 @@ public final class NpcDialoguePackets {
                         wrapper.write(
                                 NativeNpcDialogueMessage.TYPE,
                                 new NativeNpcDialogueMessage(
-                                        session.responseIdentifier(), nativeScene.toString()));
+                                        nativeContext(wrapper.user()), session.responseIdentifier(), nativeInputs.toString()));
                         if (!editor) {
                             sendRequest(
                                     wrapper,
@@ -414,15 +412,18 @@ public final class NpcDialoguePackets {
             packet.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
             packet.write(Types.STRING, NativeNpcDialogueMessage.CHANNEL);
             packet.write(
-                    NativeNpcDialogueMessage.TYPE, new NativeNpcDialogueMessage(identifier, null));
+                    NativeNpcDialogueMessage.TYPE, new NativeNpcDialogueMessage(nativeContext(packet.user()), identifier, null));
         } else {
             packet.setPacketType(ClientboundPackets26_3.CLEAR_DIALOG);
         }
     }
 
     private static boolean nativeDialogue(final UserConnection user) {
-        final var channels = user.get(ChannelStorage.class);
-        return channels != null && channels.hasChannel(NativeNpcDialogueMessage.CHANNEL);
+        return nativeContext(user) != 0;
+    }
+
+    private static int nativeContext(final UserConnection user) {
+        return ResourcePackStorage.nativeUiContext(user, NativeNpcDialogueMessage.CHANNEL);
     }
 
     public static void writeRequest(

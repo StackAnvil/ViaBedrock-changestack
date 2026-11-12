@@ -35,22 +35,14 @@ public final class PlayerInventoryUi {
         this.workbench = workbench;
     }
 
-    public JsonObject exportProgram(final boolean workbench) {
-        final JsonObject result = HelpUi.exportProgram(this.program, Set.of(host(workbench)), new JsonObject());
-        if (!result.getAsJsonObject("definitions").has(host(workbench))) {
-            throw new IllegalArgumentException("Missing authored player inventory host");
-        }
-        result.getAsJsonObject("translations").addProperty(BundleTooltipUi.EMPTY_DESCRIPTION, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
-        result.addProperty("player_workbench", workbench);
-        return result;
+    /** A player inventory view over a complete program for one family, as its presentation message names it. */
+    public static PlayerInventoryUi forContext(final JsonUiProgram program, final boolean workbench) {
+        return new PlayerInventoryUi(program, workbench);
     }
 
-    public static PlayerInventoryUi fromProgram(final JsonObject program) {
-        final JsonElement family = program.get("player_workbench");
-        if (family == null || !family.isJsonPrimitive() || !family.getAsJsonPrimitive().isBoolean()) {
-            throw new IllegalArgumentException("Missing player inventory program identity");
-        }
-        return new PlayerInventoryUi(JsonUiProgram.fromProgram(program), family.getAsBoolean());
+    /** Whether the accepted program defines the authored player or workbench screen. */
+    public boolean presents(final boolean workbench) {
+        return this.program.defines(host(workbench));
     }
 
     private static String host(final boolean workbench) {

@@ -21,7 +21,6 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.util.GsonUtil;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -35,8 +34,7 @@ class NativePlayerInventoryMessageTest {
     private static NativePlayerInventoryMessage message() {
         final var state = new PlayerInventoryUi.State(false, false, 2, 0, 5, 2, true, "oak", "Recipes", "Crafting",
                 List.of(1, 0, 0, 0), List.of(), "", -1);
-        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
-        return new NativePlayerInventoryMessage(0, 1L << 40, 0, 1L << 48, ui.exportProgram(false).toString(),
+        return new NativePlayerInventoryMessage(1, 0, 1L << 40, 0, 1L << 48,
                 GsonUtil.getGson().toJson(state), Map.of());
     }
 
@@ -51,7 +49,7 @@ class NativePlayerInventoryMessageTest {
             final var decoded = NativePlayerInventoryMessage.TYPE.read(wire);
             assertEquals(value, decoded);
             assertFalse(wire.isReadable());
-            assertTrue(encoded.length < value.program().length() / 2);
+            assertTrue(encoded.length < value.snapshot().length());
             for (final int size : new int[]{1, encoded.length / 2, encoded.length - 1}) {
                 final var truncated = Unpooled.wrappedBuffer(encoded, 0, size);
                 try {
@@ -106,7 +104,7 @@ class NativePlayerInventoryMessageTest {
         output.setAmount(4);
         final var ingredient = stack.copy();
         ingredient.setAmount(1);
-        final var message = new NativePlayerInventoryMessage(0, source.opening(), 2, 1, source.program(), GsonUtil.getGson().toJson(state),
+        final var message = new NativePlayerInventoryMessage(1, 0, source.opening(), 2, 1, GsonUtil.getGson().toJson(state),
                 Map.of(0, stack), Map.of(0, output, 1, ingredient));
         tag.putInt("variant", 29);
         message.items().get(0).setAmount(1);
@@ -135,9 +133,9 @@ class NativePlayerInventoryMessageTest {
         assertTrue(action.belongsTo(message, 0));
         assertFalse(action.belongsTo(message, 1));
         for (final var replacement : List.of(
-                new NativePlayerInventoryMessage(0, message.opening() + 1, 0, message.revision(), message.program(), message.snapshot(), Map.of()),
-                new NativePlayerInventoryMessage(0, message.opening(), 1, message.revision(), message.program(), message.snapshot(), Map.of()),
-                new NativePlayerInventoryMessage(0, message.opening(), 0, message.revision() + 1, message.program(), message.snapshot(), Map.of()))) {
+                new NativePlayerInventoryMessage(1, 0, message.opening() + 1, 0, message.revision(), message.snapshot(), Map.of()),
+                new NativePlayerInventoryMessage(1, 0, message.opening(), 1, message.revision(), message.snapshot(), Map.of()),
+                new NativePlayerInventoryMessage(1, 0, message.opening(), 0, message.revision() + 1, message.snapshot(), Map.of()))) {
             assertFalse(action.belongsTo(replacement, 0));
         }
         final var wire = Unpooled.buffer();
@@ -178,20 +176,15 @@ class NativePlayerInventoryMessageTest {
             if (name.equals("query")) {
                 state.addProperty(name, 1);
             }
-            assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(0, value.opening(), 0, 1,
-                    value.program(), state.toString(), Map.of()));
+            assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(1, 0, value.opening(), 0, 1, state.toString(), Map.of()));
         }
-        assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(0, 0, 1, 1,
-                value.program(), value.snapshot(), Map.of()));
-        assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(0, 1, 1, 1,
-                value.program(), value.snapshot(), Map.of(0, StructuredItem.empty())));
+        assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(1, 0, 0, 1, 1, value.snapshot(), Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(1, 0, 1, 1, 1, value.snapshot(), Map.of(0, StructuredItem.empty())));
         final var preview = new StructuredItem(1, 4, new StructuredDataContainer());
         for (final var slots : List.of(Map.<Integer, Item>of(0, preview, 5, preview), Map.<Integer, Item>of(1, preview))) {
-            assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(0, 1, 1, 1,
-                    value.program(), value.snapshot(), Map.of(), slots));
+            assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(1, 0, 1, 1, 1, value.snapshot(), Map.of(), slots));
         }
-        assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(0, 1, 0, 1,
-                value.program(), value.snapshot(), Map.of(), Map.of(0, preview)));
+        assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(1, 0, 1, 0, 1, value.snapshot(), Map.of(), Map.of(0, preview)));
     }
 
 }

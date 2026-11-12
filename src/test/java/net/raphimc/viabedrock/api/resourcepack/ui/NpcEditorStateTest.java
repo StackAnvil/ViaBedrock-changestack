@@ -149,7 +149,7 @@ class NpcEditorStateTest {
                                                 .get("offsets")
                                                 .getAsString()
                                                 .equals("picker_offsets")));
-        final var local = NpcDialogueUi.fromProgram(initial.getAsJsonObject("program"));
+        final var local = ui;
         state.activate("button.advanced_settings", -1);
         final var advanced = local.resolve(state);
         assertTrue(advanced.getAsJsonArray("missing_templates").isEmpty());

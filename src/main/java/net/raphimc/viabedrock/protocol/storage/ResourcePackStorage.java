@@ -17,15 +17,16 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePackStageCache;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import java.io.IOException;
@@ -38,12 +39,13 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class ResourcePackStorage implements StorableObject {
 
-    private final ResourcePackStageCache conversionStages = new ResourcePackStageCache();
     private final Set<ResourcePack> packStackBottomToTop = Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75F, true));
     private final Set<ResourcePack> packStackTopToBottom = Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75F, false));
     private final Set<ResourcePack> serverPacks = new HashSet<>();
 
     private boolean loadedOnJavaClient;
+    private volatile String uiContextToken;
+    private volatile int uiContextGeneration;
     private volatile Map<Integer, CustomBlockVisual> customBlockVisuals = Map.of();
     private volatile Map<String, Integer> customBlockStateMappings = Map.of();
     private UUID customBlockPackId;
@@ -137,7 +139,7 @@ public class ResourcePackStorage implements StorableObject {
         this.renderControllers = new RenderControllerDefinitions(this);
     }
 
-    /** Uses the converter's resolved order and provenance without adding local vanilla definitions again. */
+    /** Reconstructs actor dependencies only. Complete source context remains available on the archive layers. */
     public static ResourcePackStorage nativeActors(final List<NativeActorLibrary.Layer> layers, final BaseGameVersion baseGameVersion) throws IOException {
         final List<ResourcePack> topToBottom = new ArrayList<>();
         final Set<ResourcePack> servers = new HashSet<>();
@@ -204,18 +206,36 @@ public class ResourcePackStorage implements StorableObject {
         this.customBlockStateMappings = Map.copyOf(states);
     }
 
+    /** The frontend program token for the Java pack advertised for this stack. */
+    public void setUiContextToken(final String token) {
+        this.uiContextToken = token;
+        this.uiContextGeneration = 0;
+    }
+
+    /** Accepts a frontend program only for this stack's advertised pack; another token withdraws native UI inputs. */
+    public boolean confirmUiContext(final NativeUiContext.Confirmation confirmation) {
+        final boolean matches = this.uiContextToken != null && this.uiContextToken.equals(confirmation.token());
+        this.uiContextGeneration = matches ? confirmation.generation() : 0;
+        return matches;
+    }
+
+    /**
+     * The confirmed frontend generation for native UI inputs on a negotiated channel, or 0. Without one, the backend
+     * keeps the vanilla presentation of that UI.
+     */
+    public static int nativeUiContext(final UserConnection user, final String channel) {
+        final ResourcePackStorage resources = user.get(ResourcePackStorage.class);
+        final ChannelStorage channels = user.get(ChannelStorage.class);
+        return resources == null || channels == null || !channels.hasChannel(channel) ? 0 : resources.getUiContextGeneration();
+    }
+
+    /** The confirmed frontend generation that resolves native UI inputs for this stack, or 0. */
+    public int getUiContextGeneration() {
+        return this.isLoadedOnJavaClient() ? this.uiContextGeneration : 0;
+    }
+
     public void setLoadedOnJavaClient() {
         this.loadedOnJavaClient = true;
-    }
-
-    /** Stable outputs shared by the initial and custom-block conversions of this accepted stack. */
-    public ResourcePackStageCache getConversionStages() {
-        return this.conversionStages;
-    }
-
-    @Override
-    public void onRemove() {
-        this.conversionStages.close();
     }
 
     public Map<String, Object> getConverterData() {

@@ -26,16 +26,12 @@ final class UiFonts {
     static final double TTF_DISPLAY_SCALE = 1.5D;
     private static final int MAX_FONTS = 256;
     private static final int MAX_FONT_BYTES = 16 << 20;
-    private String importedBitmapCharacters = "";
     private final UiBitmapFonts bitmaps = new UiBitmapFonts();
     private final Map<String, byte[]> files = new LinkedHashMap<>();
     private final Map<String, String> families = new LinkedHashMap<>();
     private final Map<String, String> aliases = new LinkedHashMap<>();
     private final Map<String, Integer> renderHeights = new LinkedHashMap<>();
-    private final Map<String, String> importedIds = new LinkedHashMap<>();
-    private final Map<String, Double> importedLineHeights = new LinkedHashMap<>();
     private final Map<String, UiFontGlyphs> fileGlyphs = new LinkedHashMap<>();
-    private final Map<String, UiFontGlyphs> importedGlyphs = new LinkedHashMap<>();
 
     void load(final Map<String, byte[]> layer) {
         this.load(layer, true);
@@ -130,7 +126,7 @@ final class UiFonts {
             return null;
         }
         final String path = this.families.get(family);
-        return path != null && metrics(this.files.get(path), this.renderHeights.getOrDefault(family, 64)) != null ? identifier(family) : this.importedIds.get(name);
+        return path != null && metrics(this.files.get(path), this.renderHeights.getOrDefault(family, 64)) != null ? identifier(family) : null;
     }
 
     String id(final String name, final String text) {
@@ -179,50 +175,17 @@ final class UiFonts {
         final String family = this.family(name);
         final String path = family == null ? null : this.families.get(family);
         return path == null || metrics(this.files.get(path), this.renderHeights.getOrDefault(family, 64)) == null
-                ? this.importedGlyphs.get(name)
+                ? null
                 : this.fileGlyphs.computeIfAbsent(path, value -> UiFontGlyphs.read(this.files.get(value)));
-    }
-
-    Map<String, String> glyphCoverage() {
-        final Map<String, String> result = new LinkedHashMap<>();
-        this.ids().keySet().forEach(name -> {
-            final UiFontGlyphs glyphs = this.glyphs(name);
-            if (glyphs != null) {
-                result.put(name, glyphs.encode());
-            }
-        });
-        return Collections.unmodifiableMap(result);
-    }
-
-    void importGlyphCoverage(final JsonObject coverage) {
-        if (coverage.size() > MAX_FONTS) {
-            throw new IllegalArgumentException("Too many UI font coverage entries");
-        }
-        final Map<String, UiFontGlyphs> parsed = new LinkedHashMap<>();
-        coverage.entrySet().forEach(entry -> {
-            if (!this.importedIds.containsKey(entry.getKey()) || !entry.getValue().isJsonPrimitive()
-                    || !entry.getValue().getAsJsonPrimitive().isString()) {
-                throw new IllegalArgumentException("Invalid UI font coverage entry");
-            }
-            parsed.put(entry.getKey(), UiFontGlyphs.decode(entry.getValue().getAsString()));
-        });
-        this.importedGlyphs.putAll(parsed);
     }
 
     String bitmapCharacters() {
         final String characters = this.bitmaps.characters();
-        return characters.isEmpty() ? this.importedBitmapCharacters : characters;
-    }
-
-    void importBitmapCharacters(final String characters) {
-        if (characters.length() > 1024) {
-            throw new IllegalArgumentException("Too many bitmap font characters");
-        }
-        this.importedBitmapCharacters = characters;
+        return characters;
     }
 
     Map<String, String> ids() {
-        final Map<String, String> result = new LinkedHashMap<>(this.importedIds);
+        final Map<String, String> result = new LinkedHashMap<>();
         for (final String name : this.families.keySet()) {
             final String id = this.id(name);
             if (id != null) {
@@ -238,19 +201,6 @@ final class UiFonts {
         return Collections.unmodifiableMap(result);
     }
 
-    void importIds(final JsonObject ids) {
-        if (ids.size() > MAX_FONTS) {
-            throw new IllegalArgumentException("Too many UI fonts");
-        }
-        ids.entrySet().forEach(entry -> {
-            final String id = entry.getValue().getAsString();
-            if (entry.getKey().length() > 256 || !id.matches("viabedrock:server_ui/[a-f0-9]{32}")) {
-                throw new IllegalArgumentException("Invalid UI font identifier");
-            }
-            this.importedIds.put(entry.getKey(), id);
-        });
-    }
-
     Double lineHeight(final String name) {
         final String family = this.family(name);
         final String path = family == null ? null : this.families.get(family);
@@ -258,31 +208,7 @@ final class UiFonts {
         if (metrics != null) {
             return metrics.lineHeight();
         }
-        return this.importedLineHeights.get(name);
-    }
-
-    Map<String, Double> lineHeights() {
-        final Map<String, Double> result = new LinkedHashMap<>(this.importedLineHeights);
-        this.ids().keySet().forEach(name -> {
-            final Double height = this.lineHeight(name);
-            if (height != null) {
-                result.put(name, height);
-            }
-        });
-        return Collections.unmodifiableMap(result);
-    }
-
-    void importLineHeights(final JsonObject heights) {
-        if (heights.size() > MAX_FONTS) {
-            throw new IllegalArgumentException("Too many UI font metrics");
-        }
-        heights.entrySet().forEach(entry -> {
-            final double height = entry.getValue().getAsDouble();
-            if (!this.importedIds.containsKey(entry.getKey()) || !Double.isFinite(height) || height <= 0 || height > 4096) {
-                throw new IllegalArgumentException("Invalid UI font line height");
-            }
-            this.importedLineHeights.put(entry.getKey(), height);
-        });
+        return null;
     }
 
     Map<String, byte[]> bitmapResources() {

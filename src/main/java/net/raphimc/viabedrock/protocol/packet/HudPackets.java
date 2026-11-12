@@ -37,6 +37,7 @@ import net.lenni0451.mcstructs_bedrock.text.components.RootBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -83,8 +84,8 @@ public final class HudPackets {
     }
 
     static void sendNativeScoreboard(final UserConnection user) {
-        if (user.getProtocolInfo().getClientState() != State.PLAY
-                || !user.get(ChannelStorage.class).hasChannel(NativeHudMessage.SCOREBOARD_CHANNEL)) {
+        final int context = ResourcePackStorage.nativeUiContext(user, NativeHudInputs.CHANNEL);
+        if (user.getProtocolInfo().getClientState() != State.PLAY || context == 0) {
             return;
         }
         final ScoreboardTracker tracker = user.get(ScoreboardTracker.class);
@@ -93,32 +94,37 @@ public final class HudPackets {
         final var scene = sidebar == null || rows.size() > ServerFormUi.MAX_BUTTONS ? null : new ScoreboardUi(tracker.sidebarTitle(), rows)
                 .resolve(user.get(ResourcePackStorage.class).getJsonUiProgram());
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
-        packet.write(Types.STRING, NativeHudMessage.SCOREBOARD_CHANNEL);
-        packet.write(NativeHudMessage.TYPE, new NativeHudMessage(scene == null ? "" : scene.toString(), true,
-                NativeHudMessage.ANIMATION_LIFETIME));
+        packet.write(Types.STRING, NativeHudInputs.CHANNEL);
+        packet.write(NativeHudInputs.TYPE, scene == null ? NativeHudInputs.clear(context, NativeHudInputs.Kind.SCOREBOARD)
+                : new NativeHudInputs(context, NativeHudInputs.Kind.SCOREBOARD, NativeHudInputs.scoreboard(tracker.sidebarTitle(), rows).toString(),
+                true, NativeHudMessage.ANIMATION_LIFETIME));
         packet.send(BedrockProtocol.class);
     }
 
     private static void sendNativeRoot(final UserConnection user, final boolean onlyChanged) {
-        if (user.getProtocolInfo().getClientState() != State.PLAY
-                || !user.get(ChannelStorage.class).hasChannel(NativeHudMessage.ROOT_CHANNEL)) {
+        final int context = ResourcePackStorage.nativeUiContext(user, NativeHudInputs.CHANNEL);
+        if (user.getProtocolInfo().getClientState() != State.PLAY || context == 0) {
             return;
         }
         final NativeHudBossBars bossBars = user.get(NativeHudBossBars.class);
         final var bars = bossBars == null ? List.<NativeHudBossBars.Bar>of() : bossBars.bars();
         final NativeHudTitleState titles = user.get(NativeHudTitleState.class);
-        final var root = new HudRootUi(bars.stream().map(NativeHudBossBars.Bar::name).toList(),
-                bars.stream().map(NativeHudBossBars.Bar::progress).toList(),
-                titles == null ? "" : titles.title(), titles == null ? "" : titles.subtitle(),
-                titles == null ? null : titles.rootBindings())
+        final List<String> names = bars.stream().map(NativeHudBossBars.Bar::name).toList();
+        final List<Float> progress = bars.stream().map(NativeHudBossBars.Bar::progress).toList();
+        final String title = titles == null ? "" : titles.title();
+        final String subtitle = titles == null ? "" : titles.subtitle();
+        // The frontend resolves from the retained state this resolution starts from.
+        final var inputs = NativeHudInputs.root(names, progress, title, subtitle, titles == null ? null : titles.rootBindings());
+        final var root = new HudRootUi(names, progress, title, subtitle, titles == null ? null : titles.rootBindings())
                 .resolve(user.get(ResourcePackStorage.class).getJsonUiProgram());
         final String scene = root == null ? "" : root.toString();
         if (bossBars != null && !bossBars.retainRoot(scene) && onlyChanged) {
             return;
         }
         final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
-        packet.write(Types.STRING, NativeHudMessage.ROOT_CHANNEL);
-        packet.write(NativeHudMessage.TYPE, new NativeHudMessage(scene, true, NativeHudMessage.ANIMATION_LIFETIME));
+        packet.write(Types.STRING, NativeHudInputs.CHANNEL);
+        packet.write(NativeHudInputs.TYPE, root == null ? NativeHudInputs.clear(context, NativeHudInputs.Kind.ROOT)
+                : new NativeHudInputs(context, NativeHudInputs.Kind.ROOT, inputs.toString(), true, NativeHudMessage.ANIMATION_LIFETIME));
         packet.send(BedrockProtocol.class);
     }
 
@@ -157,7 +163,7 @@ public final class HudPackets {
             return;
         }
         final JsonUiProgram program = resources.getJsonUiProgram();
-        final boolean nativeHudAvailable = user.get(ChannelStorage.class).hasChannel(NativeHudMessage.ROOT_CHANNEL);
+        final boolean nativeHudAvailable = ResourcePackStorage.nativeUiContext(user, NativeHudInputs.CHANNEL) != 0;
         final EntityTracker entityTracker = user.get(EntityTracker.class);
         for (final NativeHudBossBars.Change change : user.get(NativeHudBossBars.class)
                 .present(nativeHudAvailable, names -> HudRootUi.bossBarVisibility(program, names))) {
@@ -342,25 +348,25 @@ public final class HudPackets {
                 }
 
                 final boolean actionbar = type == SetTitlePacket_TitleType.Actionbar || type == SetTitlePacket_TitleType.ActionbarTextObject;
-                final String nativeChannel = actionbar ? NativeHudMessage.ACTIONBAR_CHANNEL : NativeHudMessage.CHANNEL;
                 final var resources = wrapper.user().get(ResourcePackStorage.class);
-                if (wrapper.user().get(ChannelStorage.class).hasChannel(nativeChannel) && resources.isLoadedOnJavaClient()) {
+                final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.CHANNEL);
+                if (context != 0) {
                     if (actionbar && text.isEmpty()) {
                         wrapper.cancel();
                         return;
                     }
-                    final var hud = actionbar ? wrapper.user().get(NativeHudActionbarState.class).update(type, text, resources)
-                            : wrapper.user().get(NativeHudTitleState.class).update(type, text, fadeInTicks, stayTicks, fadeOutTicks, resources);
+                    final var hud = actionbar ? wrapper.user().get(NativeHudActionbarState.class).update(type, text, resources, context)
+                            : wrapper.user().get(NativeHudTitleState.class).update(type, text, fadeInTicks, stayTicks, fadeOutTicks, resources, context);
                     if (!actionbar) {
                         // Accepted packs can present prefixed titles in persistent root controls instead of the title factory.
                         sendNativeRoot(wrapper.user(), true);
                     }
                     if (hud != null) {
                         final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
-                        payload.write(Types.STRING, nativeChannel);
-                        payload.write(NativeHudMessage.TYPE, hud);
+                        payload.write(Types.STRING, NativeHudInputs.CHANNEL);
+                        payload.write(NativeHudInputs.TYPE, hud);
                         payload.send(BedrockProtocol.class);
-                        if (!hud.scene().isEmpty()) {
+                        if (!hud.inputs().isEmpty()) {
                             wrapper.cancel();
                             return;
                         }

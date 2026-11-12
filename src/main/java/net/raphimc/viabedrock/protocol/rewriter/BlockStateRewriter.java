@@ -224,7 +224,7 @@ public class BlockStateRewriter implements StorableObject {
         final Map<Integer, CustomBlockVisual> visuals = new LinkedHashMap<>();
         final Map<String, Integer> stateMappings = new LinkedHashMap<>();
         final Map<VisualKey, Integer> sharedVisuals = new HashMap<>();
-        final CustomBlockTextures textures = new CustomBlockTextures(storage);
+        final CustomBlockModel.Compiler compiler = new CustomBlockModel.Compiler(storage, new CustomBlockTextures(storage));
         final List<BedrockBlockState> orderedCustomStates = customBlockStates.stream()
                 .sorted(Comparator.comparing(BlockState::toBlockStateString)).toList();
         int exhaustedStates = 0;
@@ -236,7 +236,7 @@ public class BlockStateRewriter implements StorableObject {
                 }
                 // Continue checking shared visuals after capacity is reached.
                 final int carrier = carriers.get(Math.min(visuals.size(), carriers.size() - 1));
-                final CustomBlockVisual visual = CustomBlockModel.compile(storage, textures, customState.toBlockStateString(), carrier, components);
+                final CustomBlockVisual visual = compiler.compile(customState.toBlockStateString(), carrier, components);
                 if (visual != null) {
                     final VisualKey key = new VisualKey(visual.textures(),
                             visual.modelJson().replace("viabedrock:block/custom/slot_" + carrier, "viabedrock:block/custom/slot"),

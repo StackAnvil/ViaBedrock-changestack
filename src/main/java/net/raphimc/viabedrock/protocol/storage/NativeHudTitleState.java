@@ -6,7 +6,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
-import net.raphimc.viabedrock.api.model.NativeHudMessage;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudTitleUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiRetainedBindings;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetTitlePacket_TitleType;
@@ -35,8 +35,9 @@ public final class NativeHudTitleState implements StorableObject {
         return this.rootBindings;
     }
 
-    public NativeHudMessage update(final SetTitlePacket_TitleType type, final String text,
-                                   final int in, final int hold, final int out, final ResourcePackStorage resources) {
+    /** Returns the inputs a frontend resolves, or null when the native title does not change. */
+    public NativeHudInputs update(final SetTitlePacket_TitleType type, final String text,
+                                  final int in, final int hold, final int out, final ResourcePackStorage resources, final int context) {
         final boolean restart;
         switch (type) {
             case Title, TitleTextObject -> {
@@ -72,10 +73,11 @@ public final class NativeHudTitleState implements StorableObject {
                 return null;
             }
             this.nativeTitle = false;
-            return new NativeHudMessage("", false, 0);
+            return NativeHudInputs.clear(context, NativeHudInputs.Kind.TITLE);
         }
         this.nativeTitle = true;
-        return new NativeHudMessage(scene.toString(), restart, this.activeTiming.ticks());
+        return new NativeHudInputs(context, NativeHudInputs.Kind.TITLE, NativeHudInputs.title(this.title, this.subtitle,
+                this.activeTiming.fadeIn, this.activeTiming.stay, this.activeTiming.fadeOut).toString(), restart, this.activeTiming.ticks());
     }
 
     private record Timing(int fadeIn, int stay, int fadeOut) {

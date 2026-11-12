@@ -207,17 +207,12 @@ final class UiBitmapFontsTest {
         assertNull(fonts.id("", "§aA\nB§r"));
         assertNull(fonts.id("", "W" + (char) 1 + "W"));
         assertEquals("viabedrock:unicode", fonts.id("MinecraftTen", "A 日本語"));
-        final UiFonts remote = new UiFonts();
-        remote.importBitmapCharacters(fonts.bitmapCharacters());
-        assertEquals(fonts.id("", "A B ἀ"), remote.id("", "A B ἀ"));
-        assertNull(remote.id("", "A B ÀćŴ жЯ αΩ"));
         // Replacing an atlas changes its own map and invalidates the cached selection.
         final UiFonts singlePage = new UiFonts();
         singlePage.load(Map.of("font/default8.json", metadata(true, null, null), "font/default8.png", atlas));
         assertEquals("viabedrock:unicode", singlePage.id("", "A B α"));
         singlePage.load(Map.of("font/default8.png", atlas));
         assertNull(singlePage.id("", "A B α"));
-        assertThrows(IllegalArgumentException.class, () -> remote.importBitmapCharacters("A".repeat(1025)));
     }
 
     @Test

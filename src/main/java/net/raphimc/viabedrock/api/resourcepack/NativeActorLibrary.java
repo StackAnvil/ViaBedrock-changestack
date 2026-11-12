@@ -7,58 +7,78 @@ package net.raphimc.viabedrock.api.resourcepack;
 
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 
-import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
+import java.util.zip.CRC32;
+import java.util.zip.CheckedInputStream;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 
 /** Native actor resources in resolved pack order, including their server or built-in provenance. */
 public final class NativeActorLibrary {
 
-    public static final String PATH = "assets/viabedrock/actor_library.bin";
     private static final int MAX_PACKS = 4096;
-    private static final List<String> ROOT_PATHS = List.of("manifest.json", "pack_manifest.json", "sounds.json");
-    private static final List<String> EXTENSIONS = List.of(".json", ".material", ".png", ".tga", ".jpg", ".ogg", ".fsb", ".wav", ".lang");
+    private static final int MAX_BYTES = 256 << 20;
+    private static final int MAX_FILE_BYTES = 32 << 20;
+    private static final int MAX_FILES = 32768;
 
-    public static byte[] encode(final BaseGameVersion version, final Collection<ResourcePack> bottomToTop, final Predicate<ResourcePack> server) throws IOException {
-        final List<ResourcePack> packs = List.copyOf(bottomToTop);
-        if (packs.size() > MAX_PACKS) {
-            throw new IOException("Too many native actor packs");
-        }
-        final var bytes = UnsynchronizedByteArrayOutputStream.builder().get();
-        try (DataOutputStream fields = new DataOutputStream(bytes)) {
-            fields.writeInt(2);
-            fields.writeInt(ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
-            fields.writeUTF(version.toString());
-            fields.writeInt(packs.size());
-            for (final ResourcePack pack : packs) {
-                fields.writeByte(server.test(pack) ? 1 : 0);
-            }
-            NativeResourceArchive.write(packs.stream().map(ResourcePack::content).toList(),
-                    NativeActorLibrary::resource, ROOT_PATHS, EXTENSIONS, fields);
-        }
-        return bytes.toByteArray();
-    }
-
-    /** Selects the same bounded resources as encoding, without compressing them for local consumers. */
+    /** Complete source context and the existing actor view, without compression for local consumers. */
     public static List<Layer> resources(final Collection<ResourcePack> bottomToTop, final Predicate<ResourcePack> server) throws IOException {
         final List<ResourcePack> packs = List.copyOf(bottomToTop);
-        final List<Map<String, byte[]>> selected = NativeResourceArchive.select(packs.stream().map(ResourcePack::content).toList(),
-                NativeActorLibrary::resource, ROOT_PATHS, EXTENSIONS);
+        final List<Map<String, byte[]>> sources = NativeResourceArchive.select(packs.stream().map(pack -> source(pack.content())).toList(),
+                ignored -> true, List.of(), List.of(""));
         final List<Layer> layers = new ArrayList<>(packs.size());
         for (int index = 0; index < packs.size(); index++) {
-            layers.add(new Layer(server.test(packs.get(index)), selected.get(index)));
+            final ResourcePack pack = packs.get(index);
+            layers.add(layer(server.test(pack), sources.get(index), selection(pack.content())));
         }
         return List.copyOf(layers);
+    }
+
+    static Content source(final Content content) {
+        return content instanceof SubpackContent selected ? selected.source() : content;
+    }
+
+    static String selection(final Content content) throws IOException {
+        final String selection = content instanceof SubpackContent selected ? selected.selectedSubpack() : "";
+        validateSelection(selection);
+        return selection;
+    }
+
+    private static void validateSelection(final String selection) throws IOException {
+        if (!selection.isEmpty()) {
+            NativeResourceArchive.validatePath(selection, ignored -> true);
+        }
+    }
+
+    static Layer layer(final boolean server, final Map<String, byte[]> source, final String selection) throws IOException {
+        validateSelection(selection);
+        if (selection.isEmpty() && source.keySet().stream().allMatch(path -> !path.startsWith("subpacks/") && resource(path))) {
+            return new Layer(server, source, source, selection);
+        }
+        final Map<String, byte[]> effective = new LinkedHashMap<>();
+        source.forEach((path, bytes) -> {
+            if (!path.startsWith("subpacks/") && resource(path)) {
+                effective.put(path, bytes);
+            }
+        });
+        if (!selection.isEmpty()) {
+            final String prefix = "subpacks/" + selection + '/';
+            source.forEach((path, bytes) -> {
+                if (path.startsWith(prefix) && resource(path.substring(prefix.length()))) {
+                    effective.put(path.substring(prefix.length()), bytes);
+                }
+            });
+        }
+        return new Layer(server, effective, source, selection);
     }
 
     /** Shares effect dependencies while preserving empty layers and excluding actor-only definitions. */
@@ -81,38 +101,53 @@ public final class NativeActorLibrary {
                 || path.endsWith(".png") || path.endsWith(".tga");
     }
 
-    public static Archive decode(final InputStream input) throws IOException {
-        final DataInputStream fields = new DataInputStream(input);
-        if (fields.readInt() != 2 || fields.readInt() != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
-            throw new IOException("Unsupported native actor library");
+    static List<Layer> decodePacks(final List<PackedLayer> packs) throws IOException {
+        if (packs.size() > MAX_PACKS) {
+            throw new IOException("Too many native source packs");
         }
-        final BaseGameVersion version;
-        try {
-            version = BaseGameVersion.parse(fields.readUTF());
-        } catch (final IllegalArgumentException invalid) {
-            throw new IOException("Invalid native resource base game version", invalid);
-        }
-        final int count = fields.readInt();
-        if (count < 0 || count > MAX_PACKS) {
-            throw new IOException("Invalid native actor pack count");
-        }
-        final List<Boolean> servers = new ArrayList<>(count);
-        for (int index = 0; index < count; index++) {
-            final int role = fields.readUnsignedByte();
-            if (role > 1) {
-                throw new IOException("Invalid native actor pack provenance");
+        final List<Layer> layers = new ArrayList<>(packs.size());
+        long encoded = 0;
+        long total = 0;
+        int files = 0;
+        for (final PackedLayer pack : packs) {
+            final byte[] archive = pack.archive();
+            encoded += archive.length;
+            if (encoded > MAX_BYTES) {
+                throw new IOException("Native source archives exceed limits");
             }
-            servers.add(role == 1);
+            NativeResourceArchive.validateSourceDirectory(archive);
+            final Map<String, byte[]> source = new LinkedHashMap<>();
+            try (var channel = new SeekableInMemoryByteChannel(archive);
+                 var zip = ZipFile.builder().setSeekableByteChannel(channel).get()) {
+                final var entries = zip.getEntriesInPhysicalOrder();
+                while (entries.hasMoreElements()) {
+                    final var entry = entries.nextElement();
+                    if (entry.isDirectory()) {
+                        continue;
+                    }
+                    final String path = entry.getName().replace('\\', '/').replaceAll("/{2,}", "/");
+                    NativeResourceArchive.validatePath(path, ignored -> true);
+                    if (++files > MAX_FILES) {
+                        throw new IOException("Too many native source files");
+                    }
+                    final int limit = (int) Math.min(MAX_FILE_BYTES, MAX_BYTES - total);
+                    try (var input = new CheckedInputStream(zip.getInputStream(entry), new CRC32())) {
+                        final byte[] bytes = input.readNBytes(limit + 1);
+                        total += bytes.length;
+                        if (bytes.length > limit || bytes.length != entry.getSize() || input.getChecksum().getValue() != entry.getCrc()) {
+                            throw new IOException("Oversized or corrupt native source file");
+                        }
+                        // ZipContent accepts the final occurrence of a normalized path too.
+                        source.put(path, bytes);
+                    }
+                }
+            }
+            if (!source.containsKey("manifest.json") && !source.containsKey("pack_manifest.json")) {
+                throw new IOException("Missing native source manifest");
+            }
+            layers.add(layer(pack.server(), source, pack.selectedSubpack()));
         }
-        final List<Map<String, byte[]>> packs = NativeResourceArchive.decode(fields, NativeActorLibrary::resource);
-        if (packs.size() != count) {
-            throw new IOException("Mismatched native actor pack indexes");
-        }
-        final List<Layer> layers = new ArrayList<>(count);
-        for (int index = 0; index < count; index++) {
-            layers.add(new Layer(servers.get(index), packs.get(index)));
-        }
-        return new Archive(version, layers);
+        return List.copyOf(layers);
     }
 
     private static boolean resource(final String path) {
@@ -142,10 +177,40 @@ public final class NativeActorLibrary {
         }
     }
 
-    public record Layer(boolean server, Map<String, byte[]> resources) {
+    public record Layer(boolean server, Map<String, byte[]> resources, Map<String, byte[]> sourceResources, String selectedSubpack) {
+        public Layer(final boolean server, final Map<String, byte[]> resources) {
+            this(server, resources, resources, "");
+        }
+
         public Layer {
+            final boolean sameView = resources == sourceResources;
             resources = Map.copyOf(resources);
+            sourceResources = sameView ? resources : Map.copyOf(sourceResources);
+        }
+
+        /**
+         * The selected-subpack view of the complete source, limited to accepted paths. It shares the source arrays,
+         * so consumers that need other files read them here instead of widening the actor view.
+         */
+        public Map<String, byte[]> selectedFiles(final Predicate<String> include) {
+            final Map<String, byte[]> result = new LinkedHashMap<>();
+            this.sourceResources.forEach((path, bytes) -> {
+                if (!path.startsWith("subpacks/") && include.test(path)) {
+                    result.put(path, bytes);
+                }
+            });
+            if (!this.selectedSubpack.isEmpty()) {
+                final String prefix = "subpacks/" + this.selectedSubpack + '/';
+                this.sourceResources.forEach((path, bytes) -> {
+                    if (path.startsWith(prefix) && include.test(path.substring(prefix.length()))) {
+                        result.put(path.substring(prefix.length()), bytes);
+                    }
+                });
+            }
+            return result;
         }
     }
+
+    record PackedLayer(boolean server, String selectedSubpack, byte[] archive) { }
 
 }

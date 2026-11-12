@@ -535,7 +535,6 @@ public final class JoinPackets {
                 finishJoin(user);
             });
         } else {
-            resourcePackStorage.getConversionStages().close();
             if (held != null) {
                 user.remove(WorldPacketBuffer.class);
             }

@@ -265,3 +265,35 @@ if (builtinUi.present) {
         }
     }
 }
+
+// Compile the image preparer separately so resource generation never depends on main resources.
+sourceSets {
+    uiImageGenerator
+}
+
+tasks.named("compileUiImageGeneratorJava") {
+    source("src/main/java/net/raphimc/viabedrock/api/resourcepack/content/TgaImage.java",
+            "src/main/java/net/raphimc/viabedrock/api/resourcepack/content/PreparedUiImages.java",
+            "src/main/java/net/raphimc/viabedrock/api/resourcepack/ui/UiTextureLimits.java")
+}
+
+sourceSets.test.compileClasspath += sourceSets.uiImageGenerator.output
+sourceSets.test.runtimeClasspath += sourceSets.uiImageGenerator.output
+
+def preparedUiSource = providers.gradleProperty("bedrockBuiltinImages")
+if (preparedUiSource.present) {
+    def catalog = layout.buildDirectory.file("generated/ui-images/builtin_ui_images.zip")
+    def preparation = tasks.register("prepareBuiltinUiImages", JavaExec) {
+        classpath = sourceSets.uiImageGenerator.runtimeClasspath
+        mainClass = "net.raphimc.viabedrock.api.resourcepack.content.UiImageGenerator"
+        maxHeapSize = "512m"
+        inputs.file(preparedUiSource)
+        outputs.file(catalog)
+        args(preparedUiSource.get(), catalog.get().asFile.absolutePath)
+    }
+    tasks.named("processResources") {
+        from(preparation) {
+            into "assets/viabedrock"
+        }
+    }
+}

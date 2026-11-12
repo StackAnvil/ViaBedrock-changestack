@@ -51,9 +51,7 @@ public final class ResourcePackZipWriter {
         try (output) {
             final List<Entry> entries = new ArrayList<>();
             for (final String path : content.getFilesDeep("", "").stream().sorted().toList()) {
-                final boolean compressed = path.endsWith(".png") || path.endsWith(".jpg")
-                        || path.endsWith(".jpeg") || path.endsWith(".ogg");
-                entries.add(new Entry(path, content.get(path), content.isStored(path) || compressed));
+                entries.add(new Entry(path, content.get(path), content.isStored(path) || compressedMedia(path)));
             }
             write(entries, output);
         }
@@ -132,10 +130,14 @@ public final class ResourcePackZipWriter {
         }
     }
 
+    private static boolean compressedMedia(final String path) {
+        return path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".ogg");
+    }
+
     /** Entry bytes remain owned by the caller and must not change during the write. */
     public record Entry(String path, byte[] data, boolean stored) {
         public Entry(final String path, final byte[] data) {
-            this(path, data, false);
+            this(path, data, compressedMedia(path));
         }
     }
 

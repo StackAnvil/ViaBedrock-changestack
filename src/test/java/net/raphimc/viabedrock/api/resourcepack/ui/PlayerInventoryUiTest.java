@@ -42,7 +42,6 @@ class PlayerInventoryUiTest {
                     List.of(0, 0, 0, 0), List.of(), "", -1);
             final var view = new PlayerInventoryUi.MenuView(table ? 7 : 0, state, slots, Map.of());
             final var scene = ui.resolve(view, null, tooltip);
-            assertEquals(scene, PlayerInventoryUi.fromProgram(ui.exportProgram(table)).resolve(view, null, tooltip));
             final var controls = nodes(scene.getAsJsonObject("root"));
             final var contents = controls.stream().filter(node -> node.has("bundle_slot")).toList();
             assertFalse(contents.isEmpty());
@@ -73,7 +72,6 @@ class PlayerInventoryUiTest {
                 .filter(node -> node.has("recipe_id")).map(node -> node.get("recipe_id").getAsInt()).collect(Collectors.toSet()));
         assertTrue(visible.stream().filter(node -> node.has("inventory_slot")).map(node -> node.get("inventory_slot").getAsInt())
                 .collect(Collectors.toSet()).containsAll(IntStream.range(9, 45).boxed().toList()));
-        assertEquals(scene, PlayerInventoryUi.fromProgram(ui.exportProgram(false)).resolve(view, windows));
         assertEquals(2000, state.cells().size());
     }
 
@@ -87,8 +85,6 @@ class PlayerInventoryUiTest {
                     List.of(1, 0, 0, 0), List.of(new PlayerInventoryUi.Cell(0, -1, -1, 0, 1, 44, false, false, "", Map.of())), "recipe_book", 0);
             final var view = new PlayerInventoryUi.MenuView(table ? 7 : 0, state, slots, Map.of());
             final var scene = ui.resolve(view);
-            final var replayed = PlayerInventoryUi.fromProgram(ui.exportProgram(table)).resolve(view);
-            assertEquals(scene, replayed);
             final Set<Integer> inventory = new HashSet<>();
             final Set<Integer> recipes = new HashSet<>();
             for (final var node : nodes(scene.getAsJsonObject("root"))) {
@@ -105,12 +101,12 @@ class PlayerInventoryUiTest {
     }
 
     @Test
-    void nativeHelpSelectsTheAuthoredCraftingTopicAndSurvivesProgramTransport() {
+    void nativeHelpSelectsTheAuthoredCraftingTopicAndResolvesFromSources() {
         final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
         final var creativeScene = ui.help(true, 47);
-        assertEquals(creativeScene, PlayerInventoryUi.fromProgram(ui.exportProgram(false)).help(true, 47));
+        assertTrue(nodes(creativeScene.getAsJsonObject("root")).stream().anyMatch(node -> node.has("help_topic")
+                && node.get("help_topic").getAsInt() == 47 && node.get("toggle_state").getAsBoolean()));
         final var scene = ui.help(false, 5);
-        assertEquals(scene, PlayerInventoryUi.fromProgram(ui.exportProgram(false)).help(false, 5));
         final var controls = nodes(scene.getAsJsonObject("root"));
         final var selected = controls.stream().filter(node -> node.has("help_topic") && node.get("toggle_state").getAsBoolean()).toList();
         assertEquals(1, selected.size());
@@ -136,7 +132,6 @@ class PlayerInventoryUiTest {
                 .map(node -> node.get("text").getAsString()).toList();
         assertTrue(labels.contains("Your First Craft"));
         assertTrue(labels.contains("Getting Started"));
-        assertEquals(scene, PlayerInventoryUi.fromProgram(ui.exportProgram(false)).help(false, 5));
     }
 
     private static List<JsonObject> nodes(final JsonObject node) {

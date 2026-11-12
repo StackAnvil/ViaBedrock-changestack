@@ -120,7 +120,7 @@ class JsonUiProgramTest {
             assertEquals(3, properties.get("#quantity").getAsInt());
             assertEquals("First caption", properties.get("#caption").getAsString());
             assertEquals("#item_name", scene.root().get("text_box_name").getAsString());
-            final var replay = JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()));
+            final var replay = ui;
             assertEquals(scene.root(), replay.resolve("example.root", bindings).root());
             bindings.globals.put("#desired_caption", new JsonPrimitive("Updated caption"));
             final var updated = replay.resolve("example.root", bindings).root().getAsJsonObject("property_bag");
@@ -160,7 +160,7 @@ class JsonUiProgramTest {
             assertEquals(JsonParser.parseString("{\"source_first\":" + index + "}"), bag.get("#source_collections"));
             assertFalse(row.getAsJsonArray("children").get(0).getAsJsonObject().has("property_bag"));
         }
-        final var imported = JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()));
+        final var imported = ui;
         assertEquals(scene.root(), imported.resolve("example.root", bindings).root());
     }
 
@@ -202,7 +202,7 @@ class JsonUiProgramTest {
                 """);
         final var program = new ResourcePackStorage(List.of(new ResourcePack(content))).getJsonUiProgram();
         final var scene = program.resolve("font_probe.root", new Bindings());
-        final var imported = JsonUiProgram.fromProgram(program.export(scene.requiredDefinitions(), new JsonObject()));
+        final var imported = program;
         assertEquals(scene.root(), imported.resolve("font_probe.root", new Bindings()).root());
         final var labels = scene.root().getAsJsonArray("children");
         final var nativeLabel = labels.get(0).getAsJsonObject();
@@ -230,7 +230,7 @@ class JsonUiProgramTest {
                 """);
         final var storage = new ResourcePackStorage(List.of(new ResourcePack(content)));
         final var ui = storage.getJsonUiProgram();
-        final var imported = JsonUiProgram.fromProgram(ui.export(Set.of(), new JsonObject()));
+        final var imported = ui;
         for (final var program : List.of(ui, imported)) {
             assertEquals("#ff5454", program.textComponent("§cRed").getAsJsonObject().get("color").getAsString());
             assertEquals("#c5c5c5", program.textComponent("§7Grey").getAsJsonObject().get("color").getAsString());
@@ -297,7 +297,6 @@ class JsonUiProgramTest {
         assertTrue(node.get("disabled_filter_visible").getAsBoolean());
         assertEquals(.63F, node.get("filtered_light_multiplier").getAsFloat());
         assertEquals(.7F, node.get("alpha").getAsFloat());
-        assertEquals(node, JsonUiProgram.fromProgram(ui.export(Set.of("example.root"), new JsonObject())).resolve("example.root", bindings).root());
     }
 
     @Test
@@ -361,9 +360,7 @@ class JsonUiProgramTest {
         final var bindings = new Bindings();
         final var first = ui.resolve("example.root", bindings);
         assertEquals(1, bindings.collectionReads.get("first"));
-        final var program = ui.export(first.requiredDefinitions(), new JsonObject());
-        assertFalse(program.has("form"));
-        final var replay = JsonUiProgram.fromProgram(program).resolve("example.root", new Bindings());
+        final var replay = ui.resolve("example.root", new Bindings());
         assertEquals(first.root(), replay.root());
         assertEquals(2, replay.root().getAsJsonArray("children").size());
         assertEquals("first-1", replay.root().getAsJsonArray("children").get(1).getAsJsonObject().get("text").getAsString());
@@ -378,7 +375,7 @@ class JsonUiProgramTest {
                  "first":{"type":"button","size":[10,20]},
                  "second":{"type":"button","size":[30,40]}}
                 """);
-        final var exported = JsonUiProgram.fromProgram(ui.export(java.util.Set.of("example.root"), new JsonObject()));
+        final var exported = ui;
         for (final String title : List.of("First", "Second")) {
             final var bindings = new Bindings();
             bindings.globals().put("$container_title", new JsonPrimitive(title));
@@ -449,8 +446,6 @@ class JsonUiProgramTest {
         assertEquals("image", icon.get("type").getAsString());
         assertEquals(JsonUiProgram.textureId("textures/ui/upper"), icon.get("texture").getAsString());
         assertEquals(16, icon.getAsJsonArray("size").get(0).getAsInt());
-        assertEquals(scene.root(), JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()))
-                .resolve("example.root", new Bindings()).root());
     }
 
     @Test
@@ -463,8 +458,6 @@ class JsonUiProgramTest {
         assertEquals(80, scene.root().getAsJsonArray("size").get(0).getAsInt());
         assertEquals("Ready", scene.root().getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
         assertEquals(Set.of("example.root"), scene.requiredDefinitions());
-        assertEquals(scene.root(), JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()))
-                .resolve("example.root", new Bindings()).root());
     }
 
     @Test
@@ -479,8 +472,6 @@ class JsonUiProgramTest {
             assertEquals(expected.getValue(), scene.root().get("alpha").getAsDouble());
             assertEquals(80, scene.root().getAsJsonArray("size").get(0).getAsInt());
             assertEquals(Set.of("example.first", "example.second", "example.third"), scene.requiredDefinitions());
-            assertEquals(scene.root(), JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()))
-                    .resolve(name, new Bindings()).root());
         }
     }
 
@@ -495,16 +486,12 @@ class JsonUiProgramTest {
         final var scene = ui.resolve("example.third", new Bindings());
         assertFalse(scene.root().has("text"));
         assertEquals(Set.of("example.first", "example.second", "example.third"), scene.requiredDefinitions());
-        assertEquals(scene.root(), JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()))
-                .resolve("example.third", new Bindings()).root());
         final var reversed = program("""
                 {"namespace":"example","third@second":{},"second@first":{"text":null},
                  "first@absent":{"type":"label","text":"Inherited"}}
                 """);
         final var forward = reversed.resolve("example.third", new Bindings());
         assertEquals("Inherited", forward.root().get("text").getAsString());
-        assertEquals(forward.root(), JsonUiProgram.fromProgram(reversed.export(forward.requiredDefinitions(), new JsonObject()))
-                .resolve("example.third", new Bindings()).root());
     }
 
     @Test
@@ -526,8 +513,6 @@ class JsonUiProgramTest {
         final var scene = ui.resolve(root, new Bindings());
         assertEquals("Inherited", scene.root().get("text").getAsString());
         assertEquals(97, scene.requiredDefinitions().size());
-        assertEquals(scene.root(), JsonUiProgram.fromProgram(ui.export(scene.requiredDefinitions(), new JsonObject()))
-                .resolve(root, new Bindings()).root());
         final var recursive = program("""
                 {"namespace":"example","root":{"type":"panel","controls":[{"child@example.root":{}}]}}
                 """);
@@ -595,7 +580,7 @@ class JsonUiProgramTest {
         assertEquals(0.75F, right.get("alpha").getAsFloat());
         assertEquals(JsonParser.parseString("[17,9]"), left.get("size"));
         assertEquals(left.get("size"), right.get("size"));
-        final var exported = JsonUiProgram.fromProgram(ui.export(resolved.requiredDefinitions(), new JsonObject()));
+        final var exported = ui;
         assertEquals(resolved.root(), exported.resolve("example.root", new Bindings()).root());
         final var untouched = ui.resolve("example.group", new Bindings()).root().getAsJsonArray("children").get(0).getAsJsonObject();
         assertEquals(1F, untouched.get("alpha").getAsFloat());
@@ -630,7 +615,7 @@ class JsonUiProgramTest {
         final var leaf = resolved.root().getAsJsonArray("children").get(0).getAsJsonObject()
                 .getAsJsonArray("children").get(0).getAsJsonObject();
         assertEquals(0.8F, leaf.get("alpha").getAsFloat());
-        final var exported = JsonUiProgram.fromProgram(ui.export(resolved.requiredDefinitions(), new JsonObject()));
+        final var exported = ui;
         assertEquals(resolved.root(), exported.resolve("example.root", new Bindings()).root());
     }
 
@@ -659,7 +644,7 @@ class JsonUiProgramTest {
             }
         }
         assertFalse(bindings.collectionReads.containsKey("local_rows"));
-        final var exported = JsonUiProgram.fromProgram(ui.export(resolved.requiredDefinitions(), new JsonObject()));
+        final var exported = ui;
         assertEquals(resolved.root(), exported.resolve("example.root", new Bindings()).root());
     }
 
@@ -722,7 +707,7 @@ class JsonUiProgramTest {
         assertEquals(2, rows.size());
         assertEquals(0, rows.get(0).getAsJsonObject().getAsJsonArray("offset").get(0).getAsInt());
         assertEquals(2, rows.get(1).getAsJsonObject().getAsJsonArray("offset").get(0).getAsInt());
-        final var imported = JsonUiProgram.fromProgram(ui.export(resolved.requiredDefinitions(), new JsonObject()));
+        final var imported = ui;
         assertEquals(resolved.root(), imported.resolve("example.root", new Bindings()).root());
     }
 
@@ -789,7 +774,7 @@ class JsonUiProgramTest {
         assertEquals(JsonParser.parseString("[4,5]"), children.get(0).getAsJsonObject().get("offset"));
         assertEquals(JsonParser.parseString("[0,-16]"), children.get(1).getAsJsonObject().get("offset"));
         assertEquals("outside", controls.get(1).getAsJsonObject().get("text").getAsString());
-        final var imported = JsonUiProgram.fromProgram(ui.export(resolved.requiredDefinitions(), new JsonObject()));
+        final var imported = ui;
         assertEquals(resolved.root(), imported.resolve("example.root", bindings).root());
     }
 

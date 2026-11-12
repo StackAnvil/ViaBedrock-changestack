@@ -53,18 +53,18 @@ final class HudActionbarUiTest {
         final var actionbar = new NativeHudActionbarState();
         final var title = new NativeHudTitleState();
         final String text = UUID.randomUUID().toString();
-        title.update(SetTitlePacket_TitleType.Times, "", 0, 200, 0, resources);
-        assertEquals(200, title.update(SetTitlePacket_TitleType.Title, text, 0, 0, 0, resources).ticks());
-        final var first = actionbar.update(SetTitlePacket_TitleType.Actionbar, text, resources);
+        title.update(SetTitlePacket_TitleType.Times, "", 0, 200, 0, resources, 1);
+        assertEquals(200, title.update(SetTitlePacket_TitleType.Title, text, 0, 0, 0, resources, 1).ticks());
+        final var first = actionbar.update(SetTitlePacket_TitleType.Actionbar, text, resources, 1);
         assertTrue(first.restart());
         assertEquals(NativeHudMessage.ANIMATION_LIFETIME, first.ticks());
         for (final var type : List.of(SetTitlePacket_TitleType.Times, SetTitlePacket_TitleType.Clear, SetTitlePacket_TitleType.Reset)) {
-            assertNull(actionbar.update(type, "", resources));
+            assertNull(actionbar.update(type, "", resources, 1));
         }
-        assertEquals(200, title.update(SetTitlePacket_TitleType.Subtitle, text, 0, 0, 0, resources).ticks());
-        assertEquals(NativeHudMessage.ANIMATION_LIFETIME, actionbar.update(SetTitlePacket_TitleType.ActionbarTextObject, text, resources).ticks());
-        assertNull(actionbar.update(SetTitlePacket_TitleType.Actionbar, "", resources));
-        assertNull(actionbar.update(SetTitlePacket_TitleType.Actionbar, "", resources));
+        assertEquals(200, title.update(SetTitlePacket_TitleType.Subtitle, text, 0, 0, 0, resources, 1).ticks());
+        assertEquals(NativeHudMessage.ANIMATION_LIFETIME, actionbar.update(SetTitlePacket_TitleType.ActionbarTextObject, text, resources, 1).ticks());
+        assertNull(actionbar.update(SetTitlePacket_TitleType.Actionbar, "", resources, 1));
+        assertNull(actionbar.update(SetTitlePacket_TitleType.Actionbar, "", resources, 1));
     }
 
     @Test
@@ -86,16 +86,16 @@ final class HudActionbarUiTest {
             }
         };
         final var state = new NativeHudActionbarState();
-        final var message = state.update(SetTitlePacket_TitleType.Actionbar, text, resources);
+        final var message = state.update(SetTitlePacket_TitleType.Actionbar, text, resources, 1);
         assertNotNull(message);
-        final var root = JsonParser.parseString(message.scene()).getAsJsonObject().getAsJsonObject("root");
+        final var root = JsonParser.parseString(message.resolve(resources.getJsonUiProgram()).scene()).getAsJsonObject().getAsJsonObject("root");
         assertEquals(1, root.getAsJsonArray("children").size());
         final var host = root.getAsJsonArray("children").get(0).getAsJsonObject();
         assertEquals(9, host.getAsJsonArray("offset").get(1).getAsInt());
         assertEquals(text, host.getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
         resources.missing = true;
-        assertTrue(state.update(SetTitlePacket_TitleType.Actionbar, text, resources).scene().isEmpty());
-        assertNull(state.update(SetTitlePacket_TitleType.Actionbar, text, resources));
+        assertTrue(state.update(SetTitlePacket_TitleType.Actionbar, text, resources, 1).inputs().isEmpty());
+        assertNull(state.update(SetTitlePacket_TitleType.Actionbar, text, resources, 1));
     }
 
     private static void collect(final JsonObject node, final List<JsonObject> nodes) {

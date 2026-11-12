@@ -6,23 +6,13 @@
 package net.raphimc.viabedrock.api.resourcepack;
 
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.UUID;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -46,8 +36,7 @@ class NativeActorLibraryTest {
         final ResourcePack lower = new ResourcePack(builtin);
         final ResourcePack actor = new ResourcePack(definition);
         final ResourcePack upper = new ResourcePack(overlay);
-        final byte[] encoded = NativeActorLibrary.encode(BaseGameVersion.CURRENT, List.of(lower, actor, upper), pack -> pack != lower);
-        final var layers = NativeActorLibrary.decode(new ByteArrayInputStream(encoded)).layers();
+        final var layers = NativeActorLibrary.resources(List.of(lower, actor, upper), pack -> pack != lower);
         assertEquals(List.of(false, true, true), layers.stream().map(NativeActorLibrary.Layer::server).toList());
         assertEquals(1, layers.get(0).resources().size());
         assertEquals(14, layers.get(1).resources().size());
@@ -55,7 +44,6 @@ class NativeActorLibraryTest {
         assertArrayEquals(new byte[]{8}, layers.get(2).resources().get("textures/actor.png"));
         assertArrayEquals(new byte[]{9}, layers.get(2).resources().get("textures/builtin.jpg"));
         assertFalse(layers.get(1).resources().containsKey("scripts/private.js"));
-        assertArrayEquals(encoded, NativeActorLibrary.encode(BaseGameVersion.CURRENT, List.of(lower, actor, upper), pack -> pack != lower));
         assertThrows(UnsupportedOperationException.class, () -> layers.get(1).resources().clear());
     }
 
@@ -74,44 +62,16 @@ class NativeActorLibraryTest {
         definitions.put("animations/a.json", new byte[]{44});
         textures.put("textures/a.png", new byte[]{45});
         final List<ResourcePack> packs = List.of(new ResourcePack(empty), new ResourcePack(definitions), new ResourcePack(textures));
-        final var local = NativeActorLibrary.effects(NativeActorLibrary.resources(packs, pack -> pack != packs.get(0)));
-        final var decoded = NativeActorLibrary.effects(NativeActorLibrary.decode(new ByteArrayInputStream(
-                NativeActorLibrary.encode(BaseGameVersion.CURRENT, packs, pack -> pack != packs.get(0)))).layers());
+        final var decoded = NativeActorLibrary.effects(NativeActorLibrary.resources(packs, pack -> pack != packs.get(0)));
         assertEquals(3, decoded.size());
         assertTrue(decoded.get(0).isEmpty());
         assertEquals(paths.size(), decoded.get(1).size());
         for (final String path : paths) {
             assertArrayEquals(definitions.get(path), decoded.get(1).get(path));
-            assertArrayEquals(local.get(1).get(path), decoded.get(1).get(path));
         }
         assertEquals(1, decoded.get(2).size());
         assertArrayEquals(new byte[]{45}, decoded.get(2).get("textures/a.png"));
         assertThrows(UnsupportedOperationException.class, () -> decoded.get(1).clear());
-    }
-
-    @Test
-    void largeFramedArchivesPreserveProvenanceAndBytesAcrossBufferGrowth() throws Exception {
-        final InMemoryContent lower = content(1);
-        final InMemoryContent empty = content(2);
-        final InMemoryContent upper = content(3);
-        final byte[] data = new byte[3 * 1024 * 1024];
-        new Random(2193).nextBytes(data);
-        lower.put("textures/a.png", data);
-        lower.put("textures/b.png", new byte[data.length]);
-        upper.put("textures/a.png", data.clone());
-        final List<ResourcePack> packs = List.of(new ResourcePack(lower), new ResourcePack(empty), new ResourcePack(upper));
-        final byte[] archive = NativeActorLibrary.encode(BaseGameVersion.CURRENT, packs, pack -> pack == packs.get(2));
-        assertTrue(archive.length > 4 * 1024 * 1024);
-        final var layers = NativeActorLibrary.decode(new ByteArrayInputStream(archive)).layers();
-        assertEquals(List.of(false, false, true), layers.stream().map(NativeActorLibrary.Layer::server).toList());
-        for (int index = 0; index < packs.size(); index++) {
-            final var expected = packs.get(index).content();
-            assertEquals(expected.getFilesDeep("", "").size(), layers.get(index).resources().size());
-            for (final String path : expected.getFilesDeep("", "")) {
-                assertArrayEquals(expected.get(path), layers.get(index).resources().get(path));
-            }
-        }
-        assertArrayEquals(archive, NativeActorLibrary.encode(BaseGameVersion.CURRENT, packs, pack -> pack == packs.get(2)));
     }
 
     @Test
@@ -122,7 +82,7 @@ class NativeActorLibraryTest {
         overlay.putString("entity/player.json", "{\"format_version\":\"1.10.0\",\"minecraft:client_entity\":{\"description\":{\"identifier\":\"minecraft:player\",\"textures\":{\"default\":\"textures/upper\"}}}}");
         final ResourcePack lower = new ResourcePack(builtin);
         final ResourcePack upper = new ResourcePack(overlay);
-        final var layers = NativeActorLibrary.decode(new ByteArrayInputStream(NativeActorLibrary.encode(BaseGameVersion.CURRENT, List.of(lower, upper), pack -> pack == upper))).layers();
+        final var layers = NativeActorLibrary.resources(List.of(lower, upper), pack -> pack == upper);
         final var storage = ResourcePackStorage.nativeActors(layers, BaseGameVersion.CURRENT);
         final var packs = List.copyOf(storage.getPackStackTopToBottom());
         assertEquals(List.of(upper.key(), lower.key()), packs.stream().map(ResourcePack::key).toList());
@@ -138,58 +98,10 @@ class NativeActorLibraryTest {
         assertThrows(IOException.class, () -> ResourcePackStorage.nativeActors(List.of(new NativeActorLibrary.Layer(true, Map.of())), BaseGameVersion.CURRENT));
     }
 
-    @Test
-    void rejectsMalformedHeadersRolesArchiveIndexesAndResourcePaths() throws Exception {
-        final ResourcePack pack = new ResourcePack(content(1));
-        final byte[] valid = NativeActorLibrary.encode(BaseGameVersion.CURRENT, List.of(pack), ignored -> true);
-        final var header = new DataInputStream(new ByteArrayInputStream(valid));
-        header.readInt();
-        header.readInt();
-        final int versionOffset = valid.length - header.available();
-        header.readUTF();
-        final int countOffset = valid.length - header.available();
-        final int roleOffset = countOffset + Integer.BYTES;
-        for (final int offset : List.of(0, 4, versionOffset, versionOffset + Short.BYTES, countOffset, roleOffset)) {
-            final byte[] invalid = valid.clone();
-            invalid[offset] = 127;
-            assertThrows(IOException.class, () -> NativeActorLibrary.decode(new ByteArrayInputStream(invalid)).layers());
-        }
-        for (int size = 0; size <= roleOffset + 1; size++) {
-            final byte[] truncated = Arrays.copyOf(valid, size);
-            assertThrows(IOException.class, () -> NativeActorLibrary.decode(new ByteArrayInputStream(truncated)).layers());
-        }
-        for (final String path : List.of("1/entity/actor.json", "0/textures/../actor.png", "0/textures//actor.png", "0/scripts/private.js")) {
-            assertThrows(IOException.class, () -> decode(1, path));
-        }
-        assertThrows(IOException.class, () -> decode(0, "0/entity/actor.json"));
-        final InMemoryContent escaping = content(2);
-        escaping.put("textures/../actor.png", new byte[]{1});
-        assertThrows(IOException.class, () -> NativeActorLibrary.encode(BaseGameVersion.CURRENT, List.of(new ResourcePack(escaping)), ignored -> true));
-    }
-
     private static InMemoryContent content(final long id) {
         final InMemoryContent content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"Actor test\",\"uuid\":\"" + new UUID(0, id) + "\",\"version\":[1,0,0]}}");
         return content;
-    }
-
-    private static void decode(final int innerCount, final String path) throws IOException {
-        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        final DataOutputStream fields = new DataOutputStream(bytes);
-        fields.writeInt(2);
-        fields.writeInt(ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
-        fields.writeUTF(BaseGameVersion.CURRENT.toString());
-        fields.writeInt(1);
-        fields.writeByte(1);
-        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
-            zip.putNextEntry(new ZipEntry("header"));
-            zip.write(ByteBuffer.allocate(12).putInt(1).putInt(ProtocolConstants.BEDROCK_PROTOCOL_VERSION).putInt(innerCount).array());
-            zip.closeEntry();
-            zip.putNextEntry(new ZipEntry(path));
-            zip.write(1);
-            zip.closeEntry();
-        }
-        NativeActorLibrary.decode(new ByteArrayInputStream(bytes.toByteArray())).layers();
     }
 
 }

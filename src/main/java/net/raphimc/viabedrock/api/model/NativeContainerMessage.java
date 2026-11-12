@@ -11,25 +11,26 @@ import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
 
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * Presentation for an existing Java menu; ordinary inventory packets retain item authority. A logical family also
+ * Presentation inputs for an existing Java menu, resolved with the confirmed UI program; ordinary inventory packets retain item authority. A logical family also
  * carries its container size, and {@link NativeContainerItems} carries the slots that the Java menu cannot hold.
  */
-public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind kind, String conditionTitle, String program,
+public record NativeContainerMessage(int context, int menuId, long sequence, ContainerUi.Kind kind, String conditionTitle,
+                                     boolean localizeTitle, boolean nativeActions, boolean awaitingContents,
                                      List<Integer> data, int containerSlots) {
 
-    public static final String CHANNEL = "viabedrock:native_container";
-    public static final String CURRENT_CHANNEL = "viabedrock:native_container_v2";
-    public static final String FAMILIES_CHANNEL = "viabedrock:native_container_v3";
-    public static final String WORKSTATIONS_CHANNEL = "viabedrock:native_container_v4";
+    public static final String CHANNEL = "viabedrock:native_container_inputs_v1";
+    public static final String CURRENT_CHANNEL = "viabedrock:native_container_inputs_v2";
+    public static final String FAMILIES_CHANNEL = "viabedrock:native_container_inputs_v3";
+    public static final String WORKSTATIONS_CHANNEL = "viabedrock:native_container_inputs_v4";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int MAX_TITLE_BYTES = 8192;
-    private static final int HEADER_RESERVE = 64;
     public static final Type<NativeContainerMessage> TYPE = codec(1);
     public static final Type<NativeContainerMessage> CURRENT_TYPE = codec(2);
 
@@ -47,27 +48,32 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
                                 != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                     throw new IllegalArgumentException("Unsupported native container message");
                 }
+                final int context = Types.VAR_INT.readPrimitive(buffer);
                 final int menuId = Types.VAR_INT.readPrimitive(buffer);
                 final long sequence = Types.VAR_LONG.readPrimitive(buffer);
                 final ContainerUi.Kind kind = ContainerUi.Kind.fromWireId(buffer.readUnsignedByte());
                 requireFamily(format, kind);
                 final int containerSlots = kind.logical() ? Types.VAR_INT.readPrimitive(buffer) : kind.containerSlots();
                 final String title = readString(buffer, MAX_TITLE_BYTES);
-                final String program = readString(buffer, MAX_PAYLOAD_BYTES - HEADER_RESERVE);
+                final int flags = buffer.readUnsignedByte();
+                if ((flags & ~7) != 0) {
+                    throw new IllegalArgumentException("Unknown native container flags");
+                }
                 final List<Integer> data = format >= 4 ? NativeContainerData.readData(buffer, kind) : List.of();
                 if (buffer.isReadable()) {
                     throw new IllegalArgumentException("Trailing native container data");
                 }
-                return new NativeContainerMessage(menuId, sequence, kind, title, program, data, containerSlots);
+                return new NativeContainerMessage(context, menuId, sequence, kind, title, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
+                        data, containerSlots);
             }
 
             @Override
             public void write(final ByteBuf buffer, final NativeContainerMessage value) {
                 requireFamily(format, value.kind);
                 final byte[] title = value.conditionTitle.getBytes(StandardCharsets.UTF_8);
-                final byte[] program = value.program.getBytes(StandardCharsets.UTF_8);
                 Types.VAR_INT.writePrimitive(buffer, format);
                 Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
+                Types.VAR_INT.writePrimitive(buffer, value.context);
                 Types.VAR_INT.writePrimitive(buffer, value.menuId);
                 Types.VAR_LONG.writePrimitive(buffer, value.sequence);
                 buffer.writeByte(value.kind.wireId());
@@ -75,7 +81,7 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
                     Types.VAR_INT.writePrimitive(buffer, value.containerSlots);
                 }
                 writeString(buffer, title);
-                writeString(buffer, program);
+                buffer.writeByte((value.localizeTitle ? 1 : 0) | (value.nativeActions ? 2 : 0) | (value.awaitingContents ? 4 : 0));
                 if (format >= 4) {
                     NativeContainerData.writeData(buffer, value.data);
                 }
@@ -83,24 +89,21 @@ public record NativeContainerMessage(int menuId, long sequence, ContainerUi.Kind
         };
     }
 
-    public NativeContainerMessage(final int menuId, final long sequence, final ContainerUi.Kind kind, final String conditionTitle,
-                                  final String program, final List<Integer> data) {
-        this(menuId, sequence, kind, conditionTitle, program, data, kind == null ? 0 : kind.containerSlots());
-    }
-
     public NativeContainerMessage {
-        if (menuId < 0 || menuId > 255 || sequence <= 0 || kind == null || conditionTitle == null || program == null) {
+        if (context < 1 || menuId < 0 || menuId > 255 || sequence <= 0 || kind == null || conditionTitle == null) {
             throw new IllegalArgumentException("Invalid native container identity");
         }
         kind.validateContainerSlots(containerSlots);
         data = List.copyOf(data);
         kind.validateData(data);
-        final int titleBytes = conditionTitle.getBytes(StandardCharsets.UTF_8).length;
-        final int programBytes = program.getBytes(StandardCharsets.UTF_8).length;
-        if (titleBytes > MAX_TITLE_BYTES || programBytes > MAX_PAYLOAD_BYTES - HEADER_RESERVE - titleBytes) {
-            throw new IllegalArgumentException(
-                    "Native container program exceeds the payload limit");
+        if (conditionTitle.getBytes(StandardCharsets.UTF_8).length > MAX_TITLE_BYTES) {
+            throw new IllegalArgumentException("Native container title exceeds the payload limit");
         }
+    }
+
+    /** The container view that a confirmed program resolves for this message. */
+    public ContainerUi ui(final JsonUiProgram program) {
+        return ContainerUi.forContext(program, new ContainerUi.Title(this.conditionTitle, this.localizeTitle), this.nativeActions);
     }
 
     private static void requireFamily(final int format, final ContainerUi.Kind kind) {

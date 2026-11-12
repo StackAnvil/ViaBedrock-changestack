@@ -9,20 +9,45 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
-/** Explicit cache schema for converted model scales, readiness, and unresolved assets. */
+/**
+ * Backend-only disk cache index for one conversion key. It names the content-addressed ZIP and holds the converted
+ * model scales, readiness, and unresolved assets that the backend needs. Java clients never receive this metadata.
+ */
 final class ConverterDataManifest {
 
-    static final String PATH = "viabedrock.converter.json";
+    static final String SUFFIX = ".converter.json";
+    private static final int VERSION = 1;
+    private static final Pattern SHA1 = Pattern.compile("[0-9a-f]{40}");
 
     private ConverterDataManifest() {
     }
 
+    static byte[] encodeIndex(final String sha1, final Map<String, Object> data) {
+        if (!SHA1.matcher(sha1).matches()) {
+            throw new IllegalArgumentException("Invalid converted pack digest");
+        }
+        final JsonObject manifest = encode(data);
+        manifest.addProperty("sha1", sha1);
+        return manifest.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    static Index decodeIndex(final String source) {
+        final JsonObject manifest = JsonParser.parseString(source).getAsJsonObject();
+        final String sha1 = manifest.get("sha1").getAsString();
+        if (!SHA1.matcher(sha1).matches()) {
+            throw new IllegalArgumentException("Invalid converted pack digest");
+        }
+        return new Index(sha1, decode(manifest));
+    }
+
     static JsonObject encode(final Map<String, Object> data) {
         final JsonObject manifest = new JsonObject();
-        manifest.addProperty("version", 1);
+        manifest.addProperty("version", VERSION);
         final JsonObject scales = new JsonObject();
         final JsonObject attachables = new JsonObject();
         final JsonObject missing = new JsonObject();
@@ -43,9 +68,8 @@ final class ConverterDataManifest {
         return manifest;
     }
 
-    static Map<String, Object> decode(final String source) {
-        final JsonObject manifest = JsonParser.parseString(source).getAsJsonObject();
-        if (!manifest.has("version") || manifest.get("version").getAsInt() != 1) {
+    static Map<String, Object> decode(final JsonObject manifest) {
+        if (!manifest.has("version") || manifest.get("version").getAsInt() != VERSION) {
             throw new IllegalArgumentException("Unsupported converter metadata version");
         }
         final Map<String, Object> data = new LinkedHashMap<>();
@@ -69,6 +93,9 @@ final class ConverterDataManifest {
             data.put(entry.getKey(), entry.getValue().getAsString());
         }
         return Map.copyOf(data);
+    }
+
+    record Index(String sha1, Map<String, Object> converterData) {
     }
 
 }

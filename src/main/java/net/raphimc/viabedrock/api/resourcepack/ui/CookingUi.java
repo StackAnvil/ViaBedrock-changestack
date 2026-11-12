@@ -37,39 +37,14 @@ public final class CookingUi {
         this.title = title;
     }
 
-    public JsonObject exportProgram(final MenuView menu) {
-        final Family family = menu.family;
-        final ContainerUi.Title title = menu.title;
-        final JsonObject controller = new JsonObject();
-        controller.addProperty("$container_title", title.raw());
-        controller.addProperty("#tab_label_text", menu.book.tabLabel);
-        final JsonObject exported = HelpUi.exportProgram(this.program, Set.of(family.host, "furnace.furnace_panel"), controller);
-        if (!exported.getAsJsonObject("definitions").has(family.host)) {
-            throw new IllegalArgumentException("Missing native cooking host");
-        }
-        exported.getAsJsonObject("translations").addProperty(BundleTooltipUi.EMPTY_DESCRIPTION, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
-        exported.addProperty("cooking_family", family.name());
-        exported.getAsJsonObject("globals").addProperty("$container_title", title.raw());
-        exported.getAsJsonObject("globals").addProperty("$localize_title", title.localize());
-        requirePayloadLimit(exported);
-        return exported;
+    /** A cooking view over a complete program for one family and title, as its presentation message names them. */
+    public static CookingUi forContext(final JsonUiProgram program, final Family family, final ContainerUi.Title title) {
+        return new CookingUi(program, Objects.requireNonNull(family), Objects.requireNonNull(title));
     }
 
-    public static CookingUi fromProgram(final JsonObject program) {
-        final JsonElement family = program.get("cooking_family");
-        final JsonObject globals = program.getAsJsonObject("globals");
-        final JsonElement title = globals == null ? null : globals.get("$container_title");
-        final JsonElement localize = globals == null ? null : globals.get("$localize_title");
-        if (!isString(family) || !isString(title) || localize == null || !localize.isJsonPrimitive()
-                || !localize.getAsJsonPrimitive().isBoolean()) {
-            throw new IllegalArgumentException("Invalid native cooking program identity");
-        }
-        final Family selected = Family.valueOf(family.getAsString());
-        final JsonUiProgram ui = JsonUiProgram.fromProgram(program);
-        if (!program.getAsJsonObject("definitions").has(selected.host)) {
-            throw new IllegalArgumentException("Missing native cooking host");
-        }
-        return new CookingUi(ui, selected, new ContainerUi.Title(title.getAsString(), localize.getAsBoolean()));
+    /** Whether the accepted program defines this family's authored screen. */
+    public boolean presents(final Family family) {
+        return this.program.defines(family.host);
     }
 
     /** All three native cooking controllers open the Furnace encyclopedia topic. */

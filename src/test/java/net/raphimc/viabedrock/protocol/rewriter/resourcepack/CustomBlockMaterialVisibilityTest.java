@@ -36,7 +36,7 @@ class CustomBlockMaterialVisibilityTest {
             final var culling = CustomBlockCulling.decode(CustomBlockCulling.encode(Map.of(42, visual))).get(42);
             assertEquals(Set.of(CustomBlockCulling.Direction.SOUTH), culling.directions());
             assertEquals(List.of(new CustomBlockCulling.Rectangle(0, 0, 1, 1)), culling.slice(CustomBlockCulling.Direction.SOUTH));
-            assertEquals(16, CustomBlockResourceRewriter.terrainTexture(storage, "skin").getImage().getWidth());
+            assertEquals(16, new CustomBlockTextures(storage).get("skin").getImage().getWidth());
         }
     }
 
@@ -56,16 +56,18 @@ class CustomBlockMaterialVisibilityTest {
         final BufferedImage pixels = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
         pixels.setRGB(4, 4, 0x7F123456);
         final ResourcePackStorage faint = storage(pixels);
-        final var texture = CustomBlockResourceRewriter.terrainTexture(faint, "skin");
-        assertFalse(CustomBlockResourceRewriter.hasVisiblePixels(texture, "alpha_test"));
-        assertTrue(CustomBlockResourceRewriter.hasVisiblePixels(texture, "blend"));
+        final var textures = new CustomBlockTextures(faint);
+        final var texture = textures.get("skin");
+        assertFalse(textures.hasVisiblePixels(texture, "alpha_test"));
+        assertTrue(textures.hasVisiblePixels(texture, "blend"));
         final var blended = CustomBlockModel.compile(faint, "test:block", 42, components("blend"));
         assertNotNull(blended);
         assertEquals(6, JsonParser.parseString(blended.modelJson()).getAsJsonObject().getAsJsonArray("elements")
                 .get(0).getAsJsonObject().getAsJsonObject("faces").size());
         pixels.setRGB(4, 4, 0x80123456);
-        assertTrue(CustomBlockResourceRewriter.hasVisiblePixels(CustomBlockResourceRewriter.terrainTexture(storage(pixels), "skin"), "alpha_test"));
-        assertTrue(CustomBlockResourceRewriter.hasVisiblePixels(null, "alpha_test"));
+        final var updated = new CustomBlockTextures(storage(pixels));
+        assertTrue(updated.hasVisiblePixels(updated.get("skin"), "alpha_test"));
+        assertTrue(updated.hasVisiblePixels(null, "alpha_test"));
     }
 
     private static CompoundTag components(final String method) {

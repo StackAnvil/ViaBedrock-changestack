@@ -9,7 +9,6 @@ import java.util.Set;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.Map;
 import java.util.List;
 import net.raphimc.viabedrock.api.model.container.block.HopperContainer;
@@ -21,6 +20,9 @@ import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.container.player.HudContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import net.raphimc.viabedrock.api.resourcepack.ui.UiTestPrograms;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
@@ -173,8 +175,8 @@ final class NativeContainerLegacyActionsTest {
         assertFalse(fixture.state.handleAction(activation));
         assertFalse(fixture.state.blocksVanillaClicks());
         fixture.menu.setItem(9, named(4));
-        assertNotNull(fixture.state.prepareActions(6, ContainerUi.Kind.CHEST_3_ROWS,
-                new ContainerUi.Title("Actual", false), program(), value -> NativeContainerLegacyActions.create(fixture.user, value)));
+        assertNotNull(fixture.state.prepareActions(1, 6, ContainerUi.Kind.CHEST_3_ROWS,
+                new ContainerUi.Title("Actual", false), new ContainerUi(program()), value -> NativeContainerLegacyActions.create(fixture.user, value)));
         assertFalse(fixture.state.handleAction(activation));
     }
 
@@ -223,7 +225,7 @@ final class NativeContainerLegacyActionsTest {
         assertFalse(NativeStorageContainers.matches(dispenser, ContainerUi.Kind.DROPPER));
     }
 
-    private static ContainerUi redstoneProgram(final ContainerUi.Kind kind, final int slot) {
+    private static JsonUiProgram redstoneProgram(final ContainerUi.Kind kind, final int slot) {
         final String host = switch (kind) {
             case HOPPER -> "hopper_screen";
             case DISPENSER -> "dispenser_screen";
@@ -231,7 +233,7 @@ final class NativeContainerLegacyActionsTest {
             default -> throw new IllegalArgumentException();
         };
         final int columns = kind == ContainerUi.Kind.HOPPER ? 5 : 3;
-        return ContainerUi.fromProgram(JsonParser.parseString("""
+        return UiTestPrograms.fromDefinitions("""
                 {"definitions": {
                   "redstone.%s": {"parent":"", "value":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"redstone.panel"}},
                   "redstone.panel": {"parent":"", "value":{"type":"grid", "collection_name":"container_items",
@@ -241,7 +243,7 @@ final class NativeContainerLegacyActionsTest {
                         {"binding_type":"view", "source_property_name":"(not (#caption = ''))", "target_property_name":"#visible"}],
                       "button_mappings":[{"from_button_id":"button.menu_select", "to_button_id":"button.container_auto_place_one", "mapping_type":"pressed"}]}}]}}
                 }}
-                """.formatted(host, columns, kind.containerSlots() / columns, slot % columns, slot / columns)).getAsJsonObject());
+                """.formatted(host, columns, kind.containerSlots() / columns, slot % columns, slot / columns));
     }
 
     private static boolean matches(final BedrockItem query, final BedrockItem candidate) {
@@ -260,8 +262,8 @@ final class NativeContainerLegacyActionsTest {
         return item;
     }
 
-    private static ContainerUi program() {
-        return ContainerUi.fromProgram(JsonParser.parseString("""
+    private static JsonUiProgram program() {
+        return UiTestPrograms.fromDefinitions("""
                 {"definitions": {
                   "chest.small_chest_screen": {"parent":"", "value":{"type":"screen","controls":[{"content@$screen_content":{}}],"$screen_content":"chest.small_chest_panel"}},
                   "chest.small_chest_panel": {"parent":"", "value":{"type":"grid", "collection_name":"container_items",
@@ -271,7 +273,7 @@ final class NativeContainerLegacyActionsTest {
                         {"binding_type":"view", "source_property_name":"(not (#caption = ''))", "target_property_name":"#visible"}],
                       "button_mappings":[{"from_button_id":"button.menu_select", "to_button_id":"button.container_auto_place_one", "mapping_type":"pressed"}]}}]}}
                 }}
-                """).getAsJsonObject());
+                """);
     }
 
     private static final class Fixture {
@@ -300,16 +302,20 @@ final class NativeContainerLegacyActionsTest {
                 default -> new ChestContainer(this.user, (byte) 6, null, null, 27);
             };
             this.sourceSlot = kind == ContainerUi.Kind.CHEST_3_ROWS ? 9 : kind.containerSlots() - 1;
+            final JsonUiProgram program = kind == ContainerUi.Kind.CHEST_3_ROWS ? program() : redstoneProgram(kind, this.sourceSlot);
+            // Backend actions read the same accepted program that presented the container.
+            final ResourcePackStorage resources = mock(ResourcePackStorage.class);
+            when(resources.getJsonUiProgram()).thenReturn(program);
             final Map<Class<?>, Object> stores = Map.of(InventoryTracker.class, this.tracker,
-                    GameSessionStorage.class, this.game, NativeContainerUiState.class, this.state);
+                    GameSessionStorage.class, this.game, NativeContainerUiState.class, this.state, ResourcePackStorage.class, resources);
             when(this.user.get(any())).thenAnswer(call -> stores.get(call.getArgument(0)));
             when(this.tracker.getCurrentContainer()).thenReturn(this.menu);
             when(this.tracker.getInventoryContainer()).thenReturn(this.inventory);
             when(this.tracker.getHudContainer()).thenReturn(new HudContainer(this.user));
             this.menu.setItem(this.sourceSlot, named(4));
             final var backend = new AtomicReference<NativeContainerLegacyActions>();
-            this.message = this.state.prepareActions(6, kind,
-                    new ContainerUi.Title("Actual", false), kind == ContainerUi.Kind.CHEST_3_ROWS ? program() : redstoneProgram(kind, this.sourceSlot), value -> {
+            this.message = this.state.prepareActions(1, 6, kind,
+                    new ContainerUi.Title("Actual", false), new ContainerUi(program), value -> {
                         final var actions = NativeContainerLegacyActions.create(this.user, value);
                         backend.set(actions);
                         return actions;

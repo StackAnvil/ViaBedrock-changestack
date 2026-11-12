@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
 import net.raphimc.viabedrock.api.model.NativeCookingBundleAction;
@@ -65,6 +66,7 @@ import net.raphimc.viabedrock.api.model.CommandBlockEdit;
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeSkinChange;
+import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
 import net.raphimc.viabedrock.api.model.NativeSkinFragment;
 import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -199,6 +201,23 @@ public final class MultiStatePackets {
     public static final PacketHandler CUSTOM_PAYLOAD_HANDLER = wrapper -> {
         wrapper.cancel();
         final String channel = Key.namespaced(wrapper.read(Types.STRING)); // channel
+        if (channel.equals(NativeUiContext.CHANNEL)) {
+            final ResourcePackStorage resources = wrapper.user().get(ResourcePackStorage.class);
+            if (resources != null) {
+                final int before = resources.getUiContextGeneration();
+                boolean confirmed;
+                try {
+                    confirmed = resources.confirmUiContext(wrapper.read(NativeUiContext.Confirmation.TYPE));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    confirmed = false;
+                }
+                if (confirmed || before != resources.getUiContextGeneration()) {
+                    // Restore vanilla boss bars on withdrawal, or publish native HUD inputs after confirmation.
+                    HudPackets.sendNativeRoot(wrapper.user());
+                }
+            }
+            return;
+        }
         if (channel.equals(NativeSkinChange.CHANNEL)) {
             final SkinChangeStorage changes = wrapper.user().get(SkinChangeStorage.class);
             if (changes != null && SkinChangeStorage.enabled(wrapper.user())) {

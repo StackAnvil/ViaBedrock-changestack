@@ -31,7 +31,7 @@ import net.lenni0451.mcstructs_bedrock.text.components.RootBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.lenni0451.mcstructs_bedrock.text.utils.TranslatorOptions;
-import net.raphimc.viabedrock.api.model.NativeHudMessage;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -311,15 +311,15 @@ public final class ChatPackets {
         wrapper.write(Types.TAG, TextUtil.stringToNbt(text));
         wrapper.write(Types.BOOLEAN, overlay);
         final ResourcePackStorage resources = wrapper.user().get(ResourcePackStorage.class);
-        if (overlay || !resources.isLoadedOnJavaClient()
-                || !wrapper.user().get(ChannelStorage.class).hasChannel(NativeHudMessage.CHAT_CHANNEL)) {
+        final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.CHANNEL);
+        if (overlay || context == 0) {
             return;
         }
-        final var presentation = wrapper.user().get(NativeHudChatState.class).update(text, resources.getJsonUiProgram());
+        final var presentation = wrapper.user().get(NativeHudChatState.class).update(text, resources.getJsonUiProgram(), context);
         if (presentation.notification() != null) {
             final PacketWrapper notification = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
-            notification.write(Types.STRING, NativeHudMessage.CHAT_CHANNEL);
-            notification.write(NativeHudMessage.TYPE, presentation.notification());
+            notification.write(Types.STRING, NativeHudInputs.CHANNEL);
+            notification.write(NativeHudInputs.TYPE, presentation.notification());
             notification.send(BedrockProtocol.class);
         }
         if (!presentation.javaVisible()) {

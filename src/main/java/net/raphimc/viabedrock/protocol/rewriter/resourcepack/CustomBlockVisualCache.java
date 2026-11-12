@@ -16,6 +16,7 @@ import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.model.BlockProperties;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.storage.VoxelShapeRegistry;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.io.DataOutputStream;
@@ -42,7 +43,7 @@ import java.util.function.Supplier;
 public final class CustomBlockVisualCache {
 
     // Advance when compilation, physical/material semantics or carrier assignment changes.
-    private static final int FORMAT = 1;
+    private static final int FORMAT = 2;
     private static final int MAX_ENTRY_BYTES = 32 << 20;
     private static final Gson GSON = new Gson();
     private static final Store SHARED = new Store(32L << 20, 128L << 20, 8);
@@ -72,6 +73,7 @@ public final class CustomBlockVisualCache {
             output.writeInt(ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             // The resolved stack contains only the native layers admitted for this world's version.
             output.writeUTF(ConvertedResourcePackCache.fingerprint(storage.getPackStackBottomToTop()));
+            writeVoxelShapes(output, storage.getVoxelShapes());
             output.writeInt(carriers.size());
             for (final int carrier : carriers) {
                 output.writeInt(carrier);
@@ -90,6 +92,30 @@ public final class CustomBlockVisualCache {
             }
         }
         return HexFormat.of().formatHex(digest.digest());
+    }
+
+    private static void writeVoxelShapes(final DataOutputStream output, final VoxelShapeRegistry.Snapshot snapshot) throws IOException {
+        output.writeInt(snapshot.shapes().size());
+        for (final VoxelShapeRegistry.Shape shape : snapshot.shapes()) {
+            output.writeInt(shape.xSize());
+            output.writeInt(shape.ySize());
+            output.writeInt(shape.zSize());
+            final byte[] cells = shape.cells();
+            output.writeInt(cells.length);
+            output.write(cells);
+            for (final List<Float> coordinates : List.of(shape.xCoordinates(), shape.yCoordinates(), shape.zCoordinates())) {
+                output.writeInt(coordinates.size());
+                for (final float coordinate : coordinates) {
+                    output.writeFloat(coordinate);
+                }
+            }
+        }
+        output.writeInt(snapshot.names().size());
+        for (final var entry : snapshot.names().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
+            output.writeUTF(entry.getKey());
+            output.writeInt(entry.getValue());
+        }
+        output.writeInt(snapshot.customShapeCount());
     }
 
     private static MessageDigest digest() {

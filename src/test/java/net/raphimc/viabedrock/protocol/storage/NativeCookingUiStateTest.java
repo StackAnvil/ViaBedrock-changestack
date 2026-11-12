@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.api.resourcepack.ui.UiTestPrograms;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
@@ -13,7 +14,6 @@ import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.NativeCookingControl;
@@ -953,7 +953,7 @@ class NativeCookingUiStateTest {
             assertEquals(5, message.recipeItems().size());
             assertEquals(3, view.book().recipes().size());
             assertEquals(family == CookingUi.Family.FURNACE ? 1 : 3, view.book().visibleRecipes().size());
-            final var scene = CookingUi.fromProgram(JsonParser.parseString(message.program()).getAsJsonObject()).resolve(view);
+            final var scene = message.ui(f.user.get(ResourcePackStorage.class).getJsonUiProgram()).resolve(view);
             CookingUi.actionScope(scene, view.book());
             final var buffer = Unpooled.buffer();
             try {
@@ -990,7 +990,7 @@ class NativeCookingUiStateTest {
                     assertEquals(opening.inventoryRevision(), message.inventoryRevision());
                     assertEquals(opening.cursorRevision(), message.cursorRevision());
                     assertEquals(CookingNavigation.tabLabel(tab, family, filtering), message.view().book().tabLabel());
-                    final var decoded = CookingUi.fromProgram(JsonParser.parseString(message.program()).getAsJsonObject());
+                    final var decoded = message.ui(f.user.get(ResourcePackStorage.class).getJsonUiProgram());
                     assertEquals(f.user.get(ResourcePackStorage.class).getCookingUi().resolve(message.view()), decoded.resolve(message.view()));
                 }
             }
@@ -1027,7 +1027,7 @@ class NativeCookingUiStateTest {
                 ((ShapelessRecipe) f.user.get(CraftingDataTracker.class).recipeCatalog(_ -> true).recipe(visible).recipe()).getResults().getFirst()).category());
         assertFalse(f.state.current(NativeCookingControl.forMessage(predicted, NativeCookingControl.Mode.ACTIVATE)));
         final var optionsControl = NativeCookingControl.forMessage(options, NativeCookingControl.Mode.ACTIVATE);
-        f.user.put(new ResourcePackStorage(List.of()));
+        f.user.put(UiTestPrograms.confirmed(new ResourcePackStorage(List.of())));
         assertFalse(f.state.current(optionsControl));
         final var reloaded = f.state.update().message();
         assertEquals(options.updateSequence() + 1, reloaded.updateSequence());
@@ -1136,7 +1136,7 @@ class NativeCookingUiStateTest {
         storage.put(HudVisibilityStorage.class, mock(HudVisibilityStorage.class));
         storage.put(CameraEffectsStorage.class, mock(CameraEffectsStorage.class));
         storage.put(InventoryOptionsStorage.class, new InventoryOptionsStorage());
-        storage.put(ResourcePackStorage.class, new ResourcePackStorage(List.of()));
+        storage.put(ResourcePackStorage.class, UiTestPrograms.confirmed(new ResourcePackStorage(List.of())));
         final var tracker = new CraftingDataTracker(user);
         storage.put(CraftingDataTracker.class, tracker);
         final var state = new NativeCookingUiState(user);

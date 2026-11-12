@@ -50,13 +50,13 @@ class NativeCookingMessageTest {
         final var ui = new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
         for (final var family : CookingUi.Family.values()) {
             final var view = view(family);
-            final var message = NativeCookingMessage.create(ui, view, Long.MAX_VALUE, Long.MAX_VALUE,
+            final var message = NativeCookingMessage.create(1, ui, view, Long.MAX_VALUE, Long.MAX_VALUE,
                     1L << 40, 1L << 48, Long.MAX_VALUE, items());
             final var wire = Unpooled.buffer();
             try {
                 NativeCookingMessage.TYPE.write(wire, message);
                 final var decoded = NativeCookingMessage.TYPE.read(wire);
-                assertEquals(message.program(), decoded.program());
+                assertEquals(message.context(), decoded.context());
                 assertEquals(message.snapshot(), decoded.snapshot());
                 assertEquals(message.sequence(), decoded.sequence());
                 assertEquals(message.updateSequence(), decoded.updateSequence());
@@ -73,7 +73,7 @@ class NativeCookingMessageTest {
                 }
                 assertFalse(wire.isReadable());
                 assertEquals(view, decoded.view());
-                final var replay = CookingUi.fromProgram(JsonParser.parseString(decoded.program()).getAsJsonObject());
+                final var replay = decoded.ui(new ResourcePackStorage(List.of()).getJsonUiProgram());
                 assertEquals(ui.resolve(view), replay.resolve(decoded.view()));
                 assertEquals(CookingUi.actionScope(ui.resolve(view), view.book()),
                         CookingUi.actionScope(replay.resolve(decoded.view()), decoded.view().book()));
@@ -87,7 +87,7 @@ class NativeCookingMessageTest {
     void snapshotsRetainHiddenAndLockedCatalogEntriesWithoutLeakingMutableJson() {
         final var source = view(CookingUi.Family.FURNACE);
         final var ui = new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
-        final var message = NativeCookingMessage.create(ui, source, 1, 1, 0, 0, 0, items());
+        final var message = NativeCookingMessage.create(1, ui, source, 1, 1, 0, 0, 0, items());
         final var expected = message.view();
         final var decoded = message.view();
         assertEquals(3, decoded.book().catalog().size());
@@ -103,19 +103,13 @@ class NativeCookingMessageTest {
     }
 
     @Test
-    void rejectsCrossMenuFamilyTitleAndIncompleteInventorySnapshots() {
+    void rejectsCrossMenuAndIncompleteInventorySnapshots() {
         final var ui = new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
-        final var message = NativeCookingMessage.create(ui, view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
-        assertThrows(IllegalArgumentException.class, () -> copy(message, 8, message.program(), message.snapshot()));
-        final var foreign = ui.exportProgram(view(CookingUi.Family.SMOKER));
-        assertThrows(IllegalArgumentException.class, () -> copy(message, message.menuId(), foreign.toString(), message.snapshot()));
-        final var source = message.view();
-        final var renamed = ui.exportProgram(new CookingUi.MenuView(source.menuId(), source.family(),
-                new ContainerUi.Title("Another title", false), source.slots(), source.cursor(), source.progress(), source.book()));
-        assertThrows(IllegalArgumentException.class, () -> copy(message, message.menuId(), renamed.toString(), message.snapshot()));
+        final var message = NativeCookingMessage.create(1, ui, view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
+        assertThrows(IllegalArgumentException.class, () -> copy(message, 8, message.snapshot()));
         final var incomplete = JsonParser.parseString(message.snapshot()).getAsJsonObject();
         incomplete.getAsJsonArray("slots").remove(0);
-        assertThrows(RuntimeException.class, () -> copy(message, message.menuId(), message.program(), incomplete.toString()));
+        assertThrows(RuntimeException.class, () -> copy(message, message.menuId(), incomplete.toString()));
     }
 
     @Test
@@ -126,7 +120,7 @@ class NativeCookingMessageTest {
                 """.getBytes(StandardCharsets.UTF_8))));
         final var source = Unpooled.buffer();
         try {
-            final var message = NativeCookingMessage.create(new CookingUi(program), view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
+            final var message = NativeCookingMessage.create(1, new CookingUi(program), view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
             NativeCookingMessage.TYPE.write(source, message);
             for (int length = 0; length < source.readableBytes(); length++) {
                 final var prefix = source.copy(0, length);
@@ -151,10 +145,10 @@ class NativeCookingMessageTest {
             assertThrows(RuntimeException.class, () -> NativeCookingMessage.TYPE.read(source));
             for (final long[] values : List.of(new long[]{0, 1, 0, 0, 0}, new long[]{1, 0, 0, 0, 0},
                     new long[]{1, 1, -1, 0, 0}, new long[]{1, 1, 0, -1, 0}, new long[]{1, 1, 0, 0, -1})) {
-                assertThrows(IllegalArgumentException.class, () -> new NativeCookingMessage(message.menuId(),
-                        values[0], values[1], values[2], values[3], values[4], message.program(), message.snapshot(), items()));
+                assertThrows(IllegalArgumentException.class, () -> new NativeCookingMessage(1, message.menuId(),
+                        values[0], values[1], values[2], values[3], values[4], message.snapshot(), items()));
             }
-            assertThrows(IllegalArgumentException.class, () -> copy(message, message.menuId(), message.program(),
+            assertThrows(IllegalArgumentException.class, () -> copy(message, message.menuId(),
                     "é".repeat(NativeCookingMessage.MAX_PAYLOAD_BYTES / 2)));
         } finally {
             source.release();
@@ -164,100 +158,100 @@ class NativeCookingMessageTest {
     @Test
     void rejectsMissingOrCoercedSelectionWithoutRestrictingNativeIndices() {
         final var ui = new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
-        final var message = NativeCookingMessage.create(ui, view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
+        final var message = NativeCookingMessage.create(1, ui, view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
         final var source = JsonParser.parseString(message.snapshot()).getAsJsonObject();
         final var missing = source.deepCopy();
         missing.getAsJsonObject("book").remove("selection");
-        assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), missing.toString()));
+        assertThrows(IllegalArgumentException.class, () -> copy(message, 7, missing.toString()));
         for (final var scalar : List.of(new JsonPrimitive(0.5), new JsonPrimitive(1L << 32), new JsonPrimitive("1"))) {
             final var changed = source.deepCopy();
             changed.getAsJsonObject("book").getAsJsonObject("selection").add("index", scalar);
-            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), changed.toString()));
+            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, changed.toString()));
         }
         for (final String field : List.of("collection", "index")) {
             final var changed = source.deepCopy();
             changed.getAsJsonObject("book").getAsJsonObject("selection").remove(field);
-            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), changed.toString()));
+            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, changed.toString()));
         }
         final var invalidText = source.deepCopy();
         invalidText.getAsJsonObject("book").getAsJsonObject("selection").addProperty("collection", String.valueOf(Character.MIN_HIGH_SURROGATE));
-        assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), invalidText.toString()));
+        assertThrows(IllegalArgumentException.class, () -> copy(message, 7, invalidText.toString()));
         for (final int index : new int[]{Integer.MIN_VALUE, -1, 0, Integer.MAX_VALUE}) {
             final var changed = source.deepCopy();
             final var selection = changed.getAsJsonObject("book").getAsJsonObject("selection");
             selection.addProperty("collection", "煤炭 🔥");
             selection.addProperty("index", index);
-            assertEquals(new CookingUi.Selection("煤炭 🔥", index), copy(message, 7, message.program(), changed.toString()).view().book().selection());
+            assertEquals(new CookingUi.Selection("煤炭 🔥", index), copy(message, 7, changed.toString()).view().book().selection());
         }
     }
 
     @Test
     void requiresExactNativeRecipeEvaluationStateInTheWireSnapshot() {
         final var ui = new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
-        final var message = NativeCookingMessage.create(ui, view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
+        final var message = NativeCookingMessage.create(1, ui, view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
         final var source = JsonParser.parseString(message.snapshot()).getAsJsonObject();
         for (final var scalar : List.of(new JsonPrimitive(-1), new JsonPrimitive(4), new JsonPrimitive(0.5),
                 new JsonPrimitive(1L << 32), new JsonPrimitive("1"))) {
             final var changed = source.deepCopy();
             changed.getAsJsonObject("book").getAsJsonArray("catalog").get(0).getAsJsonObject().add("evaluation", scalar);
-            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), changed.toString()));
+            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, changed.toString()));
         }
         final var missing = source.deepCopy();
         missing.getAsJsonObject("book").getAsJsonArray("catalog").get(0).getAsJsonObject().remove("evaluation");
-        assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), missing.toString()));
+        assertThrows(IllegalArgumentException.class, () -> copy(message, 7, missing.toString()));
         for (int state = 0; state < 4; state++) {
             final var changed = source.deepCopy();
             changed.getAsJsonObject("book").getAsJsonArray("catalog").get(0).getAsJsonObject().addProperty("evaluation", state);
-            assertEquals(state, copy(message, 7, message.program(), changed.toString()).view().book().catalog().getFirst().evaluation());
+            assertEquals(state, copy(message, 7, changed.toString()).view().book().catalog().getFirst().evaluation());
         }
     }
 
     @Test
     void rejectsImplicitDefaultsAndLossyNumericCoercionInAuthoritativeSnapshots() {
         final var ui = new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
-        final var message = NativeCookingMessage.create(ui, view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
+        final var message = NativeCookingMessage.create(1, ui, view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
         final var source = JsonParser.parseString(message.snapshot()).getAsJsonObject();
         final var missing = source.deepCopy();
         missing.getAsJsonObject("progress").remove("storedExperience");
-        assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), missing.toString()));
+        assertThrows(IllegalArgumentException.class, () -> copy(message, 7, missing.toString()));
         for (final var scalar : List.of(new JsonPrimitive(0.5), new JsonPrimitive(1L << 32), new JsonPrimitive("1"))) {
             final var changed = source.deepCopy();
             changed.getAsJsonObject("progress").add("cooking", scalar);
-            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), changed.toString()));
+            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, changed.toString()));
             final var recipe = source.deepCopy();
             recipe.getAsJsonObject("book").getAsJsonArray("catalog").get(0).getAsJsonObject().add("id", scalar);
-            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), recipe.toString()));
+            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, recipe.toString()));
         }
         for (final String field : List.of("filtering", "forcedRecipeBookLayout")) {
             final var flag = source.deepCopy();
             flag.getAsJsonObject("book").addProperty(field, "true");
-            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), flag.toString()));
+            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, flag.toString()));
             flag.getAsJsonObject("book").remove(field);
-            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), flag.toString()));
+            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, flag.toString()));
         }
         for (final String field : List.of("tabLabel", "searchText")) {
             final var invalidText = source.deepCopy();
             invalidText.getAsJsonObject("book").addProperty(field, String.valueOf(Character.MIN_HIGH_SURROGATE));
-            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), invalidText.toString()));
+            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, invalidText.toString()));
             invalidText.getAsJsonObject("book").remove(field);
-            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), invalidText.toString()));
+            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, invalidText.toString()));
             invalidText.getAsJsonObject("book").addProperty(field, 1);
-            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, message.program(), invalidText.toString()));
+            assertThrows(IllegalArgumentException.class, () -> copy(message, 7, invalidText.toString()));
         }
         final var presentation = source.deepCopy();
         presentation.getAsJsonArray("slots").get(0).getAsJsonObject().getAsJsonObject("presentation").addProperty("#opacity", 0.5);
-        assertEquals(new JsonPrimitive(0.5), copy(message, 7, message.program(), presentation.toString())
+        assertEquals(new JsonPrimitive(0.5), copy(message, 7, presentation.toString())
                 .view().slots().getFirst().presentation().get("#opacity"));
     }
 
     @Test
     void rejectsBrokenUtf8RatherThanChangingPresentationIdentityDuringDecode() {
         final var ui = new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
-        final var message = NativeCookingMessage.create(ui, view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
+        final var message = NativeCookingMessage.create(1, ui, view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
         final var wire = Unpooled.buffer();
         try {
             NativeCookingMessage.TYPE.write(wire, message);
-            for (int index = 0; index < 3; index++) {
+            for (int index = 0; index < 4; index++) {
                 Types.VAR_INT.readPrimitive(wire);
             }
             for (int index = 0; index < 5; index++) {
@@ -269,7 +263,7 @@ class NativeCookingMessageTest {
             wire.setByte(broken, 0xFF);
             wire.readerIndex(0);
             assertThrows(IllegalArgumentException.class, () -> NativeCookingMessage.TYPE.read(wire));
-            assertThrows(IllegalArgumentException.class, () -> copy(message, message.menuId(), message.program() + Character.MIN_HIGH_SURROGATE, message.snapshot()));
+            assertThrows(IllegalArgumentException.class, () -> copy(message, message.menuId(), message.snapshot() + Character.MIN_HIGH_SURROGATE));
         } finally {
             wire.release();
         }
@@ -280,7 +274,7 @@ class NativeCookingMessageTest {
         final var ui = new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
         final var view = view(CookingUi.Family.FURNACE);
         final var input = new HashMap<>(items());
-        final var message = NativeCookingMessage.create(ui, view, 1, 1, 0, 0, 0, input);
+        final var message = NativeCookingMessage.create(1, ui, view, 1, 1, 0, 0, 0, input);
         input.get(7).setAmount(99);
         input.clear();
         message.recipeItems().get(7).setAmount(33);
@@ -291,20 +285,20 @@ class NativeCookingMessageTest {
         assertThrows(UnsupportedOperationException.class, () -> message.recipeItems().clear());
         final var missing = new HashMap<>(items());
         missing.remove(23); // Locked recipes still require their actual output preview.
-        assertThrows(IllegalArgumentException.class, () -> NativeCookingMessage.create(ui, view, 1, 1, 0, 0, 0, missing));
+        assertThrows(IllegalArgumentException.class, () -> NativeCookingMessage.create(1, ui, view, 1, 1, 0, 0, 0, missing));
         final var foreign = new HashMap<>(items());
         foreign.put(999, foreign.remove(23));
-        assertThrows(IllegalArgumentException.class, () -> NativeCookingMessage.create(ui, view, 1, 1, 0, 0, 0, foreign));
+        assertThrows(IllegalArgumentException.class, () -> NativeCookingMessage.create(1, ui, view, 1, 1, 0, 0, 0, foreign));
         for (final int count : new int[]{0, -1, 256}) {
             final var invalid = new HashMap<>(items());
             invalid.get(7).setAmount(count);
-            assertThrows(IllegalArgumentException.class, () -> NativeCookingMessage.create(ui, view, 1, 1, 0, 0, 0, invalid));
+            assertThrows(IllegalArgumentException.class, () -> NativeCookingMessage.create(1, ui, view, 1, 1, 0, 0, 0, invalid));
         }
     }
 
     @Test
     void boundedPreviewDecodingRejectsDuplicateIdentitiesLengthsAndTrailingItemFields() {
-        final var message = NativeCookingMessage.create(new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram()),
+        final var message = NativeCookingMessage.create(1, new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram()),
                 view(CookingUi.Family.FURNACE), 1, 1, 0, 0, 0, items());
         final var source = Unpooled.buffer();
         try {
@@ -364,7 +358,7 @@ class NativeCookingMessageTest {
                 new StructuredData<?>[]{component})));
         final var ui = new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
         final var view = view(CookingUi.Family.FURNACE);
-        final var message = NativeCookingMessage.create(ui, view, 1, 1, 0, 0, 0, items);
+        final var message = NativeCookingMessage.create(1, ui, view, 1, 1, 0, 0, 0, items);
         nested.putInt("value", 29);
         message.recipeItem(7).dataContainer().get(custom).getCompoundTag("native").putInt("value", 53);
         assertEquals(17, message.recipeItem(7).dataContainer().get(custom).getCompoundTag("native").getInt("value"));
@@ -380,7 +374,7 @@ class NativeCookingMessageTest {
             final var hugeComponent = StructuredData.of(custom, hugeTag, 0);
             items.put(7, new StructuredItem(320, 1, new StructuredDataContainer(
                     new StructuredData<?>[]{hugeComponent})));
-            final var huge = NativeCookingMessage.create(ui, view, 1, 1, 0, 0, 0, items);
+            final var huge = NativeCookingMessage.create(1, ui, view, 1, 1, 0, 0, 0, items);
             buffer.clear();
             buffer.writeByte(27);
             assertThrows(IllegalArgumentException.class, () -> codec.write(buffer, huge));
@@ -391,9 +385,9 @@ class NativeCookingMessageTest {
         }
     }
 
-    private static NativeCookingMessage copy(final NativeCookingMessage source, final int menuId, final String program, final String snapshot) {
-        return new NativeCookingMessage(menuId, source.sequence(), source.updateSequence(), source.menuRevision(),
-                source.inventoryRevision(), source.cursorRevision(), program, snapshot, source.recipeItems());
+    private static NativeCookingMessage copy(final NativeCookingMessage source, final int menuId, final String snapshot) {
+        return new NativeCookingMessage(source.context(), menuId, source.sequence(), source.updateSequence(), source.menuRevision(),
+                source.inventoryRevision(), source.cursorRevision(), snapshot, source.recipeItems());
     }
 
     private static Map<Integer, Item> items() {

@@ -89,7 +89,7 @@ class ContainerUiTest {
                 """;
         final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest.json", document.getBytes(StandardCharsets.UTF_8)))));
         final var view = menu(ContainerUi.Kind.CHEST_3_ROWS, "Tabs", 3);
-        final var program = ContainerUi.fromProgram(ui.exportProgram(view.kind(), new ContainerUi.Title(view.title(), false)));
+        final var program = ui;
         for (final boolean first : List.of(true, false)) {
             final var scene = program.resolve(view, Map.of("first_tab", first, "second_tab", !first));
             assertNotNull(scene);
@@ -108,12 +108,7 @@ class ContainerUiTest {
         document.getAsJsonObject("small_chest_screen").addProperty("native_hurt_policy", 1);
         final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", document.toString().getBytes(StandardCharsets.UTF_8)))));
         final var view = menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 0);
-        final var program = ui.exportProgram(view.kind(), new ContainerUi.Title(view.title(), false));
-        assertEquals(1, ContainerUi.fromProgram(program).resolve(view).getAsJsonObject("root").get("native_hurt_policy").getAsInt());
-        program.remove("native_hurt_policy");
-        assertEquals(0, ContainerUi.fromProgram(program).resolve(view).getAsJsonObject("root").get("native_hurt_policy").getAsInt());
-        program.addProperty("native_hurt_policy", 2);
-        assertThrows(IllegalArgumentException.class, () -> ContainerUi.fromProgram(program));
+        assertEquals(1, ui.resolve(view).getAsJsonObject("root").get("native_hurt_policy").getAsInt());
     }
 
     @Test
@@ -126,8 +121,7 @@ class ContainerUiTest {
                 continue;
             }
             final var view = menu(kind, "Container", 16);
-            final var exported = ui.exportProgram(kind, new ContainerUi.Title(view.title(), false));
-            assertNotNull(exported, kind.name());
+            assertTrue(ui.presents(kind), kind.name());
             final var scene = ui.resolveScene(view);
             assertNotNull(scene, kind.name());
             assertTrue(scene.getAsJsonObject("root").get("close_on_player_hurt").getAsBoolean(), kind.name());
@@ -143,7 +137,6 @@ class ContainerUiTest {
                     .collect(java.util.stream.Collectors.toSet());
             assertEquals(java.util.stream.IntStream.range(0, kind.containerSlots() + 36)
                     .boxed().collect(java.util.stream.Collectors.toSet()), slots, kind.name());
-            assertEquals(scene, ContainerUi.fromProgram(exported).resolveScene(view), kind.name());
         }
     }
 
@@ -190,7 +183,6 @@ class ContainerUiTest {
         final var slots = controls.stream().filter(node -> node.has("inventory_actions"))
                 .map(node -> node.get("inventory_slot").getAsInt()).collect(java.util.stream.Collectors.toSet());
         assertEquals(63, slots.size());
-        assertEquals(scene, ContainerUi.fromProgram(ui.exportProgram(view.kind(), new ContainerUi.Title(view.title(), false))).resolveScene(view));
         final var unknown = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json",
                 shared.replace("\"collection_name\":\"container_items\"", "\"collection_name\":\"unrecognized_controller\"").getBytes(StandardCharsets.UTF_8)))));
         assertThrows(IllegalArgumentException.class, () -> unknown.resolveScene(view));
@@ -244,7 +236,6 @@ class ContainerUiTest {
             assertTrue(ignored.get("ignored").getAsJsonPrimitive().isBoolean());
             assertTrue(ignored.get("ignored").getAsBoolean());
             assertEquals("button.unsupported", ignored.get("to_button_id").getAsString());
-            assertEquals(scene, ContainerUi.fromProgram(ui.exportProgram(kind, new ContainerUi.Title(view.title(), false))).resolve(view));
             assertEquals(scene, ui.resolve(view));
         }
     }
@@ -271,28 +262,24 @@ class ContainerUiTest {
     }
 
     @Test
-    void exportedProgramsKeepAuthoredConditionsAndLiveMenuResolution() {
+    void presentsOnlyKindsWhoseAuthoredScreenTheProgramDefines() {
         for (final var kind : List.of(ContainerUi.Kind.CHEST_3_ROWS, ContainerUi.Kind.CHEST_6_ROWS)) {
-            final var exported = ui().exportProgram(kind, new ContainerUi.Title("Alternative", false));
-            assertNotNull(exported);
-            final var replay = ContainerUi.fromProgram(exported);
-            assertEquals(ui().resolve(menu(kind, "Alternative", 8)), replay.resolve(menu(kind, "Alternative", 8)));
-            assertFalse(exported.has("form"));
+            assertTrue(ui().presents(kind));
         }
-        assertNull(new ContainerUi(new JsonUiProgram(List.of())).exportProgram(ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false)));
+        assertFalse(new ContainerUi(new JsonUiProgram(List.of())).presents(ContainerUi.Kind.CHEST_3_ROWS));
     }
 
     @Test
-    void exportedRawTitleDrivesConditionsWhileLocalizationOnlyChangesCaption() {
+    void messageRawTitleDrivesConditionsWhileLocalizationOnlyChangesCaption() {
         final String declarations = UI.replace("($container_title = 'Alternative')",
                 "(($container_title = 'Alternative') and ($thistext = 'Alternative'))")
                 .replace("\"text\":\"$container_title\"", "\"text\":\"$container_title\",\"localize\":\"$localize_title\"");
-        final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", declarations.getBytes(StandardCharsets.UTF_8))),
-                key -> key.equals("Alternative") ? "Translated caption" : key));
+        final var program = new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", declarations.getBytes(StandardCharsets.UTF_8))),
+                key -> key.equals("Alternative") ? "Translated caption" : key);
         for (final boolean localize : List.of(false, true)) {
-            final var exported = ui.exportProgram(ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Alternative", localize));
-            assertNotNull(exported);
-            final var scene = ContainerUi.fromProgram(exported).resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Unrelated Java caption", 8));
+            // The presentation message carries the raw title and localization flag; the Java caption does not decide them.
+            final var scene = ContainerUi.forContext(program, new ContainerUi.Title("Alternative", localize), false)
+                    .resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Unrelated Java caption", 8));
             assertNotNull(scene);
             assertEquals(220, content(scene).getAsJsonArray("size").get(0).getAsInt());
             final var caption = nodes(scene.getAsJsonObject("root")).stream()
@@ -365,7 +352,6 @@ class ContainerUiTest {
             final var titles = labels.stream().filter(node -> "title".equals(JsonUiProgram.string(node, "name"))).toList();
             assertEquals(1, titles.size());
             assertEquals("Actual title", titles.getFirst().get("text").getAsString());
-            assertEquals(scene, ContainerUi.fromProgram(ui.exportProgram(kind, new ContainerUi.Title(view.title(), false))).resolve(view));
         }
     }
 
@@ -408,7 +394,6 @@ class ContainerUiTest {
                 assertTrue(cell.getAsJsonArray("children").isEmpty());
             }
         }
-        assertEquals(scene, ContainerUi.fromProgram(ui.exportProgram(view.kind(), new ContainerUi.Title(view.title(), false))).resolve(view));
     }
 
     @Test

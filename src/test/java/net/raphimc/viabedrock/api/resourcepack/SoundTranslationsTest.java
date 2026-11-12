@@ -9,6 +9,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.UUID;
@@ -71,8 +72,10 @@ class SoundTranslationsTest {
                     + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
             return new ResourcePack(content);
         }).toList();
-        final byte[] archive = NativeActorLibrary.encode(BaseGameVersion.CURRENT, sources, ignored -> true);
-        final var packs = NativeActorLibrary.effects(NativeActorLibrary.decode(new ByteArrayInputStream(archive)).layers());
+        final var exported = BedrockResourcePackPayloads.export("1.26.60", sources, ignored -> true);
+        final var accepted = BedrockResourcePackPayloads.prepare(exported.getJson("pack.mcmeta").getAsJsonObject(BedrockResourcePackPayloads.METADATA_SECTION),
+                sha -> new ByteArrayInputStream(exported.get(BedrockResourcePackPayloads.PAYLOAD_DIRECTORY + sha + ".mcpack")));
+        final var packs = NativeActorLibrary.effects(BedrockResourcePackPayloads.decode(accepted));
         final var translations = new SoundTranslations(packs);
         assertEquals("selected=a", translations.translate("first", "de_de"));
         assertEquals("upper", translations.translate("second", "de_DE"));
@@ -80,7 +83,6 @@ class SoundTranslationsTest {
         assertEquals("", translations.translate("empty", "de_de"));
         assertEquals("base", translations.translate("first", "unknown"));
         assertEquals("absent", translations.translate("absent", "de_de"));
-        assertArrayEquals(archive, NativeActorLibrary.encode(BaseGameVersion.CURRENT, sources, ignored -> true));
     }
 
     @Test

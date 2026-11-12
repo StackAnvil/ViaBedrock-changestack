@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonNull;
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.FormText;
@@ -374,17 +375,17 @@ public final class InventoryPackets {
         }
         inventoryTracker.closeContainerForForm();
         inventoryTracker.setCurrentForm(IntObjectPair.of(id, form));
-        final boolean nativeCustom = form instanceof CustomForm && wrapper.user().get(ChannelStorage.class).hasChannel(NativeFormMessage.CUSTOM_CHANNEL);
+        final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), NativeFormMessage.CHANNEL);
+        final boolean nativeCustom = form instanceof CustomForm && context != 0;
+        final JsonObject formData = JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject();
+        final String formInputs = formData.toString();
+        // The backend scene selects native or vanilla presentation; a confirmed frontend resolves the same form itself.
         final var scene = (form instanceof ActionForm || nativeCustom) && resourcePackStorage.isLoadedOnJavaClient()
-                ? resourcePackStorage.getServerFormUi().resolve(
-                        JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject()) : null;
-        final String nativeChannel = nativeCustom ? NativeFormMessage.CUSTOM_CHANNEL
-                : scene != null && ServerFormUi.usesProgram(scene) ? NativeFormMessage.PROGRAM_CHANNEL : NativeFormMessage.CHANNEL;
-        if (scene != null && wrapper.user().get(ChannelStorage.class).hasChannel(nativeChannel)) {
+                ? resourcePackStorage.getServerFormUi().resolve(formData) : null;
+        if (scene != null && context != 0 && formInputs.getBytes(StandardCharsets.UTF_8).length <= NativeFormMessage.MAX_PAYLOAD_BYTES) {
             wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
-            wrapper.write(Types.STRING, nativeChannel);
-            wrapper.write(NativeFormMessage.TYPE,
-                    new NativeFormMessage(id, ServerFormUi.transport(scene)));
+            wrapper.write(Types.STRING, NativeFormMessage.CHANNEL);
+            wrapper.write(NativeFormMessage.TYPE, new NativeFormMessage(context, id, formInputs));
             if (form instanceof ActionForm) {
                 inventoryTracker.setCurrentFormTextLimits(ServerFormUi.actionTextLimits(scene));
             }
@@ -1621,7 +1622,9 @@ public final class InventoryPackets {
             return;
         }
         final var resources = wrapper.user().get(ResourcePackStorage.class);
-        if (!resources.isLoadedOnJavaClient()) {
+        // Every container channel version requires a confirmed frontend program; otherwise the vanilla menu remains.
+        final int context = resources.getUiContextGeneration();
+        if (context == 0) {
             return;
         }
         final var state = wrapper.user().get(NativeContainerUiState.class);
@@ -1633,11 +1636,11 @@ public final class InventoryPackets {
         }
         final int containerSlots = kind.logical() ? wrapper.user().get(InventoryTracker.class).getCurrentContainer().size()
                 : kind.containerSlots();
-        final var message = nativeActions ? state.prepareActions(wrapper.get(Types.VAR_INT, 0), kind, containerSlots, title, ui,
+        final var message = nativeActions ? state.prepareActions(context, wrapper.get(Types.VAR_INT, 0), kind, containerSlots, title, ui,
                 value -> wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()
                         ? net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(wrapper.user(), value)
                         : net.raphimc.viabedrock.api.model.container.NativeContainerLegacyActions.create(wrapper.user(), value))
-                : state.prepare(wrapper.get(Types.VAR_INT, 0), kind, title, ui, workstations ? nativeContainerData(container) : List.of());
+                : state.prepare(context, wrapper.get(Types.VAR_INT, 0), kind, title, ui, workstations ? nativeContainerData(container) : List.of());
         if (message == null) {
             return;
         }
