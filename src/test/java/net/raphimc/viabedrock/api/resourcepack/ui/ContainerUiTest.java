@@ -76,6 +76,46 @@ class ContainerUiTest {
     }
 
     @Test
+    void contextualContainerKeepsOnceCountUntilTheViewIsReopened() {
+        final String document = """
+                {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[
+                  {"observer":{"type":"grid","grid_dimensions":[1,1],"collection_name":"container_items",
+                    "grid_item_template":"chest.observer_cell"}}]},
+                 "observer_cell":{"type":"panel","controls":[
+                   {"once":{"type":"label","text":"#observed_count","bindings":[{
+                     "binding_type":"collection","binding_collection_name":"container_items",
+                     "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"once"}]}},
+                   {"always":{"type":"label","text":"#observed_count","bindings":[{
+                     "binding_type":"collection","binding_collection_name":"container_items",
+                     "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"always"}]}}
+                 ]}}
+                """;
+        final var program = new JsonUiProgram(List.of(Map.of("ui/chest.json", document.getBytes(StandardCharsets.UTF_8))));
+        final var view = ContainerUi.forContext(program, new ContainerUi.Title("Chest", false), false);
+        for (final int amount : List.of(2, 5, 0, 7)) {
+            final var source = menu(ContainerUi.Kind.CHEST_3_ROWS, "Chest", amount);
+            final var slots = source.slots().stream().map(slot -> slot.javaSlot() == 0
+                    ? new ContainerUi.Slot(0, Map.of("#inventory_stack_count", new JsonPrimitive(amount)))
+                    : slot).toList();
+            final var scene = view.resolve(new ContainerUi.MenuView(source.menuId(), source.kind(), source.title(),
+                    slots, source.cursor(), source.data()));
+            assertNotNull(scene);
+            final var labels = nodes(scene.getAsJsonObject("root"));
+            assertEquals(1L, labels.stream().filter(node -> node.get("name").getAsString().equals("once")).count());
+            assertEquals(1L, labels.stream().filter(node -> node.get("name").getAsString().equals("always")).count());
+            assertEquals("2", labels.stream().filter(node -> node.get("name").getAsString().equals("once"))
+                    .findFirst().orElseThrow().get("text").getAsString());
+            assertEquals(amount == 0 ? "" : Integer.toString(amount), labels.stream().filter(node -> node.get("name").getAsString().equals("always"))
+                    .findFirst().orElseThrow().get("text").getAsString());
+        }
+        final var reopened = ContainerUi.forContext(program, new ContainerUi.Title("Chest", false), false);
+        final var scene = reopened.resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Chest", 7));
+        assertEquals("7", nodes(scene.getAsJsonObject("root")).stream()
+                .filter(node -> node.get("name").getAsString().equals("once"))
+                .findFirst().orElseThrow().get("text").getAsString());
+    }
+
+    @Test
     void localTabStateSelectsOnePanelThroughProgramExport() {
         final String document = """
                 {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[

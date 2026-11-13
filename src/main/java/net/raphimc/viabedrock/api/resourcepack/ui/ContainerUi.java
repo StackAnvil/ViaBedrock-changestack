@@ -28,20 +28,22 @@ public final class ContainerUi {
     private final JsonUiProgram program;
     private final Title title;
     private final boolean nativeActions;
+    private final UiRetainedBindings retained;
 
     public ContainerUi(final JsonUiProgram program) {
-        this(program, null, false);
+        this(program, null, false, null);
     }
 
-    private ContainerUi(final JsonUiProgram program, final Title title, final boolean nativeActions) {
+    private ContainerUi(final JsonUiProgram program, final Title title, final boolean nativeActions, final UiRetainedBindings retained) {
         this.program = program;
         this.title = title;
         this.nativeActions = nativeActions;
+        this.retained = retained;
     }
 
     /** A container view over a complete program, with the identity its presentation message carries. */
     public static ContainerUi forContext(final JsonUiProgram program, final Title title, final boolean nativeActions) {
-        return new ContainerUi(program, title, nativeActions);
+        return new ContainerUi(program, title, nativeActions, new UiRetainedBindings());
     }
 
     /** Whether the accepted program defines the authored screen for this container kind. */
@@ -93,6 +95,7 @@ public final class ContainerUi {
     private JsonObject resolveScene(final MenuView menu, final BundleTooltipUi.View tooltip, final Map<String, Boolean> toggles) {
         final Controller controller = new Controller(menu, this.title == null ? new Title(menu.title, false) : this.title, this.nativeActions);
         controller.toggles = Map.copyOf(toggles);
+        controller.retained = this.retained;
         controller.bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
         final String host = menu.kind.host;
         final var resolved = this.program.resolve(host, controller);
@@ -341,6 +344,7 @@ public final class ContainerUi {
                 "button.container_auto_place", "button.drop_one", "button.drop_all", "button.coalesce_stack", "button.shape_drawing",
                 "button.container_slot_hovered");
         private final boolean nativeActions;
+        private UiRetainedBindings retained;
         protected final Map<String, Collection> collections = new HashMap<>();
         protected final Map<String, JsonElement> globals = new HashMap<>();
         private List<UiFactoryInstances.Instance> itemDetails = List.of();
@@ -379,6 +383,11 @@ public final class ContainerUi {
             final JsonObject cursorReference = new JsonObject();
             cursorReference.addProperty("cursor", true);
             this.globals.put("#inventory_selected_item", cursorReference);
+        }
+
+        @Override
+        public UiRetainedBindings retainedBindings() {
+            return this.retained;
         }
 
         final Controller bundle(final BundleTooltipUi.View tooltip, final String emptyDescription) {
@@ -487,6 +496,11 @@ public final class ContainerUi {
                 }
                 values.put(scope.collection().equals("brewing_result_items")
                         ? "#empty_bottle_image_visible" : "#empty_fuel_image_visible", new JsonPrimitive(count.getAsInt() == 0));
+            }
+            final JsonElement count = values.get("#inventory_stack_count");
+            if (count != null && count.isJsonPrimitive() && count.getAsJsonPrimitive().isNumber() && count.getAsInt() == 0) {
+                // Native collection bindings expose an empty slot as empty text, including through aliases.
+                values.put("#inventory_stack_count", new JsonPrimitive(""));
             }
             return values;
         }

@@ -87,6 +87,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean prevOnGround;
     private final Set<PlayerAuthInputData> authInputData = EnumSet.noneOf(PlayerAuthInputData.class);
     private final List<AuthInputBlockAction> authInputBlockActions = new ArrayList<>();
+    private final List<AuthInputBlockAction> nextAuthInputBlockActions = new ArrayList<>();
     private ItemStackRequestInfo authInputItemStackRequest;
     private BedrockInventoryTransaction authInputItemInteraction;
     private final Deque<BedrockInventoryTransaction> pendingFlightItemUses = new ArrayDeque<>();
@@ -112,6 +113,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean cancelNextSwingPacket;
     private boolean flightLegacyFriction;
     private BlockBreakingInfo blockBreakingInfo;
+    private BlockBreakingInfo blockBreakingAfterClose;
+    private boolean closingCompletedBlockBreak;
 
     public ClientPlayerEntity(final UserConnection user, final long runtimeId, final UUID javaUuid, final PlayerAbilities abilities) {
         super(user, runtimeId, 1, javaUuid, abilities);
@@ -336,6 +339,45 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void addAuthInputBlockAction(final AuthInputBlockAction blockAction) {
         this.authInputData.add(PlayerAuthInputData.PerformBlockActions);
         this.authInputBlockActions.add(blockAction);
+    }
+
+    public void addNextAuthInputBlockAction(final AuthInputBlockAction blockAction) {
+        this.nextAuthInputBlockActions.add(blockAction);
+    }
+
+    public boolean isClosingCompletedBlockBreak() {
+        return this.closingCompletedBlockBreak || this.nextAuthInputBlockActions.stream()
+                .anyMatch(action -> action.action() == PlayerActionType.AbortDestroyBlock);
+    }
+
+    public void startBlockBreakingAfterClose(final BlockBreakingInfo breaking) {
+        this.blockBreakingInfo = null;
+        this.blockBreakingAfterClose = breaking;
+    }
+
+    public void updateBlockBreakingAfterClose(final BlockPosition position, final Direction direction) {
+        if (this.blockBreakingAfterClose != null && this.blockBreakingAfterClose.position().equals(position)) {
+            this.blockBreakingAfterClose = new BlockBreakingInfo(position, direction);
+        }
+    }
+
+    public void completeAuthInputFrame() {
+        this.authInputData.clear();
+        this.authInputBlockActions.clear();
+        this.setAuthInputItemInteraction(null);
+        this.setAuthInputItemStackRequest(null);
+        this.closingCompletedBlockBreak = false;
+        for (final AuthInputBlockAction action : this.nextAuthInputBlockActions) {
+            this.addAuthInputBlockAction(action);
+            this.closingCompletedBlockBreak |= action.action() == PlayerActionType.AbortDestroyBlock;
+        }
+        this.nextAuthInputBlockActions.clear();
+        if (!this.closingCompletedBlockBreak && this.blockBreakingAfterClose != null) {
+            this.blockBreakingInfo = this.blockBreakingAfterClose;
+            this.blockBreakingAfterClose = null;
+            this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.StartDestroyBlock,
+                    this.blockBreakingInfo.position(), this.blockBreakingInfo.direction().ordinal()));
+        }
     }
 
     @Override
@@ -655,6 +697,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void setBlockBreakingInfo(final BlockBreakingInfo blockBreakingInfo) {
+        this.blockBreakingAfterClose = null;
         this.blockBreakingInfo = blockBreakingInfo;
     }
 

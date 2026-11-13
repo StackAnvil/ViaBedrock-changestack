@@ -75,6 +75,48 @@ class ClientPlayerPacketsTest {
     }
 
     @Test
+    void completedMiningClosesInTheFollowingInputBeforeStartingAgain() {
+        final ClientPlayerEntity player = player();
+        final BlockPosition completed = new BlockPosition(3, 64, 5);
+        final BlockPosition next = new BlockPosition(4, 64, 5);
+        ClientPlayerPackets.queueCompletedDestroyActions(player, completed, Direction.NORTH);
+        assertEquals(List.of(PlayerActionType.ContinueDestroyBlock, PlayerActionType.PredictDestroyBlock),
+                player.authInputBlockActions().stream().map(ClientPlayerEntity.AuthInputBlockAction::action).toList());
+
+        player.completeAuthInputFrame();
+        ClientPlayerPackets.queueStartDestroyAction(player, next, Direction.EAST, false);
+        ClientPlayerPackets.updateDestroyDirection(player, next, Direction.SOUTH, true);
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.PerformBlockActions));
+        assertEquals(List.of(PlayerActionType.AbortDestroyBlock),
+                player.authInputBlockActions().stream().map(ClientPlayerEntity.AuthInputBlockAction::action).toList());
+        assertEquals(completed, player.authInputBlockActions().getFirst().position());
+        assertNull(player.blockBreakingInfo());
+
+        player.completeAuthInputFrame();
+        assertEquals(List.of(PlayerActionType.StartDestroyBlock),
+                player.authInputBlockActions().stream().map(ClientPlayerEntity.AuthInputBlockAction::action).toList());
+        assertEquals(next, player.authInputBlockActions().getFirst().position());
+        assertEquals(next, player.blockBreakingInfo().position());
+        assertEquals(Direction.SOUTH.ordinal(), player.authInputBlockActions().getFirst().direction());
+        player.completeAuthInputFrame();
+        assertTrue(player.authInputBlockActions().isEmpty());
+        assertFalse(player.authInputData().contains(PlayerAuthInputData.PerformBlockActions));
+    }
+
+    @Test
+    void releaseCancelsPendingStartAfterCompletion() {
+        final ClientPlayerEntity player = player();
+        final BlockPosition position = new BlockPosition(3, 64, 5);
+        ClientPlayerPackets.queueCompletedDestroyActions(player, position, Direction.NORTH);
+        ClientPlayerPackets.queueStartDestroyAction(player, position, Direction.NORTH, false);
+        player.completeAuthInputFrame();
+        player.setBlockBreakingInfo(null);
+        player.completeAuthInputFrame();
+        assertTrue(player.authInputBlockActions().isEmpty());
+        assertNull(player.blockBreakingInfo());
+    }
+
+    @Test
     void miningPredictionDamagesHeldToolCopy() {
         final CompoundTag tag = new CompoundTag();
         tag.put("Damage", new IntTag(9));

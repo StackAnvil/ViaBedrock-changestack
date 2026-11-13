@@ -1082,7 +1082,7 @@ public final class JsonUiProgram {
                 }
             }
             applyModifications(control);
-            final Map<String, JsonElement> values = new HashMap<>(inherited);
+            final UiBindingValues values = new UiBindingValues(inherited);
             values.put("$__instance_path", new JsonPrimitive(UiExpression.text(inherited.get("$__instance_path")) + "/" + name));
             final Set<String> paths = new LinkedHashSet<>(templatePaths);
             paths.addAll(instancePaths);
@@ -1154,21 +1154,21 @@ public final class JsonUiProgram {
             final var componentState = this.bindings.controlBindings(componentAlias.isEmpty() ? name : componentAlias);
             values.putAll(componentState);
             bound.addAll(componentState.keySet());
-            final Map<String, JsonElement> registered = new HashMap<>(values);
+            final boolean visible = parentVisible && UiExpression.truth(values.get("#visible"));
+            values.put("$__effective_visible", new JsonPrimitive(visible));
+            final Map<String, JsonElement> registered = values.snapshot();
             this.controls.put(name, registered);
             for (final Map<String, Map<String, JsonElement>> siblings : this.siblingScopes) {
                 siblings.putIfAbsent(name, registered);
             }
             final String toggleAlias = UiExpression.text(resolveValue(control.get("toggle_view_binding_name"), values, 0));
             if (!toggleAlias.isEmpty()) {
-                this.controls.put(toggleAlias, new HashMap<>(values));
+                this.controls.put(toggleAlias, registered);
             }
             if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
                 return null;
             }
-            final boolean visible = parentVisible && UiExpression.truth(values.get("#visible"));
             final boolean stateBranch = UiExpression.truth(inherited.get("$__state_branch"));
-            values.put("$__effective_visible", new JsonPrimitive(visible));
             final JsonObject node = new JsonObject();
             node.addProperty("name", name);
             for (final Map.Entry<String, JsonElement> entry : control.entrySet()) {
@@ -1630,6 +1630,13 @@ public final class JsonUiProgram {
             if (node.has("maximum_grid_items") && !node.get("maximum_grid_items").isJsonNull()) {
                 limit = Math.min(limit == null ? this.collection(collection, scope).entries().size() : limit,
                         collectionCount(node.get("maximum_grid_items")));
+            }
+            if (node.has("grid_dimensions") && Set.of("", "none").contains(string(node, "grid_rescaling_type"))) {
+                final int[] dimensions = integerPair(node.get("grid_dimensions"), "grid dimensions");
+                if (dimensions[0] > 0 && dimensions[1] > 0) {
+                    final int capacity = (int) Math.min(MAX_NODES, (long) dimensions[0] * dimensions[1]);
+                    limit = Math.min(limit == null ? this.collection(collection, scope).entries().size() : limit, capacity);
+                }
             }
             final String key = UiExpression.text(values.get("$__instance_path"));
             final UiBindings.Window window = this.bindings.window(key, collection, this.controllerScope(scope));

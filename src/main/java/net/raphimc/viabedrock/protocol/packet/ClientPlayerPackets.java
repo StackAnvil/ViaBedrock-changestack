@@ -115,7 +115,11 @@ public final class ClientPlayerPackets {
     static void updateDestroyDirection(final ClientPlayerEntity clientPlayer, final BlockPosition position,
                                        final Direction direction, final boolean serverAuthoritative) {
         final ClientPlayerEntity.BlockBreakingInfo breakingInfo = clientPlayer.blockBreakingInfo();
-        if (breakingInfo == null || !breakingInfo.position().equals(position)) {
+        if (breakingInfo == null) {
+            clientPlayer.updateBlockBreakingAfterClose(position, direction);
+            return;
+        }
+        if (!breakingInfo.position().equals(position)) {
             return;
         }
 
@@ -197,8 +201,21 @@ public final class ClientPlayerPackets {
         wrapper.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
     }
 
+    static void queueCompletedDestroyActions(final ClientPlayerEntity clientPlayer,
+                                             final BlockPosition position, final Direction direction) {
+        clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.ContinueDestroyBlock, position, direction.ordinal()));
+        clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.PredictDestroyBlock, position, direction.ordinal()));
+        // Native completion closes the mining gesture in the following input frame.
+        clientPlayer.addNextAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, direction.ordinal()));
+    }
+
     static void queueStartDestroyAction(final ClientPlayerEntity clientPlayer,
             final BlockPosition position, final Direction direction, final boolean creative) {
+        if (!creative && clientPlayer.isClosingCompletedBlockBreak()) {
+            // Native serializes the completed gesture's Abort before admitting the next Start.
+            clientPlayer.startBlockBreakingAfterClose(new ClientPlayerEntity.BlockBreakingInfo(position, direction));
+            return;
+        }
         clientPlayer.setBlockBreakingInfo(creative ? null
                 : new ClientPlayerEntity.BlockBreakingInfo(position, direction));
         clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
@@ -677,9 +694,7 @@ public final class ClientPlayerPackets {
                                 wrapper.user().get(InventoryTracker.class),
                                 wrapper.user().get(InventoryRequestTracker.class),
                                 wrapper.user().get(ItemRewriter.class));
-                        clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.ContinueDestroyBlock, position, direction.ordinal()));
-                        clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.PredictDestroyBlock, position, direction.ordinal()));
-                        clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, direction.ordinal()));
+                        queueCompletedDestroyActions(clientPlayer, position, direction);
                     }
 
                     chunkTracker.handleBlockChange(position, 0, chunkTracker.bedrockAirId());
@@ -1031,10 +1046,7 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.POSITION_3F, MathUtil.calculateCameraOrientation(clientPlayer.rotation().y(), clientPlayer.rotation().x())); // camera orientation
             wrapper.write(BedrockTypes.POSITION_2F, playerInput.rawInput().movement()); // raw move vector
 
-            clientPlayer.authInputData().clear();
-            clientPlayer.authInputBlockActions().clear();
-            clientPlayer.setAuthInputItemInteraction(null);
-            clientPlayer.setAuthInputItemStackRequest(null);
+            clientPlayer.completeAuthInputFrame();
             flushFlightItemUses(wrapper, clientPlayer,
                     wrapper.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType());
         });
