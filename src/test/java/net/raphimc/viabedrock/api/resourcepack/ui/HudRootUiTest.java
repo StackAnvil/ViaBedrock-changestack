@@ -42,8 +42,8 @@ class HudRootUiTest {
                 ]}}
                 """));
         final var acceptedFiles = Map.of("ui/custom_hud.json", bytes("""
-                {"namespace":"hud","root_panel":{"modifications":[
-                  {"array_name":"controls","operation":"insert_back","value":[{"addition":{"type":"label","size":[23,7]}}]}
+                {"namespace":"hud","root_panel":{"controls":[
+                  {"addition":{"type":"label","size":[23,7]}}
                 ]}}
                 """));
         final var root = new HudRootUi().resolve(new JsonUiProgram(nativeFiles, List.of(acceptedFiles)));

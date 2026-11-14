@@ -124,7 +124,7 @@ class PlayerCorrectionPacketTest {
 
     @ParameterizedTest
     @ValueSource(longs = {0, 1, 7, 8, 9, 10, 11, Long.MAX_VALUE, Long.MIN_VALUE, -1})
-    void appliesAuthoritativeVelocityForEveryPoseAndCorrectionAge(final long tick) throws Exception {
+    void appliesVelocityAndRetainsCompletedInputUntilReplay(final long tick) throws Exception {
         for (boolean negotiated : new boolean[]{false, true}) {
             for (boolean onGround : new boolean[]{false, true}) {
                 for (boolean gliding : new boolean[]{false, true}) {
@@ -162,6 +162,7 @@ class PlayerCorrectionPacketTest {
                         final EntityTracker tracker = trackers[0] = new EntityTracker(user);
                         final ClientPlayerEntity player = tracker.addEntity(new ClientPlayerEntity(user, 1,
                                 UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0)), false);
+                        player.setPosition(new Position3f(0.65F, 66.62F, 2.55F));
                         player.setGliding(gliding);
                         player.setOnGround(!onGround);
                         for (int i = 0; i < 10; i++) {
@@ -169,6 +170,10 @@ class PlayerCorrectionPacketTest {
                         }
                         final Position3f position = new Position3f(2.5F, 65.62F, -3.5F);
                         final Position3f previousPosition = player.position();
+                        final PlayerPrediction completedInput = new PlayerPrediction(3, player.javaPosition(),
+                                new Position3f(0.125F, -0.0784F, 0.25F), PlayerPosture.STANDING,
+                                false, false, false, false, 1F);
+                        predictions.record(completedInput);
                         final var input = Unpooled.buffer();
                         final var output = Unpooled.buffer();
                         try {
@@ -188,6 +193,7 @@ class PlayerCorrectionPacketTest {
                                 assertEquals(!onGround, player.isOnGround());
                                 assertTrue(this.sent.isEmpty());
                                 assertFalse(input.isReadable());
+                                assertSame(completedInput, predictions.take());
                                 continue;
                             }
                             assertFalse(packet.isCancelled());
@@ -225,6 +231,15 @@ class PlayerCorrectionPacketTest {
                             assertEquals(0, flags & ((1 << Relative.DELTA_X.ordinal()) | (1 << Relative.DELTA_Y.ordinal()) | (1 << Relative.DELTA_Z.ordinal())));
                             assertEquals(negotiated ? previousPosition : position, player.position());
                             assertEquals(negotiated ? !onGround : onGround, player.isOnGround());
+                            if (negotiated) {
+                                final var nextInput = ClientPlayerPackets.completedPredictions(predictions, null, null, player.javaPosition());
+                                assertSame(completedInput, nextInput.player());
+                                assertSame(completedInput, nextInput.clockFrame());
+                                predictions.remember(11, nextInput.clockFrame());
+                                assertEquals(3, predictions.clientFrame(11));
+                            } else {
+                                assertNull(predictions.take());
+                            }
                             assertFalse(input.isReadable());
                             assertFalse(output.isReadable());
                         } finally {

@@ -9,12 +9,16 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +60,60 @@ class JsonUiProgramTest {
             assertEquals(caption, program.resolve("cache.root", new Bindings()).root().get("text").getAsString());
             program.textures().get("textures/ui/cache_icon.png")[0] = 0;
             assertArrayEquals(image, program.textures().get("textures/ui/cache_icon.png"));
+        }
+    }
+
+    @Test
+    void packFileModificationsEditOwnArraysBeforeInheritanceAndSurviveTransport() throws Exception {
+        final String lower = """
+                {"namespace":"boundary","parent":{"type":"panel","controls":[
+                  {"inherited":{"type":"label","text":"INHERITED"}}]},
+                 "a@boundary.parent":{},
+                 "c@boundary.parent":{"controls":[{"inherited":{"type":"label","text":"INHERITED"}}]}}
+                """;
+        final String upper = """
+                {"namespace":"boundary",
+                 "a@boundary.parent":{"modifications":[{"array_name":"controls","operation":"insert_back",
+                   "value":{"added":{"type":"label","text":"ADDED"}}}]},
+                 "b@boundary.parent":{"modifications":[{"array_name":"controls","operation":"insert_back",
+                   "value":{"added":{"type":"label","text":"ADDED"}}}]},
+                 "c@boundary.parent":{"modifications":[{"array_name":"controls","operation":"insert_back",
+                   "value":{"added":{"type":"label","text":"ADDED"}}}]},
+                 "cross@boundary.parent":{"alpha":0.25,"modifications":[{"array_name":"controls","operation":"insert_back",
+                   "value":{"added":{"type":"label","text":"ADDED"}}}]},
+                 "root":{"type":"panel","controls":[{"a@boundary.a":{}},{"b@boundary.b":{}},
+                   {"c@boundary.c":{}},{"cross@boundary.cross":{}}]}}
+                """;
+        final Map<String, byte[]> lowerFiles = Map.of("ui/boundary.json", lower.getBytes(StandardCharsets.UTF_8));
+        final Map<String, byte[]> upperFiles = new LinkedHashMap<>();
+        upperFiles.put("ui/boundary_cross.json", """
+                {"namespace":"boundary","cross@boundary.parent":{"alpha":0.75}}
+                """.getBytes(StandardCharsets.UTF_8));
+        upperFiles.put("ui/boundary.json", upper.getBytes(StandardCharsets.UTF_8));
+        final var packs = new ArrayList<ResourcePack>();
+        for (final var layer : List.of(lowerFiles, upperFiles)) {
+            final var content = new InMemoryContent();
+            layer.forEach(content::put);
+            content.putString("manifest.json", """
+                    {"format_version":2,"header":{"uuid":"%s","version":[1,0,0],"name":"boundary"}}
+                    """.formatted(packs.isEmpty() ? "5ac628cf-8151-4269-9f14-048830a02d8a" : "1a5b2fae-57de-41ea-a684-50166ece538b"));
+            content.putString("ui/_ui_defs.json", "{\"ui_defs\":[\"ui/boundary_cross.json\",\"ui/boundary.json\"]}");
+            packs.add(new ResourcePack(content));
+        }
+        final var storage = new ResourcePackStorage(packs.reversed());
+        final var exported = BedrockResourcePackPayloads.export(storage.getBaseGameVersion().toString(),
+                storage.getPackStackBottomToTop(), storage::isServerPack);
+        final var index = exported.getJson("pack.mcmeta").getAsJsonObject(BedrockResourcePackPayloads.METADATA_SECTION);
+        final var accepted = BedrockResourcePackPayloads.prepare(index,
+                sha -> new ByteArrayInputStream(exported.get(BedrockResourcePackPayloads.PAYLOAD_DIRECTORY + sha + ".mcpack")));
+        final var frontend = NativeUiContext.program(BedrockResourcePackPayloads.decode(accepted));
+        for (final var program : List.of(new JsonUiProgram(List.of(lowerFiles, upperFiles)), storage.getJsonUiProgram(), frontend)) {
+            final var children = program.resolve("boundary.root", new Bindings()).root().getAsJsonArray("children");
+            final var labels = children.asList().stream().map(JsonElement::getAsJsonObject)
+                    .map(panel -> panel.getAsJsonArray("children").asList().stream().map(JsonElement::getAsJsonObject)
+                            .map(label -> label.get("text").getAsString()).toList()).toList();
+            assertEquals(List.of(List.of("ADDED"), List.of("INHERITED"), List.of("INHERITED", "ADDED"), List.of("INHERITED")), labels);
+            assertEquals(0.25, children.get(3).getAsJsonObject().get("alpha").getAsDouble());
         }
     }
 

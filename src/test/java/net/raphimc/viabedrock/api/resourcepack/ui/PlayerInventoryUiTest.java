@@ -16,6 +16,7 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,44 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PlayerInventoryUiTest {
+
+    @Test
+    void contextualPlayerAndWorkbenchKeepFirstCountUntilReopened() {
+        for (final boolean table : new boolean[]{false, true}) {
+            final String host = table ? "crafting_screen" : "inventory_screen";
+            final String document = """
+                    {"namespace":"crafting","%s":{"type":"screen","controls":[
+                      {"observer":{"type":"grid","grid_dimensions":[1,1],"collection_name":"inventory_items",
+                        "grid_item_template":"crafting.observer_cell"}}]},
+                     "observer_cell":{"type":"panel","controls":[
+                       {"once":{"type":"label","text":"#observed_count","bindings":[{
+                         "binding_type":"collection","binding_collection_name":"inventory_items",
+                         "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"once"}]}},
+                       {"always":{"type":"label","text":"#observed_count","bindings":[{
+                         "binding_type":"collection","binding_collection_name":"inventory_items",
+                         "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"always"}]}}
+                     ]}}
+                    """.formatted(host);
+            final var program = new JsonUiProgram(List.of(Map.of("ui/inventory_screen.json", document.getBytes(StandardCharsets.UTF_8))));
+            final var ui = PlayerInventoryUi.forContext(program, table);
+            final var state = new PlayerInventoryUi.State(table, false, 2, 2, 5, 2, true, "", "Recipes", "Crafting",
+                    List.of(0, 0, 0, 0), List.of(), "", -1);
+            PlayerInventoryUi.MenuView last = null;
+            for (final int amount : List.of(2, 5, 0, 7)) {
+                final var slots = IntStream.range(0, 46).mapToObj(slot -> new ContainerUi.Slot(slot,
+                        Map.<String, JsonElement>of("#inventory_stack_count", new JsonPrimitive(slot == (table ? 10 : 9) ? amount : 0)))).toList();
+                last = new PlayerInventoryUi.MenuView(table ? 7 : 0, state, slots, Map.of());
+                final var controls = nodes(ui.resolve(last).getAsJsonObject("root"));
+                assertEquals("2", controls.stream().filter(node -> "once".equals(JsonUiProgram.string(node, "name")))
+                        .findFirst().orElseThrow().get("text").getAsString());
+                assertEquals(amount == 0 ? "" : Integer.toString(amount), controls.stream().filter(node -> "always".equals(JsonUiProgram.string(node, "name")))
+                        .findFirst().orElseThrow().get("text").getAsString());
+            }
+            final var reopened = PlayerInventoryUi.forContext(program, table).resolve(last);
+            assertEquals("7", nodes(reopened.getAsJsonObject("root")).stream().filter(node -> "once".equals(JsonUiProgram.string(node, "name")))
+                    .findFirst().orElseThrow().get("text").getAsString());
+        }
+    }
 
     @Test
     void authoredPlayerAndWorkbenchTooltipsKeepPhysicalContentsSeparateFromMenuActions() {

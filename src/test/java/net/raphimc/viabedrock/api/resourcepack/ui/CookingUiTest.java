@@ -30,6 +30,49 @@ import static org.junit.jupiter.api.Assertions.*;
 class CookingUiTest {
 
     @Test
+    void contextualCookingKeepsFirstCountAcrossUpdatesAndResetsOnReopen() {
+        for (final var family : CookingUi.Family.values()) {
+            final String namespace = family.name().toLowerCase(Locale.ROOT);
+            final String document = """
+                    {"namespace":"%s","%s_screen":{"type":"screen","controls":[
+                      {"observer":{"type":"grid","grid_dimensions":[1,1],"collection_name":"inventory_items",
+                        "grid_item_template":"%s.observer_cell"}}]},
+                     "observer_cell":{"type":"panel","controls":[
+                       {"caption":{"type":"label","text":"$container_title"}},
+                       {"once":{"type":"label","text":"#observed_count","bindings":[{
+                         "binding_type":"collection","binding_collection_name":"inventory_items",
+                         "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"once"}]}},
+                       {"always":{"type":"label","text":"#observed_count","bindings":[{
+                         "binding_type":"collection","binding_collection_name":"inventory_items",
+                         "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"always"}]}}
+                     ]}}
+                    """.formatted(namespace, namespace, namespace);
+            final var program = new JsonUiProgram(List.of(Map.of("ui/" + namespace + ".json", document.getBytes(StandardCharsets.UTF_8))));
+            final var title = new ContainerUi.Title("Furnace", false);
+            final var ui = CookingUi.forContext(program, family, title);
+            for (final int amount : List.of(2, 5, 0, 7)) {
+                final var source = menu(family);
+                final var slots = source.slots().stream().map(slot -> slot.javaSlot() == 3
+                        ? new ContainerUi.Slot(3, Map.of("#inventory_stack_count", new JsonPrimitive(amount))) : slot).toList();
+                final var scene = ui.resolve(new CookingUi.MenuView(source.menuId(), family, title, slots, source.cursor(), source.progress(), source.book()));
+                final var controls = nodes(scene.getAsJsonObject("root"));
+                assertEquals("2", controls.stream().filter(node -> "once".equals(JsonUiProgram.string(node, "name")))
+                        .findFirst().orElseThrow().get("text").getAsString());
+                assertEquals(amount == 0 ? "" : Integer.toString(amount), controls.stream().filter(node -> "always".equals(JsonUiProgram.string(node, "name")))
+                        .findFirst().orElseThrow().get("text").getAsString());
+            }
+            final var renamed = nodes(ui.withTitle(new ContainerUi.Title("Renamed", false)).resolve(menu(family)).getAsJsonObject("root"));
+            assertEquals("2", renamed.stream().filter(node -> "once".equals(JsonUiProgram.string(node, "name")))
+                    .findFirst().orElseThrow().get("text").getAsString());
+            assertEquals("Renamed", renamed.stream().filter(node -> "caption".equals(JsonUiProgram.string(node, "name")))
+                    .findFirst().orElseThrow().get("text").getAsString());
+            final var fresh = CookingUi.forContext(program, family, title).resolve(menu(family));
+            assertEquals("4", nodes(fresh.getAsJsonObject("root")).stream().filter(node -> "once".equals(JsonUiProgram.string(node, "name")))
+                    .findFirst().orElseThrow().get("text").getAsString());
+        }
+    }
+
+    @Test
     void retainedSelectedItemUsesAuthoredIconAndCountWithoutCreatingAnotherMenuSlot() {
         final var ui = new ResourcePackStorage(List.of()).getCookingUi();
         final var initial = menu(CookingUi.Family.FURNACE);

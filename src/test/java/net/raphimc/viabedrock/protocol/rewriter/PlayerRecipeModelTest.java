@@ -46,6 +46,7 @@ import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.model.CreativeInventoryModel;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.PlayerRecipeModel;
+import net.raphimc.viabedrock.protocol.model.PlayerRecipeContext;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
@@ -294,6 +295,76 @@ class PlayerRecipeModelTest {
         final var survival = (PlayerInventoryUi.State) state.invoke(snapshot.invoke(f.state, 0L));
         assertTrue(survival.cells().stream().allMatch(PlayerInventoryUi.Cell::disabled));
         assertEquals(creative.cells().getFirst().availability(), survival.cells().getFirst().availability());
+    }
+
+    @Test
+    void allRecipesTabsRetainUnlockedTableOutputsWithoutAdmittingTwoByTwoCrafts() throws Exception {
+        final var f = installed(false, false);
+        final var items = f.context.items;
+        final var user = items.user();
+        final var recipes = user.get(CraftingDataTracker.class);
+        final var session = mock(GameSessionStorage.class);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        when(session.getLevelGameType()).thenReturn(GameType.Survival);
+        when(user.get(EntityTracker.class).getClientPlayer().gameType()).thenReturn(GameType.Survival);
+        final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
+        when(user.get(ResourcePackStorage.class)).thenReturn(resources);
+        when(resources.getTexts().translate(anyString())).thenAnswer(call -> call.getArgument(0));
+        doAnswer(call -> javaItem()).when(items).javaItem(any(BedrockItem.class));
+        final var ids = List.of("large_construction", "large_equipment", "small_item", "locked_nature");
+        final var categories = List.of(1, 3, 4, 2);
+        final var data = new ArrayList<CraftingDataStorage>();
+        final var groups = new ArrayList<CreativeCatalog.Group>();
+        final var entries = new ArrayList<CreativeCatalog.Entry>();
+        for (int index = 0; index < ids.size(); index++) {
+            final int output = IDENTIFIER + index;
+            final int size = index < 2 ? 3 : 1;
+            final var ingredients = new ArrayList<ItemDescriptor>();
+            for (int slot = 0; slot < size * size; slot++) {
+                ingredients.add(new ItemDescriptor.ItemNameDescriptor("test:ordinary_1", 0, 1));
+            }
+            data.add(new CraftingDataStorage(RecipeType.SHAPED, index + 1,
+                    new ShapedRecipe(ids.get(index), new UUID(0, index + 1), "crafting_table", 0, size, size,
+                            ingredients, List.of(new BedrockItem(output)), false), false));
+            groups.add(new CreativeCatalog.Group(categories.get(index), ids.get(index), new BedrockItem(output), javaItem()));
+            for (int metadata = 0; metadata < 4; metadata++) {
+                entries.add(new CreativeCatalog.Entry(entries.size() + 1, index,
+                        new BedrockItem(output, (short) metadata, (byte) 1), javaItem(), false, false));
+            }
+        }
+        recipes.updateCraftingDataList(data, true);
+        recipes.updateUnlockedRecipes(1, ids.subList(0, 3));
+        items.setCreativeCatalog(groups, entries);
+        f.context.inventory.inventory().getInventoryContainer().setItem(9, new BedrockItem(IDENTIFIER, (short) 0, (byte) 64));
+        f.screens.request(new PlayerInventoryScreenRequest(1, true));
+        for (int tick = 0; tick < 25; tick++) {
+            f.state.tick();
+        }
+        final var snapshot = NativePlayerRecipeState.class.getDeclaredMethod("snapshot", long.class);
+        snapshot.setAccessible(true);
+        final var first = snapshot.invoke(f.state, 0L);
+        final var state = first.getClass().getDeclaredMethod("state");
+        state.setAccessible(true);
+        assertEquals(List.of(1, 1, 1, 0), ((PlayerInventoryUi.State) state.invoke(first)).categoryCounts());
+        for (final var view : List.of(CreativeInventoryModel.View.CONSTRUCTION, CreativeInventoryModel.View.EQUIPMENT)) {
+            assertTrue(f.state.model().collections().collection(view).snapshot().rows().isEmpty());
+        }
+        final var ownerField = PlayerRecipeModel.class.getDeclaredField("owner");
+        ownerField.setAccessible(true);
+        final var owner = (PlayerRecipeContext) ownerField.get(f.state.model());
+        assertEquals(3, f.state.model().availability(CreativeInventoryModel.View.CONSTRUCTION, new BedrockItem(IDENTIFIER)));
+        assertEquals(3, f.state.model().availability(CreativeInventoryModel.View.EQUIPMENT, new BedrockItem(IDENTIFIER + 1)));
+        assertNull(recipes.playerRecipePreview(new BedrockItem(IDENTIFIER), owner));
+        assertNull(recipes.playerRecipePreview(new BedrockItem(IDENTIFIER + 1), owner));
+        assertNotNull(recipes.playerRecipePreview(new BedrockItem(IDENTIFIER + 2), owner));
+
+        user.get(InventoryOptionsStorage.class).applyInventory(new InventoryOptions(5, 0, true, 2, 2), false);
+        f.state.tick();
+        assertEquals(List.of(0, 0, 1, 0), ((PlayerInventoryUi.State) state.invoke(snapshot.invoke(f.state, 0L))).categoryCounts());
+        user.get(InventoryOptionsStorage.class).applyInventory(new InventoryOptions(5, 0, false, 2, 2), false);
+        f.context.abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Instabuild, true);
+        f.state.tick();
+        assertTrue(((PlayerInventoryUi.State) state.invoke(snapshot.invoke(f.state, 0L))).categoryCounts().stream().allMatch(count -> count > 0));
     }
 
     @Test

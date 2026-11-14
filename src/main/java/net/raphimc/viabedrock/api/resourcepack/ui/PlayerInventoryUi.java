@@ -25,19 +25,21 @@ public final class PlayerInventoryUi {
 
     private final JsonUiProgram program;
     private final Boolean workbench;
+    private final UiRetainedBindings retained;
 
     public PlayerInventoryUi(final JsonUiProgram program) {
-        this(program, null);
+        this(program, null, null);
     }
 
-    private PlayerInventoryUi(final JsonUiProgram program, final Boolean workbench) {
+    private PlayerInventoryUi(final JsonUiProgram program, final Boolean workbench, final UiRetainedBindings retained) {
         this.program = Objects.requireNonNull(program);
         this.workbench = workbench;
+        this.retained = retained;
     }
 
     /** A player inventory view over a complete program for one family, as its presentation message names it. */
     public static PlayerInventoryUi forContext(final JsonUiProgram program, final boolean workbench) {
-        return new PlayerInventoryUi(program, workbench);
+        return new PlayerInventoryUi(program, workbench, new UiRetainedBindings());
     }
 
     /** Whether the accepted program defines the authored player or workbench screen. */
@@ -63,6 +65,7 @@ public final class PlayerInventoryUi {
             throw new IllegalArgumentException("Player inventory program belongs to another family");
         }
         final var resolved = this.program.resolve(host(menu.state.workbench), new Controller(menu, windows)
+                .retain(this.retained)
                 .bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION)));
         if (resolved.root() == null || !resolved.missingTemplates().isEmpty()) {
             throw new IllegalArgumentException("Incomplete authored player inventory scene");

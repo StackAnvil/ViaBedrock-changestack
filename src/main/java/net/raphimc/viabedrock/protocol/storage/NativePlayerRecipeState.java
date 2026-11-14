@@ -578,11 +578,25 @@ public final class NativePlayerRecipeState extends StoredObject {
         final var resources = this.user().get(ResourcePackStorage.class);
         final var catalog = items.creativeCatalog();
         final boolean creative = GameTypeRewriter.isCreativeMode(this.inputs.gameType, this.inputs.levelGameType);
+        final boolean allSurvivalRecipes = !creative && !this.preferences.filtering();
+        final boolean instabuild = this.user().get(EntityTracker.class).getClientPlayer().abilities().getBooleanValue(AbilitiesIndex.Instabuild);
+        final List<String> tabContexts = this.context.recipeTags(recipes);
         final var counts = new ArrayList<Integer>();
         for (final var view : List.of(CreativeInventoryModel.View.CONSTRUCTION, CreativeInventoryModel.View.EQUIPMENT,
                 CreativeInventoryModel.View.ITEMS, CreativeInventoryModel.View.NATURE)) {
             this.model.refresh(view, false);
-            counts.add(this.model.collections().collection(view).snapshot().eligibleCount());
+            if (allSurvivalRecipes) {
+                // A tab can contain unlocked workbench recipes even while the personal grid cannot show/craft them.
+                // Row eligibility and request admission retain their actual grid and source checks.
+                counts.add(Math.toIntExact(this.model.collections().entries(view).stream()
+                        .map(CreativeCatalog.CollectionEntry::item)
+                        .filter(output -> !output.isEmpty() && items.getItemRegistry().definition(output) != null)
+                        .filter(output -> instabuild || !recipes.outputCandidates(output, tabContexts).isEmpty()
+                                && recipes.isOutputUnlocked(output, tabContexts))
+                        .count()));
+            } else {
+                counts.add(this.model.collections().collection(view).snapshot().eligibleCount());
+            }
         }
         final int tab = this.preferences.leftTab();
         final var active = Arrays.stream(CreativeInventoryModel.View.values()).filter(view -> view.leftTab() == tab).findFirst().orElse(null);

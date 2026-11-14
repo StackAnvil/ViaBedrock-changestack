@@ -442,7 +442,7 @@ public final class ClientPlayerPackets {
                                 clientPlayer.nativeActorSnapshot().lifetime(), wrapper.get(Types.VAR_INT, 0), -1, timing,
                                 position, correctedVelocity, new Position2f(0F, 0F), null, clientPlayer.eyeOffset(), 0F, onGround));
                         state.send(BedrockProtocol.class);
-                        predictions.discardPending();
+                        // Replay is deferred; the next tick-end packet still owns any completed input.
                         break;
                     }
                     clientPlayer.setPosition(position);

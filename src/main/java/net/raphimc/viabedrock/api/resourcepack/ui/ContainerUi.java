@@ -95,7 +95,7 @@ public final class ContainerUi {
     private JsonObject resolveScene(final MenuView menu, final BundleTooltipUi.View tooltip, final Map<String, Boolean> toggles) {
         final Controller controller = new Controller(menu, this.title == null ? new Title(menu.title, false) : this.title, this.nativeActions);
         controller.toggles = Map.copyOf(toggles);
-        controller.retained = this.retained;
+        controller.retain(this.retained);
         controller.bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
         final String host = menu.kind.host;
         final var resolved = this.program.resolve(host, controller);
@@ -388,6 +388,11 @@ public final class ContainerUi {
         @Override
         public UiRetainedBindings retainedBindings() {
             return this.retained;
+        }
+
+        final Controller retain(final UiRetainedBindings retained) {
+            this.retained = retained;
+            return this;
         }
 
         final Controller bundle(final BundleTooltipUi.View tooltip, final String emptyDescription) {

@@ -61,6 +61,7 @@ public final class JsonUiProgram {
     private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/redstone_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/hud_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
     private final Map<String, Definition> nativeDefinitions = new LinkedHashMap<>();
+    private final Map<String, Map<String, JsonObject>> fileDeclarations = new HashMap<>();
     private volatile Map<String, JsonObject> templates;
     private volatile Map<String, JsonObject> nativeTemplates;
     private final Map<String, JsonElement> globals = new HashMap<>();
@@ -547,7 +548,7 @@ public final class JsonUiProgram {
                     if (!entry.getValue().isJsonObject()) {
                         continue;
                     }
-                    this.loadDefinition(namespace, entry.getKey(), entry.getValue().getAsJsonObject(), server);
+                    this.loadDefinition(file.getKey(), namespace, entry.getKey(), entry.getValue().getAsJsonObject(), server);
                 }
                 if (server) {
                     this.customizedFiles.add(file.getKey());
@@ -573,24 +574,77 @@ public final class JsonUiProgram {
         }
     }
 
-    private void loadDefinition(final String namespace, final String reference, final JsonObject declaration,
+    private void loadDefinition(final String file, final String namespace, final String reference, final JsonObject declaration,
                                 final boolean server) {
         final String[] name = reference.split("@", 2);
         final String identity = namespace + "." + name[0];
         final String parent = name.length == 2 ? (name[1].contains(".") ? name[1] : namespace + "." + name[1]) : null;
-        overlayDefinition(this.definitions, identity, parent, declaration);
-        if (!server) {
-            overlayDefinition(this.nativeDefinitions, identity, parent, declaration);
+        final Map<String, JsonObject> local = this.fileDeclarations.computeIfAbsent(file, ignored -> new HashMap<>());
+        final JsonObject lower = local.get(identity);
+        JsonObject own = new JsonObject();
+        if (lower != null) {
+            for (final var entry : lower.entrySet()) {
+                own.add(entry.getKey(), entry.getValue());
+            }
         }
+        for (final var entry : declaration.entrySet()) {
+            own.add(entry.getKey(), entry.getValue());
+        }
+        JsonObject overlay = declaration;
+        boolean consumed = false;
+        // Native file-layer modifications edit a previous declaration's own arrays, before inheritance.
+        // New declarations ignore them; declarations from another file are not that previous declaration.
+        // Instance/path overrides still operate on their selected control during expansion.
+        if (!name[0].contains("/") && declaration.has("modifications")) {
+            final JsonObject modified = own.deepCopy();
+            try {
+                applyModifications(modified);
+                overlay = declaration.deepCopy();
+                overlay.remove("modifications");
+                if (lower != null) {
+                    for (final JsonElement entry : declaration.getAsJsonArray("modifications")) {
+                        final String array = string(entry.getAsJsonObject(), "array_name");
+                        final String target = array.isEmpty() ? "controls" : array;
+                        if (modified.has(target)) {
+                            overlay.add(target, modified.get(target).deepCopy());
+                        }
+                    }
+                    own = modified;
+                } else {
+                    own.remove("modifications");
+                }
+                consumed = true;
+            } catch (final RuntimeException unsupported) {
+                // Keep invalid/unsupported operations for resolution to reject, rather than admitting the scene.
+            }
+        }
+        overlayDefinition(this.definitions, identity, parent, overlay, consumed);
+        if (!server) {
+            overlayDefinition(this.nativeDefinitions, identity, parent, overlay, consumed);
+        }
+        // Published declarations are immutable. Retain each file's own fields as views of those values,
+        // rather than another complete copy of every built-in control tree. Modifications copy before editing.
+        final JsonObject published = this.definitions.get(identity).value;
+        boolean sameFields = own.size() == published.size();
+        for (final var entry : own.entrySet()) {
+            if (overlay.has(entry.getKey())) {
+                entry.setValue(published.get(entry.getKey()));
+            }
+            sameFields &= entry.getValue() == published.get(entry.getKey());
+        }
+        local.put(identity, sameFields ? published : own);
     }
 
     private static void overlayDefinition(final Map<String, Definition> definitions, final String identity,
-                                          final String parent, final JsonObject declaration) {
+                                          final String parent, final JsonObject declaration, final boolean consumed) {
         final Definition lower = definitions.get(identity);
         if (lower == null && definitions.size() >= MAX_NODES) {
             throw new IllegalArgumentException("Too many UI definitions");
         }
         final JsonObject value = lower == null ? new JsonObject() : lower.value.deepCopy();
+        if (consumed) {
+            value.remove("modifications");
+        }
         merge(value, declaration);
         definitions.put(identity, new Definition(value, parent != null ? parent : lower == null ? "" : lower.parent));
     }

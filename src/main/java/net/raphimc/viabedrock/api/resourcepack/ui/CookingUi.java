@@ -26,20 +26,28 @@ public final class CookingUi {
     private final JsonUiProgram program;
     private final Family family;
     private final ContainerUi.Title title;
+    private final UiRetainedBindings retained;
 
     public CookingUi(final JsonUiProgram program) {
-        this(program, null, null);
+        this(program, null, null, null);
     }
 
-    private CookingUi(final JsonUiProgram program, final Family family, final ContainerUi.Title title) {
+    private CookingUi(final JsonUiProgram program, final Family family, final ContainerUi.Title title, final UiRetainedBindings retained) {
         this.program = Objects.requireNonNull(program);
         this.family = family;
         this.title = title;
+        this.retained = retained;
     }
 
     /** A cooking view over a complete program for one family and title, as its presentation message names them. */
     public static CookingUi forContext(final JsonUiProgram program, final Family family, final ContainerUi.Title title) {
-        return new CookingUi(program, Objects.requireNonNull(family), Objects.requireNonNull(title));
+        return new CookingUi(program, Objects.requireNonNull(family), Objects.requireNonNull(title), new UiRetainedBindings());
+    }
+
+    /** Refresh the bound title without replacing this opening's binding state. */
+    public CookingUi withTitle(final ContainerUi.Title title) {
+        Objects.requireNonNull(title);
+        return title.equals(this.title) ? this : new CookingUi(this.program, this.family, title, this.retained);
     }
 
     /** Whether the accepted program defines this family's authored screen. */
@@ -74,7 +82,7 @@ public final class CookingUi {
             throw new IllegalArgumentException("Cooking program belongs to another family");
         }
         final var resolved = this.program.resolve(menu.family.host,
-                new Controller(menu, this.title == null ? menu.title : this.title, quantity)
+                new Controller(menu, this.title == null ? menu.title : this.title, quantity).retain(this.retained)
                         .bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION)).selectedItem(selected));
         if (resolved.root() == null || !"screen".equals(UiExpression.text(resolved.root().get("type")))
                 || !resolved.requiredDefinitions().contains(menu.family.host) || !resolved.missingTemplates().isEmpty()) {
