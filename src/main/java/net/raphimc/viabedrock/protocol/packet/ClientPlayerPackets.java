@@ -205,12 +205,20 @@ public final class ClientPlayerPackets {
                                              final BlockPosition position, final Direction direction) {
         clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.ContinueDestroyBlock, position, direction.ordinal()));
         clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.PredictDestroyBlock, position, direction.ordinal()));
-        // Native completion closes the mining gesture in the following input frame.
-        clientPlayer.addNextAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, direction.ordinal()));
+        if (clientPlayer.hasNativeMiningInput()) {
+            // Held attack keeps the native gesture across blocks. The add-on reports release or a miss.
+            clientPlayer.retainCompletedBlockBreaking(new ClientPlayerEntity.BlockBreakingInfo(position, direction));
+        } else {
+            clientPlayer.addNextAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, direction.ordinal()));
+        }
     }
 
     static void queueStartDestroyAction(final ClientPlayerEntity clientPlayer,
             final BlockPosition position, final Direction direction, final boolean creative) {
+        if (!creative && clientPlayer.continueCompletedBlockBreaking(
+                new ClientPlayerEntity.BlockBreakingInfo(position, direction))) {
+            return;
+        }
         if (!creative && clientPlayer.isClosingCompletedBlockBreak()) {
             // Native serializes the completed gesture's Abort before admitting the next Start.
             clientPlayer.startBlockBreakingAfterClose(new ClientPlayerEntity.BlockBreakingInfo(position, direction));
@@ -668,6 +676,7 @@ public final class ClientPlayerPackets {
                 }
                 case CHANGE_DESTROY_DIRECTION -> updateDestroyDirection(clientPlayer, position, direction, gameSession.isBlockBreakingServerAuthoritative());
                 case ABORT_DESTROY_BLOCK -> {
+                    clientPlayer.discardCompletedBlockBreaking();
                     wrapper.user().get(BlockInteractionSoundTracker.class).stopMining(position);
                     clientPlayer.setBlockBreakingInfo(null);
                     clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, direction.ordinal()));

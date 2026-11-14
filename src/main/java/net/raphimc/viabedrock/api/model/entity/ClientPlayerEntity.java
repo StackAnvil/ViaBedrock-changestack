@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
+import net.raphimc.viabedrock.api.model.PlayerMiningInput;
 import net.raphimc.viabedrock.api.model.FlightMovementContext;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -114,6 +115,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean flightLegacyFriction;
     private BlockBreakingInfo blockBreakingInfo;
     private BlockBreakingInfo blockBreakingAfterClose;
+    private BlockBreakingInfo completedBlockBreaking;
+    private boolean nativeMiningInput;
     private boolean closingCompletedBlockBreak;
 
     public ClientPlayerEntity(final UserConnection user, final long runtimeId, final UUID javaUuid, final PlayerAbilities abilities) {
@@ -343,6 +346,56 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void addNextAuthInputBlockAction(final AuthInputBlockAction blockAction) {
         this.nextAuthInputBlockActions.add(blockAction);
+    }
+
+    public boolean hasNativeMiningInput() {
+        final ChannelStorage channels = this.user.get(ChannelStorage.class);
+        return this.nativeMiningInput && this.javaGameMode == GameMode.SURVIVAL && this.gameSession != null
+                && this.gameSession.isBlockBreakingServerAuthoritative() && channels != null
+                && channels.hasChannel(PlayerInputPermissions.CHANNEL);
+    }
+
+    public void retainCompletedBlockBreaking(final BlockBreakingInfo completed) {
+        this.completedBlockBreaking = completed;
+    }
+
+    public boolean continueCompletedBlockBreaking(final BlockBreakingInfo next) {
+        if (!this.hasNativeMiningInput() || this.completedBlockBreaking == null) {
+            return false;
+        }
+        this.completedBlockBreaking = null;
+        this.setBlockBreakingInfo(next);
+        this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.ContinueDestroyBlock,
+                next.position(), next.direction().ordinal()));
+        return true;
+    }
+
+    public void applyMiningInput(final PlayerMiningInput input) {
+        this.nativeMiningInput = true;
+        if (!input.continuing() || !this.hasNativeMiningInput()) {
+            this.cancelCompletedBlockBreaking();
+        }
+    }
+
+    public void disableNativeMiningInput() {
+        this.nativeMiningInput = false;
+        this.cancelCompletedBlockBreaking();
+    }
+
+    public void cancelCompletedBlockBreaking() {
+        if (this.completedBlockBreaking == null) {
+            return;
+        }
+        final BlockBreakingInfo completed = this.completedBlockBreaking;
+        this.completedBlockBreaking = null;
+        this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.AbortDestroyBlock,
+                completed.position(), completed.direction().ordinal()));
+        // A fresh Start arriving in this input must follow the completed gesture's Abort.
+        this.closingCompletedBlockBreak = true;
+    }
+
+    public void discardCompletedBlockBreaking() {
+        this.completedBlockBreaking = null;
     }
 
     public boolean isClosingCompletedBlockBreak() {
