@@ -55,17 +55,20 @@ class NativeContainerMessageTest {
 
     @Test
     void logicalFamilyCarriesItsMetadataSizeWithinBounds() {
-        final var message = message(6, 3, ContainerUi.Kind.LOGICAL_CHEST, "cc_custom*eggwars_shop", List.of(), 549);
-        final var buffer = Unpooled.buffer();
-        try {
-            NativeContainerMessage.FAMILIES_TYPE.write(buffer, message);
-            final var read = NativeContainerMessage.FAMILIES_TYPE.read(buffer);
-            assertEquals(549, read.containerSlots());
-            assertEquals(ContainerUi.Kind.LOGICAL_CHEST, read.kind());
-        } finally {
-            buffer.release();
+        for (final int size : new int[] {36, 549}) {
+            final var message = message(6, 3, ContainerUi.Kind.LOGICAL_CHEST, "cc_custom*menu", List.of(), size);
+            final var buffer = Unpooled.buffer();
+            try {
+                NativeContainerMessage.FAMILIES_TYPE.write(buffer, message);
+                final var read = NativeContainerMessage.FAMILIES_TYPE.read(buffer);
+                assertEquals(size, read.containerSlots());
+                assertEquals(ContainerUi.Kind.LOGICAL_CHEST, read.kind());
+                assertFalse(buffer.isReadable());
+            } finally {
+                buffer.release();
+            }
         }
-        for (final int size : new int[] {-1, 27, 54, ContainerUi.Kind.MAX_LOGICAL_SLOTS + 1}) {
+        for (final int size : new int[] {-1, 0, ContainerUi.Kind.MAX_LOGICAL_SLOTS + 1}) {
             assertThrows(IllegalArgumentException.class,
                     () -> message(6, 3, ContainerUi.Kind.LOGICAL_CHEST, "", List.of(), size));
         }

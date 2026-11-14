@@ -21,8 +21,6 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
-import java.util.Arrays;
-
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -39,6 +37,7 @@ public class ChestContainer extends Container {
 
     private ContainerEnumName requestName;
     private final int javaSlots;
+    private final boolean logical;
 
     public ChestContainer(
             final UserConnection user,
@@ -56,7 +55,7 @@ public class ChestContainer extends Container {
             final TextComponent title,
             final BlockPosition position,
             final int size) {
-        this(user, containerId, type, title, position, size, size);
+        this(user, containerId, type, title, position, size, size, false);
     }
 
     private ChestContainer(
@@ -66,7 +65,8 @@ public class ChestContainer extends Container {
             final TextComponent title,
             final BlockPosition position,
             final int size,
-            final int javaSlots) {
+            final int javaSlots,
+            final boolean logical) {
         super(
                 user,
                 containerId,
@@ -80,6 +80,7 @@ public class ChestContainer extends Container {
                 CustomBlockTags.SHULKER_BOX,
                 CustomBlockTags.ENDER_CHEST);
         this.javaSlots = javaSlots;
+        this.logical = logical;
         final String tag = position == null
                 ? null
                 : user.get(BlockStateRewriter.class)
@@ -88,9 +89,8 @@ public class ChestContainer extends Container {
     }
 
     /**
-     * Creates a logical container for an actor whose metadata size exceeds every Java chest menu. Its Java menu holds
-     * the first {@value #JAVA_WINDOW_SLOTS} slots, so a client without the native presentation keeps ordinary chest
-     * controls for them. The model keeps every slot.
+     * Creates a variable-size actor container. Java receives enough chest rows for its visible prefix, up to
+     * {@value #JAVA_WINDOW_SLOTS} slots. The model and native presentation retain the complete metadata size.
      */
     public static ChestContainer logical(
             final UserConnection user,
@@ -98,7 +98,8 @@ public class ChestContainer extends Container {
             final TextComponent title,
             final int size) {
         ContainerUi.Kind.LOGICAL_CHEST.validateContainerSlots(size);
-        return new ChestContainer(user, containerId, ContainerType.CONTAINER, title, null, size, JAVA_WINDOW_SLOTS);
+        return new ChestContainer(user, containerId, ContainerType.CONTAINER, title, null, size,
+                ContainerUi.Kind.LOGICAL_CHEST.javaContainerSlots(size), true);
     }
 
     @Override
@@ -116,9 +117,9 @@ public class ChestContainer extends Container {
         return new FullContainerName(this.requestName, null);
     }
 
-    /** True when the container has more slots than its Java menu. */
+    /** Whether actor metadata supplies this variable-size native container. */
     public boolean logical() {
-        return this.javaSlots != this.size();
+        return this.logical;
     }
 
     @Override
@@ -128,12 +129,17 @@ public class ChestContainer extends Container {
 
     @Override
     public int javaSlot(final int slot) {
-        return slot >= 0 && slot < this.javaSlots ? slot : -1;
+        return slot >= 0 && slot < this.size() && slot < this.javaSlots ? slot : -1;
     }
 
     @Override
     protected BedrockItem[] itemsInJavaOrder(final BedrockItem[] items) {
-        return this.logical() ? Arrays.copyOf(items, this.javaSlots) : items;
+        if (!this.logical()) {
+            return items;
+        }
+        final BedrockItem[] visible = BedrockItem.emptyArray(this.javaSlots);
+        System.arraycopy(items, 0, visible, 0, Math.min(items.length, visible.length));
+        return visible;
     }
 
     /**

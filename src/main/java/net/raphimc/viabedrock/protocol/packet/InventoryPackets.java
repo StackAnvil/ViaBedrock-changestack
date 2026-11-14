@@ -549,7 +549,11 @@ public final class InventoryPackets {
                             && blockEntity.tag().contains("pairlead")) {
                         size = 54;
                     }
-                    final int logicalSize = screenType == ContainerType.CONTAINER ? logicalContainerSize(containerEntity) : -1;
+                    final int actorSize = screenType == ContainerType.CONTAINER ? actorContainerSize(containerEntity) : -1;
+                    if (actorSize > 0) {
+                        size = actorSize;
+                    }
+                    final int logicalSize = actorSize > 0 && actorSize != 27 && actorSize != 54 ? actorSize : -1;
                     final String defaultTitle = defaultContainerTitle(screenType, blockTag, size);
                     final ContainerTitle openingTitle = containerTitle(wrapper.user(), screenType, containerEntity, blockEntity, defaultTitle);
                     final TextComponent title = openingTitle.caption();
@@ -694,9 +698,9 @@ public final class InventoryPackets {
                     }
 
                     wrapper.write(Types.VAR_INT, (int) containerId); // container id
-                    final int javaMenuId = screenType == ContainerType.CONTAINER && container.javaSize() == 54
+                    final int javaMenuId = screenType == ContainerType.CONTAINER && container.javaSize() != 27
                                     ? BedrockProtocol.MAPPINGS.getJavaMenuId(
-                                            "minecraft:generic_9x6")
+                                            "minecraft:generic_9x" + container.javaSize() / 9)
                                     : BedrockProtocol.MAPPINGS
                                             .getBedrockToJavaContainers()
                                             .get(screenType);
@@ -1558,10 +1562,10 @@ public final class InventoryPackets {
     }
 
     /**
-     * The native client sizes an actor's generic container from its CONTAINER_SIZE metadata. A size above every Java
-     * chest menu becomes a logical container; smaller sizes keep the existing chest handling.
+     * The native client sizes an actor's generic container from its bounded positive CONTAINER_SIZE metadata.
+     * Standard 27/54-slot containers keep their existing families; other sizes use the variable-size presentation.
      */
-    static int logicalContainerSize(final Entity actor) {
+    static int actorContainerSize(final Entity actor) {
         final var data = actor == null ? null : actor.entityData().get(ActorDataIds.CONTAINER_SIZE);
         if (data == null || data.dataType() != EntityDataTypesBedrock.INT || !(data.value() instanceof Integer size)
                 || size < ContainerUi.Kind.MIN_LOGICAL_SLOTS || size > ContainerUi.Kind.MAX_LOGICAL_SLOTS) {

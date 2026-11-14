@@ -201,13 +201,13 @@ public final class ContainerUi {
         DROPPER(7, 9, "redstone.dropper_screen"),
         BREWING_STAND(8, 5, "brewing_stand.brewing_stand_screen"),
         /**
-         * An actor-backed generic container whose metadata size has no Java chest equivalent. Bedrock still hosts it
-         * in the small chest screen, and its authored grids address every logical slot.
+         * An actor-backed generic container with a variable metadata size. Bedrock hosts it in the small chest
+         * screen, and its authored grids address every logical slot.
          */
         LOGICAL_CHEST(9, -1, "chest.small_chest_screen");
 
-        /** Logical containers start above the largest Java chest menu. */
-        public static final int MIN_LOGICAL_SLOTS = 55;
+        /** Actor-backed containers may have any positive bounded slot count. */
+        public static final int MIN_LOGICAL_SLOTS = 1;
         /** Bounds client-side storage and native action slot indices. */
         public static final int MAX_LOGICAL_SLOTS = 1024;
 
@@ -232,6 +232,12 @@ public final class ContainerUi {
 
         public boolean logical() {
             return this == LOGICAL_CHEST;
+        }
+
+        /** Java chest rows cover the visible prefix; partial final rows contain inert padding. */
+        public int javaContainerSlots(final int slots) {
+            this.validateContainerSlots(slots);
+            return this.logical() ? Math.min(54, Math.ceilDiv(slots, 9) * 9) : slots;
         }
 
         /** Checks a negotiated container size against this family. */

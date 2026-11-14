@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.api.model.container;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -48,6 +49,23 @@ final class LogicalContainerActionTest {
 
     /** The captured ItemStackRequest payload after its packet ID 147. */
     private static final String NATIVE_REQUEST = "0105010101010700e7020000000c00000000000000ffffffff";
+
+    @Test
+    void partialJavaRowHasEmptyPaddingWithoutAnAddressableNativeSlot() {
+        final var fixture = new Fixture();
+        final var menu = ChestContainer.logical(fixture.user, (byte) 6, null, 28);
+        final var items = BedrockItem.emptyArray(28);
+        items[27] = named("Last native slot", 1, 9);
+        assertTrue(menu.setItems(items));
+        final var visible = menu.itemsInJavaOrder(menu.getItems());
+        assertEquals(36, visible.length);
+        assertEquals(9, visible[27].netId());
+        for (int slot = 28; slot < visible.length; slot++) {
+            assertTrue(visible[slot].isEmpty());
+            assertEquals(-1, menu.javaSlot(slot));
+            assertNull(menu.resolveJavaSlot(fixture.inventory, (short) slot));
+        }
+    }
 
     @Test
     void highLogicalSlotKeepsItsSourceAndSendsTheNativeRequestByte() {
