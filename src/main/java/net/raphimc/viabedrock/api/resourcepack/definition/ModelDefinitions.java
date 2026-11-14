@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
+import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -25,21 +27,31 @@ import org.cube.converter.parser.bedrock.geometry.BedrockGeometryParser;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 
 public class ModelDefinitions {
 
     private final Map<String, BedrockGeometryModel> entityModels = new HashMap<>();
+    private final Set<String> entityTextureMeshes = new HashSet<>();
     private final Map<String, BedrockGeometryModel> blockModels = new HashMap<>();
 
     public ModelDefinitions(final ResourcePackStorage resourcePackStorage) {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             for (String modelPath : pack.content().getFilesDeep("models/", ".json")) {
                 try {
-                    for (BedrockGeometryModel bedrockGeometry : BedrockGeometryParser.parse(pack.content().getString(modelPath))) {
+                    final JsonObject document = pack.content().getJson(modelPath);
+                    final var models = BedrockGeometryParser.parse(document);
+                    final Map<String, Boolean> textureMeshes = textureMeshes(document);
+                    for (BedrockGeometryModel bedrockGeometry : models) {
                         if (modelPath.startsWith("models/entity/")) {
                             this.entityModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
+                            this.entityTextureMeshes.remove(bedrockGeometry.getIdentifier());
+                            if (Boolean.TRUE.equals(textureMeshes.get(bedrockGeometry.getIdentifier()))) {
+                                this.entityTextureMeshes.add(bedrockGeometry.getIdentifier());
+                            }
                         }
                         // Blocks resolve geometry by identifier, including models stored with entities.
                         this.blockModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
@@ -57,6 +69,37 @@ public class ModelDefinitions {
 
     public Map<String, BedrockGeometryModel> entityModels() {
         return Collections.unmodifiableMap(this.entityModels);
+    }
+
+    public boolean hasEntityTextureMeshes(final String identifier) {
+        return this.entityTextureMeshes.contains(identifier);
+    }
+
+    // CubeConverter retains cubes but does not retain native texture-mesh declarations.
+    private static Map<String, Boolean> textureMeshes(final JsonObject document) {
+        final Map<String, Boolean> models = new HashMap<>();
+        if (document.get("minecraft:geometry") instanceof JsonArray geometries) {
+            for (final var value : geometries) {
+                if (value instanceof JsonObject geometry) {
+                    recordTextureMeshes(models, geometry, "minecraft:geometry");
+                }
+            }
+        }
+        for (final var entry : document.entrySet()) {
+            if (entry.getKey().startsWith("geometry.") && entry.getValue() instanceof JsonObject geometry) {
+                recordTextureMeshes(models, geometry, entry.getKey());
+            }
+        }
+        return models;
+    }
+
+    private static void recordTextureMeshes(final Map<String, Boolean> models, final JsonObject geometry, final String fallbackIdentifier) {
+        final JsonObject description = geometry.has("description") ? geometry.getAsJsonObject("description") : geometry;
+        final String identifier = description.has("identifier") ? description.get("identifier").getAsString() : fallbackIdentifier;
+        final JsonArray bones = geometry.getAsJsonArray("bones");
+        final boolean hasTextureMeshes = bones != null && bones.asList().stream().anyMatch(value ->
+                value.getAsJsonObject().get("texture_meshes") instanceof JsonArray meshes && !meshes.isEmpty());
+        models.put(identifier, hasTextureMeshes);
     }
 
     public Map<String, BedrockGeometryModel> blockModels() {

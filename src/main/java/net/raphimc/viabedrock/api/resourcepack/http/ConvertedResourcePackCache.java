@@ -63,7 +63,7 @@ public class ConvertedResourcePackCache {
     private static final int ZIP_FORMAT_VERSION = 2;
     private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-offsets-and-forms-17";
     // Advance when the set or format of emitted resources changes independently of converter profiles.
-    private static final int RESOURCE_FORMAT_VERSION = 12;
+    private static final int RESOURCE_FORMAT_VERSION = 14;
 
     private final Path directory;
     private final String conversionVersion;

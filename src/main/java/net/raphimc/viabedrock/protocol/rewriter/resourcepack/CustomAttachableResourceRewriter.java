@@ -29,6 +29,7 @@ import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,6 +39,7 @@ import java.util.function.Supplier;
 public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter {
 
     private static final String SUB_FOLDER = "attachables";
+    private static final String BOW = "minecraft:bow";
 
     public static ItemModel getItemModel(final String attachableIdentifier) {
         return new ItemModel(Key.of("viabedrock", SUB_FOLDER + '/' + StringUtil.makeIdentifierValueSafe(attachableIdentifier)));
@@ -67,8 +69,14 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
 
     private static JsonObject inventoryIcon(final ResourcePackStorage packs, final String identifier) {
         final var definition = packs.getItems().get(identifier);
-        final String icon = definition != null && definition.iconComponent() != null
-                ? definition.iconComponent() : Key.stripMinecraftNamespace(identifier);
+        if (definition != null && definition.iconComponent() != null) {
+            return atlasIcon(packs, definition.iconComponent());
+        }
+        final JsonObject icon = atlasIcon(packs, Key.stripMinecraftNamespace(identifier));
+        return icon == null && BOW.equals(identifier) ? atlasIcon(packs, "bow_standby") : icon;
+    }
+
+    private static JsonObject atlasIcon(final ResourcePackStorage packs, final String icon) {
         final var textures = packs.getTextures().itemTextures().get(icon);
         if (textures == null || textures.isEmpty()) {
             return null;
@@ -86,6 +94,8 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
     private Content handleAttachableDefinition(final ResourcePackStorage resourcePackStorage, final AttachableDefinitions.AttachableDefinition attachableDefinition,
                                               final Map<BedrockGeometryModel, CompiledGeometry> geometries) {
         final ItemModelContent javaContent = new ItemModelContent(attachableDefinition.identifier());
+        final boolean bow = BOW.equals(attachableDefinition.identifier());
+        boolean spriteFallback = false;
         final Set<String> textures = this.copyTextures(resourcePackStorage, attachableDefinition.attachableData().getTextures().values(), javaContent);
         for (Map.Entry<String, String> modelEntry : attachableDefinition.attachableData().getGeometries().entrySet()) {
             final BedrockGeometryModel bedrockGeometry = resourcePackStorage.getModels().entityModels().get(modelEntry.getValue());
@@ -98,34 +108,69 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
             }
             final String javaTexturePath = this.getJavaTexturePath(bedrockTexturePath);
             final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
-            javaContent.putGeometry(geometry);
-            final JsonObject itemModel = geometry.withTexture("viabedrock:" + javaTexturePath);
-
-            final JsonObject display = new JsonObject();
-            final JsonArray scaling = new JsonArray();
-            scaling.add(geometry.scale());
-            scaling.add(geometry.scale());
-            scaling.add(geometry.scale());
-
-            final JsonObject value = new JsonObject();
-            value.add("scale", scaling);
-
-            display.add("firstperson_righthand", value);
-            display.add("firstperson_lefthand", value);
-            display.add("thirdperson_righthand", value);
-            display.add("thirdperson_lefthand", value);
-            display.add("head", value);
-            display.add("gui", value);
-            display.add("ground", value);
-            display.add("fixed", value);
-
-            itemModel.add("display", display);
+            final JsonObject itemModel;
+            if (bow && !geometry.hasElements() && resourcePackStorage.getModels().hasEntityTextureMeshes(modelEntry.getValue())) {
+                spriteFallback |= modelKey.equals("default");
+                // The client add-on handles the native texture mesh. The Java fallback
+                // uses a generated sprite with the standard bow transforms.
+                itemModel = new JsonObject();
+                itemModel.addProperty("parent", "minecraft:item/bow");
+                final JsonObject sprite = new JsonObject();
+                sprite.addProperty("layer0", "viabedrock:" + javaTexturePath);
+                itemModel.add("textures", sprite);
+            } else {
+                javaContent.putGeometry(geometry);
+                itemModel = geometry.withTexture("viabedrock:" + javaTexturePath);
+                final JsonArray scaling = new JsonArray();
+                scaling.add(geometry.scale());
+                scaling.add(geometry.scale());
+                scaling.add(geometry.scale());
+                final JsonObject value = new JsonObject();
+                value.add("scale", scaling);
+                final JsonObject display = new JsonObject();
+                for (final String context : List.of("firstperson_righthand", "firstperson_lefthand",
+                        "thirdperson_righthand", "thirdperson_lefthand", "head", "gui", "ground", "fixed")) {
+                    display.add(context, value);
+                }
+                itemModel.add("display", display);
+            }
 
             javaContent.putModel(modelKey, itemModel);
             resourcePackStorage.getConverterData().put("ca_" + attachableDefinition.identifier() + '_' + modelKey, true);
         }
-        javaContent.generateItemDefinition(inventoryIcon(resourcePackStorage, attachableDefinition.identifier()));
+        final JsonObject icon = inventoryIcon(resourcePackStorage, attachableDefinition.identifier());
+        javaContent.generateItemDefinition(icon, spriteFallback ? bowModel(javaContent) : null);
         return javaContent;
+    }
+
+    private static JsonObject bowModel(final ItemModelContent content) {
+        final JsonObject standby = content.modelReference("default");
+        final JsonObject pulling = content.modelReference("bow_pulling_0");
+        // Match the vanilla Java bow's draw thresholds when using its item transforms.
+        final JsonArray entries = new JsonArray();
+        addBowStage(entries, content.modelReference("bow_pulling_1"), 13);
+        addBowStage(entries, content.modelReference("bow_pulling_2"), 18);
+        final JsonObject range = new JsonObject();
+        range.addProperty("type", "minecraft:range_dispatch");
+        range.addProperty("property", "minecraft:use_duration");
+        range.add("entries", entries);
+        range.add("fallback", pulling == null ? standby : pulling);
+
+        final JsonObject condition = new JsonObject();
+        condition.addProperty("type", "minecraft:condition");
+        condition.addProperty("property", "minecraft:using_item");
+        condition.add("on_true", entries.isEmpty() ? range.get("fallback") : range);
+        condition.add("on_false", standby);
+        return condition;
+    }
+
+    private static void addBowStage(final JsonArray entries, final JsonObject model, final int ticks) {
+        if (model != null) {
+            final JsonObject entry = new JsonObject();
+            entry.addProperty("threshold", ticks);
+            entry.add("model", model);
+            entries.add(entry);
+        }
     }
 
 }

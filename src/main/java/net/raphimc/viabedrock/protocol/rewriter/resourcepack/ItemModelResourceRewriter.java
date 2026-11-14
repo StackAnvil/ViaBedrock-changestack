@@ -101,7 +101,7 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
     }
 
     /** A serialized parent is shared; each child owns its texture bindings and display transforms. */
-    protected record CompiledGeometry(String path, byte[] data, List<String> textureKeys, float scale) {
+    protected record CompiledGeometry(String path, byte[] data, List<String> textureKeys, float scale, boolean hasElements) {
 
         protected static CompiledGeometry compile(final BedrockGeometryModel geometry) {
             final var converted = geometry.toJavaItemModel("", RotationType.POST_1_21_11);
@@ -111,7 +111,7 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
             final byte[] data = GsonUtil.getGson().toJson(model).getBytes(StandardCharsets.UTF_8);
             try {
                 final String path = "geometry/" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
-                return new CompiledGeometry(path, data, textureKeys, converted.getScale());
+                return new CompiledGeometry(path, data, textureKeys, converted.getScale(), !model.getAsJsonArray("elements").isEmpty());
             } catch (final NoSuchAlgorithmException impossible) {
                 throw new IllegalStateException(impossible);
             }
@@ -151,31 +151,27 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
             this.putJson("assets/viabedrock/models/" + modelPath + ".json", json);
         }
 
+        protected JsonObject modelReference(final String name) {
+            final String path = this.modelDefinitions.get(name);
+            if (path == null) {
+                return null;
+            }
+            final JsonObject model = new JsonObject();
+            model.addProperty("type", "minecraft:model");
+            model.addProperty("model", "viabedrock:" + path);
+            return model;
+        }
+
         protected void generateItemDefinition() {
             this.generateItemDefinition(null);
         }
 
         protected void generateItemDefinition(final JsonObject inventoryModel) {
-            final JsonArray modelCases = new JsonArray();
-            for (Map.Entry<String, String> modelDefinition : this.modelDefinitions.entrySet()) {
-                final JsonObject model = new JsonObject();
-                model.addProperty("type", "minecraft:model");
-                model.addProperty("model", "viabedrock:" + modelDefinition.getValue());
+            this.generateItemDefinition(inventoryModel, null);
+        }
 
-                final JsonObject caseObj = new JsonObject();
-                caseObj.addProperty("when", modelDefinition.getKey());
-                caseObj.add("model", model);
-                modelCases.add(caseObj);
-            }
-
-            final JsonObject model = new JsonObject();
-            if (modelCases.isEmpty()) {
-                model.addProperty("type", "minecraft:empty");
-            } else {
-                model.addProperty("type", "minecraft:select");
-                model.addProperty("property", "minecraft:custom_model_data");
-                model.add("cases", modelCases);
-            }
+        protected void generateItemDefinition(final JsonObject inventoryModel, final JsonObject heldModel) {
+            final JsonObject model = heldModel != null ? heldModel : this.variantSelector();
             final JsonObject itemDefinitionObj = new JsonObject();
             if (inventoryModel == null) {
                 itemDefinitionObj.add("model", model);
@@ -197,6 +193,26 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
                 itemDefinitionObj.add("model", displayModel);
             }
             this.putJson("assets/viabedrock/items/" + this.itemPath + ".json", itemDefinitionObj);
+        }
+
+        private JsonObject variantSelector() {
+            final JsonArray modelCases = new JsonArray();
+            for (final String name : this.modelDefinitions.keySet()) {
+                final JsonObject caseObj = new JsonObject();
+                caseObj.addProperty("when", name);
+                caseObj.add("model", this.modelReference(name));
+                modelCases.add(caseObj);
+            }
+
+            final JsonObject model = new JsonObject();
+            if (modelCases.isEmpty()) {
+                model.addProperty("type", "minecraft:empty");
+            } else {
+                model.addProperty("type", "minecraft:select");
+                model.addProperty("property", "minecraft:custom_model_data");
+                model.add("cases", modelCases);
+            }
+            return model;
         }
 
     }

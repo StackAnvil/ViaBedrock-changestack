@@ -222,6 +222,81 @@ class ModelResourceAssetsTest {
     }
 
     @Test
+    void keepsTextureMeshBowsVisibleInTheHotbarAndInTheJavaHandFallback() {
+        final ResourcePack pack = pack("minecraft:bow", true);
+        final Content content = pack.content();
+        content.putString("textures/item_texture.json", """
+                {"texture_data":{"bow_standby":{"textures":"textures/present"}}}
+                """);
+        content.putString("models/entity/test.json", """
+                {"format_version":"1.16.0","minecraft:geometry":[{
+                  "description":{"identifier":"geometry.test","texture_width":16,"texture_height":16},
+                  "bones":[{"name":"rightitem","texture_meshes":[{"texture":"default"}]}]
+                }]}
+                """);
+        final var attachable = content.getJson("attachables/test.json");
+        final var description = attachable.getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+        for (final String variant : List.of("default", "bow_pulling_0", "bow_pulling_1", "bow_pulling_2")) {
+            description.getAsJsonObject("textures").addProperty(variant, "textures/present");
+            description.getAsJsonObject("geometry").addProperty(variant, "geometry.test");
+        }
+        content.putJson("attachables/test.json", attachable);
+
+        final var storage = new ResourcePackStorage(List.of(pack));
+        final Content result = convert(storage, new CustomAttachableResourceRewriter());
+        result.putAll(convert(storage, new CustomItemTextureResourceRewriter()));
+        final var item = result.getJson("assets/viabedrock/items/attachables/minecraft/bow.json").getAsJsonObject("model");
+        final var inventory = item.getAsJsonArray("cases").get(0).getAsJsonObject();
+        assertTrue(inventory.getAsJsonArray("when").contains(new JsonPrimitive("gui")));
+        final var icon = inventory.getAsJsonObject("model").get("model").getAsString();
+        assertEquals("viabedrock:item_textures/bow_standby/0", icon);
+        assertNotNull(result.getJson("assets/viabedrock/models/item_textures/bow_standby/0.json"));
+
+        final var held = item.getAsJsonObject("fallback");
+        assertEquals("minecraft:using_item", held.get("property").getAsString());
+        assertEquals("viabedrock:attachables/minecraft/bow/default", held.getAsJsonObject("on_false").get("model").getAsString());
+        final var pull = held.getAsJsonObject("on_true");
+        assertEquals("viabedrock:attachables/minecraft/bow/bow_pulling_0", pull.getAsJsonObject("fallback").get("model").getAsString());
+        final var fullDraw = pull.getAsJsonArray("entries").get(1).getAsJsonObject();
+        assertEquals("viabedrock:attachables/minecraft/bow/bow_pulling_2", fullDraw.getAsJsonObject("model").get("model").getAsString());
+        final var sprite = result.getJson("assets/viabedrock/models/attachables/minecraft/bow/bow_pulling_2.json");
+        assertEquals("minecraft:item/bow", sprite.get("parent").getAsString());
+        assertEquals("viabedrock:item/attachables/present", sprite.getAsJsonObject("textures").get("layer0").getAsString());
+    }
+
+    @Test
+    void keepsAnEmptyBowOverrideInvisibleInsteadOfReusingLowerTextureMeshes() {
+        final ResourcePack lower = pack("minecraft:bow", true);
+        lower.content().putString("models/entity/test.json", """
+                {"format_version":"1.16.0","minecraft:geometry":[{
+                  "description":{"identifier":"geometry.test","texture_width":16,"texture_height":16},
+                  "bones":[{"name":"rightitem","texture_meshes":[{"texture":"default"}]}]
+                }]}
+                """);
+        final ResourcePack higher = pack("minecraft:bow", true);
+        final var attachable = higher.content().getJson("attachables/test.json");
+        attachable.getAsJsonObject("minecraft:attachable").getAsJsonObject("description")
+                .getAsJsonObject("textures").addProperty("default", "textures/present");
+        higher.content().putJson("attachables/test.json", attachable);
+        higher.content().putString("models/entity/test.json", """
+                {"format_version":"1.8.0","geometry.test":{
+                  "texturewidth":16,"textureheight":16,
+                  "bones":[{"name":"rightitem","texture_meshes":[]}]
+                }}
+                """);
+
+        final var storage = new ResourcePackStorage(List.of(higher, lower));
+        final Content result = convert(storage, new CustomAttachableResourceRewriter());
+        final var item = result.getJson("assets/viabedrock/items/attachables/minecraft/bow.json").getAsJsonObject("model");
+        assertEquals("minecraft:custom_model_data", item.get("property").getAsString());
+        final var model = result.getJson("assets/viabedrock/models/attachables/minecraft/bow/default.json");
+        final String parent = model.get("parent").getAsString();
+        assertTrue(parent.startsWith("viabedrock:geometry/"));
+        assertTrue(result.getJson("assets/viabedrock/models/" + parent.substring("viabedrock:".length()) + ".json")
+                .getAsJsonArray("elements").isEmpty());
+    }
+
+    @Test
     void exportsAnEmptyVanillaAttachableWhenItsTextureIsOmitted() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack("minecraft:armor", true)));
         final Content result = convert(storage, new CustomAttachableResourceRewriter());
