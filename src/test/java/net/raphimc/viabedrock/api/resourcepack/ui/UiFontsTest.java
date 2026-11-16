@@ -9,6 +9,8 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -16,10 +18,24 @@ import java.util.Set;
 import java.util.HashMap;
 import java.util.List;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class UiFontsTest {
+
+    @Test
+    void runeLabelsUseTheConvertedAsciiSgaAtlas() throws Exception {
+        // Mystrick Games' selector buttons use font_type "rune"; native draws them with the pack's ascii_sga.png.
+        final var image = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(8, 32, 0xFFFFFFFF);
+        final var png = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", png);
+        final var fonts = new UiFonts();
+        fonts.load(Map.of("font/ascii_sga.png", png.toByteArray()));
+        assertEquals("minecraft:alt", fonts.id("rune", "BEDWARS"));
+        assertNull(new UiFonts().id("rune", "BEDWARS"));
+    }
 
     @Test
     void cyclicAliasesDoNotExposeAnUnresolvableFont() {

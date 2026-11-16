@@ -26,6 +26,7 @@ final class UiFonts {
     static final double TTF_DISPLAY_SCALE = 1.5D;
     private static final int MAX_FONTS = 256;
     private static final int MAX_FONT_BYTES = 16 << 20;
+    private static final String RUNE_FONT_DEFINITION = "assets/minecraft/font/alt.json";
     private final UiBitmapFonts bitmaps = new UiBitmapFonts();
     private final Map<String, byte[]> files = new LinkedHashMap<>();
     private final Map<String, String> families = new LinkedHashMap<>();
@@ -140,6 +141,10 @@ final class UiFonts {
         }
         if (name.equals("unicode")) {
             return "viabedrock:unicode";
+        }
+        if (name.equals("rune") && this.bitmaps.resources().containsKey(RUNE_FONT_DEFINITION)) {
+            // Native draws rune labels with the ascii_sga atlas, which converts to Java's alt font.
+            return "minecraft:alt";
         }
         final String characters = this.bitmapCharacters();
         if (characters.isEmpty()) {
