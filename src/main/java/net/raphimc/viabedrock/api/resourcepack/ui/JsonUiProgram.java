@@ -1725,6 +1725,10 @@ public final class JsonUiProgram {
             if (!fixedDimensions && node.has("maximum_grid_items") && !node.get("maximum_grid_items").isJsonNull()) {
                 limit = Math.min(limit == null ? this.collection(collection, scope).entries().size() : limit,
                         collectionCount(node.get("maximum_grid_items")));
+            } else if (!fixedDimensions && Set.of("horizontal", "vertical").contains(string(node, "grid_rescaling_type"))) {
+                // The native grid field defaults to 0. A property-bag #maximum_grid_items or a binding that never
+                // updates it leaves a rescaling grid empty.
+                limit = 0;
             }
             if (fixedDimensions) {
                 final int capacity = (int) Math.min(MAX_NODES, (long) declaredDimensions[0] * declaredDimensions[1]);
@@ -1953,7 +1957,10 @@ public final class JsonUiProgram {
             if (propertyBag.isJsonObject()) {
                 for (final Map.Entry<String, JsonElement> entry : propertyBag.getAsJsonObject().entrySet()) {
                     values.put(entry.getKey(), resolveValue(entry.getValue(), values, 0, true));
-                    bound.add(entry.getKey());
+                    // Native grids read the maximum from their field or a binding update, never from the bag.
+                    if (!entry.getKey().equals("#maximum_grid_items")) {
+                        bound.add(entry.getKey());
+                    }
                 }
             }
             values.putAll(this.factoryProperties);

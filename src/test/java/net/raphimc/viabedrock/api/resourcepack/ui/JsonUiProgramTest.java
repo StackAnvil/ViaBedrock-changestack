@@ -322,13 +322,37 @@ class JsonUiProgramTest {
                 {"namespace":"example","root":{"type":"grid","collection_name":"first",
                   "grid_item_template":"cell","grid_rescaling_type":"horizontal",
                   "factory":{"name":"buttons","control_name":"example.cell"},
-                  "property_bag":{"#collection_length":2,"#maximum_grid_items":1}},
+                  "property_bag":{"#collection_length":2},
+                  "bindings":[{"binding_name":"#one","binding_name_override":"#maximum_grid_items"}]},
                  "cell":{"type":"label","size":["50%-2px",34],"text":"#caption"}}
                 """);
         final var rows = ui.resolve("example.root", new Bindings()).root().getAsJsonArray("children");
         assertEquals(1, rows.size());
         assertEquals("first-0", rows.get(0).getAsJsonObject().get("text").getAsString());
         assertEquals(JsonParser.parseString("[\"50%-2px\",34]"), rows.get(0).getAsJsonObject().get("size"));
+    }
+
+    @Test
+    void rescalingGridsStayEmptyUntilTheirMaximumIsDeclaredOrBound() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","controls":[
+                  {"literal":{"type":"grid","collection_name":"first","grid_rescaling_type":"horizontal",
+                    "grid_item_template":"cell","maximum_grid_items":2}},
+                  {"bag":{"type":"grid","collection_name":"first","grid_rescaling_type":"horizontal",
+                    "grid_item_template":"cell","property_bag":{"#maximum_grid_items":2}}},
+                  {"constant":{"type":"grid","collection_name":"first","grid_rescaling_type":"horizontal",
+                    "grid_item_template":"cell","bindings":[{"binding_type":"view",
+                      "source_property_name":"(2)","target_property_name":"#maximum_grid_items"}]}},
+                  {"bound":{"type":"grid","collection_name":"first","grid_rescaling_type":"horizontal",
+                    "grid_item_template":"cell","bindings":[{"binding_name":"#rows",
+                      "binding_name_override":"#maximum_grid_items"}]}}
+                ]},"cell":{"type":"label","text":"#caption"}}
+                """);
+        final var bindings = new Bindings();
+        bindings.globals.put("#rows", new JsonPrimitive(2));
+        final var grids = ui.resolve("example.root", bindings).root().getAsJsonArray("children");
+        assertEquals(List.of(2, 0, 0, 2), grids.asList().stream()
+                .map(grid -> grid.getAsJsonObject().has("children") ? grid.getAsJsonObject().getAsJsonArray("children").size() : 0).toList());
     }
 
     @Test
@@ -419,7 +443,7 @@ class JsonUiProgramTest {
     void templateGridsHonorTheBoundMaximumWithoutFactories() {
         final var ui = program("""
                 {"namespace":"example","root":{"type":"grid","collection_name":"first",
-                  "grid_item_template":"cell","property_bag":{"#maximum_grid_items":1}},
+                  "grid_item_template":"cell","bindings":[{"binding_name":"#one","binding_name_override":"#maximum_grid_items"}]},
                  "cell":{"type":"label","text":"#caption"}}
                 """);
         final var rows = ui.resolve("example.root", new Bindings()).root().getAsJsonArray("children");
@@ -1019,7 +1043,8 @@ class JsonUiProgramTest {
 
         private final Map<String, List<UiFactoryInstances.Instance>> factories = new HashMap<>();
         private final Map<String, Integer> collectionReads = new HashMap<>();
-        private final Map<String, JsonElement> globals = new HashMap<>(Map.of("#kinds", JsonParser.parseString("[\"caption\",\"caption\"]")));
+        private final Map<String, JsonElement> globals = new HashMap<>(Map.of("#kinds", JsonParser.parseString("[\"caption\",\"caption\"]"),
+                "#one", new JsonPrimitive(1)));
         private UiRetainedBindings retained;
 
         @Override

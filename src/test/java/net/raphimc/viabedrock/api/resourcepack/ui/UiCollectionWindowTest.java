@@ -22,7 +22,8 @@ class UiCollectionWindowTest {
 
     private static final String UI = """
             {"namespace":"example","root":{"type":"grid","size":[72,"default"],
-             "collection_name":"items","grid_rescaling_type":"horizontal","grid_item_template":"example.item"},
+             "collection_name":"items","grid_rescaling_type":"horizontal","grid_item_template":"example.item",
+             "bindings":[{"binding_name":"#recipe_book_total_items","binding_name_override":"#maximum_grid_items"}]},
              "item":{"type":"panel","size":"$cell_size","$cell_size|default":[18,18],"controls":[
                {"caption":{"type":"label","text":"#value"}}, {"icon":{"type":"image","size":[16,16]}}]}}
             """;
@@ -110,7 +111,8 @@ class UiCollectionWindowTest {
 
         @Override
         public Map<String, JsonElement> globals() {
-            return Map.of("$collection_name", new JsonPrimitive("items"), "#phase", new JsonPrimitive(this.phase));
+            return Map.of("$collection_name", new JsonPrimitive("items"), "#phase", new JsonPrimitive(this.phase),
+                    "#recipe_book_total_items", new JsonPrimitive(this.count));
         }
 
         @Override
