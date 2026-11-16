@@ -130,6 +130,14 @@ public class EntityTracker extends StoredObject {
         if (this.javaIdToUniqueId.put(entity.javaId(), (Long) entity.uniqueId()) != null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate Java entity ID: " + entity.javaId());
         }
+        final int parts = javaPartCount(entity.javaType());
+        if (parts > 0) {
+            // Java numbers a multipart entity's parts after its own id and attacks the picked part's id.
+            this.idCounter.accumulateAndGet(entity.javaId() + parts + 1, Math::max);
+            for (int part = 1; part <= parts; part++) {
+                this.javaIdToUniqueId.put(entity.javaId() + part, (Long) entity.uniqueId());
+            }
+        }
         if (this.runtimeIdToUniqueId.putIfAbsent(entity.runtimeId(), (Long) entity.uniqueId()) != null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate entity runtime ID: " + entity.runtimeId());
         }
@@ -162,7 +170,9 @@ public class EntityTracker extends StoredObject {
             NpcDialoguePackets.closeScreen(this.user(), conversation.responseIdentifier());
         }
         this.runtimeIdToUniqueId.remove(entity.runtimeId());
-        this.javaIdToUniqueId.remove(entity.javaId());
+        for (int part = 0; part <= javaPartCount(entity.javaType()); part++) {
+            this.javaIdToUniqueId.remove(entity.javaId() + part);
+        }
         this.pendingEntityLinks.keySet().removeIf(key -> key.vehicleId() == entity.uniqueId()
                 || key.passengerId() == entity.uniqueId());
         this.passengerUpdates.remove(entity.uniqueId());
@@ -584,6 +594,11 @@ public class EntityTracker extends StoredObject {
 
     public boolean isEmpty() {
         return this.entities.isEmpty() || (this.entities.size() == 1 && this.entities.containsKey(this.clientPlayerEntity.uniqueId()));
+    }
+
+    /** The Java client creates eight ender dragon parts with the ids directly after the dragon. */
+    static int javaPartCount(final EntityTypes26_3 javaType) {
+        return javaType == EntityTypes26_3.ENDER_DRAGON ? 8 : 0;
     }
 
     public int getNextJavaEntityId() {
