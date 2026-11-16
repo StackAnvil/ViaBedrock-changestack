@@ -47,6 +47,38 @@ class TgaContentTest {
     }
 
     @Test
+    void decodesRunLengthColorMappedPixelsThroughTheirPalette() {
+        // Lifeboat's vehicle textures: image type 9, 8-bit indices into a 24-bit palette.
+        final byte[] header = tga(2, 2, 8, 0x20, 9,
+            0, 0, 255, 0, 255, 0, // palette: red, green (BGR)
+            0x81, 1,             // two green pixels on the top row
+            0x01, 0, 7);         // red, then an out-of-range index that falls back to entry zero
+        header[1] = 1;
+        header[5] = 2;
+        header[7] = 24;
+        final InMemoryContent content = new InMemoryContent();
+        content.put("textures/entity/example.tga", header);
+
+        final BufferedImage image = content.getShortnameImage("textures/entity/example").getImage();
+        assertEquals(0xFF00FF00, image.getRGB(0, 0));
+        assertEquals(0xFF00FF00, image.getRGB(1, 0));
+        assertEquals(0xFFFF0000, image.getRGB(0, 1));
+        assertEquals(0xFFFF0000, image.getRGB(1, 1));
+    }
+
+    @Test
+    void decodesGreyscaleWithAndWithoutAlpha() {
+        final InMemoryContent content = new InMemoryContent();
+        content.put("textures/entity/grey.tga", tga(2, 1, 8, 0x20, 3, 0x40, 0xFF));
+        content.put("textures/entity/grey_alpha.tga", tga(1, 1, 16, 0x20, 3, 0x80, 0x10));
+
+        final BufferedImage grey = content.getShortnameImage("textures/entity/grey").getImage();
+        assertEquals(0xFF404040, grey.getRGB(0, 0));
+        assertEquals(0xFFFFFFFF, grey.getRGB(1, 0));
+        assertEquals(0x10808080, content.getShortnameImage("textures/entity/grey_alpha").getImage().getRGB(0, 0));
+    }
+
+    @Test
     void rejectsTruncatedPixelData() {
         final InMemoryContent content = new InMemoryContent();
         content.put("textures/entity/example.tga", tga(2, 2, 32, 0x28, 2, 0, 0, 255, 255));
