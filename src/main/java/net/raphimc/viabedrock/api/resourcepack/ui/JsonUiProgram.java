@@ -864,6 +864,40 @@ public final class JsonUiProgram {
         return name;
     }
 
+    /**
+     * Reads a binding's source the way native reads {@code binding_name} and {@code source_property_name}. A source is a
+     * {@code #} property or an expression that reads one. Native evaluates a constant expression once and reads a string
+     * result again as the source. Any other constant result or plain name selects no source, so the binding never updates
+     * its target and the authored default remains.
+     */
+    static String bindingSource(final JsonObject binding, final Map<String, JsonElement> values) {
+        String source = string(binding, binding.has("source_property_name") ? "source_property_name" : "binding_name");
+        for (int depth = 0; ; depth++) {
+            if (depth >= 32) {
+                throw new IllegalArgumentException("Recursive UI binding source");
+            }
+            if (source.startsWith("$")) {
+                source = UiExpression.text(values.containsKey(source) ? values.get(source) : values.get(source + "|default"));
+                continue;
+            }
+            if (!source.startsWith("(")) {
+                return source.startsWith("#") ? source : "";
+            }
+            final boolean[] referenced = {false};
+            final JsonElement value = UiExpression.evaluate(source, key -> {
+                referenced[0] = true;
+                return JsonNull.INSTANCE;
+            });
+            if (referenced[0]) {
+                return source;
+            }
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+                return "";
+            }
+            source = value.getAsString();
+        }
+    }
+
     private static String substitute(final String reference, final Map<String, JsonElement> values) {
         String result = reference;
         int search = 0;
@@ -2064,7 +2098,7 @@ public final class JsonUiProgram {
                 source = new HashMap<>(source);
                 source.putAll(componentState);
             }
-            final String expression = binding.has("source_property_name") ? bindingName(binding, "source_property_name", values) : bindingName(binding, "binding_name", values);
+            final String expression = bindingSource(binding, values);
             if (expression.isEmpty()) {
                 return null;
             }
@@ -2089,7 +2123,7 @@ public final class JsonUiProgram {
         }
 
         private static String bindingTarget(final JsonObject binding, final Map<String, JsonElement> values) {
-            final String expression = binding.has("source_property_name") ? bindingName(binding, "source_property_name", values) : bindingName(binding, "binding_name", values);
+            final String expression = bindingSource(binding, values);
             return binding.has("target_property_name") ? bindingName(binding, "target_property_name", values)
                     : binding.has("binding_name_override") ? bindingName(binding, "binding_name_override", values) : expression;
         }

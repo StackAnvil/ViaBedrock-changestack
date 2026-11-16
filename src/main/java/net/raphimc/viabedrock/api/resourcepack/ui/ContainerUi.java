@@ -629,8 +629,7 @@ public final class ContainerUi {
                         || UiExpression.truth(JsonUiProgram.resolveValue(binding.get("ignored"), values, 0))) {
                     continue;
                 }
-                final String expression = JsonUiProgram.bindingName(binding,
-                        binding.has("source_property_name") ? "source_property_name" : "binding_name", values);
+                final String expression = JsonUiProgram.bindingSource(binding, values);
                 final String target = binding.has("target_property_name") ? JsonUiProgram.bindingName(binding, "target_property_name", values)
                         : binding.has("binding_name_override") ? JsonUiProgram.bindingName(binding, "binding_name_override", values) : expression;
                 if ("#text".equals(target)) {

@@ -443,6 +443,28 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void constantBindingSourcesKeepTheAuthoredDefaultUnlessTheyNamePropertyReferences() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","controls":[
+                  {"source":{"type":"panel","property_bag":{"#value":5}}},
+                  {"number":{"type":"label","property_bag":{"#text":0},"bindings":[{"binding_type":"view",
+                    "source_control_name":"source","source_property_name":"(2)","target_property_name":"#text"}]}},
+                  {"named":{"type":"label","property_bag":{"#text":0},"bindings":[{"binding_type":"view",
+                    "source_control_name":"source","source_property_name":"('#value')","target_property_name":"#text"}]}},
+                  {"plain":{"type":"label","property_bag":{"#text":0},"bindings":[{"binding_type":"view",
+                    "source_control_name":"source","source_property_name":"('value')","target_property_name":"#text"}]}},
+                  {"computed":{"type":"label","property_bag":{"#text":0},"bindings":[{"binding_type":"view",
+                    "source_control_name":"source","source_property_name":"(#value + 1)","target_property_name":"#text"}]}}
+                ]}}
+                """);
+        final var children = ui.resolve("example.root", new Bindings()).root().getAsJsonArray("children");
+        assertEquals(0, children.get(1).getAsJsonObject().get("text").getAsInt());
+        assertEquals(5, children.get(2).getAsJsonObject().get("text").getAsInt());
+        assertEquals(0, children.get(3).getAsJsonObject().get("text").getAsInt());
+        assertEquals(6, children.get(4).getAsJsonObject().get("text").getAsInt());
+    }
+
+    @Test
     void itemFilterBindingsSurviveProgramTransportWithoutReplacingOpacity() {
         final var ui = program("""
                 {"namespace":"example","root":{"type":"custom","renderer":"inventory_item_renderer","alpha":0.7,
