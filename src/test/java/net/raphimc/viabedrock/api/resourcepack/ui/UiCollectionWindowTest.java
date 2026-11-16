@@ -66,6 +66,21 @@ class UiCollectionWindowTest {
     }
 
     @Test
+    void offscreenRowsKeepTheirOnceValues() {
+        final var program = program(UI.replace("\"text\":\"#value\"", """
+                "text":"#kept","bindings":[{"binding_type":"view",
+                  "source_property_name":"(#phase + ':' + #value)",
+                  "target_property_name":"#kept","binding_condition":"once"}]
+                """.strip()));
+        final var retained = new UiRetainedBindings();
+        program.resolve("example.root", new Rows(2, new UiBindings.Window(0, 1), retained, "Old"));
+        program.resolve("example.root", new Rows(2, new UiBindings.Window(1, 1), retained, "New"));
+        final var returned = program.resolve("example.root", new Rows(2, new UiBindings.Window(0, 1), retained, "Latest")).root();
+        assertEquals("Old:0", returned.getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
+    }
+
+    @Test
     void windowingCannotRedirectCellsToAnotherSourceRow() {
         final var source = UI.replace("\"item\":{\"type\":\"panel\"", "\"item\":{\"collection_index\":0,\"type\":\"panel\"");
         assertThrows(IllegalArgumentException.class,
@@ -88,10 +103,14 @@ class UiCollectionWindowTest {
         return new JsonUiProgram(List.of(Map.of("ui/example.json", source.getBytes(StandardCharsets.UTF_8))));
     }
 
-    private record Rows(int count, Window selected) implements UiBindings {
+    private record Rows(int count, Window selected, UiRetainedBindings retainedBindings, String phase) implements UiBindings {
+        private Rows(final int count, final Window selected) {
+            this(count, selected, null, "");
+        }
+
         @Override
         public Map<String, JsonElement> globals() {
-            return Map.of("$collection_name", new JsonPrimitive("items"));
+            return Map.of("$collection_name", new JsonPrimitive("items"), "#phase", new JsonPrimitive(this.phase));
         }
 
         @Override

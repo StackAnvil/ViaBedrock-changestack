@@ -87,7 +87,13 @@ class ContainerUiTest {
                      "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"once"}]}},
                    {"always":{"type":"label","text":"#observed_count","bindings":[{
                      "binding_type":"collection","binding_collection_name":"container_items",
-                     "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"always"}]}}
+                     "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"always"}]}},
+                   {"string_count":{"type":"label","text":"String count","bindings":[{
+                     "binding_type":"view","source_control_name":"always","resolve_sibling_scope":true,
+                     "source_property_name":"(#observed_count = '2')","target_property_name":"#visible"}]}},
+                   {"numeric_count":{"type":"label","text":"Numeric count","bindings":[{
+                     "binding_type":"view","source_control_name":"always","resolve_sibling_scope":true,
+                     "source_property_name":"(#observed_count = 2)","target_property_name":"#visible"}]}}
                  ]}}
                 """;
         final var program = new JsonUiProgram(List.of(Map.of("ui/chest.json", document.getBytes(StandardCharsets.UTF_8))));
@@ -107,6 +113,10 @@ class ContainerUiTest {
                     .findFirst().orElseThrow().get("text").getAsString());
             assertEquals(amount == 0 ? "" : Integer.toString(amount), labels.stream().filter(node -> node.get("name").getAsString().equals("always"))
                     .findFirst().orElseThrow().get("text").getAsString());
+            assertEquals(amount == 2, labels.stream().filter(node -> node.get("name").getAsString().equals("string_count"))
+                    .findFirst().orElseThrow().get("visible").getAsBoolean());
+            assertFalse(labels.stream().filter(node -> node.get("name").getAsString().equals("numeric_count"))
+                    .findFirst().orElseThrow().get("visible").getAsBoolean());
         }
         final var reopened = ContainerUi.forContext(program, new ContainerUi.Title("Chest", false), false);
         final var scene = reopened.resolve(menu(ContainerUi.Kind.CHEST_3_ROWS, "Chest", 7));

@@ -45,6 +45,23 @@ class JsonUiProgramTest {
             """;
 
     @Test
+    void hiddenToggleStateRetainsItsCaptionForFrontendSelectionAndLayout() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"toggle","checked_control":"on","unchecked_control":"off",
+                  "controls":[{"off":{"type":"image","size":[30,16]}},
+                    {"on":{"type":"panel","visible":false,"size":[30,16],
+                      "controls":[{"caption":{"type":"label","text":"Selected"}}]}}]}}
+                """);
+        final JsonObject root = ui.resolve("example.root", new Bindings()).root();
+        final JsonObject selected = root.getAsJsonArray("children").get(1).getAsJsonObject();
+        assertFalse(selected.get("visible").getAsBoolean());
+        final JsonObject caption = selected.getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals("Selected", caption.get("text").getAsString());
+        assertTrue(caption.get("visible_when_active").getAsBoolean());
+        assertFalse(caption.get("visible").getAsBoolean());
+    }
+
+    @Test
     void reusedUiResourcesKeepEachAcceptedStacksTranslations() {
         final byte[] image = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6N1sAAAAASUVORK5CYII=");
         for (final String caption : List.of("First server", "Second server", "First server")) {
@@ -312,6 +329,90 @@ class JsonUiProgramTest {
         assertEquals(1, rows.size());
         assertEquals("first-0", rows.get(0).getAsJsonObject().get("text").getAsString());
         assertEquals(JsonParser.parseString("[\"50%-2px\",34]"), rows.get(0).getAsJsonObject().get("size"));
+    }
+
+    @Test
+    void fixedGridKeepsDeclaredCellsWithSmallerMaximum() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"grid","collection_name":"first",
+                  "grid_dimensions":[1,2],"maximum_grid_items":1,"grid_item_template":"cell"},
+                 "cell":{"type":"label","text":"#caption"}}
+                """);
+        final var rows = ui.resolve("example.root", new Bindings()).root().getAsJsonArray("children");
+        assertEquals(List.of("first-0", "first-1"), rows.asList().stream()
+                .map(row -> row.getAsJsonObject().get("text").getAsString()).toList());
+    }
+
+    @Test
+    void removedGridRowsGetFreshOnceValuesWhenTheyReturn() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","controls":[
+                  {"parent":{"type":"label","text":"#phase","bindings":[{
+                    "binding_name":"#phase","binding_condition":"once"}]}},
+                  {"changing":{"type":"grid","collection_name":"first","grid_rescaling_type":"horizontal",
+                    "grid_item_template":"cell","bindings":[{
+                      "binding_name":"#rows","binding_name_override":"#maximum_grid_items"}]}},
+                  {"other":{"type":"grid","collection_name":"second","grid_dimensions":[1,1],
+                    "grid_item_template":"cell"}}
+                ]},"cell":{"type":"label","text":"#kept","bindings":[{
+                  "binding_type":"view","source_property_name":"(#phase + ':' + #caption)",
+                  "target_property_name":"#kept","binding_condition":"once"}]}}
+                """);
+        final var bindings = new Bindings();
+        bindings.globals.put("#phase", new JsonPrimitive("Old"));
+        bindings.globals.put("#rows", new JsonPrimitive(2));
+        final var retained = new UiRetainedBindings();
+        bindings.retained = retained;
+        final var initial = ui.resolve("example.root", bindings).root().getAsJsonArray("children");
+        assertEquals(List.of("Old:first-0", "Old:first-1"), initial.get(1).getAsJsonObject().getAsJsonArray("children").asList()
+                .stream().map(row -> row.getAsJsonObject().get("text").getAsString()).toList());
+
+        bindings.globals.put("#rows", new JsonPrimitive(0));
+        assertTrue(ui.resolve("example.root", bindings).root().getAsJsonArray("children")
+                .get(1).getAsJsonObject().getAsJsonArray("children").isEmpty());
+        final var restored = UiRetainedBindings.fromJson(retained.toJson());
+        bindings.retained = restored;
+        bindings.globals.put("#phase", new JsonPrimitive("New"));
+        bindings.globals.put("#rows", new JsonPrimitive(2));
+        final var returned = ui.resolve("example.root", bindings).root().getAsJsonArray("children");
+        assertEquals(List.of("New:first-0", "New:first-1"), returned.get(1).getAsJsonObject().getAsJsonArray("children").asList()
+                .stream().map(row -> row.getAsJsonObject().get("text").getAsString()).toList());
+        assertEquals("Old", returned.get(0).getAsJsonObject().get("text").getAsString());
+        assertEquals("Old:second-0", returned.get(2).getAsJsonObject().getAsJsonArray("children")
+                .get(0).getAsJsonObject().get("text").getAsString());
+    }
+
+    @Test
+    void shrinkingOneFactoryGridKeepsAnotherCreationsOnceValues() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"panel","controls":[
+                  {"details":{"type":"factory","control_name":"@example.card"}}
+                ]},"card":{"type":"grid","collection_name":"first","grid_rescaling_type":"horizontal",
+                  "grid_item_template":"cell","bindings":[{
+                    "binding_name":"$count_source","binding_name_override":"#maximum_grid_items"}]},
+                 "cell":{"type":"label","text":"#kept","bindings":[{
+                    "binding_type":"view","source_property_name":"(#phase + ':' + #caption)",
+                    "target_property_name":"#kept","binding_condition":"once"}]}}
+                """);
+        final var bindings = new Bindings();
+        bindings.retained = new UiRetainedBindings();
+        bindings.factories.put("details", List.of(
+                new UiFactoryInstances.Instance(1, JsonParser.parseString("{\"name\":\"card\",\"$count_source\":\"#rows_a\"}").getAsJsonObject()),
+                new UiFactoryInstances.Instance(2, JsonParser.parseString("{\"name\":\"card\",\"$count_source\":\"#rows_b\"}").getAsJsonObject())));
+        bindings.globals.put("#phase", new JsonPrimitive("Old"));
+        bindings.globals.put("#rows_a", new JsonPrimitive(2));
+        bindings.globals.put("#rows_b", new JsonPrimitive(2));
+        ui.resolve("example.root", bindings);
+        bindings.globals.put("#rows_a", new JsonPrimitive(0));
+        bindings.globals.put("#phase", new JsonPrimitive("New"));
+        ui.resolve("example.root", bindings);
+        bindings.globals.put("#rows_a", new JsonPrimitive(2));
+        final var cards = ui.resolve("example.root", bindings).root().getAsJsonArray("children")
+                .get(0).getAsJsonObject().getAsJsonArray("children");
+        assertEquals("New:first-0", cards.get(0).getAsJsonObject().getAsJsonArray("children")
+                .get(0).getAsJsonObject().get("text").getAsString());
+        assertEquals("Old:first-0", cards.get(1).getAsJsonObject().getAsJsonArray("children")
+                .get(0).getAsJsonObject().get("text").getAsString());
     }
 
     @Test
@@ -897,6 +998,12 @@ class JsonUiProgramTest {
         private final Map<String, List<UiFactoryInstances.Instance>> factories = new HashMap<>();
         private final Map<String, Integer> collectionReads = new HashMap<>();
         private final Map<String, JsonElement> globals = new HashMap<>(Map.of("#kinds", JsonParser.parseString("[\"caption\",\"caption\"]")));
+        private UiRetainedBindings retained;
+
+        @Override
+        public UiRetainedBindings retainedBindings() {
+            return this.retained;
+        }
 
         @Override
         public Map<String, JsonElement> globals() {

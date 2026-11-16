@@ -13,8 +13,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServerFormUiTest {
@@ -70,6 +74,20 @@ class ServerFormUiTest {
         }
         form.add("elements", buttons);
         return form;
+    }
+
+    @Test
+    void formRetainsTheHostScreensUnderlyingHudPolicy() {
+        for (final boolean renderBelow : List.of(false, true)) {
+            final String ui = UI.replace("\"$screen_content\":\"server_form.main_screen_content\"",
+                    "\"$screen_content\":\"server_form.main_screen_content\",\"force_render_below\":" + renderBelow);
+            final JsonUiProgram program = new JsonUiProgram(List.of(definitions(ui)));
+            final JsonObject scene = new ServerFormUi(program).resolveScene(form("tile:Open"));
+            assertNotNull(scene);
+            assertEquals(renderBelow, scene.get("force_render_below").getAsBoolean());
+        }
+        assertFalse(new ServerFormUi(List.of(definitions(UI))).resolveScene(form("tile:Open"))
+                .get("force_render_below").getAsBoolean());
     }
 
     @Test
@@ -238,6 +256,59 @@ class ServerFormUiTest {
         assertEquals(Map.of(0, "First", 1, "Second"), ServerFormUi.presentation(scene).buttons());
         final JsonObject unrelated = hosts.get(2).getAsJsonObject();
         assertTrue(!unrelated.has("children") || unrelated.getAsJsonArray("children").isEmpty());
+    }
+
+    @Test
+    void bundledCustomFormKeepsItsCloseActionAfterEditing() {
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", """
+                {"format_version":2,"header":{"uuid":"c715131d-d860-47ac-bcca-05a761e68da8","version":[1,0,0],"name":"Form close test"}}
+                """);
+        content.putString("ui/server_form.json", """
+                {"namespace":"server_form","accepted_pack_marker":{"type":"panel"}}
+                """);
+        final var ui = new ResourcePackStorage(List.of(new ResourcePack(content))).getServerFormUi();
+        final JsonObject form = JsonParser.parseString("""
+                {"type":"custom_form","title":"Settings","content":[{"type":"input","text":"Name","placeholder":"Empty"}]}
+                """).getAsJsonObject();
+        for (final String value : List.of("", "edited")) {
+            final JsonArray values = new JsonArray();
+            values.add(value);
+            final JsonObject scene = ui.resolve(form, values, Set.of());
+            assertNotNull(scene);
+            final JsonObject close = named(scene.getAsJsonObject("root"), "close");
+            assertNotNull(close);
+            assertTrue(close.get("visible").getAsBoolean());
+            assertEquals(-1, close.get("action").getAsInt());
+            assertEquals("cancel", close.get("command").getAsString());
+        }
+    }
+
+    @Test
+    void customToggleKeepsItsLabelBesideTheDesktopControl() {
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", """
+                {"format_version":2,"header":{"uuid":"29d7cd71-3d54-45e1-9785-b1914b450e2a","version":[1,0,0],"name":"Desktop form test"}}
+                """);
+        content.putString("ui/server_form.json", """
+                {"namespace":"server_form","accepted_pack_marker":{"type":"panel"}}
+                """);
+        final var ui = new ResourcePackStorage(List.of(new ResourcePack(content))).getServerFormUi();
+        final JsonObject form = JsonParser.parseString("""
+                {"type":"custom_form","title":"Settings","content":[{"type":"toggle","text":"Enable option","default":false}]}
+                """).getAsJsonObject();
+        final JsonObject scene = ui.resolve(form);
+        assertNotNull(scene);
+        final JsonObject row = named(scene.getAsJsonObject("root"), "one_line_layout");
+        assertNotNull(row);
+        assertNull(named(scene.getAsJsonObject("root"), "two_line_layout"));
+        final JsonObject toggle = named(row, "settings_common.option_toggle_control");
+        assertNotNull(toggle);
+        assertEquals(0, toggle.getAsJsonObject("input").get("index").getAsInt());
+        final JsonObject label = named(row, "option_label");
+        assertNotNull(label);
+        assertEquals("Enable option", label.get("text").getAsString());
+        assertEquals(JsonParser.parseString("[34,3]"), label.get("offset"));
     }
 
     @Test

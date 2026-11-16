@@ -9,6 +9,7 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * State of a long-lived view between resolutions. Native UI evaluates a binding with
@@ -23,6 +24,8 @@ public final class UiRetainedBindings {
     static final int MAX_VALUES = 256;
 
     private final Map<String, Control> controls = new HashMap<>();
+    // A scan cache only. A deserialized snapshot can recover row lifetimes from its existing control keys.
+    private final Map<CollectionKey, Integer> collectionSizes = new HashMap<>();
 
     Control get(final String key) {
         return this.controls.get(key);
@@ -33,6 +36,44 @@ public final class UiRetainedBindings {
             return;
         }
         this.controls.put(key, control);
+    }
+
+    /** Removed rows lose their bindings; rows outside a render window still belong to the collection. */
+    void resizeCollection(final String path, final String collection, final UiBindings.Scope parent,
+                          final String factorySuffix, final int size) {
+        final var owner = new CollectionKey(path, collection, parent, factorySuffix);
+        final Integer previous = this.collectionSizes.get(owner);
+        if (this.collectionSizes.size() < MAX_CONTROLS || previous != null) {
+            this.collectionSizes.put(owner, size);
+        }
+        if (this.controls.isEmpty() || previous != null && previous <= size) {
+            return;
+        }
+        final String prefix = path + "/";
+        // Binding keys contain Scope.toString(), including enclosing row scopes for nested controls.
+        final Pattern rowScope = Pattern.compile(Pattern.quote("Scope[collection=" + collection + ", index=")
+                + "([0-9]+)" + Pattern.quote(", parent=" + parent + "]"));
+        this.controls.keySet().removeIf(key -> {
+            if (!key.startsWith(prefix)) {
+                return false;
+            }
+            final var row = rowScope.matcher(key);
+            while (row.find()) {
+                int suffix = row.end();
+                while (suffix < key.length() && key.charAt(suffix) == ']') {
+                    suffix++;
+                }
+                if (!key.substring(suffix).equals(factorySuffix)) {
+                    continue;
+                }
+                try {
+                    return Integer.parseInt(row.group(1)) >= size;
+                } catch (final NumberFormatException invalid) {
+                    return false;
+                }
+            }
+            return false;
+        });
     }
 
     /** A snapshot of the retained state, so a frontend resolves the next scene from the same state as the backend. */
@@ -87,6 +128,9 @@ public final class UiRetainedBindings {
             return new Control(false, new HashMap<>(), new HashMap<>());
         }
 
+    }
+
+    private record CollectionKey(String path, String collection, UiBindings.Scope parent, String factorySuffix) {
     }
 
 }

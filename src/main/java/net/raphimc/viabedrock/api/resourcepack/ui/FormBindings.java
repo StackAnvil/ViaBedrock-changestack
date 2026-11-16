@@ -64,6 +64,9 @@ final class FormBindings implements UiBindings {
         }
         // Native 1.26.60 shows an authored submit control in action forms as well.
         this.initial.put("#submit_button_visible", new JsonPrimitive(true));
+        this.initial.put("#close_button_visible", new JsonPrimitive(true));
+        this.initial.put("$desktop_screen", new JsonPrimitive(true));
+        this.initial.put("$pocket_screen", new JsonPrimitive(false));
         this.initial.put("#is_using_gamepad", new JsonPrimitive(false));
         this.initial.put("$is_console", new JsonPrimitive(false));
         this.initial.put("#is_using_touch", new JsonPrimitive(false));
@@ -193,7 +196,7 @@ final class FormBindings implements UiBindings {
             if (action.isEmpty() && node.has("button_mappings") && node.get("button_mappings").isJsonArray()) {
                 for (final JsonElement mapping : node.getAsJsonArray("button_mappings")) {
                     if (mapping.isJsonObject()) {
-                        final String target = JsonUiProgram.string(mapping.getAsJsonObject(), "to_button_id");
+                        final String target = UiExpression.text(JsonUiProgram.resolveValue(mapping.getAsJsonObject().get("to_button_id"), values, 0));
                         if (target.equals("button.form_button_click") || target.equals("button.menu_exit")) {
                             action = target;
                             break;

@@ -96,6 +96,7 @@ public final class ServerFormUi {
         }
         final JsonObject scene = new JsonObject();
         scene.addProperty("format", custom ? 2 : 1);
+        scene.addProperty("force_render_below", resolution.forceRenderBelow());
         scene.add("root", root);
         if (!custom) {
             final JsonArray textInputs = bindings.actionTextInputs();

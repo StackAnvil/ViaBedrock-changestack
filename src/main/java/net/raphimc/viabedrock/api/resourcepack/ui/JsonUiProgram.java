@@ -488,7 +488,8 @@ public final class JsonUiProgram {
         final String content = selected.isEmpty() ? fallback : selected;
         final String reference = content.contains("@") ? content : content + "@" + content;
         final JsonObject root = session.expand(reference, new JsonObject(), values, null, null, 0);
-        return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
+        final boolean forceRenderBelow = screen != null && UiExpression.truth(resolveValue(screen.get("force_render_below"), values, 0));
+        return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates), forceRenderBelow);
     }
 
     private void loadFiles(final Map<String, byte[]> files, final boolean server) {
@@ -1536,6 +1537,8 @@ public final class JsonUiProgram {
             final List<String> properties = switch (string(node, "type")) {
                 case "slider" -> List.of("default_control", "hover_control");
                 case "slider_box" -> List.of("default_control", "hover_control", "locked_control", "indent_control");
+                case "toggle" -> List.of("checked_control", "unchecked_control", "checked_hover_control", "unchecked_hover_control",
+                        "checked_locked_control", "unchecked_locked_control", "checked_locked_hover_control", "unchecked_locked_hover_control");
                 default -> List.of();
             };
             final Set<String> names = new HashSet<>();
@@ -1679,26 +1682,32 @@ public final class JsonUiProgram {
             final String template = reference.contains(".") || namespace.isEmpty() ? reference : namespace + "." + reference;
             final String declaredCollection = string(node, "collection_name");
             final String collection = declaredCollection.isEmpty() ? this.bindings.defaultCollection() : declaredCollection;
+            final int[] declaredDimensions = node.has("grid_dimensions") && Set.of("", "none").contains(string(node, "grid_rescaling_type"))
+                    ? integerPair(node.get("grid_dimensions"), "grid dimensions") : null;
+            final boolean fixedDimensions = declaredDimensions != null && declaredDimensions[0] > 0 && declaredDimensions[1] > 0;
             Integer limit = node.has("collection_length") && !node.get("collection_length").isJsonNull()
                     ? collectionCount(node.get("collection_length")) : null;
-            if (node.has("maximum_grid_items") && !node.get("maximum_grid_items").isJsonNull()) {
+            // Native fixed grids populate their declared cells; the maximum is an input to rescaling.
+            if (!fixedDimensions && node.has("maximum_grid_items") && !node.get("maximum_grid_items").isJsonNull()) {
                 limit = Math.min(limit == null ? this.collection(collection, scope).entries().size() : limit,
                         collectionCount(node.get("maximum_grid_items")));
             }
-            if (node.has("grid_dimensions") && Set.of("", "none").contains(string(node, "grid_rescaling_type"))) {
-                final int[] dimensions = integerPair(node.get("grid_dimensions"), "grid dimensions");
-                if (dimensions[0] > 0 && dimensions[1] > 0) {
-                    final int capacity = (int) Math.min(MAX_NODES, (long) dimensions[0] * dimensions[1]);
-                    limit = Math.min(limit == null ? this.collection(collection, scope).entries().size() : limit, capacity);
-                }
+            if (fixedDimensions) {
+                final int capacity = (int) Math.min(MAX_NODES, (long) declaredDimensions[0] * declaredDimensions[1]);
+                limit = Math.min(limit == null ? this.collection(collection, scope).entries().size() : limit, capacity);
             }
             final String key = UiExpression.text(values.get("$__instance_path"));
             final UiBindings.Window window = this.bindings.window(key, collection, this.controllerScope(scope));
+            final List<UiBindings.Scope> rows = this.collectionScopes(collection, scope, limit);
+            final UiRetainedBindings retainedBindings = this.bindings.retainedBindings();
+            if (retainedBindings != null) {
+                final JsonElement instance = values.get("$__factory_instance");
+                retainedBindings.resizeCollection(key, collection, scope, instance == null ? "" : "|" + UiExpression.text(instance), rows.size());
+            }
             if (window == null) {
-                this.collection(template, children, values, scope, collection, depth, limit);
+                this.collection(template, children, values, rows, depth);
                 return;
             }
-            final List<UiBindings.Scope> rows = this.collectionScopes(collection, scope, limit);
             if (rows.isEmpty()) {
                 return;
             }
@@ -1842,10 +1851,15 @@ public final class JsonUiProgram {
 
         private void collection(final String template, final JsonArray children, final Map<String, JsonElement> values,
                                 final UiBindings.Scope scope, final String collection, final int depth, final Integer count) {
+            this.collection(template, children, values, this.collectionScopes(collection, scope, count), depth);
+        }
+
+        private void collection(final String template, final JsonArray children, final Map<String, JsonElement> values,
+                                final List<UiBindings.Scope> rows, final int depth) {
             if (template.isEmpty()) {
                 throw new IllegalArgumentException("Empty UI collection template");
             }
-            for (final UiBindings.Scope childScope : this.collectionScopes(collection, scope, count)) {
+            for (final UiBindings.Scope childScope : rows) {
                 final Map<String, JsonElement> context = new HashMap<>(values);
                 context.put("#collection_index", new JsonPrimitive(childScope.index()));
                 final JsonObject child = this.expandChild(template, new JsonObject(), context, childScope, null, depth + 1);
@@ -2123,7 +2137,13 @@ public final class JsonUiProgram {
 
     private record CollectionKey(String name, UiBindings.Scope parent) { }
 
-    public record Resolution(JsonObject root, Set<String> requiredDefinitions, Set<String> missingTemplates) { }
+    public record Resolution(JsonObject root, Set<String> requiredDefinitions, Set<String> missingTemplates, boolean forceRenderBelow) {
+
+        public Resolution(final JsonObject root, final Set<String> requiredDefinitions, final Set<String> missingTemplates) {
+            this(root, requiredDefinitions, missingTemplates, false);
+        }
+
+    }
 
     private record Definition(JsonObject value, String parent) { }
 

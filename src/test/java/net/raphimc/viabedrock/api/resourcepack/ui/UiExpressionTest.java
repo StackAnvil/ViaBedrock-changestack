@@ -14,6 +14,45 @@ import static org.junit.jupiter.api.Assertions.*;
 class UiExpressionTest {
 
     @Test
+    void nestedClosingTokensKeepTheNativeLogicalResult() {
+        final var values = Map.<String, JsonElement>of("#count", new JsonPrimitive(2));
+        assertEquals(new JsonPrimitive(true), UiExpression.evaluate("(((#count = 2) or (#count = 0)) * 2)", values));
+        assertEquals(new JsonPrimitive(2), UiExpression.evaluate("((((#count = 2) or (#count = 0)) * 2) + 1)", values));
+        assertEquals(new JsonPrimitive(2), UiExpression.evaluate("((true or false) * 2)", values));
+        assertEquals(7, UiExpression.evaluate("((1 + (2)) * 3)", values).getAsInt());
+        assertEquals(9, UiExpression.evaluate("((1 + (2))) * 3", values).getAsInt());
+        assertEquals(7, UiExpression.evaluate("((1 + (2) ) ) * 3", values).getAsInt());
+        assertEquals("a)b", UiExpression.evaluate("('a)b')", values).getAsString());
+        assertEquals("a)b", UiExpression.evaluate("((\"a)b\"))", values).getAsString());
+    }
+
+    @Test
+    void logicalOperatorsSharePrecedenceAndAssociateFromTheLeft() {
+        assertFalse(UiExpression.evaluate("(true or true and false)", Map.of()).getAsBoolean());
+        assertTrue(UiExpression.evaluate("(true or (true and false))", Map.of()).getAsBoolean());
+    }
+
+    @Test
+    void booleanPredicatesUseTheTruthOfNumericState() {
+        final var values = Map.<String, JsonElement>of("#count", new JsonPrimitive(2),
+                "#enabled", new JsonPrimitive(true), "#fraction", new JsonPrimitive(0.25F));
+        assertTrue(UiExpression.evaluate("(#count = true)", values).getAsBoolean());
+        assertTrue(UiExpression.evaluate("(#enabled = 3)", values).getAsBoolean());
+        assertTrue(UiExpression.evaluate("(#fraction = true)", values).getAsBoolean());
+        assertTrue(UiExpression.evaluate("(0 = false)", values).getAsBoolean());
+        assertFalse(UiExpression.evaluate("(#count = false)", values).getAsBoolean());
+        assertFalse(UiExpression.evaluate("(#enabled = '2')", values).getAsBoolean());
+    }
+
+    @Test
+    void numericEqualityUsesNativeFloatPrecisionForIntegerBindings() {
+        final var values = Map.<String, JsonElement>of("#wide", new JsonPrimitive(16_777_217),
+                "#different", new JsonPrimitive(16_777_218));
+        assertTrue(UiExpression.evaluate("(#wide = 16777216)", values).getAsBoolean());
+        assertFalse(UiExpression.evaluate("(#different = 16777216)", values).getAsBoolean());
+    }
+
+    @Test
     void stringRangesSelectRoutingTextWithoutNumericCoercion() {
         final var values = Map.<String, JsonElement>of("$text", new JsonPrimitive("route.crosshair.1"));
         assertTrue(UiExpression.evaluate("(($text > 'route.') and ($text < 'route/'))", values).getAsBoolean());
@@ -98,7 +137,7 @@ class UiExpressionTest {
     }
 
     @Test
-    void endOfExpressionClosesOpenGroups() {
+    void endOfExpressionPublishesTheCurrentUnfinishedGroup() {
         // The EggWars shop cannot-afford button omits its last parenthesis; natively it shows only on priced rows.
         final String predicate = "((not (#hover_text = '')) and (#inventory_stack_count = '')";
         assertTrue(UiExpression.evaluate(predicate, Map.of("#hover_text", new JsonPrimitive("Buy"),
@@ -106,6 +145,7 @@ class UiExpressionTest {
         assertFalse(UiExpression.evaluate(predicate, Map.of("#hover_text", new JsonPrimitive(""),
                 "#inventory_stack_count", new JsonPrimitive(""))).getAsBoolean());
         assertEquals(9, UiExpression.evaluate("((1 + 2) * 3", Map.of()).getAsInt());
+        assertEquals(6, UiExpression.evaluate("(1 + (2 * 3", Map.of()).getAsInt());
         assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("(1 2)", Map.of()));
     }
 
@@ -117,6 +157,7 @@ class UiExpressionTest {
         assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("($text + $text)", large));
         assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("(1) external", Map.of()));
         assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("'unterminated", Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("'trailing\\", Map.of()));
         assertThrows(IllegalArgumentException.class, () -> UiExpression.evaluate("'" + "x".repeat(8192) + "'", Map.of()));
     }
 

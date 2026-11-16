@@ -509,9 +509,9 @@ public final class ContainerUi {
                         ? "#empty_bottle_image_visible" : "#empty_fuel_image_visible", new JsonPrimitive(count.getAsInt() == 0));
             }
             final JsonElement count = values.get("#inventory_stack_count");
-            if (count != null && count.isJsonPrimitive() && count.getAsJsonPrimitive().isNumber() && count.getAsInt() == 0) {
-                // Native collection bindings expose an empty slot as empty text, including through aliases.
-                values.put("#inventory_stack_count", new JsonPrimitive(""));
+            if (count != null && count.isJsonPrimitive() && count.getAsJsonPrimitive().isNumber()) {
+                // Bindings expose native count text; raw slot data remains numeric for inventory authority.
+                values.put("#inventory_stack_count", new JsonPrimitive(InventoryStackCount.format(count.getAsInt())));
             }
             return values;
         }

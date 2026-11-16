@@ -9,6 +9,7 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonNull;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.function.Function;
@@ -32,7 +33,7 @@ public final class UiExpression {
         if (input.length() > 8192) {
             throw new IllegalArgumentException("UI expression is too long");
         }
-        this.input = input;
+        this.input = groupInput(input);
         this.values = values;
     }
 
@@ -44,16 +45,81 @@ public final class UiExpression {
         final UiExpression parser = new UiExpression(input, values);
         JsonElement result = parser.expression(0);
         parser.space();
-        // An unmatched closing parenthesis completes every open operation. Authored packs also continue after it,
-        // for example "((a = b)) and (c = d)) and (e = f)", so the completed value is the next left operand.
+        // Extra root closers can precede more authored operations; continue from the completed value.
         while (parser.take(')')) {
             result = parser.operations(result, 0);
             parser.space();
         }
-        if (parser.offset != input.length()) {
+        if (parser.offset != parser.input.length()) {
             throw new IllegalArgumentException("Unexpected UI expression token");
         }
         return result;
+    }
+
+    /** Retain the native scanner's completed groups before applying operator precedence. */
+    private static String groupInput(final String input) {
+        final ArrayList<StringBuilder> groups = new ArrayList<>();
+        groups.add(new StringBuilder());
+        int start = 0;
+        int offset = 0;
+        while (offset < input.length()) {
+            final char first = input.charAt(start);
+            if (start == offset) {
+                if (Character.isWhitespace(first)) {
+                    groups.getLast().append(first);
+                    start = ++offset;
+                } else if (first == '(') {
+                    if (groups.size() >= 64) {
+                        throw new IllegalArgumentException("UI expression is too deep");
+                    }
+                    groups.add(new StringBuilder());
+                    start = ++offset;
+                } else {
+                    offset++;
+                }
+                continue;
+            }
+
+            if (first == '\'' || first == '"') {
+                while (offset < input.length() && input.charAt(offset) != first) {
+                    if (input.charAt(offset) == '\\') {
+                        offset++;
+                    }
+                    offset++;
+                }
+                if (offset >= input.length()) {
+                    throw new IllegalArgumentException("Unclosed UI string");
+                }
+                groups.getLast().append(input, start, ++offset);
+            } else if ("=<>+-*/".indexOf(first) >= 0 || Character.isWhitespace(input.charAt(offset))
+                    || "()$=<>+-*/".indexOf(input.charAt(offset)) >= 0) {
+                // A ')' at token start is a pending token, not an immediate group close. It is discarded;
+                // only a ')' at the next token boundary closes a group. Adjacent closers can therefore
+                // group an expression differently from conventional parenthesis parsing.
+                if (first != ')') {
+                    groups.getLast().append(input, start, offset);
+                }
+            } else {
+                offset++;
+                continue;
+            }
+
+            if (offset < input.length() && input.charAt(offset) == ')') {
+                if (groups.size() > 1) {
+                    final StringBuilder completed = groups.removeLast();
+                    groups.getLast().append('(').append(completed).append(')');
+                } else {
+                    groups.getLast().append(')');
+                }
+                offset++;
+            }
+            start = offset;
+        }
+        if (start < input.length() && input.charAt(start) != ')') {
+            groups.getLast().append(input, start, input.length());
+        }
+        // The parser publishes the current group at end of input, including an unfinished inner group.
+        return groups.getLast().toString();
     }
 
     public static boolean truth(final JsonElement value) {
@@ -110,10 +176,7 @@ public final class UiExpression {
         if (this.take('(')) {
             final JsonElement value = this.expression(0);
             this.space();
-            // The end of the expression closes every open group. The CubeCraft EggWars shop hides its
-            // cannot-afford button with "((not (#hover_text = '')) and (#inventory_stack_count = '')",
-            // and the native client shows that button only on priced rows.
-            if (!this.take(')') && this.offset < this.input.length()) {
+            if (!this.take(')')) {
                 throw new IllegalArgumentException("Unclosed UI expression");
             }
             return value;
@@ -121,11 +184,12 @@ public final class UiExpression {
         if (this.take('-')) {
             return number(-numeric(this.atom()));
         }
-        if (this.take('\'')) {
+        if (this.offset < this.input.length() && (this.input.charAt(this.offset) == '\'' || this.input.charAt(this.offset) == '"')) {
+            final char quote = this.input.charAt(this.offset++);
             final StringBuilder value = new StringBuilder();
             while (this.offset < this.input.length()) {
                 final char character = this.input.charAt(this.offset++);
-                if (character == '\'') {
+                if (character == quote) {
                     return new JsonPrimitive(value.toString());
                 }
                 if (character == '\\' && this.offset < this.input.length()) {
@@ -177,8 +241,7 @@ public final class UiExpression {
 
     private static int precedence(final String operator) {
         return switch (operator) {
-            case "or" -> 0;
-            case "and" -> 1;
+            case "or", "and" -> 1;
             case "=", "<", ">", "<=", ">=" -> 2;
             case "+", "-" -> 3;
             case "*", "/" -> 4;
@@ -195,7 +258,7 @@ public final class UiExpression {
                     ? strings ? text(left).equals(text(right)) : numeric(left) == numeric(right)
                     : strings ? isString(left) && isString(right) ? text(left).equals(text(right))
                     : (isString(left) ? text(left).isEmpty() && numeric(right) == 0 : text(right).isEmpty() && numeric(left) == 0)
-                    : numeric(left) == numeric(right));
+                    : numericEquals(left, right));
             case "+" -> strings ? generated(text(left) + text(right)) : arithmetic(numeric(left) + numeric(right), left, right);
             case "-" -> strings ? generated(isString(left) && isString(right) ? text(left).replace(text(right), "") : text(left)) : arithmetic(numeric(left) - numeric(right), left, right);
             case "*" -> isString(left) && STRING_FORMAT.matcher(text(left)).matches()
@@ -266,6 +329,17 @@ public final class UiExpression {
 
     private static boolean isString(final JsonElement value) {
         return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString();
+    }
+
+    private static boolean numericEquals(final JsonElement left, final JsonElement right) {
+        if (left.isJsonPrimitive() && right.isJsonPrimitive()) {
+            if (left.getAsJsonPrimitive().isBoolean() || right.getAsJsonPrimitive().isBoolean()) {
+                return truth(left) == truth(right);
+            }
+            // Native equality reads both numeric operands as floats, including integer binding values.
+            return (float) numeric(left) == (float) numeric(right);
+        }
+        return numeric(left) == numeric(right);
     }
 
     private static double numeric(final JsonElement value) {
