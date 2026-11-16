@@ -1661,6 +1661,14 @@ public final class InventoryPackets {
         return List.of(container.getData().getOrDefault(0, 0), container.getData().getOrDefault(1, 0), container.getData().getOrDefault(2, 0));
     }
 
+    /**
+     * Java dialog buttons draw one line, and a raw line break renders as a glyph. Bedrock form buttons show each line,
+     * so servers often put a subtitle such as a player count on a second line. Join the lines with a space instead.
+     */
+    private static TextComponent buttonLabel(final String text) {
+        return TextUtil.stringToTextComponent(text.replaceAll("[ \\t]*(?:\\R[ \\t]*)+", " "));
+    }
+
     private static Dialog createFormDialog(final UserConnection user, final int id, final Form form,
             final ServerFormUi.Presentation presentation) {
         final ResourcePackStorage resourcePackStorage = user.get(ResourcePackStorage.class);
@@ -1694,8 +1702,7 @@ public final class InventoryPackets {
                     .getActions()
                     .add(
                             new ActionButton(
-                                    TextUtil.stringToTextComponent(
-                                            modalForm.getButton1()),
+                                    buttonLabel(modalForm.getButton1()),
                                     DIALOG_BUTTON_WIDTH,
                                     new CustomAllAction(
                                             responseIdentifier, button1Additions)));
@@ -1705,8 +1712,7 @@ public final class InventoryPackets {
                     .getActions()
                     .add(
                             new ActionButton(
-                                    TextUtil.stringToTextComponent(
-                                            modalForm.getButton2()),
+                                    buttonLabel(modalForm.getButton2()),
                                     DIALOG_BUTTON_WIDTH,
                                     new CustomAllAction(
                                             responseIdentifier, button2Additions)));
@@ -1753,8 +1759,7 @@ public final class InventoryPackets {
                                 .getActions()
                                 .add(
                                         new ActionButton(
-                                                TextUtil.stringToTextComponent(
-                                                        presentation == null || presentation.buttons().get(sourceIndex).isBlank()
+                                                buttonLabel(presentation == null || presentation.buttons().get(sourceIndex).isBlank()
                                                                 ? button.getText() : presentation.buttons().get(sourceIndex)),
                                                 DIALOG_BUTTON_WIDTH,
                                                 new CustomAllAction(
@@ -1765,8 +1770,7 @@ public final class InventoryPackets {
                                 .getActions()
                                 .add(
                                         new ActionButton(
-                                                TextUtil.stringToTextComponent(
-                                                        header.getText()),
+                                                buttonLabel(header.getText()),
                                                 new StringComponent(
                                                         DIALOG_FAKE_BUTTON_TEXT),
                                                 DIALOG_FAKE_BUTTON_WIDTH,
@@ -1776,8 +1780,7 @@ public final class InventoryPackets {
                                 .getActions()
                                 .add(
                                         new ActionButton(
-                                                TextUtil.stringToTextComponent(
-                                                        label.getText()),
+                                                buttonLabel(label.getText()),
                                                 new StringComponent(
                                                         DIALOG_FAKE_BUTTON_TEXT),
                                                 DIALOG_FAKE_BUTTON_WIDTH,
