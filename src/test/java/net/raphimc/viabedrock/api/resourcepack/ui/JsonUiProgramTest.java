@@ -478,7 +478,9 @@ class JsonUiProgramTest {
                   {"plain":{"type":"label","property_bag":{"#text":0},"bindings":[{"binding_type":"view",
                     "source_control_name":"source","source_property_name":"('value')","target_property_name":"#text"}]}},
                   {"computed":{"type":"label","property_bag":{"#text":0},"bindings":[{"binding_type":"view",
-                    "source_control_name":"source","source_property_name":"(#value + 1)","target_property_name":"#text"}]}}
+                    "source_control_name":"source","source_property_name":"(#value + 1)","target_property_name":"#text"}]}},
+                  {"ratio":{"type":"label","$hundred":100.0,"property_bag":{"#text":0,"#progress":5},"bindings":[{"binding_type":"view",
+                    "source_property_name":"(#progress / $hundred)","target_property_name":"#text"}]}}
                 ]}}
                 """);
         final var children = ui.resolve("example.root", new Bindings()).root().getAsJsonArray("children");
@@ -486,6 +488,8 @@ class JsonUiProgramTest {
         assertEquals(5, children.get(2).getAsJsonObject().get("text").getAsInt());
         assertEquals(0, children.get(3).getAsJsonObject().get("text").getAsInt());
         assertEquals(6, children.get(4).getAsJsonObject().get("text").getAsInt());
+        // CubeCraft's game selector divides a bound value by an element variable.
+        assertEquals(0.05F, children.get(5).getAsJsonObject().get("text").getAsFloat());
     }
 
     @Test

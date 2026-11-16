@@ -884,10 +884,20 @@ public final class JsonUiProgram {
                 return source.startsWith("#") ? source : "";
             }
             final boolean[] referenced = {false};
-            final JsonElement value = UiExpression.evaluate(source, key -> {
-                referenced[0] = true;
-                return JsonNull.INSTANCE;
-            });
+            final JsonElement value;
+            try {
+                value = UiExpression.evaluate(source, key -> {
+                    referenced[0] = true;
+                    return JsonNull.INSTANCE;
+                });
+            } catch (final IllegalArgumentException probeFailure) {
+                // The probe reads every reference as null; (#value / $divisor) then divides zero by zero. The real
+                // evaluation supplies those values, so a referencing source is never a constant.
+                if (referenced[0]) {
+                    return source;
+                }
+                throw probeFailure;
+            }
             if (referenced[0]) {
                 return source;
             }
