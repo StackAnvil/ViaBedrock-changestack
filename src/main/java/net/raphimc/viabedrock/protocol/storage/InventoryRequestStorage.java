@@ -269,6 +269,12 @@ public final class InventoryRequestStorage {
     }
 
     static Container resolveSnapshotContainer(final InventoryTracker tracker, final Container snapshot) {
+        // Servers may open a menu with the player UI's container id 124; CubeCraft does this for crafting tables.
+        // The menu's type tells its snapshot apart from the HUD's.
+        final Container open = tracker.getCurrentContainer();
+        if (open != null && open.containerId() == snapshot.containerId() && open.type() == snapshot.type()) {
+            return open;
+        }
         Container current = tracker.getContainerClientbound(snapshot.containerId(), null, null);
         if (current == null && snapshot.containerId() == ContainerID.CONTAINER_ID_REGISTRY.getValue()) {
             current = tracker.getContainerFromName(snapshot.getFullContainerName(0), 0);
