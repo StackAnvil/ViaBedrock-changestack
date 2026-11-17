@@ -271,7 +271,7 @@ public final class JsonUiProgram {
         if (!supportedHudBindings(control, values, bindings)) {
             return null;
         }
-        if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
+        if (UiExpression.truth(resolveValue(control.get("ignored"), inherited, 0))) {
             return null;
         }
         JsonObject original = nativeOverrides == null ? null : this.nativeTemplate(base);
@@ -1248,7 +1248,7 @@ public final class JsonUiProgram {
             final JsonElement collectionIndex = resolveValue(control.get("collection_index"), values, 0);
             final UiBindings.Scope selectedScope;
             if (parentGrid != null) {
-                if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
+                if (UiExpression.truth(resolveValue(control.get("ignored"), inherited, 0))) {
                     return null;
                 }
                 final int[] position = integerPair(resolveValue(control.get("grid_position"), values, 0), "grid position");
@@ -1307,7 +1307,8 @@ public final class JsonUiProgram {
             if (!toggleAlias.isEmpty()) {
                 this.controls.put(toggleAlias, registered);
             }
-            if (UiExpression.truth(resolveValue(control.get("ignored"), values, 0))) {
+            // Native evaluates ignored before the control's own variables apply, including its own |default ones.
+            if (UiExpression.truth(resolveValue(control.get("ignored"), inherited, 0))) {
                 return null;
             }
             final boolean stateBranch = UiExpression.truth(inherited.get("$__state_branch"));

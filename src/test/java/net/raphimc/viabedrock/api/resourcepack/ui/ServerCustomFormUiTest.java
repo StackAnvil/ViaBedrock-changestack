@@ -64,6 +64,25 @@ class ServerCustomFormUiTest {
     }
 
     @Test
+    void ignoredReadsInheritedVariablesOnly() {
+        final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", """
+                {"namespace":"server_form",
+                 "main_screen_content":{"type":"stack_panel","$flag|default":false,"controls":[
+                   {"a@server_form.lbl":{"$flag":true,"ignored":"$flag","text":"own_true"}},
+                   {"b@server_form.lbl":{"ignored":"$flag","text":"parent_false"}},
+                   {"c@server_form.lbl":{"$flag":true,"ignored":"(not $flag)","text":"not_own_true"}},
+                   {"d@server_form.lbl_default":{"ignored":"$dflag","text":"own_default_true"}}]},
+                 "lbl":{"type":"label"},
+                 "lbl_default":{"type":"label","$dflag|default":true}}
+                """.getBytes(StandardCharsets.UTF_8))), key -> key);
+        final JsonObject form = JsonParser.parseString("{\"type\":\"custom_form\",\"title\":\"Probe\",\"content\":[]}").getAsJsonObject();
+        final JsonObject scene = ui.resolve(form);
+        assertNotNull(scene);
+        assertEquals(List.of("own_true", "parent_false", "own_default_true"), nodes(scene.getAsJsonObject("root")).stream()
+                .filter(node -> node.has("text")).map(node -> node.get("text").getAsString()).toList());
+    }
+
+    @Test
     void factoryCreatedControlsDoNotInheritAncestorVariables() {
         final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", """
                 {"namespace":"server_form",
