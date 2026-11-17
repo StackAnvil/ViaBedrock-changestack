@@ -628,7 +628,8 @@ public final class JsonUiProgram {
         final JsonObject published = this.definitions.get(identity).value;
         boolean sameFields = own.size() == published.size();
         for (final var entry : own.entrySet()) {
-            if (overlay.has(entry.getKey())) {
+            // A layered object holds lower fields that are not this file's own declaration.
+            if (overlay.has(entry.getKey()) && !entry.getValue().isJsonObject()) {
                 entry.setValue(published.get(entry.getKey()));
             }
             sameFields &= entry.getValue() == published.get(entry.getKey());
@@ -646,7 +647,7 @@ public final class JsonUiProgram {
         if (consumed) {
             value.remove("modifications");
         }
-        merge(value, declaration);
+        layer(value, declaration);
         definitions.put(identity, new Definition(value, parent != null ? parent : lower == null ? "" : lower.parent));
     }
 
@@ -706,6 +707,24 @@ public final class JsonUiProgram {
         final JsonObject result = definition.deepCopy();
         applyModifications(result);
         return result;
+    }
+
+    /**
+     * A pack's declaration layers over the same control from lower packs object by object. BonfireMC redeclares
+     * server_form.generated_contents with a factory that omits header and divider, and native 1.26.60.5 still
+     * builds those rows from the vanilla control_ids. Arrays and other values replace the lower value.
+     */
+    static void layer(final JsonObject target, final JsonObject source) {
+        for (final Map.Entry<String, JsonElement> entry : source.entrySet()) {
+            final JsonElement lower = target.get(entry.getKey());
+            if (lower != null && lower.isJsonObject() && entry.getValue().isJsonObject()) {
+                final JsonObject merged = lower.getAsJsonObject().deepCopy();
+                layer(merged, entry.getValue().getAsJsonObject());
+                target.add(entry.getKey(), merged);
+            } else {
+                target.add(entry.getKey(), entry.getValue().deepCopy());
+            }
+        }
     }
 
     private static void merge(final JsonObject target, final JsonObject source) {

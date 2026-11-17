@@ -64,6 +64,34 @@ class ServerCustomFormUiTest {
     }
 
     @Test
+    void packFactoryWithoutHeaderKeepsTheLowerHeaderControl() {
+        final String lower = """
+                {"namespace":"server_form",
+                 "main_screen_content":{"type":"stack_panel","collection_name":"custom_form",
+                   "factory":{"name":"buttons","control_ids":{"label":"@server_form.plain","header":"@server_form.heading"}},
+                   "bindings":[{"binding_name":"#custom_form_length","binding_name_override":"#collection_length"}]},
+                 "plain":{"type":"label","text":"#custom_text"},
+                 "heading":{"type":"label","text":"#custom_text","font_size":"large"}}
+                """;
+        final String upper = """
+                {"namespace":"server_form",
+                 "main_screen_content":{"factory":{"control_ids":{"label":"@server_form.styled"}}},
+                 "styled":{"type":"label","text":"#custom_text","color":"yellow"}}
+                """;
+        final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", lower.getBytes(StandardCharsets.UTF_8)),
+                Map.of("ui/server_form.json", upper.getBytes(StandardCharsets.UTF_8))), key -> key);
+        final JsonObject form = JsonParser.parseString("""
+                {"type":"custom_form","title":"Preferences","content":[{"type":"header","text":"Display"},{"type":"label","text":"Prose"}]}
+                """).getAsJsonObject();
+        final JsonObject scene = ui.resolve(form);
+        assertNotNull(scene);
+        final var labels = nodes(scene.getAsJsonObject("root")).stream().filter(node -> node.has("text")).toList();
+        assertEquals(List.of("Display", "Prose"), labels.stream().map(node -> node.get("text").getAsString()).toList());
+        assertEquals("large", labels.getFirst().get("font_size").getAsString());
+        assertEquals("yellow", labels.get(1).get("color").getAsString());
+    }
+
+    @Test
     void dropdownOptionsComeFromFactoryNamedThroughVariable() {
         final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", """
                 {"namespace":"server_form",
