@@ -23,6 +23,7 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonNull;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.FormText;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
@@ -1404,7 +1405,7 @@ public final class InventoryPackets {
 
                     wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
                     wrapper.write(Types.BOOLEAN, true); // has response
-                    wrapper.write(BedrockTypes.STRING, form.serializeResponse() + '\n'); // response
+                    wrapper.write(BedrockTypes.STRING, formResponse(form) + '\n'); // response
                     wrapper.write(Types.BOOLEAN, false); // has cancel reason
                 });
         protocol.registerServerbound(
@@ -2357,6 +2358,27 @@ public final class InventoryPackets {
         } else if (!container.handleClick(0, javaSlot, (byte) 40, ContainerInput.SWAP)) {
             PacketFactory.sendJavaContainerSetContent(user, hotbar);
         }
+    }
+
+    /**
+     * Native clients write a whole-number slider value without a fraction, such as {@code 6}. The forms library
+     * serializes the Java float as {@code 6.0}, which servers that compare or parse the raw value can reject.
+     */
+    static String formResponse(final Form form) {
+        if (!(form instanceof CustomForm customForm)) {
+            return form.serializeResponse();
+        }
+        final JsonArray response = JsonParser.parseString(form.serializeResponse()).getAsJsonArray();
+        final FormElement[] elements = customForm.getElements();
+        for (int index = 0; index < elements.length && index < response.size(); index++) {
+            if (elements[index] instanceof SliderFormElement slider) {
+                final float value = slider.getCurrent();
+                if (value == Math.rint(value) && Math.abs(value) < (1L << 53)) {
+                    response.set(index, new JsonPrimitive((long) value));
+                }
+            }
+        }
+        return response.toString();
     }
 
     private InventoryPackets() { }
