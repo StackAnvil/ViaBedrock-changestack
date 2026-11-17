@@ -64,6 +64,23 @@ class ServerCustomFormUiTest {
     }
 
     @Test
+    void factoryCreatedControlsDoNotInheritAncestorVariables() {
+        final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", """
+                {"namespace":"server_form",
+                 "main_screen_content":{"type":"panel","controls":[{"wrapper@server_form.wrapper":{"$probe_x":[60,0]}}]},
+                 "wrapper":{"type":"panel","controls":[{"direct@server_form.marker":{}},
+                   {"server_form_factory":{"type":"factory","control_ids":{"custom_form":"@server_form.marker"}}}]},
+                 "marker":{"type":"label","$probe_x|default":[0,0],"offset":"$probe_x","text":"marker"}}
+                """.getBytes(StandardCharsets.UTF_8))), key -> key);
+        final JsonObject form = JsonParser.parseString("{\"type\":\"custom_form\",\"title\":\"Probe\",\"content\":[]}").getAsJsonObject();
+        final JsonObject scene = ui.resolve(form);
+        assertNotNull(scene);
+        final List<String> offsets = nodes(scene.getAsJsonObject("root")).stream().filter(node -> node.has("text"))
+                .map(node -> node.get("offset").toString()).toList();
+        assertEquals(List.of("[60,0]", "[0,0]"), offsets);
+    }
+
+    @Test
     void dropdownControlExpandsLikeToggle() {
         final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", """
                 {"namespace":"server_form",
