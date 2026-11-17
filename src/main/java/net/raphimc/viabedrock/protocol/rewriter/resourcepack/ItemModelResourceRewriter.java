@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import org.cube.converter.converter.enums.RotationType;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 
+import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -43,6 +44,13 @@ import java.util.Set;
 import java.util.Map;
 
 public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.Rewriter {
+
+    /**
+     * Java packs every item-model texture into one items atlas and drops the whole pack when it overflows. Entity
+     * textures can be several thousand pixels wide (InPvP ships a 4000x1280 sign texture), so larger textures are
+     * reduced by a whole factor. Model UVs are relative, so the mapping stays the same.
+     */
+    static final int MAX_ATLAS_TEXTURE_SIZE = 1024;
 
     private final String subFolder;
 
@@ -82,6 +90,19 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
         storage.getConverterData().put(key, reason);
     }
 
+    static BufferedImage fitAtlas(final BufferedImage source) {
+        final int factor = Math.ceilDiv(Math.max(source.getWidth(), source.getHeight()), MAX_ATLAS_TEXTURE_SIZE);
+        final int width = Math.max(1, source.getWidth() / factor);
+        final int height = Math.max(1, source.getHeight() / factor);
+        final BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                result.setRGB(x, y, source.getRGB(x * factor, y * factor));
+            }
+        }
+        return result;
+    }
+
     protected Set<String> copyTextures(final ResourcePackStorage storage, final Collection<String> paths, final ItemModelContent content) {
         final Set<String> resolved = new HashSet<>();
         for (String path : paths) {
@@ -91,7 +112,13 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
             for (ResourcePack pack : storage.getPackStackTopToBottom()) {
                 final Content.LazyImage image = pack.content().getShortnameImage(path);
                 if (image != null) {
-                    content.putPngImage("assets/viabedrock/textures/" + this.getJavaTexturePath(path) + ".png", image);
+                    final String target = "assets/viabedrock/textures/" + this.getJavaTexturePath(path) + ".png";
+                    final BufferedImage source = image.getImage();
+                    if (source != null && Math.max(source.getWidth(), source.getHeight()) > MAX_ATLAS_TEXTURE_SIZE) {
+                        content.putPngImage(target, fitAtlas(source));
+                    } else {
+                        content.putPngImage(target, image);
+                    }
                     resolved.add(path);
                     break;
                 }

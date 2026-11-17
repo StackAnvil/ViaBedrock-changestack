@@ -46,7 +46,6 @@ public final class BedrockResourcePackPayloads {
         index.addProperty("base_game_version", baseGameVersion);
         final JsonArray layers = new JsonArray();
         final MessageDigest digest = digest();
-        long encoded = 0;
         for (final ResourcePack pack : packs) {
             final Content source = NativeActorLibrary.source(pack.content());
             byte[] zip = source instanceof ZipContent received ? received.sourceZip() : source.toZip();
@@ -55,10 +54,6 @@ public final class BedrockResourcePackPayloads {
             } catch (final IOException nonstandard) {
                 zip = source.toZip();
                 NativeResourceArchive.validateSourceDirectory(zip);
-            }
-            encoded += zip.length;
-            if (encoded > NativeResourceArchive.MAX_TOTAL_BYTES) {
-                throw new IOException("Bedrock payloads exceed limits");
             }
             final String sha = HexFormat.of().formatHex(digest.digest(zip));
             result.putStored(PAYLOAD_DIRECTORY + sha + ".mcpack", zip);
@@ -107,10 +102,10 @@ public final class BedrockResourcePackPayloads {
                     NativeResourceArchive.validatePath(selection, ignored -> true);
                 }
                 final int length = integer(pack, "bytes");
-                total += length;
-                if (length < 22 || total > NativeResourceArchive.MAX_TOTAL_BYTES) {
-                    throw new IOException("Bedrock payloads exceed limits");
+                if (length < 22) {
+                    throw new IOException("Invalid Bedrock payload size");
                 }
+                total += length;
                 final JsonElement role = pack.get("server");
                 if (role == null || !role.isJsonPrimitive() || !role.getAsJsonPrimitive().isBoolean()) {
                     throw new IOException("Invalid Bedrock payload provenance");

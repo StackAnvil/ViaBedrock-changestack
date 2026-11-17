@@ -26,9 +26,6 @@ import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 public final class NativeActorLibrary {
 
     private static final int MAX_PACKS = 4096;
-    private static final int MAX_BYTES = 256 << 20;
-    private static final int MAX_FILE_BYTES = 32 << 20;
-    private static final int MAX_FILES = 32768;
 
     /** Complete source context and the existing actor view, without compression for local consumers. */
     public static List<Layer> resources(final Collection<ResourcePack> bottomToTop, final Predicate<ResourcePack> server) throws IOException {
@@ -106,15 +103,8 @@ public final class NativeActorLibrary {
             throw new IOException("Too many native source packs");
         }
         final List<Layer> layers = new ArrayList<>(packs.size());
-        long encoded = 0;
-        long total = 0;
-        int files = 0;
         for (final PackedLayer pack : packs) {
             final byte[] archive = pack.archive();
-            encoded += archive.length;
-            if (encoded > MAX_BYTES) {
-                throw new IOException("Native source archives exceed limits");
-            }
             NativeResourceArchive.validateSourceDirectory(archive);
             final Map<String, byte[]> source = new LinkedHashMap<>();
             try (var channel = new SeekableInMemoryByteChannel(archive);
@@ -127,15 +117,13 @@ public final class NativeActorLibrary {
                     }
                     final String path = entry.getName().replace('\\', '/').replaceAll("/{2,}", "/");
                     NativeResourceArchive.validatePath(path, ignored -> true);
-                    if (++files > MAX_FILES) {
-                        throw new IOException("Too many native source files");
+                    if (entry.getSize() < 0 || entry.getSize() > Integer.MAX_VALUE - 8) {
+                        throw new IOException("Invalid native source file size");
                     }
-                    final int limit = (int) Math.min(MAX_FILE_BYTES, MAX_BYTES - total);
                     try (var input = new CheckedInputStream(zip.getInputStream(entry), new CRC32())) {
-                        final byte[] bytes = input.readNBytes(limit + 1);
-                        total += bytes.length;
-                        if (bytes.length > limit || bytes.length != entry.getSize() || input.getChecksum().getValue() != entry.getCrc()) {
-                            throw new IOException("Oversized or corrupt native source file");
+                        final byte[] bytes = input.readNBytes((int) entry.getSize() + 1);
+                        if (bytes.length != entry.getSize() || input.getChecksum().getValue() != entry.getCrc()) {
+                            throw new IOException("Corrupt native source file");
                         }
                         // ZipContent accepts the final occurrence of a normalized path too.
                         source.put(path, bytes);

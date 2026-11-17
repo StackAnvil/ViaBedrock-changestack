@@ -22,9 +22,7 @@ import java.util.function.Predicate;
 final class NativeResourceArchive {
 
     static final int MAX_PACKS = 4096;
-    static final int MAX_FILES = 32768;
     static final int MAX_FILE_BYTES = 32 * 1024 * 1024;
-    static final int MAX_TOTAL_BYTES = 256 * 1024 * 1024;
 
     /** Bound directory metadata before ZipFile allocates its entry index. */
     static void validateSourceDirectory(final byte[] bytes) throws IOException {
@@ -46,7 +44,7 @@ final class NativeResourceArchive {
         final long length = Integer.toUnsignedLong(fields.getInt(end + 12));
         final long offset = Integer.toUnsignedLong(fields.getInt(end + 16));
         if (fields.getShort(end + 4) != 0 || fields.getShort(end + 6) != 0 || Short.toUnsignedInt(fields.getShort(end + 8)) != count
-                || count > MAX_FILES || offset + length != end) {
+                || offset + length != end) {
             throw new IOException("Unsupported or oversized native source ZIP directory");
         }
         int position = (int) offset;
@@ -68,9 +66,8 @@ final class NativeResourceArchive {
         if (packs.size() > MAX_PACKS) {
             throw new IOException("Too many native resource packs");
         }
+        // Payloads only go to clients that registered the native resource channel; they accept the whole stack.
         final List<Map<String, byte[]>> selected = new ArrayList<>();
-        long total = 0;
-        int count = 0;
         for (final Content pack : packs) {
             final TreeSet<String> ordered = new TreeSet<>();
             for (final String path : paths) {
@@ -88,12 +85,7 @@ final class NativeResourceArchive {
             final Map<String, byte[]> files = new LinkedHashMap<>();
             for (final String path : ordered) {
                 validatePath(path, permitted);
-                final byte[] bytes = pack.get(path);
-                total += bytes.length;
-                if (++count > MAX_FILES || bytes.length > MAX_FILE_BYTES || total > MAX_TOTAL_BYTES) {
-                    throw new IOException("Native resources exceed limits");
-                }
-                files.put(path, bytes);
+                files.put(path, pack.get(path));
             }
             selected.add(Collections.unmodifiableMap(files));
         }

@@ -13,6 +13,7 @@ import org.cube.converter.util.element.Direction;
 import org.cube.converter.util.element.Position2V;
 import org.junit.jupiter.api.Test;
 
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -100,6 +101,17 @@ class ItemModelResourceRewriterTest {
         assertEquals("minecraft:custom_model_data", model.getAsJsonObject("fallback").get("property").getAsString());
         assertEquals("default", model.getAsJsonObject("fallback").getAsJsonArray("cases").get(0)
                 .getAsJsonObject().get("when").getAsString());
+    }
+
+    @Test
+    void reducesOversizedItemModelTexturesByWholeFactor() {
+        // InPvP's sign shop entity texture is 4000x1280 and overflowed the Java items atlas.
+        final BufferedImage source = new BufferedImage(4000, 1280, BufferedImage.TYPE_INT_ARGB);
+        source.setRGB(3996, 1276, 0xFF123456);
+        final BufferedImage fitted = ItemModelResourceRewriter.fitAtlas(source);
+        assertEquals(1000, fitted.getWidth());
+        assertEquals(320, fitted.getHeight());
+        assertEquals(0xFF123456, fitted.getRGB(999, 319));
     }
 
     private static final class TestRewriter extends ItemModelResourceRewriter {

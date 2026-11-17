@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -170,6 +171,25 @@ class BedrockResourcePackPayloadsTest {
 
     private static Content export(final List<ResourcePack> packs, final ResourcePack server) throws Exception {
         return BedrockResourcePackPayloads.export(ProtocolConstants.BEDROCK_VERSION_NAME, packs, pack -> pack == server);
+    }
+
+    @Test
+    void payloadPackIsStandaloneJavaPackCarryingSourceIndex() {
+        final var storage = new ResourcePackStorage(List.of(new ResourcePack(content(1))));
+        final Content payload = NativeResourcePayloadPack.create(storage);
+        final JsonObject metadata = payload.getJson("pack.mcmeta");
+        assertEquals(ProtocolConstants.JAVA_PACK_VERSION, metadata.getAsJsonObject("pack").get("min_format").getAsInt());
+        assertEquals(1, metadata.getAsJsonObject(BedrockResourcePackPayloads.METADATA_SECTION).getAsJsonArray("packs").size());
+    }
+
+    @Test
+    void selectsStacksBeyondTheFormerFileCap() throws Exception {
+        // OPBlocks' main pack alone has 20,498 files; with the vanilla packs the stack passed the old 32,768-file cap.
+        final InMemoryContent large = content(2);
+        for (int index = 0; index < 40000; index++) {
+            large.put("textures/file_" + index + ".png", new byte[]{1});
+        }
+        assertEquals(40001, NativeResourceArchive.select(List.of(large), ignored -> true, List.of(), List.of("")).getFirst().size());
     }
 
     private static InMemoryContent content(final long id) {

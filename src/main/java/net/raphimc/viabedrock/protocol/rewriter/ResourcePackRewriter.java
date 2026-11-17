@@ -19,7 +19,6 @@ package net.raphimc.viabedrock.protocol.rewriter;
 
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.JsonUiResourceRewriter;
 import com.viaversion.viaversion.libs.gson.JsonObject;
-import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
@@ -31,7 +30,6 @@ import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureRe
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.GlyphSheetResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.ScoreboardUiResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import net.raphimc.viabedrock.protocol.rewriter.resourcepack.NativeEffectsResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.VanillaBlockVisualResourceRewriter;
 
 import java.util.ArrayList;
@@ -53,7 +51,6 @@ public final class ResourcePackRewriter {
         REWRITERS.add(new VanillaBlockVisualResourceRewriter());
         REWRITERS.add(new CustomAttachableResourceRewriter());
         REWRITERS.add(new CustomEntityResourceRewriter());
-        REWRITERS.add(new NativeEffectsResourceRewriter());
     }
 
     public static Content bedrockToJava(final ResourcePackStorage resourcePackStorage) throws InterruptedException {
@@ -79,14 +76,7 @@ public final class ResourcePackRewriter {
             merged.putAll(task.getNow(null));
         }
         final Content javaContent = merged;
-        final JsonObject metadata = createPackManifest();
-        if (javaContent.contains("pack.mcmeta")) {
-            final JsonObject sources = javaContent.getJson("pack.mcmeta").getAsJsonObject(BedrockResourcePackPayloads.METADATA_SECTION);
-            if (sources != null) {
-                metadata.add(BedrockResourcePackPayloads.METADATA_SECTION, sources);
-            }
-        }
-        javaContent.putJson("pack.mcmeta", metadata);
+        javaContent.putJson("pack.mcmeta", createPackManifest());
         return javaContent;
     }
 
