@@ -64,6 +64,30 @@ class ServerCustomFormUiTest {
     }
 
     @Test
+    void dropdownOptionsComeFromFactoryNamedThroughVariable() {
+        final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", """
+                {"namespace":"server_form",
+                 "main_screen_content":{"type":"stack_panel","collection_name":"custom_form",
+                   "factory":{"control_ids":{"dropdown":"@server_form.dropdown"}},
+                   "bindings":[{"binding_name":"#custom_form_length","binding_name_override":"#collection_length"}]},
+                 "radio_group":{"type":"stack_panel","$radio_factory|default":{"name":"empty"},"$radio_collection_name|default":"",
+                   "factory":"$radio_factory","collection_name":"$radio_collection_name"},
+                 "dropdown":{"type":"panel","controls":[{"options@server_form.radio_group":{
+                   "$radio_factory":{"name":"buttons","control_name":"server_form.option"},"$radio_collection_name":"custom_dropdown",
+                   "bindings":[{"binding_name":"#custom_dropdown_length","binding_name_override":"#collection_length","binding_collection_name":"custom_form"}]}}]},
+                 "option":{"type":"label","text":"#custom_radio_text"}}
+                """.getBytes(StandardCharsets.UTF_8))), key -> key);
+        final JsonObject form = JsonParser.parseString("""
+                {"type":"custom_form","title":"Chat Settings","content":[
+                  {"type":"dropdown","text":"DM privacy","options":["Everyone","Friends only","Block all"],"default":0}]}
+                """).getAsJsonObject();
+        final JsonObject scene = ui.resolve(form);
+        assertNotNull(scene);
+        assertEquals(List.of("Everyone", "Friends only", "Block all"), nodes(scene.getAsJsonObject("root")).stream()
+                .filter(node -> node.has("text")).map(node -> node.get("text").getAsString()).toList());
+    }
+
+    @Test
     void unrelatedAtlasIndexesDoNotDisplaceCustomFormControls() {
         final var ui = new ServerFormUi(List.of(Map.of(
                 "ui/server_form.json", """

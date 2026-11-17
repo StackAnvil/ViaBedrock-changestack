@@ -1441,7 +1441,9 @@ public final class JsonUiProgram {
                 throw new IllegalArgumentException("Invalid UI controls collection");
             }
             final boolean templateGrid = "grid".equals(string(control, "type")) && control.has("grid_item_template");
-            final JsonObject factory = control.has("factory") && control.get("factory").isJsonObject() ? control.getAsJsonObject("factory") : null;
+            // Templates such as settings_common.option_radio_group_control name their factory through a variable.
+            final JsonElement factoryValue = control.has("factory") ? resolveValue(control.get("factory"), values, 0) : JsonNull.INSTANCE;
+            final JsonObject factory = factoryValue.isJsonObject() ? factoryValue.getAsJsonObject() : null;
             final JsonElement factoryIds = factory == null ? JsonNull.INSTANCE : resolveValue(factory.get("control_ids"), values, 0);
             final boolean factoryOwnsCells = factory != null && (factory.has("control_name")
                     || factoryIds.isJsonObject() && !factoryIds.getAsJsonObject().isEmpty());
