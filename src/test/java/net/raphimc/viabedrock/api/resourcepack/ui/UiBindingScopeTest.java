@@ -18,6 +18,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 final class UiBindingScopeTest {
 
     @Test
+    void bindingNameBuiltFromVariablesReadsTheNamedProperty() {
+        final var binding = new JsonObject();
+        binding.addProperty("binding_name", "('#' + $dropdown_name)");
+        assertEquals("#custom_dropdown", JsonUiProgram.bindingSource(binding,
+                Map.of("$dropdown_name", new JsonPrimitive("custom_dropdown"))));
+        binding.addProperty("binding_name", "(#count + 1)");
+        assertEquals("(#count + 1)", JsonUiProgram.bindingSource(binding, Map.of()));
+        binding.addProperty("source_control_name", "($dropdown_name)");
+        assertEquals("custom_dropdown", JsonUiProgram.bindingName(binding, "source_control_name",
+                Map.of("$dropdown_name", new JsonPrimitive("custom_dropdown"))));
+    }
+
+    @Test
     void sourceBindingKeepsItsSnapshotWhileChildrenInheritLaterDecoration() {
         final var program = new JsonUiProgram(Map.of("ui/scope.json", """
                 {"namespace":"scope","root":{"type":"panel","controls":[

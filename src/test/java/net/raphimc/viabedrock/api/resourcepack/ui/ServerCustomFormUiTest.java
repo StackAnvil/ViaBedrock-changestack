@@ -64,6 +64,28 @@ class ServerCustomFormUiTest {
     }
 
     @Test
+    void dropdownControlExpandsLikeToggle() {
+        final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", """
+                {"namespace":"server_form",
+                 "main_screen_content":{"type":"stack_panel","collection_name":"custom_form",
+                   "factory":{"control_ids":{"dropdown":"@server_form.dropdown"}},
+                   "bindings":[{"binding_name":"#custom_form_length","binding_name_override":"#collection_length"}]},
+                 "dropdown":{"type":"dropdown","dropdown_name":"custom_dropdown","toggle_name":"custom_dropdown",
+                   "unchecked_control":"closed","checked_control":"open",
+                   "controls":[{"closed":{"type":"label","text":"#dropdown_option_text"}},{"open":{"type":"label","text":"#dropdown_option_text"}}]}}
+                """.getBytes(StandardCharsets.UTF_8))), key -> key);
+        final JsonObject form = JsonParser.parseString("""
+                {"type":"custom_form","title":"Preferences","content":[{"type":"dropdown","text":"Region","options":["Europe","America"],"default":1}]}
+                """).getAsJsonObject();
+        final JsonObject scene = ui.resolve(form);
+        assertNotNull(scene);
+        final JsonObject toggle = nodes(scene.getAsJsonObject("root")).stream()
+                .filter(node -> node.has("dropdown_name")).findFirst().orElseThrow();
+        assertEquals("toggle", toggle.get("type").getAsString());
+        assertEquals("expand", toggle.get("command").getAsString());
+    }
+
+    @Test
     void packFactoryWithoutHeaderKeepsTheLowerHeaderControl() {
         final String lower = """
                 {"namespace":"server_form",

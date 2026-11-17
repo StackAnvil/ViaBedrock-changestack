@@ -873,9 +873,21 @@ public final class JsonUiProgram {
 
     static String bindingName(final JsonObject binding, final String key, final Map<String, JsonElement> values) {
         String name = string(binding, key);
-        for (int depth = 0; name.startsWith("$"); depth++) {
+        for (int depth = 0; name.startsWith("$") || name.startsWith("("); depth++) {
             if (depth >= 32) {
                 throw new IllegalArgumentException("Recursive UI binding name");
+            }
+            if (name.startsWith("(")) {
+                // Vanilla dropdowns name their source control as ($dropdown_name); variables are fixed at creation.
+                final boolean[] runtime = {false};
+                final JsonElement value = UiExpression.evaluate(name, reference -> {
+                    if (reference.startsWith("$") && (values.containsKey(reference) || values.containsKey(reference + "|default"))) {
+                        return values.containsKey(reference) ? values.get(reference) : values.get(reference + "|default");
+                    }
+                    runtime[0] = true;
+                    return JsonNull.INSTANCE;
+                });
+                return runtime[0] || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString() ? name : value.getAsString();
             }
             final JsonElement value = values.containsKey(name) ? values.get(name) : values.get(name + "|default");
             name = UiExpression.text(value);
@@ -903,9 +915,15 @@ public final class JsonUiProgram {
                 return source.startsWith("#") ? source : "";
             }
             final boolean[] referenced = {false};
+            final boolean[] variables = {false};
             final JsonElement value;
             try {
                 value = UiExpression.evaluate(source, key -> {
+                    // Variables are fixed when the control is created, as in vanilla's ('#' + $dropdown_name).
+                    if (key.startsWith("$") && (values.containsKey(key) || values.containsKey(key + "|default"))) {
+                        variables[0] = true;
+                        return values.containsKey(key) ? values.get(key) : values.get(key + "|default");
+                    }
                     referenced[0] = true;
                     return JsonNull.INSTANCE;
                 });
@@ -921,7 +939,8 @@ public final class JsonUiProgram {
                 return source;
             }
             if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-                return "";
+                // A variable-only value such as ($count * 1) still binds through the expression itself.
+                return variables[0] ? source : "";
             }
             source = value.getAsString();
         }
@@ -1325,6 +1344,11 @@ public final class JsonUiProgram {
             }
             if (!node.has("type")) {
                 node.addProperty("type", "panel");
+            }
+            // A native dropdown control is a toggle whose checked state shows its dropdown content.
+            // Vanilla settings_common.option_dropdown, used by CubeCraft's custom forms, declares this type.
+            if ("dropdown".equals(string(node, "type"))) {
+                node.addProperty("type", "toggle");
             }
             if (!Set.of("image", "button", "toggle").contains(string(node, "type"))) {
                 node.remove("texture");
