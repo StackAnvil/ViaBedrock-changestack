@@ -920,9 +920,14 @@ public final class JsonUiProgram {
             try {
                 value = UiExpression.evaluate(source, key -> {
                     // Variables are fixed when the control is created, as in vanilla's ('#' + $dropdown_name).
-                    if (key.startsWith("$") && (values.containsKey(key) || values.containsKey(key + "|default"))) {
+                    final JsonElement variable = key.startsWith("$")
+                            ? values.containsKey(key) ? values.get(key) : values.get(key + "|default") : null;
+                    // A variable naming a property, such as CubeCraft's $button_text = "#form_button_text", reads
+                    // that property when the binding updates.
+                    if (variable != null && !(variable.isJsonPrimitive() && variable.getAsJsonPrimitive().isString()
+                            && (variable.getAsString().startsWith("#") || variable.getAsString().startsWith("$")))) {
                         variables[0] = true;
-                        return values.containsKey(key) ? values.get(key) : values.get(key + "|default");
+                        return variable;
                     }
                     referenced[0] = true;
                     return JsonNull.INSTANCE;
