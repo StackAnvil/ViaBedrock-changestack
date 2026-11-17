@@ -7,7 +7,6 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
-import org.cloudburstmc.netty.channel.raknet.RakDisconnectReason;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -16,24 +15,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class DisconnectHandlerTest {
-
-    @Test
-    void transportDisconnectEventsCloseWithoutStartingAnotherDisconnect() {
-        for (final RakDisconnectReason reason : RakDisconnectReason.values()) {
-            final var transport = new Transport();
-            final var channel = new EmbeddedChannel(true, true, transport, new DisconnectHandler());
-            try {
-                channel.pipeline().fireUserEventTriggered(reason);
-                final var close = channel.close();
-                assertTrue(close.isSuccess());
-                assertFalse(channel.isActive());
-                assertEquals(0, transport.disconnects);
-                assertEquals(1, transport.closes);
-            } finally {
-                channel.finishAndReleaseAll();
-            }
-        }
-    }
 
     @Test
     void localCloseStillSendsOneDisconnectAndPropagatesItsCompletion() {
@@ -62,29 +43,13 @@ final class DisconnectHandlerTest {
             assertEquals(1, application.received.size());
 
             channel.close();
-            assertTrue(channel.isOpen(), "RakNet is still finishing the disconnect handshake");
+            assertTrue(channel.isOpen(), "The transport is still completing the disconnect");
             channel.pipeline().fireChannelRead(queued);
 
             assertEquals(1, application.received.size());
             assertEquals(0, queued.refCnt());
         } finally {
             application.received.forEach(ByteBuf::release);
-            channel.finishAndReleaseAll();
-        }
-    }
-
-    @Test
-    void packetsAfterTransportDisconnectAreReleased() {
-        final var application = new Application();
-        final var channel = new EmbeddedChannel(true, true, new Transport(), new DisconnectHandler(), application);
-        final ByteBuf queued = Unpooled.wrappedBuffer(new byte[]{63, 0, 0});
-        try {
-            channel.pipeline().fireUserEventTriggered(RakDisconnectReason.TIMED_OUT);
-            channel.pipeline().fireChannelRead(queued);
-
-            assertTrue(application.received.isEmpty());
-            assertEquals(0, queued.refCnt());
-        } finally {
             channel.finishAndReleaseAll();
         }
     }
@@ -128,7 +93,7 @@ final class DisconnectHandlerTest {
 
         @Override
         public void disconnect(final ChannelHandlerContext ctx, final ChannelPromise promise) {
-            // RakNet completes the promise after the peer acknowledges or the session times out.
+            // Simulate a transport that completes its disconnect asynchronously.
         }
 
     }

@@ -21,7 +21,6 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelPromise;
 import io.netty.util.ReferenceCountUtil;
-import org.cloudburstmc.netty.channel.raknet.RakDisconnectReason;
 
 public class DisconnectHandler extends ChannelDuplexHandler {
 
@@ -38,22 +37,12 @@ public class DisconnectHandler extends ChannelDuplexHandler {
 
     @Override
     public void channelRead(final ChannelHandlerContext ctx, final Object msg) throws Exception {
-        // RakNet keeps delivering ordered datagrams while it finishes a disconnect. The application has
-        // already left the Bedrock session, and Via stops translating once the channel closes.
+        // Queued packets must not reach the application after it leaves the Bedrock session.
         if (this.closed || !ctx.channel().isOpen()) {
             ReferenceCountUtil.release(msg);
             return;
         }
         super.channelRead(ctx, msg);
-    }
-
-    @Override
-    public void userEventTriggered(final ChannelHandlerContext ctx, final Object event) throws Exception {
-        if (event instanceof RakDisconnectReason) {
-            this.calledDisconnect = true;
-            this.closed = true;
-        }
-        super.userEventTriggered(ctx, event);
     }
 
     @Override
