@@ -25,6 +25,7 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.definition.AttachableDefinitions;
+import net.raphimc.viabedrock.api.resourcepack.definition.VanillaItemIcons;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
@@ -72,7 +73,8 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
         if (definition != null && definition.iconComponent() != null) {
             return atlasIcon(packs, definition.iconComponent());
         }
-        final JsonObject icon = atlasIcon(packs, Key.stripMinecraftNamespace(identifier));
+        final String vanillaIcon = VanillaItemIcons.icon(identifier);
+        final JsonObject icon = atlasIcon(packs, vanillaIcon != null ? vanillaIcon : Key.stripMinecraftNamespace(identifier));
         return icon == null && BOW.equals(identifier) ? atlasIcon(packs, "bow_standby") : icon;
     }
 

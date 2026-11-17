@@ -222,6 +222,24 @@ class ModelResourceAssetsTest {
     }
 
     @Test
+    void vanillaAttachableUsesTheIconNamedByItsItemComponents() {
+        final ResourcePack pack = pack("minecraft:wooden_spear", true);
+        pack.content().putString("textures/item_texture.json", """
+                {"texture_data":{"wood_spear":{"textures":"textures/present"}}}
+                """);
+        final var attachable = pack.content().getJson("attachables/test.json");
+        attachable.getAsJsonObject("minecraft:attachable").getAsJsonObject("description").getAsJsonObject("textures")
+                .addProperty("default", "textures/present");
+        pack.content().putJson("attachables/test.json", attachable);
+        final var storage = new ResourcePackStorage(List.of(pack));
+
+        final Content result = convert(storage, new CustomAttachableResourceRewriter());
+        final var item = result.getJson("assets/viabedrock/items/attachables/minecraft/wooden_spear.json").getAsJsonObject("model");
+        assertEquals("viabedrock:item_textures/wood_spear/0", item.getAsJsonArray("cases").get(0).getAsJsonObject()
+                .getAsJsonObject("model").get("model").getAsString());
+    }
+
+    @Test
     void keepsTextureMeshBowsVisibleInTheHotbarAndInTheJavaHandFallback() {
         final ResourcePack pack = pack("minecraft:bow", true);
         final Content content = pack.content();
