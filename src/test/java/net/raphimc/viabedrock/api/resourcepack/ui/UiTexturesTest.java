@@ -107,7 +107,7 @@ class UiTexturesTest {
     }
 
     @Test
-    void textureAdmissionBeyondTheFileLimitIsIndependentOfPackIterationOrder() throws Exception {
+    void texturesBeyondTheFormerFileLimitStayAvailableWhateverThePackOrder() throws Exception {
         final var pixels = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
         pixels.setRGB(0, 0, 0xFF1256AB);
         final byte[] root = encode(pixels, "png");
@@ -118,10 +118,10 @@ class UiTexturesTest {
                 + "\",\"version\":[1,0,0],\"name\":\"test\"},\"subpacks\":[{\"folder_name\":\"high\"}]}");
         content.put("textures/0/first.png", root);
         content.put("subpacks/high/textures/0/first.png", selected);
-        for (int index = 0; index < UiTextures.MAX_FILES; index++) {
+        // Mineville's selector art came after more than 16,384 earlier textures and fell outside the former limit.
+        for (int index = 0; index < 16384; index++) {
             content.putString(String.format("textures/a/%05d.json", index), "{}");
         }
-        // Sorted admission reaches the file limit before this image, whatever order the pack lists its files in.
         content.put("textures/z/late.png", root);
         final var storage = new ResourcePackStorage(List.of(new ResourcePack(content).selectSubpack("high")));
         final var program = new JsonUiProgram(storage).textures();
@@ -133,10 +133,8 @@ class UiTexturesTest {
         paths.forEach(path -> reversed.put(path, view.get(path)));
         final var sources = UiTextureSources.of(List.of(reversed));
 
-        // Without the bundled layer the selected subpack image is admitted; the bundled layer can fill the limit first.
-        final byte[] first = program.get("textures/0/first.png");
-        assertTrue(first == null || java.util.Arrays.equals(selected, first));
-        assertFalse(program.containsKey("textures/z/late.png"));
+        assertArrayEquals(selected, program.get("textures/0/first.png"));
+        assertTrue(program.containsKey("textures/z/late.png"));
         for (final String image : List.of("textures/0/first.png", "textures/z/late.png")) {
             assertArrayEquals(program.get(image), sources.resolve(JsonUiProgram.textureId(image).substring(11)), image);
         }
@@ -319,22 +317,6 @@ class UiTexturesTest {
                 "textures/ui/oversized.png", encode(new BufferedImage(16385, 1, BufferedImage.TYPE_INT_RGB), "png")), result);
         assertEquals(1, result.size());
         assertArrayEquals(png, result.get("textures/ui/retained.png"));
-    }
-
-    @Test
-    void aFullLayerAllowsUpperReplacementsWithoutAddingNewEntries() throws Exception {
-        final byte[] png = encode(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png");
-        final var result = new HashMap<String, byte[]>();
-        for (int index = 0; index < UiTextures.MAX_FILES; index++) {
-            result.put("textures/ui/" + index + ".png", png);
-        }
-        final var image = new BufferedImage(2, 1, BufferedImage.TYPE_INT_RGB);
-        image.setRGB(0, 0, 0xB26722);
-        final byte[] replacement = encode(image, "png");
-        UiTextures.load(Map.of("textures/ui/0.png", replacement, "textures/ui/new.png", png), result);
-        assertEquals(UiTextures.MAX_FILES, result.size());
-        assertArrayEquals(replacement, result.get("textures/ui/0.png"));
-        assertFalse(result.containsKey("textures/ui/new.png"));
     }
 
     private static byte[] encode(final BufferedImage image, final String format) throws Exception {

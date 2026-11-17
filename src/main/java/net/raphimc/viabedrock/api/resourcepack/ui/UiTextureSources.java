@@ -12,11 +12,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Resolves UI texture identifiers from the accepted Bedrock layers that also built the backend's UI program.
@@ -31,13 +29,11 @@ public final class UiTextureSources {
 
     private final List<Map<String, byte[]>> layers;
     private final Map<String, String> basenames;
-    private final Map<String, byte[]> eager;
     private final Map<String, Optional<byte[]>> resolved = new HashMap<>();
 
-    private UiTextureSources(final List<Map<String, byte[]>> layers, final Map<String, String> basenames, final Map<String, byte[]> eager) {
+    private UiTextureSources(final List<Map<String, byte[]>> layers, final Map<String, String> basenames) {
         this.layers = layers;
         this.basenames = basenames;
-        this.eager = eager;
     }
 
     /**
@@ -58,49 +54,25 @@ public final class UiTextureSources {
             layers.add(UiTextures.layer(layer.keySet(), layer::get));
         }
         final Map<String, String> basenames = new HashMap<>();
-        final Set<String> admitted = new LinkedHashSet<>();
         for (final Map<String, byte[]> layer : layers) {
             for (final var entry : layer.entrySet()) {
                 final String path = entry.getKey();
                 if (entry.getValue().length > UiTextureLimits.MAX_ENCODED_BYTES) {
                     continue;
                 }
-                if (path.endsWith(".json")) {
-                    admitted.add(path);
-                } else if (image(path)) {
+                if (image(path)) {
                     final String basename = path.substring(0, path.length() - 4);
-                    admitted.add(basename);
                     basenames.putIfAbsent(digest(basename), basename);
                 }
             }
         }
-        if (admitted.size() > UiTextures.MAX_FILES) {
-            // Admission order decides which textures the program keeps once its file limit is reached. Replay it exactly.
-            final Map<String, byte[]> result = new LinkedHashMap<>();
-            for (final Map<String, byte[]> layer : layers) {
-                final Map<String, byte[]> prepared = new LinkedHashMap<>();
-                UiTextures.load(layer, prepared);
-                UiTextures.merge(layer, prepared, result);
-            }
-            final Map<String, byte[]> eager = new HashMap<>();
-            result.forEach((path, bytes) -> {
-                if (image(path)) {
-                    eager.put(JsonUiProgram.textureId(path).substring("viabedrock:".length()), bytes);
-                }
-            });
-            return new UiTextureSources(List.of(), Map.of(), eager);
-        }
-        return new UiTextureSources(List.copyOf(layers), Map.copyOf(basenames), null);
+        return new UiTextureSources(List.copyOf(layers), Map.copyOf(basenames));
     }
 
     /** Returns converted image bytes for a {@code textures/server_ui/} identifier path, or null when the program has none. */
     public synchronized byte[] resolve(final String path) {
         if (!path.startsWith(PREFIX)) {
             return null;
-        }
-        if (this.eager != null) {
-            final byte[] bytes = this.eager.get(path);
-            return bytes == null ? null : bytes.clone();
         }
         final String name = path.substring(PREFIX.length());
         final boolean jpeg = name.endsWith(".jpg");

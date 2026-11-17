@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -98,7 +99,16 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
         final ItemModelContent javaContent = new ItemModelContent(attachableDefinition.identifier());
         final boolean bow = BOW.equals(attachableDefinition.identifier());
         boolean spriteFallback = false;
-        final Set<String> textures = this.copyTextures(resourcePackStorage, attachableDefinition.attachableData().getTextures().values(), javaContent);
+        // Only textures paired with a geometry become Java models. Render-controller-only textures, such as OPBlocks'
+        // thousands of animation frames, would fill the shared items atlas and make Java drop every server pack.
+        final Set<String> modelTextures = new LinkedHashSet<>();
+        for (final String modelKey : attachableDefinition.attachableData().getGeometries().keySet()) {
+            final String texture = attachableDefinition.attachableData().getTextures().get(modelKey);
+            if (texture != null) {
+                modelTextures.add(texture);
+            }
+        }
+        final Set<String> textures = this.copyTextures(resourcePackStorage, modelTextures, javaContent);
         for (Map.Entry<String, String> modelEntry : attachableDefinition.attachableData().getGeometries().entrySet()) {
             final BedrockGeometryModel bedrockGeometry = resourcePackStorage.getModels().entityModels().get(modelEntry.getValue());
             final String bedrockTexturePath = attachableDefinition.attachableData().getTextures().get(modelEntry.getKey());

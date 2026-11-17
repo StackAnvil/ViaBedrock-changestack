@@ -222,6 +222,21 @@ class ModelResourceAssetsTest {
     }
 
     @Test
+    void exportsOnlyAttachableTexturesThatBackJavaModels() {
+        final ResourcePack pack = pack("example:sword", true);
+        final var attachable = pack.content().getJson("attachables/test.json");
+        final var textures = attachable.getAsJsonObject("minecraft:attachable").getAsJsonObject("description").getAsJsonObject("textures");
+        textures.addProperty("default", "textures/present");
+        // OPBlocks selects animation frames through render controllers; no Java model uses them.
+        textures.addProperty("frame_1", "textures/frame");
+        pack.content().putJson("attachables/test.json", attachable);
+        pack.content().putPngImage("textures/frame.png", new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB));
+        final Content result = convert(new ResourcePackStorage(List.of(pack)), new CustomAttachableResourceRewriter());
+        assertTrue(result.contains("assets/viabedrock/textures/item/attachables/present.png"));
+        assertFalse(result.contains("assets/viabedrock/textures/item/attachables/frame.png"));
+    }
+
+    @Test
     void vanillaAttachableUsesTheIconNamedByItsItemComponents() {
         final ResourcePack pack = pack("minecraft:wooden_spear", true);
         pack.content().putString("textures/item_texture.json", """

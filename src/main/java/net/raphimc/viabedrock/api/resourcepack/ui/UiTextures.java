@@ -24,23 +24,18 @@ import net.raphimc.viabedrock.api.resourcepack.content.PreparedUiImages;
 /** Normalizes a pack layer using the same image format priority as Bedrock content lookups, retaining JPEG encoding. */
 final class UiTextures {
 
-    static final int MAX_FILES = 16384;
-
     private UiTextures() {
     }
 
     /**
-     * Selects one accepted pack's UI texture files. Paths are sorted before the file limit applies, so the backend and
-     * a client reading the same pack admit the same files regardless of how either one iterates the pack.
+     * Selects one accepted pack's UI texture files in sorted order, so the backend and a client reading the same pack
+     * admit the same files regardless of how either one iterates the pack. Native Bedrock has no texture count limit.
      */
     static Map<String, byte[]> layer(final Collection<String> paths, final Function<String, byte[]> reader) {
         final List<String> sorted = new ArrayList<>(paths);
         Collections.sort(sorted);
         final Map<String, byte[]> result = new LinkedHashMap<>();
         for (final String path : sorted) {
-            if (result.size() >= MAX_FILES) {
-                break;
-            }
             if (path.startsWith("textures/") && JsonUiProgram.safePath(path)) {
                 final byte[] bytes = reader.apply(path);
                 if (bytes != null && bytes.length <= UiTextureLimits.MAX_ENCODED_BYTES) {
@@ -51,7 +46,7 @@ final class UiTextures {
         return result;
     }
 
-    /** Applies a normalized layer with the same shared admission limit and cross-format replacement as a source layer. */
+    /** Applies a normalized layer with the same cross-format replacement as a source layer. */
     static void merge(final Map<String, byte[]> source, final Map<String, byte[]> prepared, final Map<String, byte[]> result) {
         final Set<String> images = new LinkedHashSet<>();
         for (final var entry : source.entrySet()) {
@@ -61,7 +56,7 @@ final class UiTextures {
             }
             if (path.endsWith(".json")) {
                 final byte[] metadata = prepared.get(path);
-                if (metadata != null && (result.size() < MAX_FILES || result.containsKey(path))) {
+                if (metadata != null) {
                     result.put(path, metadata);
                 }
             } else if (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")) {
@@ -69,9 +64,6 @@ final class UiTextures {
             }
         }
         for (final String basename : images) {
-            if (result.size() >= MAX_FILES && !result.containsKey(basename + ".png") && !result.containsKey(basename + ".jpg")) {
-                continue;
-            }
             final String path = prepared.containsKey(basename + ".jpg") ? basename + ".jpg" : basename + ".png";
             final byte[] image = prepared.get(path);
             if (image != null) {
@@ -91,17 +83,12 @@ final class UiTextures {
                 continue;
             }
             if (path.endsWith(".json")) {
-                if (result.size() < MAX_FILES || result.containsKey(path)) {
-                    result.put(path, entry.getValue());
-                }
+                result.put(path, entry.getValue());
             } else if (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")) {
                 images.add(path.substring(0, path.length() - 4));
             }
         }
         for (final String path : images) {
-            if (result.size() >= MAX_FILES && !result.containsKey(path + ".png") && !result.containsKey(path + ".jpg")) {
-                continue;
-            }
             for (final String format : List.of("png", "jpg", "tga")) {
                 final byte[] bytes = files.get(path + "." + format);
                 if (bytes == null || bytes.length > UiTextureLimits.MAX_ENCODED_BYTES) {

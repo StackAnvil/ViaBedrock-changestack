@@ -213,7 +213,7 @@ final class UiPreparedLayer {
                     final Map<String, byte[]> textures = new LinkedHashMap<>();
                     for (int group = 0; group < 2; group++) {
                         final int count = input.readInt();
-                        if (count < 0 || count > UiTextures.MAX_FILES) {
+                        if (count < 0) {
                             return null;
                         }
                         for (int index = 0; index < count; index++) {

@@ -22,8 +22,6 @@ public record CustomBlockProperties(String bedrockState, int javaState, List<Cus
                                     List<CustomBlockVisual.Box> selectionBoxes, boolean occluding, int lightEmission, int lightDampening, CustomBlockOffset randomOffset) {
 
     public static final String RESOURCE_PATH = "assets/viabedrock/custom_blocks.json";
-    public static final int MAX_BYTES = 8 * 1024 * 1024;
-    private static final int MAX_STATES = 4096;
     private static final int MAX_BOXES = 512;
     private static final Gson GSON = new Gson();
 
@@ -78,9 +76,6 @@ public record CustomBlockProperties(String bedrockState, int javaState, List<Cus
     }
 
     public static JsonObject encode(final Collection<CustomBlockVisual> visuals) {
-        if (visuals.size() > MAX_STATES) {
-            throw new IllegalArgumentException("Too many custom block states");
-        }
         final JsonObject result = new JsonObject();
         result.addProperty("format", 2);
         result.addProperty("bedrock_protocol", ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
@@ -98,9 +93,6 @@ public record CustomBlockProperties(String bedrockState, int javaState, List<Cus
             throw new IllegalArgumentException("Unsupported custom block metadata version");
         }
         final var states = root.getAsJsonArray("states");
-        if (states.size() > MAX_STATES) {
-            throw new IllegalArgumentException("Too many custom block states");
-        }
         final Map<Integer, CustomBlockProperties> result = new LinkedHashMap<>();
         for (JsonElement state : states) {
             final JsonObject object = state.getAsJsonObject();

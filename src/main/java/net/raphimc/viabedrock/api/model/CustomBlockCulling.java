@@ -70,9 +70,6 @@ public final class CustomBlockCulling {
             throw new IllegalArgumentException("Unsupported block culling metadata version");
         }
         final JsonObject states = root.getAsJsonObject("states");
-        if (states.size() > 4096) {
-            throw new IllegalArgumentException("Too many custom culling states");
-        }
         final Map<Integer, Definition> definitions = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> entry : states.entrySet()) {
             final int state = Integer.parseInt(entry.getKey());
