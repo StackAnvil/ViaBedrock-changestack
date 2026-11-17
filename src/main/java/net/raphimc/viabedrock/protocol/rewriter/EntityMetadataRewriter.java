@@ -1263,6 +1263,13 @@ public final class EntityMetadataRewriter {
         return convert.apply(stack);
     }
 
+    private static boolean needsLevelEventData(final ParticleType type) {
+        return switch (type) {
+            case Terrain, BrushDust, IconCrack, Food, FallingDust -> true;
+            default -> false;
+        };
+    }
+
     static Particle cloudParticle(final Entity entity) {
         final EntityData nativeParticle = entity.entityData().get(ActorDataIds.DATA_PARTICLE);
         if (nativeParticle == null) {
@@ -1270,7 +1277,9 @@ public final class EntityMetadataRewriter {
         }
         final ParticleType type = ParticleType.getByValue(readNumber(nativeParticle).intValue());
         final var mapping = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(type);
-        if (mapping == null) {
+        if (mapping == null || needsLevelEventData(type)) {
+            // A cloud carries no block, item or dust color for these types. Java cannot decode their particles
+            // without one, and Geyser servers send Terrain clouds, so keep the current Java particle instead.
             return null;
         }
         final Particle particle = mapping.particle().copy();

@@ -321,7 +321,9 @@ public class EntityTracker extends StoredObject {
 
         final CompoundTag tag = blockEntity.tag();
         final Item item = this.user().get(ItemRewriter.class).javaItemStack(tag.getCompoundTag("Item"));
-        final int rotation = tag.get("ItemRotation") instanceof NumberTag rotationTag ? rotationTag.asInt() : 0;
+        final float degrees = tag.get("ItemRotation") instanceof NumberTag rotationTag ? rotationTag.asFloat() : 0F;
+        final CompoundTag bedrockItem = tag.getCompoundTag("Item");
+        final int rotation = javaItemFrameRotation(degrees, bedrockItem != null && "minecraft:filled_map".equals(bedrockItem.getString("Name", "")));
         final EntityTypes26_3 frameType = EntityTypes26_3.ITEM_FRAME;
         final List<String> fields = BedrockProtocol.MAPPINGS.getJavaEntityDataFields().get(frameType);
         final List<EntityData> data = List.of(
@@ -333,6 +335,15 @@ public class EntityTracker extends StoredObject {
         metadata.write(Types.VAR_INT, this.itemFrames.getInt(position));
         metadata.write(VersionedTypes.V26_3.entityDataList, data);
         metadata.send(BedrockProtocol.class);
+    }
+
+    /**
+     * Bedrock stores the item rotation in degrees. Java stores eighth turns, and turns maps by
+     * {@code rotation % 4} quarter turns, so a map needs quarter turns instead.
+     */
+    static int javaItemFrameRotation(final float degrees, final boolean map) {
+        final int steps = map ? 4 : 8;
+        return Math.floorMod(Math.round(degrees / (360F / steps)), steps);
     }
 
     public void removeItemFrame(final BlockPosition position) {

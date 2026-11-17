@@ -8,6 +8,9 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.ReservedJavaBlocks;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -66,6 +69,36 @@ class CustomBlockStateDefinitionsTest {
         assertSameStructureAndOrder(condition, CustomBlockStateDefinitions.condition(reversed));
         assertEquals(5, propertyPredicates(condition));
         assertNull(CustomBlockStateDefinitions.condition(List.of()));
+    }
+
+    @Test
+    void reservedCarrierBlocksListEveryStateWithTheEmptyModelForUnusedOnes() throws Exception {
+        final Map<BlockState, Integer> states = new LinkedHashMap<>();
+        for (int slot = 0; slot < 4; slot++) {
+            states.put(new BlockState("test", "carrier", Map.of("slot", Integer.toString(slot))), 40000 + slot);
+        }
+        final BlockState stone = new BlockState("stone", Map.of());
+        states.put(stone, 1);
+        final var field = BedrockMappingData.class.getDeclaredField("reservedJavaBlocks");
+        field.setAccessible(true);
+        final Object previous = field.get(BedrockProtocol.MAPPINGS);
+        try {
+            field.set(BedrockProtocol.MAPPINGS, new ReservedJavaBlocks(Map.of("test:carrier", 2000), states, "test:block/empty"));
+            assertTrue(CustomBlockStateDefinitions.carrier(states.keySet().iterator().next()));
+            assertFalse(CustomBlockStateDefinitions.carrier(stone));
+            // A pack only replaces a reserved block's definition once one of its states shows a custom block.
+            assertTrue(CustomBlockStateDefinitions.create(states, Map.of()).isEmpty());
+            final Map<String, JsonObject> definitions = CustomBlockStateDefinitions.create(states, Map.of(40002, "viabedrock:block/custom/slot_40002"));
+            assertEquals(List.of("test:carrier"), List.copyOf(definitions.keySet()));
+            final JsonObject variants = definitions.get("test:carrier").getAsJsonObject("variants");
+            assertEquals(4, variants.size());
+            for (int slot = 0; slot < 4; slot++) {
+                final String expected = slot == 2 ? "viabedrock:block/custom/slot_40002" : "test:block/empty";
+                assertEquals(new AppliedModel(expected, 0), applied(variants.getAsJsonObject("slot=" + slot)));
+            }
+        } finally {
+            field.set(BedrockProtocol.MAPPINGS, previous);
+        }
     }
 
     @Test

@@ -104,4 +104,22 @@ class PotionActorMetadataTest {
         }
     }
 
+    @Test
+    void skipsCloudParticlesThatNeedLevelEventData() throws Exception {
+        final var mappings = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("bedrockToJavaLevelEventParticles");
+        mappings.setAccessible(true);
+        final Object previous = mappings.get(BedrockProtocol.MAPPINGS);
+        try {
+            // Terrain maps to minecraft:block, which needs a block state that only level events carry.
+            mappings.set(BedrockProtocol.MAPPINGS, Map.of(ParticleType.Terrain,
+                    new BedrockMappingData.JavaParticle(new Particle(1), 0, 0, 0, 0, 0)));
+            // Minehut's Geyser lobby sends area effect clouds with the Terrain particle and no block.
+            final Entity cloud = new Entity(USER, 1, 1, "minecraft:area_effect_cloud", 1, null, EntityTypes26_3.AREA_EFFECT_CLOUD);
+            cloud.entityData().put(ActorDataIds.DATA_PARTICLE, new EntityData(63, EntityDataTypesBedrock.INT, ParticleType.Terrain.getValue()));
+            assertNull(EntityMetadataRewriter.cloudParticle(cloud));
+        } finally {
+            mappings.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
+
 }

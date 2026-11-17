@@ -2300,9 +2300,9 @@ public final class InventoryPackets {
     private static void addTextToDialog(
             final UserConnection userConnection, final Dialog dialog, final String text) {
         if (dialog.getInputs().isEmpty()) {
-            for (String line : BedrockTextUtils.split(text, "\n")) {
-                dialog.getBody().add(new PlainMessageBody(TextUtil.stringToTextComponent(line)));
-            }
+            // Java pads each body message like a paragraph, but Bedrock spaces a line break like wrapped text.
+            // One message keeps that spacing, and Java breaks its lines at each newline.
+            dialog.getBody().add(new PlainMessageBody(TextUtil.stringToTextComponent(text)));
         } else {
             if (userConnection
                     .getProtocolInfo()

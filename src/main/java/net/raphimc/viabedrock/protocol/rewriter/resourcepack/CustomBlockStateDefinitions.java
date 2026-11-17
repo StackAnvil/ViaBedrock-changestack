@@ -8,12 +8,14 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /** Keeps vanilla selectors intact while assigning unused, water-free carrier states. */
 final class CustomBlockStateDefinitions {
@@ -22,9 +24,15 @@ final class CustomBlockStateDefinitions {
     }
 
     static boolean carrier(final BlockState state) {
-        return state.namespacedIdentifier().equals("minecraft:note_block") || state.namespacedIdentifier().equals("minecraft:redstone_wire")
+        return reserved(state) || state.namespacedIdentifier().equals("minecraft:note_block") || state.namespacedIdentifier().equals("minecraft:redstone_wire")
                 || state.identifier().endsWith("_door") && state.hasProperty("powered", "true")
                 || mushroom(state);
+    }
+
+    /** Platform-registered carrier blocks have no vanilla use, so every state can show a custom block. */
+    static boolean reserved(final BlockState state) {
+        final var reserved = BedrockProtocol.MAPPINGS.getReservedJavaBlocks();
+        return reserved != null && reserved.contains(state);
     }
 
     private static boolean mushroom(final BlockState state) {
@@ -32,16 +40,35 @@ final class CustomBlockStateDefinitions {
     }
 
     static Map<String, JsonObject> create(final Map<BlockState, Integer> states, final Map<Integer, String> assignments) {
+        final var reserved = BedrockProtocol.MAPPINGS.getReservedJavaBlocks();
+        return create(states, assignments, reserved == null ? null : reserved.emptyModel());
+    }
+
+    /**
+     * Returns block state definitions keyed by block path, or by namespaced identifier outside minecraft.
+     * A reserved block with an assigned state lists every state, so its unused states keep the empty model.
+     */
+    static Map<String, JsonObject> create(final Map<BlockState, Integer> states, final Map<Integer, String> assignments,
+                                          final String reservedEmptyModel) {
         final Map<String, JsonObject> result = new LinkedHashMap<>();
+        final Map<String, JsonObject> reservedVariants = new TreeMap<>();
+        final var assignedReserved = states.entrySet().stream()
+                .filter(entry -> reservedEmptyModel != null && reserved(entry.getKey()) && assignments.containsKey(entry.getValue()))
+                .map(entry -> entry.getKey().namespacedIdentifier()).collect(Collectors.toSet());
         final JsonObject variants = new JsonObject();
         final List<BlockState> vanillaWire = new ArrayList<>();
         final Map<BlockState, String> customWire = new LinkedHashMap<>();
         final Map<String, JsonObject> doors = new LinkedHashMap<>();
         final var assignedDoors = states.entrySet().stream()
                 .filter(entry -> entry.getKey().identifier().endsWith("_door") && assignments.containsKey(entry.getValue()))
-                .map(entry -> entry.getKey().identifier()).collect(java.util.stream.Collectors.toSet());
+                .map(entry -> entry.getKey().identifier()).collect(Collectors.toSet());
         for (Map.Entry<BlockState, Integer> state : states.entrySet()) {
-            if (state.getKey().namespacedIdentifier().equals("minecraft:note_block")) {
+            if (assignedReserved.contains(state.getKey().namespacedIdentifier())) {
+                final String serialized = state.getKey().toBlockStateString();
+                final String selector = serialized.contains("[") ? serialized.substring(serialized.indexOf('[') + 1, serialized.length() - 1) : "";
+                reservedVariants.computeIfAbsent(state.getKey().namespacedIdentifier(), ignored -> new JsonObject())
+                        .add(selector, model(assignments.getOrDefault(state.getValue(), reservedEmptyModel), 0));
+            } else if (state.getKey().namespacedIdentifier().equals("minecraft:note_block")) {
                 final String serialized = state.getKey().toBlockStateString();
                 final String variant = serialized.substring(serialized.indexOf('[') + 1, serialized.length() - 1);
                 variants.add(variant, model(assignments.getOrDefault(state.getValue(), "minecraft:block/note_block"), 0));
@@ -77,6 +104,11 @@ final class CustomBlockStateDefinitions {
                 }
             }
         }
+        reservedVariants.forEach((name, blockVariants) -> {
+            final JsonObject definition = new JsonObject();
+            definition.add("variants", blockVariants);
+            result.put(name, definition);
+        });
         doors.forEach((name, doorVariants) -> {
             final JsonObject definition = new JsonObject();
             definition.add("variants", doorVariants);

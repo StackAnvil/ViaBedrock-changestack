@@ -59,13 +59,21 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
         return BedrockProtocol.MAPPINGS.getJavaBlockStates().entrySet().stream()
                 .filter(entry -> CustomBlockStateDefinitions.carrier(entry.getKey()))
                 .filter(entry -> !occupied.contains(entry.getKey()))
-                .sorted(Comparator.<Map.Entry<BlockState, Integer>>comparingInt(entry -> switch (entry.getKey().namespacedIdentifier()) {
-                    case "minecraft:note_block" -> 0;
-                    case "minecraft:redstone_wire" -> 1;
-                    default -> 2;
-                })
+                .sorted(Comparator.<Map.Entry<BlockState, Integer>>comparingInt(entry -> carrierOrder(entry.getKey()))
                         .thenComparingInt(Map.Entry::getValue))
                 .map(Map.Entry::getValue).toList();
+    }
+
+    /** Reserved platform states come first because they have no vanilla behavior to hide. */
+    private static int carrierOrder(final BlockState state) {
+        if (CustomBlockStateDefinitions.reserved(state)) {
+            return -1;
+        }
+        return switch (state.namespacedIdentifier()) {
+            case "minecraft:note_block" -> 0;
+            case "minecraft:redstone_wire" -> 1;
+            default -> 2;
+        };
     }
 
     /** Vanilla terrain assets are available in the Java client even when omitted from the server pack. */
@@ -168,8 +176,12 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
     }
 
     private static void writeStateDefinitions(final Content result, final Map<Integer, String> models) {
-        CustomBlockStateDefinitions.create(BedrockProtocol.MAPPINGS.getJavaBlockStates(), models).forEach((block, definition) ->
-                result.putJson("assets/minecraft/blockstates/" + block + ".json", definition));
+        CustomBlockStateDefinitions.create(BedrockProtocol.MAPPINGS.getJavaBlockStates(), models).forEach((block, definition) -> {
+            final int separator = block.indexOf(':');
+            final String path = separator < 0 ? "minecraft/blockstates/" + block
+                    : block.substring(0, separator) + "/blockstates/" + block.substring(separator + 1);
+            result.putJson("assets/" + path + ".json", definition);
+        });
     }
 
 }
