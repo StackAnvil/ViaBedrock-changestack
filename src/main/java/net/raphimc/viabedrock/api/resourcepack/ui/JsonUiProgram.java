@@ -316,8 +316,11 @@ public final class JsonUiProgram {
                 dataControls.add(control);
                 return control;
             }
-            // The client presents native boss bars itself; only an accepted change to a collection grid is a decoration.
-            if (!collectionGrid && !type.equals("label") && !type.equals("image") || control.equals(original)) {
+            // The client presents native boss bars itself; only an accepted change to a collection grid or to the
+            // cells it instantiates is a decoration.
+            if (!collectionGrid && !type.equals("label") && !type.equals("image")
+                    || control.equals(original) && !(collectionGrid && this.authoredTemplate(
+                        UiExpression.text(resolveValue(control.get("grid_item_template"), values, 0)), new HashSet<>()))) {
                 return null;
             }
         }
@@ -376,6 +379,51 @@ public final class JsonUiProgram {
             referenced = true;
         }
         return referenced && expression.startsWith("(");
+    }
+
+    /**
+     * Reports whether an accepted pack changes a template or any template its controls reference. Packs often
+     * restyle native boss bars by redefining {@code hud.boss_health_panel} or a texture control inside it while
+     * keeping the native grid that instantiates it.
+     */
+    private boolean authoredTemplate(final String name, final Set<String> visited) {
+        if (!visited.add(name) || visited.size() > 64) {
+            return false;
+        }
+        final JsonObject accepted = this.template(name, null);
+        if (accepted == null) {
+            return false;
+        }
+        if (!accepted.equals(this.nativeTemplate(name))) {
+            return true;
+        }
+        final String namespace = name.contains(".") ? name.substring(0, name.indexOf('.')) : "";
+        return this.authoredReferences(accepted, namespace, visited);
+    }
+
+    private boolean authoredReferences(final JsonObject control, final String namespace, final Set<String> visited) {
+        final JsonElement controls = control.get("controls");
+        if (controls == null || !controls.isJsonArray()) {
+            return false;
+        }
+        for (final JsonElement child : controls.getAsJsonArray()) {
+            if (!child.isJsonObject()) {
+                continue;
+            }
+            for (final var entry : child.getAsJsonObject().entrySet()) {
+                final int at = entry.getKey().indexOf('@');
+                if (at >= 0) {
+                    final String reference = entry.getKey().substring(at + 1);
+                    if (this.authoredTemplate(reference.contains(".") ? reference : namespace + "." + reference, visited)) {
+                        return true;
+                    }
+                }
+                if (entry.getValue().isJsonObject() && this.authoredReferences(entry.getValue().getAsJsonObject(), namespace, visited)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private JsonObject nativeTemplate(final String name) {

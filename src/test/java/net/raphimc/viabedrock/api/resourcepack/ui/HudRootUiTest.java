@@ -99,7 +99,8 @@ class HudRootUiTest {
         final var names = List.of("tip*100Go!", "Ender Dragon");
         final var program = new JsonUiProgram(nativeFiles, List.of(accepted));
 
-        assertEquals(List.of(false, true), HudRootUi.bossBarVisibility(program, names));
+        // The accepted panel owns every cell: it hides prefixed bars and draws the others itself.
+        assertEquals(List.of(false, false), HudRootUi.bossBarVisibility(program, names));
         assertEquals(List.of(true, true), HudRootUi.bossBarVisibility(new JsonUiProgram(nativeFiles, List.of()), names));
 
         final var root = new HudRootUi(names).resolve(program);
@@ -107,7 +108,7 @@ class HudRootUiTest {
         final var labels = visuals(root.getAsJsonObject("root")).stream()
                 .filter(node -> node.get("type").getAsString().equals("label") && node.get("visible").getAsBoolean())
                 .map(node -> node.get("text").getAsString()).toList();
-        assertEquals(List.of("Go!"), labels);
+        assertEquals(List.of("Ender Dragon", "Go!"), labels);
         assertNotNull(new HudRootUi().resolve(program), "Authored decorations remain without boss bars");
     }
 
@@ -139,6 +140,35 @@ class HudRootUiTest {
                 .filter(node -> node.get("type").getAsString().equals("label"))
                 .map(node -> node.get("text").getAsString()).toList());
         assertEquals(List.of(false), HudRootUi.bossBarVisibility(program, names));
+    }
+
+    @Test
+    void aRestyledBarInsideTheNativeBossPanelReplacesTheJavaBar() {
+        final var nativeFiles = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[{"boss_health_grid@hud.boss_health_grid":{}}]},
+                 "boss_health_grid":{"type":"grid","grid_dimension_binding":"#boss_grid_dimension",
+                   "grid_item_template":"hud.boss_health_panel","collection_name":"boss_bars"},
+                 "boss_health_panel":{"type":"panel","controls":[{"bar@hud.filled_bar":{}}]},
+                 "filled_bar":{"type":"image","texture":"textures/ui/pink_progress","clip_direction":"left","bindings":[
+                   {"binding_type":"collection","binding_collection_name":"boss_bars","binding_name":"#progress_percentage",
+                     "binding_name_override":"#clip_ratio"}]}}
+                """));
+        final var accepted = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","filled_bar":{"texture":"textures/ui/server/cyan_progress"}}
+                """));
+        final var names = List.of("Lobby");
+        assertEquals(List.of(true), HudRootUi.bossBarVisibility(new JsonUiProgram(nativeFiles, List.of()), names));
+        assertNull(new HudRootUi(names).resolve(new JsonUiProgram(nativeFiles, List.of())));
+
+        final var program = new JsonUiProgram(nativeFiles, List.of(accepted));
+        assertEquals(List.of(false), HudRootUi.bossBarVisibility(program, names));
+        final var root = new HudRootUi(names, List.of(0.5F)).resolve(program);
+        assertNotNull(root);
+        final var bars = visuals(root.getAsJsonObject("root")).stream()
+                .filter(node -> node.get("type").getAsString().equals("image")).toList();
+        assertEquals(1, bars.size());
+        assertEquals(JsonUiProgram.textureId("textures/ui/server/cyan_progress"), bars.getFirst().get("texture").getAsString());
+        assertEquals(0.5F, bars.getFirst().get("clip_ratio").getAsFloat());
     }
 
     @Test
