@@ -251,6 +251,11 @@ public final class ResourcePackPackets {
                 wrapper.cancel();
                 return;
             }
+            if (action != ResourcePackAction.ACCEPTED && action != ResourcePackAction.DOWNLOADED) {
+                // Native answers the pack stack once. A Java reload can report the same pack again, for example when
+                // a later pack joins the stack, and the server disconnects on a duplicate stack response.
+                wrapper.user().remove(JavaResourcePackRequest.class);
+            }
             switch (action) {
                 case SUCCESSFULLY_LOADED -> {
                     final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);

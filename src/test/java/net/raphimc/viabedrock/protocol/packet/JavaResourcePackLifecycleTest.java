@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -105,6 +106,32 @@ class JavaResourcePackLifecycleTest {
                 }
             }
         }
+    }
+
+    @Test
+    void aRepeatedLoadReportFinishesTheStackOnlyOnce() throws Exception {
+        final UserConnection user = mock(UserConnection.class);
+        final UUID id = UUID.randomUUID();
+        final var stored = new AtomicReference<>(new JavaResourcePackRequest(id));
+        when(user.get(JavaResourcePackRequest.class)).thenAnswer(ignored -> stored.get());
+        when(user.remove(JavaResourcePackRequest.class)).thenAnswer(ignored -> stored.getAndSet(null));
+        final var protocol = new ResponseProtocol();
+        final List<Boolean> cancelled = new ArrayList<>();
+        for (final ResourcePackAction action : List.of(ResourcePackAction.ACCEPTED, ResourcePackAction.DOWNLOADED,
+                ResourcePackAction.SUCCESSFULLY_LOADED, ResourcePackAction.SUCCESSFULLY_LOADED)) {
+            final var input = Unpooled.buffer();
+            try {
+                Types.UUID.write(input, id);
+                Types.VAR_INT.write(input, action.ordinal());
+                final var wrapper = new PacketWrapperImpl(ServerboundConfigurationPackets1_21_9.RESOURCE_PACK, input, user);
+                protocol.response.handle(wrapper);
+                cancelled.add(wrapper.isCancelled());
+            } finally {
+                input.release();
+            }
+        }
+        // Minehut disconnected with "Illegal duplicate resource pack response" when both reports reached it.
+        assertEquals(List.of(true, true, false, true), cancelled);
     }
 
     private static final class ResponseProtocol extends BedrockProtocol {
