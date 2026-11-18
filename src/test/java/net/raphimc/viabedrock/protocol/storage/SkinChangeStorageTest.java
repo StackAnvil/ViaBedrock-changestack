@@ -75,6 +75,18 @@ class SkinChangeStorageTest {
     }
 
     @Test
+    void confirmsMeshSkinThatTheServerReprintsWithSixteenDigits() {
+        try (Fixture fixture = new Fixture()) {
+            // Values from a Bedrock Dedicated Server 1.26.60.6 echo of a 4D skin's poly_mesh normals.
+            fragments(skin("skin", 0, "profile", "False", "{\"normals\":[[-2.1279686279740417e-07,0.276165]]}")).forEach(fixture.storage::accept);
+            fixture.storage.confirm(fixture.nativePlayer, skin("skin", 0, "profile", "true", "{\"normals\":[[-2.1279686279740417e-06,0.2761650]]}"));
+            assertTrue(fixture.results.isEmpty());
+            fixture.storage.confirm(fixture.nativePlayer, skin("skin", 0, "profile", "true", "{\"normals\":[[-2.127968627974042e-07,0.2761650]]}"));
+            assertTrue(fixture.results.getFirst().confirmed());
+        }
+    }
+
+    @Test
     void rejectsReplacementSkippedFragmentsAndInvalidSkinWithoutAffectingUnrelatedUpload() {
         try (Fixture fixture = new Fixture()) {
             final var first = fragments(skin());

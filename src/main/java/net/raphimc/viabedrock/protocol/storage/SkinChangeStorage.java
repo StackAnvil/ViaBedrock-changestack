@@ -149,7 +149,7 @@ public final class SkinChangeStorage extends StoredObject {
             try {
                 if (this.current() && this.appearanceHash != null && player.equals(this.player)
                         && MessageDigest.isEqual(this.appearanceHash, appearanceHash(skin))
-                        && this.geometry.equals(geometry(skin.geometryData()))) {
+                        && sameGeometry(this.geometry, geometry(skin.geometryData()))) {
                     this.finish(true);
                 }
             } catch (final JsonParseException | IllegalArgumentException invalidGeometry) {
@@ -179,6 +179,47 @@ public final class SkinChangeStorage extends StoredObject {
         } catch (final NoSuchAlgorithmException impossible) {
             throw new AssertionError(impossible);
         }
+    }
+
+    /**
+     * Bedrock Dedicated Server 1.26.60.6 reorders object keys and prints every number with 16 significant
+     * digits, so a returned 4D skin differs from the request in the last digit of values near 1e-7.
+     * Compare structure exactly and numbers within a relative 1e-12, far below any visible model change.
+     */
+    static boolean sameGeometry(final JsonElement expected, final JsonElement actual) {
+        if (expected.isJsonObject() && actual.isJsonObject()) {
+            final var left = expected.getAsJsonObject();
+            final var right = actual.getAsJsonObject();
+            if (!left.keySet().equals(right.keySet())) {
+                return false;
+            }
+            for (final String key : left.keySet()) {
+                if (!sameGeometry(left.get(key), right.get(key))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (expected.isJsonArray() && actual.isJsonArray()) {
+            final var left = expected.getAsJsonArray();
+            final var right = actual.getAsJsonArray();
+            if (left.size() != right.size()) {
+                return false;
+            }
+            for (int index = 0; index < left.size(); index++) {
+                if (!sameGeometry(left.get(index), right.get(index))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (expected.isJsonPrimitive() && actual.isJsonPrimitive()
+                && expected.getAsJsonPrimitive().isNumber() && actual.getAsJsonPrimitive().isNumber()) {
+            final double left = expected.getAsDouble();
+            final double right = actual.getAsDouble();
+            return left == right || Math.abs(left - right) <= 1e-12 * Math.max(Math.abs(left), Math.abs(right));
+        }
+        return expected.equals(actual);
     }
 
     private static JsonElement geometry(final String data) {
