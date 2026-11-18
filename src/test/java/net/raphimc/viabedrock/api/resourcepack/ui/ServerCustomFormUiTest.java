@@ -100,6 +100,25 @@ class ServerCustomFormUiTest {
     }
 
     @Test
+    void factoryCreatedControlsSeeVariablesTheirFactoryDeclares() {
+        final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", """
+                {"namespace":"server_form",
+                 "main_screen_content":{"type":"panel","controls":[{"wrapper@server_form.wrapper":{"$probe_y":[0,9]}}]},
+                 "wrapper":{"type":"panel","controls":[
+                   {"server_form_factory@server_form.factory":{"$probe_x":[60,0]}}]},
+                 "factory":{"type":"factory","$probe_x|default":[1,1],"control_ids":{"custom_form":"@server_form.marker"}},
+                 "marker":{"type":"label","$probe_x|default":[0,0],"$probe_y|default":[0,0],"offset":"$probe_x","size":"$probe_y","text":"marker"}}
+                """.getBytes(StandardCharsets.UTF_8))), key -> key);
+        final JsonObject form = JsonParser.parseString("{\"type\":\"custom_form\",\"title\":\"Probe\",\"content\":[]}").getAsJsonObject();
+        final JsonObject scene = ui.resolve(form);
+        assertNotNull(scene);
+        final JsonObject marker = nodes(scene.getAsJsonObject("root")).stream().filter(node -> node.has("text"))
+                .findFirst().orElseThrow();
+        assertEquals("[60,0]", marker.get("offset").toString());
+        assertEquals("[0,0]", marker.get("size").toString());
+    }
+
+    @Test
     void dropdownControlExpandsLikeToggle() {
         final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", """
                 {"namespace":"server_form",

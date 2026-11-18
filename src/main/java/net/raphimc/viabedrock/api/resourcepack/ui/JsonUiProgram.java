@@ -1501,11 +1501,11 @@ public final class JsonUiProgram {
                     node.addProperty("factory_name", UiExpression.text(resolveValue(factory.get("name"), values, 0)));
                     this.gridCollection(UiExpression.text(resolveValue(factory.get("control_name"), values, 0)), node, children, values, selectedScope, depth);
                 } else {
-                    this.factory(factory, node, children, values, selectedScope, depth);
+                    this.factory(control, factory, node, children, values, selectedScope, depth);
                 }
             }
             if ("factory".equals(string(control, "type")) && (control.has("control_ids") || control.has("control_name"))) {
-                this.factory(control, node, children, values, selectedScope, depth);
+                this.factory(control, control, node, children, values, selectedScope, depth);
             }
             if (templateGrid && !factoryOwnsCells) {
                 this.gridCollection(UiExpression.text(resolveValue(control.get("grid_item_template"), values, 0)), node, children, values, selectedScope, depth);
@@ -1648,16 +1648,36 @@ public final class JsonUiProgram {
 
         /**
          * Variables of the factory's ancestors do not reach the controls it creates. Native 1.26.60.5 shows a created
-         * control at its own $|default value while a directly nested control reads the ancestor's value. Global
+         * control at its own $|default value while a directly nested control reads the ancestor's value. The created
+         * control does see the variables its owning control declares, with their values in the owner's scope. Global
          * variables keep their global values, and binding values and resolution state stay available.
          */
-        private Map<String, JsonElement> created(final Map<String, JsonElement> values) {
+        private Map<String, JsonElement> created(final Map<String, JsonElement> values, final JsonObject owner) {
             final Map<String, JsonElement> result = new HashMap<>();
             values.forEach((key, value) -> {
                 if (!key.startsWith("$") || key.startsWith("$__")) {
                     result.put(key, value);
                 }
             });
+            final Set<String> declared = new HashSet<>();
+            owner.keySet().stream().filter(key -> key.startsWith("$")).forEach(declared::add);
+            if (owner.has("variables")) {
+                final JsonElement sets = owner.get("variables");
+                for (final JsonElement set : sets.isJsonArray() ? sets.getAsJsonArray().asList() : List.of(sets)) {
+                    if (set.isJsonObject()) {
+                        set.getAsJsonObject().keySet().stream().filter(key -> key.startsWith("$")).forEach(declared::add);
+                    }
+                }
+            }
+            for (final String key : declared) {
+                final String variable = key.split("\\|", 2)[0];
+                for (final String scoped : List.of(variable, variable + "|default")) {
+                    final JsonElement value = values.get(scoped);
+                    if (value != null) {
+                        result.put(scoped, value);
+                    }
+                }
+            }
             JsonUiProgram.this.globals.forEach((key, value) -> {
                 if (key.startsWith("$")) {
                     result.put(key, value);
@@ -1671,7 +1691,7 @@ public final class JsonUiProgram {
             return result;
         }
 
-        private void factory(final JsonObject factory, final JsonObject node, final JsonArray children,
+        private void factory(final JsonObject owner, final JsonObject factory, final JsonObject node, final JsonArray children,
                              final Map<String, JsonElement> values, final UiBindings.Scope scope, final int depth) {
             final JsonElement controlIds = resolveValue(factory.get("control_ids"), values, 0);
             node.addProperty("factory_name", UiExpression.text(resolveValue(factory.get("name"), values, 0)));
@@ -1693,21 +1713,21 @@ public final class JsonUiProgram {
                     if (!identities.add(instance.id())) {
                         throw new IllegalArgumentException("Duplicate UI factory creation identity");
                     }
-                    this.factoryInstance(factory, children, values, scope, depth, instance);
+                    this.factoryInstance(owner, factory, children, values, scope, depth, instance);
                 }
                 return;
             }
             if (factory.has("control_name")) {
                 final String reference = UiExpression.text(resolveValue(factory.get("control_name"), values, 0));
                 if ("factory".equals(string(node, "type"))) {
-                    final JsonObject child = this.expandChild(reference, new JsonObject(), this.created(values), scope, null, depth + 1);
+                    final JsonObject child = this.expandChild(reference, new JsonObject(), this.created(values, owner), scope, null, depth + 1);
                     if (child != null) {
                         children.add(child);
                     }
                 } else {
                     final JsonElement length = node.has("collection_length") ? values.get("#collection_length")
                             : this.bindings.globals().get("#collection_length");
-                    this.collection(reference, children, this.created(values), scope, string(node, "collection_name"), depth,
+                    this.collection(reference, children, this.created(values, owner), scope, string(node, "collection_name"), depth,
                             length == null ? null : collectionCount(length));
                 }
             } else if (controlIds.isJsonObject()) {
@@ -1715,7 +1735,7 @@ public final class JsonUiProgram {
                 if ("factory".equals(string(node, "type"))) {
                     final JsonElement selected = ids.get(this.bindings.factoryKey());
                     if (selected != null) {
-                        final JsonObject child = this.expandChild(UiExpression.text(resolveValue(selected, values, 0)), new JsonObject(), this.created(values), scope, null, depth + 1);
+                        final JsonObject child = this.expandChild(UiExpression.text(resolveValue(selected, values, 0)), new JsonObject(), this.created(values, owner), scope, null, depth + 1);
                         if (child != null) {
                             children.add(child);
                         }
@@ -1732,7 +1752,7 @@ public final class JsonUiProgram {
                             final int elementIndex = index++;
                             final JsonElement selected = ids.get(UiExpression.text(entry));
                             if (selected != null) {
-                                final Map<String, JsonElement> context = this.created(values);
+                                final Map<String, JsonElement> context = this.created(values, owner);
                                 context.put("#collection_index", new JsonPrimitive(elementIndex));
                                 final JsonObject child = this.expandChild(UiExpression.text(resolveValue(selected, values, 0)), new JsonObject(), context, rows.get(elementIndex), null, depth + 1);
                                 if (child != null) {
@@ -1745,7 +1765,7 @@ public final class JsonUiProgram {
             }
         }
 
-        private void factoryInstance(final JsonObject factory, final JsonArray children, final Map<String, JsonElement> values,
+        private void factoryInstance(final JsonObject owner, final JsonObject factory, final JsonArray children, final Map<String, JsonElement> values,
                                      final UiBindings.Scope scope, final int depth, final UiFactoryInstances.Instance instance) {
             final JsonObject properties = instance.properties();
             final JsonElement controlIds = resolveValue(factory.get("control_ids"), values, 0);
@@ -1766,7 +1786,7 @@ public final class JsonUiProgram {
                     : UiExpression.text(values.get("$__namespace")) + "." + declared)) {
                 return;
             }
-            final Map<String, JsonElement> context = this.created(values);
+            final Map<String, JsonElement> context = this.created(values, owner);
             properties.entrySet().stream().filter(entry -> entry.getKey().startsWith("$"))
                     .forEach(entry -> context.put(entry.getKey(), entry.getValue()));
             // Retained binding state is keyed before the child receives its final name and identity.
