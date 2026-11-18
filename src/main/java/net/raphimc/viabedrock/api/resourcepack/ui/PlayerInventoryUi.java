@@ -174,7 +174,8 @@ public final class PlayerInventoryUi {
                 values.put("#container_item_background", new JsonPrimitive(cell.availability));
                 values.put("#container_item_modifier", new JsonPrimitive(cell.modifier));
                 values.put("#group_item_group_name", new JsonPrimitive(cell.groupName));
-                values.put("#inactive_item", new JsonPrimitive(cell.disabled));
+                // The native player controller binds no #inactive_item, so its recipe icons are never filtered.
+                // Only the red background texture marks an uncraftable recipe.
                 values.put("#needs_crafting_table", new JsonPrimitive(cell.needsTable));
                 values.put("#collection_index", new JsonPrimitive(recipes.size()));
                 recipes.add(values);

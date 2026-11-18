@@ -140,6 +140,28 @@ class PlayerInventoryUiTest {
     }
 
     @Test
+    void uncraftableRecipeIconsKeepTheirLightingAndOnlyTheBackgroundTurnsRed() {
+        // The native 1.26.60.5 player controller binds no #inactive_item; Mystrick's red recipe cells show full-color icons.
+        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        final var slots = IntStream.range(0, 46).mapToObj(id -> new ContainerUi.Slot(id, Map.<String, JsonElement>of(
+                "#inventory_stack_count", new JsonPrimitive(0)))).toList();
+        final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, false, "", "Recipes", "Crafting",
+                List.of(1, 1, 1, 1), List.of(new PlayerInventoryUi.Cell(0, -1, -1, 0, 0, 0, true, false, "", Map.of(
+                        "#container_item_background_texture", new JsonPrimitive("textures/ui/recipe_book_red_button")))),
+                "recipe_book", -1);
+        final var scene = ui.resolve(new PlayerInventoryUi.MenuView(0, state, slots, Map.of()));
+        final var renderers = nodes(scene.getAsJsonObject("root")).stream()
+                .filter(node -> node.has("recipe_id") && "inventory_item_renderer".equals(node.has("renderer") ? node.get("renderer").getAsString() : ""))
+                .toList();
+        assertFalse(renderers.isEmpty());
+        for (final var renderer : renderers) {
+            final var filter = renderer.get("disabled_filter_visible");
+            assertFalse(filter != null && filter.isJsonPrimitive() && filter.getAsJsonPrimitive().isBoolean() && filter.getAsBoolean(),
+                    renderer.toString());
+        }
+    }
+
+    @Test
     void nativeHelpSelectsTheAuthoredCraftingTopicAndResolvesFromSources() {
         final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
         final var creativeScene = ui.help(true, 47);
