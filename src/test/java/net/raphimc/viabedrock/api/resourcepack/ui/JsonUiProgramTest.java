@@ -45,6 +45,21 @@ class JsonUiProgramTest {
             """;
 
     @Test
+    void acceptedPackLoadsAfterLargeNativeDefinitions() {
+        // CubeCraft's UI pack added about 2,000 definitions to native's 6,500; its later files were dropped.
+        final StringBuilder nativeUi = new StringBuilder("{\"namespace\":\"native\"");
+        for (int index = 0; index < JsonUiProgram.MAX_NODES; index++) {
+            nativeUi.append(",\"control_").append(index).append("\":{\"type\":\"panel\"}");
+        }
+        final var program = new JsonUiProgram(Map.of("ui/native.json", nativeUi.append('}').toString().getBytes(StandardCharsets.UTF_8)),
+                List.of(Map.of("ui/profile.json", """
+                        {"namespace":"profile","main_panel":{"type":"panel"}}
+                        """.getBytes(StandardCharsets.UTF_8))));
+        assertTrue(program.defines("native.control_8191"));
+        assertTrue(program.defines("profile.main_panel"));
+    }
+
+    @Test
     void hiddenToggleStateRetainsItsCaptionForFrontendSelectionAndLayout() {
         final var ui = program("""
                 {"namespace":"example","root":{"type":"toggle","checked_control":"on","unchecked_control":"off",

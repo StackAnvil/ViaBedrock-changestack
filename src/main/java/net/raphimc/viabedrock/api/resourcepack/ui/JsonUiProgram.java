@@ -50,6 +50,11 @@ public final class JsonUiProgram {
 
     public static final int MAX_NODES = 8192;
     /**
+     * Bounds named definitions across the native UI and every accepted pack. Native 1.26.60 alone declares about 6,500,
+     * and CubeCraft's UI pack adds about 2,000, so this cannot share the per-scene node limit.
+     */
+    static final int MAX_DEFINITIONS = 65536;
+    /**
      * Bounds one resolved scene. Authored logical containers repeat a cell template for every slot: the accepted
      * 549-slot CubeCraft EggWars shop resolves to 15,296 nodes.
      */
@@ -688,7 +693,7 @@ public final class JsonUiProgram {
     private static void overlayDefinition(final Map<String, Definition> definitions, final String identity,
                                           final String parent, final JsonObject declaration, final boolean consumed) {
         final Definition lower = definitions.get(identity);
-        if (lower == null && definitions.size() >= MAX_NODES) {
+        if (lower == null && definitions.size() >= MAX_DEFINITIONS) {
             throw new IllegalArgumentException("Too many UI definitions");
         }
         final JsonObject value = lower == null ? new JsonObject() : lower.value.deepCopy();
