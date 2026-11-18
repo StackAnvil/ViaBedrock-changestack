@@ -20,8 +20,10 @@ public final class ScoreboardUi extends HudFactoryUi {
     private final List<Map<String, JsonElement>> rows;
 
     public ScoreboardUi(final String title, final List<Row> rows) {
+        // The sidebar controller publishes its visibility too; Lifeboat's panel binds #visible to it.
         super("", "", Map.of("#objective_sidebar_name", new JsonPrimitive(title),
-                "#scoreboard_sidebar_size", new JsonPrimitive(rows.size())));
+                "#scoreboard_sidebar_size", new JsonPrimitive(rows.size()),
+                "#scoreboard_sidebar_visible", new JsonPrimitive(true)));
         if (rows.size() > ServerFormUi.MAX_BUTTONS) {
             throw new IllegalArgumentException("Too many sidebar rows");
         }

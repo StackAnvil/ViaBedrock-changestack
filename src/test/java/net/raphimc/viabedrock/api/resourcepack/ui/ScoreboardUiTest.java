@@ -40,6 +40,19 @@ class ScoreboardUiTest {
     }
 
     @Test
+    void aSidebarBoundToItsVisibilityIsShown() {
+        // Lifeboat's scoreboard_sidebar binds #visible to #scoreboard_sidebar_visible; it resolved hidden.
+        final var program = new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """
+                {"namespace":"scoreboard","scoreboard_sidebar":{"type":"panel","bindings":[
+                  {"binding_name":"#scoreboard_sidebar_visible","binding_type":"global","binding_name_override":"#visible"}],
+                  "controls":[{"title":{"type":"label","text":"#objective_sidebar_name"}}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var scene = new ScoreboardUi("Skywars", List.of(new ScoreboardUi.Row("Team: Lime", 1))).resolve(program);
+        assertNotNull(scene);
+        assertTrue(scene.getAsJsonObject("root").get("visible").getAsBoolean());
+    }
+
+    @Test
     void anInlineAnimationObjectInAnUnusedBannerKeepsTheAuthoredSidebar() {
         // Galaxite declares a winner banner with an inline flip-book object in its anims array.
         final var program = new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """

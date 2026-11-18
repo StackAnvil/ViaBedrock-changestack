@@ -177,6 +177,26 @@ class HudRootUiTest {
         assertTrue(other == null || shownLabels(other.getAsJsonObject("root")).isEmpty());
     }
 
+    @Test
+    void theNativeSidebarMountStaysWithTheScoreboardScene() {
+        // Lifeboat restyles scoreboard_sidebar; the HUD root drew its rows a second time below the sidebar scene.
+        final var nativeFiles = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[{"sidebar@scoreboard.scoreboard_sidebar":{}}]}}
+                """), "ui/scoreboards.json", bytes("""
+                {"namespace":"scoreboard","scoreboard_sidebar":{"type":"panel"}}
+                """));
+        final var accepted = Map.of("ui/scoreboards.json", bytes("""
+                {"namespace":"scoreboard","scoreboard_sidebar":{"type":"panel","controls":[{"rows":{"type":"stack_panel",
+                  "collection_name":"scoreboard_players","factory":{"name":"player_list_factory","control_name":"scoreboard.row"}}}]},
+                 "row":{"type":"label","text":"#player_name_sidebar","bindings":[{"binding_name":"#player_name_sidebar",
+                   "binding_type":"collection","binding_collection_name":"scoreboard_players"}]}}
+                """));
+        final var root = new HudRootUi(List.of(), List.of(), "", "", null,
+                new HudRootUi.Sidebar("Skywars", List.of(new ScoreboardUi.Row("Team: Yellow", 1))))
+                .resolve(new JsonUiProgram(nativeFiles, List.of(accepted)));
+        assertTrue(root == null || shownLabels(root.getAsJsonObject("root")).isEmpty());
+    }
+
     private static List<String> shownLabels(final JsonObject node) {
         if (node.has("visible") && !node.get("visible").getAsBoolean()) {
             return List.of();

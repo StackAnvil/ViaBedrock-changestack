@@ -251,6 +251,10 @@ public final class JsonUiProgram {
         final String declared = parts.length == 2 ? parts[1] : parts[0];
         final String base = parts.length == 2 && !declared.contains(".")
                 ? UiExpression.text(inherited.get("$__namespace")) + "." + declared : declared;
+        // The scoreboard scene presents the native sidebar; a decoration copy would draw its rows twice.
+        if (base.equals("scoreboard.scoreboard_sidebar")) {
+            return null;
+        }
         JsonObject template = this.template(base, required);
         if (template == null && parts.length == 2) {
             return null;
