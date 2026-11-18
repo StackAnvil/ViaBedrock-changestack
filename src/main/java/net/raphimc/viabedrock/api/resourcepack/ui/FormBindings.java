@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 
@@ -24,6 +25,8 @@ import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 final class FormBindings implements UiBindings {
 
     private static final String SERVER_FORM_FACTORY = "server_form_factory";
+    /** Native's button texture value while a URL image downloads or after its download failed. */
+    static final String LOADING_TEXTURE = "loading";
     static final int MAX_ACTION_TEXT_LENGTH = 100;
 
     private final JsonArray elements;
@@ -32,6 +35,7 @@ final class FormBindings implements UiBindings {
     private final Set<Integer> expanded;
     private final int[] buttonIndices;
     private final UnaryOperator<String> translator;
+    private final Predicate<String> loadedImages;
     private final Map<String, JsonElement> initial = new HashMap<>();
     final Set<Integer> actions = new HashSet<>();
     /** Action-form text values keyed by their {@code custom_form} collection index, with each value's length limit. */
@@ -39,7 +43,13 @@ final class FormBindings implements UiBindings {
     boolean ambiguousActionTextInputs;
 
     FormBindings(final JsonObject form, final JsonArray state, final Set<Integer> expanded, final UnaryOperator<String> translator) {
+        this(form, state, expanded, translator, url -> true);
+    }
+
+    FormBindings(final JsonObject form, final JsonArray state, final Set<Integer> expanded, final UnaryOperator<String> translator,
+                 final Predicate<String> loadedImages) {
         this.translator = translator;
+        this.loadedImages = loadedImages;
         this.custom = "custom_form".equals(string(form, "type"));
         this.elements = form.getAsJsonArray(this.custom ? "content" : "elements");
         this.state = state;
@@ -340,7 +350,10 @@ final class FormBindings implements UiBindings {
             result.put("#collection_index", new JsonPrimitive(index));
             final JsonObject image = element.has("image") && element.get("image").isJsonObject()
                 ? element.getAsJsonObject("image") : new JsonObject();
-            result.put("#form_button_texture", image.has("data") ? image.get("data") : new JsonPrimitive(""));
+            final JsonElement texture = image.has("data") ? image.get("data") : new JsonPrimitive("");
+            final boolean pending = "url".equals(string(image, "type")) && !UiExpression.text(texture).isEmpty()
+                && !this.loadedImages.test(UiExpression.text(texture));
+            result.put("#form_button_texture", pending ? new JsonPrimitive(LOADING_TEXTURE) : texture);
             result.put("#form_button_texture_file_system", image.has("type") ? image.get("type") : new JsonPrimitive("path"));
         }
         if (this.custom && index >= 0 && scope != null && scope.parent() != null

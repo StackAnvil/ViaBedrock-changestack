@@ -1535,7 +1535,11 @@ public final class JsonUiProgram {
             }
             if (node.has("texture")) {
                 final String texture = UiExpression.text(node.get("texture"));
-                if (!texture.isEmpty() && "url".equals(string(node, "texture_file_system"))) {
+                if (FormBindings.LOADING_TEXTURE.equals(texture) && "url".equals(string(node, "texture_file_system"))) {
+                    // A pending URL image draws nothing; authored loading indicators bind to this value.
+                    node.remove("texture");
+                    node.remove("texture_file_system");
+                } else if (!texture.isEmpty() && "url".equals(string(node, "texture_file_system"))) {
                     final URI source = URI.create(texture);
                     if (texture.length() > 8192 || !"https".equalsIgnoreCase(source.getScheme())
                             || source.getHost() == null || source.getUserInfo() != null || source.getFragment() != null) {

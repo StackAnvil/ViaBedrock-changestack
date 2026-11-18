@@ -207,6 +207,12 @@ class ServerFormUiTest {
         assertEquals("https://example.invalid/tile.png", picture.get("texture").getAsString());
         assertEquals("url", picture.get("texture_file_system").getAsString());
         assertFalse(pictured.getAsJsonArray("children").get(1).getAsJsonObject().get("visible").getAsBoolean());
+
+        // Native publishes 'loading' until the URL image downloads, and keeps it when the download fails.
+        final var pending = ui.resolve(form, url -> false).getAsJsonObject("root").getAsJsonArray("children")
+            .get(1).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
+        assertFalse(pending.getAsJsonArray("children").get(0).getAsJsonObject().has("texture"));
+        assertTrue(pending.getAsJsonArray("children").get(1).getAsJsonObject().get("visible").getAsBoolean());
     }
 
     @Test

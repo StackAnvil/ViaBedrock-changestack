@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
@@ -60,18 +61,31 @@ public final class ServerFormUi {
     }
 
     public JsonObject resolve(final JsonObject form) {
+        return this.resolve(form, url -> true);
+    }
+
+    /**
+     * Resolves an action form whose URL button images are still loading where {@code loaded} rejects them. Native
+     * forms publish {@code 'loading'} as the button texture until the download succeeds, and keep it after a failure.
+     */
+    public JsonObject resolve(final JsonObject form, final Predicate<String> loaded) {
         try {
-            return this.resolveScene(form);
+            return this.resolveScene(form, null, Set.of(), loaded);
         } catch (final IllegalArgumentException | IllegalStateException | JsonParseException unsupported) {
             return null;
         }
     }
 
     JsonObject resolveScene(final JsonObject form) {
-        return this.resolveScene(form, null, Set.of());
+        return this.resolveScene(form, null, Set.of(), url -> true);
     }
 
     private JsonObject resolveScene(final JsonObject form, final JsonArray values, final Set<Integer> expanded) {
+        return this.resolveScene(form, values, expanded, url -> true);
+    }
+
+    private JsonObject resolveScene(final JsonObject form, final JsonArray values, final Set<Integer> expanded,
+                                    final Predicate<String> loaded) {
         final boolean custom = "custom_form".equals(string(form, "type"));
         final String collection = custom ? "content" : "elements";
         if (!this.customized || (!custom && !"form".equals(string(form, "type"))) || !form.has(collection)
@@ -88,7 +102,7 @@ public final class ServerFormUi {
                 || !"dropdown".equals(string(form.getAsJsonArray(collection).get(index).getAsJsonObject(), "type")))) {
             throw new IllegalArgumentException("Invalid expanded custom form input");
         }
-        final FormBindings bindings = new FormBindings(form, custom ? responseValues(form, values) : null, expanded, this.program::translate);
+        final FormBindings bindings = new FormBindings(form, custom ? responseValues(form, values) : null, expanded, this.program::translate, loaded);
         final JsonUiProgram.Resolution resolution = this.program.resolveScreen("server_form.third_party_server_screen", "server_form.main_screen_content", bindings);
         final JsonObject root = resolution.root();
         if (root == null || (!custom && bindings.actions.isEmpty())) {
