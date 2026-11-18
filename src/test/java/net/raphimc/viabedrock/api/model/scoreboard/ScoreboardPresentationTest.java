@@ -52,6 +52,32 @@ class ScoreboardPresentationTest {
     }
 
     @Test
+    void shownAscendingScoresDisplayTheirRealValue() throws Exception {
+        // Java sorts ascending objectives by the negated score, so a visible sidebar shows the Bedrock value explicitly.
+        final var entry = new ScoreboardEntry(15, IdentityDefinition_Type.FakePlayer, null, "Players: 3349");
+        entry.updateJavaName(null);
+        final var objective = new ScoreboardObjective("sidebar", ObjectiveSortOrder.Ascending);
+        objective.setNumbersShown(null, true);
+        final var packet = new PacketWrapperImpl(ClientboundPackets26_3.SET_SCORE, null, null);
+        objective.writeJavaScore(packet, entry);
+        final var buffer = Unpooled.buffer();
+        try {
+            packet.writeToBuffer(buffer);
+            Types.VAR_INT.read(buffer);
+            Types.STRING.read(buffer);
+            Types.STRING.read(buffer);
+            assertEquals(-15, Types.VAR_INT.read(buffer));
+            Types.OPTIONAL_TAG.read(buffer);
+            assertTrue(Types.BOOLEAN.read(buffer));
+            assertEquals(2, Types.VAR_INT.read(buffer));
+            assertEquals(TextUtil.stringToNbt("§c15"), Types.TAG.read(buffer));
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void sidebarPaletteDoesNotChangeTheOwnerOrScore() throws Exception {
         final var objective = new ScoreboardObjective("ui", ObjectiveSortOrder.Descending);
         objective.setFormattingColors(null, Map.of('9', 0x3AA9FF));

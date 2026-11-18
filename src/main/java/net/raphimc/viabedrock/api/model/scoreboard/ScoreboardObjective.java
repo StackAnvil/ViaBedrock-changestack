@@ -38,11 +38,25 @@ public class ScoreboardObjective {
     private final String name;
     private final ObjectiveSortOrder sortOrder;
     private Map<Character, Integer> formattingColors = Map.of();
+    private boolean numbersShown;
     private final Long2ObjectMap<ScoreboardEntry> entries = new Long2ObjectOpenHashMap<>();
 
     public ScoreboardObjective(final String name, final ObjectiveSortOrder sortOrder) {
         this.name = name;
         this.sortOrder = sortOrder;
+    }
+
+    /** Shown ascending scores need their real value, because Java sorts by the negated score this objective sends. */
+    public void setNumbersShown(final UserConnection user, final boolean shown) {
+        if (this.numbersShown == shown) {
+            return;
+        }
+        this.numbersShown = shown;
+        if (this.sortOrder == ObjectiveSortOrder.Ascending) {
+            for (final ScoreboardEntry entry : this.entries.values()) {
+                this.updateEntry0(user, entry);
+            }
+        }
     }
 
     public List<ScoreboardUi.Row> sidebarRows() {
@@ -119,7 +133,12 @@ public class ScoreboardObjective {
         setScore.write(Types.STRING, this.name); // objective name
         setScore.write(Types.VAR_INT, this.sortOrder == ObjectiveSortOrder.Ascending ? -entry.score() : entry.score()); // score
         setScore.write(Types.OPTIONAL_TAG, TextUtil.stringToNbt(entry.javaName(), this.formattingColors)); // display name
-        setScore.write(Types.BOOLEAN, false); // has number format
+        final boolean fixed = this.numbersShown && this.sortOrder == ObjectiveSortOrder.Ascending;
+        setScore.write(Types.BOOLEAN, fixed); // has number format
+        if (fixed) {
+            setScore.write(Types.VAR_INT, 2); // fixed number format
+            setScore.write(Types.TAG, TextUtil.stringToNbt("§c" + entry.score())); // the native sidebar's red score
+        }
     }
 
     private void removeEntry0(final UserConnection user, final ScoreboardEntry entry) {

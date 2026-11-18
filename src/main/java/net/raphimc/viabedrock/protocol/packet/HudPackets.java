@@ -469,9 +469,11 @@ public final class HudPackets {
                     ? resourcePacks.getScoreboardUi().titleComponent(displayName, translatedTitle)
                     : TextUtil.stringToNbt(translatedTitle);
             final PacketWrapper scoreboardObjective = PacketWrapper.create(ClientboundPackets26_3.SET_OBJECTIVE, wrapper.user());
+            final boolean hideNumbers = displaySlot.equals("sidebar") && !resourcePacks.getScoreboardUi().showsNumbers();
+            scoreboardTracker.getObjective(objectiveName).setNumbersShown(wrapper.user(), !hideNumbers);
             writeObjectivePresentation(scoreboardObjective, objectiveName,
                     newObjective ? ObjectiveAction.ADD : ObjectiveAction.CHANGE,
-                    title, displaySlot.equals("sidebar"));
+                    title, hideNumbers);
             scoreboardObjective.send(BedrockProtocol.class);
             sidebarChanged(wrapper.user());
         });

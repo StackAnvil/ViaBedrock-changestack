@@ -17,6 +17,8 @@ import java.util.Map;
 public final class ScoreboardUi extends HudFactoryUi {
 
     private static final String PLAYERS = "scoreboard_players";
+    /** The native sidebar draws names and scores as two parallel collections over the same rows. */
+    private static final String SCORES = "scoreboard_scores";
     private final List<Map<String, JsonElement>> rows;
 
     public ScoreboardUi(final String title, final List<Row> rows) {
@@ -53,17 +55,17 @@ public final class ScoreboardUi extends HudFactoryUi {
 
     @Override
     public boolean ownsCollection(final String name) {
-        return PLAYERS.equals(name);
+        return PLAYERS.equals(name) || SCORES.equals(name);
     }
 
     @Override
     public Collection collection(final String name, final Scope parent) {
-        return PLAYERS.equals(name) ? new Collection(this.rows, this.globals()) : super.collection(name, parent);
+        return this.ownsCollection(name) ? new Collection(this.rows, this.globals()) : super.collection(name, parent);
     }
 
     @Override
     public Map<String, JsonElement> bindings(final Scope scope) {
-        if (scope == null || !PLAYERS.equals(scope.collection()) || scope.index() < 0 || scope.index() >= this.rows.size()) {
+        if (scope == null || !this.ownsCollection(scope.collection()) || scope.index() < 0 || scope.index() >= this.rows.size()) {
             return super.bindings(scope);
         }
         final Map<String, JsonElement> values = new HashMap<>(this.globals());

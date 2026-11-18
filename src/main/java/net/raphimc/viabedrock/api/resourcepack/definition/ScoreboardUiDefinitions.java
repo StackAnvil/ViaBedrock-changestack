@@ -42,6 +42,8 @@ public final class ScoreboardUiDefinitions {
     private final Map<String, SidebarImage> images;
     private final Map<Character, Integer> formattingColors;
 
+    private final boolean authoredSidebar;
+
     public ScoreboardUiDefinitions(final ResourcePackStorage storage) {
         final Map<String, SidebarImage> found = new LinkedHashMap<>();
         final JsonObject file = effectiveFile(storage);
@@ -56,6 +58,15 @@ public final class ScoreboardUiDefinitions {
         }
         this.images = Collections.unmodifiableMap(found);
         this.formattingColors = storage.getTextFormatting().colors();
+        this.authoredSidebar = file != null;
+    }
+
+    /**
+     * Native vanilla sidebars show each score in red. A server pack that defines scoreboard_sidebar decides its own
+     * rows, and CubeCraft's shows no numbers, so the translated sidebar shows numbers only without such a pack.
+     */
+    public boolean showsNumbers() {
+        return !this.authoredSidebar;
     }
 
     public Collection<SidebarImage> images() {

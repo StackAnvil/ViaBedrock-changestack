@@ -40,6 +40,22 @@ class ScoreboardUiTest {
     }
 
     @Test
+    void theVanillaSidebarShowsScoresFromItsScoreCollection() {
+        // Native scoreboard_sidebar_score binds the scoreboard_scores collection; Minehut's sidebar showed no scores.
+        final var program = new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """
+                {"namespace":"scoreboard","scoreboard_sidebar":{"type":"panel","controls":[
+                  {"scores":{"type":"stack_panel","collection_name":"scoreboard_scores",
+                    "factory":{"name":"player_score_factory","control_name":"scoreboard.score"},
+                    "bindings":[{"binding_name":"#scoreboard_sidebar_size","binding_name_override":"#collection_length"}]}}]},
+                 "score":{"type":"label","text":"#player_score_sidebar","bindings":[{"binding_name":"#player_score_sidebar",
+                   "binding_type":"collection","binding_collection_name":"scoreboard_scores"}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var scene = new ScoreboardUi("MINEHUT", List.of(new ScoreboardUi.Row("Players: 3349", 13))).resolve(program);
+        assertNotNull(scene);
+        assertTrue(scene.toString().contains("\"text\":\"13\""), scene.toString());
+    }
+
+    @Test
     void aSidebarBoundToItsVisibilityIsShown() {
         // Lifeboat's scoreboard_sidebar binds #visible to #scoreboard_sidebar_visible; it resolved hidden.
         final var program = new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """
