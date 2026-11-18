@@ -1553,6 +1553,8 @@ public final class JsonUiProgram {
                 if (templateGrid && factory.has("control_name")) {
                     node.addProperty("factory_name", UiExpression.text(resolveValue(factory.get("name"), values, 0)));
                     this.gridCollection(UiExpression.text(resolveValue(factory.get("control_name"), values, 0)), node, children, values, selectedScope, depth);
+                } else if ("slider".equals(string(node, "type")) && factoryIds.isJsonObject()) {
+                    this.sliderSteps(factoryIds.getAsJsonObject(), node, children, values, selectedScope, depth);
                 } else {
                     this.factory(control, factory, node, children, values, selectedScope, depth);
                 }
@@ -1742,6 +1744,33 @@ public final class JsonUiProgram {
                 }
             });
             return result;
+        }
+
+        /**
+         * Native slider_step_factory creates one control per interior step once the slider has its size and value.
+         * Each step id expands once here with a zero $step_offset; the frontend places a copy at every interior step
+         * and selects the progress and hover variants.
+         */
+        private void sliderSteps(final JsonObject ids, final JsonObject node, final JsonArray children,
+                                 final Map<String, JsonElement> values, final UiBindings.Scope scope, final int depth) {
+            node.addProperty("factory_name", "slider_step_factory");
+            final Map<String, JsonElement> stepValues = new HashMap<>(values);
+            final JsonArray origin = new JsonArray();
+            origin.add(0);
+            origin.add(0);
+            stepValues.put("$step_offset", origin);
+            for (final String variant : List.of("slider_step", "slider_step_hover", "slider_step_progress", "slider_step_progress_hover")) {
+                final JsonElement reference = ids.get(variant);
+                if (reference == null) {
+                    continue;
+                }
+                final JsonObject child = this.expandChild(UiExpression.text(resolveValue(reference, values, 0)), new JsonObject(),
+                        stepValues, scope, null, depth + 1);
+                if (child != null) {
+                    child.addProperty("slider_step_variant", variant);
+                    children.add(child);
+                }
+            }
         }
 
         private void factory(final JsonObject owner, final JsonObject factory, final JsonObject node, final JsonArray children,

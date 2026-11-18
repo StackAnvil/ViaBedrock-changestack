@@ -45,6 +45,26 @@ class JsonUiProgramTest {
             """;
 
     @Test
+    void sliderStepFactoryExpandsEachStepVariantOnceAtTheSliderCenter() {
+        // CubeCraft's three-option settings sliders show a step mark at the middle of the track natively.
+        final var program = new JsonUiProgram(List.of(Map.of("ui/ui_common.json", """
+                {"namespace":"common",
+                 "slider_step":{"type":"image","texture":"textures/ui/slider_step_background","size":[2,6],"offset":"$step_offset"},
+                 "slider_step_progress@common.slider_step":{"texture":"textures/ui/slider_step_progress"},
+                 "slider":{"type":"slider","size":[100,10],"slider_steps":3,
+                   "factory":{"name":"slider_step_factory","control_ids":{"slider_step":"@common.slider_step",
+                     "slider_step_progress":"@common.slider_step_progress"}}}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var children = program.resolve("common.slider", new Bindings()).root().getAsJsonArray("children");
+        assertEquals(2, children.size());
+        assertEquals("slider_step", children.get(0).getAsJsonObject().get("slider_step_variant").getAsString());
+        assertEquals("slider_step_progress", children.get(1).getAsJsonObject().get("slider_step_variant").getAsString());
+        for (final JsonElement child : children) {
+            assertEquals(0, child.getAsJsonObject().getAsJsonArray("offset").get(0).getAsInt());
+        }
+    }
+
+    @Test
     void acceptedPackLoadsAfterLargeNativeDefinitions() {
         // CubeCraft's UI pack added about 2,000 definitions to native's 6,500; its later files were dropped.
         final StringBuilder nativeUi = new StringBuilder("{\"namespace\":\"native\"");
