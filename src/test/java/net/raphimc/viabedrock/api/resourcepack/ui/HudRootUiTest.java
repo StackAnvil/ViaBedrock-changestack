@@ -143,6 +143,57 @@ class HudRootUiTest {
     }
 
     @Test
+    void packPanelReplacesNamedSidebarWithRowsItCreates() {
+        // Mineville's Earth HUD mounts in root_panel/chat_stack and shows its own rows for the 'earth:hud' sidebar.
+        final var nativeFiles = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[
+                  {"chat_stack":{"type":"stack_panel","bindings":[{"binding_name":"#editor_chat_offset","binding_name_override":"#offset"}],
+                    "controls":[{"chat_panel":{"type":"panel"}}]}}]}}
+                """));
+        final var accepted = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","root_panel/chat_stack":{"controls":[{"card@hud.card":{}}]},
+                 "card":{"type":"panel","visible":false,"property_bag":{"#title":""},"bindings":[
+                   {"binding_name":"#objective_sidebar_name","binding_name_override":"#title"},
+                   {"binding_type":"view","source_property_name":"(#scoreboard_sidebar_visible and (#title / 'earth:hud'))",
+                     "target_property_name":"#visible"}],
+                   "controls":[{"heads":{"type":"stack_panel","collection_name":"scoreboard_players",
+                     "factory":{"name":"player_list_factory","control_name":"hud.head"}}},
+                     {"rows":{"type":"stack_panel","collection_name":"scoreboard_players",
+                     "factory":{"name":"player_list_factory","control_name":"hud.row"},
+                     "bindings":[{"binding_name":"#scoreboard_sidebar_size","binding_type":"global","binding_name_override":"#collection_length"}]}}]},
+                 "head":{"type":"custom","renderer":"profile_image_renderer"},
+                 "row":{"type":"label","text":"#v","property_bag":{"#v":"","#t":""},"bindings":[
+                   {"binding_name":"#player_name_sidebar","binding_type":"collection","binding_collection_name":"scoreboard_players","binding_name_override":"#t"},
+                   {"binding_type":"view","source_property_name":"(#t - '~j~')","target_property_name":"#v"}]}}
+                """));
+        final var program = new JsonUiProgram(nativeFiles, List.of(accepted));
+        final var rows = List.of(new ScoreboardUi.Row("~j~No active job", 2), new ScoreboardUi.Row("~j~Miner", 1));
+        final var root = new HudRootUi(List.of(), List.of(), "", "", null, new HudRootUi.Sidebar("earth:hud", rows)).resolve(program);
+        assertNotNull(root);
+        assertEquals(List.of("No active job", "Miner"), shownLabels(root.getAsJsonObject("root")));
+        // Factory rows expand without the decoration filter, so a custom renderer row stays out of the root.
+        assertFalse(root.toString().contains("\"custom\""));
+        final var other = new HudRootUi(List.of(), List.of(), "", "", null, new HudRootUi.Sidebar("lobby", rows)).resolve(program);
+        assertTrue(other == null || shownLabels(other.getAsJsonObject("root")).isEmpty());
+    }
+
+    private static List<String> shownLabels(final JsonObject node) {
+        if (node.has("visible") && !node.get("visible").getAsBoolean()) {
+            return List.of();
+        }
+        final var result = new ArrayList<String>();
+        if (node.get("type").getAsString().equals("label")) {
+            result.add(node.get("text").getAsString());
+        }
+        if (node.has("children")) {
+            for (final var child : node.getAsJsonArray("children")) {
+                result.addAll(shownLabels(child.getAsJsonObject()));
+            }
+        }
+        return result;
+    }
+
+    @Test
     void aRestyledBarInsideTheNativeBossPanelReplacesTheJavaBar() {
         final var nativeFiles = Map.of("ui/hud_screen.json", bytes("""
                 {"namespace":"hud","root_panel":{"type":"panel","controls":[{"boss_health_grid@hud.boss_health_grid":{}}]},

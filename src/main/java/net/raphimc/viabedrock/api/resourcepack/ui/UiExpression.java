@@ -265,6 +265,10 @@ public final class UiExpression {
                     ? format(text(left), text(right))
                     : isString(left) ? new JsonPrimitive("") : isString(right) ? left : arithmetic(numeric(left) * numeric(right), left, right);
             case "/" -> {
+                if (isString(left) && isString(right) && !text(right).isEmpty()) {
+                    // Native 1.26.60 counts the divisor's non-overlapping occurrences, e.g. 'aaaa' / 'aa' = 2.
+                    yield new JsonPrimitive(occurrences(text(left), text(right)));
+                }
                 if (isString(left) || isString(right)) {
                     throw new IllegalArgumentException("Unsupported UI string division");
                 }
@@ -404,6 +408,14 @@ public final class UiExpression {
             return true;
         }
         return false;
+    }
+
+    private static int occurrences(final String text, final String part) {
+        int count = 0;
+        for (int index = text.indexOf(part); index >= 0; index = text.indexOf(part, index + part.length())) {
+            count++;
+        }
+        return count;
     }
 
 }

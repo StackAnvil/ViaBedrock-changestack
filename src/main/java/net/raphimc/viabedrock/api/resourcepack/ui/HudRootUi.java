@@ -24,9 +24,11 @@ import java.util.Map;
 public final class HudRootUi extends HudFactoryUi {
 
     public static final String BOSS_BARS = "boss_bars";
+    public static final String SIDEBAR_PLAYERS = "scoreboard_players";
     private static final int MAX_BOSS_BARS = 64;
 
     private final List<Map<String, JsonElement>> bossBars;
+    private final List<Map<String, JsonElement>> sidebarRows;
     private final UiRetainedBindings retained;
 
     public HudRootUi() {
@@ -48,8 +50,21 @@ public final class HudRootUi extends HudFactoryUi {
      */
     public HudRootUi(final List<String> bossNames, final List<Float> progress, final String title, final String subtitle,
                      final UiRetainedBindings retained) {
-        super("", "", controller(bossNames, title, subtitle));
+        this(bossNames, progress, title, subtitle, retained, null);
+    }
+
+    /**
+     * The HUD controller also publishes the sidebar objective it shows: its visibility, display name and row count as
+     * globals, and its rows as the scoreboard_players collection. Mineville's Earth HUD reads these to replace the
+     * sidebar with its own panels when the objective's name contains a marker.
+     */
+    public HudRootUi(final List<String> bossNames, final List<Float> progress, final String title, final String subtitle,
+                     final UiRetainedBindings retained, final Sidebar sidebar) {
+        super("", "", controller(bossNames, title, subtitle, sidebar));
         this.retained = retained;
+        this.sidebarRows = sidebar == null ? List.of() : sidebar.rows().stream().map(row -> Map.<String, JsonElement>of(
+                "#player_name_sidebar", new JsonPrimitive(row.name()),
+                "#player_score_sidebar", new JsonPrimitive(row.score()))).toList();
         if (progress.size() != bossNames.size()) {
             throw new IllegalArgumentException("Boss bar progress must match its names");
         }
@@ -66,7 +81,8 @@ public final class HudRootUi extends HudFactoryUi {
         this.bossBars = List.copyOf(rows);
     }
 
-    private static Map<String, JsonElement> controller(final List<String> bossNames, final String title, final String subtitle) {
+    private static Map<String, JsonElement> controller(final List<String> bossNames, final String title, final String subtitle,
+                                                       final Sidebar sidebar) {
         final JsonArray dimensions = new JsonArray();
         dimensions.add(1);
         dimensions.add(Math.min(bossNames.size(), MAX_BOSS_BARS));
@@ -79,6 +95,16 @@ public final class HudRootUi extends HudFactoryUi {
         values.put("#exp_bar_and_text_offset_y", new JsonPrimitive(0));
         values.put("#hud_title_text_string", new JsonPrimitive(title));
         values.put("#hud_subtitle_text_string", new JsonPrimitive(subtitle));
+        // The Java client keeps the HUD visible whenever these decorations are drawn.
+        values.put("#hud_visible", new JsonPrimitive(true));
+        // Outside Editor mode the chat stack has no offset. Packs mount persistent panels inside root_panel/chat_stack.
+        final JsonArray editorOffset = new JsonArray();
+        editorOffset.add(0);
+        editorOffset.add(0);
+        values.put("#editor_chat_offset", editorOffset);
+        values.put("#scoreboard_sidebar_visible", new JsonPrimitive(sidebar != null));
+        values.put("#objective_sidebar_name", new JsonPrimitive(sidebar == null ? "" : sidebar.title()));
+        values.put("#scoreboard_sidebar_size", new JsonPrimitive(sidebar == null ? 0 : sidebar.rows().size()));
         return values;
     }
 
@@ -175,22 +201,38 @@ public final class HudRootUi extends HudFactoryUi {
 
     @Override
     public boolean ownsCollection(final String name) {
-        return BOSS_BARS.equals(name);
+        return BOSS_BARS.equals(name) || SIDEBAR_PLAYERS.equals(name);
     }
 
     @Override
     public Collection collection(final String name, final Scope parent) {
-        return BOSS_BARS.equals(name) ? new Collection(this.bossBars, this.globals()) : super.collection(name, parent);
+        final List<Map<String, JsonElement>> rows = this.rows(name);
+        return rows != null ? new Collection(rows, this.globals()) : super.collection(name, parent);
     }
 
     @Override
     public Map<String, JsonElement> bindings(final Scope scope) {
-        if (scope == null || !BOSS_BARS.equals(scope.collection()) || scope.index() < 0 || scope.index() >= this.bossBars.size()) {
+        final List<Map<String, JsonElement>> rows = scope == null ? null : this.rows(scope.collection());
+        if (rows == null || scope.index() < 0 || scope.index() >= rows.size()) {
             return super.bindings(scope);
         }
         final Map<String, JsonElement> values = new HashMap<>(this.globals());
-        values.putAll(this.bossBars.get(scope.index()));
+        values.putAll(rows.get(scope.index()));
         return values;
+    }
+
+    private List<Map<String, JsonElement>> rows(final String collection) {
+        return BOSS_BARS.equals(collection) ? this.bossBars : SIDEBAR_PLAYERS.equals(collection) ? this.sidebarRows : null;
+    }
+
+    /** The sidebar objective's display name and rows in display order. */
+    public record Sidebar(String title, List<ScoreboardUi.Row> rows) {
+        public Sidebar {
+            if (rows.size() > ServerFormUi.MAX_BUTTONS) {
+                throw new IllegalArgumentException("Too many sidebar rows");
+            }
+            rows = List.copyOf(rows);
+        }
     }
 
 }

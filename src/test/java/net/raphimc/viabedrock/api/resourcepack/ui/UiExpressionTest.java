@@ -14,6 +14,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class UiExpressionTest {
 
     @Test
+    void stringDivisionCountsNonOverlappingOccurrencesLikeNative() {
+        // Native 1.26.60 HUD labels showed these values; Mineville's Earth tutorial reads its step marker this way.
+        final var values = Map.<String, JsonElement>of("#t", new JsonPrimitive("%obj%Tutorial [3/9]]x"),
+                "#a", new JsonPrimitive("aaaa"));
+        assertEquals(2, UiExpression.evaluate("(#t / ']')", values).getAsInt());
+        assertEquals(0, UiExpression.evaluate("('%.5s' * #t / ']')", values).getAsInt());
+        assertEquals(-1, UiExpression.evaluate("(1 - (#t / ']'))", values).getAsInt());
+        assertEquals(2, UiExpression.evaluate("(#a / 'aa')", values).getAsInt());
+        assertEquals(1, UiExpression.evaluate("(#a / 'aaa')", values).getAsInt());
+    }
+
+    @Test
     void nestedClosingTokensKeepTheNativeLogicalResult() {
         final var values = Map.<String, JsonElement>of("#count", new JsonPrimitive(2));
         assertEquals(new JsonPrimitive(true), UiExpression.evaluate("(((#count = 2) or (#count = 0)) * 2)", values));

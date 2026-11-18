@@ -83,6 +83,29 @@ public final class HudPackets {
         sendNativeScoreboard(user);
     }
 
+    /** The sidebar objective the HUD shows, or null when there is none or it has more rows than a HUD collection. */
+    private static HudRootUi.Sidebar hudSidebar(final UserConnection user) {
+        final ScoreboardTracker tracker = user.get(ScoreboardTracker.class);
+        final ScoreboardObjective sidebar = tracker == null ? null : tracker.sidebar();
+        if (sidebar == null) {
+            return null;
+        }
+        final var rows = sidebar.sidebarRows();
+        return rows.size() > ServerFormUi.MAX_BUTTONS ? null : new HudRootUi.Sidebar(tracker.sidebarTitle(), rows);
+    }
+
+    /** An accepted HUD can ignore the native sidebar control; Mineville presents its rows in its own panels instead. */
+    static boolean hidesSidebar(final UserConnection user) {
+        final ResourcePackStorage resources = user.get(ResourcePackStorage.class);
+        return resources != null && resources.getJsonUiProgram().ignores("hud.root_panel/sidebar");
+    }
+
+    /** HUD decorations read the sidebar too, so a sidebar change refreshes the decoration root with the scoreboard. */
+    private static void sidebarChanged(final UserConnection user) {
+        sendNativeScoreboard(user);
+        sendNativeRoot(user, true);
+    }
+
     static void sendNativeScoreboard(final UserConnection user) {
         final int context = ResourcePackStorage.nativeUiContext(user, NativeHudInputs.CHANNEL);
         if (user.getProtocolInfo().getClientState() != State.PLAY || context == 0) {
@@ -114,8 +137,9 @@ public final class HudPackets {
         final String title = titles == null ? "" : titles.title();
         final String subtitle = titles == null ? "" : titles.subtitle();
         // The frontend resolves from the retained state this resolution starts from.
-        final var inputs = NativeHudInputs.root(names, progress, title, subtitle, titles == null ? null : titles.rootBindings());
-        final var root = new HudRootUi(names, progress, title, subtitle, titles == null ? null : titles.rootBindings())
+        final HudRootUi.Sidebar sidebar = hudSidebar(user);
+        final var inputs = NativeHudInputs.root(names, progress, title, subtitle, titles == null ? null : titles.rootBindings(), sidebar);
+        final var root = new HudRootUi(names, progress, title, subtitle, titles == null ? null : titles.rootBindings(), sidebar)
                 .resolve(user.get(ResourcePackStorage.class).getJsonUiProgram());
         final String scene = root == null ? "" : root.toString();
         if (bossBars != null && !bossBars.retainRoot(scene) && onlyChanged) {
@@ -422,13 +446,13 @@ public final class HudPackets {
                     return;
                 }
             }
-            wrapper.write(Types.STRING, objectiveName); // objective name
+            wrapper.write(Types.STRING, displaySlot.equals("sidebar") && hidesSidebar(wrapper.user()) ? "" : objectiveName); // objective name
 
             if (displaySlot.equals("sidebar")) {
                 scoreboardTracker.setSidebar(objectiveName, displayName);
             }
             if (objectiveName.isEmpty()) {
-                sendNativeScoreboard(wrapper.user());
+                sidebarChanged(wrapper.user());
                 return;
             }
 
@@ -449,7 +473,7 @@ public final class HudPackets {
                     newObjective ? ObjectiveAction.ADD : ObjectiveAction.CHANGE,
                     title, displaySlot.equals("sidebar"));
             scoreboardObjective.send(BedrockProtocol.class);
-            sendNativeScoreboard(wrapper.user());
+            sidebarChanged(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_SCORE, null, wrapper -> {
             wrapper.cancel();
@@ -512,7 +536,7 @@ public final class HudPackets {
                     }
                 }
             }
-            sendNativeScoreboard(wrapper.user());
+            sidebarChanged(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_SCOREBOARD_IDENTITY, null, wrapper -> {
             wrapper.cancel();
@@ -560,7 +584,7 @@ public final class HudPackets {
                     default -> throw new IllegalStateException("Unhandled ScoreboardIdentityPacketType: " + action);
                 }
             }
-            sendNativeScoreboard(wrapper.user());
+            sidebarChanged(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_OBJECTIVE, ClientboundPackets26_3.SET_OBJECTIVE, new PacketHandlers() {
             @Override
@@ -569,7 +593,7 @@ public final class HudPackets {
                 create(Types.BYTE, (byte) ObjectiveAction.REMOVE.ordinal()); // mode
                 handler(wrapper -> {
                     wrapper.user().get(ScoreboardTracker.class).removeObjective(wrapper.get(Types.STRING, 0));
-                    sendNativeScoreboard(wrapper.user());
+                    sidebarChanged(wrapper.user());
                 });
             }
         });

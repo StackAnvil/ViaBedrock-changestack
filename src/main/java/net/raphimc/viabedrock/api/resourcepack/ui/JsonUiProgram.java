@@ -49,6 +49,8 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 public final class JsonUiProgram {
 
     public static final int MAX_NODES = 8192;
+    /** Marks a HUD decoration branch whose path definitions the selection already applied. */
+    private static final String PATHS_APPLIED = "$__decoration_paths_applied";
     /**
      * Bounds named definitions across the native UI and every accepted pack. Native 1.26.60 alone declares about 6,500,
      * and CubeCraft's UI pack adds about 2,000, so this cannot share the per-scene node limit.
@@ -249,29 +251,53 @@ public final class JsonUiProgram {
         final String declared = parts.length == 2 ? parts[1] : parts[0];
         final String base = parts.length == 2 && !declared.contains(".")
                 ? UiExpression.text(inherited.get("$__namespace")) + "." + declared : declared;
-        final JsonObject template = this.template(base, required);
+        JsonObject template = this.template(base, required);
         if (template == null && parts.length == 2) {
             return null;
         }
+        // Path definitions such as hud.root_panel/chat_stack edit this instance, as they do during expansion.
+        final String parentPath = UiExpression.text(inherited.get("$__decoration_path"));
+        final String path = parentPath.isEmpty() ? base : parentPath + "/" + parts[0];
+        final Definition instance = this.definitions.get(path);
+        if (instance != null && !instance.parent.isEmpty()) {
+            template = this.template(instance.parent, required);
+        }
+        if (instance != null) {
+            required.addAll(this.definitionPaths(path));
+        }
         final JsonObject control = template == null ? new JsonObject() : template;
         merge(control, overrides);
+        if (instance != null) {
+            merge(control, instance.value.deepCopy());
+            // The selected children already include this path definition; expansion must not restore its full array.
+            control.addProperty(PATHS_APPLIED, true);
+        }
         applyModifications(control);
         // A template grid over a collection the HUD controller supplies expands like its native grid.
         final boolean collectionGrid = "grid".equals(string(control, "type")) && control.has("grid_item_template")
                 && !control.has("collection_index") && control.has("collection_name")
                 && bindings.ownsCollection(UiExpression.text(resolveValue(control.get("collection_name"), inherited, 0)));
-        if (control.has("factory") || "factory".equals(string(control, "type"))
-                || !collectionGrid && (control.has("collection_name") || control.has("collection_index"))) {
+        // A panel whose factory creates one row per entry of an owned collection expands like that collection.
+        final JsonElement factory = control.has("factory") ? resolveValue(control.get("factory"), inherited, 0) : JsonNull.INSTANCE;
+        final boolean collectionFactory = !collectionGrid && factory.isJsonObject() && factory.getAsJsonObject().has("control_name")
+                && Set.of("panel", "stack_panel").contains(control.has("type") ? string(control, "type") : "panel")
+                && !control.has("collection_index") && control.has("collection_name")
+                && bindings.ownsCollection(UiExpression.text(resolveValue(control.get("collection_name"), inherited, 0)))
+                && this.hudPresentable(UiExpression.text(resolveValue(factory.getAsJsonObject().get("control_name"), inherited, 0)),
+                        new HashSet<>());
+        if (!collectionFactory && (control.has("factory") || "factory".equals(string(control, "type"))
+                || !collectionGrid && (control.has("collection_name") || control.has("collection_index")))) {
             return null;
         }
         final String type = control.has("type") ? string(control, "type") : "panel";
-        if (!collectionGrid && !Set.of("panel", "stack_panel", "image", "label").contains(type)) {
+        if (!collectionGrid && !collectionFactory && !Set.of("panel", "stack_panel", "image", "label").contains(type)) {
             return null;
         }
         final Map<String, JsonElement> values = new HashMap<>(inherited);
         if (template != null && base.contains(".")) {
             values.put("$__namespace", new JsonPrimitive(base.substring(0, base.indexOf('.'))));
         }
+        values.put("$__decoration_path", new JsonPrimitive(path));
         declarations(control, values);
         if (!supportedHudBindings(control, values, bindings)) {
             return null;
@@ -322,7 +348,11 @@ public final class JsonUiProgram {
                 return control;
             }
             // The client presents native boss bars itself; only an accepted change to a collection grid or to the
-            // cells it instantiates is a decoration.
+            // cells it instantiates is a decoration. A factory over an owned collection exists only in accepted packs.
+            if (collectionFactory) {
+                control.add("controls", selected);
+                return control;
+            }
             if (!collectionGrid && !type.equals("label") && !type.equals("image")
                     || control.equals(original) && !(collectionGrid && this.authoredTemplate(
                         UiExpression.text(resolveValue(control.get("grid_item_template"), values, 0)), new HashSet<>()))) {
@@ -384,6 +414,51 @@ public final class JsonUiProgram {
             referenced = true;
         }
         return referenced && expression.startsWith("(");
+    }
+
+    /**
+     * Whether a factory row template draws only the controls the HUD frontend presents. Rows expand without the
+     * decoration walk, so a row with a custom renderer, such as Mineville's player head, would reject the whole root.
+     */
+    private boolean hudPresentable(final String name, final Set<String> visited) {
+        if (!visited.add(name) || visited.size() > 64) {
+            return visited.size() <= 64;
+        }
+        final JsonObject template = this.template(name, null);
+        if (template == null) {
+            return false;
+        }
+        final String namespace = name.contains(".") ? name.substring(0, name.indexOf('.')) : "";
+        return this.hudPresentableControl(template, namespace, visited);
+    }
+
+    private boolean hudPresentableControl(final JsonObject control, final String namespace, final Set<String> visited) {
+        if (control.has("type") && !Set.of("panel", "stack_panel", "image", "label").contains(string(control, "type"))
+                || control.has("factory")) {
+            return false;
+        }
+        final JsonElement controls = control.get("controls");
+        if (controls == null || !controls.isJsonArray()) {
+            return true;
+        }
+        for (final JsonElement child : controls.getAsJsonArray()) {
+            if (!child.isJsonObject()) {
+                continue;
+            }
+            for (final var entry : child.getAsJsonObject().entrySet()) {
+                final int at = entry.getKey().indexOf('@');
+                if (at >= 0) {
+                    final String reference = entry.getKey().substring(at + 1);
+                    if (!reference.startsWith("$") && !this.hudPresentable(reference.contains(".") ? reference : namespace + "." + reference, visited)) {
+                        return false;
+                    }
+                }
+                if (entry.getValue().isJsonObject() && !this.hudPresentableControl(entry.getValue().getAsJsonObject(), namespace, visited)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**
@@ -1031,6 +1106,13 @@ public final class JsonUiProgram {
         return result.startsWith("@") ? result.substring(1) : result;
     }
 
+    /** Whether an accepted declaration, such as hud.root_panel/sidebar, sets its control ignored. */
+    public boolean ignores(final String name) {
+        final Definition definition = this.definitions.get(name);
+        return definition != null && definition.value.has("ignored")
+                && UiExpression.truth(resolveValue(definition.value.get("ignored"), this.globals, 0));
+    }
+
     /** Whether the program declares a control with this namespaced name. */
     public boolean defines(final String name) {
         return this.definitions.containsKey(name);
@@ -1261,7 +1343,7 @@ public final class JsonUiProgram {
                     final String path = ancestor.getAsString() + "/" + name;
                     instancePaths.add(path);
                     final Definition definition = JsonUiProgram.this.definitions.get(path);
-                    if (definition == null) {
+                    if (definition == null || overrides.has(PATHS_APPLIED)) {
                         continue;
                     }
                     this.requiredDefinitions.add(path);
@@ -2307,8 +2389,21 @@ public final class JsonUiProgram {
                     && propertyBag.isJsonObject() && propertyBag.getAsJsonObject().has(target)) {
                 return null;
             }
-            final JsonElement value = !"view".equals(bindingType) && sourceControl.isEmpty() && engine.containsKey(expression)
-                    ? engine.get(expression) : resolveValue(new JsonPrimitive(expression), source, 0);
+            final JsonElement value;
+            if (!"view".equals(bindingType) && sourceControl.isEmpty() && engine.containsKey(expression)) {
+                value = engine.get(expression);
+            } else {
+                try {
+                    value = resolveValue(new JsonPrimitive(expression), source, 0);
+                } catch (final IllegalArgumentException unsupported) {
+                    if (!"view".equals(bindingType)) {
+                        throw unsupported;
+                    }
+                    // A view the evaluator cannot compute keeps its target's current value. Native still draws the rest
+                    // of Mineville's HUD while its idle tutorial computes ("" * 100 / #t_total).
+                    return null;
+                }
+            }
             if (target.startsWith("#") && value != null) {
                 values.put(target, value);
                 bound.add(target);

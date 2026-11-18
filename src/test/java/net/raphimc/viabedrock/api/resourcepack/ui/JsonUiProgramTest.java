@@ -65,6 +65,19 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void anAcceptedHudThatIgnoresTheSidebarHidesTheNativeOne() {
+        // Mineville ignores root_panel/sidebar and draws the Earth sidebar rows in its own panels; native shows none.
+        final var nativeFiles = Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[{"sidebar":{"type":"panel"}}]}}
+                """.getBytes(StandardCharsets.UTF_8));
+        final var accepted = Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","root_panel/sidebar":{"ignored":true}}
+                """.getBytes(StandardCharsets.UTF_8));
+        assertTrue(new JsonUiProgram(nativeFiles, List.of(accepted)).ignores("hud.root_panel/sidebar"));
+        assertFalse(new JsonUiProgram(nativeFiles, List.of()).ignores("hud.root_panel/sidebar"));
+    }
+
+    @Test
     void acceptedPackLoadsAfterLargeNativeDefinitions() {
         // CubeCraft's UI pack added about 2,000 definitions to native's 6,500; its later files were dropped.
         final StringBuilder nativeUi = new StringBuilder("{\"namespace\":\"native\"");
