@@ -65,6 +65,24 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void relativeArrayModificationsPlaceControlsAroundTheirTarget() {
+        // Mineville inserts after hotbar_grid_frame in its HUD and replaces the pause screen's quit button.
+        final var program = new JsonUiProgram(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","root":{"type":"panel","controls":[{"a":{"type":"panel"}},{"b":{"type":"panel"}},{"c":{"type":"panel"}}]}}
+                """.getBytes(StandardCharsets.UTF_8)), List.of(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","root":{"modifications":[
+                  {"array_name":"controls","operation":"insert_after","control_name":"b","value":[{"x":{"type":"panel"}}]},
+                  {"array_name":"controls","operation":"insert_before","control_name":"a","value":[{"w":{"type":"panel"}}]},
+                  {"array_name":"controls","operation":"replace","control_name":"c","value":{"z":{"type":"panel"}}},
+                  {"array_name":"controls","operation":"insert_after","control_name":"missing","value":[{"y":{"type":"panel"}}]}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var names = new ArrayList<String>();
+        program.resolve("hud.root", new Bindings()).root().getAsJsonArray("children")
+                .forEach(child -> names.add(child.getAsJsonObject().get("name").getAsString()));
+        assertEquals(List.of("w", "a", "b", "x", "z"), names);
+    }
+
+    @Test
     void anAcceptedHudThatIgnoresTheSidebarHidesTheNativeOne() {
         // Mineville ignores root_panel/sidebar and draws the Earth sidebar rows in its own panels; native shows none.
         final var nativeFiles = Map.of("ui/hud_screen.json", """

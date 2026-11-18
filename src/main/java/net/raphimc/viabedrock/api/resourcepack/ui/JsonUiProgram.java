@@ -877,7 +877,8 @@ public final class JsonUiProgram {
                 removeModificationTarget(control, name, modification);
                 continue;
             }
-            if (!operation.equals("insert_back") && !operation.equals("insert_front")) {
+            final boolean relative = Set.of("insert_after", "insert_before", "replace").contains(operation);
+            if (!relative && !operation.equals("insert_back") && !operation.equals("insert_front")) {
                 throw new IllegalArgumentException("Unsupported UI array modification: " + operation);
             }
             final JsonArray inherited = control.has(name) ? control.getAsJsonArray(name) : new JsonArray();
@@ -886,11 +887,28 @@ public final class JsonUiProgram {
             if (inherited.size() + inserted.size() > MAX_NODES) {
                 throw new IllegalArgumentException("UI array modification exceeds limits");
             }
+            // Relative operations place the value at the first entry their control_name or where object selects.
+            final int target = relative ? modificationTarget(inherited, modification) : -1;
+            if (relative && target < 0) {
+                continue;
+            }
             final JsonArray result = new JsonArray();
             if (operation.equals("insert_front")) {
                 inserted.forEach(item -> result.add(item.deepCopy()));
             }
-            inherited.forEach(item -> result.add(item.deepCopy()));
+            for (int index = 0; index < inherited.size(); index++) {
+                if (index == target && operation.equals("insert_before")) {
+                    inserted.forEach(item -> result.add(item.deepCopy()));
+                }
+                if (index == target && operation.equals("replace")) {
+                    inserted.forEach(item -> result.add(item.deepCopy()));
+                    continue;
+                }
+                result.add(inherited.get(index).deepCopy());
+                if (index == target && operation.equals("insert_after")) {
+                    inserted.forEach(item -> result.add(item.deepCopy()));
+                }
+            }
             if (operation.equals("insert_back")) {
                 inserted.forEach(item -> result.add(item.deepCopy()));
             }
@@ -904,18 +922,26 @@ public final class JsonUiProgram {
      * identities and order. A target absent from the inherited array leaves it unchanged.
      */
     private static void removeModificationTarget(final JsonObject control, final String name, final JsonObject modification) {
+        final JsonElement array = control.get(name);
+        if (array == null || !array.isJsonArray()) {
+            modificationTarget(new JsonArray(), modification);
+            return;
+        }
+        final int index = modificationTarget(array.getAsJsonArray(), modification);
+        if (index >= 0) {
+            array.getAsJsonArray().remove(index);
+        }
+    }
+
+    /** The first entry a modification's control_name or where object selects, or -1. */
+    private static int modificationTarget(final JsonArray entries, final JsonObject modification) {
         final String controlName = string(modification, "control_name");
         final JsonElement declaredWhere = modification.get("where");
         final JsonObject where = declaredWhere != null && declaredWhere.isJsonObject() && !declaredWhere.getAsJsonObject().isEmpty()
                 ? declaredWhere.getAsJsonObject() : null;
         if (controlName.isEmpty() == (where == null)) {
-            throw new IllegalArgumentException("UI array removal needs exactly one control_name or where target");
+            throw new IllegalArgumentException("UI array modification needs exactly one control_name or where target");
         }
-        final JsonElement array = control.get(name);
-        if (array == null || !array.isJsonArray()) {
-            return;
-        }
-        final List<JsonElement> entries = array.getAsJsonArray().asList();
         for (int index = 0; index < entries.size(); index++) {
             final JsonElement candidate = entries.get(index);
             if (!candidate.isJsonObject()) {
@@ -927,10 +953,10 @@ public final class JsonUiProgram {
                     .allMatch(field -> field.getValue().equals(object.get(field.getKey())))
                     : object.size() == 1 && controlName.equals(object.keySet().iterator().next().split("@", 2)[0]);
             if (matches) {
-                array.getAsJsonArray().remove(index);
-                return;
+                return index;
             }
         }
+        return -1;
     }
 
     private static void declarations(final JsonObject control, final Map<String, JsonElement> values) {
