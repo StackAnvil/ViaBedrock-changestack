@@ -191,7 +191,7 @@ public final class NativePlayerRecipeState extends StoredObject {
 
     /** Invoked on the same inventory tick after source and retained-collection updates. */
     private void publish() {
-        if (!this.actionsEnabled() || this.publicationFailed || !this.model.collections().ready()) {
+        if (!this.actionsEnabled() || this.publicationFailed || !this.model.collections().settled()) {
             return;
         }
         final var inventory = this.user().get(InventoryTracker.class);

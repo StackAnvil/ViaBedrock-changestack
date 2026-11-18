@@ -125,6 +125,14 @@ public final class CreativeInventoryModel {
         return this.phase > POPULATION_ORDER.size();
     }
 
+    /**
+     * Native never populates combined totals below eight, and the player screen still opens over those placeholder
+     * rows. Population otherwise completes before the screen presents the collections.
+     */
+    public boolean settled() {
+        return this.ready() || this.totalEntries < 8;
+    }
+
     /** A direct model notification refreshes a collection without advancing population or consuming dirty tabs. */
     public void refresh(final View view, final boolean grouping, final boolean filtering, final boolean resetExpansion) {
         final Collection collection = this.collections.get(view);

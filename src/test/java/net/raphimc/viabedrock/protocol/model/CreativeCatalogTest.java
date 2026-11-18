@@ -297,12 +297,15 @@ class CreativeCatalogTest {
             assertEquals(frame == 0, small.tick(5, true, false));
         }
         assertFalse(small.ready());
+        // Lifeboat sends such a catalog; the player screen still opens over the pending rows.
+        assertTrue(small.settled());
         assertEquals(3, small.entries(CreativeInventoryModel.View.SEARCH).size());
         assertTrue(small.entries(CreativeInventoryModel.View.SEARCH).stream().allMatch(row -> row.item().isEmpty()));
         final var model = playerModel(playerCatalog(11));
         for (int frame = 0; frame < 6; frame++) {
             model.tick(6, true, false);
         }
+        assertFalse(model.settled());
         assertEquals(11, model.entries(CreativeInventoryModel.View.SEARCH).stream().filter(row -> !row.item().isEmpty()).count());
         assertEquals(1, model.entries(CreativeInventoryModel.View.CONSTRUCTION).stream().filter(row -> !row.item().isEmpty()).count());
         assertTrue(model.entries(CreativeInventoryModel.View.NATURE).stream().allMatch(row -> row.item().isEmpty()));
