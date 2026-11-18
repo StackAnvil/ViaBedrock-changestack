@@ -358,9 +358,15 @@ class PlayerRecipeModelTest {
         assertNull(recipes.playerRecipePreview(new BedrockItem(IDENTIFIER + 1), owner));
         assertNotNull(recipes.playerRecipePreview(new BedrockItem(IDENTIFIER + 2), owner));
 
+        // Native tab visibility ignores the craftable-only filter.
         user.get(InventoryOptionsStorage.class).applyInventory(new InventoryOptions(5, 0, true, 2, 2), false);
         f.state.tick();
-        assertEquals(List.of(0, 0, 1, 0), ((PlayerInventoryUi.State) state.invoke(snapshot.invoke(f.state, 0L))).categoryCounts());
+        assertEquals(List.of(1, 1, 1, 0), ((PlayerInventoryUi.State) state.invoke(snapshot.invoke(f.state, 0L))).categoryCounts());
+        // Without recipesUnlock native shows every category tab, including ones without an unlocked recipe.
+        when(user.get(GameRulesStorage.class).getGameRule("recipesUnlock")).thenReturn(false);
+        f.state.tick();
+        assertTrue(((PlayerInventoryUi.State) state.invoke(snapshot.invoke(f.state, 0L))).categoryCounts().stream().allMatch(count -> count > 0));
+        when(user.get(GameRulesStorage.class).getGameRule("recipesUnlock")).thenReturn(true);
         user.get(InventoryOptionsStorage.class).applyInventory(new InventoryOptions(5, 0, false, 2, 2), false);
         f.context.abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Instabuild, true);
         f.state.tick();

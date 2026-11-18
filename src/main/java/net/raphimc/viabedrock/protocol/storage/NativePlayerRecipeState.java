@@ -578,14 +578,18 @@ public final class NativePlayerRecipeState extends StoredObject {
         final var resources = this.user().get(ResourcePackStorage.class);
         final var catalog = items.creativeCatalog();
         final boolean creative = GameTypeRewriter.isCreativeMode(this.inputs.gameType, this.inputs.levelGameType);
-        final boolean allSurvivalRecipes = !creative && !this.preferences.filtering();
+        // Native 1.26.60.5 tab callbacks (0x145030b20 and siblings) show every recipe category unless the recipesUnlock
+        // game rule (rule 4, read into the controller at 0x13b8) applies to a non-Creative player. Then a tab needs an
+        // unlocked recipe in its category. The craftable-only filter never hides a tab.
+        final var rules = this.user().get(GameRulesStorage.class);
+        final boolean unlockGated = !creative && rules != null && Boolean.TRUE.equals(rules.getGameRule("recipesUnlock"));
         final boolean instabuild = this.user().get(EntityTracker.class).getClientPlayer().abilities().getBooleanValue(AbilitiesIndex.Instabuild);
         final List<String> tabContexts = this.context.recipeTags(recipes);
         final var counts = new ArrayList<Integer>();
         for (final var view : List.of(CreativeInventoryModel.View.CONSTRUCTION, CreativeInventoryModel.View.EQUIPMENT,
                 CreativeInventoryModel.View.ITEMS, CreativeInventoryModel.View.NATURE)) {
             this.model.refresh(view, false);
-            if (allSurvivalRecipes) {
+            if (unlockGated) {
                 // A tab can contain unlocked workbench recipes even while the personal grid cannot show/craft them.
                 // Row eligibility and request admission retain their actual grid and source checks.
                 counts.add(Math.toIntExact(this.model.collections().entries(view).stream()
@@ -595,7 +599,8 @@ public final class NativePlayerRecipeState extends StoredObject {
                                 && recipes.isOutputUnlocked(output, tabContexts))
                         .count()));
             } else {
-                counts.add(this.model.collections().collection(view).snapshot().eligibleCount());
+                // An ungated tab is always shown, even when its category is empty.
+                counts.add(Math.max(1, this.model.collections().entries(view).size()));
             }
         }
         final int tab = this.preferences.leftTab();
