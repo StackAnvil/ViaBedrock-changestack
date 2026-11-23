@@ -64,7 +64,8 @@ public class BedrockPackDownloader {
         connection.setDoInput(true);
         connection.setDoOutput(false);
         connection.setInstanceFollowRedirects(true);
-        connection.setRequestProperty("Accept-Encoding", "gzip, deflate");
+        // HttpURLConnection does not decode gzip, and a ZIP archive gains little from it.
+        connection.setRequestProperty("Accept-Encoding", "identity");
         connection.setRequestProperty("Accept", "*/*");
         connection.setRequestProperty("User-Agent", "libhttpclient/1.0.0.0");
         connection.setRequestProperty("Cache-Control", "no-cache");

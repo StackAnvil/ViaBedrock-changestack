@@ -198,8 +198,6 @@ public abstract class Content {
 
     public static class LazyImage {
 
-        private static final long MAX_PIXELS = 4096L * 4096;
-
         private final byte[] bytes;
         private final String format;
         private BufferedImage image;
@@ -226,9 +224,7 @@ public abstract class Content {
                         // A few compressed bytes can declare dimensions that need gigabytes once decoded.
                         final int width = reader.getWidth(0);
                         final int height = reader.getHeight(0);
-                        if ((long) width * height > MAX_PIXELS) {
-                            throw new IllegalArgumentException("Image dimensions " + width + "x" + height + " exceed the decoding limit");
-                        }
+                        ImageDecodingLimit.require(width, height);
                         this.image = reader.read(0);
                     } finally {
                         reader.dispose();

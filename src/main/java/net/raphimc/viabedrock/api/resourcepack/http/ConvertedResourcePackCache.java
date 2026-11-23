@@ -41,13 +41,11 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.FileTime;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -141,6 +139,11 @@ public class ConvertedResourcePackCache {
     synchronized CompletableFuture<Pack> prepare(final String key, final ResourcePackStorage storage) {
         final Pack cached = this.completed.get(key);
         if (cached != null) {
+            if (cached.path() != null) {
+                // A memory hit is a use too; otherwise a popular archive is the first to leave the disk after memory.
+                touch(this.directory.resolve(key + ConverterDataManifest.SUFFIX));
+                touch(cached.path());
+            }
             return CompletableFuture.completedFuture(cached);
         }
         final CompletableFuture<Pack> existing = this.pending.get(key);
@@ -213,8 +216,8 @@ public class ConvertedResourcePackCache {
                     if (Files.isRegularFile(cachedPath)) {
                         final Pack pack = describe(cachedPath, cached.converterData());
                         if (pack.sha1().equals(cached.sha1())) {
-                            touch(index);
-                            touch(cachedPath);
+                            FileSystemUtil.touch(index);
+                            FileSystemUtil.touch(cachedPath);
                             return pack;
                         }
                     }
@@ -258,32 +261,13 @@ public class ConvertedResourcePackCache {
         synchronized (this) {
             this.completed.values().forEach(pack -> retained.add(pack.path()));
         }
-        final long recent = System.currentTimeMillis() - RECENT_USE_MILLIS;
         try (var paths = Files.list(this.directory)) {
-            final List<DiskEntry> entries = paths.filter(path -> {
+            FileSystemUtil.evictLeastRecentlyUsed(paths.filter(path -> {
                 final String name = path.getFileName().toString();
                 return name.endsWith(".zip") || name.endsWith(ConverterDataManifest.SUFFIX);
-            }).map(DiskEntry::of).sorted(Comparator.comparingLong(DiskEntry::modified)).toList();
-            long bytes = entries.stream().mapToLong(DiskEntry::bytes).sum();
-            for (final DiskEntry entry : entries) {
-                if (bytes <= this.maxDiskBytes) {
-                    break;
-                }
-                if (entry.modified() < recent && !retained.contains(entry.path())) {
-                    Files.deleteIfExists(entry.path());
-                    bytes -= entry.bytes();
-                }
-            }
+            }).toList(), this.maxDiskBytes, retained, System.currentTimeMillis() - RECENT_USE_MILLIS);
         } catch (final IOException | RuntimeException unavailable) {
             // Eviction cannot fail a completed conversion.
-        }
-    }
-
-    private static void touch(final Path path) {
-        try {
-            Files.setLastModifiedTime(path, FileTime.fromMillis(System.currentTimeMillis()));
-        } catch (final IOException readOnly) {
-            // A read-only cache still serves its verified archive.
         }
     }
 
@@ -413,17 +397,6 @@ public class ConvertedResourcePackCache {
             return MessageDigest.getInstance(algorithm);
         } catch (final NoSuchAlgorithmException e) {
             throw new IllegalStateException(algorithm + " is not available", e);
-        }
-    }
-
-    private record DiskEntry(Path path, long bytes, long modified) {
-
-        private static DiskEntry of(final Path path) {
-            try {
-                return new DiskEntry(path, Files.size(path), Files.getLastModifiedTime(path).toMillis());
-            } catch (final IOException missing) {
-                return new DiskEntry(path, 0, Long.MAX_VALUE);
-            }
         }
     }
 

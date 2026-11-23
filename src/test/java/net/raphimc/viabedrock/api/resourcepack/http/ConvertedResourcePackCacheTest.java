@@ -645,6 +645,40 @@ class ConvertedResourcePackCacheTest {
         }
     }
 
+    @Test
+    void memoryHitsKeepAnArchiveOnDiskAfterItLeavesMemory() throws Exception {
+        final AtomicInteger conversions = new AtomicInteger();
+        final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, storage -> {
+            final InMemoryContent content = new InMemoryContent();
+            final byte[] data = new byte[4096];
+            new Random(conversions.incrementAndGet()).nextBytes(data);
+            content.put("data", data);
+            return content;
+        }, 1, Long.MAX_VALUE);
+        cache.maxDiskBytes = 1;
+        try {
+            final var sources = java.util.stream.IntStream.range(0, 3)
+                    .mapToObj(index -> new ResourcePackStorage(List.of(pack(UUID.randomUUID(), new byte[]{(byte) index}))))
+                    .toList();
+            final Path popular = cache.prepare(sources.get(0)).join().path();
+            try (var paths = Files.list(this.directory)) {
+                for (final Path path : paths.toList()) {
+                    Files.setLastModifiedTime(path, FileTime.fromMillis(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(2)));
+                }
+            }
+            // A join served from memory uses the archive now, although its files were written two hours ago.
+            cache.prepare(sources.get(0)).join();
+            cache.prepare(sources.get(1)).join();
+            cache.prepare(sources.get(2)).join();
+
+            assertTrue(Files.isRegularFile(popular), "a pack used from memory a moment ago must stay on disk");
+            cache.prepare(sources.get(0)).join();
+            assertEquals(3, conversions.get(), "the next join reads the archive from disk instead of converting again");
+        } finally {
+            cache.stop();
+        }
+    }
+
     private static ResourcePack pack(final UUID id, final byte[] data) {
         final InMemoryContent content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + id + "\",\"version\":\"1.0.0\",\"name\":\"test\"}}");

@@ -121,6 +121,31 @@ class ModelResourceAssetsTest {
     }
 
     @Test
+    void omitsAttachableModelsWhoseFittedScaleOverflowsAndKeepsTheJavaItemModel() throws ReflectiveOperationException {
+        final String identifier = "example:wings";
+        final ResourcePack pack = pack(identifier, true);
+        pack.content().put("textures/omitted.png", pack.content().get("textures/present.png"));
+        final JsonObject source = pack.content().getJson("models/entity/test.json");
+        final var size = source.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones").get(0).getAsJsonObject()
+                .getAsJsonArray("cubes").get(0).getAsJsonObject().getAsJsonArray("size");
+        size.set(0, new JsonPrimitive(3e38));
+        size.set(2, new JsonPrimitive(3e38));
+        pack.content().putJson("models/entity/test.json", source);
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack));
+
+        final Content result = convert(storage, new CustomAttachableResourceRewriter());
+
+        assertFalse(storage.getConverterData().containsKey("ca_" + identifier + "_default"));
+        for (final String path : result.getFilesDeep("assets/viabedrock/models/", ".json")) {
+            assertFalse(result.getString(path).contains("Infinity"), path);
+        }
+        storage.setLoadedOnJavaClient();
+        final var item = new StructuredItem(312, 1, components());
+        CustomAttachableResourceRewriter.applyItemModel(storage, identifier, item);
+        assertNull(item.dataContainer().get(StructuredDataKey.ITEM_MODEL));
+    }
+
+    @Test
     void givesDistinctGeometriesSeparateParents() {
         final ResourcePack pack = pack("example:actor", false);
         final JsonObject source = pack.content().getJson("models/entity/test.json");

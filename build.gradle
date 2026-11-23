@@ -272,6 +272,7 @@ sourceSets {
 
 tasks.named("compileUiImageGeneratorJava") {
     source("src/main/java/net/raphimc/viabedrock/api/resourcepack/content/TgaImage.java",
+            "src/main/java/net/raphimc/viabedrock/api/resourcepack/content/ImageDecodingLimit.java",
             "src/main/java/net/raphimc/viabedrock/api/resourcepack/content/PreparedUiImages.java",
             "src/main/java/net/raphimc/viabedrock/api/resourcepack/ui/UiTextureLimits.java")
 }

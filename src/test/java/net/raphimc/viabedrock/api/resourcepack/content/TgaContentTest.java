@@ -88,6 +88,16 @@ class TgaContentTest {
         assertThrows(IllegalArgumentException.class, texture::getImage);
     }
 
+    @Test
+    void rejectsTheLargestTgaDimensionsBeforeAllocatingPixels() {
+        final InMemoryContent content = new InMemoryContent();
+        content.put("textures/entity/example.tga", tga(65535, 65535, 32, 0x28, 10, 0xFF, 0, 0, 255, 255));
+
+        final IllegalArgumentException rejected = assertThrows(IllegalArgumentException.class,
+                content.getShortnameImage("textures/entity/example")::getImage);
+        assertEquals("Image dimensions 65535x65535 exceed the decoding limit", rejected.getMessage());
+    }
+
     private static byte[] tga(final int width, final int height, final int bitsPerPixel,
                               final int imageDescriptor, final int imageType, final int... pixels) {
         final byte[] bytes = new byte[18 + pixels.length];

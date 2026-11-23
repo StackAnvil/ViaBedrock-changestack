@@ -14,7 +14,6 @@ import java.awt.image.BufferedImage;
 final class TgaImage {
 
     private static final int HEADER_SIZE = 18;
-    private static final int MAX_PIXELS = 4096 * 4096;
 
     private TgaImage() {
     }
@@ -35,10 +34,12 @@ final class TgaImage {
         final int width = word(data, 12);
         final int height = word(data, 14);
         final int bitsPerPixel = unsigned(data[16]);
-        if (width == 0 || height == 0 || (long) width * height > MAX_PIXELS
+        if (width == 0 || height == 0
             || !(indexed ? bitsPerPixel == 8 || bitsPerPixel == 16 : supportedDepth(bitsPerPixel, grey))) {
             throw new IllegalArgumentException("Unsupported TGA dimensions or pixel depth");
         }
+        // A few run-length packets can declare the largest 65535 x 65535 image.
+        ImageDecodingLimit.require(width, height);
         final int descriptor = unsigned(data[17]);
         if ((descriptor & 0xC0) != 0) {
             throw new IllegalArgumentException("Unsupported TGA interleaving");

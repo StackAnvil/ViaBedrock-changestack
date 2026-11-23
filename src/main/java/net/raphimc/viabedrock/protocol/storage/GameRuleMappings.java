@@ -34,10 +34,10 @@ final class GameRuleMappings {
             Map.entry("doimmediaterespawn", "immediate_respawn"),
             Map.entry("keepinventory", "keep_inventory"),
             Map.entry("dolimitedcrafting", "limited_crafting"),
-            Map.entry("locatorbar", "locator_bar"),
             Map.entry("mobgriefing", "mob_griefing"),
             Map.entry("naturalregeneration", "natural_health_regeneration"),
             Map.entry("playerssleepingpercentage", "players_sleeping_percentage"),
+            Map.entry("playerwaypoints", "locator_bar"),
             Map.entry("projectilescanbreakblocks", "projectiles_can_break_blocks"),
             Map.entry("pvp", "pvp"),
             Map.entry("randomtickspeed", "random_tick_speed"),
@@ -48,14 +48,26 @@ final class GameRuleMappings {
             Map.entry("tntexplosiondropdecay", "tnt_explosion_drop_decay")
     );
 
+    // Bedrock 1.26.60.5 registers playerWaypoints as an int rule that accepts only 0 (off) and 1 (on).
+    // It replaced the legacy locatorBar boolean, which the game rule registry migrates on load.
+    private static final String PLAYER_WAYPOINTS = "playerwaypoints";
+
     private static final Map<String, String> JAVA_TO_BEDROCK = BEDROCK_TO_JAVA.entrySet().stream()
             .collect(java.util.stream.Collectors.toUnmodifiableMap(entry -> "minecraft:" + entry.getValue(), Map.Entry::getKey));
 
     static Map<String, String> toJavaValues(final Collection<GameRule> gameRules) {
         final Map<String, String> values = new HashMap<>();
         for (GameRule rule : gameRules) {
-            final String javaName = BEDROCK_TO_JAVA.get(rule.name().toLowerCase(Locale.ROOT));
-            if (javaName != null && rule.editable() && (rule.value() instanceof Boolean || rule.value() instanceof Integer)) {
+            final String bedrockName = rule.name().toLowerCase(Locale.ROOT);
+            final String javaName = BEDROCK_TO_JAVA.get(bedrockName);
+            if (javaName == null || !rule.editable()) {
+                continue;
+            }
+            if (bedrockName.equals(PLAYER_WAYPOINTS)) {
+                if (rule.value() instanceof Integer enabled && (enabled == 0 || enabled == 1)) {
+                    values.put("minecraft:" + javaName, Boolean.toString(enabled == 1));
+                }
+            } else if (rule.value() instanceof Boolean || rule.value() instanceof Integer) {
                 values.put("minecraft:" + javaName, rule.value().toString());
             }
         }
@@ -65,7 +77,16 @@ final class GameRuleMappings {
     static String command(final Map<String, GameRule> gameRules, final String javaName, final String value) {
         final String bedrockName = JAVA_TO_BEDROCK.get(javaName);
         final GameRule rule = gameRules.get(bedrockName);
-        if (rule == null || !rule.editable() || !validValue(rule.value(), value)) {
+        if (rule == null || !rule.editable()) {
+            return null;
+        }
+        if (PLAYER_WAYPOINTS.equals(bedrockName)) {
+            if (!(rule.value() instanceof Integer) || !validValue(Boolean.FALSE, value)) {
+                return null;
+            }
+            return "/gamerule " + rule.name() + " " + ("true".equals(value) ? 1 : 0);
+        }
+        if (!validValue(rule.value(), value)) {
             return null;
         }
         return "/gamerule " + rule.name() + " " + value;

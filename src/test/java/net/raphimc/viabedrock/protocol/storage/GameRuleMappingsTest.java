@@ -45,4 +45,18 @@ class GameRuleMappingsTest {
                 "minecraft:advance_time", "false"));
     }
 
+    @Test
+    void playerWaypointsIntRuleBacksTheJavaLocatorBarSwitch() {
+        assertEquals(Map.of("minecraft:locator_bar", "false"),
+                GameRuleMappings.toJavaValues(List.of(new GameRule("playerWaypoints", true, 0), new GameRule("locatorBar", true, true))));
+        assertEquals(Map.of("minecraft:locator_bar", "true"),
+                GameRuleMappings.toJavaValues(List.of(new GameRule("playerWaypoints", true, 1))));
+        assertEquals(Map.of(), GameRuleMappings.toJavaValues(List.of(new GameRule("playerWaypoints", true, 2))));
+
+        final Map<String, GameRule> rules = Map.of("playerwaypoints", new GameRule("playerWaypoints", true, 1));
+        assertEquals("/gamerule playerWaypoints 0", GameRuleMappings.command(rules, "minecraft:locator_bar", "false"));
+        assertEquals("/gamerule playerWaypoints 1", GameRuleMappings.command(rules, "minecraft:locator_bar", "true"));
+        assertNull(GameRuleMappings.command(rules, "minecraft:locator_bar", "1"));
+    }
+
 }

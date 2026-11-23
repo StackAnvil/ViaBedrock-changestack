@@ -41,6 +41,7 @@ import net.raphimc.viabedrock.api.model.ActorMotionCommand;
 import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
+import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
@@ -100,6 +101,22 @@ public final class EntityPackets {
     static Position3f mergePosition(final Position3f current, final boolean hasX, final float x,
                                     final boolean hasY, final float y, final boolean hasZ, final float z) {
         return new Position3f(hasX ? x : current.x(), hasY ? y : current.y(), hasZ ? z : current.z());
+    }
+
+    private static void sendServerVehiclePosition(final PacketWrapper wrapper, final EntityTracker entityTracker, final Entity vehicle) {
+        final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+        // The add-on stops simulating server-moved mounts and applies their entity moves, so it needs no correction.
+        if (channels != null && channels.hasChannel(VehiclePredictionContext.CHANNEL)
+                || !ClientPlayerPackets.isServerMovedVehicle(entityTracker, entityTracker.getClientPlayer(), vehicle)) {
+            return;
+        }
+        final PacketWrapper moveVehicle = PacketWrapper.create(ClientboundPackets26_3.MOVE_VEHICLE, wrapper.user());
+        moveVehicle.write(Types.DOUBLE, (double) vehicle.position().x()); // x
+        moveVehicle.write(Types.DOUBLE, (double) vehicle.javaPosition().y()); // y
+        moveVehicle.write(Types.DOUBLE, (double) vehicle.position().z()); // z
+        moveVehicle.write(Types.FLOAT, vehicle.javaRotation().y()); // yaw
+        moveVehicle.write(Types.FLOAT, vehicle.javaRotation().x()); // pitch
+        moveVehicle.send(BedrockProtocol.class);
     }
 
     private static void sendAnimation(final UserConnection user,
@@ -320,6 +337,7 @@ public final class EntityPackets {
             wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
 
             PacketFactory.sendJavaRotateHead(wrapper.user(), entity);
+            sendServerVehiclePosition(wrapper, entityTracker, entity);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.MOVE_ENTITY_DELTA, ClientboundPackets26_3.ENTITY_POSITION_SYNC, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
@@ -405,6 +423,7 @@ public final class EntityPackets {
             wrapper.write(Types.FLOAT, entity.javaRotation().y()); // yaw
             wrapper.write(Types.FLOAT, entity.javaRotation().x()); // pitch
             wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
+            sendServerVehiclePosition(wrapper, entityTracker, entity);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_MOTION, ClientboundPackets26_3.SET_ENTITY_MOTION, wrapper -> {
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id

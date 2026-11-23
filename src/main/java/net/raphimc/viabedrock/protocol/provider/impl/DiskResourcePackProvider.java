@@ -29,9 +29,27 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
 
 public class DiskResourcePackProvider extends ResourcePackProvider {
+
+    // Keep about eight of the largest recorded server packs, about 65 MB each, in both the source and key layouts.
+    private static final long MAX_DISK_BYTES = 1L << 30;
+
+    private final Supplier<Path> folder;
+    long maxDiskBytes = MAX_DISK_BYTES;
+
+    public DiskResourcePackProvider() {
+        this(() -> ViaBedrock.getPlatform().getServerPacksFolder().toPath());
+    }
+
+    DiskResourcePackProvider(final Supplier<Path> folder) {
+        this.folder = folder;
+    }
 
     @Override
     public boolean has(final ResourcePack.Key key, final String contentIdentity) {
@@ -43,22 +61,50 @@ public class DiskResourcePackProvider extends ResourcePackProvider {
         if (!this.has(key, contentIdentity)) {
             throw new IOException("Resource pack not found");
         }
-        return new ResourcePack(new ZipContent(Files.readAllBytes(this.getPath(key, contentIdentity))));
+        return read(this.getPath(key, contentIdentity));
     }
 
     @Override
     public ResourcePack loadAny(final ResourcePack.Key key) throws IOException {
-        return new ResourcePack(new ZipContent(Files.readAllBytes(this.getLegacyPath(key))));
+        return read(this.getLegacyPath(key));
     }
 
     @Override
     public void save(final ResourcePack resourcePack, final String contentIdentity) throws IOException {
         final byte[] bytes = resourcePack.content().toZip();
+        final List<Path> written = new ArrayList<>(2);
         if (contentIdentity != null) {
             Files.createDirectories(this.getSourcePath());
-            FileSystemUtil.writeAtomically(this.getPath(resourcePack.key(), contentIdentity), bytes);
+            written.add(this.getPath(resourcePack.key(), contentIdentity));
         }
-        FileSystemUtil.writeAtomically(this.getLegacyPath(resourcePack.key()), bytes);
+        written.add(this.getLegacyPath(resourcePack.key()));
+        for (final Path path : written) {
+            FileSystemUtil.writeAtomically(path, bytes);
+        }
+        this.evict(Set.copyOf(written));
+    }
+
+    private static ResourcePack read(final Path path) throws IOException {
+        final ResourcePack pack = new ResourcePack(new ZipContent(Files.readAllBytes(path)));
+        FileSystemUtil.touch(path);
+        return pack;
+    }
+
+    /** Removes the least recently used archives of both layouts above the disk budget, keeping the archives just written. */
+    private void evict(final Set<Path> written) {
+        final List<Path> archives = new ArrayList<>();
+        for (final Path directory : List.of(this.folder.get(), this.getSourcePath())) {
+            if (!Files.isDirectory(directory)) {
+                continue;
+            }
+            try (var paths = Files.list(directory)) {
+                paths.filter(path -> path.getFileName().toString().endsWith(".mcpack") && Files.isRegularFile(path)).forEach(archives::add);
+            } catch (final IOException | RuntimeException unavailable) {
+                return;
+            }
+        }
+        // Loaded packs stay in memory, so an evicted archive only costs another download on a later join.
+        FileSystemUtil.evictLeastRecentlyUsed(archives, this.maxDiskBytes, written, Long.MAX_VALUE);
     }
 
     private Path getPath(final ResourcePack.Key key, final String contentIdentity) {
@@ -74,11 +120,11 @@ public class DiskResourcePackProvider extends ResourcePackProvider {
     }
 
     private Path getSourcePath() {
-        return ViaBedrock.getPlatform().getServerPacksFolder().toPath().resolve("source");
+        return this.folder.get().resolve("source");
     }
 
     private Path getLegacyPath(final ResourcePack.Key key) {
-        final Path basePath = ViaBedrock.getPlatform().getServerPacksFolder().toPath();
+        final Path basePath = this.folder.get();
         final Path resolvedPath = basePath.resolve(key.toString() + ".mcpack").normalize();
         if (!resolvedPath.startsWith(basePath)) {
             throw new IllegalArgumentException("Path traversal attempt: " + key);

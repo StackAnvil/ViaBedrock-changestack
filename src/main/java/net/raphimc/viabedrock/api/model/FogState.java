@@ -122,19 +122,6 @@ public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String
         defaults = immutableDistances(defaults);
     }
 
-    /** Native stack precedence applies independently to each medium, not to individual fields. */
-    public Distance resolve(final String medium, final String biome) {
-        for (int i = this.layers.size() - 1; i >= 0; i--) {
-            final Distance distance = this.layers.get(i).distances.get(medium);
-            if (distance != null) {
-                return distance;
-            }
-        }
-        final Layer layer = biome == null ? null : this.biomes.get(Key.namespaced(biome));
-        final Distance distance = layer == null ? null : layer.distances.get(medium);
-        return distance == null ? this.defaults.get(medium) : distance;
-    }
-
     private static Map<String, Distance> immutableDistances(final Map<String, Distance> distances) {
         if (distances.size() > MAX_SETTINGS) {
             throw new IllegalArgumentException("Too many fog settings");

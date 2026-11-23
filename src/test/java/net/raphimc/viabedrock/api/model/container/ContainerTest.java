@@ -10,7 +10,14 @@
 package net.raphimc.viabedrock.api.model.container;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.api.model.container.block.AnvilContainer;
+import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
+import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
+import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
+import net.raphimc.viabedrock.api.model.container.block.GrindstoneContainer;
+import net.raphimc.viabedrock.api.model.container.block.SmithingContainer;
+import net.raphimc.viabedrock.api.model.container.block.StonecutterContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -25,6 +32,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -174,6 +182,22 @@ class ContainerTest {
         final EnchantmentContainer enchantment = new EnchantmentContainer(user, (byte) 3, null, null);
         assertEquals(14, ((Container) enchantment).resolveJavaSlot(tracker, (short) 0).bedrockSlot());
         assertEquals(15, ((Container) enchantment).resolveJavaSlot(tracker, (short) 1).bedrockSlot());
+    }
+
+    @Test
+    void storageSlotsReportTheBedrockSlotOfEachMenuItem() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
+                (proxy, method, args) -> null);
+        assertArrayEquals(new int[]{50, 32, 33, 34, 35, 36, 37, 38, 39, 40},
+                new CraftingTableContainer(user, (byte) 2, null, null).storageSlots());
+        assertArrayEquals(new int[]{3, 50}, new StonecutterContainer(user, (byte) 2, null, null).storageSlots());
+        assertArrayEquals(new int[]{16, 17, 50}, new GrindstoneContainer(user, (byte) 2, null, null).storageSlots());
+        assertArrayEquals(new int[]{1, 2, 50}, new AnvilContainer(user, (byte) 2, null, null).storageSlots());
+        assertArrayEquals(new int[]{53, 51, 52, 50}, new SmithingContainer(user, (byte) 2, null, null).storageSlots());
+        assertArrayEquals(new int[]{14, 15}, new EnchantmentContainer(user, (byte) 2, null, null).storageSlots());
+        assertArrayEquals(new int[]{0, 1, 2}, new FurnaceContainer(user, (byte) 2, null, null).storageSlots());
+        assertArrayEquals(new int[]{0, 1, 2, 3, 4}, new BrewingStandContainer(user, (byte) 2, null, null).storageSlots());
     }
 
     @Test

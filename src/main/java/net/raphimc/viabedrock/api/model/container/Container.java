@@ -1346,11 +1346,24 @@ public abstract class Container {
         // Item stack requests address a slot with one byte. Larger containers store every slot at its own index.
         for (int slot = 0; slot < Math.max(this.items.length, 256); slot++) {
             final int index = this.itemIndex(slot);
-            if (index >= 0 && index < slots.length && slots[index] < 0) {
+            if (index >= 0 && index < slots.length && slots[index] < 0 && this.namesSlot(slot)) {
                 slots[index] = slot;
             }
         }
         return slots;
+    }
+
+    /**
+     * Some menus also map unnamed numbers onto their storage: the crafting table reads Java slots 1 to 9 as its
+     * grid. Only a slot with a container name is a Bedrock slot that responses and updates can report.
+     */
+    private boolean namesSlot(final int slot) {
+        try {
+            this.getFullContainerName(slot);
+            return true;
+        } catch (final IllegalArgumentException exception) {
+            return false;
+        }
     }
 
     /**

@@ -292,6 +292,48 @@ class EntityMetadataRewriterTest {
     }
 
     @Test
+    void hitVehiclesWobbleWithNativeHurtDirectionAndLostIntegrity() throws Exception {
+        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
+        field.setAccessible(true);
+        final Object previous = field.get(BedrockProtocol.MAPPINGS);
+        final List<String> fields = List.of(EntityDataFields.HURT, EntityDataFields.HURTDIR, EntityDataFields.DAMAGE);
+        try {
+            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_3.MINECART, fields, EntityTypes26_3.OAK_BOAT, fields,
+                    EntityTypes26_3.ARMOR_STAND, fields));
+            final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                    new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+            for (final var type : List.of(EntityTypes26_3.MINECART, EntityTypes26_3.OAK_BOAT)) {
+                final Entity vehicle = new Entity(user, 1, 1, type.identifier(), 1, null, type);
+                final List<EntityData> translated = new ArrayList<>();
+                EntityMetadataRewriter.rewrite(user, vehicle, ActorDataIds.HURT,
+                        new EntityData(ActorDataIds.HURT.getValue(), EntityDataTypesBedrock.INT, 10), translated);
+                EntityMetadataRewriter.rewrite(user, vehicle, ActorDataIds.HURT_DIR,
+                        new EntityData(ActorDataIds.HURT_DIR.getValue(), EntityDataTypesBedrock.INT, -1), translated);
+                EntityMetadataRewriter.rewrite(user, vehicle, ActorDataIds.STRUCTURAL_INTEGRITY,
+                        new EntityData(ActorDataIds.STRUCTURAL_INTEGRITY.getValue(), EntityDataTypesBedrock.INT, 30), translated);
+                EntityMetadataRewriter.rewrite(user, vehicle, ActorDataIds.STRUCTURAL_INTEGRITY,
+                        new EntityData(ActorDataIds.STRUCTURAL_INTEGRITY.getValue(), EntityDataTypesBedrock.INT, 45), translated);
+
+                assertEquals(List.of(0, 1, 2, 2), translated.stream().map(EntityData::id).toList());
+                assertEquals(VersionedTypes.V26_3.entityDataTypes().varIntType, translated.get(0).dataType());
+                assertEquals(10, (int) translated.get(0).value());
+                assertEquals(-1, (int) translated.get(1).value());
+                assertEquals(VersionedTypes.V26_3.entityDataTypes().floatType, translated.get(2).dataType());
+                assertEquals(10F, (float) translated.get(2).value());
+                assertEquals(0F, (float) translated.get(3).value());
+            }
+
+            final Entity armorStand = new Entity(user, 1, 1, "minecraft:armor_stand", 1, null, EntityTypes26_3.ARMOR_STAND);
+            final List<EntityData> translated = new ArrayList<>();
+            EntityMetadataRewriter.rewrite(user, armorStand, ActorDataIds.HURT,
+                    new EntityData(ActorDataIds.HURT.getValue(), EntityDataTypesBedrock.INT, 10), translated);
+            assertTrue(translated.isEmpty());
+        } finally {
+            field.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
+
+    @Test
     void reversesNativeShulkerDyesAndKeepsTheUndyedVariant() throws Exception {
         Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
         final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");

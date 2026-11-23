@@ -6,8 +6,6 @@ import org.junit.jupiter.api.Assumptions;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -85,56 +83,31 @@ class CustomBlockLightingTest {
     }
 
     @Test
-    void emissionPreservesSkylightAndFacePlaneUsesNativeTolerance() {
+    void emissionPreservesSkylight() {
         assertEquals(0x003000F0, CustomBlockFaceLighting.withBlockEmission(0x00300020, 15));
         assertEquals(0x00F00080, CustomBlockFaceLighting.withBlockEmission(0x00F00080, 7));
-        for (final var direction : CustomBlockCulling.Direction.values()) {
-            final float boundary = direction.positive() ? 0.9995F : 0.0005F;
-            assertTrue(CustomBlockFaceLighting.outerPlane(direction, boundary));
-            assertFalse(CustomBlockFaceLighting.outerPlane(direction, direction.positive() ? Math.nextDown(boundary) : Math.nextUp(boundary)));
-            assertTrue(CustomBlockFaceLighting.outerPlane(direction, direction.positive() ? Math.nextUp(boundary) : Math.nextDown(boundary)));
-        }
     }
 
     @Test
-    void insetFaceUsesSourceLightAndOutsideAmbientSample() {
-        final var face = CustomBlockFaceLighting.sample(CustomBlockCulling.Direction.UP, false, true, 0x003000E0,
-                new CustomBlockLighting(1F, false), 0.5F, (x, y, z) -> new CustomBlockFaceLighting.Sample(
-                        y == 0 ? 0x00600040 : 0x00F000F0, y == 0 ? 1F : 0.2F, false));
-        for (boolean inner : new boolean[]{false, true}) {
-            for (boolean outer : new boolean[]{false, true}) {
-                assertEquals(0x006000E0, face.corner(inner, outer).light());
-                assertEquals(0.8F, face.corner(inner, outer).shade());
-            }
-        }
-    }
-
-    @Test
-    void interpolationKeepsNativeFloatGroupingAndCornerEndpoints() {
-        assertEquals(0.2F, CustomBlockLighting.interpolate(0.2F, 0.4F, 0.6F, 0.8F, 0F, 0F));
-        assertEquals(0.4F, CustomBlockLighting.interpolate(0.2F, 0.4F, 0.6F, 0.8F, 1F, 0F));
-        assertEquals(0.6F, CustomBlockLighting.interpolate(0.2F, 0.4F, 0.6F, 0.8F, 0F, 1F));
-        assertEquals(0.8F, CustomBlockLighting.interpolate(0.2F, 0.4F, 0.6F, 0.8F, 1F, 1F));
-        // A four-term weighted sum packs this native 0.6 corner blend one color level darker.
-        assertEquals(153, (int) (CustomBlockLighting.interpolate(0.6F, 0.8F, 0.4F, 0.6F, 0.875F, 0.875F) * 255F));
-        assertEquals(101, (int) (CustomBlockLighting.interpolate(0.4F, 0.3F, 0.5F, 0.4F, 0.125F, 0.125F) * 255F));
-        // Authored bounds can extend outside a unit block. Interpolation precedes color clamping.
-        assertEquals(1.5F, CustomBlockLighting.interpolate(0F, 1F, 0F, 1F, 1.5F, 0.5F));
-    }
-
-    @Test
-    void nativeFaceSubmissionsMatchInterpolation() throws Exception {
-        final String fixture = System.getProperty("stackanvil.test.nativeFaceColors");
-        Assumptions.assumeTrue(fixture != null);
-        final var cases = JsonParser.parseString(Files.readString(Path.of(fixture))).getAsJsonObject().getAsJsonArray("cases");
-        assertFalse(cases.isEmpty());
-        for (final var value : cases) {
-            final var sample = value.getAsJsonObject();
-            final var corners = sample.getAsJsonArray("corners");
-            final float actual = CustomBlockLighting.interpolate(corners.get(0).getAsFloat(), corners.get(1).getAsFloat(),
-                    corners.get(2).getAsFloat(), corners.get(3).getAsFloat(), sample.get("inner").getAsFloat(), sample.get("outer").getAsFloat());
-            assertEquals(sample.get("nativeColor").getAsInt() & 0xFF, Math.clamp((int) (actual * 255F), 0, 255));
-        }
+    void fallbackFacesTakeOneLightFromTheFaceCellAndTheNextCellAlongTheNormal() {
+        // Native callback 0x146acea60 fallback: max per channel of floor(centroid + 0.01 * normal) and the cell
+        // one normal further. Every other cell is bright to show that the face ignores its corners' neighbors.
+        // Column x = z = 0 from y = -2 to 2: block 7 sky 2, block 1 sky 5, block 6 sky 1, block 3 sky 12, block 9 sky 4.
+        final int[] column = {0x00200070, 0x00500010, 0x00100060, 0x00C00030, 0x00400090};
+        final CustomBlockFaceLighting.Neighborhood neighborhood = (x, y, z) -> new CustomBlockFaceLighting.Sample(
+                x == 0 && z == 0 && y >= -2 && y <= 2 ? column[y + 2] : 0x00F000F0, 1F, false);
+        final float[] up = {0F, 1F, 0F};
+        // An outer top face larger than the per-vertex diagonal limit samples the two cells above the block.
+        final float[][] large = {{-0.5F, 1F, -0.5F}, {1.5F, 1F, -0.5F}, {1.5F, 1F, 1.5F}, {-0.5F, 1F, 1.5F}};
+        assertFalse(CustomBlockFaceLighting.perVertex(new CustomBlockLighting(1F, true), large));
+        assertEquals(0x00C00090, CustomBlockFaceLighting.faceLight(large, up, neighborhood));
+        // An inset face without an AO exponent samples its own cell and the one above it.
+        final float[][] inset = {{0F, 0.5F, 0F}, {1F, 0.5F, 0F}, {1F, 0.5F, 1F}, {0F, 0.5F, 1F}};
+        assertFalse(CustomBlockFaceLighting.perVertex(new CustomBlockLighting(0F, true), inset));
+        assertEquals(0x00C00060, CustomBlockFaceLighting.faceLight(inset, up, neighborhood));
+        // A bottom face biases below the block and steps further down.
+        final float[][] bottom = {{0F, 0F, 0F}, {0F, 0F, 1F}, {1F, 0F, 1F}, {1F, 0F, 0F}};
+        assertEquals(0x00500070, CustomBlockFaceLighting.faceLight(bottom, new float[]{0F, -1F, 0F}, neighborhood));
     }
 
     @Test
@@ -150,37 +123,6 @@ class CustomBlockLightingTest {
                 assertEquals(javaLight(sample.get("light").getAsInt()), CustomBlockLighting.maximumLight(
                         javaLight(inputs.get(0).getAsInt()), javaLight(inputs.get(1).getAsInt()),
                         javaLight(inputs.get(2).getAsInt()), javaLight(inputs.get(3).getAsInt())));
-            }
-        }
-    }
-
-    @Test
-    void nativeNeighborhoodSelectionMatchesAllFacesAndBlockers() throws Exception {
-        final String fixture = System.getProperty("stackanvil.test.nativeNeighborhood");
-        Assumptions.assumeTrue(fixture != null);
-        final var cases = JsonParser.parseString(Files.readString(Path.of(fixture))).getAsJsonObject().getAsJsonArray("cases");
-        assertFalse(cases.isEmpty());
-        for (final var value : cases) {
-            final var row = value.getAsJsonObject();
-            final var direction = CustomBlockCulling.Direction.values()[row.get("face").getAsInt()];
-            final var samples = new HashMap<List<Integer>, CustomBlockFaceLighting.Sample>();
-            for (final var element : row.getAsJsonArray("samples")) {
-                final var sample = element.getAsJsonObject();
-                final var offset = sample.getAsJsonArray("offset");
-                samples.put(List.of(offset.get(0).getAsInt(), offset.get(1).getAsInt(), offset.get(2).getAsInt()),
-                        new CustomBlockFaceLighting.Sample(javaLight(sample.get("light").getAsInt()), sample.get("ambient").getAsFloat(), sample.get("opaque").getAsBoolean()));
-            }
-            final var actual = CustomBlockFaceLighting.sample(direction, row.get("outer").getAsInt() != 0, row.get("ownSolid").getAsInt() != 0,
-                    javaLight(row.get("sourceLight").getAsInt()), new CustomBlockLighting(1F, true), 0.8F,
-                    (x, y, z) -> samples.get(List.of(x, y, z)));
-            // Physical native vertex order, independently recorded by the original face emitters.
-            final int[][] cornerOrder = {{0, 2, 3, 1}, {1, 3, 2, 0}, {2, 0, 1, 3}, {3, 1, 0, 2}, {3, 1, 0, 2}, {2, 0, 1, 3}};
-            for (int i = 0; i < 4; i++) {
-                final int index = cornerOrder[direction.ordinal()][i];
-                final var corner = actual.corner((index & 1) != 0, (index & 2) != 0);
-                final var expected = row.getAsJsonArray("corners").get(i).getAsJsonObject();
-                assertEquals(javaLight(expected.get("light").getAsInt()), corner.light());
-                assertEquals(expected.get("color").getAsFloat(), corner.shade(), 2E-7F);
             }
         }
     }

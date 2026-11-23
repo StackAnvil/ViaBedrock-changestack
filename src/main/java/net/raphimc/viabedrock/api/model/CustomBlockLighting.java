@@ -41,16 +41,6 @@ public record CustomBlockLighting(float ambientOcclusion, boolean faceDimming) {
         return block | (sky << 16);
     }
 
-    /** Interpolate shaded corners along the inner axis first, preserving native float operation order. */
-    public static float interpolate(final float lowerLower, final float upperLower,
-                                    final float lowerUpper, final float upperUpper,
-                                    final float inner, final float outer) {
-        final float inverseInner = 1F - inner;
-        final float lower = lowerLower * inverseInner + upperLower * inner;
-        final float upper = lowerUpper * inverseInner + upperUpper * inner;
-        return lower * (1F - outer) + upper * outer;
-    }
-
     /**
      * Native emitter 0x1468c33f3 multiplies the dimming factor by powf(AO, exponent) and clamps the product.
      * Dimming stays outside the exponent; a disabled material uses factor 1.

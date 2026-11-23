@@ -131,6 +131,10 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
                 sprite.addProperty("layer0", "viabedrock:" + javaTexturePath);
                 itemModel.add("textures", sprite);
             } else {
+                if (!Float.isFinite(geometry.scale())) {
+                    // Cubes near the float limit overflow the fitted bounds. Java cannot load an infinite display scale.
+                    continue;
+                }
                 javaContent.putGeometry(geometry);
                 itemModel = geometry.withTexture("viabedrock:" + javaTexturePath);
                 final JsonArray scaling = new JsonArray();

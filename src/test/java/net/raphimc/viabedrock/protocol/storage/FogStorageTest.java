@@ -39,10 +39,10 @@ class FogStorageTest {
         when(definitions.get(identifier)).thenReturn(new FogDefinitions.FogDefinition(identifier, Map.of(), Map.of("air", current)));
         final var first = storage.snapshot(resources);
         when(definitions.get(identifier)).thenReturn(new FogDefinitions.FogDefinition(identifier, Map.of(), Map.of("air", older)));
-        assertSame(older, storage.snapshot(resources).resolve("air", null));
-        assertSame(current, first.resolve("air", null));
+        assertSame(older, command(storage.snapshot(resources), "air"));
+        assertSame(current, command(first, "air"));
         storage.update(new String[]{"test:missing"});
-        assertNull(storage.snapshot(resources).resolve("air", null));
+        assertNull(command(storage.snapshot(resources), "air"));
         storage.update(new String[0]);
         assertEquals(FogState.EMPTY, storage.snapshot(resources));
     }
@@ -95,13 +95,22 @@ class FogStorageTest {
         final var clear = pack("{\"default\":{\"remove_all_prior_fog\":true}}");
         final var storage = new FogStorage(mock(UserConnection.class));
         final var first = storage.snapshot(resources(lower, upper));
-        assertEquals(new FogState.Distance(0, 48, 0x0000FF, false), first.resolve("air", "the_end"));
-        assertEquals(new FogState.Distance(0, 8, 0x00FF00, false), first.resolve("water", "the_end"));
-        assertEquals(new FogState.Distance(0, 24, 0x00FF00, false), first.resolve("air", "test:unknown"));
+        assertEquals(new FogState.Distance(0, 48, 0x0000FF, false), biome(first, "air"));
+        assertEquals(new FogState.Distance(0, 8, 0x00FF00, false), biome(first, "water"));
+        assertEquals(new FogState.Distance(0, 24, 0x00FF00, false), first.defaults().get("air"));
         final var replaced = storage.snapshot(resources(lower, upper, clear));
-        assertEquals(new FogState.Distance(0, 32, 0xFF0000, false), replaced.resolve("air", "the_end"));
-        assertNull(replaced.resolve("air", "test:unknown"));
-        assertEquals(48, first.resolve("air", "the_end").end());
+        assertEquals(new FogState.Distance(0, 32, 0xFF0000, false), biome(replaced, "air"));
+        assertNull(replaced.defaults().get("air"));
+        assertEquals(48, biome(first, "air").end());
+    }
+
+    private static FogState.Distance command(final FogState state, final String medium) {
+        assertEquals(1, state.layers().size());
+        return state.layers().get(0).distances().get(medium);
+    }
+
+    private static FogState.Distance biome(final FogState state, final String medium) {
+        return state.biomes().get("minecraft:the_end").distances().get(medium);
     }
 
     private static String fog(final String identifier, final String medium, final int end, final String color) {

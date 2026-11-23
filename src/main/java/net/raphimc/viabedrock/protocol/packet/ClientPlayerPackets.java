@@ -166,6 +166,17 @@ public final class ClientPlayerPackets {
         return vehicle;
     }
 
+    /**
+     * Java simulates any mount its local player controls and then ignores entity moves for it. Bedrock moves every
+     * vehicle except predicted boats and horses on the server, so the server's position must reach Java as a
+     * vehicle correction instead.
+     */
+    static boolean isServerMovedVehicle(final EntityTracker entityTracker, final ClientPlayerEntity clientPlayer, final Entity vehicle) {
+        return clientPlayer != null && vehicle.runtimeId() == clientPlayer.mountEntityRuntimeId() && vehicle.mountEntityRuntimeId() == -1
+                && !vehicle.passengers().isEmpty() && vehicle.passengers().getFirst() == clientPlayer.uniqueId()
+                && predictedVehicle(entityTracker, clientPlayer) == null;
+    }
+
     static void handleNativeActorAttack(final UserConnection user, final NativeActorAttack attack) {
         final Entity entity = user.get(EntityTracker.class).nativeAttackTarget(attack);
         if (entity == null) {

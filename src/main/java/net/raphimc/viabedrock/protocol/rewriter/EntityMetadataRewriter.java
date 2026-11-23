@@ -63,6 +63,7 @@ import java.util.logging.Level;
 
 public final class EntityMetadataRewriter {
 
+    private static final int VEHICLE_FULL_STRUCTURAL_INTEGRITY = 40;
     private static final List<String> BEDROCK_CAT_VARIANTS = List.of(
             "minecraft:white", "minecraft:black", "minecraft:red", "minecraft:siamese", "minecraft:british_shorthair",
             "minecraft:calico", "minecraft:persian", "minecraft:ragdoll", "minecraft:tabby", "minecraft:all_black", "minecraft:jellie"
@@ -414,6 +415,19 @@ public final class EntityMetadataRewriter {
             case MARK_VARIANT, COLOR_2_INDEX -> {
                 if (entity.javaType().is(EntityTypes26_3.TROPICAL_FISH)) {
                     addTropicalFishVariant(entity, javaEntityData);
+                }
+            }
+            case HURT, HURT_DIR -> {
+                if (entity.javaType().isOrHasParent(EntityTypes26_3.VEHICLE)) {
+                    final String field = id == ActorDataIds.HURT ? EntityDataFields.HURT : EntityDataFields.HURTDIR;
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(field),
+                            VersionedTypes.V26_3.entityDataTypes().varIntType, readNumber(entityData).intValue()));
+                }
+            }
+            case STRUCTURAL_INTEGRITY -> {
+                if (entity.javaType().isOrHasParent(EntityTypes26_3.VEHICLE)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.DAMAGE),
+                            VersionedTypes.V26_3.entityDataTypes().floatType, vehicleDamage(readNumber(entityData).intValue())));
                 }
             }
             case ROW_TIME_LEFT, ROW_TIME_RIGHT -> {
@@ -1101,6 +1115,13 @@ public final class EntityMetadataRewriter {
         }
         final int value = readNumber(data).intValue();
         return value >= 0 && value <= maximum ? value : -1;
+    }
+
+    /**
+     * Native vehicles scale their hurt wobble by 40 minus STRUCTURAL_INTEGRITY, where Java scales it by DAMAGE.
+     */
+    static float vehicleDamage(final int structuralIntegrity) {
+        return Math.max(0, VEHICLE_FULL_STRUCTURAL_INTEGRITY - structuralIntegrity);
     }
 
     static boolean boatPaddleTurning(final Entity entity, final ActorDataIds id) {

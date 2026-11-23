@@ -9,21 +9,28 @@ import com.google.gson.JsonParser;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
 import net.raphimc.viabedrock.api.model.entity.BoatEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
+import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
@@ -31,6 +38,10 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -101,6 +112,52 @@ final class ControlledVehicleSpatialTest {
     }
 
     @Test
+    void onlyPlainJavaClientsReceiveCorrectionsForServerMovedMounts() throws Exception {
+        for (boolean addon : new boolean[]{false, true}) {
+            final var context = new Context(EntityTypes26_3.CAMEL, 0x100000002L);
+            context.horseFlags(true, true);
+            context.vehicle.addPassenger(context.local.uniqueId());
+            when(context.local.mountEntityRuntimeId()).thenReturn(context.vehicle.runtimeId());
+            final var channels = new ChannelStorage();
+            if (addon) {
+                channels.addChannels(Set.of(VehiclePredictionContext.CHANNEL));
+            }
+            when(context.user.get(ChannelStorage.class)).thenReturn(channels);
+            final List<ByteBuf> sent = new ArrayList<>();
+            try (var factory = mockStatic(PacketFactory.class);
+                 var packets = mockStatic(PacketWrapper.class)) {
+                packets.when(() -> PacketWrapper.create(any(PacketType.class), eq(context.user))).thenAnswer(call -> {
+                    final var packet = spy(new PacketWrapperImpl(call.getArgument(0), null, context.user));
+                    doAnswer(_ -> {
+                        final var bytes = Unpooled.buffer();
+                        packet.writeToBuffer(bytes);
+                        sent.add(bytes);
+                        return null;
+                    }).when(packet).send(eq(BedrockProtocol.class), eq(true));
+                    return packet;
+                });
+                assertFalse(context.translate(false, 0));
+            }
+            assertEquals(RECEIVED, context.vehicle.position());
+            try {
+                assertEquals(addon ? 0 : 1, sent.size());
+                if (!addon) {
+                    final ByteBuf move = sent.getFirst();
+                    assertEquals(ClientboundPackets26_3.MOVE_VEHICLE.getId(), Types.VAR_INT.readPrimitive(move));
+                    assertEquals(RECEIVED.x(), move.readDouble());
+                    assertEquals(RECEIVED.y(), move.readDouble());
+                    assertEquals(RECEIVED.z(), move.readDouble());
+                    assertEquals(MathUtil.byte2Float((byte) 20), move.readFloat());
+                    assertEquals(MathUtil.byte2Float((byte) 12), move.readFloat());
+                    assertFalse(move.isReadable());
+                }
+            } finally {
+                sent.forEach(ByteBuf::release);
+            }
+        }
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_VEHICLE_CONTROL", matches = ".+")
     void matchesOriginalNativeVehicleControlForRepresentablePlayerMembership() throws Exception {
         final var reference = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_NATIVE_VEHICLE_CONTROL")))).getAsJsonObject();
@@ -164,15 +221,19 @@ final class ControlledVehicleSpatialTest {
         }
 
         private Context(final boolean horse, final long runtimeId) {
+            this(horse ? EntityTypes26_3.HORSE : EntityTypes26_3.OAK_BOAT, runtimeId);
+        }
+
+        private Context(final EntityTypes26_3 type, final long runtimeId) {
             when(this.local.uniqueId()).thenReturn(1L);
             when(this.local.runtimeId()).thenReturn(101L);
             when(this.local.javaId()).thenReturn(1);
             when(this.remote.uniqueId()).thenReturn(2L);
             when(this.remote.runtimeId()).thenReturn(102L);
             when(this.remote.javaId()).thenReturn(2);
-            this.vehicle = horse
-                    ? new AbstractHorseEntity(this.user, 21, runtimeId, "minecraft:horse", 301, UUID.randomUUID(), EntityTypes26_3.HORSE)
-                    : new BoatEntity(this.user, 21, runtimeId, "minecraft:boat", 301, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+            this.vehicle = type == EntityTypes26_3.OAK_BOAT
+                    ? new BoatEntity(this.user, 21, runtimeId, "minecraft:boat", 301, UUID.randomUUID(), type)
+                    : new AbstractHorseEntity(this.user, 21, runtimeId, "minecraft:" + type.name().toLowerCase(Locale.ROOT), 301, UUID.randomUUID(), type);
             this.tracker.addEntity(this.local, false);
             this.tracker.addEntity(this.remote, false);
             this.tracker.addEntity(this.vehicle, false);

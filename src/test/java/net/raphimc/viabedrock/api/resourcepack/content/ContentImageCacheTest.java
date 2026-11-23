@@ -59,14 +59,23 @@ class ContentImageCacheTest {
     }
 
     @Test
-    void rejectsImageHeadersDeclaringMorePixelsThanTheDecodingLimitBeforeAllocating() {
+    void rejectsImageHeadersDeclaringMorePixelsThanJavaArraysHoldBeforeAllocating() {
         final var content = new InMemoryContent();
-        content.put("oversized.png", pngHeader(4097, 4097));
-        content.put("bounded.png", pngHeader(4096, 4096));
+        content.put("oversized.png", pngHeader(23171, 23171));
+        content.put("bounded.png", pngHeader(1024, 1024));
         assertThrows(IllegalArgumentException.class, () -> content.getImage("oversized.png").getImage());
         // The bounded header passes the limit and fails only on its missing pixel data.
         final RuntimeException missingPixels = assertThrows(RuntimeException.class, () -> content.getImage("bounded.png").getImage());
         assertFalse(missingPixels instanceof IllegalArgumentException);
+    }
+
+    @Test
+    void decodingLimitScalesWithTheHeapAndAccepts8192PixelTexturesOnA2GibHeap() {
+        final long heap = 2L << 30;
+        assertDoesNotThrow(() -> ImageDecodingLimit.require(8192, 8192, heap));
+        assertThrows(IllegalArgumentException.class, () -> ImageDecodingLimit.require(8192, 8193, heap));
+        assertDoesNotThrow(() -> ImageDecodingLimit.require(16384, 16384, 8L << 30));
+        assertThrows(IllegalArgumentException.class, () -> ImageDecodingLimit.require(23171, 23171, Long.MAX_VALUE));
     }
 
     private static byte[] pngHeader(final int width, final int height) {

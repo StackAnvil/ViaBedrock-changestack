@@ -118,6 +118,19 @@ final class InventoryResponseRemapTest {
         assertEquals(8, table.getItem(34).netId());
     }
 
+    @Test
+    void clearsThePredictedWorkbenchSlotWhenTheServerPlacesTheStackElsewhere() {
+        final Fixture fixture = fixture();
+        final CraftingTableContainer table = new CraftingTableContainer(fixture.user, (byte) 7, null, null);
+        fixture.inventory.setCurrentContainer(table);
+        final InventoryRequestStorage request = request(fixture, table);
+        table.setItem(33, item(5, 1, 6));
+        request.capturePrediction(fixture.inventory);
+        fixture.requests.applySuccessfulResponse(response(ContainerEnumName.CraftingInputContainer, slot(33, 34, 8)), request);
+        assertEquals(5, table.getItem(34).identifier());
+        assertTrue(table.getItem(33).isEmpty());
+    }
+
     private static BedrockItem item(final int identifier, final int networkId, final int damage) {
         final BedrockItem item = new BedrockItem(identifier);
         item.setAmount(1);

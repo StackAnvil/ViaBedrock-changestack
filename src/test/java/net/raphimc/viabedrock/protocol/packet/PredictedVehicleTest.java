@@ -25,7 +25,9 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -71,6 +73,35 @@ class PredictedVehicleTest {
         assertNull(predictedVehicle(boat));
         boat.addPrimaryPassenger(PLAYER_UNIQUE_ID);
         assertEquals(boat, predictedVehicle(boat));
+    }
+
+    @Test
+    void javaSteeredServerMovedMountsReceiveVehicleCorrections() {
+        final Entity pig = new Entity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:pig", 14, UUID.randomUUID(), EntityTypes26_3.PIG);
+        pig.addPassenger(PLAYER_UNIQUE_ID);
+        assertTrue(isServerMovedVehicle(pig, pig));
+
+        final Entity boat = new BoatEntity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        boat.addPassenger(PLAYER_UNIQUE_ID);
+        assertFalse(isServerMovedVehicle(boat, boat), "predicted boats keep the rider's movement");
+
+        final Entity otherPig = new Entity(null, 15, 16, "minecraft:pig", 17, UUID.randomUUID(), EntityTypes26_3.PIG);
+        otherPig.addPassenger(PLAYER_UNIQUE_ID);
+        assertFalse(isServerMovedVehicle(pig, otherPig), "only the rider's own vehicle is corrected");
+
+        final Entity sharedPig = new Entity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:pig", 14, UUID.randomUUID(), EntityTypes26_3.PIG);
+        sharedPig.addPassenger(DRIVER_UNIQUE_ID);
+        sharedPig.addPassenger(PLAYER_UNIQUE_ID);
+        assertFalse(isServerMovedVehicle(sharedPig, sharedPig), "Java does not steer from a rear seat");
+    }
+
+    private static boolean isServerMovedVehicle(final Entity mount, final Entity moved) {
+        final EntityTracker tracker = mock(EntityTracker.class);
+        final ClientPlayerEntity player = mock(ClientPlayerEntity.class);
+        when(player.mountEntityRuntimeId()).thenReturn(VEHICLE_RUNTIME_ID);
+        when(player.uniqueId()).thenReturn(PLAYER_UNIQUE_ID);
+        when(tracker.getEntityByRid(VEHICLE_RUNTIME_ID)).thenReturn(mount);
+        return ClientPlayerPackets.isServerMovedVehicle(tracker, player, moved);
     }
 
     private static Entity predictedVehicle(final Entity mount) {

@@ -19,23 +19,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class FogStateTest {
 
     @Test
-    void resolvesTheLastDefinedMediumWithoutDiscardingLowerAir() {
-        final var air = new FogState.Distance(0, 16, 0xFFFFFF, false);
-        final var water = new FogState.Distance(0, 4, 0x00FF00, false);
-        final var red = new FogState.Distance(0, 32, 0xFF0000, false);
-        final var layers = new ArrayList<FogState.Layer>();
-        layers.add(new FogState.Layer("test:air", Map.of("air", air)));
-        layers.add(new FogState.Layer("test:water", Map.of("water", water)));
-        final var state = new FogState(layers, Map.of(), Map.of());
-        layers.add(new FogState.Layer("test:red", Map.of("air", red)));
-        assertSame(air, state.resolve("air", null));
-        assertSame(water, state.resolve("water", null));
-        assertSame(red, new FogState(layers, Map.of(), Map.of()).resolve("air", null));
-        assertNull(state.resolve("lava", null));
-        assertNull(FogState.EMPTY.resolve("air", null));
-    }
-
-    @Test
     void retainsAtomicImmutableLayersAndIndependentDistanceUnits() {
         final var settings = new HashMap<String, FogState.Distance>();
         final var relative = new FogState.Distance(-0.25F, 0.75F, 0, true);
@@ -47,6 +30,10 @@ class FogStateTest {
         assertEquals(72, relative.end(96));
         assertEquals(16, new FogState.Distance(0, 16, 0, false).end(192));
         assertThrows(UnsupportedOperationException.class, () -> layer.distances().clear());
+        final var layers = new ArrayList<>(List.of(layer));
+        final var state = new FogState(layers, Map.of(), Map.of());
+        layers.clear();
+        assertEquals(List.of(layer), state.layers());
     }
 
     @Test
@@ -72,28 +59,6 @@ class FogStateTest {
     }
 
     @Test
-    void commandsOverrideBiomesAndDefaultsIndependentlyForEachMedium() {
-        final var base = new FogState.Distance(0.25F, 0.75F, 0x123456, true);
-        final var biome = new FogState.Distance(0, 32, 0xFF0000, false);
-        final var water = new FogState.Distance(0, 4, 0x00FF00, false);
-        final var command = new FogState.Distance(0, 16, 0xFFFFFF, false);
-        final var bindings = Map.of("the_end", new FogState.Layer("test:biome", Map.of("air", biome)));
-        final var defaults = Map.of("air", base);
-        final var state = new FogState(List.of(new FogState.Layer("test:water", Map.of("water", water))), bindings, defaults);
-        assertSame(biome, state.resolve("air", "minecraft:the_end"));
-        assertSame(biome, state.resolve("air", "the_end"));
-        assertSame(base, state.resolve("air", "test:unknown"));
-        assertSame(base, state.resolve("air", null));
-        assertSame(water, state.resolve("water", "the_end"));
-        final var overridden = new FogState(List.of(new FogState.Layer("test:command", Map.of("air", command))), bindings, defaults);
-        assertSame(command, overridden.resolve("air", "the_end"));
-        final var reset = new FogState(List.of(), bindings, defaults);
-        assertSame(biome, reset.resolve("air", "the_end"));
-        assertNull(reset.resolve("water", "the_end"));
-        assertSame(base, reset.resolve("air", "test:the_end"));
-    }
-
-    @Test
     void roundTripsImmutableWorldSettingsAndRejectsAmbiguousBiomeAliases() {
         final var distance = new FogState.Distance(0, 32, 0xFF0000, false);
         final var biomes = new HashMap<String, FogState.Layer>();
@@ -108,8 +73,8 @@ class FogStateTest {
             FogState.TYPE.write(buffer, state);
             final var decoded = FogState.TYPE.read(buffer);
             assertEquals(state, decoded);
-            assertEquals(distance, decoded.resolve("air", "the_end"));
-            assertEquals(8, decoded.resolve("water", "the_end").end(192));
+            assertEquals(distance, decoded.biomes().get("minecraft:the_end").distances().get("air"));
+            assertEquals(8, decoded.defaults().get("water").end(192));
             biomes.put("the_end", state.biomes().get("minecraft:the_end"));
             biomes.put("minecraft:the_end", state.biomes().get("minecraft:the_end"));
             assertThrows(IllegalArgumentException.class, () -> new FogState(List.of(), biomes, Map.of()));
