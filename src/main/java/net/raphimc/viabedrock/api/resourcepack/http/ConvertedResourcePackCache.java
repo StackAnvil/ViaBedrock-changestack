@@ -141,8 +141,8 @@ public class ConvertedResourcePackCache {
         if (cached != null) {
             if (cached.path() != null) {
                 // A memory hit is a use too; otherwise a popular archive is the first to leave the disk after memory.
-                touch(this.directory.resolve(key + ConverterDataManifest.SUFFIX));
-                touch(cached.path());
+                FileSystemUtil.touch(this.directory.resolve(key + ConverterDataManifest.SUFFIX));
+                FileSystemUtil.touch(cached.path());
             }
             return CompletableFuture.completedFuture(cached);
         }
