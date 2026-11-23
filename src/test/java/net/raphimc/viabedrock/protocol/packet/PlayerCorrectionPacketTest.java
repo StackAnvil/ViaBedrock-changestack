@@ -35,6 +35,7 @@ import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -249,6 +250,61 @@ class PlayerCorrectionPacketTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    void negotiatedClientDropsCorrectionWhenLatestInputHasNoCompletedFrame() throws Exception {
+        final ChannelStorage channels = new ChannelStorage();
+        channels.addChannels(List.of(PlayerCorrection.CHANNEL));
+        final PlayerPredictionStorage predictions = new PlayerPredictionStorage();
+        predictions.configureHistory(3);
+        predictions.remember(8, new PlayerPrediction(0, Position3f.ZERO, Position3f.ZERO, PlayerPosture.STANDING,
+                false, false, false, false, 1F));
+        predictions.remember(9, null);
+        final EntityTracker[] trackers = new EntityTracker[1];
+        final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(),
+                new Class<?>[]{ProtocolInfo.class}, (proxy, method, args) -> method.getName().equals("getServerState") ? State.PLAY : null);
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("getProtocolInfo")) {
+                        return info;
+                    }
+                    if (method.getName().equals("get")) {
+                        if (args[0] == EntityTracker.class) {
+                            return trackers[0];
+                        } else if (args[0] == ChannelStorage.class) {
+                            return channels;
+                        } else if (args[0] == PlayerPredictionStorage.class) {
+                            return predictions;
+                        }
+                    }
+                    return null;
+                });
+        final EntityTracker tracker = trackers[0] = new EntityTracker(user);
+        final ClientPlayerEntity player = tracker.addEntity(new ClientPlayerEntity(user, 1,
+                UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0)), false);
+        player.setPosition(new Position3f(0.65F, 66.62F, 2.55F));
+        player.setOnGround(true);
+        final Position3f previousPosition = player.position();
+        final var input = Unpooled.buffer();
+        try {
+            input.writeByte(RewindType.Player.getValue());
+            BedrockTypes.POSITION_3F.write(input, new Position3f(2.5F, 65.62F, -3.5F));
+            BedrockTypes.POSITION_3F.write(input, new Position3f(-0.25F, 0.5F, 1.25F));
+            BedrockTypes.POSITION_2F.write(input, new Position2f(0F, 0F));
+            input.writeBoolean(false);
+            input.writeBoolean(false);
+            BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, 8);
+            final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.CORRECT_PLAYER_MOVE_PREDICTION, input, user);
+            new TestProtocol().translate(packet);
+            assertTrue(packet.isCancelled());
+            assertFalse(input.isReadable());
+            assertTrue(this.sent.isEmpty());
+            assertEquals(previousPosition, player.position());
+            assertTrue(player.isOnGround());
+        } finally {
+            input.release();
         }
     }
 

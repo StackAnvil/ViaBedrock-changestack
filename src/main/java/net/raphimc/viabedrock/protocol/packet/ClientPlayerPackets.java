@@ -455,7 +455,8 @@ public final class ClientPlayerPackets {
             }
             final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
             final PlayerPredictionStorage predictions = wrapper.user().get(PlayerPredictionStorage.class);
-            final boolean replay = predictions.inputFrame() >= 0 && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerCorrection.CHANNEL);
+            final boolean replayChannel = wrapper.user().get(ChannelStorage.class).hasChannel(PlayerCorrection.CHANNEL);
+            final boolean replay = predictions.inputFrame() >= 0 && replayChannel;
             final MovementCorrectionTiming timing = replay ? new MovementCorrectionTiming(correctionTick, predictions.inputTick(),
                     predictions.inputFrame(), predictions.oldestInputTick(), predictions.clientFrame(correctionTick + 1)) : null;
             switch (rewindType) {
@@ -470,6 +471,13 @@ public final class ClientPlayerPackets {
                         state.send(BedrockProtocol.class);
                         // Replay is deferred; the next tick-end packet still owns any completed input.
                         break;
+                    }
+                    if (replayChannel) {
+                        // Native applies corrections only through input replay. Without a completed frame for the
+                        // latest input the add-on cannot replay, and a direct snap with a Java teleport would clear
+                        // its history, so the next correction would fail the same way. Wait for a replayable one.
+                        wrapper.cancel();
+                        return;
                     }
                     clientPlayer.setPosition(position);
                     clientPlayer.setOnGround(onGround);
