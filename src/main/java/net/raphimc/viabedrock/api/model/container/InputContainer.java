@@ -55,7 +55,9 @@ public abstract class InputContainer extends Container {
     }
 
     public void beginClose() {
-        if (this.closing) {
+        // A close the interaction queue refused, such as one forced during a deferred drag close, resumes here.
+        if (this.closing && (this.closeQueued || this.closingRequestId != null
+                || this.user.get(InventoryTracker.class).getCurrentContainer() != this)) {
             return;
         }
         this.closing = true;

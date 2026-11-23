@@ -86,7 +86,7 @@ public class AnvilContainer extends Container {
             case 1 -> 0;
             case 2 -> 1;
             case 50 -> 2;
-            default -> throw new IllegalArgumentException("Invalid slot for Anvil Container: " + slot);
+            default -> -1;
         };
     }
 

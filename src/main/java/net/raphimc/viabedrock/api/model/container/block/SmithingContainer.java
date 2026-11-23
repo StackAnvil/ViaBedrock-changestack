@@ -104,7 +104,7 @@ public class SmithingContainer extends Container {
             case INPUT_SLOT -> 1;
             case MATERIAL_SLOT -> 2;
             case RESULT_SLOT -> 3;
-            default -> throw new IllegalArgumentException("Invalid slot for Smithing Container: " + slot);
+            default -> -1;
         };
     }
 

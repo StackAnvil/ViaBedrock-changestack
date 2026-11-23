@@ -924,6 +924,8 @@ public final class ClientPlayerPackets {
             if (!clientPlayer.isInitiallySpawned() || clientPlayer.isDead()) {
                 clientPlayer.discardUnsentAuthInput();
                 wrapper.user().get(PlayerInputStorage.class).takeButtonEvents();
+                // Held sneak is state, not a one-shot transition. Java releases it when the death screen opens.
+                clientPlayer.setSneaking(clientPlayer.inputFlags().contains(InputFlag.SHIFT));
                 clientPlayer.setShieldBlockingHand(null);
                 clientPlayer.setAuthInputItemInteraction(null);
                 clientPlayer.setAuthInputItemStackRequest(null);

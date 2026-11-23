@@ -339,6 +339,24 @@ class CompletedFramePositionTest {
     }
 
     @Test
+    void sneakReleasedWhileDeadDoesNotSurviveRespawn() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.input(InputFlag.SHIFT.getBit());
+            assertTrue(fixture.tick().flags().contains(PlayerAuthInputData.SneakDown));
+            fixture.player.setHealth(0F);
+            // Java releases held keys when the death screen opens.
+            fixture.input((byte) 0);
+            assertNull(fixture.tick());
+
+            fixture.player.setHealth(20F);
+            final Set<PlayerAuthInputData> flags = fixture.tick().flags();
+            for (PlayerAuthInputData held : List.of(PlayerAuthInputData.SneakDown, PlayerAuthInputData.WantDown, PlayerAuthInputData.Sneaking)) {
+                assertFalse(flags.contains(held), held.name());
+            }
+        }
+    }
+
+    @Test
     void ordinaryJavaWithoutNegotiationKeepsMovementAndFallbackVelocity() throws Exception {
         try (Fixture fixture = new Fixture(false)) {
             fixture.player.abilities().abilityLayers().get(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Flying, true);

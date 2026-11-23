@@ -1336,6 +1336,24 @@ public abstract class Container {
     }
 
     /**
+     * Returns a Bedrock slot that addresses each stored item, in storage order, or -1 for an unaddressed index.
+     * Menus store named slots such as 16, 17 and 50 at indexes 0 to 2, so a snapshot comparison cannot use the
+     * storage index as a slot.
+     */
+    public int[] storageSlots() {
+        final int[] slots = new int[this.items.length];
+        Arrays.fill(slots, -1);
+        // Item stack requests address a slot with one byte. Larger containers store every slot at its own index.
+        for (int slot = 0; slot < Math.max(this.items.length, 256); slot++) {
+            final int index = this.itemIndex(slot);
+            if (index >= 0 && index < slots.length && slots[index] < 0) {
+                slots[index] = slot;
+            }
+        }
+        return slots;
+    }
+
+    /**
      * Keeps a server-assigned stack identity when an authoritative update repeats the same stack
      * without one. Some servers follow a crafting response with a slot update that omits the
      * network ID the response just assigned. Any other change takes the update as sent.

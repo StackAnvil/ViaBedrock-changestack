@@ -31,6 +31,8 @@ import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 
 public class ZipContent extends InMemoryContent {
 
+    private static final int MAX_ENTRY_BYTES = Integer.MAX_VALUE - 8;
+
     private final byte[] sourceZip;
     private final Map<String, byte[]> sourceHashes = new HashMap<>();
 
@@ -43,8 +45,12 @@ public class ZipContent extends InMemoryContent {
                 final var zipEntry = entries.nextElement();
                 if (!zipEntry.isDirectory()) {
                     final String path = zipEntry.getName().replace('\\', '/').replaceAll("/{2,}", "/");
+                    if (zipEntry.getSize() < 0 || zipEntry.getSize() > MAX_ENTRY_BYTES) {
+                        throw new ZipException("ZIP entry size is unknown or exceeds the array limit");
+                    }
                     try (var input = new CheckedInputStream(archive.getInputStream(zipEntry), new CRC32())) {
-                        final byte[] data = input.readAllBytes();
+                        // Inflate at most one byte past the declared size, so a forged size cannot exhaust the heap.
+                        final byte[] data = input.readNBytes((int) zipEntry.getSize() + 1);
                         if (data.length != zipEntry.getSize() || input.getChecksum().getValue() != zipEntry.getCrc()) {
                             throw new ZipException("ZIP entry size or checksum does not match its central directory");
                         }

@@ -116,8 +116,8 @@ public final class InventoryRequestStorage {
                 || owner.serverRevision() != snapshot.before().serverRevision()) {
             return;
         }
-        for (int slot = 0; slot < owner.size(); slot++) {
-            if (this.acceptsResponse(tracker, owner, slot)
+        for (final int slot : owner.storageSlots()) {
+            if (slot >= 0 && this.acceptsResponse(tracker, owner, slot)
                     && !snapshot.before().getItem(slot).equals(snapshot.after().getItem(slot))) {
                 owner.setItem(slot, snapshot.after().getItem(slot).copy());
                 changed.add(owner);
@@ -254,8 +254,8 @@ public final class InventoryRequestStorage {
         }
         final Set<Integer> acknowledged = reported.getOrDefault(owner, Set.of());
         final Set<Integer> redirected = remapped.getOrDefault(owner, Set.of());
-        for (int slot = 0; slot < owner.size(); slot++) {
-            if (!this.acceptsResponse(tracker, owner, slot)) {
+        for (final int slot : owner.storageSlots()) {
+            if (slot < 0 || !this.acceptsResponse(tracker, owner, slot)) {
                 continue;
             }
             final BedrockItem before = snapshot.before().getItem(slot);

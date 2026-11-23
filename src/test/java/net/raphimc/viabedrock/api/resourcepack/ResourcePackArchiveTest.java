@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -65,6 +66,48 @@ class ResourcePackArchiveTest {
         final int directory = zip.position();
         zip.putInt(0x02014B50).putShort((short) 20).putShort((short) 20).putShort((short) 8).putShort((short) 0)
                 .putInt(0).putInt(crc).putInt(content.length).putInt(content.length)
+                .putShort((short) name.length).putShort((short) 0).putShort((short) 0).putShort((short) 0)
+                .putShort((short) 0).putInt(0).putInt(0).put(name);
+        final int directorySize = zip.position() - directory;
+        zip.putInt(0x06054B50).putShort((short) 0).putShort((short) 0).putShort((short) 1).putShort((short) 1)
+                .putInt(directorySize).putInt(directory).putShort((short) 0);
+        return zip.array();
+    }
+
+    @Test
+    void entryThatInflatesPastItsDeclaredSizeIsRejectedWithoutExpandingIt() {
+        // The central directory declares one byte, but the deflated data expands past the largest Java array.
+        final long expanded = Integer.MAX_VALUE + 1024L;
+        assertThrows(ZipException.class, () -> new ZipContent(deflatedWithDeclaredSize("bomb.bin", zeroRun(expanded), 1)));
+    }
+
+    /** A fixed-Huffman DEFLATE stream of zeros: one literal, then repeated 258-byte copies at distance one. */
+    private static byte[] zeroRun(final long bytes) {
+        final long copies = (bytes - 1 + 257) / 258;
+        final BitWriter output = new BitWriter((int) (copies * 13 / 8 + 16));
+        output.write(0b011, 3); // final block with fixed Huffman codes
+        output.writeCode(0b00110000, 8); // literal 0
+        for (long copy = 0; copy < copies; copy++) {
+            output.writeCode(0b11000101, 8); // length 258
+            output.writeCode(0b00000, 5); // distance 1
+        }
+        output.writeCode(0b0000000, 7); // end of block
+        return output.finish();
+    }
+
+    private static byte[] deflatedWithDeclaredSize(final String path, final byte[] deflated, final int declaredSize) {
+        final byte[] name = path.getBytes(StandardCharsets.UTF_8);
+        final CRC32 checksum = new CRC32();
+        checksum.update(new byte[declaredSize]);
+        final int crc = (int) checksum.getValue();
+        final ByteBuffer zip = ByteBuffer.allocate(30 + name.length + deflated.length + 46 + name.length + 22)
+                .order(ByteOrder.LITTLE_ENDIAN);
+        zip.putInt(0x04034B50).putShort((short) 20).putShort((short) 0).putShort((short) 8)
+                .putInt(0).putInt(crc).putInt(deflated.length).putInt(declaredSize).putShort((short) name.length).putShort((short) 0)
+                .put(name).put(deflated);
+        final int directory = zip.position();
+        zip.putInt(0x02014B50).putShort((short) 20).putShort((short) 20).putShort((short) 0).putShort((short) 8)
+                .putInt(0).putInt(crc).putInt(deflated.length).putInt(declaredSize)
                 .putShort((short) name.length).putShort((short) 0).putShort((short) 0).putShort((short) 0)
                 .putShort((short) 0).putInt(0).putInt(0).put(name);
         final int directorySize = zip.position() - directory;
@@ -127,6 +170,39 @@ class ResourcePackArchiveTest {
         manifest.addProperty("format_version", 2);
         manifest.add("header", header);
         return manifest;
+    }
+
+    /** DEFLATE packs values from the least significant bit and Huffman codes from their most significant bit. */
+    private static final class BitWriter {
+        private final ByteArrayOutputStream output;
+        private int buffer;
+        private int count;
+
+        private BitWriter(final int capacity) {
+            this.output = new ByteArrayOutputStream(capacity);
+        }
+
+        private void write(final int value, final int bits) {
+            for (int bit = 0; bit < bits; bit++) {
+                this.buffer |= (value >>> bit & 1) << this.count;
+                if (++this.count == 8) {
+                    this.output.write(this.buffer);
+                    this.buffer = 0;
+                    this.count = 0;
+                }
+            }
+        }
+
+        private void writeCode(final int code, final int bits) {
+            this.write(Integer.reverse(code) >>> (32 - bits), bits);
+        }
+
+        private byte[] finish() {
+            if (this.count > 0) {
+                this.output.write(this.buffer);
+            }
+            return this.output.toByteArray();
+        }
     }
 
 }

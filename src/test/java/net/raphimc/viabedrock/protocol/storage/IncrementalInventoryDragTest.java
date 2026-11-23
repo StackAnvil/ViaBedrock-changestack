@@ -11,6 +11,8 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
+import net.raphimc.viabedrock.api.model.container.block.AnvilContainer;
+import net.raphimc.viabedrock.api.model.container.block.GrindstoneContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -37,6 +39,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -332,6 +335,25 @@ class IncrementalInventoryDragTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void dragInMenuWithNamedSlotsAppliesEveryAcceptedTransfer(final boolean anvil) {
+        try (var f = new Fixture(user -> anvil ? new AnvilContainer(user, (byte) 6, null, null)
+                : new GrindstoneContainer(user, (byte) 6, null, null))) {
+            f.input(-999, 0);
+            f.input(3, 1);
+            f.input(4, 1);
+            f.input(-999, 2);
+            int replies = 0;
+            while (f.requests.hasPending() && replies++ < 10) {
+                f.accept();
+            }
+            assertFalse(f.requests.hasPending());
+            assertEquals(List.of(4, 4, 1), List.of(f.menu.getItemInJavaSlot((short) 3).amount(),
+                    f.menu.getItemInJavaSlot((short) 4).amount(), f.inventory.getHudContainer().getItem(0).amount()));
+        }
+    }
+
     @Test
     void queuedVisitsCannotCrossTheReleaseAndStartOfAnotherDrag() {
         try (var f = new Fixture()) {
@@ -582,6 +604,11 @@ class IncrementalInventoryDragTest {
         }
 
         private Fixture(final boolean furnace) {
+            this(user -> furnace ? new FurnaceContainer(user, (byte) 6, null, null)
+                    : new ChestContainer(user, (byte) 6, null, null, 27));
+        }
+
+        private Fixture(final Function<UserConnection, Container> menu) {
             when(this.user.get(any())).thenAnswer(call -> this.storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
             final var api = mock(ViaBedrockPlatform.class);
             when(api.getLogger()).thenReturn(Logger.getAnonymousLogger());
@@ -600,8 +627,7 @@ class IncrementalInventoryDragTest {
             when(items.maxStackSize(any())).thenReturn(64);
             when(items.canMerge(any(), any())).thenAnswer(call -> !((BedrockItem) call.getArgument(0)).isDifferent(call.getArgument(1)));
             this.requests.setPredictingClick(true);
-            this.menu = furnace ? new FurnaceContainer(this.user, (byte) 6, null, null)
-                    : new ChestContainer(this.user, (byte) 6, null, null, 27);
+            this.menu = menu.apply(this.user);
             this.inventory.setCurrentContainer(this.menu);
             this.inventory.getHudContainer().setItem(0, item(9, 11));
             this.requests.setPredictingClick(false);
