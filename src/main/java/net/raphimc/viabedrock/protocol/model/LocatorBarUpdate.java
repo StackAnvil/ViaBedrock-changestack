@@ -19,6 +19,7 @@ public record LocatorBarUpdate(UUID group, int flags, Boolean visible, WorldPosi
     public static final int ICON_SIZE = 8;
     public static final int COLOR = 16;
     public static final int CLIENT_POSITION_AUTHORITY = 32;
+    public static final int ALL_FIELDS = 63;
     public static final int NONE = 0;
     public static final int ADD = 1;
     public static final int REMOVE = 2;

@@ -84,7 +84,7 @@ class NearTeleportReplayPacketTest {
             this.sent.clear();
             final Fixture fixture = new Fixture(true);
             final Position3f target = CURRENT.add(0F, 0F, distance);
-            final var output = fixture.receive(PositionMode.Teleport, target, 0, 9);
+            final var output = fixture.receive(PositionMode.Teleport, target, 0, 9, true);
             assertEquals(ClientboundPackets26_3.PLAYER_POSITION.getId(), Types.VAR_INT.readPrimitive(output));
             final int teleportId = Types.VAR_INT.readPrimitive(output);
             assertTrue(teleportId > 0);
@@ -97,6 +97,17 @@ class NearTeleportReplayPacketTest {
             assertEquals(Position3f.ZERO, correction.motion());
             // The command waits for history replay; the live core position stays at the predicted frame.
             assertEquals(CURRENT, fixture.player.position());
+            output.release();
+        }
+    }
+
+    @Test
+    void historicalTeleportCarriesThePacketGroundState() throws Exception {
+        // Native MovePlayer command apply 0x1410ea691 passes packet onGround to OnGround set/erase 0x1410e9680.
+        for (boolean onGround : new boolean[]{false, true}) {
+            this.sent.clear();
+            final var output = new Fixture(true).receive(PositionMode.Teleport, CURRENT.add(0F, 0F, 0.89F), 0, 9, onGround);
+            assertEquals(onGround, this.sent.getFirst().get(PlayerCorrection.TYPE, 0).onGround());
             output.release();
         }
     }
@@ -116,7 +127,7 @@ class NearTeleportReplayPacketTest {
             this.sent.clear();
             final Fixture fixture = new Fixture(c.negotiated);
             final Position3f target = CURRENT.add(0F, 0F, c.distance);
-            final var output = fixture.receive(c.mode, target, c.riding, c.tick);
+            final var output = fixture.receive(c.mode, target, c.riding, c.tick, true);
             assertEquals(ClientboundPackets26_3.PLAYER_POSITION.getId(), Types.VAR_INT.readPrimitive(output), c.toString());
             assertTrue(this.sent.isEmpty(), c.toString());
             assertEquals(target, fixture.player.position(), c.toString());
@@ -168,14 +179,15 @@ class NearTeleportReplayPacketTest {
             this.player.setPosition(CURRENT);
         }
 
-        private ByteBuf receive(final PositionMode mode, final Position3f target, final long riding, final long tick) throws Exception {
+        private ByteBuf receive(final PositionMode mode, final Position3f target, final long riding, final long tick,
+                                final boolean onGround) throws Exception {
             final var input = Unpooled.buffer();
             try {
                 BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, 1L);
                 BedrockTypes.POSITION_3F.write(input, target);
                 BedrockTypes.POSITION_3F.write(input, new Position3f(10F, 20F, 20F));
                 input.writeByte(mode.getValue());
-                input.writeBoolean(true);
+                input.writeBoolean(onGround);
                 BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, riding);
                 input.writeBoolean(false);
                 BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, tick);

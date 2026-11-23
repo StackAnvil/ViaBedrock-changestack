@@ -39,6 +39,9 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesDat
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
+import net.raphimc.viabedrock.protocol.data.enums.java.AbilitiesFlag;
+import net.raphimc.viabedrock.protocol.data.enums.java.InputFlag;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -67,6 +70,7 @@ import org.mockito.MockedStatic;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import java.util.UUID;
 
@@ -305,6 +309,31 @@ class CompletedFramePositionTest {
             fixture.accept(prediction(2, new Position3f(0.0001F, 64F, 0F)));
             assertNull(fixture.tick());
             assertEquals(original, fixture.player.position());
+        }
+
+    }
+
+    @Test
+    void respawnInputOmitsTransitionsFromTicksThatSentNoInput() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.player.setHealth(0F);
+            fixture.abilities(AbilitiesFlag.FLYING.getBit());
+            fixture.input(InputFlag.JUMP.getBit());
+            assertNull(fixture.tick());
+            fixture.abilities((byte) 0);
+            fixture.input((byte) 0);
+            final PacketWrapper teleport = new PacketWrapperImpl(null, null, fixture.user);
+            fixture.player.writePlayerPositionPacketToClient(teleport, Relative.NONE, false);
+            fixture.player.confirmTeleport(teleport.get(Types.VAR_INT, 0));
+            assertNull(fixture.tick());
+
+            fixture.player.setHealth(20F);
+            final Set<PlayerAuthInputData> flags = fixture.tick().flags();
+            assertTrue(flags.contains(PlayerAuthInputData.HandledTeleport));
+            for (PlayerAuthInputData stale : List.of(PlayerAuthInputData.StartFlying, PlayerAuthInputData.StopFlying,
+                    PlayerAuthInputData.StartJumping, PlayerAuthInputData.JumpPressedRaw, PlayerAuthInputData.JumpReleasedRaw)) {
+                assertFalse(flags.contains(stale), stale.name());
+            }
         }
 
     }
@@ -827,7 +856,7 @@ class CompletedFramePositionTest {
                 PlayerPosture.STANDING, false, false, false, false, 1F);
     }
 
-    private record Input(Position3f position, Position3f velocity, long tick, Long vehicleId) { }
+    private record Input(Position3f position, Position3f velocity, long tick, Long vehicleId, Set<PlayerAuthInputData> flags) { }
 
     private static final class TestProtocol extends BedrockProtocol {
 
@@ -1025,6 +1054,32 @@ class CompletedFramePositionTest {
             this.correct(position, 1);
         }
 
+        private void abilities(final byte flags) throws Exception {
+            final var bytes = Unpooled.buffer();
+            try {
+                Types.BYTE.write(bytes, flags);
+                final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundPackets26_3.PLAYER_ABILITIES, bytes, this.user);
+                this.protocol.translate(wrapper);
+                assertTrue(wrapper.isCancelled());
+                assertFalse(bytes.isReadable());
+            } finally {
+                bytes.release();
+            }
+        }
+
+        private void input(final byte flags) throws Exception {
+            final var bytes = Unpooled.buffer();
+            try {
+                Types.BYTE.write(bytes, flags);
+                final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundPackets26_3.PLAYER_INPUT, bytes, this.user);
+                this.protocol.translate(wrapper);
+                assertTrue(wrapper.isCancelled());
+                assertFalse(bytes.isReadable());
+            } finally {
+                bytes.release();
+            }
+        }
+
         private void move(final Position3f feet) throws Exception {
             final var bytes = Unpooled.buffer();
             try {
@@ -1092,8 +1147,9 @@ class CompletedFramePositionTest {
                 BedrockTypes.POSITION_2F.read(bytes);
                 BedrockTypes.FLOAT_LE.read(bytes);
                 final int count = BedrockTypes.UNSIGNED_VAR_INT.read(bytes);
+                final Set<PlayerAuthInputData> flags = EnumSet.noneOf(PlayerAuthInputData.class);
                 for (int i = 0; i < count; i++) {
-                    BedrockTypes.VAR_INT.read(bytes);
+                    flags.add(PlayerAuthInputData.getByValue(BedrockTypes.VAR_INT.read(bytes)));
                 }
                 for (int i = 0; i < 3; i++) {
                     BedrockTypes.VAR_INT.read(bytes);
@@ -1113,7 +1169,7 @@ class CompletedFramePositionTest {
                 BedrockTypes.POSITION_3F.read(bytes);
                 BedrockTypes.POSITION_2F.read(bytes);
                 assertFalse(bytes.isReadable());
-                return new Input(position, velocity, tick, vehicleId);
+                return new Input(position, velocity, tick, vehicleId, flags);
             } finally {
                 bytes.release();
             }

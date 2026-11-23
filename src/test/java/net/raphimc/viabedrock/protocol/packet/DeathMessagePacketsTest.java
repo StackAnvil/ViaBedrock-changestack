@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.mapping.PacketMapping;
@@ -31,12 +32,19 @@ import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorEvent;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerRespawnState;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
+import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.GameRule;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
@@ -83,6 +91,20 @@ final class DeathMessagePacketsTest {
     }
 
     @Test
+    void laterDeathWaitsForItsOwnReasonAfterRespawn() throws Exception {
+        try (var fixture = new Fixture()) {
+            fixture.info("First reason");
+            fixture.death();
+            fixture.respawn();
+            assertNull(fixture.session.getDeathMessage());
+            fixture.death();
+            assertEquals(List.of("First reason"), fixture.messages, "A later death must wait for its own reason");
+            fixture.info("Second reason");
+            assertEquals(List.of("First reason", "Second reason"), fixture.messages);
+        }
+    }
+
+    @Test
     void retainsRawFormattingBeforeTheMatchingJavaProjectionAndVisibilityChanges() throws Exception {
         try (var fixture = new Fixture()) {
             fixture.nativeChannel(true);
@@ -123,7 +145,7 @@ final class DeathMessagePacketsTest {
         defaults.setAccessible(true);
         final Object previous = defaults.get(BedrockProtocol.MAPPINGS);
         try {
-            defaults.set(BedrockProtocol.MAPPINGS, Map.of("showdeathmessages", true));
+            defaults.set(BedrockProtocol.MAPPINGS, Map.of("showdeathmessages", true, "keepinventory", false));
             return new GameRulesStorage(user, new GameRule[0]);
         } finally {
             defaults.set(BedrockProtocol.MAPPINGS, previous);
@@ -152,14 +174,20 @@ final class DeathMessagePacketsTest {
             this.rules = rules(this.user);
             final var resources = mock(ResourcePackStorage.class);
             final var texts = mock(TextDefinitions.class);
+            final var chunks = mock(ChunkTracker.class);
             final Map<Class<?>, Object> storage = Map.of(EntityTracker.class, entities,
                     GameSessionStorage.class, this.session, GameRulesStorage.class, this.rules,
-                    ResourcePackStorage.class, resources, ChannelStorage.class, this.channels);
+                    ResourcePackStorage.class, resources, ChannelStorage.class, this.channels,
+                    ChunkTracker.class, chunks, InventoryTracker.class, mock(InventoryTracker.class, RETURNS_DEEP_STUBS));
             when(this.user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
             when(entities.getClientPlayer()).thenReturn(this.player);
             when(entities.getEntityByRid(42L)).thenReturn(this.player);
             when(this.player.javaId()).thenReturn(7);
             when(this.player.isDead()).thenAnswer(call -> this.dead.get());
+            when(this.player.isInitiallySpawned()).thenReturn(true);
+            when(this.player.attributes()).thenReturn(Map.of("minecraft:health", new EntityAttribute("minecraft:health", 20F, 0F, 20F)));
+            when(this.player.javaGameMode()).thenReturn(GameMode.SURVIVAL);
+            when(chunks.getDimension()).thenReturn(Dimension.OVERWORLD);
             doAnswer(call -> {
                 this.dead.set((float) call.getArgument(0) <= 0);
                 return null;
@@ -167,6 +195,8 @@ final class DeathMessagePacketsTest {
                     .when(this.player).setHealth(anyFloat());
             when(resources.getTexts()).thenReturn(texts);
             when(texts.lookup()).thenReturn(Function.identity());
+            this.packets.when(() -> PacketWrapper.create(any(PacketType.class), any(UserConnection.class)))
+                    .thenAnswer(call -> mock(PacketWrapper.class));
             this.packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user))
                     .thenAnswer(call -> {
                         final var output = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, this.user));
@@ -243,11 +273,20 @@ final class DeathMessagePacketsTest {
             });
         }
 
+        private void respawn() throws Exception {
+            this.receive(ClientboundBedrockPackets.RESPAWN, buffer -> {
+                BedrockTypes.POSITION_3F.write(buffer, new Position3f(0F, 64F, 0F));
+                Types.BYTE.write(buffer, (byte) PlayerRespawnState.ReadyToSpawn.getValue());
+                BedrockTypes.UNSIGNED_VAR_LONG.write(buffer, 42L);
+            });
+        }
+
         private void receive(final ClientboundBedrockPackets type, final Consumer<ByteBuf> encode) throws Exception {
             final var input = Unpooled.buffer();
             try {
                 encode.accept(input);
-                final var packet = new PacketWrapperImpl(type, input, this.user);
+                final var packet = spy(new PacketWrapperImpl(type, input, this.user));
+                doNothing().when(packet).send(BedrockProtocol.class);
                 final var mapping = this.protocol.mapping(packet);
                 mapping.applyType(packet);
                 mapping.handler().handle(packet);
@@ -268,6 +307,7 @@ final class DeathMessagePacketsTest {
         private TestProtocol() {
             HudPackets.register(this);
             EntityPackets.register(this);
+            ClientPlayerPackets.register(this);
         }
 
         private PacketMapping mapping(final PacketWrapper packet) {

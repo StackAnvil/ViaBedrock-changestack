@@ -48,7 +48,6 @@ import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.model.entity.*;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.packet.NpcDialoguePackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -588,11 +587,8 @@ public class EntityTracker extends StoredObject {
                 || this.getEntityByRid(vehicle.runtimeId()) != vehicle || vehicle.passengers().isEmpty()) {
             return false;
         }
-        if (vehicle instanceof AbstractHorseEntity) {
-            final Set<ActorFlags> flags = vehicle.entityFlags();
-            if (!(flags.contains(ActorFlags.SADDLED) && flags.contains(ActorFlags.TAMED))) {
-                return false;
-            }
+        if (vehicle instanceof AbstractHorseEntity horse && !horse.isClientPredicted()) {
+            return false;
         }
         final Entity controller = this.getEntityByUid(vehicle.passengers().getFirst());
         return controller != null && controller == this.getClientPlayer()

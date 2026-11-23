@@ -85,7 +85,7 @@ public final class OtherPlayerPackets {
 
             final PlayerWaypointTracker waypoints = wrapper.user().get(PlayerWaypointTracker.class);
             if (location.position() != null) {
-                waypoints.update(player.key(), location.position());
+                waypoints.update(player.key(), location.uniqueId(), location.position());
             } else {
                 waypoints.remove(player.key());
             }
@@ -211,7 +211,8 @@ public final class OtherPlayerPackets {
                 final PacketWrapper state = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
                 state.write(Types.STRING, PlayerCorrection.CHANNEL);
                 state.write(PlayerCorrection.TYPE, PlayerCorrection.teleport(clientPlayer.javaId(), clientPlayer.javaUuid(),
-                        clientPlayer.nativeActorSnapshot().lifetime(), wrapper.get(Types.VAR_INT, 0), timing, position, clientPlayer.eyeOffset()));
+                        clientPlayer.nativeActorSnapshot().lifetime(), wrapper.get(Types.VAR_INT, 0), timing, position, clientPlayer.eyeOffset(),
+                        onGround));
                 state.send(BedrockProtocol.class);
                 predictions.discardPending();
                 return;

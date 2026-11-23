@@ -527,6 +527,12 @@ public final class InventoryPackets {
                         wrapper.cancel();
                         return;
                     }
+                    if (screenType == ContainerType.CONTAINER && containerPosition != null
+                            && !ChestContainer.opensAt(wrapper.user(), containerPosition)) {
+                        // Native returns before any screen check and sends no reply.
+                        wrapper.cancel();
+                        return;
+                    }
                     if (inventoryTracker.isAnyScreenOpen()) {
                         final Container current = inventoryTracker.getCurrentContainer();
                         if (current != null && current.containerId() == containerId && current.type() == type

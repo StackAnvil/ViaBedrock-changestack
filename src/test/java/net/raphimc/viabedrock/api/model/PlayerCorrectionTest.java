@@ -27,9 +27,9 @@ class PlayerCorrectionTest {
     }
 
     @Test
-    void nearTeleportClearsMotionAndLeavesGroundToTheReplayedFrame() {
+    void nearTeleportClearsMotionAndCarriesThePacketGroundState() {
         final var timing = new MovementCorrectionTiming(9, 10, 2, 8, 3);
-        final var teleport = PlayerCorrection.teleport(42, ACTOR, LIFETIME, 5, timing, new Position3f(0.5F, 66.51F, 1.39F), 1.62F);
+        final var teleport = PlayerCorrection.teleport(42, ACTOR, LIFETIME, 5, timing, new Position3f(0.5F, 66.51F, 1.39F), 1.62F, true);
         final var buffer = Unpooled.buffer();
         try {
             PlayerCorrection.TYPE.write(buffer, teleport);
@@ -38,14 +38,20 @@ class PlayerCorrectionTest {
             buffer.release();
         }
         assertTrue(teleport.teleport());
+        assertTrue(teleport.onGround());
         assertEquals(Position3f.ZERO, teleport.motion());
         final var feet = new Position3f(0.5F, 66.51F - 1.62F, 1.39F);
         final var still = new Position2f(0F, 0F);
         assertFalse(teleport.differs(feet, Position3f.ZERO, true, still, null));
-        assertFalse(teleport.differs(feet, Position3f.ZERO, false, still, null));
+        // Native 0x1410ea691 writes the packet ground, so an airborne frame still needs the command.
+        assertTrue(teleport.differs(feet, Position3f.ZERO, false, still, null));
         assertTrue(teleport.differs(feet, new Position3f(0F, -0.0784F, 0F), true, still, null));
         assertTrue(teleport.differs(feet.add(0F, 0F, 0.01F), Position3f.ZERO, true, still, null));
-        assertThrows(IllegalArgumentException.class, () -> PlayerCorrection.teleport(42, ACTOR, LIFETIME, 0, timing, Position3f.ZERO, 0F));
+        final var airborne = PlayerCorrection.teleport(42, ACTOR, LIFETIME, 5, timing, new Position3f(0.5F, 66.51F, 1.39F), 1.62F, false);
+        assertFalse(airborne.onGround());
+        assertFalse(airborne.differs(feet, Position3f.ZERO, false, still, null));
+        assertTrue(airborne.differs(feet, Position3f.ZERO, true, still, null));
+        assertThrows(IllegalArgumentException.class, () -> PlayerCorrection.teleport(42, ACTOR, LIFETIME, 0, timing, Position3f.ZERO, 0F, false));
     }
 
     @Test

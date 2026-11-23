@@ -17,12 +17,12 @@ import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
+import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 
 /** Optional mount physics; neither its watermark nor the player clock resets on correction. */
 public final class VehiclePredictionStorage extends StoredObject {
@@ -107,12 +107,10 @@ public final class VehiclePredictionStorage extends StoredObject {
         if (candidate == null || candidate.position() == null || tracker.getEntityByUid(candidate.uniqueId()) != candidate || candidate.mountEntityRuntimeId() != -1
                 || candidate.passengers().isEmpty() || candidate.passengers().getFirst() != player.uniqueId()
                 || !(candidate.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)
-                || candidate.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE))) {
+                || candidate instanceof AbstractHorseEntity horse && horse.isClientPredicted())) {
             return null;
         }
-        if (candidate instanceof LivingEntity living && living.isDead()
-                || candidate.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE)
-                && !(candidate.entityFlags().contains(ActorFlags.TAMED) && candidate.entityFlags().contains(ActorFlags.SADDLED))) {
+        if (candidate instanceof LivingEntity living && living.isDead()) {
             return null;
         }
         return this.user().get(ChunkTracker.class).isInUnloadedChunkSection(candidate.position()) ? null : candidate;

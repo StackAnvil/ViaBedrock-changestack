@@ -336,6 +336,14 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.authInputData.addAll(Arrays.asList(data));
     }
 
+    /** Keeps only the input that a tick without PlayerAuthInput still owes the next sent tick. */
+    public void discardUnsentAuthInput() {
+        // A transition describes the tick that produced it. The first input after respawn must not
+        // replay death-time pairs such as StartSprinting and StopSprinting. The teleport
+        // acknowledgement and queued block actions still need delivery.
+        this.authInputData.retainAll(EnumSet.of(PlayerAuthInputData.HandledTeleport, PlayerAuthInputData.PerformBlockActions));
+    }
+
     public List<AuthInputBlockAction> authInputBlockActions() {
         return this.authInputBlockActions;
     }

@@ -104,6 +104,7 @@ class ContainerLifecyclePacketTest {
     @Test
     void sameMenuReopenedAfterUnflaggedCloseStaysOpenWithoutClientClose() throws Exception {
         try (var f = new Fixture()) {
+            f.tag = CustomBlockTags.CHEST;
             f.open(-1, "container.chest");
             final Container menu = f.inventory.getCurrentContainer();
             for (int cycle = 0; cycle < 3; cycle++) {
@@ -125,9 +126,31 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
-    void knownAirMenuRetainsContentsAndDoesNotInheritPhysicalDistanceChecks() throws Exception {
+    void loadedBlockWithoutStorageActorIgnoresOpenWithoutReply() throws Exception {
+        for (final String tag : new String[]{null, CustomBlockTags.FURNACE}) {
+            try (var f = new Fixture()) {
+                f.tag = tag;
+                assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_OPEN, input -> openAtPosition(input, 8)));
+                assertNull(f.inventory.getCurrentContainer());
+
+                // The block check precedes the open-screen check, so an open menu gets no client close either.
+                f.tag = CustomBlockTags.CHEST;
+                f.open(-1, "container.chest");
+                final Container menu = f.inventory.getCurrentContainer();
+                f.tag = tag;
+                assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_OPEN, input -> openAtPosition(input, 9)));
+                assertSame(menu, f.inventory.getCurrentContainer());
+                f.packets.verifyNoInteractions();
+            }
+        }
+    }
+
+    @Test
+    void lateKnownAirMenuRetainsContentsAndDoesNotInheritPhysicalDistanceChecks() throws Exception {
         try (var f = new Fixture()) {
+            f.section = null;
             f.open(-1, "container.chest");
+            f.section = new BedrockChunkSectionImpl(true);
             final Container menu = f.inventory.getCurrentContainer();
             final BedrockItem item = new BedrockItem(1);
             item.setNetId(47);
@@ -244,20 +267,6 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
-    void lateKnownAirResolvesToServerMenuWithoutClosingIt() throws Exception {
-        try (var f = new Fixture()) {
-            f.section = null;
-            f.open(-1, "container.chest");
-            f.section = new BedrockChunkSectionImpl(true);
-            f.player.setPosition(new Position3f(500, 64, 500));
-            f.inventory.tick();
-            assertNotNull(f.inventory.getCurrentContainer());
-            assertFalse(f.inventory.getCurrentContainer().isBlockBound());
-            f.packets.verifyNoInteractions();
-        }
-    }
-
-    @Test
     void lateBarrelAndShulkerBindingUpdateTheActualPickupRequestAddress() throws Exception {
         for (final String tag : new String[]{CustomBlockTags.BARREL, CustomBlockTags.SHULKER_BOX}) {
             try (var f = new Fixture()) {
@@ -289,6 +298,13 @@ class ContainerLifecyclePacketTest {
             f.open(-1, null);
             assertEquals("Social Menu", f.inventory.getCurrentContainer().title().asUnformattedString());
         }
+    }
+
+    private static void openAtPosition(final ByteBuf input, final int containerId) throws Exception {
+        input.writeByte(containerId);
+        input.writeByte(ContainerType.CONTAINER.getValue());
+        BedrockTypes.BLOCK_POSITION.write(input, POSITION);
+        BedrockTypes.VAR_LONG.write(input, -1L);
     }
 
     private static InputStreamReader resource(final String path) {

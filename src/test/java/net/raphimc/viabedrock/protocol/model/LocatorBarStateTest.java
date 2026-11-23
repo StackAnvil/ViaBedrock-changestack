@@ -32,7 +32,7 @@ class LocatorBarStateTest {
         assertFalse(state.apply(update(9, null, null, null, null, null, null, null)));
         assertTrue(state.apply(update(32, null, null, null, null, null, true, null)));
         assertEquals(SIZE, state.waypoints().get(GROUP).size());
-        assertTrue(state.apply(update(54, null, null, null, null, null, null, null)));
+        assertTrue(state.apply(update(52, null, null, null, null, null, null, null)));
         final var reset = state.waypoints().get(GROUP);
         assertTrue(reset.visible());
         assertTrue(reset.texture().isEmpty());
@@ -40,6 +40,30 @@ class LocatorBarStateTest {
         assertTrue(reset.clientPositionAuthority());
         assertEquals(POSITION, reset.position());
         assertEquals(SIZE, reset.size());
+    }
+
+    @Test
+    void updateStopsAtTheFirstMissingRequiredValueInNativeOrder() {
+        final LocatorBarState state = new LocatorBarState();
+        state.apply(full(LocatorBarUpdate.ADD));
+        final WorldPosition moved = new WorldPosition(new Position3f(5F, 70F, -3F), 1);
+        // Native order is position, color, visibility, texture, size, authority.
+        assertTrue(state.apply(update(63, null, moved, "textures/ui/other", new IconSize(2F, 2F), 0xFF00FF00, true, null)));
+        final var stopped = state.waypoints().get(GROUP);
+        assertEquals(moved, stopped.position());
+        assertEquals(0xFF00FF00, stopped.color());
+        assertTrue(stopped.visible());
+        assertEquals("textures/ui/locator_bar_dot_0", stopped.texture());
+        assertEquals(SIZE, stopped.size());
+        assertFalse(stopped.clientPositionAuthority());
+
+        assertFalse(state.apply(update(17, false, null, null, null, 0xFF0000FF, null, null)));
+        assertTrue(state.apply(update(46, false, null, "", null, null, true, null)));
+        final var sized = state.waypoints().get(GROUP);
+        assertFalse(sized.visible());
+        assertTrue(sized.texture().isEmpty());
+        assertEquals(SIZE, sized.size());
+        assertFalse(sized.clientPositionAuthority());
     }
 
     @Test
@@ -60,9 +84,13 @@ class LocatorBarStateTest {
     }
 
     @Test
-    void addUsesFlagsAndInitialZeroSize() {
+    void addCreatesGroupsOnlyWhenEveryFieldIsDirty() {
         final LocatorBarState state = new LocatorBarState();
-        state.apply(new LocatorBarUpdate(GROUP, 0, true, POSITION, "ignored", SIZE, 0xFF00FF00, true, 42L, LocatorBarUpdate.ADD));
+        assertFalse(state.apply(new LocatorBarUpdate(GROUP, 31, true, POSITION, "ignored", SIZE, 0xFF00FF00, true, 42L, LocatorBarUpdate.ADD)));
+        assertFalse(state.apply(new LocatorBarUpdate(GROUP, 0, true, POSITION, "ignored", SIZE, 0xFF00FF00, true, 42L, LocatorBarUpdate.ADD)));
+        assertTrue(state.waypoints().isEmpty());
+
+        assertTrue(state.apply(new LocatorBarUpdate(GROUP, 63, true, null, "ignored", SIZE, 0xFF00FF00, true, 42L, LocatorBarUpdate.ADD)));
         final var value = state.waypoints().get(GROUP);
         assertFalse(value.visible());
         assertNull(value.position());

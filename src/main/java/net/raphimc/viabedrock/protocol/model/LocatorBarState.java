@@ -7,6 +7,8 @@ package net.raphimc.viabedrock.protocol.model;
 
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.LocatorBarWaypoint;
+import net.raphimc.viabedrock.api.model.LocatorBarWaypoint.IconSize;
+import net.raphimc.viabedrock.api.model.LocatorBarWaypoint.WorldPosition;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -28,7 +30,7 @@ public final class LocatorBarState {
         boolean changed = false;
         boolean pending = false;
         for (final LocatorBarUpdate update : updates) {
-            if (update.action() == LocatorBarUpdate.ADD && removed.contains(update.group())) {
+            if (update.action() == LocatorBarUpdate.ADD && update.flags() == LocatorBarUpdate.ALL_FIELDS && removed.contains(update.group())) {
                 // Native removal destroys the group's visual interpolation state, even within one packet.
                 observer.accept(new LocatorBarSnapshot(this.waypoints));
                 removed.clear();
@@ -52,7 +54,8 @@ public final class LocatorBarState {
         final LocatorBarWaypoint previous = this.waypoints.get(update.group());
         switch (update.action()) {
             case LocatorBarUpdate.ADD -> {
-                if (previous != null) {
+                // Native creates a group only from a complete Add; partial or duplicate Adds change nothing.
+                if (previous != null || update.flags() != LocatorBarUpdate.ALL_FIELDS) {
                     return false;
                 }
                 this.waypoints.put(update.group(), merge(LocatorBarWaypoint.EMPTY, update, update.actorUniqueId()));
@@ -84,16 +87,45 @@ public final class LocatorBarState {
 
     private static LocatorBarWaypoint merge(final LocatorBarWaypoint previous, final LocatorBarUpdate update, final Long actorId) {
         final int flags = update.flags();
-        // Native position, size and boolean updates require values; absent dirty texture/color reset.
-        return new LocatorBarWaypoint(
-            (flags & LocatorBarUpdate.VISIBILITY) != 0 && update.visible() != null ? update.visible() : previous.visible(),
-            (flags & LocatorBarUpdate.POSITION) != 0 && update.position() != null ? update.position() : previous.position(),
-            (flags & LocatorBarUpdate.TEXTURE) != 0 ? update.texture() == null ? "" : update.texture() : previous.texture(),
-            (flags & LocatorBarUpdate.ICON_SIZE) != 0 && update.size() != null ? update.size() : previous.size(),
-            (flags & LocatorBarUpdate.COLOR) != 0 ? update.color() == null ? -1 : update.color() : previous.color(),
-            (flags & LocatorBarUpdate.CLIENT_POSITION_AUTHORITY) != 0 && update.clientPositionAuthority() != null ? update.clientPositionAuthority() : previous.clientPositionAuthority(),
-            actorId
-        );
+        WorldPosition position = previous.position();
+        int color = previous.color();
+        boolean visible = previous.visible();
+        String texture = previous.texture();
+        IconSize size = previous.size();
+        boolean authority = previous.clientPositionAuthority();
+        // Native applies dirty fields in this order and stops at the first missing position, visibility or size value.
+        // Absent dirty texture and color values reset those fields; an absent authority value is skipped.
+        fields:
+        {
+            if ((flags & LocatorBarUpdate.POSITION) != 0) {
+                if (update.position() == null) {
+                    break fields;
+                }
+                position = update.position();
+            }
+            if ((flags & LocatorBarUpdate.COLOR) != 0) {
+                color = update.color() == null ? -1 : update.color();
+            }
+            if ((flags & LocatorBarUpdate.VISIBILITY) != 0) {
+                if (update.visible() == null) {
+                    break fields;
+                }
+                visible = update.visible();
+            }
+            if ((flags & LocatorBarUpdate.TEXTURE) != 0) {
+                texture = update.texture() == null ? "" : update.texture();
+            }
+            if ((flags & LocatorBarUpdate.ICON_SIZE) != 0) {
+                if (update.size() == null) {
+                    break fields;
+                }
+                size = update.size();
+            }
+            if ((flags & LocatorBarUpdate.CLIENT_POSITION_AUTHORITY) != 0 && update.clientPositionAuthority() != null) {
+                authority = update.clientPositionAuthority();
+            }
+        }
+        return new LocatorBarWaypoint(visible, position, texture, size, color, authority, actorId);
     }
 
 }

@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /**
  * Exact native correction, paired with a Java player or controlled-vehicle position packet.
- * A teleport is an admitted near MovePlayer command. It writes position, clears motion and keeps ground.
+ * A teleport is an admitted near MovePlayer command. It writes position and the packet's ground state and clears motion.
  */
 public record PlayerCorrection(int entityId, UUID uuid, UUID lifetime, int teleportId, long vehicleEpoch,
                                MovementCorrectionTiming timing, Position3f position, Position3f motion,
@@ -98,11 +98,15 @@ public record PlayerCorrection(int entityId, UUID uuid, UUID lifetime, int telep
                 yawOffset, onGround, false);
     }
 
-    /** Native MovePlayer command core 0x1410ea600 writes StateVector position, zeroes all motion and leaves ground. */
+    /**
+     * Native MovePlayer command core 0x1410ea600 writes StateVector position, zeroes all motion
+     * and sets or erases OnGround from the packet (0x1410ea691 -> 0x1410e9680).
+     */
     public static PlayerCorrection teleport(final int entityId, final UUID uuid, final UUID lifetime, final int teleportId,
-                                            final MovementCorrectionTiming timing, final Position3f position, final float originOffset) {
+                                            final MovementCorrectionTiming timing, final Position3f position, final float originOffset,
+                                            final boolean onGround) {
         return new PlayerCorrection(entityId, uuid, lifetime, teleportId, -1, timing, position, Position3f.ZERO,
-                new Position2f(0F, 0F), null, originOffset, 0F, false, true);
+                new Position2f(0F, 0F), null, originOffset, 0F, onGround, true);
     }
 
     public boolean vehicle() {
@@ -121,7 +125,7 @@ public record PlayerCorrection(int entityId, UUID uuid, UUID lifetime, int telep
     public boolean differs(final Position3f javaPosition, final Position3f velocity, final boolean ground,
                            final Position2f javaRotation, final Float angular) {
         final Position3f nativePosition = javaPosition.add(0F, this.originOffset, 0F);
-        return !this.teleport && this.onGround != ground || squaredDifference(this.position, nativePosition) > 0.00001F
+        return this.onGround != ground || squaredDifference(this.position, nativePosition) > 0.00001F
                 || squaredDifference(this.motion, velocity) > 0.00001F
                 || this.vehicle() && (squaredDifference(this.rotation, new Position2f(javaRotation.x(), javaRotation.y() + this.yawOffset)) > 0.00001F
                 || this.angularVelocity != null && angular != null && Math.abs(angular - this.angularVelocity) > 0.0001F);

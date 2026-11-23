@@ -21,6 +21,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -30,10 +31,16 @@ import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 
+import java.util.Set;
+
 public class ChestContainer extends Container {
 
     /** The largest Java chest menu. A larger logical container shows its first slots there. */
     public static final int JAVA_WINDOW_SLOTS = 54;
+
+    /** Blocks whose native block actor is Chest, EnderChest, ShulkerBox or Barrel. */
+    private static final Set<String> BLOCK_TAGS = Set.of(CustomBlockTags.CHEST, CustomBlockTags.TRAPPED_CHEST,
+            CustomBlockTags.BARREL, CustomBlockTags.SHULKER_BOX, CustomBlockTags.ENDER_CHEST);
 
     private ContainerEnumName requestName;
     private final int javaSlots;
@@ -74,11 +81,7 @@ public class ChestContainer extends Container {
                 title,
                 position,
                 size,
-                CustomBlockTags.CHEST,
-                CustomBlockTags.TRAPPED_CHEST,
-                CustomBlockTags.BARREL,
-                CustomBlockTags.SHULKER_BOX,
-                CustomBlockTags.ENDER_CHEST);
+                BLOCK_TAGS.toArray(String[]::new));
         this.javaSlots = javaSlots;
         this.logical = logical;
         final String tag = position == null
@@ -86,6 +89,21 @@ public class ChestContainer extends Container {
                 : user.get(BlockStateRewriter.class)
                         .tag(user.get(ChunkTracker.class).getBlockState(position));
         this.requestName = requestName(tag);
+    }
+
+    /**
+     * Whether a block-position container open can show a menu at this position.
+     * Bedrock 1.26.60.5 ignores the open when the loaded chunk has no Chest, EnderChest, ShulkerBox or Barrel
+     * block actor there. An incomplete chunk cannot rule the block out yet, so binding resolves after it arrives.
+     */
+    public static boolean opensAt(final UserConnection user, final BlockPosition position) {
+        final ChunkTracker chunks = user.get(ChunkTracker.class);
+        final BedrockChunkSection section = chunks.getChunkSection(position);
+        if (section == null || section.hasPendingBlockUpdates()) {
+            return true;
+        }
+        final String tag = user.get(BlockStateRewriter.class).tag(chunks.getBlockState(position));
+        return tag != null && BLOCK_TAGS.contains(tag);
     }
 
     /**

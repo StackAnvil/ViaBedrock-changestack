@@ -37,6 +37,7 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
+import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.BitSets;
@@ -157,7 +158,7 @@ public final class ClientPlayerPackets {
     static Entity predictedVehicle(final EntityTracker entityTracker, final ClientPlayerEntity clientPlayer) {
         final Entity vehicle = entityTracker.getEntityByRid(clientPlayer.mountEntityRuntimeId());
         if (vehicle == null || !(vehicle.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)
-                || vehicle.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE))) {
+                || vehicle instanceof AbstractHorseEntity horse && horse.isClientPredicted())) {
             return null;
         }
         return vehicle;
@@ -363,6 +364,7 @@ public final class ClientPlayerPackets {
                             // TODO: InventoryTransactionPacket(legacyRequestId=0, legacySlots=[], actions=[], transactionType=INVENTORY_MISMATCH, actionType=0, entityRuntimeId=0, blockPosition=null, blockFace=0, hotbarSlot=0, itemInHand=null, playerPosition=null, clickPosition=null, headPosition=null, usingNetIds=false, blockDefinition=null)
                         }
                         clientPlayer.clearEffects();
+                        gameSession.clearDeathMessage(); // The reason belongs to the death that this respawn ends
 
                         clientPlayer.setHealth(clientPlayer.attributes().get("minecraft:health").maxValue());
                         clientPlayer.sendPlayerActionPacketToServer(PlayerActionType.Respawn, -1);
@@ -920,6 +922,8 @@ public final class ClientPlayerPackets {
             }
 
             if (!clientPlayer.isInitiallySpawned() || clientPlayer.isDead()) {
+                clientPlayer.discardUnsentAuthInput();
+                wrapper.user().get(PlayerInputStorage.class).takeButtonEvents();
                 clientPlayer.setShieldBlockingHand(null);
                 clientPlayer.setAuthInputItemInteraction(null);
                 clientPlayer.setAuthInputItemStackRequest(null);
