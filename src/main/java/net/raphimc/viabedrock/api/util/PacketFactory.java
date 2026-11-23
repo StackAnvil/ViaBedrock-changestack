@@ -67,13 +67,13 @@ public final class PacketFactory {
 
     public static void sendJavaDeathMessage(final UserConnection user) {
         final var player = user.get(EntityTracker.class).getClientPlayer();
-        final var message = user.get(GameSessionStorage.class).getDeathMessage();
-        if (!player.isDead() || message == null) {
+        if (!player.isDead()) {
             return;
         }
-        final boolean showReason = Boolean.TRUE.equals(user.get(GameRulesStorage.class).getGameRule("showDeathMessages"));
+        final var message = user.get(GameSessionStorage.class).getDeathMessage();
+        final boolean showReason = message != null && Boolean.TRUE.equals(user.get(GameRulesStorage.class).getGameRule("showDeathMessages"));
         final var channels = user.get(ChannelStorage.class);
-        final String source = user.get(GameSessionStorage.class).getDeathMessageSource();
+        final String source = message != null ? user.get(GameSessionStorage.class).getDeathMessageSource() : "";
         final String projected = showReason ? message.asUnformattedString() : "";
         if (channels != null && channels.hasChannel(NativeDeathText.CHANNEL) && NativeActorMessage.hasStateChannel(channels::hasChannel)
                 && NativeDeathText.canEncode(source, projected)) {
@@ -86,6 +86,18 @@ public final class PacketFactory {
         death.write(Types.VAR_INT, player.javaId()); // entity id
         death.write(Types.TAG, showReason ? TextUtil.textComponentToNbt(message) : TextUtil.stringToNbt("")); // message
         death.send(BedrockProtocol.class);
+    }
+
+    /**
+     * Opens the death screen when the spawned local player dies, whether or not DeathInfo arrives.
+     *
+     * @param wasAlive whether the player was alive before the packet that may have killed it
+     */
+    public static void sendJavaLocalDeath(final UserConnection user, final boolean wasAlive) {
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        if (wasAlive && player.isInitiallySpawned()) {
+            sendJavaDeathMessage(user);
+        }
     }
 
     public static void sendJavaBlockDestroyProgress(

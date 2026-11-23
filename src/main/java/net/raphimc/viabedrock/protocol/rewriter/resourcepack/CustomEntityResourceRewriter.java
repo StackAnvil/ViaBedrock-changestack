@@ -66,6 +66,10 @@ public class CustomEntityResourceRewriter extends ItemModelResourceRewriter {
                 continue;
             }
             final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
+            if (!Float.isFinite(geometry.scale())) {
+                // Cubes near the float limit overflow the fitted bounds. Without a scale the actor spawns no part for this model.
+                continue;
+            }
             javaContent.putGeometry(geometry);
             javaContent.putModel(modelKey, geometry.withTexture("viabedrock:" + this.getJavaTexturePath(textureName)));
             resourcePackStorage.getConverterData().put("ce_" + entityDefinition.identifier() + '_' + modelKey + "_scale", geometry.scale());

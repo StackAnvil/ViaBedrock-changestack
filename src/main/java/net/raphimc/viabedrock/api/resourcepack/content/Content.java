@@ -25,6 +25,7 @@ import net.raphimc.viabedrock.api.resourcepack.definition.LanguageFile;
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 import java.awt.image.BufferedImage;
@@ -197,6 +198,8 @@ public abstract class Content {
 
     public static class LazyImage {
 
+        private static final long MAX_PIXELS = 4096L * 4096;
+
         private final byte[] bytes;
         private final String format;
         private BufferedImage image;
@@ -212,12 +215,23 @@ public abstract class Content {
                     this.image = TgaImage.read(this.bytes);
                     return this.image;
                 }
-                try {
-                    final var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(this.bytes));
-                    this.image = ImageIO.read(input);
-                    // ImageIO closes the stream when it selects a reader, but leaves unmatched input open.
-                    if (this.image == null) {
-                        input.close();
+                try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(this.bytes))) {
+                    final Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+                    if (!readers.hasNext()) {
+                        return null;
+                    }
+                    final ImageReader reader = readers.next();
+                    try {
+                        reader.setInput(input, true, true);
+                        // A few compressed bytes can declare dimensions that need gigabytes once decoded.
+                        final int width = reader.getWidth(0);
+                        final int height = reader.getHeight(0);
+                        if ((long) width * height > MAX_PIXELS) {
+                            throw new IllegalArgumentException("Image dimensions " + width + "x" + height + " exceed the decoding limit");
+                        }
+                        this.image = reader.read(0);
+                    } finally {
+                        reader.dispose();
                     }
                 } catch (final IOException e) {
                     throw new RuntimeException(e);

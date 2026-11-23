@@ -157,7 +157,9 @@ public final class ClientPlayerPackets {
 
     static Entity predictedVehicle(final EntityTracker entityTracker, final ClientPlayerEntity clientPlayer) {
         final Entity vehicle = entityTracker.getEntityByRid(clientPlayer.mountEntityRuntimeId());
-        if (vehicle == null || !(vehicle.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)
+        // Native vehicle input intent follows only the passenger in the controlling seat.
+        if (vehicle == null || vehicle.passengers().isEmpty() || vehicle.passengers().getFirst() != clientPlayer.uniqueId()
+                || !(vehicle.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)
                 || vehicle instanceof AbstractHorseEntity horse && horse.isClientPredicted())) {
             return null;
         }
@@ -364,7 +366,6 @@ public final class ClientPlayerPackets {
                             // TODO: InventoryTransactionPacket(legacyRequestId=0, legacySlots=[], actions=[], transactionType=INVENTORY_MISMATCH, actionType=0, entityRuntimeId=0, blockPosition=null, blockFace=0, hotbarSlot=0, itemInHand=null, playerPosition=null, clickPosition=null, headPosition=null, usingNetIds=false, blockDefinition=null)
                         }
                         clientPlayer.clearEffects();
-                        gameSession.clearDeathMessage(); // The reason belongs to the death that this respawn ends
 
                         clientPlayer.setHealth(clientPlayer.attributes().get("minecraft:health").maxValue());
                         clientPlayer.sendPlayerActionPacketToServer(PlayerActionType.Respawn, -1);

@@ -254,9 +254,4 @@ public class GameSessionStorage extends StoredObject {
         this.deathMessage = deathMessage;
     }
 
-    public void clearDeathMessage() {
-        this.deathMessage = null;
-        this.deathMessageSource = null;
-    }
-
 }

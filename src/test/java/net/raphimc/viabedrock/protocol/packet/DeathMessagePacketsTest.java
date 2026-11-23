@@ -67,7 +67,7 @@ final class DeathMessagePacketsTest {
                 if (!infoFirst) {
                     fixture.info();
                 }
-                assertEquals(List.of(""), fixture.messages);
+                assertEquals(infoFirst ? List.of("") : List.of("", ""), fixture.messages);
                 assertEquals("Controlled death reason", fixture.session.getDeathMessage().asUnformattedString());
             }
         }
@@ -91,16 +91,27 @@ final class DeathMessagePacketsTest {
     }
 
     @Test
-    void laterDeathWaitsForItsOwnReasonAfterRespawn() throws Exception {
+    void laterDeathShowsTheRetainedReasonUntilItsOwnArrives() throws Exception {
         try (var fixture = new Fixture()) {
             fixture.info("First reason");
             fixture.death();
             fixture.respawn();
-            assertNull(fixture.session.getDeathMessage());
             fixture.death();
-            assertEquals(List.of("First reason"), fixture.messages, "A later death must wait for its own reason");
+            assertEquals(List.of("First reason", "First reason"), fixture.messages,
+                    "Native keeps the previous reason until DeathInfo replaces it");
             fixture.info("Second reason");
-            assertEquals(List.of("First reason", "Second reason"), fixture.messages);
+            assertEquals(List.of("First reason", "First reason", "Second reason"), fixture.messages);
+        }
+    }
+
+    @Test
+    void zeroHealthOpensOneDeathScreenWithoutDeathInfo() throws Exception {
+        try (var fixture = new Fixture()) {
+            fixture.health(0F);
+            assertEquals(List.of(""), fixture.messages);
+            fixture.death();
+            fixture.health(0F);
+            assertEquals(List.of(""), fixture.messages, "Later packets for the same death must not reopen the screen");
         }
     }
 
@@ -193,6 +204,14 @@ final class DeathMessagePacketsTest {
                 return null;
             })
                     .when(this.player).setHealth(anyFloat());
+            doAnswer(call -> {
+                for (final EntityAttribute attribute : (EntityAttribute[]) call.getArgument(0)) {
+                    if (attribute.name().equals("minecraft:health")) {
+                        this.dead.set(attribute.computeClampedValue() <= 0);
+                    }
+                }
+                return null;
+            }).when(this.player).updateAttributes(any(EntityAttribute[].class), any(PacketWrapper.class));
             when(resources.getTexts()).thenReturn(texts);
             when(texts.lookup()).thenReturn(Function.identity());
             this.packets.when(() -> PacketWrapper.create(any(PacketType.class), any(UserConnection.class)))
@@ -273,6 +292,19 @@ final class DeathMessagePacketsTest {
             });
         }
 
+        private void health(final float health) throws Exception {
+            this.receive(ClientboundBedrockPackets.UPDATE_ATTRIBUTES, false, buffer -> {
+                BedrockTypes.UNSIGNED_VAR_LONG.write(buffer, 42L);
+                BedrockTypes.UNSIGNED_VAR_INT.write(buffer, 1);
+                for (final float value : new float[]{0F, 20F, health, 0F, 20F, 20F}) {
+                    BedrockTypes.FLOAT_LE.write(buffer, value);
+                }
+                BedrockTypes.STRING.write(buffer, "minecraft:health");
+                BedrockTypes.UNSIGNED_VAR_INT.write(buffer, 0);
+                BedrockTypes.UNSIGNED_VAR_LONG.write(buffer, 0L);
+            });
+        }
+
         private void respawn() throws Exception {
             this.receive(ClientboundBedrockPackets.RESPAWN, buffer -> {
                 BedrockTypes.POSITION_3F.write(buffer, new Position3f(0F, 64F, 0F));
@@ -282,6 +314,10 @@ final class DeathMessagePacketsTest {
         }
 
         private void receive(final ClientboundBedrockPackets type, final Consumer<ByteBuf> encode) throws Exception {
+            this.receive(type, true, encode);
+        }
+
+        private void receive(final ClientboundBedrockPackets type, final boolean cancelled, final Consumer<ByteBuf> encode) throws Exception {
             final var input = Unpooled.buffer();
             try {
                 encode.accept(input);
@@ -290,7 +326,7 @@ final class DeathMessagePacketsTest {
                 final var mapping = this.protocol.mapping(packet);
                 mapping.applyType(packet);
                 mapping.handler().handle(packet);
-                assertTrue(packet.isCancelled());
+                assertEquals(cancelled, packet.isCancelled());
                 assertFalse(input.isReadable());
             } finally {
                 input.release();

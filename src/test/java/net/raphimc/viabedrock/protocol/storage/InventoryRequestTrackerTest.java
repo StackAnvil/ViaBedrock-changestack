@@ -37,6 +37,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
+import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -78,6 +79,33 @@ class InventoryRequestTrackerTest {
         assertTrue(requests.handleLegacyOffhandUpdate(inventory.getOffhandContainer()));
         assertTrue(requests.hasLegacyOffhandCursor());
         assertFalse(requests.canStartRecipePlacement());
+    }
+
+    @Test
+    void serverClearedCursorStopsRoutingInventoryClicksThroughTheLegacyOffhandCursor() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
+                (proxy, method, args) -> method.getName().equals("get") ? storage.get(args[0]) : null);
+        final InventoryTracker inventory = new InventoryTracker(user);
+        final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+        storage.put(InventoryTracker.class, inventory);
+        storage.put(InventoryRequestTracker.class, requests);
+        requests.setPredictingClick(true);
+        final BedrockItem shield = new BedrockItem(358);
+        inventory.getOffhandContainer().setItem(0, shield.copy());
+        requests.awaitLegacyOffhandTake(shield);
+        inventory.getOffhandContainer().setItem(0, BedrockItem.empty());
+        assertTrue(requests.handleLegacyOffhandUpdate(inventory.getOffhandContainer()));
+        assertTrue(requests.hasLegacyOffhandCursor());
+
+        // A legacy server returns the carried stack when the inventory closes and empties the cursor.
+        inventory.getHudContainer().setItem(0, BedrockItem.empty());
+        requests.handleAuthoritativeSlot(inventory.getHudContainer(), 0);
+
+        assertFalse(requests.hasLegacyOffhandCursor());
+        assertFalse(InventoryPackets.handleLegacyOffhandClick(user, inventory.getInventoryContainer(),
+                (short) 9, (byte) 0, ContainerInput.PICKUP));
     }
 
     @Test

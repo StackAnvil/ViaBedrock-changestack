@@ -10,11 +10,14 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 
 import javax.imageio.ImageIO;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Base64;
+import java.util.zip.CRC32;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -53,6 +56,32 @@ class ContentImageCacheTest {
             ImageIO.setUseCache(previousPolicy);
             Files.setPosixFilePermissions(cache, PosixFilePermissions.fromString("rwx------"));
         }
+    }
+
+    @Test
+    void rejectsImageHeadersDeclaringMorePixelsThanTheDecodingLimitBeforeAllocating() {
+        final var content = new InMemoryContent();
+        content.put("oversized.png", pngHeader(4097, 4097));
+        content.put("bounded.png", pngHeader(4096, 4096));
+        assertThrows(IllegalArgumentException.class, () -> content.getImage("oversized.png").getImage());
+        // The bounded header passes the limit and fails only on its missing pixel data.
+        final RuntimeException missingPixels = assertThrows(RuntimeException.class, () -> content.getImage("bounded.png").getImage());
+        assertFalse(missingPixels instanceof IllegalArgumentException);
+    }
+
+    private static byte[] pngHeader(final int width, final int height) {
+        final ByteBuffer png = ByteBuffer.allocate(8 + 25 + 12);
+        png.put(new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
+        chunk(png, "IHDR", ByteBuffer.allocate(13).putInt(width).putInt(height).put(new byte[]{8, 6, 0, 0, 0}).array());
+        chunk(png, "IEND", new byte[0]);
+        return png.array();
+    }
+
+    private static void chunk(final ByteBuffer png, final String type, final byte[] data) {
+        final CRC32 crc = new CRC32();
+        crc.update(type.getBytes(StandardCharsets.US_ASCII));
+        crc.update(data);
+        png.putInt(data.length).put(type.getBytes(StandardCharsets.US_ASCII)).put(data).putInt((int) crc.getValue());
     }
 
 }

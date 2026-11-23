@@ -570,12 +570,13 @@ public final class EntityPackets {
                 }
                 case DEATH -> {
                     wrapper.cancel();
+                    final boolean wasAlive = entity instanceof LivingEntity livingEntity && !livingEntity.isDead();
                     if (entity instanceof LivingEntity livingEntity) {
                         livingEntity.setHealth(0F);
                         livingEntity.sendAttribute("minecraft:health");
                     }
                     if (entity == entityTracker.getClientPlayer()) {
-                        PacketFactory.sendJavaDeathMessage(wrapper.user());
+                        PacketFactory.sendJavaLocalDeath(wrapper.user(), wasAlive);
                     }
                     if (entity != entityTracker.getClientPlayer()) {
                         entity.playSound("death");
@@ -622,7 +623,11 @@ public final class EntityPackets {
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
             if (entity instanceof LivingEntity livingEntity) {
+                final boolean wasAlive = !livingEntity.isDead();
                 livingEntity.updateAttributes(attributes, wrapper);
+                if (entity == entityTracker.getClientPlayer() && livingEntity.isDead()) {
+                    PacketFactory.sendJavaLocalDeath(wrapper.user(), wasAlive);
+                }
             } else {
                 wrapper.cancel();
             }

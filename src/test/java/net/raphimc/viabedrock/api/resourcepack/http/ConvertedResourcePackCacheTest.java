@@ -43,6 +43,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.UUID;
@@ -602,6 +603,44 @@ class ConvertedResourcePackCacheTest {
             assertEquals(1, conversions.get());
         } finally {
             release.countDown();
+            cache.stop();
+        }
+    }
+
+    @Test
+    void diskBudgetEvictsLeastRecentlyUsedArchivesButKeepsRecentOnes() throws Exception {
+        final AtomicInteger conversions = new AtomicInteger();
+        final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, storage -> {
+            final InMemoryContent content = new InMemoryContent();
+            final byte[] data = new byte[4096];
+            new Random(conversions.incrementAndGet()).nextBytes(data);
+            content.put("data", data);
+            return content;
+        }, 0, 0);
+        cache.maxDiskBytes = 1;
+        try {
+            final var sources = java.util.stream.IntStream.range(0, 3)
+                    .mapToObj(index -> new ResourcePackStorage(List.of(pack(UUID.randomUUID(), new byte[]{(byte) index}))))
+                    .toList();
+            final Path first = cache.prepare(sources.get(0)).join().path();
+            cache.prepare(sources.get(1)).join();
+            assertTrue(Files.isRegularFile(first), "archives used within the last hour stay on disk");
+
+            try (var paths = Files.list(this.directory)) {
+                for (final Path path : paths.toList()) {
+                    Files.setLastModifiedTime(path, FileTime.fromMillis(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(2)));
+                }
+            }
+            final Path latest = cache.prepare(sources.get(2)).join().path();
+            assertFalse(Files.exists(first));
+            assertTrue(Files.isRegularFile(latest));
+            try (var paths = Files.list(this.directory)) {
+                assertEquals(2, paths.count(), "only the latest archive and its index remain");
+            }
+
+            cache.prepare(sources.get(0)).join();
+            assertEquals(4, conversions.get());
+        } finally {
             cache.stop();
         }
     }

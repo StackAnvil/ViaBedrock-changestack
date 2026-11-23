@@ -41,17 +41,22 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.UUID;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 import java.util.concurrent.CompletableFuture;
@@ -71,6 +76,10 @@ public class ConvertedResourcePackCache {
     private final Function<ResourcePackStorage, Content> converter;
     private static final int MAX_COMPLETED_PACKS = 4;
     private static final long MAX_COMPLETED_BYTES = 64L * 1024 * 1024;
+    // Keep about ten converted server packs of the largest recorded size, about 100 MB each.
+    private static final long MAX_DISK_BYTES = 1L << 30;
+    // Java clients request an advertised archive while joining, possibly after it leaves the memory cache.
+    private static final long RECENT_USE_MILLIS = TimeUnit.HOURS.toMillis(1);
 
     private final ResourcePackExecutor executor = new ResourcePackExecutor(2, 64, "ViaBedrock Resource Pack Converter");
     private final Map<String, CompletableFuture<Pack>> pending = new HashMap<>();
@@ -79,6 +88,7 @@ public class ConvertedResourcePackCache {
     private final long maxCompletedBytes;
     private long completedBytes;
     private boolean stopped;
+    long maxDiskBytes = MAX_DISK_BYTES;
 
     public ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode) {
         this(directory, mode, storage -> {
@@ -203,6 +213,8 @@ public class ConvertedResourcePackCache {
                     if (Files.isRegularFile(cachedPath)) {
                         final Pack pack = describe(cachedPath, cached.converterData());
                         if (pack.sha1().equals(cached.sha1())) {
+                            touch(index);
+                            touch(cachedPath);
                             return pack;
                         }
                     }
@@ -226,12 +238,52 @@ public class ConvertedResourcePackCache {
                 final byte[] entry = ConverterDataManifest.encodeIndex(sha1, metadata);
                 FileSystemUtil.moveAtomically(temporary, path);
                 FileSystemUtil.writeAtomically(index, entry);
+                this.evictDiskEntries(path);
                 return new Pack(path, null, size, sha1, id, metadata);
             } finally {
                 Files.deleteIfExists(temporary);
             }
         } catch (final Exception e) {
             throw new CompletionException("Failed to prepare converted resource pack", e);
+        }
+    }
+
+    /**
+     * Removes the least recently used archives and indexes above the disk budget. Archives that the memory cache or a
+     * recent join may still serve stay; an index whose archive was removed rebuilds on its next use.
+     */
+    private void evictDiskEntries(final Path written) {
+        final Set<Path> retained = new HashSet<>();
+        retained.add(written);
+        synchronized (this) {
+            this.completed.values().forEach(pack -> retained.add(pack.path()));
+        }
+        final long recent = System.currentTimeMillis() - RECENT_USE_MILLIS;
+        try (var paths = Files.list(this.directory)) {
+            final List<DiskEntry> entries = paths.filter(path -> {
+                final String name = path.getFileName().toString();
+                return name.endsWith(".zip") || name.endsWith(ConverterDataManifest.SUFFIX);
+            }).map(DiskEntry::of).sorted(Comparator.comparingLong(DiskEntry::modified)).toList();
+            long bytes = entries.stream().mapToLong(DiskEntry::bytes).sum();
+            for (final DiskEntry entry : entries) {
+                if (bytes <= this.maxDiskBytes) {
+                    break;
+                }
+                if (entry.modified() < recent && !retained.contains(entry.path())) {
+                    Files.deleteIfExists(entry.path());
+                    bytes -= entry.bytes();
+                }
+            }
+        } catch (final IOException | RuntimeException unavailable) {
+            // Eviction cannot fail a completed conversion.
+        }
+    }
+
+    private static void touch(final Path path) {
+        try {
+            Files.setLastModifiedTime(path, FileTime.fromMillis(System.currentTimeMillis()));
+        } catch (final IOException readOnly) {
+            // A read-only cache still serves its verified archive.
         }
     }
 
@@ -361,6 +413,17 @@ public class ConvertedResourcePackCache {
             return MessageDigest.getInstance(algorithm);
         } catch (final NoSuchAlgorithmException e) {
             throw new IllegalStateException(algorithm + " is not available", e);
+        }
+    }
+
+    private record DiskEntry(Path path, long bytes, long modified) {
+
+        private static DiskEntry of(final Path path) {
+            try {
+                return new DiskEntry(path, Files.size(path), Files.getLastModifiedTime(path).toMillis());
+            } catch (final IOException missing) {
+                return new DiskEntry(path, 0, Long.MAX_VALUE);
+            }
         }
     }
 

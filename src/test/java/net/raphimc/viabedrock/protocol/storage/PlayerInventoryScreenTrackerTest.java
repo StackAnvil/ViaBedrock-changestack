@@ -188,6 +188,32 @@ class PlayerInventoryScreenTrackerTest {
     }
 
     @Test
+    void anIgnoredOpenStopsBlockingLaterScreensAfterTheRecoveryBound() throws Exception {
+        try (var f = new Fixture()) {
+            f.request(1, true);
+            f.screens.tick(System.nanoTime() + TimeUnit.SECONDS.toNanos(11));
+            assertEquals(List.of(1L), f.closedScreens());
+            assertFalse(f.requests.isWaitingForInventoryOpen());
+            f.request(2, true);
+            assertEquals(2, f.opens());
+            f.acknowledge();
+            assertTrue(f.screens.acceptsClicks());
+        }
+    }
+
+    @Test
+    void lateAnswerAfterTheRecoveryBoundClosesAsTemporaryInventory() throws Exception {
+        try (var f = new Fixture()) {
+            f.request(1, true);
+            f.screens.tick(System.nanoTime() + TimeUnit.SECONDS.toNanos(11));
+            f.acknowledge();
+            assertFalse(f.screens.acceptsClicks());
+            assertNull(f.inventory.getCurrentContainer());
+            assertNotNull(f.inventory.getPendingCloseContainer());
+        }
+    }
+
+    @Test
     void adoptsAnExistingTemporaryInventoryWithoutSendingAnotherOpen() throws Exception {
         try (var f = new Fixture()) {
             f.inventory.setCurrentContainer(f.newInventory());

@@ -9,6 +9,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
@@ -102,6 +103,19 @@ final class InventoryResponseRemapTest {
         assertEquals(399, current.getItem(2).identifier());
         assertEquals(11, current.getItem(2).tag().getInt("Damage"));
         assertTrue(current.getItem(1).isEmpty());
+    }
+
+    @Test
+    void remapsWorkbenchOpenedWithThePlayerUiIdFromItsOwnPrediction() {
+        final Fixture fixture = fixture();
+        final CraftingTableContainer table = new CraftingTableContainer(fixture.user, (byte) 124, null, null);
+        fixture.inventory.setCurrentContainer(table);
+        final InventoryRequestStorage request = request(fixture, table);
+        table.setItem(33, item(5, 1, 6));
+        request.capturePrediction(fixture.inventory);
+        fixture.requests.applySuccessfulResponse(response(ContainerEnumName.CraftingInputContainer, slot(33, 34, 8)), request);
+        assertEquals(5, table.getItem(34).identifier());
+        assertEquals(8, table.getItem(34).netId());
     }
 
     private static BedrockItem item(final int identifier, final int networkId, final int damage) {

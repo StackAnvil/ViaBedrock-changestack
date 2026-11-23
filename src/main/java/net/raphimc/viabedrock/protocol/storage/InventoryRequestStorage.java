@@ -159,7 +159,8 @@ public final class InventoryRequestStorage {
         if (this.prediction == null) {
             throw new IllegalStateException("Inventory request prediction has not been captured");
         }
-        if (this.prediction.cursor().after().containerId() == target.containerId()) {
+        // A menu opened with the player UI's id 124 is not the cursor; CubeCraft does this for crafting tables.
+        if (this.prediction.cursor().owner() == target) {
             return this.prediction.cursor().after().getItem(slot);
         }
         for (final ContainerPrediction snapshot : this.prediction.containers()) {

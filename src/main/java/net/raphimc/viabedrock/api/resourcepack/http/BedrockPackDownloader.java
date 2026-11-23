@@ -42,12 +42,19 @@ public class BedrockPackDownloader {
         return connection.getContentLength();
     }
 
-    public byte[] download() throws IOException {
+    /** Reads at most the expected length, so a response cannot grow past the size checked before the download. */
+    public byte[] download(final int maxBytes) throws IOException {
         final HttpURLConnection connection = this.createConnection();
         connection.setRequestMethod("GET");
         connection.connect();
         this.checkResponseCode(connection);
-        return connection.getInputStream().readAllBytes();
+        try (var input = connection.getInputStream()) {
+            final byte[] data = input.readNBytes(maxBytes + 1);
+            if (data.length > maxBytes) {
+                throw new IOException("Resource pack response exceeds " + maxBytes + " bytes");
+            }
+            return data;
+        }
     }
 
     private HttpURLConnection createConnection() throws IOException {

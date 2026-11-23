@@ -26,10 +26,14 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 public final class PlayerInventoryScreenTracker extends StoredObject {
 
     private static final long OPEN_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(5);
+    /** Matches the inventory recovery bound, after which ViaBedrock treats the server as not answering. */
+    private static final long UNANSWERED_OPEN_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
     private long latestOpening;
     private boolean requested;
     private long inFlight;
     private long requestedSince;
+    private long inFlightSince;
+    private long unansweredOpening;
     private long nativeOpening;
     private long nativeGeneration;
     private InventoryTracker nativeInventory;
@@ -165,11 +169,13 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
 
     /** Called after the native container is installed, before any queued Java clicks are replayed. */
     public void opened() {
-        if (this.inFlight == 0) {
+        // An answer that arrives after the open was given up still belongs to that old opening.
+        final long opening = this.inFlight != 0 ? this.inFlight : this.unansweredOpening;
+        if (opening == 0) {
             return;
         }
-        final long opening = this.inFlight;
         this.inFlight = 0;
+        this.unansweredOpening = 0;
         this.nativeOpening = opening;
         this.nativeInventory = this.inventory();
         this.nativeGeneration = this.nativeInventory.currentContainerGeneration();
@@ -209,15 +215,21 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
 
     public void recovering() {
         this.retire();
+        this.unansweredOpening = 0;
         this.nativeOpening = 0;
         this.nativeGeneration = 0;
         this.nativeInventory = null;
     }
 
     public void tick(final long now) {
+        if (this.inFlight != 0 && now - this.inFlightSince >= UNANSWERED_OPEN_TIMEOUT_NANOS) {
+            // The server ignored the open. Let later screens send their own, and close a late answer as temporary.
+            this.unansweredOpening = this.inFlight;
+            this.inFlight = 0;
+        }
         if (this.requested && (this.nativeOpening != this.latestOpening || this.inventory().getCurrentContainer() == null)
                 && now - this.requestedSince >= OPEN_TIMEOUT_NANOS) {
-            // Keep inFlight: a timeout cannot attach an eventual old acknowledgment to a new screen.
+            // Keep inFlight until the bound above: an ordinary late acknowledgment must not open a new screen.
             this.retire();
         }
         this.service();
@@ -264,6 +276,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
         }
         final boolean send = this.requests().beginInventoryOpen();
         this.inFlight = this.latestOpening;
+        this.inFlightSince = System.nanoTime();
         if (!send) {
             return;
         }

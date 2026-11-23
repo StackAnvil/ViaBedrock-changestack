@@ -629,6 +629,11 @@ public class InventoryRequestTracker extends StoredObject {
 
     private void noteAuthoritativeUpdate(
             final Container container, final boolean fullContent, final int slot) {
+        if (this.legacyOffhandCursor != null && container == this.user().get(InventoryTracker.class).getHudContainer()
+                && container.getItem(0).isEmpty()) {
+            // The server returned or dropped the carried offhand stack, for example after the inventory closed.
+            this.legacyOffhandCursor = null;
+        }
         if (!this.recovery.isActive() && this.craftedItemSynchronization != null) {
             this.craftedItemSynchronization.observe(container, fullContent, slot);
             if (this.craftedItemSynchronization.isComplete()) {
