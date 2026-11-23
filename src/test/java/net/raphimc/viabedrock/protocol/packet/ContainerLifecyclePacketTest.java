@@ -102,6 +102,29 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
+    void sameMenuReopenedAfterUnflaggedCloseStaysOpenWithoutClientClose() throws Exception {
+        try (var f = new Fixture()) {
+            f.open(-1, "container.chest");
+            final Container menu = f.inventory.getCurrentContainer();
+            for (int cycle = 0; cycle < 3; cycle++) {
+                assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_CLOSE, input -> {
+                    input.writeByte(8);
+                    input.writeByte(ContainerType.NONE.getValue());
+                    input.writeBoolean(false);
+                }));
+                assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_OPEN, input -> {
+                    input.writeByte(8);
+                    input.writeByte(ContainerType.CONTAINER.getValue());
+                    BedrockTypes.BLOCK_POSITION.write(input, POSITION);
+                    BedrockTypes.VAR_LONG.write(input, -1L);
+                }));
+                assertSame(menu, f.inventory.getCurrentContainer());
+            }
+            f.packets.verifyNoInteractions();
+        }
+    }
+
+    @Test
     void knownAirMenuRetainsContentsAndDoesNotInheritPhysicalDistanceChecks() throws Exception {
         try (var f = new Fixture()) {
             f.open(-1, "container.chest");
@@ -342,6 +365,18 @@ class ContainerLifecyclePacketTest {
             }
         }
 
+        private boolean translate(final ClientboundBedrockPackets id, final PacketBody body) throws Exception {
+            final ByteBuf input = Unpooled.buffer();
+            try {
+                body.write(input);
+                final PacketWrapper packet = new PacketWrapperImpl(id, input, this.user);
+                this.protocol.translate(packet);
+                return packet.isCancelled();
+            } finally {
+                input.release();
+            }
+        }
+
         private void assertClosed(final Container original) {
             assertNull(this.inventory.getCurrentContainer());
             assertSame(original, this.inventory.getPendingCloseContainer());
@@ -377,6 +412,11 @@ class ContainerLifecyclePacketTest {
             this.via.close();
             this.packets.close();
         }
+    }
+
+    @FunctionalInterface
+    private interface PacketBody {
+        void write(ByteBuf input) throws Exception;
     }
 
     private static final class TestProtocol extends BedrockProtocol {

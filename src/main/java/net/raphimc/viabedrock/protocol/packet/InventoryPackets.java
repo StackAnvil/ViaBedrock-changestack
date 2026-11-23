@@ -528,6 +528,14 @@ public final class InventoryPackets {
                         return;
                     }
                     if (inventoryTracker.isAnyScreenOpen()) {
+                        final Container current = inventoryTracker.getCurrentContainer();
+                        if (current != null && current.containerId() == containerId && current.type() == type
+                                && !inventoryTracker.isNonInventoryScreenOpen()) {
+                            // Native rebinds an open menu of the same type to the reopened id and replies with
+                            // nothing. A close here makes InvMenu-style servers reopen the menu in a loop.
+                            wrapper.cancel();
+                            return;
+                        }
                         ViaBedrock.getPlatform()
                                 .getLogger()
                                 .log(
