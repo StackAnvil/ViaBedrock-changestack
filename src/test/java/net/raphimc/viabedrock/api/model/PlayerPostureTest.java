@@ -33,8 +33,8 @@ class PlayerPostureTest {
             assertEquals(0F, cardinal.x());
             assertEquals(scale, cardinal.y());
             final var scaledDiagonal = MathUtil.calculateMovementDirections(diagonal, scale);
-            assertEquals(-(float) (1D / Math.sqrt(2)) * scale, scaledDiagonal.x());
-            assertEquals(-scaledDiagonal.x(), scaledDiagonal.y());
+            assertEquals((float) (1D / Math.sqrt(2)) * scale, scaledDiagonal.x());
+            assertEquals(scaledDiagonal.x(), scaledDiagonal.y());
         }
         assertEquals(0.3F, sneaking.sneakingInputScale(-1));
         assertEquals(1F, sneaking.sneakingInputScale(Short.MAX_VALUE));

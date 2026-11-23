@@ -15,12 +15,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class MathUtilMovementTest {
 
     @Test
-    void cancelsOpposingDirectionsBeforeNormalizationAndScaling() {
+    void mapsLeftToPositiveSidewaysInputAndCancelsOpposingDirections() {
         final float diagonal = 0.70710677F;
         final float[][] vectors = {
                 {0F, 0F}, {0F, 1F}, {0F, -1F}, {0F, 0F},
-                {-1F, 0F}, {-diagonal, diagonal}, {-diagonal, -diagonal}, {-1F, 0F},
                 {1F, 0F}, {diagonal, diagonal}, {diagonal, -diagonal}, {1F, 0F},
+                {-1F, 0F}, {-diagonal, diagonal}, {-diagonal, -diagonal}, {-1F, 0F},
                 {0F, 0F}, {0F, 1F}, {0F, -1F}, {0F, 0F}
         };
         final PlayerAuthInputData[] directions = {
