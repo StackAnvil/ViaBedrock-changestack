@@ -237,6 +237,7 @@ class CompletedFramePositionTest {
             final Entity boat = fixture.tracker.addEntity(new Entity(fixture.user, 2, 3,
                     "minecraft:boat", 2, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT), false);
             boat.setPosition(new Position3f(2F, 64F, 4F));
+            boat.addPassenger(fixture.player.uniqueId());
             fixture.player.setMountEntityRuntimeId(boat.runtimeId());
             fixture.accept(prediction(2, new Position3f(0.0001F, 64F, 0F)));
             assertEquals(boat.position(), fixture.tick().position());
