@@ -213,27 +213,43 @@ public abstract class Content {
                     this.image = TgaImage.read(this.bytes);
                     return this.image;
                 }
-                try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(this.bytes))) {
-                    final Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
-                    if (!readers.hasNext()) {
-                        return null;
-                    }
-                    final ImageReader reader = readers.next();
-                    try {
-                        reader.setInput(input, true, true);
-                        // A few compressed bytes can declare dimensions that need gigabytes once decoded.
-                        final int width = reader.getWidth(0);
-                        final int height = reader.getHeight(0);
-                        ImageDecodingLimit.require(width, height);
-                        this.image = reader.read(0);
-                    } finally {
-                        reader.dispose();
-                    }
+                try {
+                    this.image = decode(this.bytes);
                 } catch (final IOException e) {
-                    throw new RuntimeException(e);
+                    // Bedrock's libpng and Java's stb_image ignore a bad zlib checksum after the last row; ImageIO does not.
+                    final byte[] repaired = PngZlibChecksum.repair(this.bytes);
+                    if (repaired == null) {
+                        throw new RuntimeException(e);
+                    }
+                    try {
+                        this.image = decode(repaired);
+                    } catch (final IOException retry) {
+                        e.addSuppressed(retry);
+                        throw new RuntimeException(e);
+                    }
                 }
             }
             return this.image;
+        }
+
+        private static BufferedImage decode(final byte[] bytes) throws IOException {
+            try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
+                final Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+                if (!readers.hasNext()) {
+                    return null;
+                }
+                final ImageReader reader = readers.next();
+                try {
+                    reader.setInput(input, true, true);
+                    // A few compressed bytes can declare dimensions that need gigabytes once decoded.
+                    final int width = reader.getWidth(0);
+                    final int height = reader.getHeight(0);
+                    ImageDecodingLimit.require(width, height);
+                    return reader.read(0);
+                } finally {
+                    reader.dispose();
+                }
+            }
         }
 
         public byte[] getPngBytes() {
