@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class PngZlibChecksumTest {
 
     @Test
-    void decodesPackPngWhoseImageDataHasAWrongZlibChecksum() throws Exception {
+    void decodesPackPngWhoseImageDataHasWrongZlibChecksum() throws Exception {
         final byte[] png = withIdat(texture(), data -> data[data.length - 1] ^= 0x5A);
         assertThrows(IIOException.class, () -> ImageIO.read(new ByteArrayInputStream(png)));
 
