@@ -475,7 +475,11 @@ public final class ResourcePackPackets {
         resourcePack.write(Types.STRING, ViaBedrock.getResourcePackServer().getUrl() + "?token=" + httpToken); // url
         resourcePack.write(Types.STRING, pack.sha1()); // hash
         resourcePack.write(Types.BOOLEAN, false); // required
-        resourcePack.write(Types.OPTIONAL_TAG, null); // prompt
+        // Java shows this second pack in its own prompt. Without a message it looks like an unexplained server request.
+        resourcePack.write(Types.OPTIONAL_TAG, TextUtil.stringToNbt(
+                "\n§aThis pack holds the server's original Bedrock resources for native Bedrock rendering. "
+                    + "If you decline, Bedrock screens, models, and sounds fall back to the Java conversion.")
+        ); // prompt
         resourcePack.send(BedrockProtocol.class);
     }
 
