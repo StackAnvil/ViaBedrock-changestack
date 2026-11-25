@@ -467,14 +467,16 @@ public final class ResourcePackPackets {
         }
         final UUID httpToken = UUID.randomUUID();
         ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
-        final PacketWrapper resourcePack = PacketWrapper.create(user.getProtocolInfo().getClientState() == State.PLAY
+        // Java decodes play IDs as soon as it receives FINISH_CONFIGURATION, before it acknowledges the switch.
+        // Follow the state of the clientbound stream and write now, so no state change can come in between.
+        final PacketWrapper resourcePack = PacketWrapper.create(user.getProtocolInfo().getServerState() == State.PLAY
                 ? ClientboundPackets26_3.RESOURCE_PACK_PUSH : ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH, user);
         resourcePack.write(Types.UUID, pack.id()); // id
         resourcePack.write(Types.STRING, ViaBedrock.getResourcePackServer().getUrl() + "?token=" + httpToken); // url
         resourcePack.write(Types.STRING, pack.sha1()); // hash
         resourcePack.write(Types.BOOLEAN, false); // required
         resourcePack.write(Types.OPTIONAL_TAG, null); // prompt
-        resourcePack.scheduleSend(BedrockProtocol.class);
+        resourcePack.send(BedrockProtocol.class);
     }
 
     private static void sendJavaResourcePack(final UserConnection user, final ConvertedResourcePackCache.Pack pack, final UUID httpToken,
