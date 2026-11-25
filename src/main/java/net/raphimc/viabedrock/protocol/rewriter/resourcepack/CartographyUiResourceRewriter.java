@@ -34,7 +34,7 @@ public final class CartographyUiResourceRewriter implements ResourcePackRewriter
                     continue;
                 }
                 final var image = source.getImage();
-                if (image.getWidth() <= 1024 && image.getHeight() <= 1024) {
+                if (image != null && image.getWidth() <= 1024 && image.getHeight() <= 1024) {
                     output.putPngImage("assets/viabedrock/textures/cartography/" + name + ".png", image);
                 }
                 break;

@@ -114,9 +114,10 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
                 if (image != null) {
                     final String target = "assets/viabedrock/textures/" + this.getJavaTexturePath(path) + ".png";
                     final BufferedImage source = image.getImage();
+                    // Bedrock draws an undecodable texture as missing; it does not fall back to a lower pack.
                     if (source != null && Math.max(source.getWidth(), source.getHeight()) > MAX_ATLAS_TEXTURE_SIZE) {
                         content.putPngImage(target, fitAtlas(source));
-                    } else {
+                    } else if (source != null) {
                         content.putPngImage(target, image);
                     }
                     resolved.add(path);

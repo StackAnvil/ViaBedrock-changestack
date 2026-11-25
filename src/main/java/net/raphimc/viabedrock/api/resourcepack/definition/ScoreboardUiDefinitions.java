@@ -293,7 +293,7 @@ public final class ScoreboardUiDefinitions {
                 return null;
             }
             final Content.LazyImage image = pack.content().getImage(fullPath);
-            if (image == null || image.getImage().getWidth() > 4096 || image.getImage().getHeight() > 4096) {
+            if (image == null || image.getImage() == null || image.getImage().getWidth() > 4096 || image.getImage().getHeight() > 4096) {
                 return null;
             }
             final boolean keepRatio = !control.has("keep_ratio") || control.get("keep_ratio").getAsBoolean();
@@ -380,7 +380,7 @@ public final class ScoreboardUiDefinitions {
                 return null;
             }
             final Content.LazyImage image = pack.content().getImage(fullPath);
-            if (image == null || image.getImage().getWidth() > 4096 || image.getImage().getHeight() > 4096) {
+            if (image == null || image.getImage() == null || image.getImage().getWidth() > 4096 || image.getImage().getHeight() > 4096) {
                 return null;
             }
             return new PanelBackground(fullPath, (float) alpha, baseSize[0], baseSize[1], border[0], paddingX, paddingY, rowOffset[0], rowOffset[1]);

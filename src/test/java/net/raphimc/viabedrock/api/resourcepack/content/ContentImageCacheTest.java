@@ -64,9 +64,8 @@ class ContentImageCacheTest {
         content.put("oversized.png", pngHeader(23171, 23171));
         content.put("bounded.png", pngHeader(1024, 1024));
         assertThrows(IllegalArgumentException.class, () -> content.getImage("oversized.png").getImage());
-        // The bounded header passes the limit and fails only on its missing pixel data.
-        final RuntimeException missingPixels = assertThrows(RuntimeException.class, () -> content.getImage("bounded.png").getImage());
-        assertFalse(missingPixels instanceof IllegalArgumentException);
+        // The bounded header passes the limit and fails only on its missing pixel data, which leaves no image.
+        assertNull(content.getImage("bounded.png").getImage());
     }
 
     @Test

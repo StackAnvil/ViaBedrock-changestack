@@ -109,6 +109,9 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
                 if (image == null) {
                     continue; // This model references a vanilla Java sprite.
                 }
+                if (image.getImage() == null) {
+                    continue; // The sprite stays unresolved, so Java draws it as missing like Bedrock does.
+                }
                 final String method = visual.textureRenderMethods().get(texture.getKey());
                 final String pixels = method.startsWith("alpha_test") ? "alpha_test" : method;
                 final String sprite = exported.computeIfAbsent(image, ignored -> new HashMap<>())

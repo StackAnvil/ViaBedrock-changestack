@@ -46,7 +46,7 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
                 }
                 final var image = source.getImage();
                 // Preserve layer precedence even when the overriding image cannot be exported.
-                if (image.getWidth() <= 1024 && image.getHeight() <= 1024) {
+                if (image != null && image.getWidth() <= 1024 && image.getHeight() <= 1024) {
                     final String texture = "viabedrock:block/native/" + visual.nativeTexture;
                     output.putPngImage("assets/viabedrock/textures/block/native/" + visual.nativeTexture + ".png", image);
                     final JsonObject textures = new JsonObject();
@@ -124,7 +124,7 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
                 continue;
             }
             final var image = source.getImage();
-            if (image.getWidth() <= 1024 && image.getHeight() <= 1024) {
+            if (image != null && image.getWidth() <= 1024 && image.getHeight() <= 1024) {
                 final String texture = "viabedrock:item/native/" + name;
                 output.putPngImage("assets/viabedrock/textures/item/native/" + name + ".png", image);
                 final JsonObject model = new JsonObject();

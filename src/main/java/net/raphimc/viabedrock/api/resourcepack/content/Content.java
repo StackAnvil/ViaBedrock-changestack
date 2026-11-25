@@ -201,14 +201,16 @@ public abstract class Content {
         private final byte[] bytes;
         private final String format;
         private BufferedImage image;
+        private boolean undecodable;
 
         public LazyImage(final byte[] bytes, final String format) {
             this.bytes = bytes;
             this.format = format;
         }
 
+        /** Returns null when no reader supports the format or the image data cannot be decoded. */
         public BufferedImage getImage() {
-            if (this.image == null) {
+            if (this.image == null && !this.undecodable) {
                 if (this.format.equals("tga")) {
                     this.image = TgaImage.read(this.bytes);
                     return this.image;
@@ -218,14 +220,15 @@ public abstract class Content {
                 } catch (final IOException e) {
                     // Bedrock's libpng and Java's stb_image ignore a bad zlib checksum after the last row; ImageIO does not.
                     final byte[] repaired = PngZlibChecksum.repair(this.bytes);
-                    if (repaired == null) {
-                        throw new RuntimeException(e);
-                    }
                     try {
+                        if (repaired == null) {
+                            throw e;
+                        }
                         this.image = decode(repaired);
-                    } catch (final IOException retry) {
-                        e.addSuppressed(retry);
-                        throw new RuntimeException(e);
+                    } catch (final IOException unreadable) {
+                        // libpng also rejects image data that ends early or is corrupt. Bedrock then shows the
+                        // texture as missing and keeps the rest of the pack, so report no image instead of failing.
+                        this.undecodable = true;
                     }
                 }
             }
