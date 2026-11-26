@@ -361,6 +361,9 @@ public final class ResourcePackPackets {
                         ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to save resource pack: " + resourcePack.key(), e);
                     }
                 }
+                if (!resourcePack.hasSubpack(subpackNames[i])) {
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Server selected unknown subpack '" + subpackNames[i] + "' in resource pack " + key + ". Using the root pack.");
+                }
                 resourcePacks.add(resourcePack.selectSubpack(subpackNames[i]));
             } else {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing resource pack: " + key);

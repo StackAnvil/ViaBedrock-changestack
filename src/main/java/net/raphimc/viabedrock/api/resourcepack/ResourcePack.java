@@ -157,11 +157,14 @@ public class ResourcePack {
         return version.getAsString();
     }
 
+    /** The empty name selects the root pack. Other names must match a manifest subpack's folder_name. */
+    public boolean hasSubpack(final String subpackName) {
+        return subpackName.isEmpty() || this.subpacks.contains(subpackName);
+    }
+
+    /** A name the manifest does not declare selects the root pack, so a server's stale selection cannot block the join. */
     public ResourcePack selectSubpack(final String subpackName) {
-        if (!subpackName.isEmpty() && !this.subpacks.contains(subpackName)) {
-            throw new IllegalArgumentException("Unknown subpack '" + subpackName + "' in resource pack " + this.key);
-        }
-        return new ResourcePack(this, new SubpackContent(this.content, subpackName));
+        return new ResourcePack(this, new SubpackContent(this.content, this.hasSubpack(subpackName) ? subpackName : ""));
     }
 
     public void decryptContent(final byte[] contentKey, final String expectedContentId) {
