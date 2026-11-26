@@ -23,6 +23,7 @@ import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.Value;
 import org.redlance.mocha.runtime.value.NumberValue;
 import org.redlance.mocha.runtime.value.Function;
+import org.redlance.mocha.runtime.value.ObjectProperty;
 import org.redlance.mocha.runtime.value.ObjectValue;
 
 import java.io.IOException;
@@ -50,12 +51,13 @@ public final class MoLangEngine {
     }
 
     public static Value eval(final Scope scope, final List<Expression> expressions) {
-        return createEvaluation(scope).eval(expressions);
+        // A single evaluation cannot observe later scope changes, so it reads the caller scope directly.
+        return new Evaluation(scope).eval(expressions);
     }
 
-    /** Creates a caller-owned group sharing temporary variables and the VM result slot. */
+    /** Creates a caller-owned group sharing temporary variables and the VM result slot over a scope snapshot. */
     public static Evaluation createEvaluation(final Scope scope) {
-        return new Evaluation(scope);
+        return new Evaluation(scope.copy());
     }
 
     public static List<Expression> parse(final String expression) throws IOException {
@@ -104,25 +106,21 @@ public final class MoLangEngine {
 
     public static final class Evaluation {
 
-        private final Scope scope;
+        private final Layer scope;
+        private final MoLangControlFlow runtime = new MoLangControlFlow();
         private final MoLangControlFlow.Result result = new MoLangControlFlow.Result();
 
         private Evaluation(final Scope scope) {
-            this.scope = scope.copy();
-            if (this.scope.get("math") instanceof ObjectValue math) {
-                this.scope.set("math", MoLangMath.extend(math));
-            }
-            final MutableObjectBinding tempBinding = new MutableObjectBinding();
-            this.scope.set("temp", tempBinding);
-            this.scope.set("t", tempBinding);
-            this.scope.set(MoLangControlFlow.EQUAL, (Function<Object>) (context, arguments) -> {
+            final Map<String, ObjectProperty> functions = this.runtime.functions(this.result);
+            functions.put(MoLangControlFlow.EQUAL, ObjectProperty.property((Function<Object>) (context, arguments) -> {
                 final Value left = arguments.next().eval();
                 final Value right = arguments.next().eval();
                 final boolean equal = left != null && right != null && (left.isString() || right.isString()
                     ? left.isString() && right.isString() && left.getAsString().equals(right.getAsString())
                     : left.getAsNumber() == right.getAsNumber());
                 return Value.of(equal);
-            });
+            }, false));
+            this.scope = new Layer(scope, functions);
         }
 
         public Value eval(final String expression) throws IOException {
@@ -130,12 +128,88 @@ public final class MoLangEngine {
         }
 
         public Value eval(final List<Expression> expressions) {
-            return MoLangControlFlow.evaluate(this.scope.copy(), expressions, this.result);
+            return this.runtime.evaluate(this.scope, expressions, this.result);
         }
 
         public Value eval(final List<Expression> expressions, final float current) {
-            this.scope.set("this", NumberValue.of(current));
+            this.scope.current = ObjectProperty.property(NumberValue.of(current), false);
             return this.eval(expressions);
+        }
+
+    }
+
+    /**
+     * Read-only evaluation bindings over a caller scope. Copying the caller scope for every expression made
+     * per-frame actor evaluation allocate and rehash every top-level binding, so group-owned names live here.
+     */
+    private static final class Layer implements Scope {
+
+        private final Scope base;
+        private final Map<String, ObjectProperty> functions;
+        private final ObjectProperty temp = ObjectProperty.property(new MutableObjectBinding(), false);
+        private final ObjectProperty math;
+        private ObjectProperty current;
+
+        private Layer(final Scope base, final Map<String, ObjectProperty> functions) {
+            this.base = base;
+            this.functions = functions;
+            this.math = base.get("math") instanceof ObjectValue standard ? ObjectProperty.property(MoLangMath.extend(standard), false) : null;
+        }
+
+        @Override
+        public ObjectProperty getProperty(final String name) {
+            final ObjectProperty local = this.local(name);
+            return local != null ? local : this.base.getProperty(name);
+        }
+
+        private ObjectProperty local(final String name) {
+            if (!name.isEmpty() && name.charAt(0) == '\0') {
+                return this.functions.get(name);
+            } else if (name.equalsIgnoreCase("t") || name.equalsIgnoreCase("temp")) {
+                return this.temp;
+            } else if (name.equalsIgnoreCase("math")) {
+                return this.math;
+            } else if (name.equalsIgnoreCase("this")) {
+                return this.current;
+            }
+            return null;
+        }
+
+        @Override
+        public boolean set(final String name, final Value value) {
+            return false;
+        }
+
+        @Override
+        public Map<String, ObjectProperty> entries() {
+            final Map<String, ObjectProperty> entries = new HashMap<>(this.base.entries());
+            entries.putAll(this.functions);
+            entries.put("temp", this.temp);
+            entries.put("t", this.temp);
+            if (this.math != null) {
+                entries.put("math", this.math);
+            }
+            if (this.current != null) {
+                entries.put("this", this.current);
+            }
+            return entries;
+        }
+
+        @Override
+        public Scope copy() {
+            final Scope copy = Scope.create();
+            this.entries().forEach((name, property) -> copy.set(name, property.value()));
+            copy.readOnly(true);
+            return copy;
+        }
+
+        @Override
+        public void readOnly(final boolean readOnly) {
+        }
+
+        @Override
+        public boolean readOnly() {
+            return true;
         }
 
     }

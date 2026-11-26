@@ -70,6 +70,8 @@ public final class JsonUiProgram {
     private final Map<String, Definition> nativeDefinitions = new LinkedHashMap<>();
     private final Map<String, Map<String, JsonObject>> fileDeclarations = new HashMap<>();
     private volatile Map<String, JsonObject> templates;
+    // Declaration paths and every parent path they extend, computed with the templates after loading.
+    private volatile Set<String> definitionPrefixes;
     private volatile Map<String, JsonObject> nativeTemplates;
     private final Map<String, JsonElement> globals = new HashMap<>();
     private final Map<String, byte[]> textureFiles = new LinkedHashMap<>();
@@ -796,6 +798,20 @@ public final class JsonUiProgram {
         return paths;
     }
 
+    private Set<String> definitionPrefixes() {
+        if (this.definitionPrefixes == null) {
+            final Set<String> prefixes = new HashSet<>();
+            for (final String path : this.definitions.keySet()) {
+                for (int separator = path.indexOf('/'); separator >= 0; separator = path.indexOf('/', separator + 1)) {
+                    prefixes.add(path.substring(0, separator));
+                }
+                prefixes.add(path);
+            }
+            this.definitionPrefixes = Set.copyOf(prefixes);
+        }
+        return this.definitionPrefixes;
+    }
+
     private JsonObject template(final String name, final Set<String> required) {
         if (this.templates == null) {
             this.templates = inheritDefinitions(this.definitions);
@@ -1275,6 +1291,7 @@ public final class JsonUiProgram {
         private Map<String, JsonElement> factoryProperties = Map.of();
         private final Map<CollectionKey, UiBindings.Collection> collections = new HashMap<>();
         private final Map<UiBindings.Scope, UiBindings.Collection> generatedCollections = new IdentityHashMap<>();
+        private final Map<UiBindings.Scope, Map<EngineKey, Map<String, JsonElement>>> engines = new IdentityHashMap<>();
         // Named controls under each expanding parent, in pre-order, for bindings that resolve their sibling scope.
         private final Deque<Map<String, Map<String, JsonElement>>> siblingScopes = new ArrayDeque<>();
         private int nodes;
@@ -1323,7 +1340,13 @@ public final class JsonUiProgram {
             return selected;
         }
 
+        /** Controller values are fixed for one resolve, so each scope and collection reads them once. */
         private Map<String, JsonElement> engine(final UiBindings.Scope scope, final String collection, final boolean details) {
+            return this.engines.computeIfAbsent(scope, ignored -> new HashMap<>())
+                    .computeIfAbsent(new EngineKey(collection, details), key -> this.resolveEngine(scope, key.collection(), key.details()));
+        }
+
+        private Map<String, JsonElement> resolveEngine(final UiBindings.Scope scope, final String collection, final boolean details) {
             if (collection.isEmpty()) {
                 final Map<String, JsonElement> values = new HashMap<>(this.bindings.bindings(this.controllerScope(scope)));
                 if (scope != null && this.generatedCollections.containsKey(scope)) {
@@ -1371,6 +1394,10 @@ public final class JsonUiProgram {
             if (!name.isEmpty() && ancestors != null && ancestors.isJsonArray()) {
                 for (final JsonElement ancestor : ancestors.getAsJsonArray()) {
                     final String path = ancestor.getAsString() + "/" + name;
+                    // Descendants only extend these paths, so one that leads to no declaration never matches.
+                    if (!JsonUiProgram.this.definitionPrefixes().contains(path)) {
+                        continue;
+                    }
                     instancePaths.add(path);
                     final Definition definition = JsonUiProgram.this.definitions.get(path);
                     if (definition == null || overrides.has(PATHS_APPLIED)) {
@@ -1486,9 +1513,10 @@ public final class JsonUiProgram {
                 node.add(entry.getKey(), resolveValue(entry.getValue(), values, 0, entry.getKey().equals("text_box_name")));
             }
             for (final String property : List.of("text", "hover_text", "texture", "texture_file_system", "visible", "enabled", "alpha", "clip_ratio", "collection_length", "maximum_grid_items", "toggle_state", "slider_value", "slider_steps", "slider_text", "text_edit_box_text", "item_id_aux", "touch_progress_bar_visible", "progress_bar_visible", "progress_bar_total_amount", "progress_bar_current_amount", "disabled_filter_visible", "filtered_light_multiplier")) {
-                if (values.containsKey("#" + property) && (bound.contains("#" + property)
+                // Check the node-local conditions before searching the inherited binding layers.
+                if ((bound.contains("#" + property)
                         || property.equals("collection_length") && control.has(property)
-                        || Set.of("visible", "enabled", "alpha").contains(property))) {
+                        || Set.of("visible", "enabled", "alpha").contains(property)) && values.containsKey("#" + property)) {
                     final JsonElement authored = control.get(property);
                     if (property.equals("text") && authored != null && authored.isJsonPrimitive()
                             && authored.getAsJsonPrimitive().isString()
@@ -1753,7 +1781,7 @@ public final class JsonUiProgram {
                     final String name = substitute(entry.getKey(), values).split("@", 2)[0];
                     final Map<String, JsonElement> context;
                     if (stateControls.contains(name)) {
-                        context = new HashMap<>(values);
+                        context = new UiBindingValues(values);
                         context.put("$__state_branch", new JsonPrimitive(true));
                     } else {
                         context = values;
@@ -2092,7 +2120,7 @@ public final class JsonUiProgram {
             node.add("collection_cell_size", size);
             for (final int index : window.indices(rows.size())) {
                 final var childScope = rows.get(index);
-                final Map<String, JsonElement> context = new HashMap<>(values);
+                final Map<String, JsonElement> context = new UiBindingValues(values);
                 context.put("#collection_index", new JsonPrimitive(childScope.index()));
                 final JsonObject child = this.expandChild(template, new JsonObject(), context, childScope, null, depth + 1);
                 if (child == null || !child.get("size").equals(size)) {
@@ -2202,7 +2230,7 @@ public final class JsonUiProgram {
                 throw new IllegalArgumentException("Empty UI collection template");
             }
             for (final UiBindings.Scope childScope : rows) {
-                final Map<String, JsonElement> context = new HashMap<>(values);
+                final Map<String, JsonElement> context = new UiBindingValues(values);
                 context.put("#collection_index", new JsonPrimitive(childScope.index()));
                 final JsonObject child = this.expandChild(template, new JsonObject(), context, childScope, null, depth + 1);
                 if (child != null) {
@@ -2494,6 +2522,8 @@ public final class JsonUiProgram {
     }
 
     private record CollectionKey(String name, UiBindings.Scope parent) { }
+
+    private record EngineKey(String collection, boolean details) { }
 
     public record Resolution(JsonObject root, Set<String> requiredDefinitions, Set<String> missingTemplates, boolean forceRenderBelow) {
 

@@ -25,14 +25,18 @@ import org.redlance.mocha.runtime.value.ArrayValue;
 import org.redlance.mocha.runtime.value.Function;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.NumberValue;
+import org.redlance.mocha.runtime.value.ObjectProperty;
 import org.redlance.mocha.runtime.value.ObjectValue;
 import org.redlance.mocha.runtime.value.Value;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 /** Compiles native Molang result slots and control flow into bounded host evaluation. */
@@ -51,9 +55,10 @@ final class MoLangControlFlow {
     private static final String EXECUTE_SCOPE = "\0viabedrock_scope";
     private static final Set<String> RANDOM_MATH = Set.of("random", "random_integer", "die_roll", "die_roll_integer");
     private static final ObjectValue CONSTANT_MATH = MoLangMath.extend((ObjectValue) MolangInterpreter.standard().scope().get("math"));
-    private int remaining = 16384;
+    private static final int LOOP_LIMIT = 16384;
+    private int remaining = LOOP_LIMIT;
 
-    private MoLangControlFlow() {
+    MoLangControlFlow() {
     }
 
     static List<Expression> lower(final List<Expression> expressions) throws IOException {
@@ -239,14 +244,17 @@ final class MoLangControlFlow {
         return new CallExpression(new IdentifierExpression(name), arguments);
     }
 
-    static Value evaluate(final Scope scope, final List<Expression> expressions, final Result result) {
-        final MoLangControlFlow runtime = new MoLangControlFlow();
-        scope.set(LOAD, (Function<Object>) (_, arguments) -> {
+    /** Binds the lowered control-flow calls once for an evaluation group that owns this runtime and result slot. */
+    Map<String, ObjectProperty> functions(final Result result) {
+        final MoLangControlFlow runtime = this;
+        final Map<String, ObjectProperty> functions = new HashMap<>();
+        final BiConsumer<String, Function<Object>> bind = (name, function) -> functions.put(name, ObjectProperty.property(function, false));
+        bind.accept(LOAD, (Function<Object>) (_, arguments) -> {
             final Value value = arguments.next().eval();
             result.set(value);
             return value;
         });
-        scope.set(READ, (Function<Object>) (_, arguments) -> {
+        bind.accept(READ, (Function<Object>) (_, arguments) -> {
             final Value object = arguments.next().eval();
             final String name = arguments.next().eval().getAsString();
             if (!(object instanceof ObjectValue binding)) {
@@ -262,7 +270,7 @@ final class MoLangControlFlow {
             result.reference = () -> requireProperty(binding, name);
             return value;
         });
-        scope.set(STORE, (Function<Object>) (context, arguments) -> {
+        bind.accept(STORE, (Function<Object>) (context, arguments) -> {
             final AccessExpression target = (AccessExpression) arguments.next().expression();
             final Value value = arguments.next().eval();
             if (context.eval(target.object()) instanceof ObjectValue binding) {
@@ -270,12 +278,12 @@ final class MoLangControlFlow {
             }
             return result.value();
         });
-        scope.set(EXECUTE_SCOPE, (Function<Object>) (context, arguments) -> {
+        bind.accept(EXECUTE_SCOPE, (Function<Object>) (context, arguments) -> {
             @SuppressWarnings("unchecked")
             final Function<Object> body = (Function<Object>) arguments.next().eval();
             return body.evaluate(context);
         });
-        scope.set(COALESCE, (Function<Object>) (_, arguments) -> {
+        bind.accept(COALESCE, (Function<Object>) (_, arguments) -> {
             final Function.Argument left = arguments.next();
             final Function.Argument right = arguments.next();
             try {
@@ -288,16 +296,16 @@ final class MoLangControlFlow {
                 return right.eval();
             }
         });
-        scope.set(RETURN, (Function<Object>) (_, arguments) -> {
+        bind.accept(RETURN, (Function<Object>) (_, arguments) -> {
             throw new FlowSignal(FlowKind.RETURN, arguments.next().eval());
         });
-        scope.set(BREAK, (Function<Object>) (_, _) -> {
+        bind.accept(BREAK, (Function<Object>) (_, _) -> {
             throw FlowSignal.BREAK;
         });
-        scope.set(CONTINUE, (Function<Object>) (_, _) -> {
+        bind.accept(CONTINUE, (Function<Object>) (_, _) -> {
             throw FlowSignal.CONTINUE;
         });
-        scope.set(LOOP, (Function<Object>) (context, arguments) -> {
+        bind.accept(LOOP, (Function<Object>) (context, arguments) -> {
             float remaining = arguments.next().eval().getAsNumber();
             final Value body = arguments.next().eval();
             while (remaining > 0F) {
@@ -309,7 +317,7 @@ final class MoLangControlFlow {
             }
             return result.value();
         });
-        scope.set(FOR_EACH, (Function<Object>) (context, arguments) -> {
+        bind.accept(FOR_EACH, (Function<Object>) (context, arguments) -> {
             final AccessExpression target = (AccessExpression) arguments.next().expression();
             final Value source = arguments.next().eval();
             final Value body = arguments.next().eval();
@@ -325,7 +333,12 @@ final class MoLangControlFlow {
             }
             return NumberValue.zero();
         });
-        scope.readOnly(true);
+        return functions;
+    }
+
+    /** Runs one expression list with a fresh loop budget. The scope must already expose {@link #functions}. */
+    Value evaluate(final Scope scope, final List<Expression> expressions, final Result result) {
+        this.remaining = LOOP_LIMIT;
         final ExpressionInterpreter<Void> evaluator = new ExpressionInterpreter<>(null, scope);
         evaluator.warnOnReflectiveFunctionUsage(false);
         Value value = NumberValue.zero();
