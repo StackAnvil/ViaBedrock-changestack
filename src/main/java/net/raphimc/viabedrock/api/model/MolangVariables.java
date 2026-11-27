@@ -5,11 +5,11 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParser;
-import com.google.gson.Strictness;
-import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
+import com.viaversion.viaversion.libs.gson.JsonElement;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import com.viaversion.viaversion.libs.gson.Strictness;
+import com.viaversion.viaversion.libs.gson.stream.JsonReader;
+import com.viaversion.viaversion.libs.gson.stream.JsonToken;
 
 import java.io.IOException;
 import java.io.StringReader;
