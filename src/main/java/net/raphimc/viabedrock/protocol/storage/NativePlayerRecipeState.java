@@ -40,6 +40,7 @@ import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.RecipeCollection;
+import net.raphimc.viabedrock.api.util.JavaItems;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.NativeSort;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -215,8 +216,8 @@ public final class NativePlayerRecipeState extends StoredObject {
                     GsonUtil.getGson().toJson(snapshot.state), snapshot.items, snapshot.craftingPreview);
             this.context.requireCurrent();
             if (this.publication == null || !message.snapshot().equals(this.publication.snapshot())
-                    || !message.items().equals(this.publication.items())
-                    || !message.craftingPreview().equals(this.publication.craftingPreview())
+                    || !JavaItems.same(message.items(), this.publication.items())
+                    || !JavaItems.same(message.craftingPreview(), this.publication.craftingPreview())
                     || generation != this.publication.generation() || program != this.publishedProgram
                     || uiContext != this.publication.context() || bundleChanged) {
                 final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
