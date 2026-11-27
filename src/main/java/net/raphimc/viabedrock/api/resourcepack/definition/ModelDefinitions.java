@@ -37,6 +37,7 @@ public class ModelDefinitions {
     private final Map<String, BedrockGeometryModel> entityModels = new HashMap<>();
     private final Set<String> entityTextureMeshes = new HashSet<>();
     private final Map<String, BedrockGeometryModel> blockModels = new HashMap<>();
+    private final Set<String> legacyIdentifiers = new HashSet<>();
 
     public ModelDefinitions(final ResourcePackStorage resourcePackStorage) {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
@@ -45,7 +46,18 @@ public class ModelDefinitions {
                     final JsonObject document = pack.content().getJson(modelPath);
                     final var models = BedrockGeometryParser.parse(document);
                     final Map<String, Boolean> textureMeshes = textureMeshes(document);
+                    final boolean modern = document.has("minecraft:geometry");
                     for (BedrockGeometryModel bedrockGeometry : models) {
+                        // Windows 1.26.60.5 keeps a legacy (1.8.0) definition when a higher pack defines the same
+                        // identifier in the "minecraft:geometry" format, while a legacy override still replaces it.
+                        // The vanilla_1.21.90 villager_v2 copy omits the brim's bind_pose_rotation; native villagers
+                        // keep the base pack's flat brim.
+                        if (modern && this.legacyIdentifiers.contains(bedrockGeometry.getIdentifier())) {
+                            continue;
+                        }
+                        if (!modern) {
+                            this.legacyIdentifiers.add(bedrockGeometry.getIdentifier());
+                        }
                         if (modelPath.startsWith("models/entity/")) {
                             this.entityModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
                             this.entityTextureMeshes.remove(bedrockGeometry.getIdentifier());
