@@ -149,6 +149,57 @@ class BedrockHttpSignalingTest {
         }
     }
 
+    @Test
+    void joinInfoFallsBackToPlaintextOnlyWhenTheTlsHandshakeIsRejected() throws Exception {
+        final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try (PlaintextEndpoint endpoint = new PlaintextEndpoint(server.getAddress())) {
+            final byte[] info = "{\"name\":\"Local world\",\"protocol\":2225}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            server.createContext("/v1/join", exchange -> {
+                exchange.sendResponseHeaders(200, info.length);
+                exchange.getResponseBody().write(info);
+                exchange.close();
+            });
+            server.start();
+            final var response = BedrockHttpSignaling.requestJoinInfo(endpoint.address()).get(15, TimeUnit.SECONDS);
+            assertEquals(200, response.statusCode());
+            assertEquals("http", response.uri().getScheme());
+            assertEquals("{\"name\":\"Local world\",\"protocol\":2225}", response.body());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void joinInfoNeverDowngradesAnUntrustedCertificateToPlaintext() throws Exception {
+        final SelfSignedCertificate certificate = new SelfSignedCertificate("localhost");
+        final HttpsServer server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        final AtomicInteger requests = new AtomicInteger();
+        try {
+            final KeyStore keys = KeyStore.getInstance(KeyStore.getDefaultType());
+            keys.load(null, null);
+            final char[] password = new char[0];
+            keys.setKeyEntry("endpoint", certificate.key(), password, new Certificate[]{certificate.cert()});
+            final KeyManagerFactory managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            managers.init(keys, password);
+            final SSLContext context = SSLContext.getInstance("TLS");
+            context.init(managers.getKeyManagers(), null, null);
+            server.setHttpsConfigurator(new HttpsConfigurator(context));
+            server.createContext("/v1/join", exchange -> {
+                requests.incrementAndGet();
+                exchange.sendResponseHeaders(200, -1);
+                exchange.close();
+            });
+            server.start();
+            final ExecutionException refused = assertThrows(ExecutionException.class,
+                    () -> BedrockHttpSignaling.requestJoinInfo(server.getAddress()).get(15, TimeUnit.SECONDS));
+            assertInstanceOf(SSLHandshakeException.class, refused.getCause());
+            assertEquals(0, requests.get());
+        } finally {
+            server.stop(0);
+            certificate.delete();
+        }
+    }
+
     private static final class PlaintextEndpoint implements AutoCloseable {
         private final ServerSocket listener = new ServerSocket(0, 8, java.net.InetAddress.getLoopbackAddress());
         private final Set<Socket> sockets = ConcurrentHashMap.newKeySet();

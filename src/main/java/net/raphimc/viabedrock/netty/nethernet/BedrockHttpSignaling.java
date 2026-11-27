@@ -58,20 +58,50 @@ public final class BedrockHttpSignaling implements NetherNetClientSignaling {
                 return this.acceptProbe(response, true);
             }
             final Throwable cause = unwrap(error);
-            // Native BDS can reject the TLS ClientHello with a fatal handshake alert.
-            // Certificate validation failures must not downgrade HTTPS to plaintext.
-            if (!(cause instanceof SSLException) || certificateFailure(cause)) {
+            if (!plaintextFallback(cause)) {
                 return CompletableFuture.<List<IceServerInfo>>failedFuture(cause);
             }
             return this.probe(false).thenCompose(fallback -> this.acceptProbe(fallback, false));
         }).thenCompose(result -> result);
     }
 
+    /**
+     * Requests the server's join information with the rule a join uses: HTTPS first, then plaintext
+     * only when the TLS handshake itself is rejected. Server lists and version detection use this so
+     * that TLS-only servers answer them the same way they answer a join.
+     */
+    public static CompletableFuture<HttpResponse<String>> requestJoinInfo(final InetSocketAddress address) {
+        return joinInfo(address, true).handle((response, error) -> {
+            if (error == null) {
+                return CompletableFuture.completedFuture(response);
+            }
+            final Throwable cause = unwrap(error);
+            if (!plaintextFallback(cause)) {
+                return CompletableFuture.<HttpResponse<String>>failedFuture(cause);
+            }
+            return joinInfo(address, false);
+        }).thenCompose(result -> result);
+    }
+
+    private static CompletableFuture<HttpResponse<String>> joinInfo(final InetSocketAddress address, final boolean secure) {
+        final HttpRequest request = HttpRequest.newBuilder(uri(address, secure, "/v1/join"))
+                .timeout(TIMEOUT).header("Accept", "application/json").GET().build();
+        return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * Native BDS can reject the TLS ClientHello with a fatal handshake alert and then serve plaintext.
+     * Certificate validation failures must not downgrade HTTPS to plaintext.
+     */
+    private static boolean plaintextFallback(final Throwable cause) {
+        return cause instanceof SSLException && !certificateFailure(cause);
+    }
+
     private synchronized CompletableFuture<HttpResponse<Void>> probe(final boolean secure) {
         if (this.closed) {
             return CompletableFuture.failedFuture(new IllegalStateException("HTTP signaling is closed"));
         }
-        final HttpRequest request = HttpRequest.newBuilder(this.uri(secure, "/v1/join"))
+        final HttpRequest request = HttpRequest.newBuilder(uri(this.address, secure, "/v1/join"))
                 .timeout(TIMEOUT).header("Accept", "application/json").GET().build();
         final CompletableFuture<HttpResponse<Void>> future = HTTP.sendAsync(request, HttpResponse.BodyHandlers.discarding());
         this.pending = future;
@@ -99,7 +129,7 @@ public final class BedrockHttpSignaling implements NetherNetClientSignaling {
         if (this.address == null || this.connectionId == null) {
             throw new IllegalStateException("Connect and register a signal handler before sending an offer");
         }
-        final HttpRequest request = HttpRequest.newBuilder(this.uri(this.secure, "/v1/join/" + this.localNetworkId))
+        final HttpRequest request = HttpRequest.newBuilder(uri(this.address, this.secure, "/v1/join/" + this.localNetworkId))
                 .timeout(TIMEOUT).header("Content-Type", "application/sdp").header("Accept", "application/sdp")
                 .POST(HttpRequest.BodyPublishers.ofString(offer)).build();
         final CompletableFuture<HttpResponse<String>> future = HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString());
@@ -129,9 +159,9 @@ public final class BedrockHttpSignaling implements NetherNetClientSignaling {
         }
     }
 
-    private URI uri(final boolean secure, final String path) {
-        final String host = secure || this.address.isUnresolved() ? this.address.getHostString() : this.address.getAddress().getHostAddress();
-        return URI.create((secure ? "https://" : "http://") + (host.contains(":") ? "[" + host + "]" : host) + ":" + this.address.getPort() + path);
+    private static URI uri(final InetSocketAddress address, final boolean secure, final String path) {
+        final String host = secure || address.isUnresolved() ? address.getHostString() : address.getAddress().getHostAddress();
+        return URI.create((secure ? "https://" : "http://") + (host.contains(":") ? "[" + host + "]" : host) + ":" + address.getPort() + path);
     }
 
     private static boolean certificateFailure(final Throwable error) {
