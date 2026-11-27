@@ -22,11 +22,13 @@ import java.util.function.Predicate;
 
 final class ConnectedBlockShapes {
 
+    private static final BlockState KELP_PLANT = new BlockState("kelp_plant", Map.of());
+
     private ConnectedBlockShapes() {
     }
 
     static boolean isConnected(final BlockState state) {
-        return isFence(state) || isStairs(state);
+        return isFence(state) || isStairs(state) || isKelp(state);
     }
 
     /** Visits relevant positions as {@code y << 8 | z << 4 | x}, using the palette's own coordinate order. */
@@ -64,6 +66,12 @@ final class ConnectedBlockShapes {
                     "south", Boolean.toString(connectsFence(state, stateAt(position, Direction.SOUTH, blockAt), Direction.SOUTH, fullBlock)),
                     "west", Boolean.toString(connectsFence(state, stateAt(position, Direction.WEST, blockAt), Direction.WEST, fullBlock))));
         }
+        if (isKelp(state)) {
+            // Bedrock stores every kelp block as one block type. Java draws the top sprig only at the
+            // column's upper end and the stalk texture beneath another kelp block.
+            final BlockState above = blockAt.apply(new BlockPosition(position.x(), position.y() + 1, position.z()));
+            return isKelp(above) ? KELP_PLANT : state;
+        }
         if (!isStairs(state)) {
             return state;
         }
@@ -90,6 +98,10 @@ final class ConnectedBlockShapes {
 
     static boolean isFence(final BlockState state) {
         return state != null && state.identifier().endsWith("_fence");
+    }
+
+    static boolean isKelp(final BlockState state) {
+        return state != null && (state.identifier().equals("kelp") || state.identifier().equals("kelp_plant"));
     }
 
     static boolean isStairs(final BlockState state) {

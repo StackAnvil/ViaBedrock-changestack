@@ -131,6 +131,18 @@ class ConnectedBlockShapesTest {
         assertEquals("inner_right", this.shape(stair).properties().get("shape"));
     }
 
+    @Test
+    void kelpDrawsItsStalkBelowAnotherKelpBlockAndItsSprigAtTheTop() {
+        final BlockState kelp = BlockState.fromString("minecraft:kelp[age=5]");
+        assertEquals(kelp, this.shape(kelp));
+
+        this.blocks.put(new BlockPosition(0, 65, 0), kelp);
+        assertEquals(BlockState.fromString("minecraft:kelp_plant"), this.shape(kelp));
+
+        this.blocks.put(new BlockPosition(0, 65, 0), BlockState.fromString("minecraft:water[level=0]"));
+        assertEquals(kelp, this.shape(kelp));
+    }
+
     private BlockState shape(final BlockState state) {
         return ConnectedBlockShapes.shape(CENTER, state,
                 position -> this.blocks.getOrDefault(position, AIR),
