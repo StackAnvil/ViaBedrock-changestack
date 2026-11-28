@@ -64,6 +64,11 @@ public final class JsonUiProgram {
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int MAX_FILE_BYTES = 1 << 20;
     private static final int MAX_VISIBILITY_CHANGES = 4;
+    // Every expanded control checks these, so they are built once rather than per node.
+    private static final Set<String> UNRESOLVED_CONTROL_KEYS = Set.of("bindings", "variables", "controls", "factory", "property_bag", "modifications");
+    private static final List<String> BOUND_PROPERTIES = List.of("text", "hover_text", "texture", "texture_file_system", "visible", "enabled", "alpha", "clip_ratio", "collection_length", "maximum_grid_items", "toggle_state", "slider_value", "slider_steps", "slider_text", "text_edit_box_text", "item_id_aux", "touch_progress_bar_visible", "progress_bar_visible", "progress_bar_total_amount", "progress_bar_current_amount", "disabled_filter_visible", "filtered_light_multiplier");
+    private static final List<String> BOUND_PROPERTY_KEYS = BOUND_PROPERTIES.stream().map(property -> "#" + property).toList();
+    private static final Set<String> ALWAYS_BOUND_PROPERTIES = Set.of("visible", "enabled", "alpha");
     private static final Pattern BINDING_REFERENCE = Pattern.compile("[#$][A-Za-z_][A-Za-z0-9_]*");
     private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/redstone_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/hud_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
@@ -1528,16 +1533,18 @@ public final class JsonUiProgram {
             final JsonObject node = new JsonObject();
             node.addProperty("name", name);
             for (final Map.Entry<String, JsonElement> entry : control.entrySet()) {
-                if (entry.getKey().startsWith("$") || Set.of("bindings", "variables", "controls", "factory", "property_bag", "modifications").contains(entry.getKey())) {
+                if (entry.getKey().startsWith("$") || UNRESOLVED_CONTROL_KEYS.contains(entry.getKey())) {
                     continue;
                 }
                 node.add(entry.getKey(), resolveValue(entry.getValue(), values, 0, entry.getKey().equals("text_box_name")));
             }
-            for (final String property : List.of("text", "hover_text", "texture", "texture_file_system", "visible", "enabled", "alpha", "clip_ratio", "collection_length", "maximum_grid_items", "toggle_state", "slider_value", "slider_steps", "slider_text", "text_edit_box_text", "item_id_aux", "touch_progress_bar_visible", "progress_bar_visible", "progress_bar_total_amount", "progress_bar_current_amount", "disabled_filter_visible", "filtered_light_multiplier")) {
+            for (int index = 0; index < BOUND_PROPERTIES.size(); index++) {
+                final String property = BOUND_PROPERTIES.get(index);
+                final String key = BOUND_PROPERTY_KEYS.get(index);
                 // Check the node-local conditions before searching the inherited binding layers.
-                if ((bound.contains("#" + property)
+                if ((bound.contains(key)
                         || property.equals("collection_length") && control.has(property)
-                        || Set.of("visible", "enabled", "alpha").contains(property)) && values.containsKey("#" + property)) {
+                        || ALWAYS_BOUND_PROPERTIES.contains(property)) && values.containsKey(key)) {
                     final JsonElement authored = control.get(property);
                     if (property.equals("text") && authored != null && authored.isJsonPrimitive()
                             && authored.getAsJsonPrimitive().isString()
@@ -1545,7 +1552,7 @@ public final class JsonUiProgram {
                         // #text can be an intermediate event value; the declared expression owns the caption.
                         continue;
                     }
-                    final JsonElement value = values.get("#" + property);
+                    final JsonElement value = values.get(key);
                     node.add(property, property.equals("collection_length") && value.isJsonArray()
                             ? new JsonPrimitive(value.getAsJsonArray().size()) : value);
                 }

@@ -8,8 +8,10 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import java.util.AbstractMap;
 import java.util.AbstractSet;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -31,7 +33,7 @@ final class UiBindingValues extends AbstractMap<String, JsonElement> {
     UiBindingValues(final Map<String, JsonElement> inherited) {
         final Map<String, JsonElement> frozen = inherited instanceof UiBindingValues scope
                 ? scope.snapshot() : Collections.unmodifiableMap(new HashMap<>(inherited));
-        this.parent = frozen instanceof Layer layer && layer.depth >= MAX_PARENT_DEPTH ? layer.materialized() : frozen;
+        this.parent = frozen instanceof Layer layer && layer.depth >= MAX_PARENT_DEPTH ? layer.flattened() : frozen;
     }
 
     Map<String, JsonElement> snapshot() {
@@ -167,6 +169,33 @@ final class UiBindingValues extends AbstractMap<String, JsonElement> {
             this.local = local;
             this.removed = removed;
             this.depth = parent instanceof Layer layer ? layer.depth + 1 : 1;
+        }
+
+        /**
+         * Collapses the overrides of every layer above the shared base map into one layer. Deep controls such as
+         * recipe cells reach this bound on their own branches, so copying the base map's globals there was the
+         * dominant cost of resolving a native inventory.
+         */
+        private Layer flattened() {
+            final Deque<Layer> chain = new ArrayDeque<>();
+            Map<String, JsonElement> base = this;
+            while (base instanceof Layer layer) {
+                chain.push(layer);
+                base = layer.parent;
+            }
+            final Map<String, JsonElement> local = new HashMap<>();
+            final Set<String> removed = new HashSet<>();
+            for (final Layer layer : chain) {
+                for (final String key : layer.removed) {
+                    local.remove(key);
+                    removed.add(key);
+                }
+                for (final Map.Entry<String, JsonElement> entry : layer.local.entrySet()) {
+                    removed.remove(entry.getKey());
+                    local.put(entry.getKey(), entry.getValue());
+                }
+            }
+            return new Layer(base, local, removed);
         }
 
         private Map<String, JsonElement> materialized() {

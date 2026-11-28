@@ -70,6 +70,8 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 /** Retains the installed player/workbench model without granting it item-request ownership. */
 public final class NativePlayerRecipeState extends StoredObject {
 
+    static final int FRAMES_PER_GAME_TICK = 3;
+
     private long opening;
     private PlayerRecipeContext context;
     private PlayerRecipeModel model;
@@ -173,8 +175,12 @@ public final class NativePlayerRecipeState extends StoredObject {
             this.presentationDirty = true;
             this.publicationFailed = false;
         }
-        // Population advances against the retained native player-profile tab.
-        final boolean changed = this.model.tick(preferences.leftTab());
+        // Population advances against the retained native player-profile tab. Native spends one budget per
+        // controller tick, which runs every rendered frame; a 60 fps client runs three frames per game tick.
+        boolean changed = false;
+        for (int frame = 0; frame < FRAMES_PER_GAME_TICK; frame++) {
+            changed |= this.model.tick(preferences.leftTab());
+        }
         if (changed) {
             this.presentationDirty = true;
         }
