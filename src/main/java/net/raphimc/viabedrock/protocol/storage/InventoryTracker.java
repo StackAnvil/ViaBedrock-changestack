@@ -231,7 +231,8 @@ public class InventoryTracker extends StoredObject {
 
     public void setCurrentContainerClosed(final boolean serverInitiated) {
         this.clearQueuedScreenInteractions();
-        if (serverInitiated) {
+        // A dimension change can close a container whose Java close is still pending. That close already reached Bedrock.
+        if (serverInitiated && this.currentContainer != null) {
             PacketFactory.sendBedrockContainerClose(
                     this.user(), this.currentContainer.containerId(), ContainerType.NONE);
         }
