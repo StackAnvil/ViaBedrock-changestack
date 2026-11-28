@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.google.common.collect.Sets;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
@@ -83,6 +84,15 @@ public final class ChatPackets {
         }
     };
 
+    /**
+     * Tips render only through hud.root_panel/hud_tip_text_factory. Packs such as GeyserOptionalPack ignore that factory
+     * and read #tip_text in their own controls, so native shows no tip text for them.
+     */
+    static boolean hidesTip(final UserConnection user) {
+        final ResourcePackStorage resources = user.get(ResourcePackStorage.class);
+        return resources != null && resources.getJsonUiProgram().ignores("hud.root_panel/hud_tip_text_factory");
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.TEXT, ClientboundPackets26_3.SYSTEM_CHAT, new PacketHandlers() {
             @Override
@@ -130,6 +140,10 @@ public final class ChatPackets {
                             }
                             case raw, systemMessage, tip -> {
                                 String message = originalMessage = wrapper.read(BedrockTypes.STRING); // message
+                                if (type == TextPacketType.tip && hidesTip(wrapper.user())) {
+                                    wrapper.cancel();
+                                    return;
+                                }
                                 if (localize) {
                                     message = BedrockTranslator.translate(message, translator, new Object[0]);
                                 }

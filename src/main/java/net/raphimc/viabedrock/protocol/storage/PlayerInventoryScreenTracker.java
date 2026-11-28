@@ -291,8 +291,21 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
         packet.sendToServer(BedrockProtocol.class);
     }
 
+    /** Called after the native presentation for an opening is published or can no longer be published. */
+    public void presentationSettled(final long opening) {
+        if (this.requested && opening == this.latestOpening && this.nativeOpening == opening) {
+            this.ready();
+        }
+    }
+
     private void ready() {
         if (!this.deferred || this.readyOpening == this.latestOpening || !this.deferredEnabled()) {
+            return;
+        }
+        final var presentation = this.user().get(NativePlayerRecipeState.class);
+        if (presentation != null && presentation.awaitsPublication(this.latestOpening)) {
+            // Native presents the player screen only after its collections settle. Until the first publication
+            // reaches the client, the deferred screen stays closed instead of showing the Java inventory first.
             return;
         }
         this.readyOpening = this.latestOpening;

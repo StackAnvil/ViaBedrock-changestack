@@ -121,6 +121,12 @@ public final class NativePlayerRecipeState extends StoredObject {
         this.model = items.playerRecipeModel(context, this.preferences.filtering(), true, this.query);
     }
 
+    /** A deferred player screen waits for this opening's first publication while one can still be made. */
+    public boolean awaitsPublication(final long opening) {
+        return this.opening == opening && this.model() != null && !this.context.workbench() && this.actionsEnabled()
+                && !this.publicationFailed && (this.publication == null || this.publication.opening() != opening);
+    }
+
     public void closePlayer(final long opening) {
         if (this.opening == opening) {
             this.clear();
@@ -238,6 +244,9 @@ public final class NativePlayerRecipeState extends StoredObject {
         } catch (final RuntimeException unsupported) {
             this.publicationFailed = true;
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unable to publish authored player inventory", unsupported);
+        }
+        if (!this.context.workbench()) {
+            this.user().get(PlayerInventoryScreenTracker.class).presentationSettled(this.opening);
         }
     }
 
