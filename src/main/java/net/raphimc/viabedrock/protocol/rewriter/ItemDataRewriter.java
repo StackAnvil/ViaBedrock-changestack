@@ -238,6 +238,8 @@ public final class ItemDataRewriter {
             case "minecraft:suspicious_stew" -> value >= 0 && value <= 12;
             // The explosion component carries the actual colors; this value is the native creative color index.
             case "minecraft:firework_star" -> value >= 0 && value <= 15;
+            // Native item_aliases map legacy dye index 3 to cocoa beans; Geyser servers send that value.
+            case "minecraft:cocoa_beans" -> value == 3;
             default -> false;
         };
     }

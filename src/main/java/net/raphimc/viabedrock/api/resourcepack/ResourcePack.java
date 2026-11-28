@@ -162,6 +162,10 @@ public class ResourcePack {
         return subpackName.isEmpty() || this.subpacks.contains(subpackName);
     }
 
+    public boolean hasSubpacks() {
+        return !this.subpacks.isEmpty();
+    }
+
     /** A name the manifest does not declare selects the root pack, so a server's stale selection cannot block the join. */
     public ResourcePack selectSubpack(final String subpackName) {
         return new ResourcePack(this, new SubpackContent(this.content, this.hasSubpack(subpackName) ? subpackName : ""));

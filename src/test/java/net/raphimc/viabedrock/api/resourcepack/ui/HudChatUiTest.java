@@ -43,6 +43,18 @@ class HudChatUiTest {
     }
 
     @Test
+    void consecutiveEventsOnOneProgramEachResolveTheirOwnText() {
+        // The factory host search is cached per program; every event must still expand its own instances.
+        final var program = program();
+        for (final String text : List.of("First", "Second", "First")) {
+            final var scene = new HudChatUi("event:" + text, List.of(HudChatUi.instance(1, "event:" + text))).resolve(program);
+            final List<String> labels = new ArrayList<>();
+            labels(scene.getAsJsonObject("root"), labels);
+            assertEquals(List.of(text), labels);
+        }
+    }
+
+    @Test
     void anIntentionallyEmptyFactoryIsSupportedWhileAnUnresolvedFactoryFallsBack() {
         final var controller = new HudChatUi("Ordinary chat", List.of(HudChatUi.instance(1, "Ordinary chat")));
         final var empty = controller.resolve(program());

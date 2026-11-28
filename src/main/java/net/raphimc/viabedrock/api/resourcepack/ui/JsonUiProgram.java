@@ -70,6 +70,13 @@ public final class JsonUiProgram {
     private final Map<String, Definition> nativeDefinitions = new LinkedHashMap<>();
     private final Map<String, Map<String, JsonObject>> fileDeclarations = new HashMap<>();
     private volatile Map<String, JsonObject> templates;
+    // Each chat line or title resolves its factory again. The host search below does not depend on the message.
+    private final Map<HudFactoryKey, HudFactoryHost> hudFactoryHosts = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<HudFactoryKey, HudFactoryHost> eldest) {
+            return this.size() > 32;
+        }
+    });
     // Declaration paths and every parent path they extend, computed with the templates after loading.
     private volatile Set<String> definitionPrefixes;
     private volatile Map<String, JsonObject> nativeTemplates;
@@ -522,9 +529,30 @@ public final class JsonUiProgram {
     /** Event factories can live in the HUD screen's background as well as its ordinary content. */
     public Resolution resolveHudFactory(final String factory, final UiBindings bindings) {
         final Session session = new Session(bindings);
-        final JsonObject host = this.template("hud.hud_screen", session.requiredDefinitions);
+        final HudFactoryKey key = new HudFactoryKey(factory, Map.copyOf(bindings.globals()));
+        HudFactoryHost host = this.hudFactoryHosts.get(key);
         if (host == null) {
+            host = this.hudFactoryHost(factory, session);
+            this.hudFactoryHosts.put(key, host);
+        }
+        if (host.controls() == null) {
             return this.resolveFactory("hud.root_panel", factory, bindings);
+        }
+        session.requiredDefinitions.addAll(host.required());
+        // Screen entrance/exit animations belong to the HUD screen, not to each new event factory instance.
+        final JsonObject selected = new JsonObject();
+        selected.addProperty("type", "panel");
+        selected.add("controls", host.controls().deepCopy());
+        final JsonObject root = session.expand("hud.factory_content", selected, new HashMap<>(host.values()), null, null, 0);
+        return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
+    }
+
+    /** Finds the HUD screen branches that host a factory. Null controls select the root panel fallback. */
+    private HudFactoryHost hudFactoryHost(final String factory, final Session session) {
+        final Set<String> required = new LinkedHashSet<>();
+        final JsonObject host = this.template("hud.hud_screen", required);
+        if (host == null) {
+            return new HudFactoryHost(null, Map.of(), Set.of());
         }
         final Map<String, JsonElement> values = new HashMap<>(session.initial);
         declarations(host, values);
@@ -535,22 +563,15 @@ public final class JsonUiProgram {
                 continue;
             }
             final JsonObject branch = this.factoryBranch(reference, new JsonObject(), values,
-                    factory, session.requiredDefinitions, new int[1], 0);
+                    factory, required, new int[1], 0);
             if (branch != null) {
                 final JsonObject control = new JsonObject();
                 control.add(reference, branch);
                 controls.add(control);
             }
         }
-        if (controls.isEmpty()) {
-            return this.resolveFactory("hud.root_panel", factory, bindings);
-        }
-        // Screen entrance/exit animations belong to the HUD screen, not to each new event factory instance.
-        final JsonObject selected = new JsonObject();
-        selected.addProperty("type", "panel");
-        selected.add("controls", controls);
-        final JsonObject root = session.expand("hud.factory_content", selected, values, null, null, 0);
-        return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
+        return controls.isEmpty() ? new HudFactoryHost(null, Map.of(), Set.of())
+                : new HudFactoryHost(controls, values, Set.copyOf(required));
     }
 
     /** Selects authored factory hosts before expansion, so unrelated HUD collections need no controller data. */
@@ -2536,5 +2557,9 @@ public final class JsonUiProgram {
     private record Definition(JsonObject value, String parent) { }
 
     private record ManualGrid(String collection, int columns) { }
+
+    private record HudFactoryKey(String factory, Map<String, JsonElement> globals) { }
+
+    private record HudFactoryHost(JsonArray controls, Map<String, JsonElement> values, Set<String> required) { }
 
 }
