@@ -216,6 +216,35 @@ class ServerFormUiTest {
     }
 
     @Test
+    void iconPanelsShowTheirChildImageLikeVanillaDynamicButtons() {
+        // Vanilla server_form.dynamic_button binds no texture on its icon panel; the panel reads its child "image".
+        // Hive's Messenger form uses this button, so its URL icons were hidden.
+        final var ui = new ServerFormUi(List.of(definitions("""
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"grid","collection_name":"form_buttons","grid_item_template":"server_form.row"},
+                 "row":{"type":"stack_panel","controls":[
+                   {"panel_name":{"type":"panel","bindings":[{"binding_type":"view","source_control_name":"image",
+                     "resolve_sibling_scope":true,"source_property_name":"(not (#texture = ''))","target_property_name":"#visible"}],
+                     "controls":[{"image":{"type":"image","bindings":[
+                       {"binding_name":"#form_button_texture","binding_name_override":"#texture","binding_type":"collection","binding_collection_name":"form_buttons"},
+                       {"binding_name":"#form_button_texture_file_system","binding_name_override":"#texture_file_system","binding_type":"collection","binding_collection_name":"form_buttons"}]}}]}},
+                   {"form_button":{"type":"button","$pressed_button_name":"button.form_button_click"}}]}}
+                """)));
+        final var form = form("Pictured", "Plain");
+        final var image = new JsonObject();
+        image.addProperty("type", "url");
+        image.addProperty("data", "https://example.invalid/announcement.png");
+        form.getAsJsonArray("elements").get(0).getAsJsonObject().add("image", image);
+        final var rows = ui.resolve(form).getAsJsonObject("root").getAsJsonArray("children");
+        final var pictured = rows.get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
+        final var plain = rows.get(1).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
+        assertTrue(pictured.get("visible").getAsBoolean());
+        assertEquals("https://example.invalid/announcement.png",
+                pictured.getAsJsonArray("children").get(0).getAsJsonObject().get("texture").getAsString());
+        assertFalse(plain.get("visible").getAsBoolean());
+    }
+
+    @Test
     void descendantFactoryOverrideSelectsTheAuthoredResponses() {
         final var ui = new ServerFormUi(List.of(definitions("""
                 {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},

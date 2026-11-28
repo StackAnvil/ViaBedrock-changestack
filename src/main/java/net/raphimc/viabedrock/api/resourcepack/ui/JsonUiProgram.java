@@ -1320,6 +1320,7 @@ public final class JsonUiProgram {
         private final Map<UiBindings.Scope, Map<EngineKey, Map<String, JsonElement>>> engines = new IdentityHashMap<>();
         // Named controls under each expanding parent, in pre-order, for bindings that resolve their sibling scope.
         private final Deque<Map<String, Map<String, JsonElement>>> siblingScopes = new ArrayDeque<>();
+        private final Deque<BindingControl> bindingControls = new ArrayDeque<>();
         private int nodes;
 
         private Session(final UiBindings bindings) {
@@ -2299,19 +2300,84 @@ public final class JsonUiProgram {
         }
 
         /**
-         * A sibling-scoped source is the first control with that name under the same parent: an earlier sibling or
-         * its descendant, otherwise the binding control itself. Galaxite's form image panel shares the name "image"
-         * with its child and reads its own bound texture; a stale control from another button must not answer.
+         * A sibling-scoped source is the first control with that name under the same parent, in tree order: an earlier
+         * sibling or its descendant, then the binding control itself, then its own children. Galaxite's form image
+         * panel shares the name "image" with its child and reads its own bound texture. Vanilla
+         * server_form.dynamic_button's icon panel reads the texture of its child "image", which this pass has not
+         * expanded yet. A stale control from another button must not answer.
          */
         private Map<String, JsonElement> siblingSource(final String sourceControl, final String name, final Map<String, JsonElement> values) {
             final Map<String, Map<String, JsonElement>> siblings = this.siblingScopes.peek();
             if (siblings != null && siblings.containsKey(sourceControl)) {
                 return siblings.get(sourceControl);
             }
-            return sourceControl.equals(name) ? values : this.controls.getOrDefault(sourceControl, values);
+            if (sourceControl.equals(name)) {
+                return values;
+            }
+            final Map<String, JsonElement> child = this.childSource(sourceControl, values);
+            return child != null ? child : this.controls.getOrDefault(sourceControl, values);
+        }
+
+        /**
+         * Evaluates the non-view bindings of the binding control's direct child with this name. View bindings are left
+         * out, so a child that reads its parent cannot recurse; native icon sources bind collection or global values.
+         */
+        private Map<String, JsonElement> childSource(final String sourceControl, final Map<String, JsonElement> values) {
+            final BindingControl owner = this.bindingControls.peek();
+            if (owner == null) {
+                return null;
+            }
+            final JsonElement declared = resolveValue(owner.control().get("controls"), values, 0);
+            if (!declared.isJsonArray()) {
+                return null;
+            }
+            for (final JsonElement element : declared.getAsJsonArray()) {
+                if (!element.isJsonObject()) {
+                    continue;
+                }
+                for (final Map.Entry<String, JsonElement> entry : element.getAsJsonObject().entrySet()) {
+                    final String[] parts = substitute(entry.getKey(), values).split("@", 2);
+                    if (!parts[0].equals(sourceControl) || !entry.getValue().isJsonObject()) {
+                        continue;
+                    }
+                    final JsonObject child;
+                    if (parts.length == 2) {
+                        final String base = parts[1].contains(".") ? parts[1] : UiExpression.text(values.get("$__namespace")) + "." + parts[1];
+                        final JsonObject template = JsonUiProgram.this.template(base, this.requiredDefinitions);
+                        if (template == null) {
+                            return null;
+                        }
+                        child = template;
+                        merge(child, entry.getValue().getAsJsonObject());
+                    } else {
+                        child = entry.getValue().getAsJsonObject();
+                    }
+                    final UiBindingValues childValues = new UiBindingValues(values);
+                    declarations(child, childValues);
+                    final JsonElement bindings = resolveValue(child.get("bindings"), childValues, 0);
+                    if (bindings.isJsonArray()) {
+                        for (final JsonElement binding : bindings.getAsJsonArray()) {
+                            if (binding.isJsonObject() && !"view".equals(bindingName(binding.getAsJsonObject(), "binding_type", childValues))) {
+                                this.applyBinding(binding.getAsJsonObject(), sourceControl, childValues, owner.scope(), JsonNull.INSTANCE, new HashSet<>());
+                            }
+                        }
+                    }
+                    return childValues;
+                }
+            }
+            return null;
         }
 
         private Set<String> bind(final JsonObject control, final String name, final Map<String, JsonElement> values, final UiBindings.Scope scope) {
+            this.bindingControls.push(new BindingControl(control, scope));
+            try {
+                return this.bindControl(control, name, values, scope);
+            } finally {
+                this.bindingControls.pop();
+            }
+        }
+
+        private Set<String> bindControl(final JsonObject control, final String name, final Map<String, JsonElement> values, final UiBindings.Scope scope) {
             final Set<String> bound = new HashSet<>();
             final JsonElement propertyBag = resolveValue(control.get("property_bag"), values, 0, true);
             if (propertyBag.isJsonObject()) {
@@ -2506,6 +2572,9 @@ public final class JsonUiProgram {
             final String expression = bindingSource(binding, values);
             return binding.has("target_property_name") ? bindingName(binding, "target_property_name", values)
                     : binding.has("binding_name_override") ? bindingName(binding, "binding_name_override", values) : expression;
+        }
+
+        private record BindingControl(JsonObject control, UiBindings.Scope scope) {
         }
     }
 
