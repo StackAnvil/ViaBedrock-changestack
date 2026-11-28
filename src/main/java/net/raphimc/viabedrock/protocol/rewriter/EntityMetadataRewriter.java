@@ -115,12 +115,7 @@ public final class EntityMetadataRewriter {
                 }
 
                 if (entity.javaType().isOrHasParent(EntityTypes26_3.MOB)) {
-                    byte mobBitMask = 0;
-                    if (bedrockFlags.contains(ActorFlags.NOAI)) {
-                        mobBitMask |= 0x01;
-                    }
-
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.MOB_FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, mobBitMask));
+                    updateMobFlags(entity, javaEntityData);
                 }
 
                 if (entity.javaType().is(EntityTypes26_3.GHAST)) {
@@ -249,8 +244,11 @@ public final class EntityMetadataRewriter {
                     final boolean charged = bedrockFlags.contains(ActorFlags.CHARGED);
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_POWERED), VersionedTypes.V26_3.entityDataTypes().booleanType, charged));
 
+                    // Native creepers swell while IGNITED is set and shrink once it clears, between 0 and 30 ticks.
+                    // Java's SWELL_DIR drives the same client-side swell. IS_IGNITED would latch the direction at +1.
                     final boolean ignited = bedrockFlags.contains(ActorFlags.IGNITED);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_IGNITED), VersionedTypes.V26_3.entityDataTypes().booleanType, ignited));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SWELL_DIR), VersionedTypes.V26_3.entityDataTypes().varIntType, ignited ? 1 : -1));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_IGNITED), VersionedTypes.V26_3.entityDataTypes().booleanType, false));
                 }
 
                 if (entity.javaType().is(EntityTypes26_3.SPIDER)) {
@@ -743,6 +741,8 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(entityTracker.references().update(entity, EntityReferenceTracker.Kind.GUARDIAN_TARGET, targetId));
                 } else if (entity.javaType().is(EntityTypes26_3.FISHING_BOBBER)) {
                     javaEntityData.add(entityTracker.references().update(entity, EntityReferenceTracker.Kind.FISHING_TARGET, targetId));
+                } else if (showsTargetPose(entity)) {
+                    updateMobFlags(entity, javaEntityData);
                 } else if (targetId != 0) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received TARGET for unsupported entity " + entity.type() + " with non-zero value " + targetId);
                 }
@@ -1010,6 +1010,29 @@ public final class EntityMetadataRewriter {
         final int index = entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME_VISIBLE);
         javaEntityData.removeIf(data -> data.id() == index);
         javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().booleanType, visible));
+    }
+
+    private static void updateMobFlags(final Entity entity, final List<EntityData> javaEntityData) {
+        byte mobBitMask = 0;
+        if (entity.entityFlags().contains(ActorFlags.NOAI)) {
+            mobBitMask |= 0x01;
+        }
+        if (showsTargetPose(entity) && entity.nativeTargetId() != 0) {
+            mobBitMask |= 0x04; // Aggressive
+        }
+        final int index = entity.getJavaEntityDataIndex(EntityDataFields.MOB_FLAGS);
+        javaEntityData.removeIf(data -> data.id() == index);
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().byteType, mobBitMask));
+    }
+
+    /**
+     * Native skeletons and zombies use controller.animation.humanoid.bow_and_arrow, which raises the arms
+     * toward the target while query.has_target is set. Java draws the same pose for an aggressive mob.
+     * Native drowned do not use that controller.
+     */
+    static boolean showsTargetPose(final Entity entity) {
+        return entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_SKELETON)
+                || entity.javaType().isOrHasParent(EntityTypes26_3.ZOMBIE) && !entity.javaType().is(EntityTypes26_3.DROWNED);
     }
 
     private static void updateSharedFlags(final Entity entity, final List<EntityData> javaEntityData) {
