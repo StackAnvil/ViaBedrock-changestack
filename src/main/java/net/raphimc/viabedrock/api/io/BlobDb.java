@@ -1,6 +1,12 @@
 /*
  * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
  * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ * Portions Copyright (C) 2026 Peaks2000 - https://github.com/Peaks2000/ViaBedrock
+ *
+ * writePendingBlobs and the save flush are adapted from Peaks2000's ViaBedrock fork:
+ * https://github.com/Peaks2000/ViaBedrock/commit/668295ca8d17ce7b5af91ef7e9607d7e270ba9a7
+ * Modified by StackAnvil in 2026: renamed the helper and limited the writer thread's
+ * catch to I/O and runtime failures.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
