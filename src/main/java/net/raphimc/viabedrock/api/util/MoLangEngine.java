@@ -86,19 +86,44 @@ public final class MoLangEngine {
     public static final class CompiledExpressions {
 
         private final Map<String, List<Expression>> expressions = new HashMap<>();
+        // Bedrock rejects invalid source once when it loads and skips it afterwards.
+        private final Map<String, IOException> failures = new HashMap<>();
 
         public Value eval(final Scope scope, final String source) throws IOException {
             List<Expression> compiled = this.expressions.get(source);
             if (compiled == null) {
-                compiled = List.copyOf(parse(source));
+                final IOException failure = this.failures.get(source);
+                if (failure != null) {
+                    throw failure;
+                }
+                try {
+                    compiled = List.copyOf(parse(source));
+                } catch (final IOException invalid) {
+                    this.failures.put(source, invalid);
+                    throw invalid;
+                }
                 this.expressions.put(source, compiled);
             }
             return MoLangEngine.eval(scope, compiled);
         }
 
+        /** Runs every valid statement list and reports each invalid one only the first time it is seen. */
         public void runPreAnimation(final Scope scope, final List<String> sources) throws IOException {
+            IOException firstFailure = null;
             for (String source : sources) {
-                this.eval(scope, source);
+                if (this.failures.containsKey(source)) {
+                    continue;
+                }
+                try {
+                    this.eval(scope, source);
+                } catch (final IOException invalid) {
+                    if (firstFailure == null) {
+                        firstFailure = invalid;
+                    }
+                }
+            }
+            if (firstFailure != null) {
+                throw firstFailure;
             }
         }
 

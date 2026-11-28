@@ -39,6 +39,34 @@ class MoLangEngineTest {
     }
 
     @Test
+    void runsEveryStatementInParenthesizedListsLikeNativeBedrock() throws Exception {
+        // BDS 1.26.66.1 runs all four forms; an unclosed list is its "Could not find Right Parenthesis" error.
+        final var group = MoLangEngine.createEvaluation(scope());
+        group.eval("v.first = 0.0; v.first ? (v.a = 1; v.b = 2;) : (v.a = 3; v.b = 4;);");
+        assertEquals(3, group.eval("v.a").getAsNumber());
+        assertEquals(4, group.eval("v.b").getAsNumber());
+        group.eval("v.first = 1.0; v.first ? (v.first = 0.0; v.c = 5; v.d = 6;) : (v.c = 7;);");
+        assertEquals(5, group.eval("v.c").getAsNumber());
+        assertEquals(6, group.eval("v.d").getAsNumber());
+        assertEquals(0, group.eval("v.first").getAsNumber());
+        group.eval("(v.g = 1; v.h = 2;);");
+        assertEquals(2, group.eval("v.h").getAsNumber());
+        assertThrows(ParseException.class, () -> MoLangParser.parse("v.t ? (v.k = 1; v.l = 2; : (v.k = 3;);"));
+    }
+
+    @Test
+    void preAnimationSkipsAnInvalidListAfterReportingItOnceAndRunsTheRest() throws Exception {
+        final var compiled = new MoLangEngine.CompiledExpressions();
+        final Scope scope = scope();
+        final List<String> sources = List.of("v.count = (v.count ?? 0) + 1;", "v.k = (1;", "v.after = (v.after ?? 0) + 1;");
+        assertThrows(IOException.class, () -> compiled.runPreAnimation(scope, sources));
+        compiled.runPreAnimation(scope, sources);
+        compiled.runPreAnimation(scope, sources);
+        assertEquals(3, MoLangEngine.eval(scope, "v.count").getAsNumber());
+        assertEquals(3, MoLangEngine.eval(scope, "v.after").getAsNumber());
+    }
+
+    @Test
     void snapshotsOperandsWhileKeepingTheSelectedVariableSlotLive() throws Exception {
         final var group = MoLangEngine.createEvaluation(scope());
         assertFalse(group.eval("t.x=2;return t.x==(t.x=3);").getAsBoolean());

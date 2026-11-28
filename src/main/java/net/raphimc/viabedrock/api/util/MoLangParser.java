@@ -253,6 +253,17 @@ public final class MoLangParser {
             case IDENTIFIER -> new IdentifierExpression(token.value());
             case LPAREN -> {
                 final Expression value = this.expression(0);
+                if (this.kind() == TokenKind.SEMICOLON) {
+                    // Bedrock runs a parenthesized statement list like a brace scope, for example
+                    // "v.first ? (v.a = 1; v.b = 2;) : (v.a = 3;);" in The Hive's studio lights.
+                    this.next();
+                    final List<Expression> body = new ArrayList<>();
+                    body.add(value instanceof ExecutionScopeExpression
+                            ? new BinaryExpression(BinaryExpression.Op.CONDITIONAL, FloatExpression.ONE, value) : value);
+                    body.addAll(this.statements(TokenKind.RPAREN));
+                    this.expect(TokenKind.RPAREN);
+                    yield new ExecutionScopeExpression(List.copyOf(body));
+                }
                 this.expect(TokenKind.RPAREN);
                 if (!(value instanceof FloatExpression || value instanceof StringExpression || value instanceof IdentifierExpression)) {
                     this.parenthesized.add(value);
