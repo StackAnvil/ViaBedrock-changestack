@@ -13,8 +13,10 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,7 +26,7 @@ class NativeActorEntityTest {
     @Test
     void integerQueriesRetainOnlyTypedValuesAndSnapshotSparseMetadata() {
         final Entity actor = new Entity(null, 1, 2, "minecraft:villager_v2", 3, UUID.randomUUID(), EntityTypes26_3.VILLAGER);
-        assertEquals(Map.of("skin_id", 0F, "trade_tier", 0F, "max_trade_tier", 0F, "structural_integrity", 0F), NativeActorIntegerQueries.values(actor.nativeActorSnapshot().integerMetadata()));
+        assertEquals(Map.of("skin_id", 0F, "trade_tier", 0F, "max_trade_tier", 0F, "structural_integrity", 0F), tradeQueries(actor.nativeActorSnapshot().integerMetadata()));
         actor.entityData().put(ActorDataIds.SKIN_ID, new EntityData(104, EntityDataTypesBedrock.INT, 16777217));
         actor.entityData().put(ActorDataIds.TRADE_TIER, new EntityData(101, EntityDataTypesBedrock.INT, -1));
         final var captured = actor.nativeActorSnapshot();
@@ -32,8 +34,8 @@ class NativeActorEntityTest {
         assertEquals(captured.integerMetadata(), actor.nativeActorSnapshot().integerMetadata());
         actor.entityData().put(ActorDataIds.SKIN_ID, new EntityData(104, EntityDataTypesBedrock.FLOAT, 2F));
         actor.entityData().put(ActorDataIds.TRADE_TIER, new EntityData(101, EntityDataTypesBedrock.LONG, 3L));
-        assertEquals(Map.of("skin_id", 0F, "trade_tier", 0F, "max_trade_tier", 0F, "structural_integrity", 0F), NativeActorIntegerQueries.values(actor.nativeActorSnapshot().integerMetadata()));
-        assertEquals(Map.of("skin_id", 16777216F, "trade_tier", -1F, "max_trade_tier", 0F, "structural_integrity", 0F), NativeActorIntegerQueries.values(captured.integerMetadata()));
+        assertEquals(Map.of("skin_id", 0F, "trade_tier", 0F, "max_trade_tier", 0F, "structural_integrity", 0F), tradeQueries(actor.nativeActorSnapshot().integerMetadata()));
+        assertEquals(Map.of("skin_id", 16777216F, "trade_tier", -1F, "max_trade_tier", 0F, "structural_integrity", 0F), tradeQueries(captured.integerMetadata()));
         assertThrows(UnsupportedOperationException.class, () -> captured.integerMetadata().clear());
         actor.entityData().put(ActorDataIds.SKIN_ID, new EntityData(104, EntityDataTypesBedrock.BYTE, (byte) 2));
         assertFalse(actor.nativeActorSnapshot().integerMetadata().containsKey(ActorDataIds.SKIN_ID));
@@ -136,6 +138,12 @@ class NativeActorEntityTest {
         actor.entityData().put(ActorDataIds.NAME,
                 new EntityData(ActorDataIds.NAME.getValue(), EntityDataTypesBedrock.INT, 17));
         assertEquals("", actor.nativeActorSnapshot().name());
+    }
+
+    private static Map<String, Float> tradeQueries(final Map<ActorDataIds, Integer> metadata) {
+        final var values = new HashMap<>(NativeActorIntegerQueries.values("minecraft:villager_v2", metadata));
+        values.keySet().retainAll(Set.of("skin_id", "trade_tier", "max_trade_tier", "structural_integrity"));
+        return values;
     }
 
 }

@@ -277,7 +277,7 @@ public class CustomEntity extends Entity {
         queryBinding.set("delta_time", Value.of(0.05F));
         queryBinding.set("model_scale", Value.of(scale));
         queryBinding.set("has_target", Value.of(this.nativeTargetId() != 0));
-        net.raphimc.viabedrock.api.model.NativeActorIntegerQueries.values(this.nativeIntegerMetadata())
+        net.raphimc.viabedrock.api.model.NativeActorIntegerQueries.values(this.type(), this.nativeIntegerMetadata())
                 .forEach((name, value) -> queryBinding.set(name, Value.of(value.floatValue())));
         if (this.entityData.containsKey(ActorDataIds.VARIANT)) {
             queryBinding.set("variant", Value.of(this.entityData.get(ActorDataIds.VARIANT).<Integer>value()));
