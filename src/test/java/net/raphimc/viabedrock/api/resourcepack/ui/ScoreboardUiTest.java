@@ -93,6 +93,23 @@ class ScoreboardUiTest {
     }
 
     @Test
+    void theVanillaSidebarBackgroundIsTranslucentLikeNative() {
+        // SunRealms' Geyser pack only resizes sidebar rows, which routes the vanilla template here.
+        final var program = new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """
+                {"namespace":"scoreboard","scoreboard_sidebar":{"type":"panel","controls":[
+                 {"main":{"type":"image","texture":"textures/ui/Black","alpha":"#alpha",
+                   "bindings":[{"binding_name":"#objective_background_opacity","binding_name_override":"#alpha"}]}},
+                 {"title_background":{"type":"image","texture":"textures/ui/Black","alpha":"#alpha",
+                   "bindings":[{"binding_name":"#scoreboard_objective_background_opacity","binding_name_override":"#alpha"}]}}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var scene = new ScoreboardUi("SunRealms", List.of(new ScoreboardUi.Row("Ping: 0", 7))).resolve(program);
+        assertNotNull(scene);
+        final var children = scene.getAsJsonObject("root").getAsJsonArray("children");
+        assertEquals(0.48, children.get(0).getAsJsonObject().get("alpha").getAsDouble(), 1E-6);
+        assertEquals(0.6, children.get(1).getAsJsonObject().get("alpha").getAsDouble(), 1E-6);
+    }
+
+    @Test
     void aSidebarBoundToItsVisibilityIsShown() {
         // Lifeboat's scoreboard_sidebar binds #visible to #scoreboard_sidebar_visible; it resolved hidden.
         final var program = new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """

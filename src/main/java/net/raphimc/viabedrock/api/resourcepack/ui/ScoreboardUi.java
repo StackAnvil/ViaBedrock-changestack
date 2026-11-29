@@ -23,9 +23,14 @@ public final class ScoreboardUi extends HudFactoryUi {
 
     public ScoreboardUi(final String title, final List<Row> rows) {
         // The sidebar controller publishes its visibility too; Lifeboat's panel binds #visible to it.
+        // Its background opacities follow the default HUD text background opacity of 0.6. Native 1.26.60.5 lets
+        // 0.52 of the sky through the vanilla sidebar body and 0.21 through its title row, which also draws the
+        // body, so the body is 0.48 and the title layer 0.6. Unbound, both drew opaque black on SunRealms.
         super("", "", Map.of("#objective_sidebar_name", new JsonPrimitive(title),
                 "#scoreboard_sidebar_size", new JsonPrimitive(rows.size()),
-                "#scoreboard_sidebar_visible", new JsonPrimitive(true)));
+                "#scoreboard_sidebar_visible", new JsonPrimitive(true),
+                "#objective_background_opacity", new JsonPrimitive(0.48),
+                "#scoreboard_objective_background_opacity", new JsonPrimitive(0.6)));
         if (rows.size() > ServerFormUi.MAX_BUTTONS) {
             throw new IllegalArgumentException("Too many sidebar rows");
         }
