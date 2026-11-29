@@ -295,6 +295,11 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(spellCasting(entity));
                 }
 
+                if (entity.javaType().is(EntityTypes26_3.POLAR_BEAR)) {
+                    // Java animates the polar bear's stand, which query.standing_scale reads, from its STANDING data.
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.STANDING), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.STANDING)));
+                }
+
                 if (entity.javaType().is(EntityTypes26_3.WOLF)) {
                     // The native wolf animations read is_interested (INTERESTED) for the begging head tilt.
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.INTERESTED), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.INTERESTED)));
