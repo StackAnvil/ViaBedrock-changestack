@@ -60,7 +60,8 @@ import static net.raphimc.viabedrock.protocol.storage.EntityTracker.removeEntity
 public class Entity {
 
     private static final java.util.Set<ActorDataIds> NATIVE_NUMERIC_DATA = java.util.EnumSet.of(ActorDataIds.AERIAL_ATTACK,
-            ActorDataIds.OWNER, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS);
+            ActorDataIds.OWNER, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS,
+            ActorDataIds.LAYING_AMOUNT, ActorDataIds.LAYING_AMOUNT_PREVIOUS);
 
     private static final BigInteger UNSIGNED_LONG_MASK = BigInteger.ONE.shiftLeft(Long.SIZE).subtract(BigInteger.ONE);
 
@@ -695,8 +696,8 @@ public class Entity {
 
     /**
      * Short, long and float actor data that native 1.26.60.5 queries read with their own type checks: the wither's
-     * AERIAL_ATTACK short (query.is_shield_powered), the OWNER long (query.has_owner) and the panda's sitting floats
-     * (query.sit_amount). Other slots stay out so their changes do not republish the snapshot.
+     * AERIAL_ATTACK short (query.is_shield_powered), the OWNER long (query.has_owner) and the panda's sitting and laying floats
+     * (query.sit_amount and query.lie_amount). Other slots stay out so their changes do not republish the snapshot.
      */
     protected final java.util.Map<ActorDataIds, Number> nativeNumericMetadata() {
         final java.util.Map<ActorDataIds, Number> values = new java.util.EnumMap<>(ActorDataIds.class);
