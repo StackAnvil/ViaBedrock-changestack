@@ -118,6 +118,7 @@ public class BedrockProtocol
         WorldPackets.register(this);
         VoxelShapePackets.register(this);
         MapPackets.register(this);
+        PositionTrackingPackets.register(this);
         EntityPackets.register(this);
         HudPackets.register(this);
         HudVisibilityPackets.register(this);
@@ -132,7 +133,9 @@ public class BedrockProtocol
 
         InteractionPackets.register(this);
         JigsawPackets.register(this);
+        StructureBlockPackets.register(this);
         TrimDataPackets.register(this);
+        CommandMinecartPackets.register(this);
 
         // Fallback for unhandled packets (Temporary)
         for (ClientboundBedrockPackets packet : this.unmappedClientboundPacketType.getEnumConstants()) {
@@ -219,6 +222,7 @@ public class BedrockProtocol
 
         user.put(new InventoryTransactionRewriter(user));
         user.put(new MapTracker(user));
+        user.put(new PositionTrackingStorage(user));
         user.put(new PrimitiveShapeTracker(user));
         user.put(new EntityPropertyTracker(user));
     }

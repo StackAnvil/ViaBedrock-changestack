@@ -73,6 +73,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.blockentity.SignBlockEntityRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.blockentity.BellBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.blockentity.PistonBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -82,6 +83,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -198,7 +200,7 @@ public final class WorldPackets {
             wrapper.write(Types.OPTIONAL_VAR_INT, null); // previous game mode
             wrapper.write(Types.BOOLEAN, false); // is debug
             wrapper.write(Types.BOOLEAN, gameSession.isFlatGenerator()); // is flat
-            wrapper.write(Types.OPTIONAL_GLOBAL_POSITION, null); // last death position
+            wrapper.write(Types.OPTIONAL_GLOBAL_POSITION, clientPlayer.lastDeathLocation()); // last death position
             wrapper.write(Types.VAR_INT, 0); // portal cooldown
             wrapper.write(Types.VAR_INT, 64); // sea level
             wrapper.write(Types.BYTE, (byte) (RespawnKeepFlag.ATTRIBUTE_MODIFIERS.getBit() | RespawnKeepFlag.ENTITY_DATA.getBit())); // keep data mask
@@ -532,6 +534,7 @@ public final class WorldPackets {
 
                     final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
                     final BedrockBlockEntity bedrockBlockEntity = new BedrockBlockEntity(wrapper.get(Types.BLOCK_POSITION1_14, 0), (CompoundTag) tag);
+                    final BedrockBlockEntity previousBlockEntity = chunkTracker.getBlockEntity(bedrockBlockEntity.position());
                     chunkTracker.addBlockEntity(bedrockBlockEntity);
                     if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
                             instanceof LecternContainer lectern
@@ -551,6 +554,7 @@ public final class WorldPackets {
                     }
 
                     PistonBlockEntityRewriter.sendAnimationUpdates(wrapper.user(), bedrockBlockEntity);
+                    BellBlockEntityRewriter.sendRing(wrapper.user(), previousBlockEntity, bedrockBlockEntity);
                     if (javaBlockEntity != null && javaBlockEntity.tag() != null) {
                         wrapper.write(Types.VAR_INT, javaBlockEntity.typeId()); // type
                         wrapper.write(Types.COMPOUND_TAG, javaBlockEntity.tag()); // block entity tag
@@ -804,6 +808,11 @@ public final class WorldPackets {
             writeJavaTime(setTime, gameTime, List.of(new JavaClockUpdate(id, update.time(), !update.paused())));
             setTime.send(BedrockProtocol.class);
         });
+    }
+
+    public static OptionalLong overworldTime(final UserConnection user) {
+        final WorldClockTracker tracker = user.get(WorldClockTracker.class);
+        return tracker != null ? tracker.overworldTime(currentJavaGameTime(user), currentClientTick(user)) : OptionalLong.empty();
     }
 
     static long currentJavaGameTime(final UserConnection user) {

@@ -421,7 +421,7 @@ public final class WorldEffectPackets {
                     wrapper.write(Types.INT, SMASH_ATTACK_PARTICLE_POWER); // data
                     wrapper.write(Types.BOOLEAN, false); // global
                 }
-                case SoundPlayRecording, ParticleDeathSmoke, ParticlesPointCloud -> wrapper.cancel(); // The native client ignores these legacy events.
+                case SoundPlayRecording, ParticleDeathSmoke, ParticlesPointCloud, AllPlayersSleeping -> wrapper.cancel(); // The native client ignores these events.
                 default -> {
                     BedrockMappingData.LevelEventMapping levelEventMapping = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEvents().get(levelEvent);
                     if (levelEventMapping instanceof BedrockMappingData.JavaSoundLevelEvent javaSoundLevelEvent) {

@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.UiProfile;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.BuildPlatform;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GraphicsMode;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InputMode;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TrustedSkinFlag;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
@@ -39,6 +40,7 @@ import net.raphimc.viabedrock.protocol.storage.NativeSkinStorage;
 import net.raphimc.viabedrock.protocol.storage.SkinChangeStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.HandshakeStorage;
 import net.raphimc.viabedrock.protocol.types.primitive.ImageType;
 
@@ -47,6 +49,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class SkinProvider implements Provider {
+
+    /** The default-constructed native skin that replaces a skin the level does not allow. */
+    static final SkinData DEFAULT_SKIN = new SkinData("", "", null, List.of(), null, "", "", "",
+            false, false, false, false, "", "", "Wide", "#0", List.of(), List.of(),
+            false, TrustedSkinFlag.True.name(), "");
 
     public Map<String, Object> getClientPlayerSkin(final UserConnection user) {
         final AuthData authData = user.get(AuthData.class);
@@ -129,7 +136,10 @@ public class SkinProvider implements Provider {
         final var entry = user.get(PlayerListStorage.class).getPlayer(playerUuid);
         final boolean local = isLocalPlayer(playerUuid, user.getProtocolInfo().getUuid(),
                 entry == null ? null : entry.key(), entities == null ? null : entities.getClientPlayer().abilities().entityUniqueId());
-        user.get(NativeSkinStorage.class).update(playerUuid, local, skin);
+        final GameSessionStorage gameSession = user.get(GameSessionStorage.class);
+        final SkinData shown = gameSession == null ? skin
+                : displayedSkin(skin, gameSession.arePersonasDisabled(), gameSession.areCustomSkinsDisabled());
+        user.get(NativeSkinStorage.class).update(playerUuid, local, shown);
         final SkinChangeStorage changes = user.get(SkinChangeStorage.class);
         if (changes != null) {
             changes.confirm(playerUuid, skin);
@@ -139,10 +149,21 @@ public class SkinProvider implements Provider {
             return;
         }
         if (channelStorage.hasChannel(ViaBedrockUtilityInterface.CHANNEL)) {
-            ViaBedrockUtilityInterface.sendSkin(user, playerUuid, skin);
+            ViaBedrockUtilityInterface.sendSkin(user, playerUuid, shown);
         } else if (channelStorage.hasChannel(BedrockSkinUtilityInterface.CHANNEL)) {
-            BedrockSkinUtilityInterface.sendSkin(user, playerUuid, skin);
+            BedrockSkinUtilityInterface.sendSkin(user, playerUuid, shown);
         }
+    }
+
+    /**
+     * Applies the StartGame skin restrictions like the native player skin handler.
+     * A persona follows "disable personas". Any other skin follows "disable custom skins" unless its trust flag is True.
+     */
+    static SkinData displayedSkin(final SkinData skin, final boolean personasDisabled, final boolean customSkinsDisabled) {
+        final boolean restricted = skin.persona()
+                ? personasDisabled
+                : customSkinsDisabled && !TrustedSkinFlag.True.name().equals(skin.trustedSkinFlag());
+        return restricted ? DEFAULT_SKIN : skin;
     }
 
     static boolean isLocalPlayer(final UUID player, final UUID loginPlayer, final Long actorId, final Long localActorId) {

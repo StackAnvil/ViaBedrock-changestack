@@ -19,11 +19,14 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import net.raphimc.viabedrock.api.model.MapDecorationsMessage;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.util.map.JavaMapPaletteUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.MapTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.api.model.container.block.CartographyContainer;
@@ -56,6 +59,8 @@ public final class MapPackets {
             }
 
             final Byte scale = wrapper.read(Types.BOOLEAN) ? wrapper.read(Types.BYTE) : null;
+            // Protocol 2225 pairs these ids with the decorations by index. They identify a decoration's
+            // owner and never draw a marker of their own, so the decorations alone carry what is drawn.
             if (wrapper.read(Types.BOOLEAN)) { // tracked actor ids present
                 final int trackedCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                 for (int i = 0; i < trackedCount; i++) {
@@ -69,7 +74,10 @@ public final class MapPackets {
                 }
             }
 
+            final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+            final boolean nativeIcons = channels != null && channels.hasChannel(MapDecorationsMessage.CHANNEL);
             final List<Decoration> decorations = new ArrayList<>();
+            final List<MapDecorationsMessage.Decoration> nativeDecorations = new ArrayList<>();
             final boolean hasDecorations = wrapper.read(Types.BOOLEAN);
             if (hasDecorations) {
                 final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
@@ -79,10 +87,11 @@ public final class MapPackets {
                     final byte x = wrapper.read(Types.BYTE);
                     final byte y = wrapper.read(Types.BYTE);
                     final String label = wrapper.read(BedrockTypes.STRING);
-                    wrapper.read(BedrockTypes.INT_LE); // color, used by Bedrock markers
-                    final int javaType = javaDecorationType(type);
+                    final int color = wrapper.read(BedrockTypes.INT_LE);
+                    final int javaType = javaDecorationType(type, nativeIcons);
                     if (javaType != -1) {
                         decorations.add(new Decoration(javaType, x, y, rotation, label));
+                        nativeDecorations.add(new MapDecorationsMessage.Decoration(type, argb(color)));
                     }
                 }
             }
@@ -121,6 +130,12 @@ public final class MapPackets {
 
             final MapTracker maps = wrapper.user().get(MapTracker.class);
             final MapTracker.MapData mapData = maps.updateData(bedrockId, dimension, locked, origin, scale, creationMapIds);
+            if (nativeIcons && hasDecorations) {
+                final PacketWrapper icons = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                icons.write(Types.STRING, MapDecorationsMessage.CHANNEL);
+                icons.write(MapDecorationsMessage.TYPE, new MapDecorationsMessage(maps.javaId(bedrockId), nativeDecorations));
+                icons.send(BedrockProtocol.class);
+            }
             if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {
                 cartography.refresh();
             }
@@ -151,27 +166,38 @@ public final class MapPackets {
         });
     }
 
-    private static int javaDecorationType(final int bedrockType) {
+    /**
+     * Selects the Java 26.3 map decoration type whose icon matches the native one. Bedrock draws types 0 to 15 from
+     * cells of textures/map/map_icons and types 17 to 29 from one structure texture each, and skips NoDraw (16).
+     * Markers that Java lacks keep the same shape in white when the client cannot draw native icons. With native
+     * icons, the client replaces the sprite, so a sign marker only needs a Java entry to hold its place.
+     */
+    static int javaDecorationType(final int bedrockType, final boolean nativeIcons) {
         return switch (bedrockType) {
-            case 0 -> 0; // player
-            case 1 -> 23; // green banner
-            case 2 -> 24; // red banner
-            case 3 -> 21; // blue banner
-            case 4 -> 4; // target x
-            case 5 -> 2; // red marker
-            case 6 -> 5; // target point
-            case 7 -> 10; // white banner
-            case 8 -> 16; // pink banner
-            case 9 -> 11; // orange banner
-            case 10 -> 14; // yellow banner
-            case 11 -> 19; // cyan banner
-            case 12 -> 23; // green banner
-            case 13 -> 1; // frame
-            case 14 -> 8; // mansion
-            case 15 -> 9; // monument
-            case 17, 18, 19, 20, 21, 22, 23, 24 -> bedrockType + 10; // structures
+            case 0, 8, 9, 10, 11 -> 0; // white, pink, orange, yellow and teal markers -> player
+            case 1 -> 1; // green marker -> frame
+            case 2 -> 2; // red marker
+            case 3 -> 3; // blue marker
+            case 4 -> 26; // the XWhite cell draws a red X -> red_x
+            case 5, 12 -> 5; // red and green triangles -> target_point
+            case 6 -> 6; // player_off_map
+            case 7 -> nativeIcons ? 0 : -1; // sign marker, no Java shape
+            case 13 -> 7; // player_off_limits
+            case 14 -> 8; // woodland_mansion
+            case 15 -> 9; // ocean_monument
+            case 17, 18, 19, 20, 21, 22, 23, 24 -> bedrockType + 10; // villages, jungle temple, swamp hut, trial chambers
+            case 25 -> 35; // abandoned_camp
+            case 26 -> 36; // ancient_city
+            case 27 -> 38; // mineshaft
+            case 28 -> 37; // desert_pyramid
+            case 29 -> 39; // ocean_ruin_warm
             default -> -1;
         };
+    }
+
+    /** Bedrock writes the decoration color with red in the lowest byte and alpha in the highest. */
+    static int argb(final int abgr) {
+        return (abgr & 0xFF00FF00) | (abgr & 0xFF) << 16 | (abgr >>> 16) & 0xFF;
     }
 
     private record Decoration(int type, byte x, byte y, byte rotation, String label) {

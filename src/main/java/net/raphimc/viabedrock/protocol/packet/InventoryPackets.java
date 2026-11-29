@@ -653,6 +653,11 @@ public final class InventoryPackets {
                             }
                             return;
                         }
+                        case STRUCTURE_EDITOR -> {
+                            wrapper.cancel();
+                            StructureBlockPackets.handleEditorOpen(wrapper.user(), containerId, blockEntity);
+                            return;
+                        }
                         case LECTERN ->
                         container =
                                         new LecternContainer(

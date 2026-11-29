@@ -54,6 +54,7 @@ import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 
 import java.math.BigInteger;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
 import static net.raphimc.viabedrock.protocol.storage.EntityTracker.removeEntityReferences;
 
@@ -101,6 +102,7 @@ public class Entity {
     private final Map<String, Object> entityProperties = new HashMap<>();
     protected String name;
     protected int age;
+    private final ClientActorSounds clientSounds = new ClientActorSounds();
     protected boolean hasBossBar;
     protected boolean hasNectar;
 
@@ -163,6 +165,19 @@ public class Entity {
 
     public void tick() {
         this.age++;
+        this.tickClientSounds();
+    }
+
+    /** Plays the ambient and heartbeat sounds that the native client times itself from synchronized actor data. */
+    private void tickClientSounds() {
+        final boolean immobile = this.entityFlags().contains(ActorFlags.NOAI) || this instanceof LivingEntity living && living.isDead();
+        final ClientActorSounds.Sounds sounds = this.clientSounds.tick(this.entityData, this.age, this.age == 1, immobile, ThreadLocalRandom.current()::nextInt);
+        if (sounds.ambient() != null) {
+            this.playSound(sounds.ambient());
+        }
+        if (sounds.heartbeat() != null) {
+            this.playSound(sounds.heartbeat());
+        }
     }
 
     public void remove() {

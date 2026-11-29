@@ -103,7 +103,9 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(livingUseMetadata(entity));
                 }
 
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SILENT), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.SILENT)));
+                // Java wardens play their own heartbeat unless silent; the translation plays the server's heartbeat data instead.
+                final boolean javaSilent = bedrockFlags.contains(ActorFlags.SILENT) || entity.javaType() == EntityTypes26_3.WARDEN;
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SILENT), VersionedTypes.V26_3.entityDataTypes().booleanType, javaSilent));
                 javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.NO_GRAVITY), VersionedTypes.V26_3.entityDataTypes().booleanType, !bedrockFlags.contains(ActorFlags.HAS_GRAVITY)));
 
                 if (entity.javaType().is(EntityTypes26_3.END_CRYSTAL)) {
@@ -478,6 +480,7 @@ public final class EntityMetadataRewriter {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received OWNER for non-TAMEABLE_ANIMAL entity " + entity.type());
                 }
             }
+            case LEASH_HOLDER -> entityTracker.references().updateLeashHolder(user, entity, readNumber(entityData).longValue());
             case FUSE_TIME -> {
                 final int fuseTime = readNumber(entityData).intValue();
                 if (entity.javaType().is(EntityTypes26_3.TNT)) {
@@ -780,6 +783,18 @@ public final class EntityMetadataRewriter {
                     updateArmorStandFlags(entity, javaEntityData);
                 }
             }
+            case COMMAND_NAME -> {
+                if (entity.javaType().is(EntityTypes26_3.COMMAND_BLOCK_MINECART)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COMMAND_NAME),
+                            VersionedTypes.V26_3.entityDataTypes().stringType, entityData.value()));
+                }
+            }
+            case LAST_COMMAND_OUTPUT -> {
+                if (entity.javaType().is(EntityTypes26_3.COMMAND_BLOCK_MINECART)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LAST_OUTPUT),
+                            VersionedTypes.V26_3.entityDataTypes().componentType, commandOutput(user, entityData.value())));
+                }
+            }
             case HITBOX -> {
                 // Retained metadata drives separate picking targets after the full sparse update.
             }
@@ -791,6 +806,11 @@ public final class EntityMetadataRewriter {
         }
 
         return true;
+    }
+
+    /** Java's minecart editor shows LAST_OUTPUT as its previous output. An empty Bedrock output stays empty. */
+    static Tag commandOutput(final UserConnection user, final String output) {
+        return output.isEmpty() ? TextUtil.stringToNbt("") : TextUtil.stringToNbt(output, user);
     }
 
     public static void rewriteProperties(final UserConnection user, final Entity entity, final EntityProperties syncedProperties, final List<EntityData> javaEntityData) {
