@@ -70,6 +70,7 @@ public final class JsonUiProgram {
     private static final List<String> BOUND_PROPERTY_KEYS = BOUND_PROPERTIES.stream().map(property -> "#" + property).toList();
     private static final Set<String> ALWAYS_BOUND_PROPERTIES = Set.of("visible", "enabled", "alpha");
     private static final Pattern BINDING_REFERENCE = Pattern.compile("[#$][A-Za-z_][A-Za-z0-9_]*");
+    private static final String HUD_SIDEBAR = "scoreboard.scoreboard_sidebar";
     private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/redstone_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/hud_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
     private final Map<String, Definition> nativeDefinitions = new LinkedHashMap<>();
@@ -90,6 +91,8 @@ public final class JsonUiProgram {
     private final UiFonts fonts = new UiFonts();
     private final Set<String> customizedFiles = new HashSet<>();
     private final Map<String, String> fileNamespaces = new HashMap<>();
+    // "replace" modifications by their target, such as hud.root_panel/sidebar, as the replacing control's key.
+    private final Map<String, String> replacedControls = new HashMap<>();
     private final UnaryOperator<String> translator;
     private final Map<Character, Integer> formattingColors = new HashMap<>();
 
@@ -757,6 +760,7 @@ public final class JsonUiProgram {
         // New declarations ignore them; declarations from another file are not that previous declaration.
         // Instance/path overrides still operate on their selected control during expansion.
         if (!name[0].contains("/") && declaration.has("modifications")) {
+            this.recordReplacements(identity, declaration.get("modifications"));
             final JsonObject modified = own.deepCopy();
             try {
                 applyModifications(modified);
@@ -1183,6 +1187,48 @@ public final class JsonUiProgram {
         final Definition definition = this.definitions.get(name);
         return definition != null && definition.value.has("ignored")
                 && UiExpression.truth(resolveValue(definition.value.get("ignored"), this.globals, 0));
+    }
+
+    private void recordReplacements(final String identity, final JsonElement modifications) {
+        if (!modifications.isJsonArray()) {
+            return;
+        }
+        for (final JsonElement entry : modifications.getAsJsonArray()) {
+            if (!entry.isJsonObject() || !"replace".equals(string(entry.getAsJsonObject(), "operation"))) {
+                continue;
+            }
+            final String target = string(entry.getAsJsonObject(), "control_name");
+            JsonElement value = entry.getAsJsonObject().get("value");
+            if (value != null && value.isJsonArray() && value.getAsJsonArray().size() == 1) {
+                value = value.getAsJsonArray().get(0);
+            }
+            if (!target.isEmpty() && value != null && value.isJsonObject() && value.getAsJsonObject().size() == 1) {
+                this.replacedControls.put(identity + "/" + target, value.getAsJsonObject().keySet().iterator().next());
+            }
+        }
+    }
+
+    /**
+     * The template the HUD hosts as its sidebar. Vanilla declares "sidebar@scoreboard.scoreboard_sidebar" in
+     * hud.root_panel; an accepted pack can replace that control, as HugoSMP's does with its own icon sidebar.
+     * Returns null when the replacement is an inline control without a template.
+     */
+    public String hudSidebarTemplate() {
+        String name = "sidebar";
+        String key = null;
+        for (int depth = 0; depth < 16; depth++) {
+            final String next = this.replacedControls.get("hud.root_panel/" + name);
+            if (next == null) {
+                break;
+            }
+            key = next;
+            name = next.split("@", 2)[0];
+        }
+        if (key == null) {
+            return HUD_SIDEBAR;
+        }
+        final String[] parts = key.split("@", 2);
+        return parts.length != 2 ? null : parts[1].contains(".") ? parts[1] : "hud." + parts[1];
     }
 
     /** Whether the program declares a control with this namespaced name. */

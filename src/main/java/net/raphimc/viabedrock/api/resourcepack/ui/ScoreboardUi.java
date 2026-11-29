@@ -37,10 +37,11 @@ public final class ScoreboardUi extends HudFactoryUi {
     @Override
     public JsonObject resolve(final JsonUiProgram program) {
         try {
-            if (!program.customizes("ui/scoreboards.json")) {
+            final String host = program.hudSidebarTemplate();
+            if (host == null || host.equals("scoreboard.scoreboard_sidebar") && !program.customizes("ui/scoreboards.json")) {
                 return null;
             }
-            final var resolution = program.resolve("scoreboard.scoreboard_sidebar", this);
+            final var resolution = program.resolve(host, this);
             if (resolution.root() == null || !resolution.missingTemplates().isEmpty()) {
                 return null;
             }

@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntPredicate;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,6 +38,42 @@ class ScoreboardUiTest {
         final var cleared = new ScoreboardUi("", List.of()).resolve(program);
         assertTrue(cleared.getAsJsonObject("root").getAsJsonArray("children").get(1).getAsJsonObject()
                 .getAsJsonArray("children").isEmpty());
+    }
+
+    @Test
+    void aPackThatReplacesTheHudSidebarControlPresentsItsOwnSidebar() {
+        // HugoSMP replaces hud.root_panel's sidebar and picks a row icon from prefixes such as "i3;"
+        final var host = Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[
+                  {"sidebar@scoreboard.scoreboard_sidebar":{}}]}}
+                """.getBytes(StandardCharsets.UTF_8), "ui/scoreboards.json", """
+                {"namespace":"scoreboard","scoreboard_sidebar":{"type":"label","text":"vanilla"}}
+                """.getBytes(StandardCharsets.UTF_8));
+        final var pack = Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","root_panel":{"modifications":[{"control_name":"sidebar","operation":"replace",
+                  "value":{"custom_sidebar@scoreboard.icon_sidebar":{}}}]}}
+                """.getBytes(StandardCharsets.UTF_8), "ui/scoreboards.json", """
+                {"namespace":"scoreboard","icon_sidebar":{"type":"stack_panel","collection_name":"scoreboard_players",
+                  "bindings":[{"binding_name":"#scoreboard_sidebar_size","binding_name_override":"#collection_length"}],
+                  "factory":{"name":"player_list_factory","control_name":"scoreboard.icon_row"}},
+                 "icon_row":{"type":"panel","controls":[{"dollar":{"type":"label","text":"$",
+                   "bindings":[{"binding_name":"#player_name_sidebar","binding_type":"collection","binding_collection_name":"scoreboard_players"},
+                    {"binding_type":"view","source_property_name":"(not ((#player_name_sidebar - 'i3;') = #player_name_sidebar))",
+                     "target_property_name":"#visible"}]}}]}}
+                """.getBytes(StandardCharsets.UTF_8));
+        final var program = new JsonUiProgram(List.of(host, pack));
+        assertEquals("scoreboard.icon_sidebar", program.hudSidebarTemplate());
+        final var scene = new ScoreboardUi("kui", List.of(new ScoreboardUi.Row("§ai3;§fGeld 1,00k", 13),
+                new ScoreboardUi.Row("§di1;§fGems 0", 12))).resolve(program);
+        assertNotNull(scene);
+        assertEquals("scoreboard.icon_sidebar", scene.getAsJsonObject("root").get("name").getAsString());
+        final var rows = scene.getAsJsonObject("root").getAsJsonArray("children");
+        assertEquals(2, rows.size());
+        final IntPredicate icon = row -> rows.get(row).getAsJsonObject().getAsJsonArray("children")
+                .get(0).getAsJsonObject().get("visible").getAsBoolean();
+        assertTrue(icon.test(0));
+        assertFalse(icon.test(1));
+        assertEquals("scoreboard.scoreboard_sidebar", new JsonUiProgram(List.of(host)).hudSidebarTemplate());
     }
 
     @Test
