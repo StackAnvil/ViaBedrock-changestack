@@ -14,7 +14,8 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 public final class NativeActorIntegerQueries {
 
     private static final Map<String, ActorDataIds> FIELDS = Map.of(
-            "skin_id", ActorDataIds.SKIN_ID, "trade_tier", ActorDataIds.TRADE_TIER);
+            "skin_id", ActorDataIds.SKIN_ID, "trade_tier", ActorDataIds.TRADE_TIER,
+            "max_trade_tier", ActorDataIds.MAX_TRADE_TIER);
 
     private NativeActorIntegerQueries() {
     }

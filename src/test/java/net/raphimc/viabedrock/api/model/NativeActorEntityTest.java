@@ -24,7 +24,7 @@ class NativeActorEntityTest {
     @Test
     void integerQueriesRetainOnlyTypedValuesAndSnapshotSparseMetadata() {
         final Entity actor = new Entity(null, 1, 2, "minecraft:villager_v2", 3, UUID.randomUUID(), EntityTypes26_3.VILLAGER);
-        assertEquals(Map.of("skin_id", 0F, "trade_tier", 0F), NativeActorIntegerQueries.values(actor.nativeActorSnapshot().integerMetadata()));
+        assertEquals(Map.of("skin_id", 0F, "trade_tier", 0F, "max_trade_tier", 0F), NativeActorIntegerQueries.values(actor.nativeActorSnapshot().integerMetadata()));
         actor.entityData().put(ActorDataIds.SKIN_ID, new EntityData(104, EntityDataTypesBedrock.INT, 16777217));
         actor.entityData().put(ActorDataIds.TRADE_TIER, new EntityData(101, EntityDataTypesBedrock.INT, -1));
         final var captured = actor.nativeActorSnapshot();
@@ -32,8 +32,8 @@ class NativeActorEntityTest {
         assertEquals(captured.integerMetadata(), actor.nativeActorSnapshot().integerMetadata());
         actor.entityData().put(ActorDataIds.SKIN_ID, new EntityData(104, EntityDataTypesBedrock.FLOAT, 2F));
         actor.entityData().put(ActorDataIds.TRADE_TIER, new EntityData(101, EntityDataTypesBedrock.LONG, 3L));
-        assertEquals(Map.of("skin_id", 0F, "trade_tier", 0F), NativeActorIntegerQueries.values(actor.nativeActorSnapshot().integerMetadata()));
-        assertEquals(Map.of("skin_id", 16777216F, "trade_tier", -1F), NativeActorIntegerQueries.values(captured.integerMetadata()));
+        assertEquals(Map.of("skin_id", 0F, "trade_tier", 0F, "max_trade_tier", 0F), NativeActorIntegerQueries.values(actor.nativeActorSnapshot().integerMetadata()));
+        assertEquals(Map.of("skin_id", 16777216F, "trade_tier", -1F, "max_trade_tier", 0F), NativeActorIntegerQueries.values(captured.integerMetadata()));
         assertThrows(UnsupportedOperationException.class, () -> captured.integerMetadata().clear());
         actor.entityData().put(ActorDataIds.SKIN_ID, new EntityData(104, EntityDataTypesBedrock.BYTE, (byte) 2));
         assertFalse(actor.nativeActorSnapshot().integerMetadata().containsKey(ActorDataIds.SKIN_ID));
