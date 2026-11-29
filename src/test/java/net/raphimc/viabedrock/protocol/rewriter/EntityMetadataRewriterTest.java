@@ -194,6 +194,19 @@ class EntityMetadataRewriterTest {
     }
 
     @Test
+    void drawsNativeFoxSittingStalkingInterestedAndSleepingPosesOnJava() {
+        assertEquals((byte) 0x00, EntityMetadataRewriter.foxFlags(Set.of()));
+        assertEquals((byte) 0x0D, EntityMetadataRewriter.foxFlags(Set.of(ActorFlags.SITTING, ActorFlags.STALKING, ActorFlags.INTERESTED)));
+        assertEquals((byte) 0x20, EntityMetadataRewriter.foxFlags(Set.of(ActorFlags.SLEEPING, ActorFlags.BABY)));
+    }
+
+    @Test
+    void drawsNativePandaSneezeRollSitAndLyingPosesOnJava() {
+        assertEquals((byte) 0x1E, EntityMetadataRewriter.pandaFlags(Set.of(ActorFlags.SNEEZING, ActorFlags.ROLLING, ActorFlags.SITTING, ActorFlags.LAYING_DOWN)));
+        assertEquals((byte) 0x00, EntityMetadataRewriter.pandaFlags(Set.of(ActorFlags.EATING)));
+    }
+
+    @Test
     void keepsBeeAngerWhenNectarChanges() {
         assertEquals((byte) 0x0A, EntityMetadataRewriter.beeFlags(Set.of(ActorFlags.ANGRY), true));
         assertEquals((byte) 0x02, EntityMetadataRewriter.beeFlags(Set.of(ActorFlags.ANGRY), false));

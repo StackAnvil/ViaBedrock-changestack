@@ -161,8 +161,11 @@ public final class EntityMetadataRewriter {
                 }
 
                 if (entity.javaType().is(EntityTypes26_3.FOX)) {
-                    final byte foxBitMask = (byte) (bedrockFlags.contains(ActorFlags.SLEEPING) ? 0x20 : 0);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, foxBitMask));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, foxFlags(bedrockFlags)));
+                }
+
+                if (entity.javaType().is(EntityTypes26_3.PANDA)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, pandaFlags(bedrockFlags)));
                 }
 
                 if (entity.javaType().is(EntityTypes26_3.OCELOT)) {
@@ -1090,6 +1093,45 @@ public final class EntityMetadataRewriter {
         // Bedrock's cushion render controller orders dyes black to white. Java's
         // DyeColor metadata uses white to black, so the indexes are reversed.
         return bedrockVariant >= 0 && bedrockVariant < 16 ? 15 - bedrockVariant : -1;
+    }
+
+    /**
+     * The native fox animations read is_sitting, is_stalking, is_interested and is_sleeping. Java draws the same poses
+     * from its sitting, crouching, interested and sleeping bits.
+     */
+    static byte foxFlags(final Set<ActorFlags> flags) {
+        byte mask = 0;
+        if (flags.contains(ActorFlags.SITTING)) {
+            mask |= 0x01;
+        }
+        if (flags.contains(ActorFlags.STALKING)) {
+            mask |= 0x04;
+        }
+        if (flags.contains(ActorFlags.INTERESTED)) {
+            mask |= 0x08;
+        }
+        if (flags.contains(ActorFlags.SLEEPING)) {
+            mask |= 0x20;
+        }
+        return mask;
+    }
+
+    /** The native panda animations read SNEEZING, ROLLING, SITTING and LAYING_DOWN. Java uses one bit for each pose. */
+    static byte pandaFlags(final Set<ActorFlags> flags) {
+        byte mask = 0;
+        if (flags.contains(ActorFlags.SNEEZING)) {
+            mask |= 0x02;
+        }
+        if (flags.contains(ActorFlags.ROLLING)) {
+            mask |= 0x04;
+        }
+        if (flags.contains(ActorFlags.SITTING)) {
+            mask |= 0x08;
+        }
+        if (flags.contains(ActorFlags.LAYING_DOWN)) {
+            mask |= 0x10;
+        }
+        return mask;
     }
 
     static byte beeFlags(final Set<ActorFlags> flags, final boolean hasNectar) {
