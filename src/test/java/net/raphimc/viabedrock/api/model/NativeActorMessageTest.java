@@ -68,6 +68,32 @@ class NativeActorMessageTest {
     }
 
     @Test
+    void dataCodecRetainsShortLongAndFloatActorDataAndRejectsSnapshotsWithoutIt() {
+        final var colors = new NativeActorMessage.Colors(0, 0);
+        final var snapshot = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 91,
+                "minecraft:wither", "", 1F, Set.of(), 0, 0, null, Map.of(), -7L, 0L, Map.of(), colors,
+                Map.of(ActorDataIds.AERIAL_ATTACK, (short) -2, ActorDataIds.OWNER, -1L, ActorDataIds.SITTING_AMOUNT, Float.NaN));
+        final var bytes = Unpooled.buffer();
+        try {
+            NativeActorMessage.DATA_TYPE.write(bytes, snapshot);
+            final var decoded = (NativeActorMessage.Snapshot) NativeActorMessage.DATA_TYPE.read(bytes);
+            assertEquals((short) -2, decoded.numericMetadata().get(ActorDataIds.AERIAL_ATTACK));
+            assertEquals(-1L, decoded.numericMetadata().get(ActorDataIds.OWNER));
+            assertTrue(Float.isNaN((Float) decoded.numericMetadata().get(ActorDataIds.SITTING_AMOUNT)));
+            bytes.clear();
+            NativeActorMessage.COLOR_TYPE.write(bytes, snapshot);
+            final var older = (NativeActorMessage.Snapshot) NativeActorMessage.COLOR_TYPE.read(bytes);
+            assertNull(older.numericMetadata());
+            bytes.clear();
+            assertThrows(IllegalArgumentException.class, () -> NativeActorMessage.DATA_TYPE.write(bytes, older));
+        } finally {
+            bytes.release();
+        }
+        assertThrows(IllegalArgumentException.class, () -> new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(),
+                false, 1, "", "", 1F, Set.of(), 0, 0, null, Map.of(), 0L, 0L, Map.of(), colors, Map.of(ActorDataIds.OWNER, 1)));
+    }
+
+    @Test
     void metadataCodecRetainsRawIntegersAndLegacyAvailabilityWithoutChangingLegacyBytes() {
         final Map<ActorDataIds, Integer> metadata = new HashMap<>(Map.of(ActorDataIds.SKIN_ID, Integer.MIN_VALUE,
                 ActorDataIds.TRADE_TIER, Integer.MAX_VALUE, ActorDataIds.VARIANT, 17));

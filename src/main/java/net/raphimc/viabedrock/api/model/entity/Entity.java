@@ -59,6 +59,9 @@ import static net.raphimc.viabedrock.protocol.storage.EntityTracker.removeEntity
 
 public class Entity {
 
+    private static final java.util.Set<ActorDataIds> NATIVE_NUMERIC_DATA = java.util.EnumSet.of(ActorDataIds.AERIAL_ATTACK,
+            ActorDataIds.OWNER, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS);
+
     private static final BigInteger UNSIGNED_LONG_MASK = BigInteger.ONE.shiftLeft(Long.SIZE).subtract(BigInteger.ONE);
 
     protected final UserConnection user;
@@ -564,7 +567,7 @@ public class Entity {
                 && spell.value() instanceof Integer color ? color : null;
         return new NativeActorMessage.Snapshot(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity,
                 this.runtimeId(), this.type == null ? "" : this.type, nativeName, this.scale(), this.entityFlags(),
-                this.nativeMetadataInt(ActorDataIds.VARIANT), this.nativeMetadataInt(ActorDataIds.MARK_VARIANT), spellColor, this.entityProperties(), this.uniqueId(), this.nativeTargetId(), this.nativeIntegerMetadata(), this.nativeColors());
+                this.nativeMetadataInt(ActorDataIds.VARIANT), this.nativeMetadataInt(ActorDataIds.MARK_VARIANT), spellColor, this.entityProperties(), this.uniqueId(), this.nativeTargetId(), this.nativeIntegerMetadata(), this.nativeColors(), this.nativeNumericMetadata());
     }
 
     public final void sendNativeActorSnapshot() {
@@ -685,6 +688,26 @@ public class Entity {
         this.entityData.forEach((id, data) -> {
             if (data.dataType() == EntityDataTypesBedrock.INT && data.value() instanceof Integer value) {
                 values.put(id, value);
+            }
+        });
+        return java.util.Map.copyOf(values);
+    }
+
+    /**
+     * Short, long and float actor data that native 1.26.60.5 queries read with their own type checks: the wither's
+     * AERIAL_ATTACK short (query.is_shield_powered), the OWNER long (query.has_owner) and the panda's sitting floats
+     * (query.sit_amount). Other slots stay out so their changes do not republish the snapshot.
+     */
+    protected final java.util.Map<ActorDataIds, Number> nativeNumericMetadata() {
+        final java.util.Map<ActorDataIds, Number> values = new java.util.EnumMap<>(ActorDataIds.class);
+        this.entityData.forEach((id, data) -> {
+            if (!NATIVE_NUMERIC_DATA.contains(id)) {
+                return;
+            }
+            if (data.dataType() == EntityDataTypesBedrock.SHORT && data.value() instanceof Short
+                    || data.dataType() == EntityDataTypesBedrock.LONG && data.value() instanceof Long
+                    || data.dataType() == EntityDataTypesBedrock.FLOAT && data.value() instanceof Float) {
+                values.put(id, (Number) data.value());
             }
         });
         return java.util.Map.copyOf(values);

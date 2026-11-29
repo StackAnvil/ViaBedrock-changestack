@@ -31,6 +31,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
     String QUERY_CHANNEL = "viabedrock:actor_state_v4";
     String METADATA_CHANNEL = "viabedrock:actor_state_v5";
     String COLOR_CHANNEL = "viabedrock:actor_state_v6";
+    String DATA_CHANNEL = "viabedrock:actor_state_v7";
     int MAX_PAYLOAD_BYTES = 1 << 20;
     int MAX_PROPERTIES = 4096;
     StringType STRING = new StringType(4096);
@@ -40,7 +41,8 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
 
     Type<NativeActorMessage> METADATA_TYPE = codec(5);
     Type<NativeActorMessage> COLOR_TYPE = codec(6);
-    List<String> CHANNELS = List.of(COLOR_CHANNEL, METADATA_CHANNEL, QUERY_CHANNEL, CURRENT_CHANNEL, CHANNEL);
+    Type<NativeActorMessage> DATA_TYPE = codec(7);
+    List<String> CHANNELS = List.of(DATA_CHANNEL, COLOR_CHANNEL, METADATA_CHANNEL, QUERY_CHANNEL, CURRENT_CHANNEL, CHANNEL);
 
     static String preferredChannel(final Predicate<String> registered) {
         for (final String channel : CHANNELS) {
@@ -62,6 +64,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
 
     static Type<NativeActorMessage> type(final String channel) {
         return switch (channel) {
+            case DATA_CHANNEL -> DATA_TYPE;
             case COLOR_CHANNEL -> COLOR_TYPE;
             case METADATA_CHANNEL -> METADATA_TYPE;
             case QUERY_CHANNEL -> QUERY_TYPE;
@@ -134,7 +137,26 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                         integerMetadata = null;
                     }
                     final Colors colors = revision >= 6 ? new Colors(buffer.readUnsignedByte(), buffer.readUnsignedByte()) : null;
-                    message = new Snapshot(uuid, lifetime, local, runtimeId, identifier, actorName, scale, flags, variant, markVariant, spellColor, properties, uniqueId, targetId, integerMetadata, colors);
+                    final Map<ActorDataIds, Number> numericMetadata;
+                    if (revision >= 7) {
+                        numericMetadata = new EnumMap<>(ActorDataIds.class);
+                        final int metadataCount = count(buffer, ActorDataIds.values().length);
+                        for (int i = 0; i < metadataCount; i++) {
+                            final var id = ActorDataIds.getByValue(Types.VAR_INT.readPrimitive(buffer));
+                            final Number value = switch (buffer.readUnsignedByte()) {
+                                case 0 -> buffer.readShort();
+                                case 1 -> buffer.readLong();
+                                case 2 -> buffer.readFloat();
+                                default -> throw new IllegalArgumentException("Invalid native actor data type");
+                            };
+                            if (id == null || numericMetadata.putIfAbsent(id, value) != null) {
+                                throw new IllegalArgumentException("Invalid native actor data");
+                            }
+                        }
+                    } else {
+                        numericMetadata = null;
+                    }
+                    message = new Snapshot(uuid, lifetime, local, runtimeId, identifier, actorName, scale, flags, variant, markVariant, spellColor, properties, uniqueId, targetId, integerMetadata, colors, numericMetadata);
                 } else if (kind == 1) {
                     message = new Remove(uuid, lifetime, local);
                 } else {
@@ -156,6 +178,9 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                 }
                 if (revision >= 5 && message instanceof Snapshot snapshot && snapshot.integerMetadata == null) {
                     throw new IllegalArgumentException("Missing native actor integer metadata");
+                }
+                if (revision >= 7 && message instanceof Snapshot snapshot && snapshot.numericMetadata == null) {
+                    throw new IllegalArgumentException("Native actor data is unavailable");
                 }
                 if (revision >= 6 && message instanceof Snapshot snapshot && snapshot.colors == null) {
                     throw new IllegalArgumentException("Native actor color metadata is unavailable");
@@ -218,6 +243,20 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                     if (revision >= 6) {
                         buffer.writeByte(snapshot.colors.primary).writeByte(snapshot.colors.secondary);
                     }
+                    if (revision >= 7) {
+                        Types.VAR_INT.writePrimitive(buffer, snapshot.numericMetadata.size());
+                        for (var entry : snapshot.numericMetadata.entrySet().stream()
+                                .sorted(java.util.Comparator.comparingInt(value -> value.getKey().getValue())).toList()) {
+                            Types.VAR_INT.writePrimitive(buffer, entry.getKey().getValue());
+                            switch (entry.getValue()) {
+                                case Short value -> buffer.writeByte(0).writeShort(value);
+                                case Long value -> buffer.writeByte(1).writeLong(value);
+                                case Float value -> buffer.writeByte(2).writeFloat(value);
+                                default -> throw new IllegalArgumentException("Unsupported native actor data type");
+                            }
+                            checkSize(buffer, start);
+                        }
+                    }
                 }
                 checkSize(buffer, start);
             }
@@ -247,12 +286,13 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
     record Snapshot(UUID uuid, UUID lifetime, boolean localPlayer, long runtimeId, String identifier, String name,
                     float scale, Set<ActorFlags> flags, int variant, int markVariant, Integer spellColor,
                     Map<String, Object> properties, Long uniqueId, Long targetId,
-                    Map<ActorDataIds, Integer> integerMetadata, Colors colors) implements NativeActorMessage {
+                    Map<ActorDataIds, Integer> integerMetadata, Colors colors,
+                    Map<ActorDataIds, Number> numericMetadata) implements NativeActorMessage {
         /** Legacy snapshots have no native unique ID association. */
         public Snapshot(final UUID uuid, final UUID lifetime, final boolean localPlayer, final long runtimeId,
                         final String identifier, final String name, final float scale, final Set<ActorFlags> flags,
                         final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties) {
-            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant, spellColor, properties, null, null, null, null);
+            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant, spellColor, properties, null, null, null, null, null);
         }
 
         /** Identity-only snapshots do not carry native query metadata. */
@@ -260,7 +300,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                         final String identifier, final String name, final float scale, final Set<ActorFlags> flags,
                         final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties,
                         final Long uniqueId) {
-            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant, spellColor, properties, uniqueId, null, null, null);
+            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant, spellColor, properties, uniqueId, null, null, null, null);
         }
 
         /** Target-aware legacy snapshots have no typed integer metadata view. */
@@ -269,7 +309,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                         final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties,
                         final Long uniqueId, final Long targetId) {
             this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant,
-                    spellColor, properties, uniqueId, targetId, null, null);
+                    spellColor, properties, uniqueId, targetId, null, null, null);
         }
 
         /** Integer-metadata snapshots predate native byte-sized palette indices. */
@@ -278,11 +318,26 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                         final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties,
                         final Long uniqueId, final Long targetId, final Map<ActorDataIds, Integer> integerMetadata) {
             this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant,
-                    spellColor, properties, uniqueId, targetId, integerMetadata, null);
+                    spellColor, properties, uniqueId, targetId, integerMetadata, null, null);
+        }
+
+        /** Palette snapshots predate the short, long and float actor data view. */
+        public Snapshot(final UUID uuid, final UUID lifetime, final boolean localPlayer, final long runtimeId,
+                        final String identifier, final String name, final float scale, final Set<ActorFlags> flags,
+                        final int variant, final int markVariant, final Integer spellColor, final Map<String, Object> properties,
+                        final Long uniqueId, final Long targetId, final Map<ActorDataIds, Integer> integerMetadata,
+                        final Colors colors) {
+            this(uuid, lifetime, localPlayer, runtimeId, identifier, name, scale, flags, variant, markVariant,
+                    spellColor, properties, uniqueId, targetId, integerMetadata, colors, null);
         }
 
         public Snapshot {
             integerMetadata = integerMetadata == null ? null : Map.copyOf(integerMetadata);
+            numericMetadata = numericMetadata == null ? null : Map.copyOf(numericMetadata);
+            if (numericMetadata != null && !numericMetadata.values().stream()
+                    .allMatch(value -> value instanceof Short || value instanceof Long || value instanceof Float)) {
+                throw new IllegalArgumentException("Unsupported native actor data type");
+            }
             flags = Set.copyOf(flags);
             properties = Map.copyOf(properties);
             for (Object value : properties.values()) {

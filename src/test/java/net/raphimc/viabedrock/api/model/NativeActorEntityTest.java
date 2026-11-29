@@ -140,6 +140,17 @@ class NativeActorEntityTest {
         assertEquals("", actor.nativeActorSnapshot().name());
     }
 
+    @Test
+    void snapshotsCarryOnlyTheShortLongAndFloatDataThatNativeQueriesRead() {
+        final Entity wither = new Entity(null, 1, 2, "minecraft:wither", 3, UUID.randomUUID(), EntityTypes26_3.WITHER);
+        wither.entityData().put(ActorDataIds.AERIAL_ATTACK, new EntityData(52, EntityDataTypesBedrock.SHORT, (short) 1));
+        wither.entityData().put(ActorDataIds.OWNER, new EntityData(5, EntityDataTypesBedrock.LONG, -1L));
+        wither.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, .6F));
+        wither.entityData().put(ActorDataIds.SITTING_AMOUNT, new EntityData(89, EntityDataTypesBedrock.INT, 1));
+        assertEquals(Map.of(ActorDataIds.AERIAL_ATTACK, (short) 1, ActorDataIds.OWNER, -1L),
+                wither.nativeActorSnapshot().numericMetadata());
+    }
+
     private static Map<String, Float> tradeQueries(final Map<ActorDataIds, Integer> metadata) {
         final var values = new HashMap<>(NativeActorIntegerQueries.values("minecraft:villager_v2", metadata));
         values.keySet().retainAll(Set.of("skin_id", "trade_tier", "max_trade_tier", "structural_integrity"));
