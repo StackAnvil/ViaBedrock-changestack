@@ -22,6 +22,7 @@ import java.util.Map;
 /** Saved-NBT loading and the distinct ItemInstance and ItemStack constructor tails. */
 public final class SavedItemStack {
 
+    private static final String AIR = "minecraft:air";
     private static final LegacyIds LEGACY_IDS = loadLegacyIds();
 
     private SavedItemStack() { }
@@ -62,6 +63,10 @@ public final class SavedItemStack {
             return BedrockItem.empty();
         }
         var definition = initialized.definition();
+        if (AIR.equals(definition.identifier())) {
+            // A saved air entry is an empty slot. Chiseled bookshelves save each empty slot as "minecraft:air" with count 1.
+            return BedrockItem.empty();
+        }
         auxiliary = (short) Math.max(0, auxiliary);
         final byte amount = source.get("Count") instanceof ByteTag count ? count.asByte() : 0;
         CompoundTag userdata = source.get("tag") instanceof CompoundTag data ? data.copy() : null;

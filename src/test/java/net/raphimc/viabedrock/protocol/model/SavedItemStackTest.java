@@ -29,6 +29,20 @@ class SavedItemStackTest {
     }
 
     @Test
+    void aSavedAirEntryIsAnEmptySlot() {
+        // The Hive's chiseled bookshelves save empty slots as {Name:"minecraft:air", Count:1, Block:{name:"minecraft:air"}}
+        final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry("minecraft:book", 391, false, ItemVersion.Legacy, null)});
+        final var air = saved("minecraft:air", 0, 1);
+        final var block = new CompoundTag();
+        block.putString("name", "minecraft:air");
+        block.put("states", new CompoundTag());
+        air.put("Block", block);
+        assertTrue(SavedItemStack.read(air, context(registry), SavedItemStack.Target.ITEM_STACK).isEmpty());
+        assertTrue(SavedItemStack.read(air, context(registry), SavedItemStack.Target.ITEM_INSTANCE).isEmpty());
+        assertFalse(SavedItemStack.read(saved("minecraft:book", 0, 1), context(registry), SavedItemStack.Target.ITEM_STACK).isEmpty());
+    }
+
+    @Test
     void zeroCountReconstructionClearsTheStackHeaderButKeepsOwnedUserdataAndFlags() {
         final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry("test:coal_collision", 304, false, ItemVersion.Legacy, null)});
         final var source = saved("test:coal_collision", 3, 0);
