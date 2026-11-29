@@ -171,6 +171,7 @@ public class BedrockProtocol
         Via.getPlatform().runRepeatingSync(new BlobCacheTickTask(), 2L);
         Via.getPlatform().runRepeatingSync(new EntityTrackerTickTask(), 1L);
         Via.getPlatform().runRepeatingSync(new InventoryTrackerTickTask(), 1L);
+        Via.getPlatform().runRepeatingSync(new NativeToastTickTask(), 1L);
     }
 
     @Override
@@ -189,6 +190,7 @@ public class BedrockProtocol
         user.put(new NativeCookingUiState(user));
         user.put(new NativeHudTitleState());
         user.put(new NativeHudActionbarState());
+        user.put(new NativeToastQueue());
         user.put(new NativeHudChatState());
         user.put(new NativeHudBossBars());
         user.put(new NativeSkinStorage(user));
