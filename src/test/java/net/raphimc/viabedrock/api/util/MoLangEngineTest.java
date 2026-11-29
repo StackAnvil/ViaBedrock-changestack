@@ -39,6 +39,18 @@ class MoLangEngineTest {
     }
 
     @Test
+    void reusableEvaluationIsolatesTemporariesAndReadsTheLiveScope() throws Exception {
+        final Scope scope = scope();
+        final var evaluation = MoLangEngine.createReusableEvaluation(scope);
+        assertEquals(3, evaluation.eval(MoLangEngine.parse("t.x=3;return t.x;")).getAsNumber());
+        assertEquals(0, evaluation.eval(MoLangEngine.parse("t.x")).getAsNumber());
+        assertEquals(0, evaluation.eval(MoLangEngine.parse("return (t.x=3);")).getAsNumber());
+        evaluation.eval(MoLangEngine.parse("v.seed=5;"));
+        assertEquals(5, MoLangEngine.eval(scope, "v.seed").getAsNumber());
+        assertEquals(6, evaluation.eval(MoLangEngine.parse("this+1"), 5).getAsNumber());
+    }
+
+    @Test
     void runsEveryStatementInParenthesizedListsLikeNativeBedrock() throws Exception {
         // BDS 1.26.66.1 runs all four forms; an unclosed list is its "Could not find Right Parenthesis" error.
         final var group = MoLangEngine.createEvaluation(scope());

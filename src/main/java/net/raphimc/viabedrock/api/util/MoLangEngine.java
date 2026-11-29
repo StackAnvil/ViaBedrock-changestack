@@ -52,12 +52,20 @@ public final class MoLangEngine {
 
     public static Value eval(final Scope scope, final List<Expression> expressions) {
         // A single evaluation cannot observe later scope changes, so it reads the caller scope directly.
-        return new Evaluation(scope).eval(expressions);
+        return new Evaluation(scope, false).eval(expressions);
     }
 
     /** Creates a caller-owned group sharing temporary variables and the VM result slot over a scope snapshot. */
     public static Evaluation createEvaluation(final Scope scope) {
-        return new Evaluation(scope.copy());
+        return new Evaluation(scope.copy(), false);
+    }
+
+    /**
+     * Creates a caller-owned evaluator over the live scope. Each call behaves like {@link #eval(Scope, List)},
+     * with fresh temporary variables and result slot, but reuses the bindings that eval would build per call.
+     */
+    public static Evaluation createReusableEvaluation(final Scope scope) {
+        return new Evaluation(scope, true);
     }
 
     public static List<Expression> parse(final String expression) throws IOException {
@@ -134,8 +142,10 @@ public final class MoLangEngine {
         private final Layer scope;
         private final MoLangControlFlow runtime = new MoLangControlFlow();
         private final MoLangControlFlow.Result result = new MoLangControlFlow.Result();
+        private final boolean isolated;
 
-        private Evaluation(final Scope scope) {
+        private Evaluation(final Scope scope, final boolean isolated) {
+            this.isolated = isolated;
             final Map<String, ObjectProperty> functions = this.runtime.functions(this.result);
             functions.put(MoLangControlFlow.EQUAL, ObjectProperty.property((Function<Object>) (context, arguments) -> {
                 final Value left = arguments.next().eval();
@@ -153,6 +163,10 @@ public final class MoLangEngine {
         }
 
         public Value eval(final List<Expression> expressions) {
+            if (this.isolated) {
+                this.scope.temp = null;
+                this.result.reset();
+            }
             return this.runtime.evaluate(this.scope, expressions, this.result);
         }
 
@@ -171,7 +185,8 @@ public final class MoLangEngine {
 
         private final Scope base;
         private final Map<String, ObjectProperty> functions;
-        private final ObjectProperty temp = ObjectProperty.property(new MutableObjectBinding(), false);
+        // Most expressions never touch temporary variables, so the binding is created on first use.
+        private ObjectProperty temp;
         private final ObjectProperty math;
         private ObjectProperty current;
 
@@ -179,6 +194,13 @@ public final class MoLangEngine {
             this.base = base;
             this.functions = functions;
             this.math = base.get("math") instanceof ObjectValue standard ? ObjectProperty.property(MoLangMath.extend(standard), false) : null;
+        }
+
+        private ObjectProperty temp() {
+            if (this.temp == null) {
+                this.temp = ObjectProperty.property(new MutableObjectBinding(), false);
+            }
+            return this.temp;
         }
 
         @Override
@@ -191,7 +213,7 @@ public final class MoLangEngine {
             if (!name.isEmpty() && name.charAt(0) == '\0') {
                 return this.functions.get(name);
             } else if (name.equalsIgnoreCase("t") || name.equalsIgnoreCase("temp")) {
-                return this.temp;
+                return this.temp();
             } else if (name.equalsIgnoreCase("math")) {
                 return this.math;
             } else if (name.equalsIgnoreCase("this")) {
@@ -209,8 +231,8 @@ public final class MoLangEngine {
         public Map<String, ObjectProperty> entries() {
             final Map<String, ObjectProperty> entries = new HashMap<>(this.base.entries());
             entries.putAll(this.functions);
-            entries.put("temp", this.temp);
-            entries.put("t", this.temp);
+            entries.put("temp", this.temp());
+            entries.put("t", this.temp());
             if (this.math != null) {
                 entries.put("math", this.math);
             }

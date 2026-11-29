@@ -384,14 +384,21 @@ final class MoLangControlFlow {
     /** Keep the selected variable slot live while expression operands receive value snapshots. */
     static final class Result {
 
-        private Supplier<Value> reference = NumberValue::zero;
+        private Value value = NumberValue.zero();
+        // A property read keeps its reference, so a later store sees the property's current value.
+        private Supplier<Value> reference;
 
         private void set(final Value value) {
-            this.reference = () -> value;
+            this.value = value;
+            this.reference = null;
         }
 
         private Value value() {
-            return this.reference.get();
+            return this.reference != null ? this.reference.get() : this.value;
+        }
+
+        void reset() {
+            this.set(NumberValue.zero());
         }
 
     }
