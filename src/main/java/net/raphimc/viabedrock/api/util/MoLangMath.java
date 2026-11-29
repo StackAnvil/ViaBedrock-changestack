@@ -13,6 +13,7 @@ import org.redlance.mocha.runtime.value.ObjectValue;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static net.raphimc.viabedrock.api.util.BedrockTrigonometry.cosine;
 import static net.raphimc.viabedrock.api.util.BedrockTrigonometry.sine;
@@ -44,6 +45,33 @@ public final class MoLangMath {
             final float progress = arguments.next().eval().getAsNumber();
             return NumberValue.of(lerpRotate(start, end, progress));
         }, true));
+        // Native 1.26.60.5 results that differ from the library, measured with BDS 1.26.66.1 behavior pack probes.
+        functions.put("sign", ObjectProperty.property((Function<Object>) (_, arguments) ->
+                NumberValue.of(sign(arguments.next().eval().getAsNumber())), true));
+        functions.put("clamp", ObjectProperty.property((Function<Object>) (_, arguments) -> {
+            final float value = arguments.next().eval().getAsNumber();
+            final float min = arguments.next().eval().getAsNumber();
+            final float max = arguments.next().eval().getAsNumber();
+            return NumberValue.of(clamp(value, min, max));
+        }, true));
+        functions.put("die_roll", ObjectProperty.property((Function<Object>) (_, arguments) -> {
+            final float count = arguments.next().eval().getAsNumber();
+            final float low = arguments.next().eval().getAsNumber();
+            final float high = arguments.next().eval().getAsNumber();
+            float total = 0F;
+            for (int i = 0; i < (int) count; i++) {
+                total += low + ThreadLocalRandom.current().nextFloat() * (high - low);
+            }
+            return NumberValue.of(total);
+        }, false));
+        functions.put("random_integer", ObjectProperty.property((Function<Object>) (_, arguments) -> {
+            final float first = arguments.next().eval().getAsNumber();
+            final float second = arguments.next().eval().getAsNumber();
+            final float low = Math.min(first, second);
+            final float high = Math.max(first, second);
+            return NumberValue.of(randomInteger(low, high,
+                    ThreadLocalRandom.current().nextLong((long) Math.floor(low), (long) Math.ceil(high) + 1L)));
+        }, false));
         for (final Operation operation : Operation.values()) {
             final Function<Object> function =
                     (_, arguments) -> {
@@ -57,6 +85,24 @@ public final class MoLangMath {
                     ObjectProperty.property(function, true));
         }
         return Map.copyOf(functions);
+    }
+
+    /** Native math.sign answers 1 for zero. */
+    public static float sign(final float value) {
+        return value < 0F ? -1F : 1F;
+    }
+
+    /** Native math.clamp applies the maximum last, so an inverted range answers the maximum. */
+    public static float clamp(final float value, final float min, final float max) {
+        return Math.min(Math.max(value, min), max);
+    }
+
+    /**
+     * Native math.random_integer draws a whole number between the bounds rounded outward and clamps it to the bounds,
+     * so fractional bounds can be returned themselves.
+     */
+    public static float randomInteger(final float low, final float high, final long drawn) {
+        return Math.min(Math.max((float) drawn, low), high);
     }
 
     /** Native reduction adds the half-turn before the remainder, including float rounding. */

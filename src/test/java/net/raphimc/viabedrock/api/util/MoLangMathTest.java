@@ -18,7 +18,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -58,6 +60,30 @@ class MoLangMathTest {
         assertEquals(.25F, MoLangEngine.eval(scope, "math.ease_in_quad(0,1,0.5)").getAsNumber());
         assertEquals(2F, MoLangEngine.eval(scope, "math.inverse_lerp(5,7,9)").getAsNumber());
         assertEquals(3F, MoLangEngine.eval(scope, "math.abs(-3)").getAsNumber());
+    }
+
+    @Test
+    void matchesNativeSignClampAndDieRollEdges() throws Exception {
+        final Scope scope = MolangInterpreter.standard().scope();
+        assertEquals(1F, MoLangEngine.eval(scope, "math.sign(0)").getAsNumber());
+        assertEquals(-1F, MoLangEngine.eval(scope, "math.sign(-0.5)").getAsNumber());
+        assertEquals(0F, MoLangEngine.eval(scope, "math.clamp(5, 10, 0)").getAsNumber());
+        assertEquals(1F, MoLangEngine.eval(scope, "math.die_roll(1.5, 1, 1)").getAsNumber());
+        assertEquals(0F, MoLangEngine.eval(scope, "math.die_roll(-1, 1, 1)").getAsNumber());
+        assertEquals(0F, MoLangEngine.eval(scope, "1 / 0").getAsNumber());
+    }
+
+    @Test
+    void clampsOutwardRandomIntegersToFractionalBounds() throws Exception {
+        assertEquals(1.7F, MoLangMath.randomInteger(1.7F, 3.2F, 1L));
+        assertEquals(2F, MoLangMath.randomInteger(1.7F, 3.2F, 2L));
+        assertEquals(3.2F, MoLangMath.randomInteger(1.7F, 3.2F, 4L));
+        final Scope scope = MolangInterpreter.standard().scope();
+        final Set<Float> seen = new HashSet<>();
+        for (int i = 0; i < 400; i++) {
+            seen.add(MoLangEngine.eval(scope, "math.random_integer(3.2, 1.7)").getAsNumber());
+        }
+        assertEquals(Set.of(1.7F, 2F, 3F, 3.2F), seen);
     }
 
     @Test
