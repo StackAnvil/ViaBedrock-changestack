@@ -123,9 +123,12 @@ public final class CustomBlockModel {
         }
         final boolean legacyFullCube = geometry.equals("minecraft:geometry.full_block_v1") || geometry.equals("geometry.full_block_v1");
         final boolean fullCube = legacyFullCube || geometry.equals("minecraft:geometry.full_block") || geometry.equals("geometry.full_block");
+        final boolean cross = geometry.equals("minecraft:geometry.cross") || geometry.equals("geometry.cross");
         final JsonObject model;
         if (fullCube) {
             model = fullCube(textureIds, legacyFullCube);
+        } else if (cross) {
+            model = cross(textureIds);
         } else {
             final BedrockGeometryModel bedrockModel = storage.getModels().blockModels().get(geometry);
             if (bedrockModel == null) {
@@ -161,8 +164,10 @@ public final class CustomBlockModel {
                 boxes(components.getCompoundTag("minecraft:collision_box"), false, transformation),
                 boxes(components.getCompoundTag("minecraft:selection_box"), true, transformation), occluding,
                 byteLight(components, "minecraft:light_emission", "emission", 0),
+                // Native 1.26.60.5 passes full sky light through a cross block that sets no dampening: a shaft
+                // capped by one lights its floor like an open shaft. Dampening 15 left the planes near black.
                 light(components, "minecraft:block_light_filter", "lightLevel",
-                        byteLight(components, "minecraft:light_dampening", "lightLevel", 15)), textureBindings, textureMethods, CustomBlockOffset.fromComponent(components.getCompoundTag("minecraft:random_offset")));
+                        byteLight(components, "minecraft:light_dampening", "lightLevel", cross ? 0 : 15)), textureBindings, textureMethods, CustomBlockOffset.fromComponent(components.getCompoundTag("minecraft:random_offset")));
     }
 
     private static void markExtendedBounds(final JsonObject model) {
@@ -379,6 +384,43 @@ public final class CustomBlockModel {
         element.add("faces", faces);
         final JsonArray elements = new JsonArray();
         elements.add(element);
+        model.add("elements", elements);
+        return model;
+    }
+
+    /**
+     * Bedrock's built-in plant cross: two vertical planes through the block's diagonals, ending 0.8 pixels from
+     * each corner like the vanilla flower cross. Each plane is authored at its diagonal length because the later
+     * rotation normalization keeps no rescale flag.
+     */
+    private static JsonObject cross(final Map<Direction, String> textureIds) {
+        final JsonObject model = new JsonObject();
+        final JsonObject textures = new JsonObject();
+        textures.addProperty("north", textureIds.get(Direction.NORTH));
+        model.add("textures", textures);
+        final JsonArray elements = new JsonArray();
+        for (int plane = 0; plane < 2; plane++) {
+            final JsonObject element = new JsonObject();
+            final double half = 7.2 * Math.sqrt(2);
+            element.add("from", plane == 0 ? vector(8 - half, 0, 8) : vector(8, 0, 8 - half));
+            element.add("to", plane == 0 ? vector(8 + half, 16, 8) : vector(8, 16, 8 + half));
+            final JsonObject rotation = new JsonObject();
+            rotation.add("origin", vector(8, 8, 8));
+            rotation.addProperty("axis", "y");
+            rotation.addProperty("angle", 45);
+            element.add("rotation", rotation);
+            final JsonObject faces = new JsonObject();
+            for (String side : plane == 0 ? List.of("north", "south") : List.of("west", "east")) {
+                final JsonObject face = new JsonObject();
+                face.add("uv", plane == 0 ? vector(16, 0, 0, 16) : vector(0, 0, 16, 16));
+                face.addProperty("texture", "#north");
+                faces.add(side, face);
+            }
+            element.add("faces", faces);
+            element.addProperty("viabedrock_bone", "cross");
+            element.addProperty("viabedrock_cube", plane);
+            elements.add(element);
+        }
         model.add("elements", elements);
         return model;
     }
