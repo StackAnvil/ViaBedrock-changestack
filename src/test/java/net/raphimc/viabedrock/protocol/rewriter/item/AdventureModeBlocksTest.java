@@ -17,7 +17,9 @@ import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AdventureModeBlocksTest {
 
@@ -42,6 +44,14 @@ class AdventureModeBlocksTest {
     void listsWithoutRegisteredBlocksAddNoComponent() {
         assertNull(AdventureModeBlocks.predicate(new String[0], NAMES::restrictionBlocks, JAVA_BLOCKS_OF));
         assertNull(AdventureModeBlocks.predicate(new String[]{"missing", "pack:missing"}, NAMES::restrictionBlocks, JAVA_BLOCKS_OF));
+    }
+
+    @Test
+    void canDestroyNamesAdmitMiningOnlyForTheBlocksTheyResolveTo() {
+        assertTrue(AdventureModeBlocks.allows(new String[]{"log"}, "minecraft:spruce_log", NAMES::restrictionBlocks));
+        assertFalse(AdventureModeBlocks.allows(new String[]{"log"}, "minecraft:stone", NAMES::restrictionBlocks));
+        assertFalse(AdventureModeBlocks.allows(new String[0], "minecraft:stone", NAMES::restrictionBlocks));
+        assertFalse(AdventureModeBlocks.allows(new String[]{"stone"}, null, NAMES::restrictionBlocks));
     }
 
 }

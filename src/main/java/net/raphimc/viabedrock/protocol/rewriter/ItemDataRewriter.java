@@ -40,6 +40,7 @@ import com.viaversion.viaversion.api.minecraft.item.data.PotionEffect;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionEffectData;
 import com.viaversion.viaversion.api.minecraft.item.data.WritableBook;
 import com.viaversion.viaversion.api.minecraft.item.data.WrittenBook;
+import com.viaversion.viaversion.api.minecraft.item.data.trim.ArmorTrim26_3;
 import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -244,6 +245,21 @@ public final class ItemDataRewriter {
         };
     }
 
+    /**
+     * Native ArmorTrim reads the string Pattern and Material ids from the stack's Trim compound. Vanilla Bedrock
+     * ids match the Java registry keys; an id without a Java entry stays native-only.
+     */
+    static ArmorTrim26_3 armorTrim(final CompoundTag tag, final CompoundTag registries) {
+        if (!(tag.get("Trim") instanceof CompoundTag trim)
+                || !(trim.get("Material") instanceof StringTag material)
+                || !(trim.get("Pattern") instanceof StringTag pattern)) {
+            return null;
+        }
+        final int materialId = registryIndex(registries.getCompoundTag(RegistryKeys.TRIM_MATERIAL), material.getValue());
+        final int patternId = registryIndex(registries.getCompoundTag(RegistryKeys.TRIM_PATTERN), pattern.getValue());
+        return materialId < 0 || patternId < 0 ? null : new ArmorTrim26_3(Holder.of(materialId), Holder.of(patternId));
+    }
+
     public static BannerPatternLayer[] bannerPatterns(final CompoundTag tag, final CompoundTag registry,
                                                      final Map<String, String> mappings) {
         return bannerPatterns(tag, registry, mappings, false);
@@ -297,6 +313,11 @@ public final class ItemDataRewriter {
                 if (lore != null) {
                     javaItem.dataContainer().set(StructuredDataKey.LORE, lore);
                 }
+            }
+
+            final ArmorTrim26_3 trim = armorTrim(bedrockTag, BedrockProtocol.MAPPINGS.getJavaRegistries());
+            if (trim != null) {
+                javaItem.dataContainer().set(StructuredDataKey.TRIM26_3, trim);
             }
 
             if (identifier.equals("minecraft:banner") || identifier.equals("minecraft:shield")) {

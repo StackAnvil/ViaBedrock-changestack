@@ -29,6 +29,14 @@ public final class AdventureModeBlocks {
     }
 
     /**
+     * Whether a Bedrock list names the block. The native destroy permission check receives the held item, so a
+     * CanDestroy entry admits mining when the player lacks the Mine ability, as in Bedrock adventure mode.
+     */
+    public static boolean allows(final String[] names, final String blockIdentifier, final Function<String[], Set<String>> resolve) {
+        return names.length != 0 && blockIdentifier != null && resolve.apply(names).contains(blockIdentifier);
+    }
+
+    /**
      * Returns null when no listed name resolves to a Java block. The native hover text omits the section for
      * an empty list, and Java adventure mode restricts an item without the component in the same way.
      *

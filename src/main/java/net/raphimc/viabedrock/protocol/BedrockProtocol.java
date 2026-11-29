@@ -126,11 +126,13 @@ public class BedrockProtocol
         InventoryPackets.register(this);
         TradePackets.register(this);
         NpcDialoguePackets.register(this);
+        DataDrivenUiPackets.register(this);
         WorldEffectPackets.register(this);
         UnhandledPackets.register(this);
 
         InteractionPackets.register(this);
         JigsawPackets.register(this);
+        TrimDataPackets.register(this);
 
         // Fallback for unhandled packets (Temporary)
         for (ClientboundBedrockPackets packet : this.unmappedClientboundPacketType.getEnumConstants()) {
@@ -207,6 +209,7 @@ public class BedrockProtocol
         user.put(new ScoreboardTracker());
         user.put(new InventoryTracker(user));
         user.put(new NpcDialogueStorage());
+        user.put(new DataDrivenUiStorage());
         user.put(new InventoryRequestTracker(user));
         user.put(new PlayerInventoryScreenTracker(user));
         user.put(new CraftingDataTracker(user));

@@ -27,6 +27,7 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.FormText;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
+import net.raphimc.viabedrock.api.model.ServerSettingsFormMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
 import net.raphimc.viabedrock.api.model.NativeContainerItems;
@@ -138,7 +139,7 @@ import java.util.logging.Level;
 
 public final class InventoryPackets {
 
-    private static final int DIALOG_BUTTON_WIDTH = 200;
+    static final int DIALOG_BUTTON_WIDTH = 200;
     private static final int DIALOG_FAKE_BUTTON_WIDTH = 300;
     private static final String DIALOG_FAKE_BUTTON_TEXT =
             "This is not actually a button, but has to be one because dialogs don't support adding"
@@ -881,6 +882,8 @@ public final class InventoryPackets {
                 ClientboundBedrockPackets.MODAL_FORM_REQUEST,
                 ClientboundPackets26_3.SHOW_DIALOG,
                 InventoryPackets::handleModalFormRequest);
+        protocol.registerClientbound(ClientboundBedrockPackets.SERVER_SETTINGS_RESPONSE, ClientboundPackets26_3.CUSTOM_PAYLOAD,
+                InventoryPackets::handleServerSettingsResponse);
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CLOSE_FORM,
                 ClientboundPackets26_3.CLEAR_DIALOG,
@@ -1334,6 +1337,12 @@ public final class InventoryPackets {
                     if (NpcDialoguePackets.handleResponse(wrapper, id, payload)) {
                         return;
                     }
+                    if (DataDrivenUiPackets.handleResponse(wrapper, id, payload)) {
+                        return;
+                    }
+                    if (handleServerSettingsClick(wrapper, id, payload)) {
+                        return;
+                    }
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
                     if (inventoryTracker.getCurrentForm() == null) {
@@ -1680,14 +1689,19 @@ public final class InventoryPackets {
      * Java dialog buttons draw one line, and a raw line break renders as a glyph. Bedrock form buttons show each line,
      * so servers often put a subtitle such as a player count on a second line. Join the lines with a space instead.
      */
-    private static TextComponent buttonLabel(final String text) {
+    static TextComponent buttonLabel(final String text) {
         return TextUtil.stringToTextComponent(text.replaceAll("[ \\t]*(?:\\R[ \\t]*)+", " "));
     }
 
     private static Dialog createFormDialog(final UserConnection user, final int id, final Form form,
             final ServerFormUi.Presentation presentation) {
+        return createFormDialog(user, "form/" + id, form, presentation);
+    }
+
+    private static Dialog createFormDialog(final UserConnection user, final String responsePath, final Form form,
+            final ServerFormUi.Presentation presentation) {
         final ResourcePackStorage resourcePackStorage = user.get(ResourcePackStorage.class);
-        final Identifier responseIdentifier = Identifier.of("viabedrock", "form/" + id);
+        final Identifier responseIdentifier = Identifier.of("viabedrock", responsePath);
         final CompoundTag exitButtonAdditions = new CompoundTag();
         exitButtonAdditions.putBoolean("exit", true);
         final ActionButton exitButton =
@@ -2311,7 +2325,7 @@ public final class InventoryPackets {
         return item;
     }
 
-    private static void addTextToDialog(
+    static void addTextToDialog(
             final UserConnection userConnection, final Dialog dialog, final String text) {
         if (dialog.getInputs().isEmpty()) {
             // Java pads each body message like a paragraph, but Bedrock spaces a line break like wrapped text.
@@ -2371,6 +2385,128 @@ public final class InventoryPackets {
             }
         } else if (!container.handleClick(0, javaSlot, (byte) 40, ContainerInput.SWAP)) {
             PacketFactory.sendJavaContainerSetContent(user, hotbar);
+        }
+    }
+
+    /**
+     * The native settings screen shows a server settings response only while it waits for one, and only as a custom
+     * form. A frontend without a confirmed UI program still receives the form and asks for the ordinary controls.
+     */
+    static void handleServerSettingsResponse(final PacketWrapper wrapper) {
+        final int id = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // id
+        final String data = wrapper.read(BedrockTypes.STRING); // data
+        final ServerSettingsFormStorage settings = wrapper.user().get(ServerSettingsFormStorage.class);
+        final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+        if (settings == null || channels == null || !channels.hasChannel(ServerSettingsFormMessage.CHANNEL)) {
+            wrapper.cancel();
+            return;
+        }
+        final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
+        final Form form;
+        try {
+            form = FormSerializer.deserialize(FormText.resolve(JsonParser.parseString(data).getAsJsonObject(),
+                    resourcePackStorage.getTexts()::translate).toString());
+        } catch (final Throwable e) {
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Error while deserializing server settings form: " + data, e);
+            wrapper.cancel();
+            return;
+        }
+        final String formInputs = FormSerializer.serialize(form);
+        if (!(form instanceof CustomForm customForm)
+                || formInputs.getBytes(StandardCharsets.UTF_8).length > NativeFormMessage.MAX_PAYLOAD_BYTES
+                || !settings.receive(id, customForm)) {
+            wrapper.cancel();
+            return;
+        }
+        customForm.setTranslator(resourcePackStorage.getTexts()::translate);
+        wrapper.write(Types.STRING, ServerSettingsFormMessage.CHANNEL);
+        wrapper.write(ServerSettingsFormMessage.TYPE, new ServerSettingsFormMessage(
+                resourcePackStorage.getUiContextGeneration(), id, formInputs));
+    }
+
+    /**
+     * Translates the frontend's settings screen lifetime. Opening it requests the server settings form. Leaving the
+     * form submits its values, as leaving the native settings screen does. Closing the settings screen without opening
+     * the form sends the native UserClosed cancellation.
+     */
+    static boolean handleServerSettingsClick(final PacketWrapper wrapper, final String id, final CompoundTag payload) {
+        if (!id.equals(ServerSettingsFormMessage.REQUEST_IDENTIFIER) && !id.startsWith(ServerSettingsFormMessage.RESPONSE_PREFIX)) {
+            return false;
+        }
+        wrapper.cancel();
+        ServerSettingsFormStorage settings = wrapper.user().get(ServerSettingsFormStorage.class);
+        if (settings == null) {
+            settings = new ServerSettingsFormStorage();
+            wrapper.user().put(settings);
+        }
+        if (id.equals(ServerSettingsFormMessage.REQUEST_IDENTIFIER)) {
+            final ServerSettingsFormStorage.Pending previous = settings.open();
+            if (previous != null) {
+                sendFormCancel(wrapper.user(), previous.formId());
+            }
+            PacketWrapper.create(ServerboundBedrockPackets.SERVER_SETTINGS_REQUEST, wrapper.user()).sendToServer(BedrockProtocol.class);
+            return true;
+        }
+        final int formId;
+        try {
+            formId = Integer.parseInt(id.substring(ServerSettingsFormMessage.RESPONSE_PREFIX.length()));
+        } catch (final NumberFormatException invalid) {
+            return true;
+        }
+        final CustomForm form = settings.form(formId);
+        if (form == null || payload == null) {
+            return true;
+        }
+        if (payload.getBoolean("fallback", false)) {
+            final Dialog dialog = createFormDialog(wrapper.user(), "server_settings/" + formId, form, null);
+            final PacketWrapper show = PacketWrapper.create(ClientboundPackets26_3.SHOW_DIALOG, wrapper.user());
+            show.write(Types.TRUSTED_COMPOUND_TAG_HOLDER, Holder.of((CompoundTag) DialogSerializer.V1_21_6
+                    .getDirectCodec().serialize(NbtConverter_v1_21_5.INSTANCE, dialog).get()));
+            show.send(BedrockProtocol.class);
+            return true;
+        }
+        settings.close();
+        if (payload.getBoolean("closed", false)) {
+            sendFormCancel(wrapper.user(), formId);
+            return true;
+        }
+        applyCustomInputs(form, payload);
+        final PacketWrapper response = PacketWrapper.create(ServerboundBedrockPackets.MODAL_FORM_RESPONSE, wrapper.user());
+        response.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
+        response.write(Types.BOOLEAN, true); // has response
+        response.write(BedrockTypes.STRING, formResponse(form) + '\n'); // response
+        response.write(Types.BOOLEAN, false); // has cancel reason
+        response.sendToServer(BedrockProtocol.class);
+        return true;
+    }
+
+    private static void sendFormCancel(final UserConnection user, final int formId) {
+        final PacketWrapper response = PacketWrapper.create(ServerboundBedrockPackets.MODAL_FORM_RESPONSE, user);
+        response.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
+        response.write(Types.BOOLEAN, false); // has response
+        response.write(Types.BOOLEAN, true); // has cancel reason
+        response.write(Types.BYTE, (byte) ModalFormCancelReason.UserClosed.getValue()); // cancel reason
+        response.sendToServer(BedrockProtocol.class);
+    }
+
+    private static void applyCustomInputs(final CustomForm customForm, final CompoundTag payload) {
+        for (int elementIndex = 0; elementIndex < customForm.getElements().length; elementIndex++) {
+            final String inputKey = String.valueOf(elementIndex);
+            if (!payload.contains(inputKey)) {
+                continue;
+            }
+            final FormElement element = customForm.getElements()[elementIndex];
+            if (element instanceof CheckboxFormElement checkbox) {
+                checkbox.setChecked(payload.getBoolean(inputKey));
+            } else if (element instanceof DropdownFormElement dropdown) {
+                dropdown.setSelected(Integer.parseInt(payload.getString(inputKey)));
+            } else if (element instanceof SliderFormElement slider) {
+                slider.setCurrent(payload.getFloat(inputKey));
+            } else if (element instanceof StepSliderFormElement stepSlider) {
+                stepSlider.setSelected(Integer.parseInt(payload.getString(inputKey)));
+            } else if (element instanceof TextFieldFormElement textField) {
+                textField.setValue(payload.getString(inputKey));
+            }
         }
     }
 

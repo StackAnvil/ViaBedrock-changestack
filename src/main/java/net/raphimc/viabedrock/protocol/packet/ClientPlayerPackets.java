@@ -34,6 +34,8 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.BedrockBlockState;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
@@ -70,14 +72,16 @@ import net.raphimc.viabedrock.protocol.model.ItemUseModifiers;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.item.AdventureModeBlocks;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
-import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
-import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -114,6 +118,18 @@ public final class ClientPlayerPackets {
         if (modes != null) {
             modes.send(wrapper.user(), true, tick);
         }
+    }
+
+    /** A held item's CanDestroy list admits mining without the Mine ability, like the native destroy permission check. */
+    static boolean heldItemMayBreak(final UserConnection user, final BlockPosition position) {
+        final BedrockItem held = user.get(InventoryTracker.class).getInventoryContainer().getSelectedHotbarItem();
+        if (held == null || held.isEmpty()) {
+            return false;
+        }
+        final BlockStateRewriter blocks = user.get(BlockStateRewriter.class);
+        final BlockState state = blocks.blockState(user.get(ChunkTracker.class).getBlockState(position));
+        return AdventureModeBlocks.allows(held.canBreak(), state instanceof BedrockBlockState bedrock ? bedrock.namespacedIdentifier() : null,
+                blocks::restrictionBlocks);
     }
 
     static void updateDestroyDirection(final ClientPlayerEntity clientPlayer, final BlockPosition position,
@@ -702,7 +718,8 @@ public final class ClientPlayerPackets {
             final int sequence = wrapper.read(Types.VAR_INT); // sequence number
 
             final boolean isMining = action == PlayerActionAction.START_DESTROY_BLOCK || action == PlayerActionAction.ABORT_DESTROY_BLOCK || action == PlayerActionAction.STOP_DESTROY_BLOCK || action == PlayerActionAction.CHANGE_DESTROY_DIRECTION;
-            if (isMining && (gameSession.isImmutableWorld() || !clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Mine))) {
+            if (isMining && (gameSession.isImmutableWorld() || !clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Mine)
+                    && !heldItemMayBreak(wrapper.user(), position))) {
                 clientPlayer.cancelNextSwingPacket();
                 PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, chunkTracker.getJavaBlockState(position));
                 PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
