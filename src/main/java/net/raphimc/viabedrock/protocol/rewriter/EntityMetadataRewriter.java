@@ -285,6 +285,21 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_DANCING), VersionedTypes.V26_3.entityDataTypes().booleanType, isDancing));
                 }
 
+                if (entity.javaType().is(EntityTypes26_3.PILLAGER) || entity.javaType().is(EntityTypes26_3.PIGLIN)) {
+                    // The native pillager controller reads is_charging (CHARGING) for the crossbow charge pose.
+                    final boolean charging = bedrockFlags.contains(ActorFlags.CHARGING);
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_CHARGING_CROSSBOW), VersionedTypes.V26_3.entityDataTypes().booleanType, charging));
+                }
+
+                if (entity.javaType().isOrHasParent(EntityTypes26_3.SPELLCASTER_ILLAGER)) {
+                    javaEntityData.add(spellCasting(entity));
+                }
+
+                if (entity.javaType().is(EntityTypes26_3.WOLF)) {
+                    // The native wolf animations read is_interested (INTERESTED) for the begging head tilt.
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.INTERESTED), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.INTERESTED)));
+                }
+
                 if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_RAIDER)) { //TODO: Test
                     final boolean isCelebrating = bedrockFlags.contains(ActorFlags.CELEBRATING);
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_CELEBRATING), VersionedTypes.V26_3.entityDataTypes().booleanType, isCelebrating));
@@ -795,6 +810,12 @@ public final class EntityMetadataRewriter {
                             VersionedTypes.V26_3.entityDataTypes().componentType, commandOutput(user, entityData.value())));
                 }
             }
+            case DATA_SPELL_CASTING_COLOR -> {
+                if (!entity.javaType().isOrHasParent(EntityTypes26_3.SPELLCASTER_ILLAGER)) {
+                    return false;
+                }
+                javaEntityData.add(spellCasting(entity));
+            }
             case HITBOX -> {
                 // Retained metadata drives separate picking targets after the full sparse update.
             }
@@ -1152,6 +1173,37 @@ public final class EntityMetadataRewriter {
             mask |= 0x10;
         }
         return mask;
+    }
+
+    private static EntityData spellCasting(final Entity entity) {
+        final EntityData color = entity.entityData().get(ActorDataIds.DATA_SPELL_CASTING_COLOR);
+        final byte spell = entity.entityFlags().contains(ActorFlags.CASTING) ? javaSpell(color == null ? 0 : readNumber(color).intValue()) : 0;
+        return new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SPELL_CASTING), VersionedTypes.V26_3.entityDataTypes().byteType, spell);
+    }
+
+    /**
+     * Java draws a casting spellcaster from its spell id, while Bedrock sends CASTING with the spell's particle color. The
+     * vanilla evoker colors #B3B3CC, #664D59 and #B38033 are Java's vex, fang and wololo colors, so the nearest Java spell
+     * color selects the id.
+     */
+    static byte javaSpell(final int argb) {
+        final int[][] colors = {{0xB3, 0xB3, 0xCC}, {0x66, 0x4D, 0x59}, {0xB3, 0x80, 0x33}, {0x4D, 0x4D, 0xCC}, {0x1A, 0x1A, 0x33}};
+        final int red = argb >> 16 & 0xFF;
+        final int green = argb >> 8 & 0xFF;
+        final int blue = argb & 0xFF;
+        int best = 0;
+        int bestDistance = Integer.MAX_VALUE;
+        for (int i = 0; i < colors.length; i++) {
+            final int dr = red - colors[i][0];
+            final int dg = green - colors[i][1];
+            final int db = blue - colors[i][2];
+            final int distance = dr * dr + dg * dg + db * db;
+            if (distance < bestDistance) {
+                best = i;
+                bestDistance = distance;
+            }
+        }
+        return (byte) (best + 1);
     }
 
     static byte beeFlags(final Set<ActorFlags> flags, final boolean hasNectar) {

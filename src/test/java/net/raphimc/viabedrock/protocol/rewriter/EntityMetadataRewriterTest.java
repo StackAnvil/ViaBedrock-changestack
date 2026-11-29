@@ -201,6 +201,13 @@ class EntityMetadataRewriterTest {
     }
 
     @Test
+    void selectsTheJavaSpellWhoseParticleColorMatchesTheNativeEvokerSpell() {
+        assertEquals((byte) 1, EntityMetadataRewriter.javaSpell(0xFFB3B3CC));
+        assertEquals((byte) 2, EntityMetadataRewriter.javaSpell(0xFF664D59));
+        assertEquals((byte) 3, EntityMetadataRewriter.javaSpell(0xFFB38033));
+    }
+
+    @Test
     void drawsNativePandaSneezeRollSitAndLyingPosesOnJava() {
         assertEquals((byte) 0x1E, EntityMetadataRewriter.pandaFlags(Set.of(ActorFlags.SNEEZING, ActorFlags.ROLLING, ActorFlags.SITTING, ActorFlags.LAYING_DOWN)));
         assertEquals((byte) 0x00, EntityMetadataRewriter.pandaFlags(Set.of(ActorFlags.EATING)));
