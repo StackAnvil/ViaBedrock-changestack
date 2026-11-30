@@ -43,6 +43,11 @@ final class DeferredContainerOpens {
         this.opens.keySet().removeIf(subChunk -> subChunk.chunkX == chunkX && subChunk.chunkZ == chunkZ);
     }
 
+    /** Native erases a queued open when its subchunk reports an unloaded state. */
+    void forgetSubChunk(final int chunkX, final int subChunkY, final int chunkZ) {
+        this.opens.remove(new SubChunk(chunkX, subChunkY, chunkZ));
+    }
+
     private record SubChunk(int chunkX, int subChunkY, int chunkZ) {
     }
 

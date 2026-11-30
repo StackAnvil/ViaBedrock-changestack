@@ -501,6 +501,8 @@ public class ChunkTracker extends StoredObject {
     }
 
     public void retrySubChunk(final int chunkX, final int subChunkY, final int chunkZ) {
+        // Native's subchunk callback erases a queued open whenever that subchunk is not loaded.
+        this.deferredContainerOpens.forgetSubChunk(chunkX, subChunkY, chunkZ);
         this.pendingSubChunks.remove(new SubChunkPosition(chunkX, subChunkY, chunkZ));
         this.requestSubChunk(chunkX, subChunkY, chunkZ);
     }

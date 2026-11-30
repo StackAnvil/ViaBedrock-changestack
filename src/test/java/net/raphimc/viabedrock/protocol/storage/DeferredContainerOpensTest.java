@@ -44,4 +44,17 @@ class DeferredContainerOpensTest {
         assertTrue(opens.takeLoaded(0, 0, subChunkY -> true).isEmpty());
     }
 
+    @Test
+    void anUnloadedSubchunkDropsOnlyItsWaitingOpens() {
+        final DeferredContainerOpens opens = new DeferredContainerOpens();
+        opens.defer(0, 4, 0, new byte[]{1});
+        opens.defer(0, 5, 0, new byte[]{2});
+        opens.defer(1, 4, 0, new byte[]{3});
+
+        opens.forgetSubChunk(0, 4, 0);
+        assertTrue(opens.takeLoaded(0, 0, subChunkY -> subChunkY == 4).isEmpty());
+        assertEquals(1, opens.takeLoaded(0, 0, subChunkY -> subChunkY == 5).size());
+        assertEquals(1, opens.takeLoaded(1, 0, subChunkY -> subChunkY == 4).size());
+    }
+
 }
