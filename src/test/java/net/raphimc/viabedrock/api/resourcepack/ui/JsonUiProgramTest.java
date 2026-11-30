@@ -1185,4 +1185,18 @@ class JsonUiProgramTest {
         }
     }
 
+
+    @Test
+    void backupFontTypeReplacesAnUnavailablePrimaryFamily() {
+        final var ui = program("""
+                {"namespace":"backup","root":{"type":"panel","controls":[
+                  {"missing":{"type":"label","text":"ASCII","font_type":"MissingFace","backup_font_type":"unicode"}},
+                  {"default_primary":{"type":"label","text":"ASCII","font_type":"default","backup_font_type":"unicode"}},
+                  {"unknown":{"type":"label","text":"ASCII","font_type":"MissingFace","backup_font_type":"MissingBackup"}}]}}
+                """);
+        final var labels = ui.resolve("backup.root", new Bindings()).root().getAsJsonArray("children");
+        assertEquals("viabedrock:unicode", labels.get(0).getAsJsonObject().get("font").getAsString());
+        assertFalse(labels.get(1).getAsJsonObject().has("font"));
+        assertFalse(labels.get(2).getAsJsonObject().has("font"));
+    }
 }

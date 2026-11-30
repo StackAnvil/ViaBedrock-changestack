@@ -1348,6 +1348,19 @@ public final class JsonUiProgram {
         return path.codePoints().noneMatch(value -> Character.isISOControl(value) || Character.getType(value) == Character.SURROGATE);
     }
 
+    /** Native uses backup_font_type when the requested font family is not available. */
+    String fontType(final String declared, final String backup) {
+        if (this.usableFont(declared)) {
+            return declared;
+        }
+        return backup.isEmpty() || !this.usableFont(backup) ? declared : backup;
+    }
+
+    private boolean usableFont(final String name) {
+        return name.isEmpty() || name.equals("default") || name.equals("smooth") || name.equals("rune")
+                || name.equals("unicode") || this.fonts.id(name) != null;
+    }
+
     static String string(final JsonObject object, final String key) {
         final JsonElement value = object.get(key);
         return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString() ? value.getAsString() : "";
@@ -1725,14 +1738,15 @@ public final class JsonUiProgram {
                 node.add(textProperty + "_component", TextUtil.textComponentToGson(TextUtil.stringToTextComponent(text, JsonUiProgram.this.formattingColors)));
             }
             node.remove("font_origin_scale");
-            final String font = JsonUiProgram.this.fonts.id(string(node, "font_type"), string(node, textProperty));
+            final String fontType = JsonUiProgram.this.fontType(string(node, "font_type"), string(node, "backup_font_type"));
+            final String font = JsonUiProgram.this.fonts.id(fontType, string(node, textProperty));
             if (font != null) {
                 node.addProperty("font", font);
-                if (font.equals(JsonUiProgram.this.fonts.id(string(node, "font_type")))) {
+                if (font.equals(JsonUiProgram.this.fonts.id(fontType))) {
                     node.addProperty("font_origin_scale", UiFonts.TTF_DISPLAY_SCALE);
                 }
-                final Double lineHeight = JsonUiProgram.this.fonts.lineHeight(string(node, "font_type"));
-                if (lineHeight != null && font.equals(JsonUiProgram.this.fonts.id(string(node, "font_type")))) {
+                final Double lineHeight = JsonUiProgram.this.fonts.lineHeight(fontType);
+                if (lineHeight != null && font.equals(JsonUiProgram.this.fonts.id(fontType))) {
                     node.addProperty("font_line_height", lineHeight);
                 }
             }
