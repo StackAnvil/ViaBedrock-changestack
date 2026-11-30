@@ -44,7 +44,9 @@ class FogStorageTest {
         storage.update(new String[]{"test:missing"});
         assertNull(command(storage.snapshot(resources), "air"));
         storage.update(new String[0]);
-        assertEquals(FogState.EMPTY, storage.snapshot(resources));
+        final var cleared = storage.snapshot(resources);
+        assertTrue(cleared.layers().isEmpty());
+        assertEquals(new FogState.Distance(0.92F, 1F, 0xABD2FF, true), cleared.defaults().get("air"));
     }
 
     @Test
@@ -72,7 +74,7 @@ class FogStorageTest {
             verifyNoInteractions(output);
             when(info.getServerState()).thenReturn(State.PLAY);
             storage.sendSnapshot();
-            verify(output).write(FogState.TYPE, FogState.EMPTY);
+            verify(output).write(FogState.TYPE, storage.snapshot(resources));
         }
     }
 
@@ -100,8 +102,25 @@ class FogStorageTest {
         assertEquals(new FogState.Distance(0, 24, 0x00FF00, false), first.defaults().get("air"));
         final var replaced = storage.snapshot(resources(lower, upper, clear));
         assertEquals(new FogState.Distance(0, 32, 0xFF0000, false), biome(replaced, "air"));
-        assertNull(replaced.defaults().get("air"));
+        assertEquals(new FogState.Distance(0.92F, 1F, 0xABD2FF, true), replaced.defaults().get("air"));
         assertEquals(48, biome(first, "air").end());
+    }
+
+    @Test
+    void nativeCompiledDefaultsSurviveWaterOnlyAndColorOnlyDefaultEntries() {
+        final var waterOnly = pack("{\"default\":{\"fog_identifier\":\"test:water\"}}");
+        waterOnly.content().putString("fogs/water.json", fog("test:water", "water", 8, "#00FF00"));
+        final var storage = new FogStorage(mock(UserConnection.class));
+        final var state = storage.snapshot(resources(waterOnly));
+        assertEquals(new FogState.Distance(0.92F, 1F, 0xABD2FF, true), state.defaults().get("air"));
+        assertEquals(new FogState.Distance(0, 8, 0x00FF00, false), state.defaults().get("water"));
+
+        final var colored = pack("""
+                {"default":{"fog_color":"#102030","water_fog_color":"#405060","water_fog_distance":12}}
+                """);
+        final var coloredState = storage.snapshot(resources(colored));
+        assertEquals(new FogState.Distance(0.92F, 1F, 0x102030, true), coloredState.defaults().get("air"));
+        assertEquals(new FogState.Distance(0, 12, 0x405060, false), coloredState.defaults().get("water"));
     }
 
     private static FogState.Distance command(final FogState state, final String medium) {
@@ -148,6 +167,10 @@ class FogStorageTest {
         when(resources.getFogs()).thenReturn(definitions);
         when(resources.getBiomes()).thenReturn(biomes);
         when(biomes.fogBindings()).thenReturn(bindings);
+        when(biomes.defaultFog()).thenReturn(List.of());
+        when(biomes.defaultAirColor()).thenReturn(null);
+        when(biomes.defaultWaterColor()).thenReturn(null);
+        when(biomes.defaultWaterDistance()).thenReturn(null);
         return resources;
     }
 
