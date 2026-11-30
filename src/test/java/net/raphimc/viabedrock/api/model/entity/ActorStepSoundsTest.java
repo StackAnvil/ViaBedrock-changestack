@@ -68,22 +68,62 @@ class ActorStepSoundsTest {
     @Test
     void standingBlockIsFoundUnderTheEdgeOfTheFootprint() {
         // The actor's center is over air at x = 1.5, but its collision box still overlaps the block at x = 0.
-        final Set<BlockPosition> solid = Set.of(new BlockPosition(0, 63, 0));
+        final ActorStepSounds.ShapeLookup shapes = fullBlocks(Set.of(new BlockPosition(0, 63, 0)));
 
-        assertEquals(new BlockPosition(0, 63, 0), ActorStepSounds.standingBlock(new Position3f(1.2F, 64F, 0.5F), 0.9F, 64F, 0.2F, 1.5F, 0.8F, solid::contains));
+        assertEquals(new BlockPosition(0, 63, 0), ActorStepSounds.standingBlock(new Position3f(1.2F, 64F, 0.5F), 0.9F, 64F, 0.2F, 1.5F, 0.8F, shapes));
     }
 
     @Test
     void standingBlockFallsBackToTheActorPositionWithoutSupport() {
         // Players stand 1.62 below their position, so the fallback block is at their eyes.
-        assertEquals(new BlockPosition(0, 65, 0), ActorStepSounds.standingBlock(new Position3f(0.5F, 65.62F, 0.5F), 0.2F, 64F, 0.2F, 0.8F, 0.8F, position -> false));
+        assertEquals(new BlockPosition(0, 65, 0), ActorStepSounds.standingBlock(new Position3f(0.5F, 65.62F, 0.5F), 0.2F, 64F, 0.2F, 0.8F, 0.8F, (x, y, z) -> null));
     }
 
     @Test
     void standingBlockIgnoresBlocksTouchedOnlyAtTheFootprintBorder() {
-        final Set<BlockPosition> solid = Set.of(new BlockPosition(1, 63, 0));
+        final ActorStepSounds.ShapeLookup shapes = fullBlocks(Set.of(new BlockPosition(1, 63, 0)));
 
-        assertEquals(new BlockPosition(0, 64, 0), ActorStepSounds.standingBlock(new Position3f(0.5F, 64F, 0.5F), 0F, 64F, 0F, 1F, 1F, solid::contains));
+        assertEquals(new BlockPosition(0, 64, 0), ActorStepSounds.standingBlock(new Position3f(0.5F, 64F, 0.5F), 0F, 64F, 0F, 1F, 1F, shapes));
+    }
+
+    @Test
+    void standingBlockPicksTheTallestShapeInTheFootprint() {
+        final ActorStepSounds.ShapeLookup shapes = (x, y, z) -> x == 0 && y == 63 && z == 0
+                ? fullBlock()
+                : x == 1 && y == 63 && z == 0 ? new float[]{0.375F, 0F, 0.375F, 0.625F, 1.5F, 0.625F} : null;
+
+        assertEquals(new BlockPosition(1, 63, 0), ActorStepSounds.standingBlock(new Position3f(1.5F, 64F, 0.5F), 0F, 64F, 0F, 2F, 1F, shapes));
+    }
+
+    @Test
+    void standingBlockKeepsTheFirstShapeWhenTopsTie() {
+        final ActorStepSounds.ShapeLookup shapes = fullBlocks(Set.of(new BlockPosition(0, 63, 0), new BlockPosition(1, 63, 0)));
+
+        assertEquals(new BlockPosition(0, 63, 0), ActorStepSounds.standingBlock(new Position3f(1.5F, 64F, 0.5F), 0F, 64F, 0F, 2F, 1F, shapes));
+    }
+
+    @Test
+    void standingBlockReturnsTheShapesFlooredMinimumCorner() {
+        final ActorStepSounds.ShapeLookup shapes = (x, y, z) -> x == 0 && y == 63 && z == 0
+                ? new float[]{1.2F, 0F, 0F, 1.8F, 1F, 1F} : null;
+
+        assertEquals(new BlockPosition(1, 63, 0), ActorStepSounds.standingBlock(new Position3f(0.5F, 64F, 0.5F), 0F, 64F, 0F, 2F, 1F, shapes));
+    }
+
+    @Test
+    void standingBlockIgnoresShapesThatDoNotCrossTheQueryPlane() {
+        final ActorStepSounds.ShapeLookup shapes = (x, y, z) -> x == 0 && y == 63 && z == 0
+                ? new float[]{0F, 0F, 0F, 1F, 1F, 1F, 0F, 0.9375F, 0F, 1F, 1F, 1F} : null;
+
+        assertEquals(new BlockPosition(0, 63, 0), ActorStepSounds.standingBlock(new Position3f(0.5F, 64F, 0.5F), 0F, 64F, 0F, 1F, 1F, shapes));
+    }
+
+    private static ActorStepSounds.ShapeLookup fullBlocks(final Set<BlockPosition> blocks) {
+        return (x, y, z) -> blocks.contains(new BlockPosition(x, y, z)) ? fullBlock() : null;
+    }
+
+    private static float[] fullBlock() {
+        return new float[]{0F, 0F, 0F, 1F, 1F, 1F};
     }
 
     @Test

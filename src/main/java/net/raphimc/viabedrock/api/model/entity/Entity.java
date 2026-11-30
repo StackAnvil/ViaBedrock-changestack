@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
+import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
 import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -245,7 +246,7 @@ public class Entity {
             case SWIM -> this.playMovementSound("swim", movement.data(), flags);
             case FLY -> {
                 // In the air, an actor with MakesLavaStepSoundComponent requests a step instead when it stands on lava.
-                final BlockPosition standing = LAVA_STEP_ACTOR.equals(Key.namespaced(this.type)) ? this.standingBlock(feet, chunkTracker, blockStateRewriter, identifiers) : null;
+                final BlockPosition standing = LAVA_STEP_ACTOR.equals(Key.namespaced(this.type)) ? this.standingBlock(feet, chunkTracker, blockStateRewriter) : null;
                 if (standing != null && ActorStepSounds.LAVA_BLOCKS.contains(identifiers.identifier(standing))) {
                     this.playStepSound(standing, chunkTracker.getBlockState(standing), chunkTracker, identifiers, flags);
                 } else {
@@ -253,7 +254,7 @@ public class Entity {
                 }
             }
             case STEP -> {
-                final BlockPosition standing = this.standingBlock(feet, chunkTracker, blockStateRewriter, identifiers);
+                final BlockPosition standing = this.standingBlock(feet, chunkTracker, blockStateRewriter);
                 final int block = chunkTracker.getBlockState(standing);
                 // MovementSoundRequestSystem (REA: 0x14337b780) requests a step only on a block other than air.
                 if (block != chunkTracker.bedrockAirId()) {
@@ -264,13 +265,36 @@ public class Entity {
     }
 
     /** The block that CurrentlyStandingOnBlockSystem finds under the actor's collision box (see {@link ActorStepSounds#standingBlock}). */
-    private BlockPosition standingBlock(final Position3f feet, final ChunkTracker chunkTracker, final BlockStateRewriter blockStateRewriter,
-                                       final ActorStepSounds.BlockLookup identifiers) {
+    private BlockPosition standingBlock(final Position3f feet, final ChunkTracker chunkTracker, final BlockStateRewriter blockStateRewriter) {
         final float halfWidth = this.boundingBoxDimensions().width().orElse(0F) / 2F;
-        final IntSet motionBlocking = BedrockProtocol.MAPPINGS.getJavaHeightMapBlockStates().get("motion_blocking");
         return ActorStepSounds.standingBlock(this.position, feet.x() - halfWidth, feet.y(), feet.z() - halfWidth, feet.x() + halfWidth,
-                feet.z() + halfWidth, position -> motionBlocking != null && motionBlocking.contains(blockStateRewriter.javaId(chunkTracker.getBlockState(position)))
-                        && !ActorStepSounds.LIQUID_MATERIAL_BLOCKS.contains(identifiers.identifier(position)));
+                feet.z() + halfWidth, (x, y, z) -> {
+                    final int bedrockState = chunkTracker.getBlockState(new BlockPosition(x, y, z));
+                    final NativeBlockGeometry geometry = blockStateRewriter.blockGeometry(bedrockState);
+                    if (geometry != null) {
+                        final var boxes = geometry.collisionBoxes();
+                        if (boxes.isEmpty()) {
+                            return null;
+                        }
+                        final var offset = geometry.randomOffset().at(x, y, z);
+                        final int offsetX = (int) Math.floor(offset.x());
+                        final int offsetY = (int) Math.floor(offset.y());
+                        final int offsetZ = (int) Math.floor(offset.z());
+                        final float[] result = new float[boxes.size() * 6];
+                        for (int i = 0; i < boxes.size(); i++) {
+                            final var box = boxes.get(i);
+                            final int base = i * 6;
+                            result[base] = (float) (box.minX() + x + offsetX);
+                            result[base + 1] = (float) (box.minY() + y + offsetY);
+                            result[base + 2] = (float) (box.minZ() + z + offsetZ);
+                            result[base + 3] = (float) (box.maxX() + x + offsetX);
+                            result[base + 4] = (float) (box.maxY() + y + offsetY);
+                            result[base + 5] = (float) (box.maxZ() + z + offsetZ);
+                        }
+                        return result;
+                    }
+                    return BedrockProtocol.MAPPINGS.getJavaCollisionBoxes(blockStateRewriter.javaId(bedrockState));
+                });
     }
 
     /**

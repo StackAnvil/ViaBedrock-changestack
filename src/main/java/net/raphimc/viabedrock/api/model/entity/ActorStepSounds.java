@@ -138,24 +138,47 @@ public final class ActorStepSounds {
     /**
      * CurrentlyStandingOnBlockSystem (REA: 0x1433760c0) asks the block source for the tallest collision shape that meets a flat
      * box at the bottom of the actor's collision box, 0.2 lower. It uses the floored minimum corner of that shape, or the
-     * floored actor position when nothing meets the box. Block collision shapes are not available to the translation, so a
-     * block that blocks motion counts as a full cube and the first such block in x, then z order wins.
+     * floored actor position when nothing meets the box. This walks the footprint in x, then z order and keeps the first
+     * shape when two tops tie, which is the documented approximation for the native block-source order.
      *
      * @param position the actor position, which is above the feet for players
      * @return the block that the actor stands on
      */
     public static BlockPosition standingBlock(final Position3f position, final float minX, final float feetY, final float minZ, final float maxX,
-                                              final float maxZ, final SolidLookup solid) {
-        final float queryY = feetY - STANDING_QUERY_DEPTH;
-        final int y = floor(queryY);
+                                              final float maxZ, final ShapeLookup shapes) {
+        final float plane = feetY - STANDING_QUERY_DEPTH;
+        final int y = floor(plane);
+        boolean found = false;
+        float bestMaxY = 0F;
+        float bestMinX = 0F;
+        float bestMinY = 0F;
+        float bestMinZ = 0F;
         for (int x = floor(minX); x < maxX; x++) {
             for (int z = floor(minZ); z < maxZ; z++) {
-                if (solid.blocksMotion(new BlockPosition(x, y, z))) {
-                    return new BlockPosition(x, y, z);
+                final float[] boxes = shapes.boxesAt(x, y, z);
+                if (boxes == null) {
+                    continue;
+                }
+                for (int i = 0; i < boxes.length; i += 6) {
+                    final float boxMinX = boxes[i] + x;
+                    final float boxMinY = boxes[i + 1] + y;
+                    final float boxMinZ = boxes[i + 2] + z;
+                    final float boxMaxX = boxes[i + 3] + x;
+                    final float boxMaxY = boxes[i + 4] + y;
+                    final float boxMaxZ = boxes[i + 5] + z;
+                    if (boxMinX < maxX && boxMaxX > minX && boxMinY < plane && boxMaxY > plane
+                            && boxMinZ < maxZ && boxMaxZ > minZ && (!found || boxMaxY > bestMaxY)) {
+                        found = true;
+                        bestMaxY = boxMaxY;
+                        bestMinX = boxMinX;
+                        bestMinY = boxMinY;
+                        bestMinZ = boxMinZ;
+                    }
                 }
             }
         }
-        return new BlockPosition(floor(position.x()), floor(position.y()), floor(position.z()));
+        return found ? new BlockPosition(floor(bestMinX), floor(bestMinY), floor(bestMinZ))
+                : new BlockPosition(floor(position.x()), floor(position.y()), floor(position.z()));
     }
 
     private static int floor(final float value) {
@@ -229,8 +252,9 @@ public final class ActorStepSounds {
     }
 
     @FunctionalInterface
-    public interface SolidLookup {
-        boolean blocksMotion(BlockPosition position);
+    public interface ShapeLookup {
+        /** Block-local collision boxes as 6 floats per box, or null when the block has none. */
+        float[] boxesAt(int x, int y, int z);
     }
 
 }
