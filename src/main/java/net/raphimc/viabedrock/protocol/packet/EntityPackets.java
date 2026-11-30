@@ -465,6 +465,10 @@ public final class EntityPackets {
             }
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
             final boolean dismountingPlayer = clientPlayer != null && clientPlayer.mountEntityRuntimeId() == entity.runtimeId();
+            if (entity instanceof LivingEntity livingEntity) {
+                // The server can remove a dying actor before this client's animation ends; keep its cloud.
+                livingEntity.flushDeathCloud();
+            }
             entityTracker.removeEntity(entity);
 
             wrapper.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{entity.javaId()}); // entity ids
@@ -614,13 +618,19 @@ public final class EntityPackets {
                     if (entity instanceof LivingEntity livingEntity) {
                         livingEntity.setHealth(0F);
                         livingEntity.sendAttribute("minecraft:health");
+                        if (wasAlive) {
+                            // Native spawns the death cloud when the 20-tick death animation ends, for the local player too.
+                            livingEntity.startDeath();
+                        }
                     }
                     if (entity == entityTracker.getClientPlayer()) {
                         PacketFactory.sendJavaLocalDeath(wrapper.user(), wasAlive);
                     }
                     if (entity != entityTracker.getClientPlayer()) {
                         entity.playSound("death");
-                        PacketFactory.sendJavaEntityEvent(wrapper.user(), entity, EntityEvent.POOF);
+                        if (!(entity instanceof LivingEntity)) {
+                            PacketFactory.sendJavaEntityEvent(wrapper.user(), entity, EntityEvent.POOF);
+                        }
                     }
                 }
                 case SQUID_FLEEING -> {
