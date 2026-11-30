@@ -61,6 +61,7 @@ import net.raphimc.viabedrock.protocol.storage.EntityReferenceTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -1209,6 +1210,14 @@ public final class EntityMetadataRewriter {
             }
         }
         return (byte) (best + 1);
+    }
+
+    /** An empty hand or an item without a block state carries nothing, which Java encodes as 0. */
+    public static int carriedBlockState(final BedrockItem item, final IntUnaryOperator bedrockToJavaBlockState) {
+        if (item == null || item.isEmpty() || !item.hasBlockState()) {
+            return 0;
+        }
+        return Math.max(0, bedrockToJavaBlockState.applyAsInt(item.blockRuntimeId()));
     }
 
     static byte beeFlags(final Set<ActorFlags> flags, final boolean hasNectar) {

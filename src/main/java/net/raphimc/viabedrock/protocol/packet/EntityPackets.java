@@ -899,6 +899,15 @@ public final class EntityPackets {
             if (containerId == ContainerID.CONTAINER_ID_INVENTORY.getValue() && slot >= 0 && slot < 9 && (slot == selectedSlot || selectedSlot < 0)) {
                 wrapper.write(Types.BYTE, (byte) EquipmentSlot.MAINHAND.ordinal()); // slot
                 wrapper.write(VersionedTypes.V26_3.item, itemRewriter.javaItem(item)); // item
+                if (entity.javaType() == EntityTypes26_3.ENDERMAN) {
+                    // Native query.is_carrying_block (0x142cb9210) and the carried block render read the enderman's
+                    // held block item. Java draws the carried block from CARRY_STATE instead of the hand.
+                    final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, wrapper.user());
+                    setEntityData.write(Types.VAR_INT, entity.javaId()); // entity id
+                    setEntityData.write(VersionedTypes.V26_3.entityDataList, List.of(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CARRY_STATE),
+                            VersionedTypes.V26_3.entityDataTypes().optionalBlockStateType, EntityMetadataRewriter.carriedBlockState(item, wrapper.user().get(BlockStateRewriter.class)::javaId)))); // entity data
+                    setEntityData.scheduleSend(BedrockProtocol.class);
+                }
             } else if (containerId == ContainerID.CONTAINER_ID_OFFHAND.getValue()) {
                 final boolean offhandShield = item.identifier() == itemRewriter.getItems().getOrDefault("minecraft:shield", -1);
                 final boolean shieldChanged = entity.isOffhandShield() != offhandShield;
