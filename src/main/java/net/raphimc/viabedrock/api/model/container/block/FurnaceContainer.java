@@ -45,8 +45,8 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
-import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
 
 import java.util.Arrays;
 import java.util.ArrayList;
@@ -268,6 +268,12 @@ public class FurnaceContainer extends Container {
                     throw new IllegalArgumentException(
                             "Invalid slot for Furnace Container: " + slot);
         };
+    }
+
+    @Override
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        // Only the Bedrock server fills the result slot. An empty swap still takes the output.
+        return (slot != 2 || item.isEmpty()) && super.canPlaceItem(slot, item, amount);
     }
 
     @Override

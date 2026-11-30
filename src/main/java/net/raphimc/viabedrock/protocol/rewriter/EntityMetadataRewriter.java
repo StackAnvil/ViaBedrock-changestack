@@ -27,6 +27,7 @@ import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.EulerAngle;
+import com.viaversion.viaversion.api.minecraft.VillagerData;
 import com.viaversion.viaversion.api.minecraft.Particle;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -41,6 +42,7 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
+import net.raphimc.viabedrock.api.model.entity.ArmadilloEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -77,6 +79,12 @@ public final class EntityMetadataRewriter {
     );
 
     public static boolean rewrite(final UserConnection user, final Entity entity, final ActorDataIds id, final EntityData entityData, final List<EntityData> javaEntityData) {
+        if ((id == ActorDataIds.VARIANT || id == ActorDataIds.MARK_VARIANT || id == ActorDataIds.TRADE_TIER)
+                && (entity.type().equals("minecraft:villager_v2") || entity.type().equals("minecraft:zombie_villager_v2"))) {
+            rewriteVillagerData(entity, javaEntityData);
+            return true;
+        }
+
         final EntityTracker entityTracker = user.get(EntityTracker.class);
 
         switch (id) {
@@ -344,6 +352,12 @@ public final class EntityMetadataRewriter {
                     }
                     case HORSE -> {
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE_VARIANT), VersionedTypes.V26_3.entityDataTypes().varIntType, variant));
+                    }
+                    case LLAMA, TRADER_LLAMA -> {
+                        // Both editions use the same four coat indices. Invalid metadata uses the default coat.
+                        final int coat = variant >= 0 && variant < 4 ? variant : 0;
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT),
+                                VersionedTypes.V26_3.entityDataTypes().varIntType, coat));
                     }
                     case FROG -> {
                         final int javaVariant = switch (variant) {
@@ -954,6 +968,11 @@ public final class EntityMetadataRewriter {
                             }
                         }
                     }
+                    case "minecraft:armadillo_state" -> {
+                        if (entity instanceof ArmadilloEntity armadillo) {
+                            armadillo.translateState(value, javaEntityData);
+                        }
+                    }
                     case "minecraft:chest_interaction" -> {
                         if (entity.javaType().is(EntityTypes26_3.COPPER_GOLEM)) {
                             final int state = switch (value) {
@@ -1001,6 +1020,47 @@ public final class EntityMetadataRewriter {
         for (EntityPropertyList.FloatValue propertyValue : expectedProperties.resolveFloats(properties.floatProperties())) {
             ViaBedrock.getPlatform().getLogger().fine("Ignoring float property " + propertyValue.property().identifier() + " for entity " + entity.type());
         }
+    }
+
+    private static void rewriteVillagerData(final Entity entity, final List<EntityData> javaEntityData) {
+        // Java 26.3 uses the built-in villager type and profession IDs.
+        final int climate = switch (villagerValue(entity, ActorDataIds.MARK_VARIANT)) {
+            case 1 -> 0; // desert
+            case 2 -> 1; // jungle
+            case 3 -> 3; // savanna
+            case 4 -> 4; // snow
+            case 5 -> 5; // swamp
+            case 6 -> 6; // taiga
+            default -> 2; // plains
+        };
+        final int profession = switch (villagerValue(entity, ActorDataIds.VARIANT)) {
+            case 1 -> 5; // farmer
+            case 2 -> 6; // fisherman
+            case 3 -> 12; // shepherd
+            case 4 -> 7; // fletcher
+            case 5 -> 9; // librarian
+            case 6 -> 3; // cartographer
+            case 7 -> 4; // cleric
+            case 8 -> 1; // armorer
+            case 9 -> 14; // weaponsmith
+            case 10 -> 13; // toolsmith
+            case 11 -> 2; // butcher
+            case 12 -> 8; // leatherworker
+            case 13 -> 10; // mason
+            case 14 -> 11; // nitwit
+            default -> 0; // none
+        };
+        final int level = Math.clamp(villagerValue(entity, ActorDataIds.TRADE_TIER), 0, 4) + 1;
+        final int index = entity.getJavaEntityDataIndex(EntityDataFields.VILLAGER_DATA);
+        // A single update can carry more than one component of the Java value.
+        javaEntityData.removeIf(data -> data.id() == index);
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().villagerDataType,
+                new VillagerData(climate, profession, level)));
+    }
+
+    private static int villagerValue(final Entity entity, final ActorDataIds id) {
+        final EntityData data = entity.entityData().get(id);
+        return data == null ? 0 : readNumber(data).intValue();
     }
 
     private static int registryIndex(final CompoundTag registry, final String name) {

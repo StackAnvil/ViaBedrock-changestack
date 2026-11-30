@@ -17,6 +17,8 @@ import net.raphimc.viabedrock.api.chunk.blockstate.BlockRegistryNames;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
+import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
@@ -25,6 +27,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
@@ -51,6 +54,56 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class InventoryMergeActionTest {
+
+    @Test
+    void takesTheWholeFurnaceResultWhenItFitsOnTheCursor() throws Exception {
+        final var fixture = new Fixture(false, false, 64);
+        final var furnace = new FurnaceContainer(fixture.user, (byte) 1, null, null);
+        fixture.inventory.setCurrentContainerClosed(false);
+        fixture.inventory.setCurrentContainer(furnace);
+        final var cursor = fixture.inventory.getHudContainer();
+        furnace.setItem(2, fixture.item((short) 0, 3, 11));
+        cursor.setItem(0, fixture.item((short) 0, 62, 12));
+        assertNull(fixture.click(furnace, 2, 0, ContainerInput.PICKUP));
+        assertEquals(3, furnace.getItem(2).amount());
+        assertEquals(62, cursor.getItem(0).amount());
+
+        cursor.setItem(0, fixture.item((short) 0, 61, 12));
+        final var request = fixture.click(furnace, 2, 0, ContainerInput.PICKUP);
+        final var take = assertInstanceOf(ItemStackRequestAction.TakeAction.class, request.actions().getFirst());
+        assertEquals(3, take.count());
+        assertEquals(11, take.source().stackNetworkId());
+        assertEquals(12, take.destination().stackNetworkId());
+        assertTrue(furnace.getItem(2).isEmpty());
+        assertEquals(64, cursor.getItem(0).amount());
+    }
+
+    @Test
+    void cursorBundleCollectsTheFurnaceResultInsteadOfRefusingThePickup() throws Exception {
+        final var fixture = new Fixture(false, false, 64);
+        final var furnace = new FurnaceContainer(fixture.user, (byte) 1, null, null);
+        fixture.inventory.setCurrentContainerClosed(false);
+        fixture.inventory.setCurrentContainer(furnace);
+        final var bundleName = new FullContainerName(ContainerEnumName.DynamicContainer, 7);
+        final var bundle = new BundleContainer(fixture.user, bundleName);
+        doReturn(bundle).when(fixture.inventory).getDynamicContainer(bundleName);
+        doReturn(bundle).when(fixture.inventory).getContainerFromName(bundleName, 0);
+        final var bundleItem = fixture.item((short) 0, 1, 12);
+        final var tag = new CompoundTag();
+        tag.putInt("bundle_id", 7);
+        bundleItem.setTag(tag);
+        doAnswer(call -> call.getArgument(0) == bundleItem).when(fixture.items).isBundle(any());
+        fixture.inventory.getHudContainer().setItem(0, bundleItem);
+        furnace.setItem(2, fixture.item((short) 0, 3, 11));
+
+        final var request = fixture.click(furnace, 2, 0, ContainerInput.PICKUP);
+        final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, request.actions().getFirst());
+        assertEquals(3, place.count());
+        assertEquals(11, place.source().stackNetworkId());
+        assertEquals(ContainerEnumName.FurnaceResultContainer, place.source().container().name());
+        assertTrue(furnace.getItem(2).isEmpty());
+        assertEquals(3, bundle.getItem(0).amount());
+    }
 
     @Test
     void lockedStacksCannotBeDroppedFromMenusPlayerSlotsOrCursor() throws Exception {

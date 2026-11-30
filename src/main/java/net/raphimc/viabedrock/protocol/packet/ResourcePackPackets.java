@@ -120,7 +120,8 @@ public final class ResourcePackPackets {
                     });
                 }).exceptionally(e -> {
                     user.getChannel().eventLoop().execute(() -> {
-                        if (user.getChannel().isActive() && user.get(ResourcePackLoadStateTracker.class) == loadStateTracker) {
+                        if (user.getChannel().isActive() && user.get(ResourcePackLoadStateTracker.class) == loadStateTracker
+                                && !loadStateTracker.hasReceivedStack()) {
                             BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", e);
                         }
                     });
@@ -164,8 +165,9 @@ public final class ResourcePackPackets {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received duplicate RESOURCE_PACK_STACK");
                 return;
             }
-            loadStateTracker.markStackReceived();
-            if (shouldTranslate(user)) {
+            loadStateTracker.markStackReceived(keys.length != 0);
+            // STACK is authoritative. Optional INFO packs cannot hold up an empty selection.
+            if (keys.length != 0 && shouldTranslate(user)) {
                 loadStateTracker.loadedFuture().whenCompleteAsync((ignored, error) -> {
                     if (!user.getChannel().isActive() || user.get(ResourcePackLoadStateTracker.class) != loadStateTracker) {
                         return;
@@ -190,6 +192,10 @@ public final class ResourcePackPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.RESOURCE_PACK_DATA_INFO, null, wrapper -> {
             wrapper.cancel();
+            final ResourcePackLoadStateTracker loadStateTracker = wrapper.user().get(ResourcePackLoadStateTracker.class);
+            if (loadStateTracker == null || loadStateTracker.hasEmptyStack()) {
+                return;
+            }
             final String key = wrapper.read(BedrockTypes.STRING); // resource name
             final long chunkSize = wrapper.read(BedrockTypes.UNSIGNED_INT_LE); // chunk size
             wrapper.read(BedrockTypes.UNSIGNED_INT_LE); // number of chunks (Ignored by the Bedrock client)
@@ -208,6 +214,10 @@ public final class ResourcePackPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.RESOURCE_PACK_CHUNK_DATA, null, wrapper -> {
             wrapper.cancel();
+            final ResourcePackLoadStateTracker loadStateTracker = wrapper.user().get(ResourcePackLoadStateTracker.class);
+            if (loadStateTracker == null || loadStateTracker.hasEmptyStack()) {
+                return;
+            }
             final String key = wrapper.read(BedrockTypes.STRING); // resource name
             final long chunk = wrapper.read(BedrockTypes.UNSIGNED_INT_LE); // chunk id
             wrapper.read(BedrockTypes.UNSIGNED_LONG_LE); // byte offset
@@ -281,7 +291,7 @@ public final class ResourcePackPackets {
                                        final String key, final ResourcePackDownloadTracker.Download download) {
         final ResourcePackLoadStateTracker loadStateTracker = user.get(ResourcePackLoadStateTracker.class);
         final Function<Supplier<ResourcePack>, CompletableFuture<ResourcePack>> preparation = ViaBedrock.getResourcePackServer() != null
-                ? ViaBedrock.getResourcePackServer()::prepareResources : loadStateTracker != null ? loadStateTracker::prepareStack : null;
+                ? ViaBedrock.getResourcePackServer()::prepareDownload : loadStateTracker != null ? loadStateTracker::prepareDownload : null;
         if (preparation == null) {
             throw new IllegalStateException("Received resource pack data without a load tracker");
         }
@@ -297,6 +307,9 @@ public final class ResourcePackPackets {
 
     private static void failDownload(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final Throwable error) {
         if (loadStateTracker != null) {
+            if (loadStateTracker.hasEmptyStack()) {
+                return;
+            }
             loadStateTracker.failLoading(error);
         }
         BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", error);

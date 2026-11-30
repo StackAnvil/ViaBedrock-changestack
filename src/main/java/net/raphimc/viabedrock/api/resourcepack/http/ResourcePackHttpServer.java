@@ -27,6 +27,7 @@ import io.netty.handler.stream.ChunkedFile;
 import io.netty.handler.stream.ChunkedStream;
 import io.netty.handler.stream.ChunkedWriteHandler;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.NativeResourcePayloadPack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -45,6 +46,7 @@ public class ResourcePackHttpServer {
     private final InetSocketAddress bindAddress;
     private final ChannelFuture channelFuture;
     private final ConcurrentHashMap<UUID, ConvertedResourcePackCache.Pack> connections = new ConcurrentHashMap<>();
+    private final ResourcePackExecutor downloads = new ResourcePackExecutor(2, 32, "ViaBedrock Resource Pack Download Preparation");
     private final ResourcePackExecutor preparations = new ResourcePackExecutor(2, 32, "ViaBedrock Resource Pack Preparation");
     private final ConvertedResourcePackCache convertedPacks = new ConvertedResourcePackCache(ViaBedrock.getPlatform().getServerPacksFolder().toPath().resolve("converted"), ViaBedrock.getConfig().getPackCacheMode());
     private final ConvertedResourcePackCache nativePayloads = new ConvertedResourcePackCache(ViaBedrock.getPlatform().getServerPacksFolder().toPath().resolve("native"), ViaBedrock.getConfig().getPackCacheMode(), NativeResourcePayloadPack::create);
@@ -122,6 +124,10 @@ public class ResourcePackHttpServer {
         return this.convertedPacks.prepare(storage);
     }
 
+    public CompletableFuture<ResourcePack> prepareDownload(final Supplier<ResourcePack> work) {
+        return this.downloads.submit(work);
+    }
+
     /** The original Bedrock packs as their own Java pack, for clients that registered the native resource channel. */
     public CompletableFuture<ConvertedResourcePackCache.Pack> prepareNativePayload(final ResourcePackStorage storage) {
         return this.nativePayloads.prepare(storage);
@@ -136,6 +142,7 @@ public class ResourcePackHttpServer {
     }
 
     public void stop() {
+        this.downloads.stop();
         this.preparations.stop();
         this.convertedPacks.stop();
         this.nativePayloads.stop();

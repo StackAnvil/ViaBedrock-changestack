@@ -305,6 +305,17 @@ public abstract class Container {
 
         final BedrockItem item = container.getItem(bedrockSlot);
         final BundleContainer cursorBundle = BundleContainer.fromItem(this.user, cursorItem);
+        // A held bundle collects the result through its own storage request; the cursor merge only applies to plain stacks.
+        if (cursorBundle == null && !cursorItem.isEmpty()
+                && container.getFullContainerName(bedrockSlot).name() == ContainerEnumName.FurnaceResultContainer) {
+            final var items = this.user.get(ItemRewriter.class);
+            final var cursor = clickContext.inventoryTracker.getHudContainer();
+            if (item.isEmpty() || cursorItem.netId() == null || !items.canMerge(item, cursorItem)
+                    || item.amount() + cursorItem.amount() > cursor.maxStackSize(0, cursorItem)) {
+                return List.of();
+            }
+            return this.singletonAction(this.handlePickupTake(clickContext, container, bedrockSlot, item.amount(), item));
+        }
         if (cursorBundle != null && ((button == 0 && !item.isEmpty()) || (button == 1 && item.isEmpty()))) {
             clickContext.snapshot(cursorBundle);
             if (button == 0) {
@@ -364,16 +375,20 @@ public abstract class Container {
             return null;
         }
 
-        final BedrockItem finalCursorItem = this.copyStackWithAmount(item, amountToTake);
-        clickContext.inventoryTracker.getHudContainer().setItem(0, finalCursorItem);
+        final var cursor = clickContext.inventoryTracker.getHudContainer();
+        final var cursorItem = cursor.getItem(0);
+        final BedrockItem finalCursorItem = cursorItem.isEmpty()
+                ? this.copyStackWithAmount(item, amountToTake)
+                : this.copyStackWithAmount(cursorItem, cursorItem.amount() + amountToTake);
+        cursor.setItem(0, finalCursorItem);
 
         final BedrockItem finalContainerItem = this.itemAfterRemovingAmount(item, amountToTake);
         container.setItem(bedrockSlot, finalContainerItem);
 
         return new ItemStackRequestAction.TakeAction(
                 amountToTake,
-                container.requestSlotInfo(bedrockSlot, finalCursorItem.netId()),
-                clickContext.inventoryTracker.getHudContainer().requestSlotInfo(0, 0));
+                container.requestSlotInfo(bedrockSlot, item.netId()),
+                cursor.requestSlotInfo(0, cursorItem.isEmpty() ? 0 : cursorItem.netId()));
     }
 
     private ItemStackRequestAction handlePickupPlace(

@@ -56,7 +56,8 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }, null, true);
     private final CompletableFuture<Void> loadFuture = new CompletableFuture<>();
     private volatile boolean builtinRequested;
-    private volatile boolean stackReceived;
+    private volatile StackState stackState = StackState.PENDING;
+    private ResourcePackExecutor downloadPreparationExecutor;
     private ResourcePackExecutor preparationExecutor;
 
     public ResourcePackLoadStateTracker(final UserConnection user, final ResourcePackLoadStateTracker.Info[] infos) {
@@ -167,6 +168,9 @@ public class ResourcePackLoadStateTracker extends StoredObject {
                 throw new RuntimeException(e);
             }
         }, this.executor).thenRun(() -> {
+            if (this.hasEmptyStack()) {
+                return;
+            }
             if (!downloadList.isEmpty()) {
                 ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Downloading " + downloadList.size() + " resource packs over the game protocol");
                 final PacketWrapper resourcePackClientResponse = PacketWrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, this.user());
@@ -218,15 +222,33 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         }
     }
 
-    public void markStackReceived() {
-        this.stackReceived = true;
+    public void markStackReceived(final boolean hasSelectedPacks) {
+        this.stackState = hasSelectedPacks ? StackState.SELECTED : StackState.EMPTY;
+        if (!hasSelectedPacks) {
+            this.loadFuture.complete(null);
+        }
     }
 
     public boolean hasReceivedStack() {
-        return this.stackReceived;
+        return this.stackState != StackState.PENDING;
+    }
+
+    public boolean hasEmptyStack() {
+        return this.stackState == StackState.EMPTY;
+    }
+
+    private enum StackState {
+        PENDING, SELECTED, EMPTY
     }
 
     /** Used when resource-pack translation has no HTTP server to own preparation workers. */
+    public CompletableFuture<ResourcePack> prepareDownload(final Supplier<ResourcePack> work) {
+        if (this.downloadPreparationExecutor == null) {
+            this.downloadPreparationExecutor = new ResourcePackExecutor(1, 1, "ViaBedrock Resource Pack Download Preparation");
+        }
+        return this.downloadPreparationExecutor.submit(work);
+    }
+
     public <T> CompletableFuture<T> prepareStack(final Supplier<T> work) {
         if (this.preparationExecutor == null) {
             this.preparationExecutor = new ResourcePackExecutor(1, 1, "ViaBedrock Resource Pack Preparation");
@@ -237,6 +259,9 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     @Override
     public void onRemove() {
         this.executor.shutdownNow();
+        if (this.downloadPreparationExecutor != null) {
+            this.downloadPreparationExecutor.stop();
+        }
         if (this.preparationExecutor != null) {
             this.preparationExecutor.stop();
         }
