@@ -13,6 +13,7 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.definition.CustomBlockDefinition;
+import net.raphimc.viabedrock.api.resourcepack.definition.TextureDefinitions;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockModel;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockTextures;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResourceRewriter;
@@ -29,6 +30,25 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CustomBlockModelSelectionTest {
+
+    @Test
+    void atlasVariationsOverrideTheGroupPathWithoutShiftingAuxiliaryIndices() {
+        final ResourcePack pack = pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB));
+        pack.content().putString("textures/terrain_texture.json", """
+                {"texture_data":{"stone":{"textures":[
+                    {"path":"textures/blocks/ignored","variations":[
+                        {"path":"textures/blocks/first"},{"path":"textures/blocks/alternate"}
+                    ]},
+                    "textures/blocks/second"
+                ]}}}
+                """);
+        final var definitions = new TextureDefinitions(new ResourcePackStorage(List.of(pack)));
+
+        assertEquals("textures/blocks/first", definitions.terrainTextures().get("stone"));
+        assertEquals("textures/blocks/first", definitions.terrainTexture("stone", 0));
+        assertEquals("textures/blocks/second", definitions.terrainTexture("stone", 1));
+        assertNull(definitions.terrainTexture("stone", 2));
+    }
 
     @Test
     void sharedGeometryKeepsCarrierMaterialsAndStateTransformsIndependent() {

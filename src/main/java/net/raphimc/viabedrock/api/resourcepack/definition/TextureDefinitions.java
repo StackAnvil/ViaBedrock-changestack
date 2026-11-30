@@ -136,11 +136,12 @@ public class TextureDefinitions {
         }
         if (textures.isJsonObject()) {
             final JsonObject texture = textures.getAsJsonObject();
+            final JsonElement variations = texture.get("variations");
+            if (variations != null && variations.isJsonArray()) {
+                return firstTexturePath(variations);
+            }
             if (texture.has("path")) {
                 return texture.get("path").getAsString();
-            }
-            if (texture.has("variations")) {
-                return firstTexturePath(texture.get("variations"));
             }
         }
         return null;
