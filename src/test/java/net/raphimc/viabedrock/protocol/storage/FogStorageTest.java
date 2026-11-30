@@ -9,15 +9,23 @@ import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.api.resourcepack.definition.FogDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.BiomeDefinitions;
+import net.raphimc.viabedrock.api.util.FileSystemUtil;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -123,6 +131,16 @@ class FogStorageTest {
         assertEquals(new FogState.Distance(0, 12, 0x405060, false), coloredState.defaults().get("water"));
     }
 
+    @Test
+    void vanillaPlainsBesideMeadowBlendTowardTheAirDefaultInsteadOfBlack() throws IOException, URISyntaxException {
+        // Most vanilla biomes override only water fog, while mountain and cave biomes also define air. A camera near
+        // that boundary passes the plains share to the data default, which must define air.
+        final var state = new FogStorage(mock(UserConnection.class)).snapshot(vanillaResources());
+        assertFalse(state.biomes().get("minecraft:plains").distances().containsKey("air"));
+        assertTrue(state.biomes().get("minecraft:meadow").distances().containsKey("air"));
+        assertEquals(new FogState.Distance(0.92F, 1F, 0xABD2FF, true), state.defaults().get("air"));
+    }
+
     private static FogState.Distance command(final FogState state, final String medium) {
         assertEquals(1, state.layers().size());
         return state.layers().get(0).distances().get(medium);
@@ -145,6 +163,29 @@ class FogStorageTest {
                 + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
         content.putString("biomes_client.json", "{\"biomes\":" + biomes + "}");
         return new ResourcePack(content);
+    }
+
+    /** The bundled vanilla stack, bottom to top, as a modern world without server packs loads it. */
+    private static ResourcePackStorage vanillaResources() throws IOException, URISyntaxException {
+        final Map<ResourcePack.Key, ResourcePack> packs = new HashMap<>();
+        for (final byte[] data : FileSystemUtil.getFilesInDirectory("assets/viabedrock/resource_packs").values()) {
+            final var pack = new ResourcePack(new ZipContent(data));
+            packs.put(pack.key(), pack);
+        }
+        final List<ResourcePack> stack = new ArrayList<>();
+        try (var order = FogStorageTest.class.getResourceAsStream("/assets/viabedrock/data/custom/vanilla_resource_packs.json")) {
+            for (final var key : JsonParser.parseString(new String(order.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonArray()) {
+                stack.add(packs.get(ResourcePack.Key.fromString(key.getAsString())));
+            }
+        }
+        final var resources = mock(ResourcePackStorage.class);
+        when(resources.getPackStackBottomToTop()).thenReturn(stack);
+        when(resources.getBaseGameVersion()).thenReturn(BaseGameVersion.CURRENT);
+        final var biomes = new BiomeDefinitions(resources);
+        final var fogs = new FogDefinitions(resources);
+        when(resources.getBiomes()).thenReturn(biomes);
+        when(resources.getFogs()).thenReturn(fogs);
+        return resources;
     }
 
     private static ResourcePackStorage resources(final ResourcePack... packs) {
