@@ -16,10 +16,12 @@ import io.netty.buffer.ByteBuf;
  *
  * @param argb  dye color in ARGB order, used by {@link Kind#DYE}
  * @param potion Java potion identifier whose effect colors Bedrock mixes, used by {@link Kind#POTION}
+ * @param legacyEffectColors whether the world's base game version selects the older native effect colors, used by
+ *                           {@link Kind#POTION}
  */
-public record CauldronLiquidMessage(BlockPosition position, Kind kind, int argb, String potion) {
+public record CauldronLiquidMessage(BlockPosition position, Kind kind, int argb, String potion, boolean legacyEffectColors) {
 
-    public static final String CHANNEL = "viabedrock:cauldron_liquid_v1";
+    public static final String CHANNEL = "viabedrock:cauldron_liquid_v2";
     public static final Type<CauldronLiquidMessage> TYPE = new Type<>(CauldronLiquidMessage.class) {
         @Override
         public CauldronLiquidMessage read(final ByteBuf buffer) {
@@ -27,8 +29,8 @@ public record CauldronLiquidMessage(BlockPosition position, Kind kind, int argb,
             final int kind = buffer.readUnsignedByte();
             final CauldronLiquidMessage message = switch (kind) {
                 case 0 -> water(position);
-                case 1 -> new CauldronLiquidMessage(position, Kind.DYE, buffer.readInt(), null);
-                case 2 -> new CauldronLiquidMessage(position, Kind.POTION, 0, Types.STRING.read(buffer));
+                case 1 -> dye(position, buffer.readInt());
+                case 2 -> potion(position, Types.STRING.read(buffer), buffer.readBoolean());
                 default -> throw new IllegalArgumentException("Unknown cauldron liquid " + kind);
             };
             if (buffer.isReadable()) {
@@ -43,7 +45,10 @@ public record CauldronLiquidMessage(BlockPosition position, Kind kind, int argb,
             buffer.writeByte(message.kind.ordinal());
             switch (message.kind) {
                 case DYE -> buffer.writeInt(message.argb);
-                case POTION -> Types.STRING.write(buffer, message.potion);
+                case POTION -> {
+                    Types.STRING.write(buffer, message.potion);
+                    buffer.writeBoolean(message.legacyEffectColors);
+                }
                 case WATER -> {
                 }
             }
@@ -51,7 +56,15 @@ public record CauldronLiquidMessage(BlockPosition position, Kind kind, int argb,
     };
 
     public static CauldronLiquidMessage water(final BlockPosition position) {
-        return new CauldronLiquidMessage(position, Kind.WATER, 0, null);
+        return new CauldronLiquidMessage(position, Kind.WATER, 0, null, false);
+    }
+
+    public static CauldronLiquidMessage dye(final BlockPosition position, final int argb) {
+        return new CauldronLiquidMessage(position, Kind.DYE, argb, null, false);
+    }
+
+    public static CauldronLiquidMessage potion(final BlockPosition position, final String potion, final boolean legacyEffectColors) {
+        return new CauldronLiquidMessage(position, Kind.POTION, 0, potion, legacyEffectColors);
     }
 
     public enum Kind {

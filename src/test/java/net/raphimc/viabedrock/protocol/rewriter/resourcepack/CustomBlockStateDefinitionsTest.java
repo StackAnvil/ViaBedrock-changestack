@@ -102,6 +102,34 @@ class CustomBlockStateDefinitionsTest {
     }
 
     @Test
+    void waterloggedReservedStatesShowTheirDryCustomBlockWithoutBecomingCarriers() throws Exception {
+        final Map<BlockState, Integer> states = new LinkedHashMap<>();
+        for (int slot = 0; slot < 2; slot++) {
+            for (final String water : List.of("false", "true")) {
+                states.put(new BlockState("test", "carrier", Map.of("slot", Integer.toString(slot), "waterlogged", water)), 40000 + slot * 2 + (water.equals("true") ? 1 : 0));
+            }
+        }
+        final var field = BedrockMappingData.class.getDeclaredField("reservedJavaBlocks");
+        field.setAccessible(true);
+        final Object previous = field.get(BedrockProtocol.MAPPINGS);
+        try {
+            field.set(BedrockProtocol.MAPPINGS, new ReservedJavaBlocks(Map.of("test:carrier", 2000), states, "test:block/empty"));
+            states.keySet().forEach(state -> assertEquals(state.hasProperty("waterlogged", "false"), CustomBlockStateDefinitions.carrier(state)));
+            final JsonObject variants = CustomBlockStateDefinitions.create(states, Map.of(40002, "viabedrock:block/custom/slot_40002"))
+                    .get("test:carrier").getAsJsonObject("variants");
+            assertEquals(4, variants.size());
+            for (final BlockState state : states.keySet()) {
+                final var selected = variants.entrySet().stream().filter(entry -> matchesVariant(entry.getKey(), state)).toList();
+                assertEquals(1, selected.size());
+                final String expected = state.hasProperty("slot", "1") ? "viabedrock:block/custom/slot_40002" : "test:block/empty";
+                assertEquals(new AppliedModel(expected, 0), applied(selected.get(0).getValue().getAsJsonObject()));
+            }
+        } finally {
+            field.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
+
+    @Test
     void leavesOrdinaryNotesAndOtherBlocksUnassigned() {
         final BlockState ordinary = new BlockState("note_block", Map.of("instrument", "harp", "note", "0", "powered", "false"));
         final BlockState custom = ordinary.withProperty("note", "1");

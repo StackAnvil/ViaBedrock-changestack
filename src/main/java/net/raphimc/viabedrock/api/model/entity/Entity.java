@@ -18,6 +18,8 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -26,7 +28,10 @@ import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
 import net.raphimc.viabedrock.api.model.MovementEffect;
 import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
@@ -38,6 +43,10 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.packet.HudPackets;
 import net.raphimc.viabedrock.protocol.storage.NativeHudBossBars;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
+import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.DataItemType;
@@ -63,6 +72,13 @@ public class Entity {
     private static final java.util.Set<ActorDataIds> NATIVE_NUMERIC_DATA = java.util.EnumSet.of(ActorDataIds.AERIAL_ATTACK,
             ActorDataIds.OWNER, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS,
             ActorDataIds.LAYING_AMOUNT, ActorDataIds.LAYING_AMOUNT_PREVIOUS);
+
+    /** Actors whose constructors add UsesDefaultStepSoundComponent (REA: chicken 0x149a7f860, parrot 0x149a89c80). */
+    private static final Set<String> DEFAULT_STEP_SOUND_ACTORS = Set.of("minecraft:chicken", "minecraft:parrot");
+    /** Actors that the gallop (horses), camel and lava (strider) step systems serve instead of PlayActorStepSoundSystem. */
+    private static final Set<String> STEP_SOUND_SYSTEM_ACTORS = Set.of("minecraft:horse", "minecraft:donkey", "minecraft:mule",
+            "minecraft:skeleton_horse", "minecraft:zombie_horse", "minecraft:camel", "minecraft:camel_husk", "minecraft:strider");
+    private static final Set<String> AMETHYST_CHIME_BLOCKS = Set.of("minecraft:amethyst_block", "minecraft:budding_amethyst");
 
     private static final BigInteger UNSIGNED_LONG_MASK = BigInteger.ONE.shiftLeft(Long.SIZE).subtract(BigInteger.ONE);
 
@@ -103,6 +119,7 @@ public class Entity {
     protected String name;
     protected int age;
     private final ClientActorSounds clientSounds = new ClientActorSounds();
+    private final ActorStepSounds stepSounds = new ActorStepSounds();
     protected boolean hasBossBar;
     protected boolean hasNectar;
 
@@ -178,6 +195,104 @@ public class Entity {
         if (sounds.heartbeat() != null) {
             this.playSound(sounds.heartbeat());
         }
+        this.tickStepSounds();
+    }
+
+    /**
+     * Plays the movement sounds that the native client requests for every ticked actor (see {@link ActorStepSounds}).
+     * The block that the actor stands on is the block 0.2 below its feet, or the block at its feet when that one is air.
+     */
+    private void tickStepSounds() {
+        final ChunkTracker chunkTracker = this.user.get(ChunkTracker.class);
+        final BlockStateRewriter blockStateRewriter = this.user.get(BlockStateRewriter.class);
+        if (chunkTracker == null || blockStateRewriter == null || this.position == null) {
+            return;
+        }
+        final Position3f feet = this.javaPosition();
+        final BlockPosition feetBlock = new BlockPosition(MathUtil.floor(feet.x()), MathUtil.floor(feet.y()), MathUtil.floor(feet.z()));
+        final boolean inWater = CustomBlockTags.WATER.equals(blockStateRewriter.tag(chunkTracker.getBlockState(0, feetBlock)))
+                || CustomBlockTags.WATER.equals(blockStateRewriter.tag(chunkTracker.getBlockState(1, feetBlock)));
+        final EntityData offsetData = this.entityData.get(ActorDataIds.MOVEMENT_SOUND_DISTANCE_OFFSET);
+        final float offset = offsetData != null && offsetData.value() instanceof Number number ? number.floatValue() : ActorStepSounds.DEFAULT_DISTANCE_OFFSET;
+        final Set<ActorFlags> flags = this.entityFlags();
+        final ActorStepSounds.Movement movement = this.stepSounds.tick(this.position, flags.contains(ActorFlags.IN_SCAFFOLDING), inWater, this.onGround, offset);
+        if (movement == null) {
+            return;
+        }
+        switch (movement.mode()) {
+            case SCAFFOLDING -> this.playMovementSound("block.scaffolding.climb", -1, flags);
+            case SWIM -> this.playMovementSound("swim", movement.data(), flags);
+            case FLY -> this.playMovementSound("fly", -1, flags);
+            case STEP -> {
+                final int airId = chunkTracker.bedrockAirId();
+                int block = chunkTracker.getBlockState(new BlockPosition(feetBlock.x(), MathUtil.floor(feet.y() - 0.2F), feetBlock.z()));
+                if (block == airId) {
+                    block = chunkTracker.getBlockState(feetBlock);
+                }
+                if (block != airId) {
+                    this.playStepSound(block, blockStateRewriter, flags);
+                }
+            }
+        }
+    }
+
+    /** The step systems after MovementSoundRequestSystem (REA: 0x14337b780) requests a step on a non-air block. */
+    private void playStepSound(final int block, final BlockStateRewriter blockStateRewriter, final Set<ActorFlags> flags) {
+        final String type = Key.namespaced(this.type);
+        if (STEP_SOUND_SYSTEM_ACTORS.contains(type)) {
+            // Gallop, camel and lava step systems have their own rules, which are not reproduced.
+            return;
+        }
+        if (DEFAULT_STEP_SOUND_ACTORS.contains(type)) {
+            // PlayDefaultStepSoundSystem (REA: 0x143388260) plays the actor's own step without block data.
+            this.playMovementSound("step", -1, flags);
+            return;
+        }
+        final BlockState blockState = blockStateRewriter.blockState(block);
+        if (blockState != null && AMETHYST_CHIME_BLOCKS.contains(blockState.namespacedIdentifier())) {
+            final ActorStepSounds.Chime chime = this.stepSounds.chime(this.age, flags.contains(ActorFlags.SILENT), ThreadLocalRandom.current()::nextFloat);
+            if (chime != null) {
+                this.playJavaLevelSound("chime.amethyst_block", chime.volume(), chime.pitch());
+            }
+        }
+        this.playMovementSound(flags.contains(ActorFlags.BABY) ? "step.baby" : "step", block, flags);
+    }
+
+    /** Native sound requests (REA: 0x142cdc360) are dropped for silent actors and carry the baby flag. */
+    private void playMovementSound(final String soundEvent, final int data, final Set<ActorFlags> flags) {
+        if (flags.contains(ActorFlags.SILENT)) {
+            return;
+        }
+        final PacketWrapper levelSoundEvent = PacketWrapper.create(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, this.user);
+        levelSoundEvent.write(BedrockTypes.STRING, soundEvent); // event
+        levelSoundEvent.write(BedrockTypes.POSITION_3F, this.position); // position
+        levelSoundEvent.write(BedrockTypes.VAR_INT, data); // data
+        levelSoundEvent.write(BedrockTypes.STRING, this.type); // entity identifier
+        levelSoundEvent.write(Types.BOOLEAN, flags.contains(ActorFlags.BABY)); // is baby mob
+        levelSoundEvent.write(Types.BOOLEAN, false); // is global sound
+        levelSoundEvent.write(BedrockTypes.LONG_LE, this.uniqueId); // entity unique id
+        levelSoundEvent.write(BedrockTypes.OPTIONAL_POSITION_3F, null); // fire at position
+        levelSoundEvent.send(BedrockProtocol.class, false);
+    }
+
+    /** Plays a level sound with the volume and pitch that the native request carries instead of the definition's range. */
+    private void playJavaLevelSound(final String soundEvent, final float volume, final float pitch) {
+        final Map<String, SoundDefinitions.ConfiguredSound> sounds = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents().get(soundEvent);
+        final SoundDefinitions.ConfiguredSound sound = sounds != null ? sounds.get("") : null;
+        final BedrockMappingData.JavaSound javaSound = sound != null ? BedrockProtocol.MAPPINGS.getJavaSoundForLevelSoundEvent(soundEvent, sound.sound()) : null;
+        if (javaSound == null) {
+            return;
+        }
+        final PacketWrapper soundPacket = PacketWrapper.create(ClientboundPackets26_3.SOUND, this.user);
+        soundPacket.write(Types.SOUND_EVENT, Holder.of(javaSound.id())); // sound id
+        soundPacket.write(Types.VAR_INT, javaSound.category().ordinal()); // category
+        soundPacket.write(Types.INT, (int) (this.position.x() * 8F)); // x
+        soundPacket.write(Types.INT, (int) (this.position.y() * 8F)); // y
+        soundPacket.write(Types.INT, (int) (this.position.z() * 8F)); // z
+        soundPacket.write(Types.FLOAT, volume); // volume
+        soundPacket.write(Types.FLOAT, pitch); // pitch
+        soundPacket.write(Types.LONG, ThreadLocalRandom.current().nextLong()); // seed
+        soundPacket.send(BedrockProtocol.class);
     }
 
     public void remove() {

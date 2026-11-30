@@ -40,7 +40,8 @@ class FogStateTest {
     void roundTripsAllFieldsAndRejectsTrailingAndInvalidCounts() {
         final var state = new FogState(List.of(new FogState.Layer("test:both", Map.of(
                 "air", new FogState.Distance(-0.125F, 0.9375F, 0xABCDEF, true),
-                "water", new FogState.Distance(2, 14.5F, 0x123456, false)))), Map.of(), Map.of());
+                "water", new FogState.Distance(2, 14.5F, 0x123456, false, new FogState.Transition(
+                        new FogState.Distance(0, 0.01F, 0x14559B, false), 0.25F, 5, 0.6F, 30))))), Map.of(), Map.of());
         final var buffer = Unpooled.buffer();
         try {
             FogState.TYPE.write(buffer, state);
@@ -49,7 +50,7 @@ class FogStateTest {
             assertThrows(IllegalArgumentException.class, () -> FogState.TYPE.read(buffer.duplicate()));
             for (final int count : new int[]{-1, 17}) {
                 buffer.clear();
-                Types.VAR_INT.writePrimitive(buffer, 2);
+                Types.VAR_INT.writePrimitive(buffer, FogState.VERSION);
                 Types.VAR_INT.writePrimitive(buffer, count);
                 assertThrows(IllegalArgumentException.class, () -> FogState.TYPE.read(buffer.duplicate()));
             }
@@ -80,13 +81,13 @@ class FogStateTest {
             assertThrows(IllegalArgumentException.class, () -> new FogState(List.of(), biomes, Map.of()));
             for (final int count : new int[]{-1, FogState.MAX_BIOMES + 1}) {
                 buffer.clear();
-                Types.VAR_INT.writePrimitive(buffer, 2);
+                Types.VAR_INT.writePrimitive(buffer, FogState.VERSION);
                 Types.VAR_INT.writePrimitive(buffer, 0);
                 Types.VAR_INT.writePrimitive(buffer, count);
                 assertThrows(IllegalArgumentException.class, () -> FogState.TYPE.read(buffer.duplicate()));
             }
             buffer.clear();
-            Types.VAR_INT.writePrimitive(buffer, 1);
+            Types.VAR_INT.writePrimitive(buffer, FogState.VERSION - 1);
             assertThrows(IllegalArgumentException.class, () -> FogState.TYPE.read(buffer));
         } finally {
             buffer.release();

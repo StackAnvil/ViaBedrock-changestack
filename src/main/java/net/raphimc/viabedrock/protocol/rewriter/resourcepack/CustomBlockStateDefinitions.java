@@ -24,7 +24,7 @@ final class CustomBlockStateDefinitions {
     }
 
     static boolean carrier(final BlockState state) {
-        return reserved(state) || state.namespacedIdentifier().equals("minecraft:note_block") || state.namespacedIdentifier().equals("minecraft:redstone_wire")
+        return reserved(state) && !state.hasProperty("waterlogged", "true") || state.namespacedIdentifier().equals("minecraft:note_block") || state.namespacedIdentifier().equals("minecraft:redstone_wire")
                 || state.identifier().endsWith("_door") && state.hasProperty("powered", "true")
                 || mushroom(state);
     }
@@ -66,8 +66,11 @@ final class CustomBlockStateDefinitions {
             if (assignedReserved.contains(state.getKey().namespacedIdentifier())) {
                 final String serialized = state.getKey().toBlockStateString();
                 final String selector = serialized.contains("[") ? serialized.substring(serialized.indexOf('[') + 1, serialized.length() - 1) : "";
+                // A waterlogged twin shows its dry state's custom block; Java draws the water from its fluid state.
+                final Integer dry = state.getKey().hasProperty("waterlogged", "true")
+                        ? states.get(state.getKey().withProperty("waterlogged", "false")) : state.getValue();
                 reservedVariants.computeIfAbsent(state.getKey().namespacedIdentifier(), ignored -> new JsonObject())
-                        .add(selector, model(assignments.getOrDefault(state.getValue(), reservedEmptyModel), 0));
+                        .add(selector, model(dry == null ? reservedEmptyModel : assignments.getOrDefault(dry, reservedEmptyModel), 0));
             } else if (state.getKey().namespacedIdentifier().equals("minecraft:note_block")) {
                 final String serialized = state.getKey().toBlockStateString();
                 final String variant = serialized.substring(serialized.indexOf('[') + 1, serialized.length() - 1);

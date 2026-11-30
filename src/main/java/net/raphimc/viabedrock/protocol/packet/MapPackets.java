@@ -87,11 +87,11 @@ public final class MapPackets {
                     final byte x = wrapper.read(Types.BYTE);
                     final byte y = wrapper.read(Types.BYTE);
                     final String label = wrapper.read(BedrockTypes.STRING);
-                    final int color = wrapper.read(BedrockTypes.INT_LE);
+                    final int color = wrapper.read(BedrockTypes.INT_LE); // ARGB
                     final int javaType = javaDecorationType(type, nativeIcons);
                     if (javaType != -1) {
                         decorations.add(new Decoration(javaType, x, y, rotation, label));
-                        nativeDecorations.add(new MapDecorationsMessage.Decoration(type, argb(color)));
+                        nativeDecorations.add(new MapDecorationsMessage.Decoration(type, color));
                     }
                 }
             }
@@ -193,11 +193,6 @@ public final class MapPackets {
             case 29 -> 39; // ocean_ruin_warm
             default -> -1;
         };
-    }
-
-    /** Bedrock writes the decoration color with red in the lowest byte and alpha in the highest. */
-    static int argb(final int abgr) {
-        return (abgr & 0xFF00FF00) | (abgr & 0xFF) << 16 | (abgr >>> 16) & 0xFF;
     }
 
     private record Decoration(int type, byte x, byte y, byte rotation, String label) {

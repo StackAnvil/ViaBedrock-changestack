@@ -651,7 +651,22 @@ public final class CraftingDataTracker extends StoredObject {
                 && (item.isEmpty() || item.amount() >= descriptor.amount());
     }
 
+    /**
+     * Returns the recipe ids that raise a recipe toast. The native UnlockedRecipes handler
+     * (0x146ba2710) shows toast type 13 only for a NewlyUnlocked update, outside creative mode
+     * (0x140bd4030), while the recipesUnlock and showRecipeMessages game rules are both on.
+     */
+    public static Set<String> recipeToastIds(final int type, final List<String> ids, final boolean creative,
+                                             final boolean recipesUnlock, final boolean showRecipeMessages) {
+        return type == 2 && !creative && recipesUnlock && showRecipeMessages ? Set.copyOf(ids) : Set.of();
+    }
+
     public void sendJavaUpdateRecipes(final UserConnection user) {
+        this.sendJavaUpdateRecipes(user, Set.of());
+    }
+
+    /** Java shows its recipe toast for book entries with the notification flag. */
+    public void sendJavaUpdateRecipes(final UserConnection user, final Set<String> toastRecipeIds) {
         final ItemRewriter rewriter = user.get(ItemRewriter.class);
         final List<StonecutterEntry> entries = new ArrayList<>();
         for (final CraftingDataStorage data : this.recipes) {
@@ -684,10 +699,10 @@ public final class CraftingDataTracker extends StoredObject {
                     BedrockProtocol.MAPPINGS.getJavaSlotDisplayId("minecraft:item_stack"), entry.output());
         }
         packet.send(BedrockProtocol.class);
-        this.sendJavaRecipeBook(user, rewriter);
+        this.sendJavaRecipeBook(user, rewriter, toastRecipeIds);
     }
 
-    private void sendJavaRecipeBook(final UserConnection user, final ItemRewriter rewriter) {
+    private void sendJavaRecipeBook(final UserConnection user, final ItemRewriter rewriter, final Set<String> toastRecipeIds) {
         final Map<Integer, RecipeDisplay> current = this.prepareJavaRecipeBook(rewriter);
 
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.RECIPE_BOOK_ADD, user);
@@ -706,7 +721,7 @@ public final class CraftingDataTracker extends StoredObject {
                     packet.write(Types.HOLDER_SET, ingredient);
                 }
             }
-            packet.write(Types.BYTE, (byte) 0);
+            packet.write(Types.BYTE, (byte) (toastRecipeIds.contains(display.data().recipe().getUniqueId()) ? 1 : 0)); // notification flag
         }
         packet.write(Types.BOOLEAN, true); // Replace the previous recipe book
         packet.send(BedrockProtocol.class);

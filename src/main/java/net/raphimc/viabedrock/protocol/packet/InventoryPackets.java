@@ -72,6 +72,7 @@ import com.viaversion.viaversion.libs.mcstructs.text.components.StringComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.components.TranslationComponent;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 
@@ -95,6 +96,7 @@ import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.container.HorseContainer;
 import net.raphimc.viabedrock.api.model.container.block.*;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -106,7 +108,6 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
-import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
@@ -121,6 +122,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.EnchantData;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
@@ -135,6 +137,7 @@ import net.raphimc.viabedrock.protocol.types.recipe.CraftingDataReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.logging.Level;
 
 public final class InventoryPackets {
@@ -494,6 +497,8 @@ public final class InventoryPackets {
                             wrapper.user().get(BlockStateRewriter.class);
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
+                    final ByteBuf input = ((PacketWrapperImpl) wrapper).getInputBuffer();
+                    final int packetStart = input.readerIndex();
                     final byte containerId = wrapper.read(Types.BYTE); // container id
                     final byte rawType = wrapper.read(Types.BYTE); // type
                     final ContainerType type = ContainerType.getByValue(rawType);
@@ -508,6 +513,13 @@ public final class InventoryPackets {
                             wrapper.read(BedrockTypes.BLOCK_POSITION); // position
                     final long entityUniqueId =
                             wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
+                    final byte[] packet = new byte[input.writerIndex() - packetStart];
+                    input.getBytes(packetStart, packet);
+                    if (chunkTracker.deferContainerOpen(position, packet)) {
+                        // Native waits for the subchunk at the packet position before it handles any open type.
+                        wrapper.cancel();
+                        return;
+                    }
                     final ContainerOpenContext openContext = new ContainerOpenContext(rawType, position, entityUniqueId);
                     final Entity containerEntity =
                             wrapper.user()
@@ -980,8 +992,13 @@ public final class InventoryPackets {
                     }
                     final CraftingDataTracker tracker =
                             wrapper.user().get(CraftingDataTracker.class);
+                    final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
+                    final GameRulesStorage rules = wrapper.user().get(GameRulesStorage.class);
+                    final Set<String> toastIds = player == null ? Set.of() : CraftingDataTracker.recipeToastIds(type, ids,
+                            GameTypeRewriter.isCreativeMode(player.gameType(), wrapper.user().get(GameSessionStorage.class).getLevelGameType()),
+                            Boolean.TRUE.equals(rules.getGameRule("recipesUnlock")), Boolean.TRUE.equals(rules.getGameRule("showRecipeMessages")));
                     tracker.updateUnlockedRecipes(type, ids);
-                    tracker.sendJavaUpdateRecipes(wrapper.user());
+                    tracker.sendJavaUpdateRecipes(wrapper.user(), toastIds);
                     NativeCookingUiState.sendUpdate(wrapper.user());
                 });
         protocol.registerClientbound(

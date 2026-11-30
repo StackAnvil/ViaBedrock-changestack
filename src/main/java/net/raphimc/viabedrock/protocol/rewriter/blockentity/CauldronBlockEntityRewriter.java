@@ -19,8 +19,10 @@ import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.CauldronLiquidMessage;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
+import net.raphimc.viabedrock.protocol.model.BaseGameVersion;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 
 import java.util.Map;
 
@@ -30,6 +32,9 @@ import java.util.Map;
  */
 public class CauldronBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
 
+    /** Native MobEffect setup selects the current effect colors from this base game version on. */
+    private static final BaseGameVersion CURRENT_EFFECT_COLORS = BaseGameVersion.parse("1.20.0");
+
     @Override
     public BlockEntity toJava(final UserConnection user, final BedrockBlockEntity bedrockBlockEntity) {
         final ChannelStorage channels = user.get(ChannelStorage.class);
@@ -37,7 +42,9 @@ public class CauldronBlockEntityRewriter implements BlockEntityRewriter.Rewriter
                 && user.getProtocolInfo().getServerState() == State.PLAY) {
             final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
             packet.write(Types.STRING, CauldronLiquidMessage.CHANNEL);
-            packet.write(CauldronLiquidMessage.TYPE, liquid(bedrockBlockEntity.position(), bedrockBlockEntity.tag()));
+            final GameSessionStorage gameSession = user.get(GameSessionStorage.class);
+            final BaseGameVersion version = gameSession == null ? null : gameSession.getBedrockBaseGameVersion();
+            packet.write(CauldronLiquidMessage.TYPE, liquid(bedrockBlockEntity.position(), bedrockBlockEntity.tag(), version));
             packet.send(BedrockProtocol.class);
         }
         return null;
@@ -45,17 +52,19 @@ public class CauldronBlockEntityRewriter implements BlockEntityRewriter.Rewriter
 
     /**
      * Follows the native cauldron color selection: a potion (PotionId 0 to 63) wins, then a "CustomColor" dye,
-     * and otherwise the cauldron keeps its liquid color.
+     * and otherwise the cauldron keeps its liquid color. A world whose base game version is below 1.20.0 mixes the
+     * older native effect colors.
      */
-    static CauldronLiquidMessage liquid(final BlockPosition position, final CompoundTag tag) {
+    static CauldronLiquidMessage liquid(final BlockPosition position, final CompoundTag tag, final BaseGameVersion baseGameVersion) {
         final int potionId = tag.get("PotionId") instanceof NumberTag id ? id.asShort() : -1;
         if (potionId >= 0) {
             final String potion = javaPotion(potionId);
             // The native table has 64 slots; an id it leaves empty mixes no effects.
-            return new CauldronLiquidMessage(position, CauldronLiquidMessage.Kind.POTION, 0, potion == null ? "minecraft:water" : potion);
+            return CauldronLiquidMessage.potion(position, potion == null ? "minecraft:water" : potion,
+                    baseGameVersion != null && baseGameVersion.isLowerThan(CURRENT_EFFECT_COLORS));
         }
         if (tag.get("CustomColor") instanceof NumberTag color) {
-            return new CauldronLiquidMessage(position, CauldronLiquidMessage.Kind.DYE, color.asInt() | 0xFF000000, null);
+            return CauldronLiquidMessage.dye(position, color.asInt() | 0xFF000000);
         }
         return CauldronLiquidMessage.water(position);
     }

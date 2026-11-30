@@ -16,6 +16,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
@@ -146,30 +147,6 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
-    void lateKnownAirMenuRetainsContentsAndDoesNotInheritPhysicalDistanceChecks() throws Exception {
-        try (var f = new Fixture()) {
-            f.section = null;
-            f.open(-1, "container.chest");
-            f.section = new BedrockChunkSectionImpl(true);
-            final Container menu = f.inventory.getCurrentContainer();
-            final BedrockItem item = new BedrockItem(1);
-            item.setNetId(47);
-            menu.setItem(3, item);
-            f.player.setPosition(new Position3f(500, 64, 500));
-            f.inventory.tick();
-            assertSame(menu, f.inventory.getCurrentContainer());
-            assertEquals(47, menu.getItem(3).netId());
-            assertFalse(menu.isBlockBound());
-            f.packets.verifyNoInteractions();
-
-            f.tag = CustomBlockTags.CHEST;
-            final Container snapshot = menu.copy();
-            snapshot.resolveBlockBinding();
-            assertFalse(snapshot.isBlockBound());
-        }
-    }
-
-    @Test
     void actorOwnedMenuIgnoresChestAtPlaceholderPosition() throws Exception {
         try (var f = new Fixture()) {
             f.tag = CustomBlockTags.CHEST;
@@ -240,42 +217,38 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
-    void missingOrPendingChunkDefersBindingUntilCompleteBlockArrives() throws Exception {
-        for (final boolean pending : new boolean[]{false, true}) {
-            try (var f = new Fixture()) {
-                f.section = pending ? new BedrockChunkSectionImpl() : null;
-                f.open(-1, "container.chest");
-                final Container original = f.inventory.getCurrentContainer();
-                final var origin = f.inventory.currentContainerOpenContext();
-                assertEquals(Container.BlockBinding.UNRESOLVED, original.blockBinding());
-                f.inventory.tick();
-                assertSame(original, f.inventory.getCurrentContainer());
-                assertFalse(original.isBlockBound());
-                f.packets.verifyNoInteractions();
-                f.section = new BedrockChunkSectionImpl(true);
-                f.tag = CustomBlockTags.CHEST;
-                f.inventory.tick();
-                assertTrue(original.isBlockBound());
-                assertEquals(Container.BlockBinding.BLOCK, original.blockBinding());
-                assertSame(origin, f.inventory.currentContainerOpenContext());
-                assertEquals(1, f.inventory.currentContainerGeneration());
-                f.tag = null;
-                f.inventory.tick();
-                f.assertClosed(original);
-            }
+    void containerOpenInMissingChunkOpensNothing() throws Exception {
+        try (var f = new Fixture()) {
+            f.section = null;
+            f.tag = CustomBlockTags.CHEST;
+            assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_OPEN, input -> openAtPosition(input, 8)));
+            assertNull(f.inventory.getCurrentContainer());
+            assertTrue(f.deferred.isEmpty());
+            f.packets.verifyNoInteractions();
         }
     }
 
     @Test
-    void lateBarrelAndShulkerBindingUpdateTheActualPickupRequestAddress() throws Exception {
+    void openInPendingSubchunkWaitsAndThenBindsTheArrivedStorageBlock() throws Exception {
         for (final String tag : new String[]{CustomBlockTags.BARREL, CustomBlockTags.SHULKER_BOX}) {
             try (var f = new Fixture()) {
-                f.section = null;
-                f.open(-1, "container.chest");
+                f.section = new BedrockChunkSectionImpl();
+                assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_OPEN, input -> openAtPosition(input, 8)));
+                assertNull(f.inventory.getCurrentContainer());
+                final ByteBuf expected = Unpooled.buffer();
+                try {
+                    openAtPosition(expected, 8);
+                    assertArrayEquals(ByteBufUtil.getBytes(expected), f.deferred.getFirst());
+                } finally {
+                    expected.release();
+                }
+                f.packets.verifyNoInteractions();
+
+                // The chunk tracker replays the held packet once its subchunk loads.
                 f.section = new BedrockChunkSectionImpl(true);
                 f.tag = tag;
-                f.inventory.tick();
-                assertTrue(f.inventory.getCurrentContainer().isBlockBound());
+                f.open(-1, tag.equals(CustomBlockTags.BARREL) ? "container.barrel" : "container.shulkerbox");
+                assertEquals(Container.BlockBinding.BLOCK, f.inventory.getCurrentContainer().blockBinding());
                 f.take(tag.equals(CustomBlockTags.BARREL)
                         ? ContainerEnumName.BarrelContainer : ContainerEnumName.ShulkerBoxContainer);
             }
@@ -325,6 +298,7 @@ class ContainerLifecyclePacketTest {
         private BedrockChunkSection section = new BedrockChunkSectionImpl(true);
         private BedrockBlockEntity blockEntity;
         private String tag;
+        private final List<byte[]> deferred = new ArrayList<>();
 
         private Fixture() {
             when(this.user.get(any())).thenAnswer(call -> this.storage.get(call.getArgument(0)));
@@ -336,6 +310,13 @@ class ContainerLifecyclePacketTest {
             final ChunkTracker chunks = mock(ChunkTracker.class);
             when(chunks.getChunkSection(POSITION)).thenAnswer(call -> this.section);
             when(chunks.getBlockEntity(POSITION)).thenAnswer(call -> this.blockEntity);
+            when(chunks.deferContainerOpen(eq(POSITION), any())).thenAnswer(call -> {
+                if (this.section == null || !this.section.hasPendingBlockUpdates()) {
+                    return false;
+                }
+                this.deferred.add(call.getArgument(1));
+                return true;
+            });
             this.storage.put(ChunkTracker.class, chunks);
             final BlockStateRewriter blocks = mock(BlockStateRewriter.class);
             when(blocks.tag(anyInt())).thenAnswer(call -> this.tag);

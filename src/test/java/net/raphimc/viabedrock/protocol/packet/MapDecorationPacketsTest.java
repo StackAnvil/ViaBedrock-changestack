@@ -39,10 +39,7 @@ final class MapDecorationPacketsTest {
     }
 
     @Test
-    void decorationColorsReachTheClientAsArgb() {
-        assertEquals(0x80112233, MapPackets.argb(0x80332211));
-        assertEquals(0xFFFFFFFF, MapPackets.argb(-1));
-
+    void decorationMessagesKeepTheNativeTypeAndColor() {
         final MapDecorationsMessage message = new MapDecorationsMessage(-7, List.of(
                 new MapDecorationsMessage.Decoration(8, 0xFFF38BAA), new MapDecorationsMessage.Decoration(29, -1)));
         final ByteBuf buffer = Unpooled.buffer();

@@ -53,6 +53,32 @@ class FogDefinitionsTest {
         assertThrows(IllegalArgumentException.class, () -> FogDefinitions.parse(fog));
     }
 
+    @Test
+    void carriesCompleteWaterTransitionsAndIgnoresIncompleteOnes() {
+        final JsonObject fog = fog();
+        final JsonObject water = distance(0, 60, 0x14559B, "fixed");
+        final JsonObject transition = new JsonObject();
+        transition.add("init_fog", distance(0, 0.01F, 0x14559B, "fixed"));
+        transition.addProperty("min_percent", 0.25F);
+        transition.addProperty("mid_seconds", 5);
+        transition.addProperty("mid_percent", 0.6F);
+        transition.addProperty("max_seconds", 30);
+        water.add("transition_fog", transition);
+        final JsonObject settings = new JsonObject();
+        settings.add("water", water);
+        fog.add("distance", settings);
+        final var parsed = FogDefinitions.parse(fog).distances().get("water").transition();
+        assertEquals(0.01F, parsed.initial().end(192));
+        assertEquals(0x14559B, parsed.initial().color());
+        assertEquals(0.25F, parsed.minPercent());
+        assertEquals(5, parsed.midSeconds());
+        assertEquals(0.6F, parsed.midPercent());
+        assertEquals(30, parsed.maxSeconds());
+        transition.remove("max_seconds");
+        assertNull(FogDefinitions.parse(fog).distances().get("water").transition());
+        assertEquals(60, FogDefinitions.parse(fog).distances().get("water").end(192));
+    }
+
     private static JsonObject fog() {
         final JsonObject description = new JsonObject();
         description.addProperty("identifier", "test:fog");

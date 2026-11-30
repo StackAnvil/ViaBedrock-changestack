@@ -191,7 +191,7 @@ public final class EntityPackets {
             final EntityData[] entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY); // entity data
             final EntityProperties entityProperties = wrapper.read(BedrockTypes.ENTITY_PROPERTIES); // entity properties
             final EntityLink[] links = wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY); // entity links
-            wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS); // passenger of blocks
+            final PassengerOfBlocks seat = wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS); // passenger of blocks
 
             final Entity entity;
             final EntityTypes26_3 javaEntityType = BedrockProtocol.MAPPINGS.getBedrockToJavaEntities().get(type);
@@ -219,14 +219,22 @@ public final class EntityPackets {
             }
             entity.setPosition(position);
             entity.setRotation(rotation);
+            final Position3f velocity;
+            if (seat != null) {
+                // The native client seats the actor right after creating it, which also stops its motion.
+                PassengerOfBlockPackets.seat(entity, seat);
+                velocity = Position3f.ZERO;
+            } else {
+                velocity = motion;
+            }
 
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
             wrapper.write(Types.UUID, entity.javaUuid()); // uuid
             wrapper.write(Types.VAR_INT, entity.javaType().getId()); // type id
-            wrapper.write(Types.DOUBLE, (double) position.x()); // x
+            wrapper.write(Types.DOUBLE, (double) entity.javaPosition().x()); // x
             wrapper.write(Types.DOUBLE, (double) entity.javaPosition().y()); // y
-            wrapper.write(Types.DOUBLE, (double) position.z()); // z
-            wrapper.write(Types.LOW_PRECISION_VECTOR, new Vector3d(motion.x(), motion.y(), motion.z())); // velocity
+            wrapper.write(Types.DOUBLE, (double) entity.javaPosition().z()); // z
+            wrapper.write(Types.LOW_PRECISION_VECTOR, new Vector3d(velocity.x(), velocity.y(), velocity.z())); // velocity
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().x())); // pitch
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().y())); // yaw
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().z())); // head yaw
@@ -631,16 +639,18 @@ public final class EntityPackets {
                 }
                 case FEED -> {
                     wrapper.cancel();
-                    // Java already spawns item crumbs while a living entity uses a food item.
-                    if (!entity.entityFlags().contains(ActorFlags.USINGITEM)) {
-                        final BedrockItem bedrockItem = new BedrockItem(data >> 16, (short) data, (byte) 1);
-                        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:item"));
-                        particle.add(VersionedTypes.V26_3.item, wrapper.user().get(ItemRewriter.class).javaItem(bedrockItem)); // item
-                        final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
-                        final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
-                        PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x(), position.y() + height * 0.85F, position.z()),
-                                new BedrockMappingData.JavaParticle(particle, 0.1F, 0.1F, 0.1F, 0.05F, 5));
+                    // Java already draws the local player's own eating crumbs, and nothing suppresses them.
+                    if (entity == entityTracker.getClientPlayer()) {
+                        return;
                     }
+                    // The native client spawns five Food particles for every FEED event, whatever the use-item flag says.
+                    final BedrockItem bedrockItem = new BedrockItem(data >> 16, (short) data, (byte) 1);
+                    final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:item"));
+                    particle.add(VersionedTypes.V26_3.item, wrapper.user().get(ItemRewriter.class).javaItem(bedrockItem)); // item
+                    final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
+                    final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
+                    PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x(), position.y() + height * 0.85F, position.z()),
+                            new BedrockMappingData.JavaParticle(particle, 0.1F, 0.1F, 0.1F, 0.05F, 5));
                 }
                 case BABY_AGE -> {
                     wrapper.cancel();
@@ -655,6 +665,14 @@ public final class EntityPackets {
                 case DRINK_MILK -> {
                     wrapper.cancel();
                     entity.playSound("drink.milk");
+                }
+                case HURT_WITHOUT_RECEIVING_DAMAGE -> {
+                    wrapper.cancel();
+                    // The native hurt path also starts the hurt time, but marks the actor to skip the red flash.
+                    // Java has no hurt animation without the flash, so only the hurt sound plays.
+                    if (entity != entityTracker.getClientPlayer()) {
+                        entity.playSound("hurt");
+                    }
                 }
                 case DRINK_POTION -> {
                     wrapper.cancel();

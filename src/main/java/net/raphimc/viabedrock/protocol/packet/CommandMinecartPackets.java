@@ -5,11 +5,13 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
+import net.raphimc.viabedrock.api.model.CommandMinecartEdit;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -26,6 +28,8 @@ import java.util.Map;
  */
 public final class CommandMinecartPackets {
 
+    static final int MAX_TICK_DELAY = 99999;
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerServerbound(ServerboundPackets26_3.SET_COMMAND_MINECART, ServerboundBedrockPackets.COMMAND_BLOCK_UPDATE, wrapper -> {
             final int javaId = wrapper.read(Types.VAR_INT); // entity id
@@ -36,13 +40,29 @@ public final class CommandMinecartPackets {
                 wrapper.cancel();
                 return;
             }
-            writeUpdate(wrapper, entity.runtimeId(), command, trackOutput, entity.entityData());
+            writeUpdate(wrapper, entity.runtimeId(), command, trackOutput, tickDelay(entity.entityData()),
+                    executeOnFirstTick(entity.entityData()), entity.entityData());
         });
     }
 
-    /** Writes the protocol 2225 CommandBlockUpdatePacket entity variant after the packet id. */
+    /** Sends a client add-on's complete minecart edit, including the settings that Java's packet lacks. */
+    public static void handleNativeEdit(final UserConnection user, final CommandMinecartEdit edit) {
+        final Entity entity = user.get(EntityTracker.class).getEntityByJid(edit.javaEntityId());
+        if (entity == null || !entity.javaType().is(EntityTypes26_3.COMMAND_BLOCK_MINECART)) {
+            return;
+        }
+        final PacketWrapper update = PacketWrapper.create(ServerboundBedrockPackets.COMMAND_BLOCK_UPDATE, user);
+        writeUpdate(update, entity.runtimeId(), edit.command(), edit.trackOutput(), edit.tickDelay(), edit.executeOnFirstTick(),
+                entity.entityData());
+        update.sendToServer(BedrockProtocol.class);
+    }
+
+    /**
+     * Writes the protocol 2225 CommandBlockUpdatePacket entity variant after the packet id. Like the native commit
+     * (0x14266c210), the tick delay is clamped to 0..99999.
+     */
     static void writeUpdate(final PacketWrapper wrapper, final long runtimeId, final String command, final boolean trackOutput,
-                            final Map<ActorDataIds, EntityData> data) {
+                            final int tickDelay, final boolean executeOnFirstTick, final Map<ActorDataIds, EntityData> data) {
         wrapper.write(Types.BOOLEAN, false); // block target
         wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, runtimeId); // target runtime id
         wrapper.write(BedrockTypes.STRING, command); // command
@@ -50,8 +70,18 @@ public final class CommandMinecartPackets {
         wrapper.write(BedrockTypes.STRING, stringValue(data, ActorDataIds.NAME)); // name
         wrapper.write(BedrockTypes.STRING, ""); // filtered name
         wrapper.write(Types.BOOLEAN, trackOutput); // track output
-        wrapper.write(BedrockTypes.INT_LE, numberValue(data, ActorDataIds.COMMAND_BLOCK_TICK_DELAY)); // tick delay
-        wrapper.write(Types.BOOLEAN, numberValue(data, ActorDataIds.COMMAND_BLOCK_EXECUTE_ON_FIRST_TICK) != 0); // execute on first tick
+        wrapper.write(BedrockTypes.INT_LE, Math.clamp(tickDelay, 0, MAX_TICK_DELAY)); // tick delay
+        wrapper.write(Types.BOOLEAN, executeOnFirstTick); // execute on first tick
+    }
+
+    /** Returns the minecart's synced COMMAND_BLOCK_TICK_DELAY for an editor. */
+    public static int tickDelay(final Map<ActorDataIds, EntityData> data) {
+        return numberValue(data, ActorDataIds.COMMAND_BLOCK_TICK_DELAY);
+    }
+
+    /** Returns the minecart's synced COMMAND_BLOCK_EXECUTE_ON_FIRST_TICK for an editor. */
+    public static boolean executeOnFirstTick(final Map<ActorDataIds, EntityData> data) {
+        return numberValue(data, ActorDataIds.COMMAND_BLOCK_EXECUTE_ON_FIRST_TICK) != 0;
     }
 
     /**

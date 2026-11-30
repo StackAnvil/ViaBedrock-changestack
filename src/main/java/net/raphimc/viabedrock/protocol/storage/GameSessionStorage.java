@@ -54,8 +54,6 @@ public class GameSessionStorage extends StoredObject {
     private boolean hardcoreMode;
     private ChatRestrictionLevel chatRestrictionLevel;
     private boolean emoteChatMuted;
-    private boolean personasDisabled;
-    private boolean customSkinsDisabled;
     private boolean commandsEnabled;
     private boolean inventoryServerAuthoritative;
     private boolean itemRegistryReceived;
@@ -78,19 +76,6 @@ public class GameSessionStorage extends StoredObject {
 
     public void setEmoteChatMuted(final boolean emoteChatMuted) {
         this.emoteChatMuted = emoteChatMuted;
-    }
-
-    public boolean arePersonasDisabled() {
-        return this.personasDisabled;
-    }
-
-    public boolean areCustomSkinsDisabled() {
-        return this.customSkinsDisabled;
-    }
-
-    public void setSkinRestrictions(final boolean personasDisabled, final boolean customSkinsDisabled) {
-        this.personasDisabled = personasDisabled;
-        this.customSkinsDisabled = customSkinsDisabled;
     }
 
     public CompoundTag getJavaRegistries() {

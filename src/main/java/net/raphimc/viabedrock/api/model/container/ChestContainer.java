@@ -21,7 +21,6 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
-import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -42,7 +41,7 @@ public class ChestContainer extends Container {
     private static final Set<String> BLOCK_TAGS = Set.of(CustomBlockTags.CHEST, CustomBlockTags.TRAPPED_CHEST,
             CustomBlockTags.BARREL, CustomBlockTags.SHULKER_BOX, CustomBlockTags.ENDER_CHEST);
 
-    private ContainerEnumName requestName;
+    private final ContainerEnumName requestName;
     private final int javaSlots;
     private final boolean logical;
 
@@ -93,14 +92,13 @@ public class ChestContainer extends Container {
 
     /**
      * Whether a block-position container open can show a menu at this position.
-     * Bedrock 1.26.60.5 ignores the open when the loaded chunk has no Chest, EnderChest, ShulkerBox or Barrel
-     * block actor there. An incomplete chunk cannot rule the block out yet, so binding resolves after it arrives.
+     * Bedrock 1.26.60.5 ignores the open when the chunk is missing or has no Chest, EnderChest, ShulkerBox or
+     * Barrel block actor there. The packet handler already waited for a pending subchunk.
      */
     public static boolean opensAt(final UserConnection user, final BlockPosition position) {
         final ChunkTracker chunks = user.get(ChunkTracker.class);
-        final BedrockChunkSection section = chunks.getChunkSection(position);
-        if (section == null || section.hasPendingBlockUpdates()) {
-            return true;
+        if (chunks.getChunkSection(position) == null) {
+            return false;
         }
         final String tag = user.get(BlockStateRewriter.class).tag(chunks.getBlockState(position));
         return tag != null && BLOCK_TAGS.contains(tag);
@@ -118,16 +116,6 @@ public class ChestContainer extends Container {
         ContainerUi.Kind.LOGICAL_CHEST.validateContainerSlots(size);
         return new ChestContainer(user, containerId, ContainerType.CONTAINER, title, null, size,
                 ContainerUi.Kind.LOGICAL_CHEST.javaContainerSlots(size), true);
-    }
-
-    @Override
-    public void resolveBlockBinding() {
-        final boolean wasBlockBound = this.isBlockBound();
-        super.resolveBlockBinding();
-        if (!wasBlockBound && this.isBlockBound()) {
-            this.requestName = requestName(this.user.get(BlockStateRewriter.class)
-                    .tag(this.user.get(ChunkTracker.class).getBlockState(this.position)));
-        }
     }
 
     @Override

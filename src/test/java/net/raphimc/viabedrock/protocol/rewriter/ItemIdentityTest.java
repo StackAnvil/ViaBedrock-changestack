@@ -27,7 +27,7 @@ class ItemIdentityTest {
         original.putInt("viabedrock:creative_entry", 23);
         original.putString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, "old");
         final String identifier = "probe:custom_item";
-        final CompoundTag result = ItemDataRewriter.withBedrockItemData(original, identifier, new ItemAnimationData(1440000, List.of("probe:tag"), 13, null), STACK);
+        final CompoundTag result = ItemDataRewriter.withBedrockItemData(original, identifier, new ItemAnimationData(1440000, List.of("probe:tag"), 13, null, false), STACK);
         assertEquals(identifier, result.getString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG));
         assertEquals(1440000, result.getInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG));
         assertFalse(original.contains(ItemDataRewriter.BEDROCK_USE_DURATION_TAG));

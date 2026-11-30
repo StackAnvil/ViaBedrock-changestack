@@ -17,9 +17,9 @@ import java.util.List;
 
 /** Immutable native item context needed by client animation queries. */
 public record ItemAnimationData(Integer useDurationTicks, List<String> tags, Integer swingDurationTicks,
-                                KineticWeapon kineticWeapon) {
+                                KineticWeapon kineticWeapon, boolean wearableArmor) {
 
-    public static final ItemAnimationData EMPTY = new ItemAnimationData(null, List.of(), null, null);
+    public static final ItemAnimationData EMPTY = new ItemAnimationData(null, List.of(), null, null, false);
 
     public ItemAnimationData {
         tags = List.copyOf(new LinkedHashSet<>(tags));
@@ -44,7 +44,22 @@ public record ItemAnimationData(Integer useDurationTicks, List<String> tags, Int
                     duration(weapon, "damage_conditions"), duration(weapon, "knockback_conditions"),
                     duration(weapon, "dismount_conditions"));
         }
-        return new ItemAnimationData(ItemUseDuration.fromNetworkComponents(components), tags, swingTicks, kinetic);
+        return new ItemAnimationData(ItemUseDuration.fromNetworkComponents(components), tags, swingTicks, kinetic, wearableArmor(components));
+    }
+
+    /**
+     * Bedrock 1.26.60.5 component items count as armor for attachable admission when their wearable slot is an armor
+     * slot: 0x14483c8e0 reads the minecraft:wearable component and returns slot - 2 < 5, which covers head, chest,
+     * legs, feet and body.
+     */
+    private static boolean wearableArmor(final CompoundTag components) {
+        if (!(components.get("minecraft:wearable") instanceof CompoundTag wearable) || !(wearable.get("slot") instanceof StringTag slot)) {
+            return false;
+        }
+        return switch (slot.getValue().toLowerCase(java.util.Locale.ROOT)) {
+            case "slot.armor.head", "slot.armor.chest", "slot.armor.legs", "slot.armor.feet", "slot.armor.body" -> true;
+            default -> false;
+        };
     }
 
     private static int duration(final CompoundTag weapon, final String condition) {
@@ -78,6 +93,9 @@ public record ItemAnimationData(Integer useDurationTicks, List<String> tags, Int
             kinetic.putInt("knockback_duration", this.kineticWeapon.knockbackDuration());
             kinetic.putInt("dismount_duration", this.kineticWeapon.dismountDuration());
             data.put("kinetic_weapon", kinetic);
+        }
+        if (this.wearableArmor) {
+            data.putBoolean("wearable_armor", true);
         }
         return data;
     }

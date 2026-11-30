@@ -17,6 +17,7 @@ import org.cube.converter.converter.enums.RotationType;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.cube.converter.model.impl.java.JavaItemModel;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.IdentityHashMap;
 import java.util.Comparator;
@@ -96,7 +97,8 @@ public final class CustomBlockModel {
                 return null;
             }
             final String method = material.get("render_method") instanceof StringTag value ? value.getValue() : "opaque";
-            if (!List.of("opaque", "alpha_test", "alpha_test_single_sided", "blend").contains(method)) {
+            final String pixels = pixelMethod(method);
+            if (pixels == null) {
                 return null;
             }
             final var image = textures.get(texture.getValue());
@@ -106,19 +108,19 @@ public final class CustomBlockModel {
             }
             final String binding = key.equals("*") ? "all" : key;
             textureBindings.put(binding, texture.getValue());
-            textureMethods.put(binding, method);
+            textureMethods.put(binding, pixels);
             textureIds.put(direction, image == null ? vanillaTexture : "viabedrock:block/custom/slot_" + javaState + '/' + binding);
-            visibleSprites.put(textureIds.get(direction), textures.hasVisiblePixels(image, method));
+            visibleSprites.put(textureIds.get(direction), textures.hasVisiblePixels(image, pixels));
             directionMethods.put(direction, method);
             final float exponent = material.get("ambient_occlusion") instanceof NumberTag value ? value.asFloat() : 1F;
             if (!Float.isFinite(exponent) || exponent < 0F || exponent > 10F) {
                 return null;
             }
             faceLighting.put(face, new CustomBlockLighting(exponent, faceDimming(material)));
-            opaque &= method.equals("opaque") || !method.equals("blend") && textures.hasOpaquePixels(image);
+            opaque &= pixels.equals("opaque") || !pixels.equals("blend") && textures.hasOpaquePixels(image);
             ao |= exponent != 0F;
-            if (method.equals("blend") || renderMethod.equals("opaque")) {
-                renderMethod = method;
+            if (pixels.equals("blend") || renderMethod.equals("opaque")) {
+                renderMethod = pixels;
             }
         }
         final boolean legacyFullCube = geometry.equals("minecraft:geometry.full_block_v1") || geometry.equals("geometry.full_block_v1");
@@ -144,7 +146,7 @@ public final class CustomBlockModel {
         for (String key : List.copyOf(modelTextures.keySet())) {
             final String sprite = modelTextures.get(key).getAsString();
             final Direction direction = Direction.valueOf(key.toUpperCase(java.util.Locale.ROOT));
-            if (directionMethods.get(direction).equals("blend")) {
+            if (pixelMethod(directionMethods.get(direction)).equals("blend")) {
                 final JsonObject reference = new JsonObject();
                 reference.addProperty("sprite", sprite);
                 reference.addProperty("force_translucent", true);
@@ -218,38 +220,96 @@ public final class CustomBlockModel {
         final JsonObject faces = element.getAsJsonObject("faces");
         for (String name : List.copyOf(faces.keySet())) {
             final Direction direction = Direction.valueOf(name.toUpperCase(java.util.Locale.ROOT));
-            final int axis = switch (direction) {
-                case EAST, WEST -> 0;
-                case UP, DOWN -> 1;
-                case NORTH, SOUTH -> 2;
-            };
-            if (from[axis] != to[axis] || !methods.get(direction).equals("alpha_test")) {
+            final int axis = axis(direction);
+            if (from[axis] != to[axis] || !doubleSided(methods.get(direction))) {
                 continue;
             }
-            final String opposite = switch (direction) {
-                case EAST -> "west";
-                case WEST -> "east";
-                case UP -> "down";
-                case DOWN -> "up";
-                case NORTH -> "south";
-                case SOUTH -> "north";
-            };
+            final String opposite = opposite(direction);
             if (authoredFaces.contains(opposite)) {
                 continue;
             }
-            final JsonObject back = faces.getAsJsonObject(name).deepCopy();
-            final JsonArray uv = back.getAsJsonArray("uv");
-            // Opposite Java faces traverse a plane in reverse. Keep the same
-            // texel at each point instead of mirroring the authored image.
-            final int coordinate = axis == 1 ? 1 : 0;
-            final JsonElement start = uv.get(coordinate);
-            uv.set(coordinate, uv.get(coordinate + 2));
-            uv.set(coordinate + 2, start);
-            if (back.has("rotation")) {
-                back.addProperty("rotation", (360 - back.get("rotation").getAsInt()) % 360);
-            }
-            faces.add(opposite, back);
+            faces.add(opposite, backFace(faces.getAsJsonObject(name), direction, from, to));
         }
+    }
+
+    /**
+     * Without back-face culling, each native quad of a solid cube is also visible from inside the cube, for example
+     * through transparent pixels of the opposite face. Java draws one side per face, so each such face gains a flat
+     * element on its own plane that faces the other way and keeps the face's lighting and culling data.
+     */
+    private static List<JsonObject> volumeBackFaces(final JsonObject element, final Map<Direction, String> methods) {
+        final double[] from = point(element.getAsJsonArray("from"));
+        final double[] to = point(element.getAsJsonArray("to"));
+        final List<JsonObject> result = new ArrayList<>();
+        for (Map.Entry<String, JsonElement> face : element.getAsJsonObject("faces").entrySet()) {
+            final Direction direction = Direction.valueOf(face.getKey().toUpperCase(java.util.Locale.ROOT));
+            final int axis = axis(direction);
+            if (from[axis] == to[axis] || !doubleSided(methods.get(direction))) {
+                continue;
+            }
+            final JsonObject back = element.deepCopy();
+            final double plane = positive(direction) ? to[axis] : from[axis];
+            back.getAsJsonArray("from").set(axis, new JsonPrimitive(plane));
+            back.getAsJsonArray("to").set(axis, new JsonPrimitive(plane));
+            final JsonObject faces = new JsonObject();
+            faces.add(opposite(direction), backFace(face.getValue().getAsJsonObject(), direction, from, to));
+            back.add("faces", faces);
+            result.add(back);
+        }
+        return result;
+    }
+
+    private static JsonObject backFace(final JsonObject front, final Direction direction, final double[] from, final double[] to) {
+        final JsonObject back = front.deepCopy();
+        if (!back.has("uv")) {
+            back.add("uv", defaultUv(direction, from, to));
+        }
+        final JsonArray uv = back.getAsJsonArray("uv");
+        // Opposite Java faces traverse a plane in reverse. Keep the same
+        // texel at each point instead of mirroring the authored image.
+        final int coordinate = axis(direction) == 1 ? 1 : 0;
+        final JsonElement start = uv.get(coordinate);
+        uv.set(coordinate, uv.get(coordinate + 2));
+        uv.set(coordinate + 2, start);
+        if (back.has("rotation")) {
+            back.addProperty("rotation", (360 - back.get("rotation").getAsInt()) % 360);
+        }
+        return back;
+    }
+
+    /** Java 26.3 derives these UVs from the element bounds when a face omits them. */
+    private static JsonArray defaultUv(final Direction direction, final double[] from, final double[] to) {
+        return switch (direction) {
+            case DOWN -> vector(from[0], 16 - to[2], to[0], 16 - from[2]);
+            case UP -> vector(from[0], from[2], to[0], to[2]);
+            case NORTH -> vector(16 - to[0], 16 - to[1], 16 - from[0], 16 - from[1]);
+            case SOUTH -> vector(from[0], 16 - to[1], to[0], 16 - from[1]);
+            case WEST -> vector(from[2], 16 - to[1], to[2], 16 - from[1]);
+            case EAST -> vector(16 - to[2], 16 - to[1], 16 - from[2], 16 - from[1]);
+        };
+    }
+
+    private static int axis(final Direction direction) {
+        return switch (direction) {
+            case EAST, WEST -> 0;
+            case UP, DOWN -> 1;
+            case NORTH, SOUTH -> 2;
+        };
+    }
+
+    private static boolean positive(final Direction direction) {
+        return direction == Direction.EAST || direction == Direction.UP || direction == Direction.SOUTH;
+    }
+
+    private static String opposite(final Direction direction) {
+        return switch (direction) {
+            case EAST -> "west";
+            case WEST -> "east";
+            case UP -> "down";
+            case DOWN -> "up";
+            case NORTH -> "south";
+            case SOUTH -> "north";
+        };
     }
 
     /**
@@ -261,6 +321,27 @@ public final class CustomBlockModel {
             return (packed.asInt() & 1) != 0;
         }
         return !(material.get("face_dimming") instanceof NumberTag value) || value.asInt() != 0;
+    }
+
+    /**
+     * Returns the pixel treatment of a native render method, or null for an unknown method. The 1.26.60.5 schema
+     * (0x14b28dfb0, text 0x14f800acc) registers eight methods (0x14993ab70). Double-sided draws opaque pixels without
+     * back-face culling. The three "_to_opaque" methods match their base method near the camera and only turn opaque
+     * in the distance, which Java block models cannot express.
+     */
+    static String pixelMethod(final String method) {
+        return switch (method) {
+            case "opaque", "double_sided" -> "opaque";
+            case "blend", "blend_to_opaque" -> "blend";
+            case "alpha_test", "alpha_test_to_opaque" -> "alpha_test";
+            case "alpha_test_single_sided", "alpha_test_single_sided_to_opaque" -> "alpha_test_single_sided";
+            default -> null;
+        };
+    }
+
+    /** The native schema describes alpha_test and double_sided as disabling back-face culling; the others keep it. */
+    static boolean doubleSided(final String method) {
+        return method.equals("double_sided") || method.equals("alpha_test") || method.equals("alpha_test_to_opaque");
     }
 
     private static void applyFaceMaterials(final JsonObject model, final Map<String, CustomBlockLighting> faceLighting, final Map<Direction, String> methods) {
@@ -277,8 +358,10 @@ public final class CustomBlockModel {
             }
             if (!shadedFaces.isEmpty()) {
                 element.add("faces", shadedFaces);
+                final List<JsonObject> volumeBackFaces = volumeBackFaces(element, methods);
                 addPlaneBackFaces(element, methods, authoredFaces);
                 elements.add(element);
+                volumeBackFaces.forEach(elements::add);
             }
             if (!unshadedFaces.isEmpty()) {
                 final JsonObject unshaded = element.deepCopy();
@@ -286,8 +369,10 @@ public final class CustomBlockModel {
                 // Java 26.3 replaces the old shade flag with a direction override.
                 // Upward faces have no directional attenuation, without making them emissive.
                 unshaded.addProperty("shade_direction_override", "up");
+                final List<JsonObject> volumeBackFaces = volumeBackFaces(unshaded, methods);
                 addPlaneBackFaces(unshaded, methods, authoredFaces);
                 elements.add(unshaded);
+                volumeBackFaces.forEach(elements::add);
             }
         }
         model.add("elements", elements);
@@ -472,16 +557,38 @@ public final class CustomBlockModel {
                 for (int i = 0; i < 3; i++) {
                     center[i] = pivot[i] + rotated[i];
                 }
-                if (!transform.uniformScale() && (x != 0 || y != 0 || z != 0)) {
-                    throw new IllegalArgumentException("Nonuniform scaling of a rotated cube requires mesh baking");
-                }
             }
             final double[] positioned = transform.point(center);
             final double[] half = new double[]{(to[0] - from[0]) * transform.scale[0] / 2,
                 (to[1] - from[1]) * transform.scale[1] / 2, (to[2] - from[2]) * transform.scale[2] / 2};
+            double[][] shape = local;
+            if (!transform.uniformScale() && !identity(local)) {
+                // Native transforms every vertex. A box stays a box when the scaled local axes stay perpendicular,
+                // for example a quarter turn or a turn about an axis whose two other scales match. Java elements
+                // cannot shear, so other combinations still require mesh baking.
+                shape = multiply(diagonal(transform.scale), local);
+                for (int axis = 0; axis < 3; axis++) {
+                    final double length = Math.sqrt(shape[0][axis] * shape[0][axis] + shape[1][axis] * shape[1][axis] + shape[2][axis] * shape[2][axis]);
+                    if (!(length > 1E-12) || transform.scale[axis] <= 0) {
+                        throw new IllegalArgumentException("Nonuniform scaling of a rotated cube requires mesh baking");
+                    }
+                    half[axis] = (to[axis] - from[axis]) * length / 2;
+                    for (int row = 0; row < 3; row++) {
+                        shape[row][axis] /= length;
+                    }
+                }
+                for (int first = 0; first < 3; first++) {
+                    for (int second = first + 1; second < 3; second++) {
+                        final double dot = shape[0][first] * shape[0][second] + shape[1][first] * shape[1][second] + shape[2][first] * shape[2][second];
+                        if (Math.abs(dot) > 1E-8) {
+                            throw new IllegalArgumentException("Nonuniform scaling of a rotated cube requires mesh baking");
+                        }
+                    }
+                }
+            }
             element.add("from", vector(positioned[0] - half[0], positioned[1] - half[1], positioned[2] - half[2]));
             element.add("to", vector(positioned[0] + half[0], positioned[1] + half[1], positioned[2] + half[2]));
-            final double[][] orientation = multiply(transform.rotation, local);
+            final double[][] orientation = multiply(transform.rotation, shape);
             final JsonObject rotation = new JsonObject();
             rotation.add("origin", vector(positioned));
             final double y = Math.asin(Math.max(-1, Math.min(1, -orientation[2][0])));
@@ -537,6 +644,21 @@ public final class CustomBlockModel {
         final double sz = Math.sin(z);
         return new double[][]{{cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx},
             {sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx}, {-sy, cy * sx, cy * cx}};
+    }
+
+    private static boolean identity(final double[][] matrix) {
+        for (int row = 0; row < 3; row++) {
+            for (int column = 0; column < 3; column++) {
+                if (Math.abs(matrix[row][column] - (row == column ? 1 : 0)) > 1E-12) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static double[][] diagonal(final double[] values) {
+        return new double[][]{{values[0], 0, 0}, {0, values[1], 0}, {0, 0, values[2]}};
     }
 
     private static double[][] multiply(final double[][] a, final double[][] b) {

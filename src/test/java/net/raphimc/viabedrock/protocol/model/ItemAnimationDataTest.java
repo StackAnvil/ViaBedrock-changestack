@@ -51,10 +51,26 @@ class ItemAnimationDataTest {
         wire.getCompoundTag("kinetic_weapon").putInt("delay", 0);
         assertEquals(15, data.kineticWeapon().delay());
         final List<String> mutable = new ArrayList<>(data.tags());
-        final var copy = new ItemAnimationData(null, mutable, null, null);
+        final var copy = new ItemAnimationData(null, mutable, null, null, false);
         mutable.clear();
         assertEquals(data.tags(), copy.tags());
         assertThrows(UnsupportedOperationException.class, () -> copy.tags().clear());
+    }
+
+    @Test
+    void marksOnlyWearablesInNativeArmorSlotsAsArmor() {
+        for (final String slot : List.of("slot.armor.head", "slot.armor.chest", "slot.armor.legs", "slot.armor.feet", "slot.armor.body",
+                "slot.weapon.mainhand", "slot.weapon.offhand", "slot.hotbar")) {
+            final CompoundTag wearable = new CompoundTag();
+            wearable.putString("slot", slot);
+            final CompoundTag components = new CompoundTag();
+            components.put("minecraft:wearable", wearable);
+            final boolean armor = slot.startsWith("slot.armor.");
+            final var data = ItemAnimationData.fromNetworkComponents(components);
+            assertEquals(armor, data.wearableArmor(), slot);
+            assertEquals(armor, data.renderTag().getBoolean("wearable_armor"), slot);
+        }
+        assertFalse(ItemAnimationData.fromNetworkComponents(new CompoundTag()).wearableArmor());
     }
 
     @Test

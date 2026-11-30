@@ -497,7 +497,7 @@ class CustomBlockModelSelectionTest {
     @Test
     void convertsBlockGeometryAndTransformsPhysicalBoundsInBlockUnits() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
-        final CompoundTag components = components("geometry.test", "ruby", "alpha_test");
+        final CompoundTag components = components("geometry.test", "ruby", "alpha_test_single_sided");
         final CompoundTag collision = new CompoundTag();
         final CompoundTag box = new CompoundTag();
         box.putFloat("minX", 0);
@@ -529,6 +529,29 @@ class CustomBlockModelSelectionTest {
         assertFalse(visual.occluding());
         assertParticleTexture(model);
         assertThrows(UnsupportedOperationException.class, () -> visual.collisionBoxes().clear());
+    }
+
+    @Test
+    void scalesQuarterTurnedCubesAlongTheirTurnedAxesAndRejectsShear() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final var geometry = storage.getModels().blockModels().get("geometry.test").getParents().get(0);
+        geometry.getRotation().set(0, 90, 0);
+        final CompoundTag components = components("geometry.test", "ruby", "opaque");
+        final CompoundTag transform = unitScale();
+        transform.putFloat("SX", 0.5F);
+        components.put("minecraft:transformation", transform);
+        final var visual = CustomBlockModel.compile(storage, "test:bench", 1, components);
+        assertNotNull(visual);
+        final JsonObject element = JsonParser.parseString(visual.modelJson()).getAsJsonObject().getAsJsonArray("elements").get(0).getAsJsonObject();
+        // The 16x8x16 cube turned a quarter about Y stays 16 wide along its local X, which now lies on world Z.
+        // World X scaling therefore shrinks its local Z extent to 8.
+        assertEquals(16, element.getAsJsonArray("to").get(0).getAsDouble() - element.getAsJsonArray("from").get(0).getAsDouble(), 1E-6);
+        assertEquals(8, element.getAsJsonArray("to").get(1).getAsDouble() - element.getAsJsonArray("from").get(1).getAsDouble(), 1E-6);
+        assertEquals(8, element.getAsJsonArray("to").get(2).getAsDouble() - element.getAsJsonArray("from").get(2).getAsDouble(), 1E-6);
+        geometry.getRotation().set(0, 30, 0);
+        assertThrows(IllegalArgumentException.class, () -> CustomBlockModel.compile(storage, "test:bench", 1, components));
+        transform.putFloat("SZ", 0.5F);
+        assertNotNull(CustomBlockModel.compile(storage, "test:bench", 1, components));
     }
 
     @Test

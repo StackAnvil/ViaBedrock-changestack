@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -67,16 +68,79 @@ class CustomBlockPlaneGeometryTest {
     }
 
     @Test
-    void leavesSingleSidedOpaqueBlendedAndSolidGeometryUnchanged() {
+    void leavesSingleSidedOpaqueAndBlendedGeometryUnchanged() {
         final ResourcePackStorage plane = storage("[0,10,12]", "\"west\":{\"uv\":[12,2],\"uv_size\":[-8,10]}");
-        for (final String method : List.of("alpha_test_single_sided", "opaque", "blend")) {
-            assertEquals(1, compile(plane, components(method)).getAsJsonArray("elements").get(0).getAsJsonObject().getAsJsonObject("faces").size());
-        }
         final ResourcePackStorage solid = storage("[2,10,12]", "\"west\":{\"uv\":[12,2],\"uv_size\":[-8,10]}");
-        assertEquals(1, compile(solid, components("alpha_test")).getAsJsonArray("elements").get(0).getAsJsonObject().getAsJsonObject("faces").size());
-        final var cube = plane.getModels().blockModels().get("geometry.test").getParents().get(0).getCubes().get(0);
-        cube.setInflate(0.25F);
-        assertEquals(1, compile(plane, components("alpha_test")).getAsJsonArray("elements").get(0).getAsJsonObject().getAsJsonObject("faces").size());
+        for (final String method : List.of("alpha_test_single_sided", "alpha_test_single_sided_to_opaque", "opaque", "blend", "blend_to_opaque")) {
+            for (final ResourcePackStorage storage : List.of(plane, solid)) {
+                final var elements = compile(storage, components(method)).getAsJsonArray("elements");
+                assertEquals(1, elements.size(), method);
+                assertEquals(1, elements.get(0).getAsJsonObject().getAsJsonObject("faces").size(), method);
+            }
+        }
+    }
+
+    @Test
+    void drawsTheInnerSideOfEachDoubleSidedSolidCubeFace() {
+        for (final String method : List.of("alpha_test", "alpha_test_to_opaque", "double_sided")) {
+            for (final Direction direction : Direction.values()) {
+                final int axis = axis(direction);
+                final String name = direction.name().toLowerCase(Locale.ROOT);
+                final ResourcePackStorage storage = storage("[2,10,12]", "\"" + name + "\":{\"uv\":[12,2],\"uv_size\":[-8,10]}");
+                final var elements = compile(storage, components(method)).getAsJsonArray("elements");
+                assertEquals(2, elements.size(), method);
+                final JsonObject solid = elements.get(0).getAsJsonObject();
+                final JsonObject inner = elements.get(1).getAsJsonObject();
+                final JsonObject front = solid.getAsJsonObject("faces").getAsJsonObject(name);
+                final JsonObject back = inner.getAsJsonObject("faces").getAsJsonObject(opposite(direction));
+                assertEquals(1, inner.getAsJsonObject("faces").size());
+                assertEquals(front.get("texture"), back.get("texture"));
+                assertEquals(solid.get("rotation"), inner.get("rotation"));
+                final boolean positive = direction == Direction.EAST || direction == Direction.UP || direction == Direction.SOUTH;
+                final double plane = solid.getAsJsonArray(positive ? "to" : "from").get(axis).getAsDouble();
+                assertEquals(plane, inner.getAsJsonArray("from").get(axis).getAsDouble(), 1E-8);
+                assertEquals(plane, inner.getAsJsonArray("to").get(axis).getAsDouble(), 1E-8);
+                for (int corner = 0; corner < 4; corner++) {
+                    final int corresponding = Math.floorMod((axis == 1 ? 1 : 3) - corner, 4);
+                    assertArrayEquals(uv(front, corner), uv(back, corresponding), 1E-8);
+                }
+            }
+        }
+        final ResourcePackStorage inflated = storage("[0,10,12]", "\"west\":{\"uv\":[12,2],\"uv_size\":[-8,10]}");
+        inflated.getModels().blockModels().get("geometry.test").getParents().get(0).getCubes().get(0).setInflate(0.25F);
+        final var elements = compile(inflated, components("alpha_test")).getAsJsonArray("elements");
+        assertEquals(2, elements.size());
+        assertTrue(elements.get(1).getAsJsonObject().getAsJsonObject("faces").has("east"));
+    }
+
+    @Test
+    void addsBackFacesWithTheDefaultFullBlockTexels() {
+        final ResourcePackStorage storage = storage("[16,16,16]", "\"west\":{\"uv\":[0,0]}");
+        final CompoundTag components = components("double_sided");
+        components.putString("minecraft:geometry", "minecraft:geometry.full_block");
+        final var elements = compile(storage, components).getAsJsonArray("elements");
+        assertEquals(7, elements.size());
+        for (int index = 1; index < elements.size(); index++) {
+            final JsonObject faces = elements.get(index).getAsJsonObject().getAsJsonObject("faces");
+            final String name = faces.keySet().iterator().next();
+            // Java maps the full face to [0,0,16,16]; the inner side reverses U on vertical faces and V on horizontal ones.
+            final String expected = name.equals("up") || name.equals("down") ? "[0,16,16,0]" : "[16,0,0,16]";
+            assertEquals(JsonParser.parseString(expected), faces.getAsJsonObject(name).get("uv"));
+        }
+    }
+
+    @Test
+    void acceptsEveryNativeRenderMethodAndRejectsOthers() {
+        final ResourcePackStorage storage = storage("[2,10,12]", "\"west\":{\"uv\":[12,2],\"uv_size\":[-8,10]}");
+        final var pixels = Map.of("opaque", "opaque", "double_sided", "opaque", "blend", "blend", "blend_to_opaque", "blend",
+                "alpha_test", "alpha_test", "alpha_test_to_opaque", "alpha_test",
+                "alpha_test_single_sided", "alpha_test_single_sided", "alpha_test_single_sided_to_opaque", "alpha_test_single_sided");
+        pixels.forEach((method, expected) -> {
+            final var visual = CustomBlockModel.compile(storage, "test:plant", 1, components(method));
+            assertNotNull(visual, method);
+            assertEquals(expected, visual.textureRenderMethods().get("all"), method);
+        });
+        assertNull(CustomBlockModel.compile(storage, "test:plant", 1, components("alpha_blend")));
     }
 
     @Test

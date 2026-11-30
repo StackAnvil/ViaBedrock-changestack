@@ -458,7 +458,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,
                 ItemDataRewriter.withBedrockItemData(javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA),
                         identifier, new ItemAnimationData(animation.useDurationTicks(), this.registry.tags(bedrockItem),
-                                animation.swingDurationTicks(), animation.kineticWeapon()), nativeStack,
+                                animation.swingDurationTicks(), animation.kineticWeapon(), animation.wearableArmor()), nativeStack,
                         this.registry.airUseProperties(bedrockItem).retainsAirUse(),
                         this.registry.airUseProperties(bedrockItem).releaseOnStop()));
         javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).remove(NativeItemHoverText.RETAINED_TEXT_TAG);

@@ -19,6 +19,7 @@ import java.util.Map;
 public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String, Distance> defaults) {
 
     public static final String CHANNEL = "viabedrock:fog";
+    public static final int VERSION = 3;
     public static final int MAX_LAYERS = 16;
     public static final int MAX_BIOMES = 1024;
     private static final int MAX_SETTINGS = 16;
@@ -26,7 +27,7 @@ public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String
     public static final Type<FogState> TYPE = new Type<>(FogState.class) {
         @Override
         public FogState read(final ByteBuf buffer) {
-            if (Types.VAR_INT.readPrimitive(buffer) != 2) {
+            if (Types.VAR_INT.readPrimitive(buffer) != VERSION) {
                 throw new IllegalArgumentException("Unsupported fog payload version");
             }
             final int count = boundedCount(buffer, MAX_LAYERS);
@@ -51,7 +52,7 @@ public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String
 
         @Override
         public void write(final ByteBuf buffer, final FogState state) {
-            Types.VAR_INT.writePrimitive(buffer, 2);
+            Types.VAR_INT.writePrimitive(buffer, VERSION);
             Types.VAR_INT.writePrimitive(buffer, state.layers.size());
             for (final Layer layer : state.layers) {
                 writeLayer(buffer, layer);
@@ -78,7 +79,13 @@ public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String
             final Map<String, Distance> distances = new LinkedHashMap<>();
             for (int i = 0; i < count; i++) {
                 final String medium = Types.STRING.read(buffer);
-                final Distance distance = new Distance(buffer.readFloat(), buffer.readFloat(), buffer.readInt(), buffer.readBoolean());
+                final float start = buffer.readFloat();
+                final float end = buffer.readFloat();
+                final int color = buffer.readInt();
+                final boolean renderRelative = buffer.readBoolean();
+                final Transition transition = buffer.readBoolean() ? new Transition(new Distance(buffer.readFloat(), buffer.readFloat(),
+                        buffer.readInt(), buffer.readBoolean()), buffer.readFloat(), buffer.readFloat(), buffer.readFloat(), buffer.readFloat()) : null;
+                final Distance distance = new Distance(start, end, color, renderRelative, transition);
                 if (distances.put(medium, distance) != null) {
                     throw new IllegalArgumentException("Duplicate fog medium");
                 }
@@ -92,6 +99,14 @@ public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String
                 Types.STRING.write(buffer, entry.getKey());
                 final Distance distance = entry.getValue();
                 buffer.writeFloat(distance.start).writeFloat(distance.end).writeInt(distance.color).writeBoolean(distance.renderRelative);
+                final Transition transition = distance.transition;
+                buffer.writeBoolean(transition != null);
+                if (transition != null) {
+                    final Distance initial = transition.initial;
+                    buffer.writeFloat(initial.start).writeFloat(initial.end).writeInt(initial.color).writeBoolean(initial.renderRelative);
+                    buffer.writeFloat(transition.minPercent).writeFloat(transition.midSeconds).writeFloat(transition.midPercent)
+                            .writeFloat(transition.maxSeconds);
+                }
             }
         }
 
@@ -143,12 +158,21 @@ public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String
         }
     }
 
-    public record Distance(float start, float end, int color, boolean renderRelative) {
+    /**
+     * A fog setting in blocks, or as a fraction of the render distance. Water settings may carry the timed
+     * {@code transition_fog} that native clients blend from when the camera enters water.
+     */
+    public record Distance(float start, float end, int color, boolean renderRelative, Transition transition) {
         public Distance {
             if (!Float.isFinite(start) || !Float.isFinite(end) || end < 0 || start > end || (color & 0xFF000000) != 0
-                    || (renderRelative ? start < -1 || end > 1 : start < 0)) {
+                    || (renderRelative ? start < -1 || end > 1 : start < 0)
+                    || transition != null && transition.initial.transition != null) {
                 throw new IllegalArgumentException("Invalid fog distance");
             }
+        }
+
+        public Distance(final float start, final float end, final int color, final boolean renderRelative) {
+            this(start, end, color, renderRelative, null);
         }
 
         public float start(final float renderDistance) {
@@ -157,6 +181,18 @@ public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String
 
         public float end(final float renderDistance) {
             return this.renderRelative ? this.end * renderDistance : this.end;
+        }
+    }
+
+    /**
+     * A {@code transition_fog} entry: the initial setting and its timing in seconds and fractions of the full setting.
+     */
+    public record Transition(Distance initial, float minPercent, float midSeconds, float midPercent, float maxSeconds) {
+        public Transition {
+            if (initial == null || !Float.isFinite(minPercent) || !Float.isFinite(midSeconds) || !Float.isFinite(midPercent)
+                    || !Float.isFinite(maxSeconds)) {
+                throw new IllegalArgumentException("Invalid fog transition");
+            }
         }
     }
 

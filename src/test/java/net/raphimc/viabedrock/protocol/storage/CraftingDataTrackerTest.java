@@ -16,6 +16,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
@@ -200,6 +201,16 @@ class CraftingDataTrackerTest {
         assertNotEquals(tracker.displayIdFor(furnace), tracker.displayIdFor(smoker));
         assertNotEquals(tracker.displayIdFor(furnace), tracker.displayIdFor(
                 new CraftingDataStorage(furnace.type(), 9, furnace.recipe(), true)));
+    }
+
+    @Test
+    void onlyNewlyUnlockedRecipesOutsideCreativeWithBothRulesRaiseToasts() {
+        final List<String> ids = List.of("a", "b", "a");
+        assertEquals(Set.of("a", "b"), CraftingDataTracker.recipeToastIds(2, ids, false, true, true));
+        assertEquals(Set.of(), CraftingDataTracker.recipeToastIds(1, ids, false, true, true));
+        assertEquals(Set.of(), CraftingDataTracker.recipeToastIds(2, ids, true, true, true));
+        assertEquals(Set.of(), CraftingDataTracker.recipeToastIds(2, ids, false, false, true));
+        assertEquals(Set.of(), CraftingDataTracker.recipeToastIds(2, ids, false, true, false));
     }
 
     @Test

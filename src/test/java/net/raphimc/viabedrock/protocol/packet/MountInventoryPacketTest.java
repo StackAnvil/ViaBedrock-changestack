@@ -23,6 +23,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -35,6 +36,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 class MountInventoryPacketTest {
 
@@ -114,6 +116,7 @@ class MountInventoryPacketTest {
             this.mule.entityData().put(ActorDataIds.RESERVED_0,
                     new EntityData(0, EntityDataTypesBedrock.LONG, 1L << ActorFlags.CHESTED.getValue()));
             this.storage.put(InventoryTracker.class, this.inventory);
+            this.storage.put(ChunkTracker.class, mock(ChunkTracker.class));
             this.storage.put(EntityTracker.class, new EntityTracker(this.user) {
                 @Override
                 public Entity getEntityByUid(final long uniqueId) {

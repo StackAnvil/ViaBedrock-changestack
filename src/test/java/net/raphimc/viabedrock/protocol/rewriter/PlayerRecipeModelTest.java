@@ -70,6 +70,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.GZIPInputStream;
 
@@ -548,26 +549,26 @@ class PlayerRecipeModelTest {
     }
 
     @Test
-    void lateAcknowledgmentCannotClaimTheReplacementPresentation() throws Exception {
-        final var f = installed(false, false);
-        f.screens.request(new PlayerInventoryScreenRequest(1, true));
-        final var retired = f.state.model();
-        f.screens.request(new PlayerInventoryScreenRequest(1, false));
-        f.screens.request(new PlayerInventoryScreenRequest(2, true));
-        final var replacement = f.state.model();
-        assertNotSame(retired, replacement);
-        assertThrows(IllegalStateException.class, () -> retired.tick(5));
-        f.acknowledge();
-        assertSame(replacement, f.state.model());
-        assertFalse(f.screens.acceptsClicks());
-        assertNull(f.screens.acknowledgedContainer(2));
-        f.context.inventory.inventory().setCurrentContainerClosed(false);
-        f.acknowledge();
-        assertSame(replacement, f.state.model());
-        assertTrue(f.screens.acceptsClicks());
-        f.screens.request(new PlayerInventoryScreenRequest(2, false));
-        assertNull(f.state.model());
-        assertThrows(IllegalStateException.class, () -> replacement.updateQuery("stone"));
+    void firstAnswerAfterAnEarlyCloseOpensTheReplacementPresentation() throws Exception {
+        // A newer opening sends its own open while the earlier one is unanswered.
+        try (var packets = mockStatic(PacketWrapper.class, RETURNS_MOCKS)) {
+            final var f = installed(false, false);
+            f.screens.request(new PlayerInventoryScreenRequest(1, true));
+            final var retired = f.state.model();
+            f.screens.request(new PlayerInventoryScreenRequest(1, false));
+            f.screens.request(new PlayerInventoryScreenRequest(2, true));
+            final var replacement = f.state.model();
+            assertNotSame(retired, replacement);
+            assertThrows(IllegalStateException.class, () -> retired.tick(5));
+            // The first answer cannot be told apart, so it belongs to the replacement.
+            f.acknowledge();
+            assertSame(replacement, f.state.model());
+            assertTrue(f.screens.acceptsClicks());
+            assertNotNull(f.screens.acknowledgedContainer(2));
+            f.screens.request(new PlayerInventoryScreenRequest(2, false));
+            assertNull(f.state.model());
+            assertThrows(IllegalStateException.class, () -> replacement.updateQuery("stone"));
+        }
     }
 
     @Test
@@ -652,49 +653,57 @@ class PlayerRecipeModelTest {
 
     @Test
     void playerAndWorkbenchOpeningsRetainTheLatestQueryAndItsExplicitClear() throws Exception {
-        final var f = installed(false, false);
-        final var inventory = f.context.inventory.inventory();
-        f.screens.request(new PlayerInventoryScreenRequest(1, true));
-        final var player = f.state.model();
-        player.updateQuery("oak planks");
-        final var workbench = new CraftingTableContainer(f.context.items.user(), (byte) 5, null, null);
-        inventory.setCurrentContainer(workbench);
-        final var table = f.state.model();
-        assertNotSame(player, table);
-        assertArrayEquals(NbtUtf8.encode("oak planks"), table.query());
-        table.updateQuery("honey block");
-        f.screens.request(new PlayerInventoryScreenRequest(1, false));
-        inventory.setCurrentContainerClosed(false);
-        f.screens.request(new PlayerInventoryScreenRequest(2, true));
-        final var replacement = f.state.model();
-        assertNotSame(table, replacement);
-        assertArrayEquals(NbtUtf8.encode("honey block"), replacement.query());
-        assertThrows(IllegalStateException.class, () -> table.updateQuery("late edit"));
-        replacement.updateQuery("");
-        f.screens.request(new PlayerInventoryScreenRequest(2, false));
-        f.screens.request(new PlayerInventoryScreenRequest(3, true));
-        assertNotSame(replacement, f.state.model());
-        assertArrayEquals(new byte[0], f.state.model().query());
+        // A newer opening sends its own open while the earlier one is unanswered.
+        try (var packets = mockStatic(PacketWrapper.class, RETURNS_MOCKS)) {
+            final var f = installed(false, false);
+            final var inventory = f.context.inventory.inventory();
+            f.screens.request(new PlayerInventoryScreenRequest(1, true));
+            final var player = f.state.model();
+            player.updateQuery("oak planks");
+            final var workbench = new CraftingTableContainer(f.context.items.user(), (byte) 5, null, null);
+            inventory.setCurrentContainer(workbench);
+            final var table = f.state.model();
+            assertNotSame(player, table);
+            assertArrayEquals(NbtUtf8.encode("oak planks"), table.query());
+            table.updateQuery("honey block");
+            f.screens.request(new PlayerInventoryScreenRequest(1, false));
+            inventory.setCurrentContainerClosed(false);
+            f.screens.request(new PlayerInventoryScreenRequest(2, true));
+            final var replacement = f.state.model();
+            assertNotSame(table, replacement);
+            assertArrayEquals(NbtUtf8.encode("honey block"), replacement.query());
+            assertThrows(IllegalStateException.class, () -> table.updateQuery("late edit"));
+            replacement.updateQuery("");
+            f.screens.request(new PlayerInventoryScreenRequest(2, false));
+            f.screens.request(new PlayerInventoryScreenRequest(3, true));
+            assertNotSame(replacement, f.state.model());
+            assertArrayEquals(new byte[0], f.state.model().query());
+        }
     }
 
     @Test
     void anotherConnectionStartsWithAnEmptyQuery() throws Exception {
-        final var first = installed(false, false);
-        first.screens.request(new PlayerInventoryScreenRequest(1, true));
-        first.state.model().updateQuery("honey block");
-        first.screens.request(new PlayerInventoryScreenRequest(1, false));
-        final var second = installed(false, false);
-        second.screens.request(new PlayerInventoryScreenRequest(1, true));
-        assertArrayEquals(new byte[0], second.state.model().query());
-        first.screens.request(new PlayerInventoryScreenRequest(2, true));
-        assertArrayEquals(NbtUtf8.encode("honey block"), first.state.model().query());
+        // A newer opening sends its own open while the earlier one is unanswered.
+        try (var packets = mockStatic(PacketWrapper.class, RETURNS_MOCKS)) {
+            final var first = installed(false, false);
+            first.screens.request(new PlayerInventoryScreenRequest(1, true));
+            first.state.model().updateQuery("honey block");
+            first.screens.request(new PlayerInventoryScreenRequest(1, false));
+            final var second = installed(false, false);
+            second.screens.request(new PlayerInventoryScreenRequest(1, true));
+            assertArrayEquals(new byte[0], second.state.model().query());
+            first.screens.request(new PlayerInventoryScreenRequest(2, true));
+            assertArrayEquals(NbtUtf8.encode("honey block"), first.state.model().query());
+        }
     }
 
     private static Installed installed(final boolean instabuild, final boolean filtering) throws Exception {
         final var context = context(instabuild, filtering);
         final var user = context.items.user();
         context.inventory.inventory().setCurrentContainerClosed(false);
-        final var screens = spy(new PlayerInventoryScreenTracker(user));
+        // Each key press comes after the native 200 ms inventory key interval.
+        final long[] now = {System.nanoTime()};
+        final var screens = spy(new PlayerInventoryScreenTracker(user, () -> now[0] += TimeUnit.MILLISECONDS.toNanos(200)));
         doReturn(true).when(screens).enabled();
         when(user.get(PlayerInventoryScreenTracker.class)).thenReturn(screens);
         final var options = new InventoryOptionsStorage();

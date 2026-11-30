@@ -78,18 +78,44 @@ public class FogDefinitions {
                 if (value.has("fog_color")) {
                     final int color = Integer.parseInt(value.get("fog_color").getAsString().substring(1), 16);
                     colors.put(entry.getKey(), color);
-                    if (value.has("fog_start") && value.has("fog_end") && value.has("render_distance_type")) {
-                        final String type = value.get("render_distance_type").getAsString();
-                        if (!type.equals("fixed") && !type.equals("render")) {
-                            throw new IllegalArgumentException("Unknown fog distance type: " + type);
-                        }
-                        distances.put(entry.getKey(), new FogState.Distance(value.get("fog_start").getAsFloat(),
-                                value.get("fog_end").getAsFloat(), color, type.equals("render")));
+                    final FogState.Distance setting = distance(value, transition(value.getAsJsonObject("transition_fog")));
+                    if (setting != null) {
+                        distances.put(entry.getKey(), setting);
                     }
                 }
             }
         }
         return new FogDefinition(identifier, colors, distances);
+    }
+
+    private static FogState.Distance distance(final JsonObject value, final FogState.Transition transition) {
+        if (!value.has("fog_color") || !value.has("fog_start") || !value.has("fog_end") || !value.has("render_distance_type")) {
+            return null;
+        }
+        final String type = value.get("render_distance_type").getAsString();
+        if (!type.equals("fixed") && !type.equals("render")) {
+            throw new IllegalArgumentException("Unknown fog distance type: " + type);
+        }
+        final int color = Integer.parseInt(value.get("fog_color").getAsString().substring(1), 16);
+        return new FogState.Distance(value.get("fog_start").getAsFloat(), value.get("fog_end").getAsFloat(), color,
+                type.equals("render"), transition);
+    }
+
+    /**
+     * Reads a {@code transition_fog} entry. An entry without a complete initial setting or timing is ignored, like a
+     * color-only distance setting.
+     */
+    private static FogState.Transition transition(final JsonObject transition) {
+        if (transition == null || !transition.has("init_fog") || !transition.has("min_percent") || !transition.has("mid_seconds")
+                || !transition.has("mid_percent") || !transition.has("max_seconds")) {
+            return null;
+        }
+        final FogState.Distance initial = distance(transition.getAsJsonObject("init_fog"), null);
+        if (initial == null) {
+            return null;
+        }
+        return new FogState.Transition(initial, transition.get("min_percent").getAsFloat(), transition.get("mid_seconds").getAsFloat(),
+                transition.get("mid_percent").getAsFloat(), transition.get("max_seconds").getAsFloat());
     }
 
     public record FogDefinition(String identifier, Map<String, Integer> colors, Map<String, FogState.Distance> distances) {

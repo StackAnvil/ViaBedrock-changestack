@@ -13,6 +13,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenClose;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenReady;
@@ -22,18 +23,29 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
-/** Serializes uncorrelated Bedrock opens and retains retired openings until their acknowledgments arrive. */
+/** Binds uncorrelated Bedrock open answers to the latest opening and retains retired openings until their answers arrive. */
 public final class PlayerInventoryScreenTracker extends StoredObject {
 
     private static final long OPEN_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(5);
-    /** Matches the inventory recovery bound, after which ViaBedrock treats the server as not answering. */
+    /**
+     * Bedrock 1.26.60.5 keeps no pending inventory open. Its request (0x14657d810) sends OpenInventory and then
+     * ignores the inventory key until 0xbebc200 ns have passed.
+     */
+    private static final long OPEN_REPEAT_NANOS = TimeUnit.MILLISECONDS.toNanos(200);
+    /**
+     * Matches the inventory recovery bound. Queued inventory work waits for an open in flight until then.
+     * Native has no such queue, and a newer opening sends its own open without waiting for this bound.
+     */
     private static final long UNANSWERED_OPEN_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
+    private final LongSupplier clock;
     private long latestOpening;
     private boolean requested;
     private long inFlight;
     private long requestedSince;
     private long inFlightSince;
     private long unansweredOpening;
+    private long openSentAt;
+    private boolean openSent;
     private long nativeOpening;
     private long nativeGeneration;
     private InventoryTracker nativeInventory;
@@ -43,7 +55,13 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
     private long readyOpening;
 
     public PlayerInventoryScreenTracker(final UserConnection user) {
+        this(user, System::nanoTime);
+    }
+
+    /** Reads the native inventory key interval and open timeouts from a {@link System#nanoTime()} compatible clock. */
+    public PlayerInventoryScreenTracker(final UserConnection user, final LongSupplier clock) {
         super(user);
+        this.clock = clock;
     }
 
     public boolean enabled() {
@@ -100,7 +118,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
         if (request.open()) {
             if (request.opening() <= this.latestOpening) {
                 if (deferred && this.deferred && this.requested && request.opening() == this.latestOpening
-                        && this.inFlight == this.latestOpening) {
+                        && this.inFlight == this.latestOpening && this.acceptsInventoryKey()) {
                     this.sendOpen();
                 }
                 return;
@@ -119,7 +137,11 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
                 this.retire();
                 return;
             }
-            this.requestedSince = System.nanoTime();
+            if (!(this.inventory().getCurrentContainer() instanceof InventoryContainer) && !this.acceptsInventoryKey()) {
+                this.retire();
+                return;
+            }
+            this.requestedSince = this.clock.getAsLong();
             final var presentation = this.user().get(NativePlayerRecipeState.class);
             if (presentation != null) {
                 presentation.openPlayer(this.latestOpening);
@@ -223,7 +245,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
 
     public void tick(final long now) {
         if (this.inFlight != 0 && now - this.inFlightSince >= UNANSWERED_OPEN_TIMEOUT_NANOS) {
-            // The server ignored the open. Let later screens send their own, and close a late answer as temporary.
+            // The server ignored the open. Stop holding queued work, and close a late answer as temporary.
             this.unansweredOpening = this.inFlight;
             this.inFlight = 0;
         }
@@ -253,7 +275,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
             this.requests().closeTemporaryInventoryIfIdle();
             return;
         }
-        if (!this.requested || this.inFlight != 0 || inventory.getPendingCloseContainer() != null) {
+        if (!this.requested || this.inFlight == this.latestOpening || inventory.getPendingCloseContainer() != null) {
             return;
         }
         if (!this.enabled() || this.requests().isRecovering()) {
@@ -274,16 +296,23 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
             this.ready();
             return;
         }
-        final boolean send = this.requests().beginInventoryOpen();
+        // An earlier open that got no answer does not hold back a newer one. Whichever answer arrives first opens it.
+        final boolean send = this.inFlight != 0 || this.requests().beginInventoryOpen();
         this.inFlight = this.latestOpening;
-        this.inFlightSince = System.nanoTime();
+        this.inFlightSince = this.clock.getAsLong();
         if (!send) {
             return;
         }
         this.sendOpen();
     }
 
+    private boolean acceptsInventoryKey() {
+        return !this.openSent || this.clock.getAsLong() - this.openSentAt >= OPEN_REPEAT_NANOS;
+    }
+
     private void sendOpen() {
+        this.openSent = true;
+        this.openSentAt = this.clock.getAsLong();
         final var packet = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user());
         packet.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.OpenInventory.getValue());
         packet.write(BedrockTypes.UNSIGNED_VAR_LONG, this.user().get(EntityTracker.class).getClientPlayer().runtimeId());

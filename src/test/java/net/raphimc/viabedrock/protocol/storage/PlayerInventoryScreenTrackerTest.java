@@ -77,6 +77,9 @@ class PlayerInventoryScreenTrackerTest {
             assertTrue(f.readyScreens().isEmpty());
             assertEquals(1, f.opens());
             f.screens.request(new PlayerInventoryScreenRequest(1, true), true);
+            assertEquals(1, f.opens());
+            f.now += TimeUnit.MILLISECONDS.toNanos(200);
+            f.screens.request(new PlayerInventoryScreenRequest(1, true), true);
             assertEquals(2, f.opens());
             assertTrue(f.readyScreens().isEmpty());
             f.acknowledge();
@@ -132,17 +135,11 @@ class PlayerInventoryScreenTrackerTest {
     }
 
     @Test
-    void retiresAnEarlyCloseBeforeOpeningTheNewScreen() throws Exception {
+    void anEarlyCloseLetsTheNextOpeningClaimTheFirstAnswer() throws Exception {
         try (var f = new Fixture()) {
             f.request(1, true);
             f.request(1, false);
             f.request(2, true);
-            assertEquals(1, f.opens());
-            assertFalse(f.screens.acceptsClicks());
-            f.acknowledge();
-            assertNotNull(f.inventory.getPendingCloseContainer());
-            assertEquals(1, f.opens());
-            f.inventory.setCurrentContainerClosed(false);
             assertEquals(2, f.opens());
             f.acknowledge();
             f.request(1, false);
@@ -193,17 +190,31 @@ class PlayerInventoryScreenTrackerTest {
     }
 
     @Test
-    void timeoutRetainsTheUncorrelatedAcknowledgmentTombstone() throws Exception {
+    void aNewerOpeningSendsItsOwnOpenWhileAnEarlierOneIsUnanswered() throws Exception {
         try (var f = new Fixture()) {
             f.request(1, true);
             f.screens.tick(System.nanoTime() + TimeUnit.SECONDS.toNanos(6));
             assertEquals(List.of(1L), f.closedScreens());
             f.request(2, true);
-            assertEquals(1, f.opens());
-            f.acknowledge();
-            f.inventory.setCurrentContainerClosed(false);
             assertEquals(2, f.opens());
+            // The first answer cannot be told apart, so it opens the newer screen.
             f.acknowledge();
+            assertTrue(f.screens.acceptsClicks());
+        }
+    }
+
+    @Test
+    void inventoryKeyWithinTheNativeIntervalAfterAnOpenSendsNothing() throws Exception {
+        try (var f = new Fixture()) {
+            f.request(1, true);
+            f.screens.tick(System.nanoTime() + TimeUnit.SECONDS.toNanos(6));
+            // The next key press comes 199 ms after the open.
+            f.now -= TimeUnit.MILLISECONDS.toNanos(51);
+            f.request(2, true);
+            assertEquals(List.of(1L, 2L), f.closedScreens());
+            assertEquals(1, f.opens());
+            f.request(3, true);
+            assertEquals(2, f.opens());
         }
     }
 
@@ -340,10 +351,9 @@ class PlayerInventoryScreenTrackerTest {
             when(f.user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
             f.screens.refreshCapability();
             f.request(2, true);
-            assertEquals(1, f.opens());
-            f.acknowledge();
-            f.inventory.setCurrentContainerClosed(false);
             assertEquals(2, f.opens());
+            f.acknowledge();
+            assertTrue(f.screens.acceptsClicks());
         }
     }
 
@@ -355,6 +365,7 @@ class PlayerInventoryScreenTrackerTest {
         private final PlayerInventoryScreenTracker screens;
         private final List<PacketWrapper> sent = new ArrayList<>();
         private final MockedStatic<PacketWrapper> packets = mockStatic(PacketWrapper.class);
+        private long now = System.nanoTime();
 
         private Fixture() throws Exception {
             when(this.user.get(any())).thenAnswer(call -> this.storage.get(call.getArgument(0)));
@@ -364,7 +375,7 @@ class PlayerInventoryScreenTrackerTest {
             this.storage.put(ChannelStorage.class, channels);
             this.inventory = new InventoryTracker(this.user);
             this.requests = spy(new InventoryRequestTracker(this.user));
-            this.screens = new PlayerInventoryScreenTracker(this.user);
+            this.screens = new PlayerInventoryScreenTracker(this.user, () -> this.now);
             this.storage.put(InventoryTracker.class, this.inventory);
             this.storage.put(InventoryRequestTracker.class, this.requests);
             this.storage.put(PlayerInventoryScreenTracker.class, this.screens);
@@ -388,6 +399,8 @@ class PlayerInventoryScreenTrackerTest {
         }
 
         private void request(final long opening, final boolean open) {
+            // Each key press comes after the native 200 ms inventory key interval unless a test says otherwise.
+            this.now += TimeUnit.MILLISECONDS.toNanos(250);
             this.screens.request(new PlayerInventoryScreenRequest(opening, open));
         }
 
