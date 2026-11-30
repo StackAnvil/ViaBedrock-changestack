@@ -661,6 +661,50 @@ public final class CraftingDataTracker extends StoredObject {
         return type == 2 && !creative && recipesUnlock && showRecipeMessages ? Set.copyOf(ids) : Set.of();
     }
 
+    /**
+     * Returns the Java item of each entry in the native recipe toast for newly unlocked recipe ids. The
+     * UnlockedRecipes handler (0x146ba2d6e) only looks the ids up among crafting_table recipes, takes each recipe's
+     * first result, and skips a result item already listed in the same update.
+     */
+    public List<String> recipeToastItems(final List<String> ids) {
+        final ItemRewriter rewriter = this.user().get(ItemRewriter.class);
+        final List<String> items = new ArrayList<>();
+        for (final BedrockItem result : recipeToastResults(this.recipes, ids)) {
+            final Item item = rewriter.javaItem(result);
+            final String identifier = item.isEmpty() ? null : BedrockProtocol.MAPPINGS.getJavaItems().inverse().get(item.identifier());
+            if (identifier != null) {
+                items.add(identifier);
+            }
+        }
+        return items;
+    }
+
+    static List<BedrockItem> recipeToastResults(final List<CraftingDataStorage> recipes, final List<String> ids) {
+        final Map<String, BedrockItem> results = new HashMap<>();
+        for (final CraftingDataStorage data : recipes) {
+            if (!"crafting_table".equals(data.recipe().getRecipeTag())) {
+                continue;
+            }
+            final List<BedrockItem> outputs = switch (data.recipe()) {
+                case ShapedRecipe shaped -> shaped.getResults();
+                case ShapelessRecipe shapeless -> shapeless.getResults();
+                default -> List.of();
+            };
+            if (!outputs.isEmpty()) {
+                results.putIfAbsent(data.recipe().getUniqueId(), outputs.get(0));
+            }
+        }
+        final Set<Long> listed = new HashSet<>();
+        final List<BedrockItem> entries = new ArrayList<>();
+        for (final String id : ids) {
+            final BedrockItem result = results.get(id);
+            if (result != null && listed.add((long) result.identifier() << 16 | result.data() & 0xFFFF)) {
+                entries.add(result);
+            }
+        }
+        return entries;
+    }
+
     public void sendJavaUpdateRecipes(final UserConnection user) {
         this.sendJavaUpdateRecipes(user, Set.of());
     }

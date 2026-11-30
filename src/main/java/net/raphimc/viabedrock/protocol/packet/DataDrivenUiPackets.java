@@ -5,8 +5,11 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.NumberTag;
+import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -27,7 +30,9 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.input.TextInput;
 import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import net.raphimc.viabedrock.api.model.DataDrivenScreenMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -35,6 +40,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.DataDrivenScreenClosedReason;
 import net.raphimc.viabedrock.protocol.model.DataStoreAction;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.DataDrivenUiStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -43,7 +49,8 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 /**
  * Data-driven UI (DDUI) screens and their data stores. A server shows a screen by identifier, and the client resolves
  * that identifier to a {@code ddui/root} definition from its packs. The definition binds controls to data store paths.
- * The Java presentation reuses the dialog path of server forms; the screen stays open after an action button.
+ * The Java presentation reuses the dialog path of server forms; the screen stays open after an action button. A frontend
+ * that registers {@link DataDrivenScreenMessage#CHANNEL} draws the screen itself and reports each edit as it happens.
  */
 public final class DataDrivenUiPackets {
 
@@ -117,7 +124,13 @@ public final class DataDrivenUiPackets {
         if (payload == null || screen == null || screen.presented() == null || !id.equals(screen.responseIdentifier())) {
             return true;
         }
-        final var elements = screen.presented().elements();
+        if (payload.contains(DataDrivenScreenMessage.EDIT)) {
+            if (screen.nativeFrontend()) {
+                handleEdit(user, storage, screen, payload);
+            }
+            return true;
+        }
+        final var elements = screen.presented().controls();
         for (int index = 0; index < elements.size(); index++) {
             final String key = "e" + index;
             if (!payload.contains(key)) {
@@ -174,6 +187,94 @@ public final class DataDrivenUiPackets {
         return true;
     }
 
+    /**
+     * Applies one frontend edit. Like the native OreUI setters, a change is stored locally and reported at once with its
+     * path update count, and a press adds 1.0 to the action's number. Only bindings of the shown form are accepted.
+     */
+    private static void handleEdit(final UserConnection user, final DataDrivenUiStorage storage, final DataDrivenUiStorage.Screen screen,
+                                   final CompoundTag payload) {
+        if (!(payload.get(DataDrivenScreenMessage.EDIT) instanceof NumberTag edit) || !screen.acknowledge(edit.asLong())) {
+            return;
+        }
+        final DataDrivenScreenUi.Form form = screen.presented();
+        final DataDrivenScreenUi.Binding binding = new DataDrivenScreenUi.Binding(payload.getString("store", ""),
+                payload.getString("property", ""), payload.getString("path", ""));
+        switch (payload.getString(DataDrivenScreenMessage.OPERATION, "")) {
+            case DataDrivenScreenMessage.SET -> {
+                final Object value = value(payload.get("value"));
+                if (value == null || !accepts(form.controls(), binding, value)) {
+                    return;
+                }
+                set(user, binding, value);
+            }
+            case DataDrivenScreenMessage.PRESS -> {
+                final Boolean closes = action(form, binding);
+                if (closes == null) {
+                    return;
+                }
+                final Object current = storage.get(binding.dataStore(), binding.property(), binding.path());
+                set(user, binding, (current instanceof Number number ? number.doubleValue() : 0D) + 1D);
+                if (closes) {
+                    close(user, DataDrivenScreenClosedReason.ClientCanceled);
+                    return;
+                }
+            }
+            case DataDrivenScreenMessage.CLOSE -> {
+                close(user, DataDrivenScreenClosedReason.ClientCanceled);
+                return;
+            }
+            default -> {
+                return;
+            }
+        }
+        present(user, false);
+    }
+
+    private static Object value(final Tag tag) {
+        return switch (tag) {
+            case StringTag string -> string.getValue();
+            case ByteTag bool -> bool.asByte() != 0;
+            case NumberTag number when Double.isFinite(number.asDouble()) -> number.asDouble();
+            case null, default -> null;
+        };
+    }
+
+    /** OreUI text fields hold at most 5000 characters. */
+    private static boolean accepts(final List<DataDrivenScreenUi.Element> controls, final DataDrivenScreenUi.Binding binding,
+                                   final Object value) {
+        for (final DataDrivenScreenUi.Element element : controls) {
+            final boolean match = switch (element) {
+                case DataDrivenScreenUi.Toggle toggle -> !toggle.disabled() && binding.equals(toggle.binding()) && value instanceof Boolean;
+                case DataDrivenScreenUi.Slider slider -> !slider.disabled() && binding.equals(slider.binding()) && value instanceof Double;
+                case DataDrivenScreenUi.Dropdown dropdown -> !dropdown.disabled() && binding.equals(dropdown.binding())
+                        && value instanceof Double;
+                case DataDrivenScreenUi.TextField field -> !field.disabled() && binding.equals(field.binding())
+                        && value instanceof String text && text.length() <= 5000;
+                default -> false;
+            };
+            if (match) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Returns whether a pressed binding closes the screen, or null when the shown form has no such action. */
+    private static Boolean action(final DataDrivenScreenUi.Form form, final DataDrivenScreenUi.Binding binding) {
+        if (binding.equals(form.close())) {
+            return true;
+        }
+        for (final DataDrivenScreenUi.Element element : form.controls()) {
+            if (element instanceof DataDrivenScreenUi.Button button && !button.disabled() && binding.equals(button.action())) {
+                return button.closes();
+            }
+            if (element instanceof DataDrivenScreenUi.Image image && image.clickable() && binding.equals(image.action())) {
+                return false;
+            }
+        }
+        return null;
+    }
+
     private static int parseIndex(final String value) {
         try {
             return Integer.parseInt(value);
@@ -197,7 +298,11 @@ public final class DataDrivenUiPackets {
         if (screen == null) {
             return;
         }
-        PacketWrapper.create(ClientboundPackets26_3.CLEAR_DIALOG, user).send(BedrockProtocol.class);
+        if (screen.nativeFrontend()) {
+            sendNative(user, new DataDrivenScreenMessage(screen.sequence(), screen.acknowledged(), null));
+        } else {
+            PacketWrapper.create(ClientboundPackets26_3.CLEAR_DIALOG, user).send(BedrockProtocol.class);
+        }
         sendClosed(user, screen.formId(), reason);
     }
 
@@ -228,10 +333,23 @@ public final class DataDrivenUiPackets {
             return;
         }
         screen.present(form);
+        final ChannelStorage channels = user.get(ChannelStorage.class);
+        if (channels != null && channels.hasChannel(DataDrivenScreenMessage.CHANNEL)) {
+            screen.nativeFrontend(true);
+            sendNative(user, new DataDrivenScreenMessage(screen.sequence(), screen.acknowledged(), form));
+            return;
+        }
         final Dialog dialog = dialog(user, screen.responseIdentifier(), form, resources.getTexts().get("gui.close"));
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.SHOW_DIALOG, user);
         packet.write(Types.TRUSTED_COMPOUND_TAG_HOLDER, Holder.of((CompoundTag) DialogSerializer.V1_21_6.getDirectCodec()
                 .serialize(NbtConverter_v1_21_5.INSTANCE, dialog).get()));
+        packet.send(BedrockProtocol.class);
+    }
+
+    private static void sendNative(final UserConnection user, final DataDrivenScreenMessage message) {
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        packet.write(Types.STRING, DataDrivenScreenMessage.CHANNEL);
+        packet.write(DataDrivenScreenMessage.TYPE, message);
         packet.send(BedrockProtocol.class);
     }
 
@@ -244,7 +362,7 @@ public final class DataDrivenUiPackets {
                 AfterAction.WAIT_FOR_RESPONSE, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
                 new ActionButton(TextUtil.stringToTextComponent(closeLabel), InventoryPackets.DIALOG_BUTTON_WIDTH,
                         new CustomAllAction(response, exit)), 1);
-        final var elements = form.elements();
+        final var elements = form.controls();
         for (int index = 0; index < elements.size(); index++) {
             final String key = "e" + index;
             switch (elements.get(index)) {

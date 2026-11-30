@@ -204,6 +204,27 @@ class CraftingDataTrackerTest {
     }
 
     @Test
+    void recipeToastListsEachNewCraftingTableResultOnceInUnlockOrder() {
+        final List<CraftingDataStorage> recipes = List.of(
+                toastRecipe("planks", "crafting_table", new BedrockItem(5, (short) 1, (byte) 4)),
+                toastRecipe("planks_alt", "crafting_table", new BedrockItem(5, (short) 1, (byte) 4)),
+                toastRecipe("planks_other", "crafting_table", new BedrockItem(5, (short) 2, (byte) 4)),
+                toastRecipe("cooked", "furnace", new BedrockItem(9)),
+                toastRecipe("stick", "crafting_table", new BedrockItem(280)));
+
+        final List<BedrockItem> entries = CraftingDataTracker.recipeToastResults(recipes,
+                List.of("stick", "cooked", "planks", "unknown", "planks_alt", "planks_other"));
+
+        assertEquals(List.of(280, 5, 5), entries.stream().map(BedrockItem::identifier).toList());
+        assertEquals(List.of((short) 0, (short) 1, (short) 2), entries.stream().map(BedrockItem::data).toList());
+    }
+
+    private static CraftingDataStorage toastRecipe(final String id, final String tag, final BedrockItem result) {
+        return new CraftingDataStorage(RecipeType.SHAPELESS, 1, new ShapelessRecipe(id, UUID.randomUUID(), tag, 0,
+                List.of(new ItemDescriptor.ItemNameDescriptor("test:input", 0)), List.of(result)), false);
+    }
+
+    @Test
     void onlyNewlyUnlockedRecipesOutsideCreativeWithBothRulesRaiseToasts() {
         final List<String> ids = List.of("a", "b", "a");
         assertEquals(Set.of("a", "b"), CraftingDataTracker.recipeToastIds(2, ids, false, true, true));

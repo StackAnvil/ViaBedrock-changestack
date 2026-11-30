@@ -14,6 +14,8 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.PrimitiveShape;
+import net.raphimc.viabedrock.api.model.PrimitiveShapeGeometry;
+import net.raphimc.viabedrock.api.model.PrimitiveShapesMessage;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ScriptModuleMinecraft_ScriptPrimitiveShapeType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -60,8 +62,27 @@ class PrimitiveShapeTrackerTest {
         assertNull(text.text().backgroundColor());
         assertTrue(text.visibleIn(1));
         assertEquals(ScriptModuleMinecraft_ScriptPrimitiveShapeType.Box, shapes.get(2).type());
+        assertEquals(new PrimitiveShape.Box(new Position3f(1F, 1F, 1F)), shapes.get(2).data());
         assertEquals(ScriptModuleMinecraft_ScriptPrimitiveShapeType.Arrow, shapes.get(3).type());
         assertNull(shapes.get(3).text());
+        assertEquals(new PrimitiveShape.Arrow(new Position3f(-6F, -57F, 8F), 1F, .5F, (short) 4), shapes.get(3).data());
+    }
+
+    @Test
+    void sendsLineShapesAtTheirLocationWithWhiteAsTheMissingColor() {
+        final PrimitiveShape box = new PrimitiveShape(7L, ScriptModuleMinecraft_ScriptPrimitiveShapeType.Box, new Position3f(1F, 2F, 3F),
+                null, null, null, -1F, null, null, null, new PrimitiveShape.Box(new Position3f(2F, 2F, 2F)));
+        final float[] lines = PrimitiveShapeGeometry.lines(box);
+        final PrimitiveShapesMessage.Shape shape = PrimitiveShapeTracker.lineMessage(7L, box, -1, lines);
+
+        assertEquals(0xFFFFFFFF, shape.argb());
+        assertEquals(0F, shape.maxRenderDistance(), "a negative distance means no extra limit");
+        final ByteBuf buffer = Unpooled.buffer();
+        PrimitiveShapesMessage.TYPE.write(buffer, new PrimitiveShapesMessage(false, new long[]{3L}, List.of(shape)));
+        final PrimitiveShapesMessage read = PrimitiveShapesMessage.TYPE.read(buffer);
+        assertArrayEquals(new long[]{3L}, read.removed());
+        assertEquals(3D, read.shown().get(0).z());
+        assertArrayEquals(lines, read.shown().get(0).lines());
     }
 
     @Test

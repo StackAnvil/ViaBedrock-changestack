@@ -26,6 +26,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.FormText;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
 import net.raphimc.viabedrock.api.model.ServerSettingsFormMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
@@ -998,7 +999,17 @@ public final class InventoryPackets {
                             GameTypeRewriter.isCreativeMode(player.gameType(), wrapper.user().get(GameSessionStorage.class).getLevelGameType()),
                             Boolean.TRUE.equals(rules.getGameRule("recipesUnlock")), Boolean.TRUE.equals(rules.getGameRule("showRecipeMessages")));
                     tracker.updateUnlockedRecipes(type, ids);
-                    tracker.sendJavaUpdateRecipes(wrapper.user(), toastIds);
+                    if (!toastIds.isEmpty() && ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.CHANNEL) != 0) {
+                        // A native UI frontend shows the native recipe toast instead of Java's.
+                        final List<String> items = tracker.recipeToastItems(ids);
+                        if (!items.isEmpty()) {
+                            HudPackets.presentToast(wrapper.user(), wrapper.user().get(NativeToastQueue.class)
+                                    .add(new NativeToastQueue.RecipeUnlock(items)));
+                        }
+                        tracker.sendJavaUpdateRecipes(wrapper.user());
+                    } else {
+                        tracker.sendJavaUpdateRecipes(wrapper.user(), toastIds);
+                    }
                     NativeCookingUiState.sendUpdate(wrapper.user());
                 });
         protocol.registerClientbound(

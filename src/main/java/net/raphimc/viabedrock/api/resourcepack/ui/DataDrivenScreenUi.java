@@ -32,7 +32,7 @@ public final class DataDrivenScreenUi {
     public static final String ROOT = "ddui/root/";
     private static final int MAX_DEPTH = 64;
     private static final int MAX_ELEMENTS = 512;
-    private static final Set<String> CONTAINERS = Set.of("Form.Panel", "Form.ScrollView", "Form.HorizontalStack", "Panel");
+    private static final Set<String> CONTAINERS = Set.of("Panel");
     private static final Set<String> OPERATIONS = Set.of("getString", "getBoolean", "getNumber", "getObjectArray", "getObject",
             "setString", "setBoolean", "setNumber", "action", "closeAction");
 
@@ -88,7 +88,7 @@ public final class DataDrivenScreenUi {
         for (final JsonElement node : markup) {
             evaluation.node(node, "$", 0);
         }
-        return new Form(evaluation.title, List.copyOf(evaluation.elements), evaluation.close);
+        return new Form(evaluation.title, List.copyOf(evaluation.root), evaluation.close, evaluation.colorMode);
     }
 
     public interface Values {
@@ -99,13 +99,45 @@ public final class DataDrivenScreenUi {
     public record Binding(String dataStore, String property, String path) {
     }
 
-    public record Form(String title, List<Element> elements, Binding close) {
+    /**
+     * The evaluated screen. {@code colorMode} is the Form.Panel theme class, empty for the default theme. Rows and scroll
+     * views keep their children so a native frontend can lay them out; {@link #controls()} lists them in reading order.
+     */
+    public record Form(String title, List<Element> elements, Binding close, String colorMode) {
+
+        public Form(final String title, final List<Element> elements, final Binding close) {
+            this(title, elements, close, "");
+        }
+
+        /** Every element in reading order, with rows and scroll views replaced by their children. */
+        public List<Element> controls() {
+            final List<Element> controls = new ArrayList<>();
+            flatten(this.elements, controls);
+            return controls;
+        }
+
+        private static void flatten(final List<Element> elements, final List<Element> controls) {
+            for (final Element element : elements) {
+                switch (element) {
+                    case Row row -> flatten(row.children(), controls);
+                    case Scroll scroll -> flatten(scroll.children(), controls);
+                    default -> controls.add(element);
+                }
+            }
+        }
+
     }
 
-    public sealed interface Element permits Text, Divider, Spacing, Button, Toggle, Slider, Dropdown, TextField {
+    public sealed interface Element permits Text, Divider, Spacing, Button, Toggle, Slider, Dropdown, TextField, Image, Row, Scroll {
     }
 
-    public record Text(String text, boolean header) implements Element {
+    /** {@code styleId} selects a theme class for this text only. */
+    public record Text(String text, boolean header, String styleId) implements Element {
+
+        public Text(final String text, final boolean header) {
+            this(text, header, "");
+        }
+
     }
 
     public record Divider() implements Element {
@@ -114,14 +146,31 @@ public final class DataDrivenScreenUi {
     public record Spacing() implements Element {
     }
 
-    public record Button(String label, String tooltip, Binding action, boolean closes, boolean disabled) implements Element {
+    /**
+     * OreUI draws {@code imageSrc} only when the definition also names a non-empty {@code imagePack}. A horizontal button
+     * shares its row with its neighbors.
+     */
+    public record Button(String label, String tooltip, Binding action, boolean closes, boolean disabled, String imageSrc,
+                         String imagePack, boolean horizontal) implements Element {
+
+        public Button(final String label, final String tooltip, final Binding action, final boolean closes, final boolean disabled) {
+            this(label, tooltip, action, closes, disabled, "", "", false);
+        }
+
     }
 
     public record Toggle(String label, String description, Binding binding, boolean value, boolean disabled) implements Element {
     }
 
+    /** {@code fixedFormatDigits} is negative when the value text uses JavaScript number formatting. */
     public record Slider(String label, String description, Binding binding, double value, double min, double max, double step,
-                         boolean disabled) implements Element {
+                         boolean disabled, int fixedFormatDigits) implements Element {
+
+        public Slider(final String label, final String description, final Binding binding, final double value, final double min,
+                      final double max, final double step, final boolean disabled) {
+            this(label, description, binding, value, min, max, step, disabled, -1);
+        }
+
     }
 
     public record Dropdown(String label, String description, Binding binding, double value, List<Option> options,
@@ -134,6 +183,21 @@ public final class DataDrivenScreenUi {
     public record TextField(String label, String description, Binding binding, String value, boolean disabled) implements Element {
     }
 
+    /**
+     * Form.Image. A width in (0, 1] is a fraction of the row; other widths fill it. A click presses {@code action} only
+     * while the image is clickable.
+     */
+    public record Image(String src, String pack, double width, String tooltip, Binding action, boolean clickable) implements Element {
+    }
+
+    /** Form.HorizontalStack: children share one centered row. */
+    public record Row(List<Element> children) implements Element {
+    }
+
+    /** Form.ScrollView: children scroll inside the panel. */
+    public record Scroll(List<Element> children) implements Element {
+    }
+
     private record Reference(String dataStore, String property, String path, String operation) {
     }
 
@@ -142,8 +206,11 @@ public final class DataDrivenScreenUi {
         private final Long instanceId;
         private final Values values;
         private final UnaryOperator<String> text;
-        private final List<Element> elements = new ArrayList<>();
+        private final List<Element> root = new ArrayList<>();
+        private List<Element> elements = this.root;
+        private int count;
         private String title = "";
+        private String colorMode = "";
         private Binding close;
 
         private Evaluation(final Long instanceId, final Values values, final UnaryOperator<String> text) {
@@ -153,7 +220,7 @@ public final class DataDrivenScreenUi {
         }
 
         private void node(final JsonElement element, final String context, final int depth) {
-            if (depth > MAX_DEPTH || this.elements.size() >= MAX_ELEMENTS || !element.isJsonObject()) {
+            if (depth > MAX_DEPTH || this.count >= MAX_ELEMENTS || !element.isJsonObject()) {
                 return;
             }
             final JsonObject node = element.getAsJsonObject();
@@ -182,31 +249,46 @@ public final class DataDrivenScreenUi {
                 case "Form.Text" -> {
                     final String value = this.string(attribs, "text", context);
                     final boolean header = "header".equals(this.value(attribs, "type", context));
-                    if (header && this.title.isEmpty() && this.elements.isEmpty()) {
+                    if (header && this.title.isEmpty() && this.root.isEmpty() && this.elements == this.root) {
                         this.title = value;
                     } else {
-                        this.elements.add(new Text(value, header));
+                        this.add(new Text(value, header, this.raw(attribs, "styleId", context)));
                     }
                 }
                 case "Form.CloseButton" -> this.close = this.binding(attribs, "onClick", context);
-                case "Form.Spacing", "Panel.Spacing" -> this.elements.add(new Spacing());
-                case "Form.Divider" -> this.elements.add(new Divider());
+                case "Form.Panel" -> {
+                    if (this.colorMode.isEmpty()) {
+                        this.colorMode = this.raw(attribs, "colorMode", context);
+                    }
+                    this.children(children, context, depth);
+                }
+                case "Form.ScrollView" -> this.add(new Scroll(this.nested(children, context, depth)));
+                case "Form.HorizontalStack" -> this.add(new Row(this.nested(children, context, depth)));
+                case "Form.Spacing", "Panel.Spacing" -> this.add(new Spacing());
+                case "Form.Divider" -> this.add(new Divider());
                 case "Form.Button" -> {
                     final Reference action = this.reference(attribs, "onClick", context);
-                    this.elements.add(new Button(this.string(attribs, "label", context), this.string(attribs, "tooltip", context),
+                    this.add(new Button(this.string(attribs, "label", context), this.string(attribs, "tooltip", context),
                             action == null ? null : new Binding(action.dataStore(), action.property(), action.path()),
-                            action != null && action.operation().equals("closeAction"), truth(this.value(attribs, "disabled", context))));
+                            action != null && action.operation().equals("closeAction"), truth(this.value(attribs, "disabled", context)),
+                            this.raw(attribs, "imageSrc", context), this.raw(attribs, "imagePackId", context),
+                            "horizontal".equals(this.value(attribs, "type", context))));
                 }
-                case "Form.Switch" -> this.elements.add(new Toggle(this.string(attribs, "title", context),
+                case "Form.Image" -> this.add(new Image(this.raw(attribs, "src", context), this.raw(attribs, "pack", context),
+                        number(this.value(attribs, "width", context), 0), this.string(attribs, "tooltip", context),
+                        this.binding(attribs, "onClick", context), truth(this.value(attribs, "clickable", context))));
+                case "Form.Switch" -> this.add(new Toggle(this.string(attribs, "title", context),
                         this.string(attribs, "description", context), this.binding(attribs, "onChange", context),
                         truth(this.value(attribs, "value", context)), truth(this.value(attribs, "disabled", context))));
                 case "Form.Slider" -> {
                     // OreUI defaults a missing range to 0..100 and a missing or zero step to 1.
                     final double step = number(this.value(attribs, "step", context), 1);
-                    this.elements.add(new Slider(this.string(attribs, "title", context), this.string(attribs, "description", context),
+                    final Object digits = this.value(attribs, "fixedFormatDigits", context);
+                    this.add(new Slider(this.string(attribs, "title", context), this.string(attribs, "description", context),
                             this.binding(attribs, "onChange", context), number(this.value(attribs, "value", context), 0),
                             number(this.value(attribs, "minValue", context), 0), number(this.value(attribs, "maxValue", context), 100),
-                            step == 0 ? 1 : step, truth(this.value(attribs, "disabled", context))));
+                            step == 0 ? 1 : step, truth(this.value(attribs, "disabled", context)),
+                            digits instanceof Number number ? (int) Math.clamp(number.doubleValue(), 0, 100) : -1));
                 }
                 case "Form.Dropdown" -> {
                     final List<Option> options = new ArrayList<>();
@@ -218,11 +300,11 @@ public final class DataDrivenScreenUi {
                             }
                         }
                     }
-                    this.elements.add(new Dropdown(this.string(attribs, "label", context), this.string(attribs, "description", context),
+                    this.add(new Dropdown(this.string(attribs, "label", context), this.string(attribs, "description", context),
                             this.binding(attribs, "onChange", context), number(this.value(attribs, "value", context), 0),
                             List.copyOf(options), truth(this.value(attribs, "disabled", context))));
                 }
-                case "Form.TextField" -> this.elements.add(new TextField(this.string(attribs, "label", context),
+                case "Form.TextField" -> this.add(new TextField(this.string(attribs, "label", context),
                         this.string(attribs, "description", context), this.binding(attribs, "onChange", context),
                         this.string(attribs, "value", context), truth(this.value(attribs, "disabled", context))));
                 default -> {
@@ -231,6 +313,23 @@ public final class DataDrivenScreenUi {
                     }
                 }
             }
+        }
+
+        private void add(final Element element) {
+            this.elements.add(element);
+            this.count++;
+        }
+
+        private List<Element> nested(final JsonArray children, final String context, final int depth) {
+            final List<Element> parent = this.elements;
+            final List<Element> nested = new ArrayList<>();
+            this.elements = nested;
+            try {
+                this.children(children, context, depth);
+            } finally {
+                this.elements = parent;
+            }
+            return List.copyOf(nested);
         }
 
         private void children(final JsonArray children, final String context, final int depth) {
@@ -278,6 +377,11 @@ public final class DataDrivenScreenUi {
                 return null;
             }
             return this.values.get(reference.dataStore(), reference.property(), reference.path());
+        }
+
+        /** An untranslated string attribute, such as an image path, pack identifier or theme class. */
+        private String raw(final JsonObject attribs, final String name, final String context) {
+            return this.value(attribs, name, context) instanceof String value ? value : "";
         }
 
         private String string(final JsonObject attribs, final String name, final String context) {

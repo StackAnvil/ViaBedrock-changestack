@@ -22,6 +22,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.raphimc.viabedrock.api.model.DataDrivenScreenMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -58,7 +59,7 @@ class DataDrivenUiPacketsTest {
     void anActionReportsChangedInputsThenIncrementsItsButtonAndKeepsTheScreenOpen() {
         final Fixture fixture = new Fixture();
         fixture.show("minecraft:custom_form", 4, 7L);
-        final var elements = fixture.storage.screen().presented().elements();
+        final var elements = fixture.storage.screen().presented().controls();
         final int slider = index(elements, DataDrivenScreenUi.Slider.class);
         final int button = index(elements, DataDrivenScreenUi.Button.class);
         final CompoundTag payload = new CompoundTag();
@@ -90,6 +91,68 @@ class DataDrivenUiPacketsTest {
         assertEquals(List.of("343:04000000" + name("clientcanceled"), "343:06000000" + name("programmaticcloseall")),
                 fixture.serverbound);
         assertEquals(List.of("SHOW_DIALOG", "CLEAR_DIALOG", "SHOW_DIALOG", "CLEAR_DIALOG"), fixture.clientbound);
+    }
+
+    @Test
+    void nativeFrontendReportsEachEditAtOnceAndKeepsTheScreenOpenUntilClosePress() {
+        final Fixture fixture = new Fixture();
+        fixture.user.get(ChannelStorage.class).addChannels(List.of(DataDrivenScreenMessage.CHANNEL));
+        fixture.show("minecraft:custom_form", 4, 7L);
+        final DataDrivenScreenUi.Binding volume = new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_7", "layout[0].value");
+        fixture.respond(edit(1, DataDrivenScreenMessage.SET, volume, 5D));
+        fixture.respond(edit(2, DataDrivenScreenMessage.SET, volume, 6D));
+        // A repeated edit number and a path the form does not bind are ignored.
+        fixture.respond(edit(2, DataDrivenScreenMessage.SET, volume, 9D));
+        fixture.respond(edit(3, DataDrivenScreenMessage.SET, new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_7",
+                "title"), "Changed"));
+        fixture.respond(edit(4, DataDrivenScreenMessage.PRESS, new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_7",
+                "closeButton.onClick"), null));
+
+        assertEquals(List.of(
+                "332:" + update("layout[0].value", "00" + HexFormat.of().formatHex(doubleLe(5)), 1),
+                "332:" + update("layout[0].value", "00" + HexFormat.of().formatHex(doubleLe(6)), 2),
+                "332:" + update("closeButton.onClick", "00" + HexFormat.of().formatHex(doubleLe(1)), 1),
+                "343:04000000" + name("clientcanceled")), fixture.serverbound);
+        assertNull(fixture.storage.screen());
+        // The frontend receives the screen, each edit's result with its acknowledgement, then the close.
+        assertEquals(List.of(0L, 1L, 2L, 4L), fixture.messages.stream().map(DataDrivenScreenMessage::acknowledged).toList());
+        assertEquals(6D, fixture.messages.get(2).form().controls().stream().filter(DataDrivenScreenUi.Slider.class::isInstance)
+                .map(DataDrivenScreenUi.Slider.class::cast).findFirst().orElseThrow().value());
+        assertNull(fixture.messages.getLast().form());
+        assertTrue(fixture.clientbound.stream().noneMatch(type -> type.endsWith("DIALOG")));
+    }
+
+    @Test
+    void theNativeScreenMessageKeepsRowsScrollViewsAndImages() {
+        final var form = new DataDrivenScreenUi.Form("Title", List.of(new DataDrivenScreenUi.Scroll(List.of(
+                new DataDrivenScreenUi.Text("Body", false, "minecraft:quiet"),
+                new DataDrivenScreenUi.Image("textures/ui/a", "pack", 0.25, "Tip", null, false),
+                new DataDrivenScreenUi.Row(List.of(new DataDrivenScreenUi.Button("Go", "", new DataDrivenScreenUi.Binding("s", "p", "go"),
+                        false, false, "textures/ui/b", "pack", true))),
+                new DataDrivenScreenUi.Slider("Level", "", new DataDrivenScreenUi.Binding("s", "p", "level"), 2, 0, 4, 0.5, false, 1)))),
+                new DataDrivenScreenUi.Binding("s", "p", "close"), "modalForm");
+        final var buffer = Unpooled.buffer();
+        try {
+            DataDrivenScreenMessage.TYPE.write(buffer, new DataDrivenScreenMessage(3, 8, form));
+            assertEquals(new DataDrivenScreenMessage(3, 8, form), DataDrivenScreenMessage.TYPE.read(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    private static CompoundTag edit(final long number, final String operation, final DataDrivenScreenUi.Binding binding, final Object value) {
+        final CompoundTag payload = new CompoundTag();
+        payload.putLong(DataDrivenScreenMessage.EDIT, number);
+        payload.putString(DataDrivenScreenMessage.OPERATION, operation);
+        payload.putString("store", binding.dataStore());
+        payload.putString("property", binding.property());
+        payload.putString("path", binding.path());
+        if (value instanceof Double decimal) {
+            payload.putDouble("value", decimal);
+        } else if (value instanceof String text) {
+            payload.putString("value", text);
+        }
+        return payload;
     }
 
     private static int index(final List<DataDrivenScreenUi.Element> elements, final Class<?> type) {
@@ -127,6 +190,7 @@ class DataDrivenUiPacketsTest {
         private final DataDrivenUiStorage storage = new DataDrivenUiStorage();
         private final List<String> serverbound = new ArrayList<>();
         private final List<String> clientbound = new ArrayList<>();
+        private final List<DataDrivenScreenMessage> messages = new ArrayList<>();
         private final UserConnection user = mock(UserConnection.class);
 
         private Fixture() {
@@ -203,6 +267,17 @@ class DataDrivenUiPacketsTest {
                     }).when(packet).sendToServer(BedrockProtocol.class);
                     doAnswer(send -> {
                         this.clientbound.add(((ClientboundPackets26_3) type).name());
+                        if (type == ClientboundPackets26_3.CUSTOM_PAYLOAD) {
+                            final var buffer = Unpooled.buffer();
+                            try {
+                                packet.writeToBuffer(buffer);
+                                Types.VAR_INT.readPrimitive(buffer);
+                                assertEquals(DataDrivenScreenMessage.CHANNEL, Types.STRING.read(buffer));
+                                this.messages.add(DataDrivenScreenMessage.TYPE.read(buffer));
+                            } finally {
+                                buffer.release();
+                            }
+                        }
                         return null;
                     }).when(packet).send(BedrockProtocol.class);
                     return packet;

@@ -22,6 +22,7 @@ class DataDrivenScreenUiTest {
         final DataDrivenUiStorage values = new DataDrivenUiStorage();
         values.apply(new DataStoreAction.Change("minecraft", "custom_form_data_7", 1, Map.of(
                 "title", "Settings",
+                "style_id", "modalForm",
                 "closeButton", Map.of("visible", false, "onClick", 0D),
                 "layout", List.of(
                         Map.of("visible", true, "slider_visible", true, "label", "Volume", "value", 3D,
@@ -29,13 +30,21 @@ class DataDrivenScreenUiTest {
                         Map.of("visible", false, "button_visible", true, "label", "Hidden"),
                         Map.of("visible", true, "button_visible", true, "label", "Apply", "onClick", 0D),
                         Map.of("visible", true, "row_visible", true, "layout", List.of(
-                                Map.of("visible", true, "label", "Left", "onClick", 0D)))))));
+                                Map.of("visible", true, "label", "Left", "onClick", 0D, "image_src", "textures/ui/left",
+                                        "image_pack_id", "pack"))),
+                        Map.of("visible", true, "image_visible", true, "image_src", "textures/ui/banner", "image_pack", "pack",
+                                "image_width", 0.5D, "image_clickable", true, "image_onClick", 0D)))));
         final var form = DataDrivenScreenUi.of(List.of())
                 .resolve("minecraft:custom_form", 7L, values::get, UnaryOperator.identity());
 
         assertEquals("Settings", form.title());
+        assertEquals("modalForm", form.colorMode());
         assertEquals(new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_7", "closeButton.onClick"), form.close());
-        final var controls = form.elements().stream()
+        // The scroll view and the button row keep their children for a native frontend.
+        final var scroll = (DataDrivenScreenUi.Scroll) form.elements().stream()
+                .filter(DataDrivenScreenUi.Scroll.class::isInstance).findFirst().orElseThrow();
+        assertInstanceOf(DataDrivenScreenUi.Row.class, scroll.children().get(2));
+        final var controls = form.controls().stream()
                 .filter(element -> !(element instanceof DataDrivenScreenUi.Spacing)).toList();
         assertEquals(List.of(
                 new DataDrivenScreenUi.Slider("Volume", "", new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_7",
@@ -43,7 +52,9 @@ class DataDrivenScreenUiTest {
                 new DataDrivenScreenUi.Button("Apply", "", new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_7",
                         "layout[2].onClick"), false, false),
                 new DataDrivenScreenUi.Button("Left", "", new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_7",
-                        "layout[3].layout[0].onClick"), false, false)), controls);
+                        "layout[3].layout[0].onClick"), false, false, "textures/ui/left", "pack", true),
+                new DataDrivenScreenUi.Image("textures/ui/banner", "pack", 0.5, "", new DataDrivenScreenUi.Binding("minecraft",
+                        "custom_form_data_7", "layout[4].image_onClick"), true)), controls);
     }
 
     @Test

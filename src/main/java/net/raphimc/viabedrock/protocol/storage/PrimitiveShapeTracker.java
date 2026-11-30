@@ -17,12 +17,15 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectMap;
+import com.viaversion.viaversion.libs.fastutil.longs.LongArrayList;
 import com.viaversion.viaversion.libs.mcstructs.text.Style;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.TextFormatting;
 import com.viaversion.viaversion.libs.mcstructs.text.components.StringComponent;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.api.model.PrimitiveShape;
+import net.raphimc.viabedrock.api.model.PrimitiveShapeGeometry;
+import net.raphimc.viabedrock.api.model.PrimitiveShapesMessage;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -37,7 +40,8 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Shows script debug text shapes as Java text displays. Other shape types have no Java counterpart and are ignored.
+ * Shows script debug text shapes as Java text displays. Other shape types become native line lists for a client
+ * that registers {@link PrimitiveShapesMessage#CHANNEL}; without it they stay hidden.
  */
 public class PrimitiveShapeTracker extends StoredObject {
 
@@ -52,6 +56,10 @@ public class PrimitiveShapeTracker extends StoredObject {
     private static final int FULL_BRIGHTNESS = 15 << 4 | 15 << 20;
 
     private final Long2ObjectMap<ShownText> texts = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectMap<LineShape> lineShapes = new Long2ObjectOpenHashMap<>();
+    private final LongArrayList removedLines = new LongArrayList();
+    private final List<PrimitiveShapesMessage.Shape> shownLines = new ArrayList<>();
+    private boolean clearLines;
 
     public PrimitiveShapeTracker(final UserConnection user) {
         super(user);
@@ -59,6 +67,7 @@ public class PrimitiveShapeTracker extends StoredObject {
 
     public void apply(final List<PrimitiveShape> shapes) {
         for (PrimitiveShape shape : shapes) {
+            this.applyLines(shape);
             if (shape.removal() || shape.type() != ScriptModuleMinecraft_ScriptPrimitiveShapeType.Text || shape.text() == null) {
                 final ShownText removed = this.texts.remove(shape.networkId());
                 if (removed != null) {
@@ -71,14 +80,84 @@ public class PrimitiveShapeTracker extends StoredObject {
             final boolean moved = shown.shape == null || !shown.shape.location().equals(shape.location())
                     || !Objects.equals(shown.shape.attachedEntity(), shape.attachedEntity());
             shown.shape = shape;
-            shown.expiresAt = shape.timeLeft() != null && shape.timeLeft() > 0F
-                    ? System.nanoTime() + (long) (shape.timeLeft() * TimeUnit.SECONDS.toNanos(1))
-                    : Long.MAX_VALUE;
+            shown.expiresAt = expiry(shape);
             if (shown.javaId != -1 && moved) {
                 this.despawn(shown);
             }
             this.refresh(shown, true);
         }
+        this.sendLines();
+    }
+
+    private void applyLines(final PrimitiveShape shape) {
+        final boolean lines = !shape.removal() && shape.type() != ScriptModuleMinecraft_ScriptPrimitiveShapeType.Text && shape.data() != null;
+        if (!lines) {
+            final LineShape removed = this.lineShapes.remove(shape.networkId());
+            if (removed != null && removed.sent) {
+                this.removedLines.add(shape.networkId());
+            }
+            return;
+        }
+        final LineShape lineShape = this.lineShapes.computeIfAbsent(shape.networkId(), id -> new LineShape());
+        lineShape.shape = shape;
+        lineShape.lines = PrimitiveShapeGeometry.lines(shape);
+        lineShape.expiresAt = expiry(shape);
+        lineShape.sent = false;
+        this.refreshLines(shape.networkId(), lineShape);
+    }
+
+    /** Sends the shape when it becomes visible and withdraws it when it stops being visible. */
+    private void refreshLines(final long id, final LineShape lineShape) {
+        final ChannelStorage channels = this.user().get(ChannelStorage.class);
+        final EntityTracker entityTracker = this.user().get(EntityTracker.class);
+        final ChunkTracker chunkTracker = this.user().get(ChunkTracker.class);
+        final PrimitiveShape shape = lineShape.shape;
+        Entity attached = null;
+        boolean visible = channels != null && channels.hasChannel(PrimitiveShapesMessage.CHANNEL)
+                && entityTracker != null && chunkTracker != null && shape.visibleIn(chunkTracker.getDimension().ordinal());
+        if (visible && shape.attachedEntity() != null) {
+            attached = entityTracker.getEntityByUid(shape.attachedEntity());
+            visible = attached != null;
+        }
+        final int attachedJavaId = attached == null ? -1 : attached.javaId();
+        if (visible && (!lineShape.sent || lineShape.attachedJavaId != attachedJavaId)) {
+            lineShape.sent = true;
+            lineShape.attachedJavaId = attachedJavaId;
+            this.shownLines.add(lineMessage(id, shape, attachedJavaId, lineShape.lines));
+        } else if (!visible && lineShape.sent) {
+            lineShape.sent = false;
+            this.removedLines.add(id);
+        }
+    }
+
+    static PrimitiveShapesMessage.Shape lineMessage(final long id, final PrimitiveShape shape, final int attachedJavaId, final float[] lines) {
+        final Position3f location = shape.location() == null ? new Position3f(0F, 0F, 0F) : shape.location();
+        // Native fills a missing color with white; the line material ignores alpha.
+        final int color = shape.color() == null ? 0xFFFFFFFF : shape.color();
+        final float maxRenderDistance = shape.maxRenderDistance() != null && shape.maxRenderDistance() > 0F ? shape.maxRenderDistance() : 0F;
+        return new PrimitiveShapesMessage.Shape(id, attachedJavaId, location.x(), location.y(), location.z(), color, maxRenderDistance, lines);
+    }
+
+    private void sendLines() {
+        if (!this.clearLines && this.removedLines.isEmpty() && this.shownLines.isEmpty()) {
+            return;
+        }
+        final ChannelStorage channels = this.user().get(ChannelStorage.class);
+        if (channels != null && channels.hasChannel(PrimitiveShapesMessage.CHANNEL)) {
+            final PacketWrapper message = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+            message.write(Types.STRING, PrimitiveShapesMessage.CHANNEL);
+            message.write(PrimitiveShapesMessage.TYPE, new PrimitiveShapesMessage(this.clearLines, this.removedLines.toLongArray(), this.shownLines));
+            message.send(BedrockProtocol.class);
+        }
+        this.clearLines = false;
+        this.removedLines.clear();
+        this.shownLines.clear();
+    }
+
+    private static long expiry(final PrimitiveShape shape) {
+        return shape.timeLeft() != null && shape.timeLeft() > 0F
+                ? System.nanoTime() + (long) (shape.timeLeft() * TimeUnit.SECONDS.toNanos(1))
+                : Long.MAX_VALUE;
     }
 
     public void tick() {
@@ -93,6 +172,19 @@ public class PrimitiveShapeTracker extends StoredObject {
                 this.refresh(shown, false);
             }
         }
+        final var lineIterator = this.lineShapes.long2ObjectEntrySet().iterator();
+        while (lineIterator.hasNext()) {
+            final var entry = lineIterator.next();
+            if (now >= entry.getValue().expiresAt) {
+                lineIterator.remove();
+                if (entry.getValue().sent) {
+                    this.removedLines.add(entry.getLongKey());
+                }
+            } else {
+                this.refreshLines(entry.getLongKey(), entry.getValue());
+            }
+        }
+        this.sendLines();
     }
 
     /** Removes the text entities before a dimension change. The next tick spawns the texts of the new dimension. */
@@ -100,6 +192,13 @@ public class PrimitiveShapeTracker extends StoredObject {
         for (ShownText shown : this.texts.values()) {
             this.despawn(shown);
         }
+        for (LineShape lineShape : this.lineShapes.values()) {
+            lineShape.sent = false;
+        }
+        this.clearLines = true;
+        this.removedLines.clear();
+        this.shownLines.clear();
+        this.sendLines();
     }
 
     private void refresh(final ShownText shown, final boolean changed) {
@@ -244,6 +343,16 @@ public class PrimitiveShapeTracker extends StoredObject {
         removeEntities.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{shown.javaId}); // entity ids
         removeEntities.send(BedrockProtocol.class);
         shown.javaId = -1;
+    }
+
+    private static final class LineShape {
+
+        private PrimitiveShape shape;
+        private float[] lines;
+        private long expiresAt;
+        private boolean sent;
+        private int attachedJavaId = -1;
+
     }
 
     private static final class ShownText {

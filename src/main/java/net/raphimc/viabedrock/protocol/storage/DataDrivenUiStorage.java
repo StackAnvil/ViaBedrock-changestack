@@ -70,7 +70,8 @@ public final class DataDrivenUiStorage implements StorableObject {
     }
 
     public Screen open(final String screenId, final long formId, final Long dataInstanceId) {
-        return this.screen = new Screen(screenId, formId, dataInstanceId, "viabedrock:ddui/" + ++this.sequence);
+        final int sequence = (int) (++this.sequence & Integer.MAX_VALUE);
+        return this.screen = new Screen(screenId, formId, dataInstanceId, sequence, "viabedrock:ddui/" + sequence);
     }
 
     public Screen screen() {
@@ -155,14 +156,46 @@ public final class DataDrivenUiStorage implements StorableObject {
         private final String screenId;
         private final long formId;
         private final Long dataInstanceId;
+        private final int sequence;
         private final String responseIdentifier;
         private DataDrivenScreenUi.Form presented;
+        private boolean nativeFrontend;
+        private long acknowledged;
 
-        private Screen(final String screenId, final long formId, final Long dataInstanceId, final String responseIdentifier) {
+        private Screen(final String screenId, final long formId, final Long dataInstanceId, final int sequence,
+                       final String responseIdentifier) {
             this.screenId = screenId;
             this.formId = formId;
             this.dataInstanceId = dataInstanceId;
+            this.sequence = sequence;
             this.responseIdentifier = responseIdentifier;
+        }
+
+        public int sequence() {
+            return this.sequence;
+        }
+
+        /** True when a frontend draws this screen itself instead of a Java dialog. */
+        public boolean nativeFrontend() {
+            return this.nativeFrontend;
+        }
+
+        public void nativeFrontend(final boolean nativeFrontend) {
+            this.nativeFrontend = nativeFrontend;
+        }
+
+        /** The last frontend edit applied to the data stores. */
+        public long acknowledged() {
+            return this.acknowledged;
+        }
+
+        /** Returns false for an edit that is not newer than the last one. */
+        public boolean acknowledge(final long edit) {
+            if (edit <= this.acknowledged) {
+                return false;
+            }
+            this.acknowledged = edit;
+            return true;
         }
 
         public String screenId() {
