@@ -1,0 +1,149 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.api.util;
+
+import org.junit.jupiter.api.Test;
+import org.redlance.mocha.parser.ast.Expression;
+import org.redlance.mocha.runtime.Scope;
+import org.redlance.mocha.runtime.value.ArrayValue;
+import org.redlance.mocha.runtime.value.Function;
+import org.redlance.mocha.runtime.value.MutableObjectBinding;
+import org.redlance.mocha.runtime.value.NumberValue;
+import org.redlance.mocha.runtime.value.ObjectProperty;
+import org.redlance.mocha.runtime.value.StringValue;
+import org.redlance.mocha.runtime.value.Value;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+
+/** The compiled closures must produce the interpreter's results and side effects for every lowered form. */
+class MoLangCompiledEvaluationTest {
+
+    private static final List<String> SOURCES = List.of(
+        "1 + 2 * 3 - 4 / 8",
+        "10 / 0",
+        "v.a = 5; v.b = v.a * 2; return v.b + 1;",
+        "v.a = 2; return v.a > 1 && v.b < 3 || v.missing;",
+        "!v.a; -v.a; return !(v.a <= 1) ? -v.a : v.a >= 2;",
+        "v.zero ? 1 : (v.a ? 2 : 3)",
+        "v.unset ?? 7",
+        "v.deep.chain.value ?? 3",
+        "(v.deep.chain.value ?? v.a) + (q.answer(2, 3) ?? 1)",
+        "t.i = 0; loop(10, { t.i = t.i + 1; t.i > 5 ? break; }); return t.i;",
+        "loop(3, { v.n = (v.n ?? 0) + 1; continue; v.never = 1; }); return v.n;",
+        "v.k = 0; loop(20000, { v.k = v.k + 1; }); return v.k;",
+        "t.sum = 0; for_each(t.entry, array.numbers, { t.sum = t.sum + t.entry; t.entry > 2 ? break; }); return t.sum;",
+        "array.numbers[q.answer(1, 1)] + array.numbers[-3] + array.numbers[17]",
+        "q.answer(4, 5) * q.flag + q.name.length",
+        "q.name == 'steve' ? 1 : 0; return 'abc' == 'abc';",
+        "v.text = 'abc'; return v.text != 'abd';",
+        "math.sin(90) + math.clamp(v.a, 0, 3) + math.pi",
+        "return (v.result = 4);",
+        "return (t.x = 3);",
+        "t.x = 1; t.x = t.x + 1; return t.x;",
+        "c.owner.value + context.owner.value * 2",
+        "this * 2 + 1",
+        "v.a ? { v.r = 1; v.s = 2; } : { v.r = 3; }; return v.r + (v.s ?? 0);",
+        "v.zero ? { v.r = 1; } : { v.r = 3; v.q = 4; }; return v.r + v.q;",
+        "{ v.scoped = 9; }; return v.scoped;",
+        "v.zero ? { return 5; } : { v.after = 1; }; return 2;",
+        "v.fn = q.answer; return v.fn;",
+        "q.missing_query(1) + q.answer()",
+        "v.a = v.a * 1.5; v.a = v.a - 0.25; return v.a;"
+    );
+
+    @Test
+    void compiledClosuresMatchTheInterpreterForLoweredForms() throws Exception {
+        for (final String source : SOURCES) {
+            final List<Expression> lowered = MoLangEngine.parse(source);
+            assertNotSame(ArrayList.class, lowered.getClass(), source);
+            final Scope compiledScope = scope();
+            final Scope interpretedScope = scope();
+            final var compiled = MoLangEngine.createReusableEvaluation(compiledScope);
+            final var interpreted = MoLangEngine.createReusableEvaluation(interpretedScope);
+            // Evaluate twice so stores from the first run feed the second.
+            for (int run = 0; run < 2; run++) {
+                final String expected = outcome(() -> interpreted.eval(new ArrayList<>(lowered), 1.5F));
+                final String actual = outcome(() -> compiled.eval(lowered, 1.5F));
+                assertEquals(expected, actual, source + " (run " + run + ")");
+                assertEquals(variables(interpretedScope), variables(compiledScope), source + " variables (run " + run + ")");
+            }
+        }
+    }
+
+    private static String outcome(final Evaluation evaluation) {
+        try {
+            return describe(evaluation.run());
+        } catch (final Exception failure) {
+            return failure.getClass().getName();
+        }
+    }
+
+    private static String describe(final Value value) {
+        if (value instanceof NumberValue number) {
+            return "number " + number.value();
+        }
+        if (value instanceof StringValue string) {
+            return "string " + string.value();
+        }
+        if (value instanceof ArrayValue array) {
+            return "array " + array.values().length;
+        }
+        if (value instanceof Function<?>) {
+            return "function";
+        }
+        return value == null ? "null" : value.getClass().getSimpleName();
+    }
+
+    private static Map<String, String> variables(final Scope scope) {
+        final Map<String, String> result = new TreeMap<>();
+        if (scope.get("variable") instanceof MutableObjectBinding variables) {
+            for (final Map.Entry<String, ObjectProperty> entry : variables.entries().entrySet()) {
+                result.put(entry.getKey(), describe(entry.getValue().value()));
+            }
+        }
+        return result;
+    }
+
+    private static Scope scope() {
+        final Scope scope = Scope.create();
+        final MutableObjectBinding variables = new MutableObjectBinding();
+        variables.set("a", NumberValue.of(2));
+        variables.set("zero", NumberValue.zero());
+        scope.set("variable", variables);
+        scope.set("v", variables);
+        final MutableObjectBinding query = new MutableObjectBinding();
+        query.set("answer", (Function<Object>) (_, arguments) -> {
+            final float first = arguments.next().eval().getAsNumber();
+            final float second = arguments.next().eval().getAsNumber();
+            return NumberValue.of(first * 10 + second);
+        });
+        query.set("flag", NumberValue.one());
+        query.set("name", StringValue.of("steve"));
+        scope.set("query", query);
+        scope.set("q", query);
+        final MutableObjectBinding arrays = new MutableObjectBinding();
+        arrays.set("numbers", ArrayValue.of(new Value[]{NumberValue.of(1), NumberValue.of(2), NumberValue.of(3), NumberValue.of(4)}));
+        scope.set("array", arrays);
+        final MutableObjectBinding owner = new MutableObjectBinding();
+        owner.set("value", NumberValue.of(6));
+        final MutableObjectBinding context = new MutableObjectBinding();
+        context.set("owner", owner);
+        scope.set("context", context);
+        scope.set("c", context);
+        return scope;
+    }
+
+    private interface Evaluation {
+        Value run() throws Exception;
+    }
+
+}

@@ -105,7 +105,7 @@ public final class MoLangEngine {
                     throw failure;
                 }
                 try {
-                    compiled = List.copyOf(parse(source));
+                    compiled = parse(source);
                 } catch (final IOException invalid) {
                     this.failures.put(source, invalid);
                     throw invalid;
@@ -181,7 +181,13 @@ public final class MoLangEngine {
      * Read-only evaluation bindings over a caller scope. Copying the caller scope for every expression made
      * per-frame actor evaluation allocate and rehash every top-level binding, so group-owned names live here.
      */
-    private static final class Layer implements Scope {
+    static final class Layer implements Scope {
+
+        static final int BASE = 0;
+        static final int FUNCTION = 1;
+        static final int TEMP = 2;
+        static final int MATH = 3;
+        static final int THIS = 4;
 
         private final Scope base;
         private final Map<String, ObjectProperty> functions;
@@ -207,6 +213,33 @@ public final class MoLangEngine {
         public ObjectProperty getProperty(final String name) {
             final ObjectProperty local = this.local(name);
             return local != null ? local : this.base.getProperty(name);
+        }
+
+        /** Resolves a name classified by {@link #kind} with the same precedence as {@link #getProperty}. */
+        Value lookup(final int kind, final String name) {
+            final ObjectProperty local = switch (kind) {
+                case FUNCTION -> this.functions.get(name);
+                case TEMP -> this.temp();
+                case MATH -> this.math;
+                case THIS -> this.current;
+                default -> null;
+            };
+            final ObjectProperty property = local != null ? local : this.base.getProperty(name);
+            return property == null ? Value.nil() : property.value();
+        }
+
+        /** The local binding a name selects, decided once for compiled identifiers. */
+        static int kind(final String name) {
+            if (!name.isEmpty() && name.charAt(0) == '\0') {
+                return FUNCTION;
+            } else if (name.equalsIgnoreCase("t") || name.equalsIgnoreCase("temp")) {
+                return TEMP;
+            } else if (name.equalsIgnoreCase("math")) {
+                return MATH;
+            } else if (name.equalsIgnoreCase("this")) {
+                return THIS;
+            }
+            return BASE;
         }
 
         private ObjectProperty local(final String name) {

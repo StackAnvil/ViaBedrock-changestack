@@ -27,14 +27,17 @@ import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.NumberValue;
 import org.redlance.mocha.runtime.value.ObjectProperty;
 import org.redlance.mocha.runtime.value.ObjectValue;
+import org.redlance.mocha.runtime.value.StringValue;
 import org.redlance.mocha.runtime.value.Value;
 
 import java.io.IOException;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.RandomAccess;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
@@ -56,6 +59,17 @@ final class MoLangControlFlow {
     private static final Set<String> RANDOM_MATH = Set.of("random", "random_integer", "die_roll", "die_roll_integer");
     private static final ObjectValue CONSTANT_MATH = MoLangMath.extend((ObjectValue) MolangInterpreter.standard().scope().get("math"));
     private static final int LOOP_LIMIT = 16384;
+    private static final Function.Argument EMPTY_ARGUMENT = new Function.Argument() {
+        @Override
+        public Expression expression() {
+            return null;
+        }
+
+        @Override
+        public Value eval() {
+            return NumberValue.zero();
+        }
+    };
     private int remaining = LOOP_LIMIT;
 
     MoLangControlFlow() {
@@ -63,9 +77,9 @@ final class MoLangControlFlow {
 
     static List<Expression> lower(final List<Expression> expressions) throws IOException {
         if (expressions.size() == 1 && constantNumber(expressions.getFirst(), 0)) {
-            return List.of(quiet(expressions.getFirst()));
+            return new Lowered(List.of(quiet(expressions.getFirst())));
         }
-        return lower(expressions, 0);
+        return new Lowered(lower(expressions, 0));
     }
 
     private static List<Expression> lower(final List<Expression> expressions, final int depth) throws IOException {
@@ -339,10 +353,17 @@ final class MoLangControlFlow {
     /** Runs one expression list with a fresh loop budget. The scope must already expose {@link #functions}. */
     Value evaluate(final Scope scope, final List<Expression> expressions, final Result result) {
         this.remaining = LOOP_LIMIT;
-        final ExpressionInterpreter<Void> evaluator = new ExpressionInterpreter<>(null, scope);
-        evaluator.warnOnReflectiveFunctionUsage(false);
         Value value = NumberValue.zero();
         try {
+            if (expressions instanceof Lowered lowered) {
+                final Frame frame = new Frame(scope, this, result);
+                for (final Node node : lowered.compiled()) {
+                    value = node.eval(frame);
+                }
+                return value;
+            }
+            final ExpressionInterpreter<Void> evaluator = new ExpressionInterpreter<>(null, scope);
+            evaluator.warnOnReflectiveFunctionUsage(false);
             for (final Expression expression : expressions) {
                 value = expression.visit(evaluator);
             }
@@ -379,6 +400,467 @@ final class MoLangControlFlow {
                 default -> throw signal;
             };
         }
+    }
+
+    private static Node[] compileAll(final List<Expression> expressions) {
+        final Node[] nodes = new Node[expressions.size()];
+        for (int index = 0; index < nodes.length; index++) {
+            nodes[index] = compile(expressions.get(index));
+        }
+        return nodes;
+    }
+
+    private static Node interpreted(final Expression expression) {
+        return frame -> frame.eval(expression);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Node compile(final Expression expression) {
+        return switch (expression) {
+            case FloatExpression number -> {
+                final Value value = NumberValue.of(number.value());
+                yield _ -> value;
+            }
+            case StringExpression string -> {
+                final Value value = StringValue.of(string.value());
+                yield _ -> value;
+            }
+            case IdentifierExpression identifier -> {
+                final String name = identifier.name();
+                final int kind = MoLangEngine.Layer.kind(name);
+                yield frame -> frame.layer != null ? frame.layer.lookup(kind, name) : frame.scope.get(name);
+            }
+            case AccessExpression access -> {
+                final Node object = compile(access.object());
+                final String property = access.property();
+                yield frame -> object.eval(frame) instanceof ObjectValue value ? value.get(property) : NumberValue.zero();
+            }
+            case ArrayAccessExpression array -> {
+                final Node values = compile(array.array());
+                final Node index = compile(array.index());
+                yield frame -> {
+                    final Value source = values.eval(frame);
+                    final Value position = index.eval(frame);
+                    if (!(source instanceof ArrayValue list)) {
+                        return Value.nil();
+                    }
+                    final Value[] items = list.values();
+                    return items[Math.max(0, (int) position.getAsNumber()) % items.length];
+                };
+            }
+            case UnaryExpression unary -> {
+                final Node value = compile(unary.expression());
+                yield switch (unary.op()) {
+                    case LOGICAL_NEGATION -> frame -> Value.of(!value.eval(frame).getAsBoolean());
+                    case ARITHMETICAL_NEGATION -> frame -> NumberValue.of(-value.eval(frame).getAsNumber());
+                    default -> interpreted(expression);
+                };
+            }
+            case TernaryConditionalExpression ternary -> {
+                final Node condition = compile(ternary.condition());
+                final Node whenTrue = compile(ternary.trueExpression());
+                final Node whenFalse = compile(ternary.falseExpression());
+                final boolean trueBlock = ternary.trueExpression() instanceof ExecutionScopeExpression;
+                final boolean falseBlock = ternary.falseExpression() instanceof ExecutionScopeExpression;
+                yield frame -> {
+                    final boolean test = condition.eval(frame).getAsBoolean();
+                    final Value value = (test ? whenTrue : whenFalse).eval(frame);
+                    return (test ? trueBlock : falseBlock) && value instanceof Function<?> block
+                        ? Value.of(((Function<Object>) block).evaluate(frame)) : value;
+                };
+            }
+            case ExecutionScopeExpression scope -> {
+                final List<Expression> sources = scope.expressions();
+                final Node[] statements = compileAll(sources);
+                final Function<Object> block = (context, _) -> {
+                    for (int index = 0; index < statements.length; index++) {
+                        if (context instanceof Frame frame) {
+                            statements[index].eval(frame);
+                        } else {
+                            context.eval(sources.get(index));
+                        }
+                        if (context.flag() != null) {
+                            break;
+                        }
+                    }
+                    return NumberValue.zero();
+                };
+                yield _ -> block;
+            }
+            case BinaryExpression binary -> binary(binary);
+            case CallExpression call -> call(call);
+            default -> interpreted(expression);
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Node binary(final BinaryExpression binary) {
+        final Node left = compile(binary.left());
+        final Node right = compile(binary.right());
+        return switch (binary.op()) {
+            case AND -> frame -> Value.of(left.eval(frame).getAsBoolean() && right.eval(frame).getAsBoolean());
+            case OR -> frame -> Value.of(left.eval(frame).getAsBoolean() || right.eval(frame).getAsBoolean());
+            case LT -> frame -> Value.of(left.eval(frame).getAsNumber() < right.eval(frame).getAsNumber());
+            case LTE -> frame -> Value.of(left.eval(frame).getAsNumber() <= right.eval(frame).getAsNumber());
+            case GT -> frame -> Value.of(left.eval(frame).getAsNumber() > right.eval(frame).getAsNumber());
+            case GTE -> frame -> Value.of(left.eval(frame).getAsNumber() >= right.eval(frame).getAsNumber());
+            case ADD -> frame -> {
+                final Value first = left.eval(frame);
+                final Value second = right.eval(frame);
+                return NumberValue.of(first.getAsNumber() + second.getAsNumber());
+            };
+            case SUB -> frame -> NumberValue.of(left.eval(frame).getAsNumber() - right.eval(frame).getAsNumber());
+            case MUL -> frame -> NumberValue.of(left.eval(frame).getAsNumber() * right.eval(frame).getAsNumber());
+            case DIV -> frame -> {
+                final float dividend = left.eval(frame).getAsNumber();
+                final float divisor = right.eval(frame).getAsNumber();
+                return NumberValue.of(divisor == 0F ? 0F : dividend / divisor);
+            };
+            case CONDITIONAL -> frame -> {
+                if (!left.eval(frame).getAsBoolean()) {
+                    return NumberValue.zero();
+                }
+                final Value value = right.eval(frame);
+                return value instanceof Function<?> function ? Value.of(((Function<Object>) function).evaluate(frame)) : value;
+            };
+            case ASSIGN -> {
+                if (!(binary.left() instanceof AccessExpression access)) {
+                    yield right;
+                }
+                final Node object = compile(access.object());
+                final String property = access.property();
+                yield frame -> {
+                    final Value value = right.eval(frame);
+                    if (object.eval(frame) instanceof MutableObjectBinding target) {
+                        target.set(property, value);
+                    }
+                    return value;
+                };
+            }
+            case EQ, NEQ -> {
+                final boolean equal = binary.op() == BinaryExpression.Op.EQ;
+                yield frame -> {
+                    final Value first = left.eval(frame);
+                    final Value second = right.eval(frame);
+                    final boolean same = first instanceof StringValue firstString && second instanceof StringValue secondString
+                        ? firstString.value().equals(secondString.value()) : first.getAsNumber() == second.getAsNumber();
+                    return Value.of(same == equal);
+                };
+            }
+            default -> interpreted(binary);
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Node call(final CallExpression call) {
+        final List<Expression> arguments = call.arguments();
+        if (call.function() instanceof IdentifierExpression identifier) {
+            final String name = identifier.name();
+            if (name.equals("loop") || name.equals("for_each")) {
+                return interpreted(call);
+            }
+            final Node control = control(name, arguments);
+            if (control != null) {
+                return control;
+            }
+        }
+        final Node function = compile(call.function());
+        final Node[] values = compileAll(arguments);
+        final Expression[] sources = arguments.toArray(Expression[]::new);
+        return frame -> {
+            final Value callee = function.eval(frame);
+            if (!(callee instanceof Function<?> target)) {
+                return Value.nil();
+            }
+            final Value value = ((Function<Object>) target).evaluate(frame, new Arguments(frame, values, sources));
+            return value == null ? Value.nil() : value;
+        };
+    }
+
+    /** The lowered control-flow calls with their bound semantics from {@link #functions} and the evaluation's equality. */
+    @SuppressWarnings("unchecked")
+    private static Node control(final String name, final List<Expression> arguments) {
+        final int count = arguments.size();
+        switch (name) {
+            case LOAD -> {
+                if (count != 1) {
+                    return null;
+                }
+                final Node value = compile(arguments.getFirst());
+                return frame -> {
+                    final Value result = value.eval(frame);
+                    frame.result.set(result);
+                    return result;
+                };
+            }
+            case READ -> {
+                if (count != 2) {
+                    return null;
+                }
+                final Node object = compile(arguments.get(0));
+                final Node property = compile(arguments.get(1));
+                return frame -> {
+                    final Value source = object.eval(frame);
+                    final String key = property.eval(frame).getAsString();
+                    if (!(source instanceof ObjectValue binding)) {
+                        frame.result.set(NumberValue.zero());
+                        throw FlowSignal.UNDEFINED;
+                    }
+                    final var found = binding.getProperty(key);
+                    if (found == null) {
+                        frame.result.set(NumberValue.zero());
+                        throw FlowSignal.UNDEFINED;
+                    }
+                    final Value value = found.value();
+                    frame.result.reference = () -> requireProperty(binding, key);
+                    return value;
+                };
+            }
+            case STORE -> {
+                if (count != 2 || !(arguments.get(0) instanceof AccessExpression target)) {
+                    return null;
+                }
+                final Node object = compile(target.object());
+                final String property = target.property();
+                final Node value = compile(arguments.get(1));
+                return frame -> {
+                    final Value stored = value.eval(frame);
+                    if (object.eval(frame) instanceof ObjectValue binding) {
+                        binding.set(property, stored instanceof NumberValue && !Float.isFinite(stored.getAsNumber()) ? NumberValue.zero() : stored);
+                    }
+                    return frame.result.value();
+                };
+            }
+            case EXECUTE_SCOPE -> {
+                if (count != 1) {
+                    return null;
+                }
+                final Node body = compile(arguments.getFirst());
+                return frame -> ((Function<Object>) body.eval(frame)).evaluate(frame);
+            }
+            case COALESCE -> {
+                if (count != 2) {
+                    return null;
+                }
+                final Node left = compile(arguments.get(0));
+                final Node right = compile(arguments.get(1));
+                return frame -> {
+                    try {
+                        return left.eval(frame);
+                    } catch (final FlowSignal signal) {
+                        if (signal.kind != FlowKind.UNDEFINED) {
+                            throw signal;
+                        }
+                        frame.result.set(NumberValue.zero());
+                        return right.eval(frame);
+                    }
+                };
+            }
+            case RETURN -> {
+                if (count != 1) {
+                    return null;
+                }
+                final Node value = compile(arguments.getFirst());
+                return frame -> {
+                    throw new FlowSignal(FlowKind.RETURN, value.eval(frame));
+                };
+            }
+            case BREAK -> {
+                return count != 0 ? null : _ -> {
+                    throw FlowSignal.BREAK;
+                };
+            }
+            case CONTINUE -> {
+                return count != 0 ? null : _ -> {
+                    throw FlowSignal.CONTINUE;
+                };
+            }
+            case LOOP -> {
+                if (count != 2) {
+                    return null;
+                }
+                final Node times = compile(arguments.get(0));
+                final Node body = compile(arguments.get(1));
+                return frame -> {
+                    float remaining = times.eval(frame).getAsNumber();
+                    final Value block = body.eval(frame);
+                    while (remaining > 0F) {
+                        if (!frame.runtime.iteration(frame, block)) {
+                            break;
+                        }
+                        remaining -= 1F;
+                    }
+                    return frame.result.value();
+                };
+            }
+            case FOR_EACH -> {
+                if (count != 3 || !(arguments.get(0) instanceof AccessExpression target)) {
+                    return null;
+                }
+                final Node object = compile(target.object());
+                final String property = target.property();
+                final Node source = compile(arguments.get(1));
+                final Node body = compile(arguments.get(2));
+                return frame -> {
+                    final Value values = source.eval(frame);
+                    final Value block = body.eval(frame);
+                    if (values instanceof ArrayValue array) {
+                        for (final Value value : array.values()) {
+                            if (object.eval(frame) instanceof MutableObjectBinding binding) {
+                                binding.set(property, value);
+                            }
+                            if (!frame.runtime.iteration(frame, block)) {
+                                break;
+                            }
+                        }
+                    }
+                    return NumberValue.zero();
+                };
+            }
+            case EQUAL -> {
+                if (count != 2) {
+                    return null;
+                }
+                final Node left = compile(arguments.get(0));
+                final Node right = compile(arguments.get(1));
+                return frame -> {
+                    final Value first = left.eval(frame);
+                    final Value second = right.eval(frame);
+                    return Value.of(first != null && second != null && (first.isString() || second.isString()
+                        ? first.isString() && second.isString() && first.getAsString().equals(second.getAsString())
+                        : first.getAsNumber() == second.getAsNumber()));
+                };
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * Lowered statements with a closure form built on their first evaluation. Lowering wraps nearly every operand in
+     * a result-slot call, and the stock interpreter resolves each call by name and allocates its arguments. Actors
+     * evaluate the same scripts on every frame, so the closures bind the control-flow calls once and evaluate the
+     * other nodes exactly as {@link ExpressionInterpreter} does. Uncommon forms still run through the interpreter.
+     */
+    static final class Lowered extends AbstractList<Expression> implements RandomAccess {
+
+        private final List<Expression> expressions;
+        private volatile Node[] compiled;
+
+        private Lowered(final List<Expression> expressions) {
+            this.expressions = List.copyOf(expressions);
+        }
+
+        @Override
+        public Expression get(final int index) {
+            return this.expressions.get(index);
+        }
+
+        @Override
+        public int size() {
+            return this.expressions.size();
+        }
+
+        private Node[] compiled() {
+            Node[] nodes = this.compiled;
+            if (nodes == null) {
+                nodes = compileAll(this.expressions);
+                this.compiled = nodes;
+            }
+            return nodes;
+        }
+
+    }
+
+    @FunctionalInterface
+    private interface Node {
+        Value eval(Frame frame);
+    }
+
+    /** The evaluation context of compiled closures. Host functions receive it like the interpreter. */
+    private static final class Frame implements ExecutionContext<Object> {
+
+        private final Scope scope;
+        // Evaluation scopes resolve compiled identifiers without comparing every name with the local bindings.
+        private final MoLangEngine.Layer layer;
+        private final MoLangControlFlow runtime;
+        private final Result result;
+        private Object flag;
+        private ExpressionInterpreter<Object> interpreter;
+
+        private Frame(final Scope scope, final MoLangControlFlow runtime, final Result result) {
+            this.scope = scope;
+            this.layer = scope instanceof MoLangEngine.Layer evaluationLayer ? evaluationLayer : null;
+            this.runtime = runtime;
+            this.result = result;
+        }
+
+        @Override
+        public Object entity() {
+            return null;
+        }
+
+        @Override
+        public Value eval(final Expression expression) {
+            if (this.interpreter == null) {
+                this.interpreter = new ExpressionInterpreter<>(null, this.scope);
+                this.interpreter.warnOnReflectiveFunctionUsage(false);
+            }
+            final Value value = this.interpreter.eval(expression);
+            if (this.interpreter.flag() != null) {
+                this.flag = this.interpreter.flag();
+                this.interpreter.flag(null);
+            }
+            return value;
+        }
+
+        @Override
+        public Object flag() {
+            return this.flag;
+        }
+
+        @Override
+        public void flag(final Object flag) {
+            this.flag = flag;
+        }
+
+    }
+
+    private record Argument(Frame frame, Node node, Expression expression) implements Function.Argument {
+        @Override
+        public Value eval() {
+            return this.node.eval(this.frame);
+        }
+    }
+
+    private static final class Arguments implements Function.Arguments {
+
+        private final Frame frame;
+        private final Node[] nodes;
+        private final Expression[] expressions;
+        private int next;
+
+        private Arguments(final Frame frame, final Node[] nodes, final Expression[] expressions) {
+            this.frame = frame;
+            this.nodes = nodes;
+            this.expressions = expressions;
+        }
+
+        @Override
+        public Function.Argument next() {
+            if (this.next >= this.nodes.length) {
+                return EMPTY_ARGUMENT;
+            }
+            final int index = this.next++;
+            return new Argument(this.frame, this.nodes[index], this.expressions[index]);
+        }
+
+        @Override
+        public int length() {
+            return this.nodes.length;
+        }
+
     }
 
     /** Keep the selected variable slot live while expression operands receive value snapshots. */
