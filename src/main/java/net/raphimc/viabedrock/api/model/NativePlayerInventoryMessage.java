@@ -24,6 +24,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -32,14 +33,22 @@ import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
 /** Complete player presentations are compressed within Java's custom-payload limit. */
-public record NativePlayerInventoryMessage(int context, int menuId, long opening, long generation, long revision,
-                                           String snapshot, Map<Integer, Item> items,
-                                           Map<Integer, Item> craftingPreview) {
+public final class NativePlayerInventoryMessage {
 
     public static final String CHANNEL = "viabedrock:native_player_inventory_inputs_v1";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     public static final int MAX_STATE_BYTES = 8 << 20;
     public static final Type<NativePlayerInventoryMessage> TYPE = codec(() -> VersionedTypes.V26_3.item);
+
+    private final int context;
+    private final int menuId;
+    private final long opening;
+    private final long generation;
+    private final long revision;
+    private final String snapshot;
+    private final Map<Integer, Item> items;
+    private final Map<Integer, Item> craftingPreview;
+    private final PlayerInventoryUi.State state;
 
     static Type<NativePlayerInventoryMessage> codec(final Supplier<Type<Item>> itemType) {
         return new Type<>(NativePlayerInventoryMessage.class) {
@@ -200,7 +209,9 @@ public record NativePlayerInventoryMessage(int context, int menuId, long opening
         this(context, menuId, opening, generation, revision, snapshot, items, Map.of());
     }
 
-    public NativePlayerInventoryMessage {
+    public NativePlayerInventoryMessage(final int context, final int menuId, final long opening, final long generation, final long revision,
+                                        final String snapshot, final Map<Integer, Item> items,
+                                        final Map<Integer, Item> craftingPreview) {
         if (context < 1 || menuId < 0 || menuId > 255 || opening < 0 || generation < 0 || revision <= 0
                 || opening == 0 && generation == 0 || snapshot == null || items == null || craftingPreview == null) {
             throw new IllegalArgumentException("Invalid player inventory identity");
@@ -223,7 +234,6 @@ public record NativePlayerInventoryMessage(int context, int menuId, long opening
             }
             owned.put(id, item.copy());
         });
-        items = Map.copyOf(owned);
         final Map<Integer, Item> ghosts = new HashMap<>();
         craftingPreview.forEach((slot, item) -> {
             if (slot == null || slot < 0 || slot > (state.workbench() ? 9 : 4) || state.creative() || generation == 0
@@ -235,21 +245,51 @@ public record NativePlayerInventoryMessage(int context, int menuId, long opening
         if (!ghosts.isEmpty() && !ghosts.containsKey(0)) {
             throw new IllegalArgumentException("Missing player crafting preview output");
         }
-        craftingPreview = Map.copyOf(ghosts);
+        this.context = context;
+        this.menuId = menuId;
+        this.opening = opening;
+        this.generation = generation;
+        this.revision = revision;
+        this.snapshot = snapshot;
+        this.items = Map.copyOf(owned);
+        this.craftingPreview = Map.copyOf(ghosts);
+        this.state = state;
+    }
+
+    public int context() {
+        return this.context;
+    }
+
+    public int menuId() {
+        return this.menuId;
+    }
+
+    public long opening() {
+        return this.opening;
+    }
+
+    public long generation() {
+        return this.generation;
+    }
+
+    public long revision() {
+        return this.revision;
+    }
+
+    public String snapshot() {
+        return this.snapshot;
     }
 
     public PlayerInventoryUi.State state() {
-        return decode(this.snapshot);
+        return this.state;
     }
 
-    @Override
     public Map<Integer, Item> items() {
         final Map<Integer, Item> copy = new HashMap<>();
         this.items.forEach((id, item) -> copy.put(id, item.copy()));
         return Map.copyOf(copy);
     }
 
-    @Override
     public Map<Integer, Item> craftingPreview() {
         final Map<Integer, Item> copy = new HashMap<>();
         this.craftingPreview.forEach((slot, item) -> copy.put(slot, item.copy()));
@@ -332,7 +372,39 @@ public record NativePlayerInventoryMessage(int context, int menuId, long opening
 
     /** The player inventory view that a confirmed program resolves for this message's family. */
     public PlayerInventoryUi ui(final JsonUiProgram program) {
-        return PlayerInventoryUi.forContext(program, decode(this.snapshot).workbench());
+        return PlayerInventoryUi.forContext(program, this.state.workbench());
+    }
+
+    @Override
+    public boolean equals(final Object other) {
+        return this == other || other instanceof NativePlayerInventoryMessage message
+                && this.context == message.context
+                && this.menuId == message.menuId
+                && this.opening == message.opening
+                && this.generation == message.generation
+                && this.revision == message.revision
+                && this.snapshot.equals(message.snapshot)
+                && this.items.equals(message.items)
+                && this.craftingPreview.equals(message.craftingPreview);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(this.context, this.menuId, this.opening, this.generation, this.revision,
+                this.snapshot, this.items, this.craftingPreview);
+    }
+
+    @Override
+    public String toString() {
+        return "NativePlayerInventoryMessage[context=" + this.context
+                + ", menuId=" + this.menuId
+                + ", opening=" + this.opening
+                + ", generation=" + this.generation
+                + ", revision=" + this.revision
+                + ", snapshot=" + this.snapshot
+                + ", items=" + this.items
+                + ", craftingPreview=" + this.craftingPreview
+                + ']';
     }
 
 }

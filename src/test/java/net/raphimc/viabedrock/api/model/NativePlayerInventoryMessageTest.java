@@ -187,4 +187,14 @@ class NativePlayerInventoryMessageTest {
         assertThrows(IllegalArgumentException.class, () -> new NativePlayerInventoryMessage(1, 0, 1, 0, 1, value.snapshot(), Map.of(), Map.of(0, preview)));
     }
 
+    @Test
+    void decodedStateIsRetainedAndValueEqualityRemainsIntact() {
+        final var value = message();
+        assertSame(value.state(), value.state());
+        final var copy = new NativePlayerInventoryMessage(value.context(), value.menuId(), value.opening(),
+                value.generation(), value.revision(), value.snapshot(), value.items(), value.craftingPreview());
+        assertEquals(value, copy);
+        assertEquals(value.hashCode(), copy.hashCode());
+    }
+
 }
