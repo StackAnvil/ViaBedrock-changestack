@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.packet.ResourcePackClientResponse;
 import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
+import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
 
 import java.net.URL;
@@ -102,6 +103,31 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         if (this.remainingResourcePackCount.decrementAndGet() == 0) {
             ViaBedrock.getPlatform().getLogger().log(Level.INFO, "All resource packs have been loaded");
             this.loadFuture.complete(null);
+        }
+    }
+
+    /** Lists the offered packs that a download would fetch, leaving out built-in and cached packs. */
+    public ResourcePackDownloadProvider.Offer downloadOffer(final boolean serverRequired, final ResourcePackDownloadProvider.Pack[] offered) {
+        final ResourcePackProvider cache = Via.getManager().getProviders().get(ResourcePackProvider.class);
+        final List<ResourcePackDownloadProvider.Pack> downloads = new ArrayList<>();
+        for (final ResourcePackDownloadProvider.Pack pack : offered) {
+            final Info info = this.requests.get(pack.key());
+            if (info != null && !BedrockProtocol.MAPPINGS.getBedrockResourcePacks().containsKey(pack.key()) && !cache.has(pack.key(), info.cacheIdentity())) {
+                downloads.add(pack);
+            }
+        }
+        return new ResourcePackDownloadProvider.Offer(serverRequired, downloads);
+    }
+
+    /** Drops requests before loading starts. STACK may still select them, which loads only a cached copy. */
+    public void skipRequests(final Collection<ResourcePack.Key> keys) {
+        if (this.builtinRequested) {
+            throw new IllegalStateException("Resource pack loading already started");
+        }
+        for (final ResourcePack.Key key : keys) {
+            if (this.requests.remove(key) != null) {
+                this.remainingResourcePackCount.decrementAndGet();
+            }
         }
     }
 

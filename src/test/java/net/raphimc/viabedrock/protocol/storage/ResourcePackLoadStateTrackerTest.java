@@ -17,7 +17,11 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
+import org.mockito.MockedStatic;
+import java.util.logging.Logger;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.provider.impl.InMemoryResourcePackProvider;
 import org.junit.jupiter.api.Test;
@@ -31,6 +35,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 class ResourcePackLoadStateTrackerTest {
 
@@ -102,6 +109,27 @@ class ResourcePackLoadStateTrackerTest {
         final IllegalStateException failure = new IllegalStateException("Bad downloaded pack");
         tracker.failLoading(failure);
         assertSame(failure, assertThrows(ExecutionException.class, () -> negotiation.get(5, TimeUnit.SECONDS)).getCause());
+        tracker.onRemove();
+    }
+
+    @Test
+    void declinedDownloadDoesNotHoldUpTheNegotiation() throws Exception {
+        final ResourcePack kept = pack(new byte[]{1});
+        final ResourcePack.Key declined = new ResourcePack.Key(UUID.randomUUID(), "1.0.0");
+        final ResourcePackLoadStateTracker tracker = new ResourcePackLoadStateTracker(null, new ResourcePackLoadStateTracker.Info[]{
+            new ResourcePackLoadStateTracker.Info(kept.key(), new byte[0], "", null),
+            new ResourcePackLoadStateTracker.Info(declined, new byte[0], "", null)});
+
+        tracker.skipRequests(List.of(declined));
+        try (MockedStatic<ViaBedrock> viaBedrock = mockStatic(ViaBedrock.class)) {
+            final ViaBedrockPlatform platform = mock(ViaBedrockPlatform.class);
+            when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+            viaBedrock.when(ViaBedrock::getPlatform).thenReturn(platform);
+            tracker.addLocalResourcePack(kept);
+        }
+
+        tracker.loadedFuture().get(5, TimeUnit.SECONDS);
+        assertNull(tracker.getRequest(declined));
         tracker.onRemove();
     }
 

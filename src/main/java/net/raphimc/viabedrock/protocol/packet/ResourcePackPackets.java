@@ -42,6 +42,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PackType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ResourcePackResponse;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ResourcePackAction;
 import net.raphimc.viabedrock.protocol.model.Experiment;
+import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.JavaResourcePackRequest;
@@ -77,22 +78,23 @@ public final class ResourcePackPackets {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received RESOURCE_PACKS_INFO after resource pack negotiation was already started/finished");
                 return;
             }
-            wrapper.read(Types.BOOLEAN); // resource pack required
+            final boolean serverRequired = wrapper.read(Types.BOOLEAN); // resource pack required
             wrapper.read(Types.BOOLEAN); // has addon packs
             wrapper.read(Types.BOOLEAN); // has scripts
             wrapper.read(Types.BOOLEAN); // force disable vibrant visuals
             wrapper.read(BedrockTypes.UUID); // world template uuid
             wrapper.read(BedrockTypes.STRING); // world template version
             final ResourcePackLoadStateTracker.Info[] infos = new ResourcePackLoadStateTracker.Info[wrapper.read(BedrockTypes.UNSIGNED_VAR_INT)]; // resource packs size
+            final ResourcePackDownloadProvider.Pack[] offered = new ResourcePackDownloadProvider.Pack[infos.length];
             for (int i = 0; i < infos.length; i++) {
                 final UUID id = wrapper.read(BedrockTypes.UUID); // pack id
                 final String version = wrapper.read(BedrockTypes.STRING); // pack version
-                wrapper.read(BedrockTypes.UNSIGNED_LONG_LE); // pack size
+                final long size = wrapper.read(BedrockTypes.UNSIGNED_LONG_LE); // pack size
                 final byte[] contentKey = wrapper.read(BedrockTypes.BYTE_ARRAY); // content key
                 wrapper.read(BedrockTypes.STRING); // selected subpack name (stack selection is authoritative)
                 final String contentId = wrapper.read(BedrockTypes.STRING); // content identity
-                wrapper.read(Types.BOOLEAN); // has scripts
-                wrapper.read(Types.BOOLEAN); // is addon pack
+                final boolean hasScripts = wrapper.read(Types.BOOLEAN); // has scripts
+                final boolean addon = wrapper.read(Types.BOOLEAN); // is addon pack
                 wrapper.read(Types.BOOLEAN); // is ray tracing capable
                 URL cdnUrl = null;
                 try {
@@ -103,30 +105,32 @@ public final class ResourcePackPackets {
                 } catch (final MalformedURLException ignored) {
                 }
                 infos[i] = new ResourcePackLoadStateTracker.Info(new ResourcePack.Key(id, version), contentKey, contentId, cdnUrl);
+                offered[i] = new ResourcePackDownloadProvider.Pack(infos[i].key(), size, hasScripts || addon);
             }
             final UserConnection user = wrapper.user();
             final ResourcePackLoadStateTracker loadStateTracker = new ResourcePackLoadStateTracker(user, infos);
             user.put(loadStateTracker);
 
             if (shouldTranslate(user)) {
-                loadStateTracker.loadRequestedResourcePacks().thenRun(() -> {
-                    user.getChannel().eventLoop().execute(() -> {
-                        if (!user.getChannel().isActive() || user.get(ResourcePackLoadStateTracker.class) != loadStateTracker || loadStateTracker.hasReceivedStack()) {
-                            return;
-                        }
-                        final PacketWrapper response = PacketWrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, user);
-                        ResourcePackClientResponse.write(response, ResourcePackResponse.DownloadingFinished);
-                        response.sendToServer(BedrockProtocol.class);
-                    });
-                }).exceptionally(e -> {
-                    user.getChannel().eventLoop().execute(() -> {
-                        if (user.getChannel().isActive() && user.get(ResourcePackLoadStateTracker.class) == loadStateTracker
-                                && !loadStateTracker.hasReceivedStack()) {
-                            BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", e);
-                        }
-                    });
-                    return null;
-                });
+                final ResourcePackDownloadProvider.Offer offer = loadStateTracker.downloadOffer(serverRequired, offered);
+                if (offer.packs().isEmpty()) {
+                    loadRequestedResourcePacks(user, loadStateTracker);
+                    return;
+                }
+                Via.getManager().getProviders().get(ResourcePackDownloadProvider.class).choose(user, offer).whenCompleteAsync((choice, error) -> {
+                    if (!user.getChannel().isActive() || user.get(ResourcePackLoadStateTracker.class) != loadStateTracker) {
+                        return;
+                    }
+                    if (error != null) {
+                        BedrockProtocol.kickForIllegalState(user, "Failed to choose the server resource packs to download.", error);
+                    } else if (choice == ResourcePackDownloadProvider.Choice.LEAVE) {
+                        user.getChannel().close();
+                    } else {
+                        final List<ResourcePackDownloadProvider.Pack> downloads = offer.downloads(choice);
+                        loadStateTracker.skipRequests(offer.packs().stream().filter(pack -> !downloads.contains(pack)).map(ResourcePackDownloadProvider.Pack::key).toList());
+                        loadRequestedResourcePacks(user, loadStateTracker);
+                    }
+                }, user.getChannel().eventLoop());
             } else {
                 final PacketWrapper response = PacketWrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, wrapper.user());
                 ResourcePackClientResponse.write(response, ResourcePackResponse.DownloadingFinished);
@@ -313,6 +317,28 @@ public final class ResourcePackPackets {
             loadStateTracker.failLoading(error);
         }
         BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", error);
+    }
+
+    /** Loads the requests that remain after the download choice, then tells the waiting server that the client is ready. */
+    private static void loadRequestedResourcePacks(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker) {
+        loadStateTracker.loadRequestedResourcePacks().thenRun(() -> {
+            user.getChannel().eventLoop().execute(() -> {
+                if (!user.getChannel().isActive() || user.get(ResourcePackLoadStateTracker.class) != loadStateTracker || loadStateTracker.hasReceivedStack()) {
+                    return;
+                }
+                final PacketWrapper response = PacketWrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, user);
+                ResourcePackClientResponse.write(response, ResourcePackResponse.DownloadingFinished);
+                response.sendToServer(BedrockProtocol.class);
+            });
+        }).exceptionally(e -> {
+            user.getChannel().eventLoop().execute(() -> {
+                if (user.getChannel().isActive() && user.get(ResourcePackLoadStateTracker.class) == loadStateTracker
+                        && !loadStateTracker.hasReceivedStack()) {
+                    BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", e);
+                }
+            });
+            return null;
+        });
     }
 
     private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion) {
