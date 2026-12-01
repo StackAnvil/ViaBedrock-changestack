@@ -2074,8 +2074,15 @@ public final class InventoryPackets {
         };
     }
 
-    private static String defaultContainerTitle(final ContainerType type, final String blockTag, final int size) {
+    /**
+     * The native screen title when the container has no custom name. The vanilla anvil and grindstone screens author
+     * container.repair and container.repairAndDisenchant, and the native enchanting screen shows the table's name.
+     */
+    static String defaultContainerTitle(final ContainerType type, final String blockTag, final int size) {
         final String name = switch (type) {
+            case ANVIL -> "repair";
+            case GRINDSTONE -> "repairAndDisenchant";
+            case ENCHANTMENT -> null;
             case CONTAINER -> CustomBlockTags.BARREL.equals(blockTag) ? "barrel"
                     : CustomBlockTags.SHULKER_BOX.equals(blockTag) ? "shulkerbox"
                     : CustomBlockTags.ENDER_CHEST.equals(blockTag) ? "enderchest"
@@ -2087,13 +2094,12 @@ public final class InventoryPackets {
             case FURNACE -> "furnace";
             case BLAST_FURNACE -> "blast_furnace";
             case SMOKER -> "smoker";
-            case ENCHANTMENT -> "enchant";
             case BREWING_STAND -> "brewing";
             case SMITHING_TABLE -> "upgrade";
             case CARTOGRAPHY -> "cartography_table";
             default -> type.name().toLowerCase(java.util.Locale.ROOT);
         };
-        return "container." + name;
+        return name == null ? "tile.enchanting_table.name" : "container." + name;
     }
 
     static void handleCreativeSlotPacket(final PacketWrapper wrapper) {
