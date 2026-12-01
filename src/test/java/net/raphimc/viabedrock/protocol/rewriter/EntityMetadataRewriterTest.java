@@ -209,10 +209,12 @@ class EntityMetadataRewriterTest {
 
     @Test
     void mapsBlockingAndItemUseToJavaActiveHandFlags() {
-        assertEquals((byte) 0, EntityMetadataRewriter.livingUseFlags(Set.of(), true));
-        assertEquals((byte) 1, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.USINGITEM), true));
-        assertEquals((byte) 1, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.BLOCKING), false));
-        assertEquals((byte) 3, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.BLOCKING), true));
+        assertEquals((byte) 0, EntityMetadataRewriter.livingUseFlags(Set.of(), true, false));
+        assertEquals((byte) 1, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.USINGITEM), true, false));
+        assertEquals((byte) 1, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.BLOCKING), false, true));
+        assertEquals((byte) 3, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.BLOCKING), true, false));
+        // The server sets BLOCKING when a player starts sneaking; without a shield the player is not using an item.
+        assertEquals((byte) 0, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.BLOCKING, ActorFlags.TRANSITION_BLOCKING), false, false));
     }
 
     @Test

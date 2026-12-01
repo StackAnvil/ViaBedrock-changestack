@@ -53,6 +53,7 @@ import net.raphimc.viabedrock.api.model.entity.properties.EntityPropertyList;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
@@ -1291,19 +1292,37 @@ public final class EntityMetadataRewriter {
         return javaFlags;
     }
 
-    static byte livingUseFlags(final Set<ActorFlags> flags, final boolean offhandShield) {
-        if (!flags.contains(ActorFlags.USINGITEM) && !flags.contains(ActorFlags.BLOCKING)) {
+    /**
+     * Java's using-item flag also slows its own player, so BLOCKING only counts with a shield in hand. The server sets
+     * BLOCKING and TRANSITION_BLOCKING whenever a player starts sneaking. Native moves at sneaking speed without a
+     * shield, while a Java using-item tick would apply the held item's use slowdown and draw a server correction.
+     */
+    static byte livingUseFlags(final Set<ActorFlags> flags, final boolean offhandShield, final boolean mainhandShield) {
+        final boolean blocking = flags.contains(ActorFlags.BLOCKING) && (offhandShield || mainhandShield);
+        if (!flags.contains(ActorFlags.USINGITEM) && !blocking) {
             return 0;
         }
-        return (byte) (1 | (flags.contains(ActorFlags.BLOCKING) && offhandShield ? 2 : 0));
+        return (byte) (1 | (blocking && offhandShield ? 2 : 0));
     }
 
     public static EntityData livingUseMetadata(final Entity entity) {
-        final boolean offhandShield = entity instanceof ClientPlayerEntity clientPlayer && clientPlayer.isShieldBlocking()
-                ? clientPlayer.shieldBlockingHand() == InteractionHand.OFF_HAND
-                : entity.isOffhandShield();
+        final boolean offhandShield;
+        final boolean mainhandShield;
+        if (entity instanceof ClientPlayerEntity clientPlayer && clientPlayer.isShieldBlocking()) {
+            offhandShield = clientPlayer.shieldBlockingHand() == InteractionHand.OFF_HAND;
+            mainhandShield = !offhandShield;
+        } else if (entity instanceof ClientPlayerEntity clientPlayer) {
+            // The server does not send equipment packets for the local player; read its own hands.
+            final int shield = clientPlayer.user().get(ItemRewriter.class).getItems().getOrDefault("minecraft:shield", -1);
+            final InventoryTracker inventory = clientPlayer.user().get(InventoryTracker.class);
+            offhandShield = inventory.getOffhandContainer().getItem(0).identifier() == shield;
+            mainhandShield = inventory.getInventoryContainer().getSelectedHotbarItem().identifier() == shield;
+        } else {
+            offhandShield = entity.isOffhandShield();
+            mainhandShield = entity.isMainhandShield();
+        }
         return new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LIVING_ENTITY_FLAGS),
-                VersionedTypes.V26_3.entityDataTypes().byteType, livingUseFlags(entity.entityFlags(), offhandShield));
+                VersionedTypes.V26_3.entityDataTypes().byteType, livingUseFlags(entity.entityFlags(), offhandShield, mainhandShield));
     }
 
     static byte sheepWool(final Entity entity) {

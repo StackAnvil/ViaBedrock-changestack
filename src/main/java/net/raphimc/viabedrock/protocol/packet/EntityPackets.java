@@ -927,6 +927,16 @@ public final class EntityPackets {
             if (containerId == ContainerID.CONTAINER_ID_INVENTORY.getValue() && slot >= 0 && slot < 9 && (slot == selectedSlot || selectedSlot < 0)) {
                 wrapper.write(Types.BYTE, (byte) EquipmentSlot.MAINHAND.ordinal()); // slot
                 wrapper.write(VersionedTypes.V26_3.item, itemRewriter.javaItem(item)); // item
+                final boolean mainhandShield = item.identifier() == itemRewriter.getItems().getOrDefault("minecraft:shield", -1);
+                if (entity.isMainhandShield() != mainhandShield) {
+                    entity.setMainhandShield(mainhandShield);
+                    if (entity.javaType().isOrHasParent(EntityTypes26_3.LIVING_ENTITY) && entity.entityFlags().contains(ActorFlags.BLOCKING)) {
+                        final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, wrapper.user());
+                        setEntityData.write(Types.VAR_INT, entity.javaId()); // entity id
+                        setEntityData.write(VersionedTypes.V26_3.entityDataList, List.of(EntityMetadataRewriter.livingUseMetadata(entity))); // entity data
+                        setEntityData.scheduleSend(BedrockProtocol.class);
+                    }
+                }
                 if (entity.javaType() == EntityTypes26_3.ENDERMAN) {
                     // Native query.is_carrying_block (0x142cb9210) and the carried block render read the enderman's
                     // held block item. Java draws the carried block from CARRY_STATE instead of the hand.
