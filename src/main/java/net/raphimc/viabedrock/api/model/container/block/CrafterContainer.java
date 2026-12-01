@@ -33,8 +33,19 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerTyp
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
+import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 
 public class CrafterContainer extends Container {
+
+    /** Java's crafter menu shows its result in slot 45 after the grid and the player inventory. */
+    public static final int JAVA_RESULT_SLOT = 45;
+
+    private BedrockItem preview = BedrockItem.empty();
 
     public CrafterContainer(
             final UserConnection user, final byte containerId, final TextComponent title, final BlockPosition position) {
@@ -62,7 +73,9 @@ public class CrafterContainer extends Container {
 
     @Override
     public FullContainerName getFullContainerName(final int slot) {
-        return new FullContainerName(ContainerEnumName.CrafterLevelEntityContainer, null);
+        // The native 1.26.60.5 client names the crafter grid LevelEntityContainer in its requests, and BDS rejects
+        // CrafterLevelEntityContainer for them.
+        return new FullContainerName(ContainerEnumName.LevelEntityContainer, null);
     }
 
     private boolean[] getCrafterMetadata() {
@@ -83,6 +96,36 @@ public class CrafterContainer extends Container {
         }
 
         return disabledSlots;
+    }
+
+    /**
+     * Bedrock's client fills the crafter's output preview from its recipes; Java computes it from recipes it does not
+     * have on a Bedrock connection. Match the grid against the Bedrock crafting recipes and send the result instead.
+     */
+    @Override
+    protected void onSlotChanged(final int slot, final BedrockItem oldItem, final BedrockItem newItem) {
+        final CraftingDataTracker recipes = this.user.get(CraftingDataTracker.class);
+        if (recipes == null || slot >= 9) {
+            return;
+        }
+        final CraftingDataTracker.RecipeMatch match = recipes.getRecipeMatch(this);
+        final BedrockItem result = match == null ? BedrockItem.empty() : match.data().recipe() instanceof ShapedRecipe shaped
+                ? shaped.getResults().get(0) : match.data().recipe() instanceof ShapelessRecipe shapeless
+                ? shapeless.getResults().get(0) : BedrockItem.empty();
+        if (!result.isDifferent(this.preview) && result.amount() == this.preview.amount()) {
+            return;
+        }
+        this.preview = result.copy();
+        final PacketWrapper setSlot = PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_SLOT, this.user);
+        setSlot.write(Types.VAR_INT, (int) this.javaContainerId());
+        setSlot.write(Types.VAR_INT, 0);
+        setSlot.write(Types.SHORT, (short) JAVA_RESULT_SLOT);
+        setSlot.write(VersionedTypes.V26_3.item, this.user.get(ItemRewriter.class).javaItem(result));
+        setSlot.scheduleSend(BedrockProtocol.class);
+    }
+
+    public BedrockItem preview() {
+        return this.preview.copy();
     }
 
 }

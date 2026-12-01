@@ -20,6 +20,7 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.block.CrafterContainer;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -632,6 +633,10 @@ public final class CraftingDataTracker extends StoredObject {
     private BedrockItem input(final Container container, final int index) {
         if (container instanceof InventoryContainer) {
             return this.user().get(InventoryTracker.class).getHudContainer().getItem(28 + index);
+        }
+        if (container instanceof CrafterContainer) {
+            // The crafter grid has no result slot before it.
+            return container.getItem(index);
         }
         return container.getItem(container.bedrockSlot(index + 1));
     }

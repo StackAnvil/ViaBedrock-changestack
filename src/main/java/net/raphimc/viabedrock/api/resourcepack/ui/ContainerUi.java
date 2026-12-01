@@ -210,6 +210,11 @@ public final class ContainerUi {
         /** The template smithing screen; its data holds the template type: 0 none, 1 netherite upgrade, 2 armor trim. */
         SMITHING_TABLE(12, 4, "smithing_table.smithing_table_screen"),
         /**
+         * The crafter's 3x3 grid; Java's menu adds its result as slot 45. The data holds the disabled-slot mask and whether
+         * the crafter is powered.
+         */
+        CRAFTER(13, 9, "redstone.crafter_screen"),
+        /**
          * An actor-backed generic container with a variable metadata size. Bedrock hosts it in the small chest
          * screen, and its authored grids address every logical slot.
          */
@@ -243,6 +248,11 @@ public final class ContainerUi {
             return this == LOGICAL_CHEST;
         }
 
+        /** Java menu slots after the player inventory, such as the crafter's result. */
+        public int extraSlots() {
+            return this == CRAFTER ? 1 : 0;
+        }
+
         /** Java chest rows cover the visible prefix; partial final rows contain inert padding. */
         public int javaContainerSlots(final int slots) {
             this.validateContainerSlots(slots);
@@ -262,7 +272,7 @@ public final class ContainerUi {
 
         /** Workstation screens travel on the workstation channel. */
         public boolean workstation() {
-            return this == BREWING_STAND || this == GRINDSTONE || this == CARTOGRAPHY || this == SMITHING_TABLE;
+            return this == BREWING_STAND || this == GRINDSTONE || this == CARTOGRAPHY || this == SMITHING_TABLE || this == CRAFTER;
         }
 
         /**
@@ -278,7 +288,8 @@ public final class ContainerUi {
         }
 
         public List<Integer> initialData() {
-            return this == BREWING_STAND ? List.of(0, 0, 0) : this == CARTOGRAPHY || this == SMITHING_TABLE ? List.of(0) : List.of();
+            return this == BREWING_STAND ? List.of(0, 0, 0) : this == CARTOGRAPHY || this == SMITHING_TABLE ? List.of(0)
+                    : this == CRAFTER ? List.of(0, 0) : List.of();
         }
 
         public void validateData(final List<Integer> data) {
@@ -353,7 +364,7 @@ public final class ContainerUi {
                     throw new IllegalArgumentException("Duplicate Java menu slot");
                 }
             }
-            if (ids.size() != containerSlots + 36) {
+            if (ids.size() != containerSlots + 36 + kind.extraSlots()) {
                 throw new IllegalArgumentException("Incomplete Java container menu");
             }
             for (int index = 0; index < ids.size(); index++) {
@@ -365,6 +376,9 @@ public final class ContainerUi {
     }
 
     static class Controller implements UiBindings {
+
+        /** Java's crafter menu places its result after the 9 grid and 36 player slots. */
+        static final int CRAFTER_RESULT_SLOT = 45;
 
         private Map<String, Boolean> toggles = Map.of();
 
@@ -407,6 +421,8 @@ public final class ContainerUi {
                 this.registerSingleton("smithing_table_material_items", 2, "");
                 this.registerSingleton("smithing_table_result_items", 3, "");
                 this.globals.putAll(this.smithingBindings(menu.data));
+            } else if (menu.kind == Kind.CRAFTER) {
+                this.globals.putAll(this.crafterBindings(menu.data));
             }
         }
 
@@ -608,6 +624,11 @@ public final class ContainerUi {
                     node.addProperty("inventory_cursor", true);
                 }
             }
+            if ("inventory_item_renderer".equals(JsonUiProgram.string(node, "renderer"))
+                    && resolved.get("#item_id_aux") instanceof JsonObject preview && preview.has("java_slot")) {
+                // A bound preview, such as the crafter output, draws an actual Java slot outside any collection.
+                node.addProperty("inventory_slot", preview.get("java_slot").getAsInt());
+            }
             if ("label".equals(JsonUiProgram.string(node, "type"))) {
                 final String countSource = countSource(control, resolved);
                 if (node.has("inventory_slot") && "#inventory_stack_count".equals(countSource)) {
@@ -681,6 +702,32 @@ public final class ContainerUi {
                     "#show_input_overlay_armors_and_tools", new JsonPrimitive(input && type == 1),
                     "#show_material_overlay_ingot", new JsonPrimitive(material && type == 1),
                     "#show_material_overlay_all", new JsonPrimitive(material && type == 2));
+        }
+
+        /**
+         * Bindings of the vanilla crafter screen (registrar near 0x14747e352). Each disabled grid slot shows its
+         * #button_visible button, the arrow uses the powered or unpowered redstone arrow, and the output preview and its
+         * hover text show the result Java computes in slot 45.
+         */
+        private Map<String, JsonElement> crafterBindings(final List<Integer> data) {
+            Kind.CRAFTER.validateData(data);
+            final int disabled = data.get(0);
+            if (disabled < 0 || disabled >= 1 << 9) {
+                throw new IllegalArgumentException("Invalid crafter slot mask");
+            }
+            final Map<String, JsonElement> bindings = new HashMap<>();
+            for (int slot = 0; slot < 9; slot++) {
+                bindings.put("#button_visible" + slot, new JsonPrimitive((disabled >> slot & 1) != 0));
+            }
+            bindings.put("#redstone_arrow_texture", new JsonPrimitive(data.get(1) != 0
+                    ? "textures/ui/redstone_arrow_powered" : "textures/ui/redstone_arrow_unpowered"));
+            final JsonObject output = new JsonObject();
+            output.addProperty("java_slot", CRAFTER_RESULT_SLOT);
+            bindings.put("#crafter_output_item", output);
+            final Slot result = this.slots.get(CRAFTER_RESULT_SLOT);
+            final JsonElement hover = result == null ? null : result.presentation.get("#hover_text");
+            bindings.put("#crafting_preview_info", hover == null ? new JsonPrimitive("") : hover);
+            return bindings;
         }
 
         private boolean empty(final int javaSlot) {

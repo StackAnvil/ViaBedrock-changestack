@@ -57,7 +57,7 @@ class ContainerUiTest {
     private static ContainerUi.MenuView menu(final ContainerUi.Kind kind, final String title, final int amount) {
         final int external = kind.containerSlots();
         final List<ContainerUi.Slot> slots = new ArrayList<>();
-        for (int index = 0; index < external + 36; index++) {
+        for (int index = 0; index < external + 36 + kind.extraSlots(); index++) {
             slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index == 0 ? amount : index),
                     "#item_durability_visible", new JsonPrimitive(index == 0), "#item_durability_total_amount", new JsonPrimitive(100),
                     "#item_durability_current_amount", new JsonPrimitive(index == 0 ? 45 : 100))));
@@ -187,7 +187,8 @@ class ContainerUiTest {
                     .filter(node -> node.has("inventory_slot"))
                     .map(node -> node.get("inventory_slot").getAsInt())
                     .collect(java.util.stream.Collectors.toSet());
-            assertEquals(java.util.stream.IntStream.range(0, kind.containerSlots() + 36)
+            // The crafter's output preview draws Java's result slot after the player inventory.
+            assertEquals(java.util.stream.IntStream.range(0, kind.containerSlots() + 36 + kind.extraSlots())
                     .boxed().collect(java.util.stream.Collectors.toSet()), slots, kind.name());
         }
     }
@@ -303,6 +304,27 @@ class ContainerUiTest {
         return Map.of("templates", visible.apply("templates"), "armors", visible.apply("armors"),
                 "tools", visible.apply("armors_and_tools"), "ingot", visible.apply("ingot"),
                 "all", visible.apply("all_materials"), "cross", visible.apply("cross_out_icon"));
+    }
+
+    @Test
+    void crafterShowsDisabledSlotButtonsThePoweredArrowAndTheJavaResultSlot() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final var view = menu(ContainerUi.Kind.CRAFTER, "Crafter", 1);
+        final var scene = ui.resolveScene(new ContainerUi.MenuView(view.menuId(), view.kind(), view.title(), view.slots(),
+                view.cursor(), List.of(0b000000101, 1)));
+        final var controls = nodes(scene.getAsJsonObject("root"));
+        final Set<String> visible = new HashSet<>();
+        controls.stream().filter(node -> JsonUiProgram.string(node, "name").startsWith("disabled_slot_")
+                && node.has("visible") && node.get("visible").getAsBoolean())
+                .forEach(node -> visible.add(JsonUiProgram.string(node, "name")));
+        assertEquals(Set.of("disabled_slot_0_button", "disabled_slot_2_button"), visible);
+        final var arrow = controls.stream().filter(node -> "redstone_wire_line".equals(JsonUiProgram.string(node, "name")))
+                .findFirst().orElseThrow();
+        assertTrue(arrow.toString().contains("redstone_arrow_powered"), arrow.toString());
+        assertTrue(controls.stream().anyMatch(node -> "output_slot".equals(JsonUiProgram.string(node, "name"))
+                && node.has("inventory_slot") && node.get("inventory_slot").getAsInt() == 45));
     }
 
     private static boolean grindstoneCrossOut(final ContainerUi ui, final int input, final int additional, final int result) {

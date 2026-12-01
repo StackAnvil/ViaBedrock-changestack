@@ -12,6 +12,7 @@ package net.raphimc.viabedrock.api.model.container;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.container.block.AnvilContainer;
 import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
+import net.raphimc.viabedrock.api.model.container.block.CrafterContainer;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
@@ -182,6 +183,13 @@ class ContainerTest {
         final EnchantmentContainer enchantment = new EnchantmentContainer(user, (byte) 3, null, null);
         assertEquals(14, ((Container) enchantment).resolveJavaSlot(tracker, (short) 0).bedrockSlot());
         assertEquals(15, ((Container) enchantment).resolveJavaSlot(tracker, (short) 1).bedrockSlot());
+    }
+
+    @Test
+    void crafterRequestsNameTheGridLevelEntityContainer() {
+        // The constructor reads block entity metadata; the request name needs no container state.
+        final CrafterContainer crafter = org.mockito.Mockito.mock(CrafterContainer.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertEquals(ContainerEnumName.LevelEntityContainer, crafter.getFullContainerName(1).name());
     }
 
     @Test
