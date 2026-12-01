@@ -76,6 +76,10 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
 
     private static Type<NativeActorMessage> codec(final int revision) {
         return new Type<>(NativeActorMessage.class) {
+            // values() copies the constant array on every call, so read the limits once per codec.
+            private final int maxFlags = ActorFlags.values().length;
+            private final int maxMetadata = ActorDataIds.values().length;
+
             @Override
             public NativeActorMessage read(final ByteBuf buffer) {
                 if (buffer.readableBytes() > MAX_PAYLOAD_BYTES
@@ -99,7 +103,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                     final int markVariant = buffer.readInt();
                     final Integer spellColor = buffer.readBoolean() ? buffer.readInt() : null;
                     final Set<ActorFlags> flags = new HashSet<>();
-                    final int flagCount = count(buffer, ActorFlags.values().length);
+                    final int flagCount = count(buffer, this.maxFlags);
                     for (int i = 0; i < flagCount; i++) {
                         final ActorFlags flag = ActorFlags.getByValue(Types.VAR_INT.readPrimitive(buffer));
                         if (flag == null || !flags.add(flag)) {
@@ -126,7 +130,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                     final Map<ActorDataIds, Integer> integerMetadata;
                     if (revision >= 5) {
                         integerMetadata = new EnumMap<>(ActorDataIds.class);
-                        final int metadataCount = count(buffer, ActorDataIds.values().length);
+                        final int metadataCount = count(buffer, this.maxMetadata);
                         for (int i = 0; i < metadataCount; i++) {
                             final var id = ActorDataIds.getByValue(Types.VAR_INT.readPrimitive(buffer));
                             if (id == null || integerMetadata.putIfAbsent(id, buffer.readInt()) != null) {
@@ -140,7 +144,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                     final Map<ActorDataIds, Number> numericMetadata;
                     if (revision >= 7) {
                         numericMetadata = new EnumMap<>(ActorDataIds.class);
-                        final int metadataCount = count(buffer, ActorDataIds.values().length);
+                        final int metadataCount = count(buffer, this.maxMetadata);
                         for (int i = 0; i < metadataCount; i++) {
                             final var id = ActorDataIds.getByValue(Types.VAR_INT.readPrimitive(buffer));
                             final Number value = switch (buffer.readUnsignedByte()) {

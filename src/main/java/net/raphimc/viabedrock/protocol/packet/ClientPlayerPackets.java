@@ -1103,10 +1103,8 @@ public final class ClientPlayerPackets {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.Emoting);
             }
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, clientPlayer.authInputData().size()); // input flags count
-            for (PlayerAuthInputData inputData : PlayerAuthInputData.values()) {
-                if (clientPlayer.authInputData().contains(inputData)) {
-                    wrapper.write(BedrockTypes.VAR_INT, inputData.getValue()); // input flag
-                }
+            for (PlayerAuthInputData inputData : clientPlayer.authInputData()) {
+                wrapper.write(BedrockTypes.VAR_INT, inputData.getValue()); // input flag
             }
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, InputMode.Mouse.getValue()); // input mode
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ClientPlayMode.Screen.getValue()); // play mode
