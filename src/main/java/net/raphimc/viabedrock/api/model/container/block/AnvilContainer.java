@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container.block;
 
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
@@ -173,6 +175,50 @@ public class AnvilContainer extends Container {
 
     public void setRenameText(final String renameText) {
         this.renameText = renameText;
+        this.refreshPreview();
+    }
+
+    /** Bedrock's client fills AnvilResultPreviewContainer itself; the server sends only the inputs. */
+    @Override
+    protected void onSlotChanged(final int index, final BedrockItem previous, final BedrockItem item) {
+        if (index < 2) {
+            this.refreshPreview();
+        }
+    }
+
+    private void refreshPreview() {
+        final Preview preview = renamePreview(this.items[0], this.items[1], this.renameText);
+        this.items[2] = preview.result();
+        PacketFactory.sendJavaContainerSetContent(this.user, this);
+        PacketFactory.sendJavaContainerProperties(this.user, this, (short) 0, (short) preview.cost());
+    }
+
+    /**
+     * A rename with an empty material slot. Native readings price it at the input's prior work (RepairCost) plus 1:
+     * renaming a sword repaired once costs 2. The native computation (0x14cc96b10) clamps a rename-only cost to 39, so
+     * a rename never becomes too expensive. Repairs and combinations need the client's compiled durability, repair
+     * material and enchantment tables, which ViaBedrock does not have, so they show no result.
+     */
+    static Preview renamePreview(final BedrockItem input, final BedrockItem material, final String name) {
+        if (input.isEmpty() || !material.isEmpty() || name == null || name.isEmpty() || name.equals(customName(input))) {
+            return Preview.NONE;
+        }
+        final CompoundTag tag = input.tag() == null ? new CompoundTag() : input.tag().copy();
+        final int prior = tag.get("RepairCost") instanceof NumberTag repairCost ? Math.max(0, repairCost.asInt()) : 0;
+        final CompoundTag display = tag.get("display") instanceof CompoundTag existing ? existing : new CompoundTag();
+        display.putString("Name", name);
+        tag.put("display", display);
+        final BedrockItem result = input.copy();
+        result.setTag(tag);
+        return new Preview(result, Math.min(39, prior + 1));
+    }
+
+    private static String customName(final BedrockItem item) {
+        return item.tag() != null && item.tag().get("display") instanceof CompoundTag display ? display.getString("Name", "") : "";
+    }
+
+    record Preview(BedrockItem result, int cost) {
+        static final Preview NONE = new Preview(BedrockItem.empty(), 0);
     }
 
 }

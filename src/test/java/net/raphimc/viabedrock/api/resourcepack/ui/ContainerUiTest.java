@@ -424,6 +424,30 @@ class ContainerUiTest {
                 && "rune0".equals(JsonUiProgram.string(node, "text"))));
     }
 
+    @Test
+    void anvilShowsTheCostInGreenOnlyWhenTheResultIsAffordable() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final List<ContainerUi.Slot> slots = new ArrayList<>();
+        for (int index = 0; index < 3 + 36; index++) {
+            slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index == 0 || index == 2 ? 1 : 0))));
+        }
+        for (final var data : List.of(List.of(2, 5, 0), List.of(6, 5, 0), List.of(41, 50, 0))) {
+            final var scene = ui.resolveScene(new ContainerUi.MenuView(7, ContainerUi.Kind.ANVIL, "Anvil", slots, Map.of(), data));
+            final var labels = nodes(scene.getAsJsonObject("root")).stream()
+                    .filter(node -> JsonUiProgram.string(node, "name").startsWith("cost_label_")
+                            && (!node.has("visible") || node.get("visible").getAsBoolean()))
+                    .map(node -> JsonUiProgram.string(node, "name") + "=" + JsonUiProgram.string(node, "text")).toList();
+            assertEquals(1, labels.size(), labels.toString());
+            final boolean affordable = data.getFirst() <= data.get(1) && data.getFirst() < 40;
+            assertTrue(labels.getFirst().startsWith(affordable ? "cost_label_1=" : "cost_label_0="), labels.toString());
+            // Without a language pack the label keeps its key; the expensive state uses its own text.
+            assertTrue(labels.getFirst().endsWith(data.getFirst() < 40 ? "container.repair.cost" : "container.repair.expensive"),
+                    labels.toString());
+        }
+    }
+
     private static boolean grindstoneCrossOut(final ContainerUi ui, final int input, final int additional, final int result) {
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         final int[] counts = {input, additional, result};

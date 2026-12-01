@@ -1673,6 +1673,7 @@ public final class InventoryPackets {
             case STONECUTTER -> size == 2 ? ContainerUi.Kind.STONECUTTER : null;
             case LOOM -> size == 4 ? ContainerUi.Kind.LOOM : null;
             case ENCHANTMENT -> size == 2 ? ContainerUi.Kind.ENCHANTING : null;
+            case ANVIL -> size == 3 ? ContainerUi.Kind.ANVIL : null;
             default -> null;
         };
     }
@@ -1687,6 +1688,7 @@ public final class InventoryPackets {
             case STONECUTTER -> container instanceof StonecutterContainer;
             case LOOM -> container instanceof LoomContainer;
             case ENCHANTING -> container instanceof EnchantmentContainer;
+            case ANVIL -> container instanceof AnvilContainer;
             default -> false;
         };
     }

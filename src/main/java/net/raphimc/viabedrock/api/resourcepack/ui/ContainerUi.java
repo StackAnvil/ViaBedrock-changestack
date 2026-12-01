@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /** Native container scenes bound to actual Java menu slots, without a second inventory authority. */
 public final class ContainerUi {
@@ -97,6 +98,9 @@ public final class ContainerUi {
         controller.toggles = Map.copyOf(toggles);
         controller.retain(this.retained);
         controller.bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
+        if (menu.kind == Kind.ANVIL) {
+            controller.globals.putAll(controller.anvilBindings(menu.data, this.program::translate));
+        }
         final String host = menu.kind.host;
         final var resolved = this.program.resolve(host, controller);
         if (resolved.root() == null) {
@@ -230,6 +234,8 @@ public final class ContainerUi {
          * slots as entries that carry their rune text.
          */
         ENCHANTING(16, 2, "enchanting.enchanting_screen"),
+        /** The anvil's input, material and result. The data holds the level cost, the player's level and Creative. */
+        ANVIL(17, 3, "anvil.anvil_screen"),
         /**
          * An actor-backed generic container with a variable metadata size. Bedrock hosts it in the small chest
          * screen, and its authored grids address every logical slot.
@@ -303,7 +309,7 @@ public final class ContainerUi {
         /** Workstation screens travel on the workstation channel. */
         public boolean workstation() {
             return this == BREWING_STAND || this == GRINDSTONE || this == CARTOGRAPHY || this == SMITHING_TABLE || this == CRAFTER
-                    || this == STONECUTTER || this == LOOM || this == ENCHANTING;
+                    || this == STONECUTTER || this == LOOM || this == ENCHANTING || this == ANVIL;
         }
 
         /**
@@ -322,7 +328,7 @@ public final class ContainerUi {
         public List<Integer> initialData() {
             return this == BREWING_STAND ? List.of(0, 0, 0) : this == CARTOGRAPHY || this == SMITHING_TABLE ? List.of(0)
                     : this == CRAFTER ? List.of(0, 0) : this.selectsOption() ? List.of(-1, 0)
-                    : this == ENCHANTING ? List.of(0, 0, 0, 0, 0, 0) : List.of();
+                    : this == ENCHANTING ? List.of(0, 0, 0, 0, 0, 0) : this == ANVIL ? List.of(0, 0, 0) : List.of();
         }
 
         public void validateData(final List<Integer> data) {
@@ -473,6 +479,10 @@ public final class ContainerUi {
                 // in that slot, so the selection Java reports always has its item.
                 this.withBinding("loom_material_items", "#container_cell_background_texture", new JsonPrimitive("textures/ui/cell_image"));
                 this.collections.put("patterns", this.options(menu.kind, menu.data, "#pattern_selector_total_items", "#pattern_cell_background_texture"));
+            } else if (menu.kind == Kind.ANVIL) {
+                this.registerSingleton("anvil_input_items", 0, "");
+                this.registerSingleton("anvil_material_items", 1, "");
+                this.registerSingleton("anvil_result_items", 2, "");
             } else if (menu.kind == Kind.ENCHANTING) {
                 this.registerSingleton("enchanting_input_items", 0, "");
                 this.registerSingleton("enchanting_lapis_items", 1, "");
@@ -784,6 +794,28 @@ public final class ContainerUi {
             final JsonElement hover = result == null ? null : result.presentation.get("#hover_text");
             bindings.put("#crafting_preview_info", hover == null ? new JsonPrimitive("") : hover);
             return bindings;
+        }
+
+        /**
+         * The anvil controller (0x1474683a0). #cross_out_icon follows the grindstone rule. #cost_text (0x14cc99730) is
+         * empty below cost 1, container.repair.expensive at 40 or more outside Creative and container.repair.cost
+         * otherwise. #cost_text_green (0x14cc99fa0) needs a takeable result, in Creative or within the player's level,
+         * and no expensive state; #cost_text_red (0x14cc9a210) shows otherwise. The edit box shows #text_box_item_name,
+         * which the presentation supplies with the name being edited.
+         */
+        Map<String, JsonElement> anvilBindings(final List<Integer> data, final UnaryOperator<String> translate) {
+            final int cost = data.get(0);
+            final int level = data.get(1);
+            final boolean creative = data.get(2) != 0;
+            final boolean expensive = cost >= 40 && !creative;
+            final boolean takeable = !this.empty(2) && (creative || cost <= level);
+            final String text = cost < 1 ? "" : expensive ? translate.apply("container.repair.expensive")
+                    : translate.apply("container.repair.cost").replace("%1$d", Integer.toString(cost)).replace("%d", Integer.toString(cost));
+            return Map.of(
+                    "#cross_out_icon", new JsonPrimitive(this.empty(2) && (!this.empty(0) || !this.empty(1))),
+                    "#cost_text", new JsonPrimitive(text),
+                    "#cost_text_green", new JsonPrimitive(takeable && !expensive),
+                    "#cost_text_red", new JsonPrimitive(expensive || !takeable));
         }
 
         /**
