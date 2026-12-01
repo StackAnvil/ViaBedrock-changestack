@@ -200,6 +200,7 @@ public final class ContainerUi {
         DISPENSER(6, 9, "redstone.dispenser_screen"),
         DROPPER(7, 9, "redstone.dropper_screen"),
         BREWING_STAND(8, 5, "brewing_stand.brewing_stand_screen"),
+        GRINDSTONE(10, 3, "grindstone.grindstone_screen"),
         /**
          * An actor-backed generic container with a variable metadata size. Bedrock hosts it in the small chest
          * screen, and its authored grids address every logical slot.
@@ -251,8 +252,13 @@ public final class ContainerUi {
             return this == CHEST_3_ROWS || this == CHEST_6_ROWS;
         }
 
+        /** Workstation screens travel on the workstation channel. */
+        public boolean workstation() {
+            return this == BREWING_STAND || this == GRINDSTONE;
+        }
+
         public int minimumFormat() {
-            return this == BREWING_STAND ? 4 : this.legacy() ? 1 : 3;
+            return this.workstation() ? 4 : this.legacy() ? 1 : 3;
         }
 
         public List<Integer> initialData() {
@@ -366,6 +372,12 @@ public final class ContainerUi {
                 this.registerSingleton("brewing_input_item", 3, "");
                 this.registerSingleton("brewing_fuel_item", 4, "#empty_fuel_image_visible");
                 this.globals.putAll(BrewingStandUi.bindings(menu.data));
+            } else if (menu.kind == Kind.GRINDSTONE) {
+                // The vanilla grindstone screen hosts input, additional and result as single-item collections.
+                this.registerSingleton("grindstone_input_items", 0, "");
+                this.registerSingleton("grindstone_additional_items", 1, "");
+                this.registerSingleton("grindstone_result_items", 2, "");
+                this.globals.put("#cross_out_icon", new JsonPrimitive(false));
             }
         }
 
@@ -601,7 +613,10 @@ public final class ContainerUi {
                 if (ignored) {
                     continue;
                 }
-                final String action = JsonUiProgram.string(mapping, "to_button_id");
+                final String action = slotAction(JsonUiProgram.string(mapping, "to_button_id"));
+                if (action != null && node.has("inventory_slot") && ACTIONS.contains(action)) {
+                    mapping.addProperty("to_button_id", action);
+                }
                 if (node.has("inventory_slot") && (ACTIONS.contains(action)
                         || this.nativeActions && "button.container_auto_place_one".equals(action))) {
                     final JsonObject translated = mapping.deepCopy();
@@ -614,6 +629,20 @@ public final class ContainerUi {
             if (!actions.isEmpty()) {
                 node.add("inventory_actions", actions);
             }
+        }
+
+        /** Workstation slots name their own take and coalesce buttons, which act like the shared container buttons. */
+        private static String slotAction(final String action) {
+            if (action != null && action.startsWith("button.grindstone_")) {
+                final String shared = action.substring("button.grindstone_".length());
+                if (shared.equals("coalesce_stack")) {
+                    return "button.coalesce_stack";
+                }
+                if (shared.equals("take_all_place_all") || shared.equals("take_half_place_one")) {
+                    return "button.container_" + shared;
+                }
+            }
+            return action;
         }
 
         private static String countSource(final JsonObject control, final Map<String, JsonElement> values) {

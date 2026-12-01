@@ -12,6 +12,7 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -216,6 +217,29 @@ class ContainerUiTest {
         assertEquals(Map.of(0, true, 1, false, 2, false), bottles);
         final var idle = nodes(ui.resolveScene(initial).getAsJsonObject("root"));
         idle.stream().filter(node -> node.has("clip_ratio")).forEach(node -> assertEquals(1F, node.get("clip_ratio").getAsFloat()));
+    }
+
+    @Test
+    void grindstoneResultSlotTakesItsOutputThroughTheSharedContainerAction() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final var scene = ui.resolveScene(menu(ContainerUi.Kind.GRINDSTONE, "Grindstone", 1));
+        final var result = nodes(scene.getAsJsonObject("root")).stream()
+                .filter(node -> node.has("inventory_actions") && node.get("inventory_slot").getAsInt() == 2)
+                .findFirst().orElseThrow();
+        final Set<String> actions = new HashSet<>();
+        result.getAsJsonArray("inventory_actions").forEach(action -> actions.add(JsonUiProgram.string(action.getAsJsonObject(), "to_button_id")));
+        assertTrue(actions.containsAll(Set.of("button.container_take_all_place_all", "button.container_take_half_place_one",
+                "button.coalesce_stack")), actions.toString());
+        result.getAsJsonArray("button_mappings").forEach(element -> {
+            final var mapping = element.getAsJsonObject();
+            final boolean ignored = mapping.has("ignored") && mapping.get("ignored").getAsBoolean();
+            assertFalse(!ignored && JsonUiProgram.string(mapping, "to_button_id").startsWith("button.grindstone_"), mapping.toString());
+        });
+        final var crossOut = nodes(scene.getAsJsonObject("root")).stream()
+                .filter(node -> "cross_out_icon".equals(JsonUiProgram.string(node, "name"))).findFirst().orElseThrow();
+        assertFalse(crossOut.get("visible").getAsBoolean());
     }
 
     @Test

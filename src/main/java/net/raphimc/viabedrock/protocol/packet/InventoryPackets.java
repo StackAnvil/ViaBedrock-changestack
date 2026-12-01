@@ -1666,13 +1666,14 @@ public final class InventoryPackets {
             case DISPENSER -> size == 9 ? ContainerUi.Kind.DISPENSER : null;
             case DROPPER -> size == 9 ? ContainerUi.Kind.DROPPER : null;
             case BREWING_STAND -> size == 5 ? ContainerUi.Kind.BREWING_STAND : null;
+            case GRINDSTONE -> size == 3 ? ContainerUi.Kind.GRINDSTONE : null;
             default -> null;
         };
     }
 
     static void sendNativeContainerPresentation(final PacketWrapper wrapper, final ContainerUi.Kind kind, final ContainerUi.Title title) {
         final var channels = wrapper.user().get(ChannelStorage.class);
-        final boolean workstations = kind == ContainerUi.Kind.BREWING_STAND;
+        final boolean workstations = kind != null && kind.workstation();
         final boolean families = channels.hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
         if (kind == null || workstations && (!channels.hasChannel(NativeContainerMessage.WORKSTATIONS_CHANNEL)
                 || !channels.hasChannel(NativeContainerData.CHANNEL)) || !workstations && !families && !kind.legacy()) {
@@ -1698,7 +1699,8 @@ public final class InventoryPackets {
         final var state = wrapper.user().get(NativeContainerUiState.class);
         final var ui = resources.getContainerUi();
         final Container container = workstations ? wrapper.user().get(InventoryTracker.class).getCurrentContainer() : null;
-        if (workstations && (!(container instanceof BrewingStandContainer)
+        if (workstations && (!(kind == ContainerUi.Kind.BREWING_STAND ? container instanceof BrewingStandContainer
+                : container instanceof GrindstoneContainer)
                 || Byte.toUnsignedInt(container.javaContainerId()) != wrapper.get(Types.VAR_INT, 0))) {
             return;
         }
@@ -1708,7 +1710,8 @@ public final class InventoryPackets {
                 value -> wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()
                         ? net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(wrapper.user(), value)
                         : net.raphimc.viabedrock.api.model.container.NativeContainerLegacyActions.create(wrapper.user(), value))
-                : state.prepare(context, wrapper.get(Types.VAR_INT, 0), kind, title, ui, workstations ? nativeContainerData(container) : List.of());
+                : state.prepare(context, wrapper.get(Types.VAR_INT, 0), kind, title, ui,
+                        kind == ContainerUi.Kind.BREWING_STAND ? nativeContainerData(container) : List.of());
         if (message == null) {
             return;
         }
