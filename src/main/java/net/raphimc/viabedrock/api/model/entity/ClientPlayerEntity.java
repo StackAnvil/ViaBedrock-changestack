@@ -93,6 +93,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean prevOnGround;
     private final Set<PlayerAuthInputData> authInputData = EnumSet.noneOf(PlayerAuthInputData.class);
     private final List<AuthInputBlockAction> authInputBlockActions = new ArrayList<>();
+    private final FoodUseFeed foodUseFeed = new FoodUseFeed();
     private final List<AuthInputBlockAction> nextAuthInputBlockActions = new ArrayList<>();
     private ItemStackRequestInfo authInputItemStackRequest;
     private BedrockInventoryTransaction authInputItemInteraction;
@@ -795,6 +796,10 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void setBlockBreakingInfo(final BlockBreakingInfo blockBreakingInfo) {
         this.blockBreakingAfterClose = null;
         this.blockBreakingInfo = blockBreakingInfo;
+    }
+
+    public FoodUseFeed foodUseFeed() {
+        return this.foodUseFeed;
     }
 
     public ItemStackRequestInfo authInputItemStackRequest() {

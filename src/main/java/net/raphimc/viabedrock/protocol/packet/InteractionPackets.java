@@ -93,6 +93,7 @@ public final class InteractionPackets {
 
         if (action == PlayerActionAction.RELEASE_USE_ITEM) {
             final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            clientPlayer.foodUseFeed().stop();
             if (clientPlayer.isShieldBlocking()) {
                 clientPlayer.setShieldBlockingHand(null);
                 return true;
@@ -316,6 +317,9 @@ public final class InteractionPackets {
                 }
                 return;
             }
+            if (food.food() && startUsingItem) {
+                clientPlayer.foodUseFeed().start(usedItem.identifier() << 16 | usedItem.data() & 0xFFFF);
+            }
             writeItemUse(wrapper, inventoryTransactionRewriter.getInventoryTransactionType(), transaction, inventoryContainer);
         });
 
@@ -416,6 +420,7 @@ public final class InteractionPackets {
                 wrapper.cancel();
                 return;
             }
+            wrapper.user().get(EntityTracker.class).getClientPlayer().foodUseFeed().stop();
             final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
             final BedrockItem heldItem = inventory.getInventoryContainer().getSelectedHotbarItem();
             if (heldItem.isEmpty() || heldItem.identifier() != usedItemId) {
