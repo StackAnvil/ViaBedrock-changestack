@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.function.Function;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -269,6 +270,39 @@ class ContainerUiTest {
         assertTrue(maps.size() == 1, maps.toString());
         assertThrows(IllegalArgumentException.class, () -> ui.resolveScene(new ContainerUi.MenuView(view.menuId(), view.kind(),
                 view.title(), view.slots(), view.cursor(), List.of(7))));
+    }
+
+    @Test
+    void smithingShowsTemplateOverlaysAndCrossesOutFullTablesWithoutResults() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final var empty = smithing(ui, List.of(0, 0, 0, 0), 0);
+        assertTrue(empty.get("templates"));
+        assertFalse(empty.get("armors") || empty.get("tools") || empty.get("ingot") || empty.get("all") || empty.get("cross"));
+        final var upgrade = smithing(ui, List.of(1, 0, 0, 0), 1);
+        assertTrue(upgrade.get("tools") && upgrade.get("ingot"));
+        assertFalse(upgrade.get("templates") || upgrade.get("armors") || upgrade.get("all"));
+        final var trim = smithing(ui, List.of(1, 0, 0, 0), 2);
+        assertTrue(trim.get("armors") && trim.get("all"));
+        assertFalse(trim.get("tools") || trim.get("ingot"));
+        assertTrue(smithing(ui, List.of(1, 1, 1, 0), 2).get("cross"));
+        assertFalse(smithing(ui, List.of(1, 1, 1, 1), 2).get("cross"));
+    }
+
+    private static Map<String, Boolean> smithing(final ContainerUi ui, final List<Integer> counts, final int type) {
+        final List<ContainerUi.Slot> slots = new ArrayList<>();
+        for (int index = 0; index < 4 + 36; index++) {
+            slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index < 4 ? counts.get(index) : 0))));
+        }
+        final var scene = ui.resolveScene(new ContainerUi.MenuView(7, ContainerUi.Kind.SMITHING_TABLE, "Smithing", slots, Map.of(), List.of(type)));
+        final var controls = nodes(scene.getAsJsonObject("root"));
+        final Function<String, Boolean> visible = name -> controls.stream()
+                .filter(node -> name.equals(JsonUiProgram.string(node, "name"))).findFirst()
+                .map(node -> node.has("visible") && node.get("visible").getAsBoolean()).orElse(false);
+        return Map.of("templates", visible.apply("templates"), "armors", visible.apply("armors"),
+                "tools", visible.apply("armors_and_tools"), "ingot", visible.apply("ingot"),
+                "all", visible.apply("all_materials"), "cross", visible.apply("cross_out_icon"));
     }
 
     private static boolean grindstoneCrossOut(final ContainerUi ui, final int input, final int additional, final int result) {

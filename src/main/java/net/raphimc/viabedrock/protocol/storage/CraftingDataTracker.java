@@ -41,6 +41,8 @@ import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.HashMap;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -736,7 +738,12 @@ public final class CraftingDataTracker extends StoredObject {
 
         final PacketWrapper packet =
                 PacketWrapper.create(ClientboundPackets26_3.UPDATE_RECIPES, user);
-        packet.write(Types.VAR_INT, 0); // property sets
+        final Map<String, int[]> propertySets = this.smithingPropertySets(rewriter);
+        packet.write(Types.VAR_INT, propertySets.size()); // property sets
+        for (final Map.Entry<String, int[]> set : propertySets.entrySet()) {
+            packet.write(Types.STRING, set.getKey());
+            packet.write(Types.VAR_INT_ARRAY_PRIMITIVE, set.getValue());
+        }
         packet.write(Types.VAR_INT, entries.size());
         for (final StonecutterEntry entry : entries) {
             writeStonecutterRecipe(packet, entry.inputId(),
@@ -944,6 +951,42 @@ public final class CraftingDataTracker extends StoredObject {
                     slotDisplayId.applyAsInt("minecraft:tag"));
             packet.write(Types.HOLDER_SET, ingredient);
         }
+    }
+
+    /**
+     * Java's smithing menu admits a template, base or addition only if the item is in the matching recipe property set,
+     * so without these sets no item can be placed in a smithing table. Build them from the Bedrock smithing recipes.
+     */
+    Map<String, int[]> smithingPropertySets(final ItemRewriter rewriter) {
+        final Map<String, Set<ItemDescriptor>> descriptors = new LinkedHashMap<>();
+        for (final String key : List.of("minecraft:smithing_template", "minecraft:smithing_base", "minecraft:smithing_addition")) {
+            descriptors.put(key, new LinkedHashSet<>());
+        }
+        for (final CraftingDataStorage data : this.recipes) {
+            if (data.recipe() instanceof SmithingRecipe recipe) {
+                descriptors.get("minecraft:smithing_template").add(recipe.getTemplate());
+                descriptors.get("minecraft:smithing_base").add(recipe.getBaseIngredient());
+                descriptors.get("minecraft:smithing_addition").add(recipe.getAdditionIngredient());
+            }
+        }
+        final Map<String, int[]> sets = new LinkedHashMap<>();
+        if (descriptors.values().stream().allMatch(Set::isEmpty)) {
+            return sets;
+        }
+        for (final Map.Entry<String, Set<ItemDescriptor>> entry : descriptors.entrySet()) {
+            final Set<Integer> javaIds = new LinkedHashSet<>();
+            for (final int bedrockId : rewriter.getItems().values()) {
+                final BedrockItem item = new BedrockItem(bedrockId);
+                if (entry.getValue().stream().anyMatch(descriptor -> descriptor.matchesItem(this.user(), item))) {
+                    final Item javaItem = rewriter.javaItem(item);
+                    if (!javaItem.isEmpty()) {
+                        javaIds.add(javaItem.identifier());
+                    }
+                }
+            }
+            sets.put(entry.getKey(), javaIds.stream().mapToInt(Integer::intValue).toArray());
+        }
+        return sets;
     }
 
     static void writeStonecutterRecipe(final PacketWrapper packet, final int inputId,

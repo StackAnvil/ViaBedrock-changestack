@@ -36,6 +36,11 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.storage.*;
 
+import com.viaversion.nbt.tag.CompoundTag;
+import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
+import net.raphimc.viabedrock.protocol.model.recipe.SmithingRecipe;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+
 import java.util.List;
 
 public class SmithingContainer extends Container {
@@ -204,6 +209,73 @@ public class SmithingContainer extends Container {
         }
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[] {request});
         return true;
+    }
+
+    /** Bedrock's client fills the result preview itself; the server sends only the inputs. */
+    @Override
+    protected void onSlotChanged(final int index, final BedrockItem previous, final BedrockItem item) {
+        if (index >= 3) {
+            return;
+        }
+        final BedrockItem preview = this.preview();
+        if (!preview.isDifferent(this.items[3]) && preview.amount() == this.items[3].amount()) {
+            return;
+        }
+        this.items[3] = preview;
+        PacketFactory.sendJavaContainerSetContent(this.user, this);
+    }
+
+    /**
+     * A transform makes its recipe result and keeps the base item's data, such as enchantments and damage. A trim keeps
+     * the base item and writes the Trim compound whose Pattern and Material the server's TrimData names for the
+     * template and the addition.
+     */
+    BedrockItem preview() {
+        final BedrockItem template = this.items[0];
+        final BedrockItem base = this.items[1];
+        final BedrockItem addition = this.items[2];
+        if (template.isEmpty() || base.isEmpty() || addition.isEmpty()) {
+            return BedrockItem.empty();
+        }
+        final CraftingDataStorage data = this.user.get(CraftingDataTracker.class).getRecipeData(this, "smithing_table");
+        if (data == null || !(data.recipe() instanceof SmithingRecipe recipe)) {
+            return BedrockItem.empty();
+        }
+        if (data.type() == RecipeType.SMITHING_TRANSFORM) {
+            final BedrockItem result = recipe.getResult();
+            if (result.isEmpty()) {
+                return BedrockItem.empty();
+            }
+            result.setAmount(1);
+            if (base.tag() != null) {
+                result.setTag(base.tag().copy());
+            }
+            return result;
+        }
+        final TrimDataStorage trims = this.user.get(TrimDataStorage.class);
+        final ItemRewriter items = this.user.get(ItemRewriter.class);
+        final String templateName = items.itemIdentifier(template);
+        final String additionName = items.itemIdentifier(addition);
+        if (trims == null || templateName == null || additionName == null) {
+            return BedrockItem.empty();
+        }
+        final String pattern = trims.patterns().stream().filter(entry -> entry.itemName().equals(templateName))
+                .map(TrimDataStorage.Pattern::patternId).findFirst().orElse(null);
+        final String material = trims.materials().stream().filter(entry -> entry.itemName().equals(additionName))
+                .map(TrimDataStorage.Material::materialId).findFirst().orElse(null);
+        if (pattern == null || material == null) {
+            return BedrockItem.empty();
+        }
+        final BedrockItem result = base.copy();
+        result.setAmount(1);
+        result.setNetId(null);
+        final CompoundTag tag = result.tag() == null ? new CompoundTag() : result.tag().copy();
+        final CompoundTag trim = new CompoundTag();
+        trim.putString("Material", material);
+        trim.putString("Pattern", pattern);
+        tag.put("Trim", trim);
+        result.setTag(tag);
+        return result;
     }
 
     private static int firstEmptySlot(final InventoryContainer inventory) {

@@ -207,6 +207,8 @@ public final class ContainerUi {
         BREWING_STAND(8, 5, "brewing_stand.brewing_stand_screen"),
         GRINDSTONE(10, 3, "grindstone.grindstone_screen"),
         CARTOGRAPHY(11, 3, "cartography.cartography_screen"),
+        /** The template smithing screen; its data holds the template type: 0 none, 1 netherite upgrade, 2 armor trim. */
+        SMITHING_TABLE(12, 4, "smithing_table.smithing_table_screen"),
         /**
          * An actor-backed generic container with a variable metadata size. Bedrock hosts it in the small chest
          * screen, and its authored grids address every logical slot.
@@ -260,15 +262,15 @@ public final class ContainerUi {
 
         /** Workstation screens travel on the workstation channel. */
         public boolean workstation() {
-            return this == BREWING_STAND || this == GRINDSTONE || this == CARTOGRAPHY;
+            return this == BREWING_STAND || this == GRINDSTONE || this == CARTOGRAPHY || this == SMITHING_TABLE;
         }
 
         /**
-         * The encyclopedia topic the screen's help button opens, or -1 without one. The native cartography controller
-         * opens topic 15 (Navigation) from its button.help handler (0x1474d27b0).
+         * The encyclopedia topic the screen's help button opens, or -1 without one. The native button.help handlers pass
+         * 15 (Navigation) for cartography (0x1474d27b0) and 33 (Smithing Table) for smithing (0x147122480).
          */
         public int helpTopic() {
-            return this == CARTOGRAPHY ? 15 : -1;
+            return this == CARTOGRAPHY ? 15 : this == SMITHING_TABLE ? 33 : -1;
         }
 
         public int minimumFormat() {
@@ -276,7 +278,7 @@ public final class ContainerUi {
         }
 
         public List<Integer> initialData() {
-            return this == BREWING_STAND ? List.of(0, 0, 0) : this == CARTOGRAPHY ? List.of(0) : List.of();
+            return this == BREWING_STAND ? List.of(0, 0, 0) : this == CARTOGRAPHY || this == SMITHING_TABLE ? List.of(0) : List.of();
         }
 
         public void validateData(final List<Integer> data) {
@@ -398,6 +400,13 @@ public final class ContainerUi {
                 this.registerSingleton("cartography_additional_items", 1, "");
                 this.registerSingleton("cartography_result_items", 2, "");
                 this.globals.putAll(CartographyUi.bindings(menu.data));
+            } else if (menu.kind == Kind.SMITHING_TABLE) {
+                this.globals.put("$use_smithing_table_2_ui", new JsonPrimitive(true));
+                this.registerSingleton("smithing_table_template_items", 0, "");
+                this.registerSingleton("smithing_table_input_items", 1, "");
+                this.registerSingleton("smithing_table_material_items", 2, "");
+                this.registerSingleton("smithing_table_result_items", 3, "");
+                this.globals.putAll(this.smithingBindings(menu.data));
             }
         }
 
@@ -649,6 +658,29 @@ public final class ContainerUi {
             if (!actions.isEmpty()) {
                 node.add("inventory_actions", actions);
             }
+        }
+
+        /**
+         * The native smithing controller (registrar 0x147097320) crosses out an empty result once all three inputs hold
+         * items (0x147122530). Each empty slot shows the overlay of the template type (0x14cc62be0): 1 for the netherite
+         * upgrade, which takes armor and tools and an ingot, and 2 for an armor trim, which takes armor and any material.
+         */
+        private Map<String, JsonElement> smithingBindings(final List<Integer> data) {
+            Kind.SMITHING_TABLE.validateData(data);
+            final int type = data.getFirst();
+            if (type < 0 || type > 2) {
+                throw new IllegalArgumentException("Unsupported smithing template type");
+            }
+            final boolean template = this.empty(0);
+            final boolean input = this.empty(1);
+            final boolean material = this.empty(2);
+            return Map.of(
+                    "#cross_out_icon", new JsonPrimitive(!template && !input && !material && this.empty(3)),
+                    "#show_input_overlay_templates", new JsonPrimitive(template),
+                    "#show_input_overlay_armors", new JsonPrimitive(input && type == 2),
+                    "#show_input_overlay_armors_and_tools", new JsonPrimitive(input && type == 1),
+                    "#show_material_overlay_ingot", new JsonPrimitive(material && type == 1),
+                    "#show_material_overlay_all", new JsonPrimitive(material && type == 2));
         }
 
         private boolean empty(final int javaSlot) {
