@@ -1619,7 +1619,14 @@ public final class InventoryPackets {
             final String raw = customName.getValue();
             return new ContainerTitle(TextUtil.stringToTextComponent(user.get(ResourcePackStorage.class).getTexts().translate(raw)), raw, false);
         }
-        return new ContainerTitle(new TranslationComponent(fallback), fallback, true);
+        // Bedrock-only keys such as container.repairAndDisenchant fall back to the pack's text on Java clients.
+        final ResourcePackStorage resources = user.get(ResourcePackStorage.class);
+        final String bedrockText = resources == null ? fallback : resources.getTexts().lookup().apply(fallback);
+        final TranslationComponent title = new TranslationComponent(fallback);
+        if (!fallback.equals(bedrockText)) {
+            title.setFallback(bedrockText);
+        }
+        return new ContainerTitle(title, fallback, true);
     }
 
     /**
