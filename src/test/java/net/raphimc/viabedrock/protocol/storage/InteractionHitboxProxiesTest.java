@@ -204,9 +204,10 @@ class InteractionHitboxProxiesTest {
             assertTrue(changes.isEmpty());
             tracker.entitySpawned(actor);
             final var alias = ((InteractionHitboxProxies.Spawn) changes.getFirst()).proxy();
-            assertEquals(2F, alias.box().dimensions().y());
+            // Picking pads the authored 2-block box by 0.1 on every face.
+            assertEquals(2.2F, alias.box().dimensions().y(), 1E-6F);
             actor.setPosition(new Position3f(10F, 20F, 30F));
-            assertEquals(new Position3f(10F, 19F, 30F), proxies.alias(alias.javaId()).position());
+            assertEquals(18.9F, proxies.alias(alias.javaId()).position().y(), 1E-5F);
             actor.updateEntityData(new EntityData[]{new EntityData(118, EntityDataTypesBedrock.TAG, new CompoundTag())}, translated);
             assertNull(tracker.getEntityByJid(alias.javaId()));
             actor.updateEntityData(new EntityData[]{metadata}, translated);
@@ -291,7 +292,7 @@ class InteractionHitboxProxiesTest {
         part.putFloat("MaxZ", 3F);
         authored.put("Hitboxes", new ListTag<>(List.of(part)));
         boat.entityData().put(ActorDataIds.HITBOX, new EntityData(118, EntityDataTypesBedrock.TAG, authored));
-        assertEquals(boat.pickingHitboxes(), tracker.resolvedPickingHitboxes(boat));
+        assertEquals(NativeActorHitboxes.picking(boat.pickingHitboxes()), tracker.resolvedPickingHitboxes(boat));
         boat.entityData().remove(ActorDataIds.HITBOX);
         channels.removeChannels(List.of(NativeActorPickingMessage.CHANNEL));
         assertTrue(tracker.resolvedPickingHitboxes(boat).isEmpty());

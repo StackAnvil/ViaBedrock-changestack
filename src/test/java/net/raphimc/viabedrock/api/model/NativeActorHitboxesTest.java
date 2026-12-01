@@ -40,6 +40,20 @@ class NativeActorHitboxesTest {
     }
 
     @Test
+    void authoredBoxesPickWithTheNativePaddingOnEveryFace() {
+        // A 0.6-wide box at pivot x 0.8, like the paired two-box husk control.
+        final CompoundTag box = box(-.3F, -.975F, -.3F, .3F, .975F, .3F);
+        box.putFloat("PivotX", .8F);
+        box.putFloat("PivotY", .975F);
+        final var picking = NativeActorHitboxes.picking(NativeActorHitboxes.read(metadata(root(box)))).getFirst();
+        assertEquals(.8F, picking.interactionWidth(), 1E-6F);
+        assertEquals(2.15F, picking.dimensions().y(), 1E-6F);
+        final Position3f base = picking.interactionPosition(new Position3f(20.5F, 101F, 24.5F));
+        assertEquals(21.3F, base.x(), 1E-5F);
+        assertEquals(100.9F, base.y(), 1E-5F);
+    }
+
+    @Test
     void sortsReversedEndpointsAndUsesPivotRatherThanAuthoredCenter() {
         final CompoundTag box = box(3F, 5F, 2F, -1F, 1F, -4F);
         box.putFloat("PivotX", 1F);

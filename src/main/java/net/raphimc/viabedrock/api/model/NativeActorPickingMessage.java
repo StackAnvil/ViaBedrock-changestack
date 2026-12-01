@@ -87,7 +87,7 @@ public sealed interface NativeActorPickingMessage permits NativeActorPickingMess
         }
     }
 
-    /** Reach excludes this surface padding; authored picking boxes carry zero. */
+    /** Reach excludes this surface padding, which native adds to physical and authored picking boxes alike. */
     record Snapshot(UUID owner, UUID lifetime, float reachPadding, List<Part> parts) implements NativeActorPickingMessage {
         public Snapshot {
             Objects.requireNonNull(owner);

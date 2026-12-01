@@ -439,7 +439,7 @@ public class EntityTracker extends StoredObject {
             return new NativeActorPickingMessage.Part(proxy.uuid(), size.x(), size.y(), size.z());
         }).toList();
         final var snapshot = new NativeActorPickingMessage.Snapshot(entity.javaUuid(), actor.lifetime(),
-                entity.pickingHitboxes().isEmpty() ? .1F : 0F, parts);
+                NativeActorHitboxes.PICK_PADDING, parts);
         if (force || !snapshot.equals(this.publishedPicking.get(entity.uniqueId()))) {
             this.sendNativePickingMessage(snapshot);
             this.publishedPicking.put(entity.uniqueId(), snapshot);
@@ -522,7 +522,7 @@ public class EntityTracker extends StoredObject {
     List<NativeActorHitboxes.Box> resolvedPickingHitboxes(final Entity entity) {
         final var authored = entity.pickingHitboxes();
         if (!authored.isEmpty() || !this.nativePickingAvailable()) {
-            return authored;
+            return NativeActorHitboxes.picking(authored);
         }
         final var physical = entity.boundingBoxDimensions();
         if (physical.width().isEmpty() || physical.height().isEmpty()) {

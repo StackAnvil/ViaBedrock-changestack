@@ -19,6 +19,8 @@ import java.util.List;
 public final class NativeActorHitboxes {
 
     public static final int MAX_BOXES = 256;
+    /** Native picking pads every box by this much on each face. */
+    public static final float PICK_PADDING = 0.1F;
     private static final float MAX_COORDINATE = 1E9F;
 
     private NativeActorHitboxes() {
@@ -48,17 +50,32 @@ public final class NativeActorHitboxes {
         return List.copyOf(result);
     }
 
+    /**
+     * Native picking expands authored boxes by 0.1 blocks on every face, like the physical fallback. A paired control
+     * on BDS 1.26.60 with two 0.6-wide boxes at pivots x ±0.8 found the same yaw boundaries on native that this padding
+     * predicts: hits at ±5.5° and ±18°, misses at ±5° and ±18.5°.
+     */
+    public static List<Box> picking(final List<Box> authored) {
+        final List<Box> padded = new ArrayList<>(authored.size());
+        for (final Box box : authored) {
+            padded.add(new Box(box.pivot(),
+                    box.minimum().subtract(PICK_PADDING, PICK_PADDING, PICK_PADDING),
+                    box.maximum().add(PICK_PADDING, PICK_PADDING, PICK_PADDING)));
+        }
+        return List.copyOf(padded);
+    }
+
     /** Native physical fallback picking expands the scaled collision box by 0.1 blocks on every face. */
     public static Box physical(final float width, final float height, final float originOffset) {
         if (!Float.isFinite(width) || !Float.isFinite(height) || !Float.isFinite(originOffset)
                 || width < 0 || height < 0) {
             throw new IllegalArgumentException("Invalid physical picking dimensions");
         }
-        final float radius = width * 0.5F + 0.1F;
+        final float radius = width * 0.5F + PICK_PADDING;
         final float halfHeight = height * 0.5F;
         return new Box(new Position3f(0F, halfHeight - originOffset, 0F),
-                new Position3f(-radius, -halfHeight - 0.1F, -radius),
-                new Position3f(radius, halfHeight + 0.1F, radius));
+                new Position3f(-radius, -halfHeight - PICK_PADDING, -radius),
+                new Position3f(radius, halfHeight + PICK_PADDING, radius));
     }
 
     private static Position3f vector(final CompoundTag tag, final String prefix) {
