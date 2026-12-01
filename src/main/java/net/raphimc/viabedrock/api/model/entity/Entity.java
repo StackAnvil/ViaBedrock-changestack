@@ -200,7 +200,9 @@ public class Entity {
 
     /** Plays the ambient and heartbeat sounds that the native client times itself from synchronized actor data. */
     private void tickClientSounds() {
-        final boolean immobile = this.entityFlags().contains(ActorFlags.NOAI) || this instanceof LivingEntity living && living.isDead();
+        // Decoding the flag set allocates, so the ambient and step requests share one decode per tick.
+        final Set<ActorFlags> flags = this.entityFlags();
+        final boolean immobile = flags.contains(ActorFlags.NOAI) || this instanceof LivingEntity living && living.isDead();
         final ClientActorSounds.Sounds sounds = this.clientSounds.tick(this.entityData, this.age, this.age == 1, immobile, ThreadLocalRandom.current()::nextInt);
         if (sounds.ambient() != null) {
             this.playSound(sounds.ambient());
@@ -208,13 +210,13 @@ public class Entity {
         if (sounds.heartbeat() != null) {
             this.playSound(sounds.heartbeat());
         }
-        this.tickStepSounds();
+        this.tickStepSounds(flags);
     }
 
     /**
      * Plays the movement sounds that the native client requests for every ticked actor (see {@link ActorStepSounds}).
      */
-    private void tickStepSounds() {
+    private void tickStepSounds(final Set<ActorFlags> flags) {
         final ChunkTracker chunkTracker = this.user.get(ChunkTracker.class);
         final BlockStateRewriter blockStateRewriter = this.user.get(BlockStateRewriter.class);
         if (chunkTracker == null || blockStateRewriter == null || this.position == null) {
@@ -226,7 +228,6 @@ public class Entity {
                 || CustomBlockTags.WATER.equals(blockStateRewriter.tag(chunkTracker.getBlockState(1, feetBlock)));
         final EntityData offsetData = this.entityData.get(ActorDataIds.MOVEMENT_SOUND_DISTANCE_OFFSET);
         final float offset = offsetData != null && offsetData.value() instanceof Number number ? number.floatValue() : ActorStepSounds.DEFAULT_DISTANCE_OFFSET;
-        final Set<ActorFlags> flags = this.entityFlags();
         final ActorStepSounds.BlockLookup identifiers = position -> {
             final BlockState state = blockStateRewriter.blockState(chunkTracker.getBlockState(position));
             return state != null ? state.namespacedIdentifier() : null;
