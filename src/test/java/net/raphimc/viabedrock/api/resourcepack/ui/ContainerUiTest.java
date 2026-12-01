@@ -250,6 +250,27 @@ class ContainerUiTest {
         assertFalse(grindstoneCrossOut(ui, 1, 1, 1));
     }
 
+    @Test
+    void cartographyShowsTheMapImageAndDescriptionOfItsMode() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final var view = menu(ContainerUi.Kind.CARTOGRAPHY, "Cartography", 1);
+        final var scene = ui.resolveScene(new ContainerUi.MenuView(view.menuId(), view.kind(), view.title(), view.slots(),
+                view.cursor(), List.of(CartographyUi.EXTEND)));
+        final var controls = nodes(scene.getAsJsonObject("root"));
+        final var description = controls.stream()
+                .filter(node -> "output_description_label".equals(JsonUiProgram.string(node, "name"))).findFirst().orElseThrow();
+        assertEquals("map.extendAndClear", JsonUiProgram.string(description, "text"));
+        final Set<String> maps = new HashSet<>();
+        controls.stream().filter(node -> JsonUiProgram.string(node, "name").endsWith("_map")
+                        && node.has("visible") && node.get("visible").getAsBoolean())
+                .forEach(node -> maps.add(JsonUiProgram.string(node, "name")));
+        assertTrue(maps.size() == 1, maps.toString());
+        assertThrows(IllegalArgumentException.class, () -> ui.resolveScene(new ContainerUi.MenuView(view.menuId(), view.kind(),
+                view.title(), view.slots(), view.cursor(), List.of(7))));
+    }
+
     private static boolean grindstoneCrossOut(final ContainerUi ui, final int input, final int additional, final int result) {
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         final int[] counts = {input, additional, result};

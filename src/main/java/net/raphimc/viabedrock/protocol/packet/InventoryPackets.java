@@ -1667,7 +1667,17 @@ public final class InventoryPackets {
             case DROPPER -> size == 9 ? ContainerUi.Kind.DROPPER : null;
             case BREWING_STAND -> size == 5 ? ContainerUi.Kind.BREWING_STAND : null;
             case GRINDSTONE -> size == 3 ? ContainerUi.Kind.GRINDSTONE : null;
+            case CARTOGRAPHY -> size == 3 ? ContainerUi.Kind.CARTOGRAPHY : null;
             default -> null;
+        };
+    }
+
+    private static boolean workstationContainer(final ContainerUi.Kind kind, final Container container) {
+        return switch (kind) {
+            case BREWING_STAND -> container instanceof BrewingStandContainer;
+            case GRINDSTONE -> container instanceof GrindstoneContainer;
+            case CARTOGRAPHY -> container instanceof CartographyContainer;
+            default -> false;
         };
     }
 
@@ -1699,8 +1709,7 @@ public final class InventoryPackets {
         final var state = wrapper.user().get(NativeContainerUiState.class);
         final var ui = resources.getContainerUi();
         final Container container = workstations ? wrapper.user().get(InventoryTracker.class).getCurrentContainer() : null;
-        if (workstations && (!(kind == ContainerUi.Kind.BREWING_STAND ? container instanceof BrewingStandContainer
-                : container instanceof GrindstoneContainer)
+        if (workstations && (!workstationContainer(kind, container)
                 || Byte.toUnsignedInt(container.javaContainerId()) != wrapper.get(Types.VAR_INT, 0))) {
             return;
         }
@@ -1711,7 +1720,7 @@ public final class InventoryPackets {
                         ? net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(wrapper.user(), value)
                         : net.raphimc.viabedrock.api.model.container.NativeContainerLegacyActions.create(wrapper.user(), value))
                 : state.prepare(context, wrapper.get(Types.VAR_INT, 0), kind, title, ui,
-                        kind == ContainerUi.Kind.BREWING_STAND ? nativeContainerData(container) : List.of());
+                        kind == ContainerUi.Kind.BREWING_STAND ? nativeContainerData(container) : kind.initialData());
         if (message == null) {
             return;
         }

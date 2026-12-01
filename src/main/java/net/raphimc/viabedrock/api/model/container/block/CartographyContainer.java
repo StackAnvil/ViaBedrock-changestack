@@ -23,8 +23,12 @@ import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.core.Identifier;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.api.model.CartographyState;
+import net.raphimc.viabedrock.api.model.NativeContainerData;
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
+import net.raphimc.viabedrock.api.resourcepack.ui.CartographyUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -40,11 +44,13 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.MapTracker;
+import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
@@ -166,6 +172,38 @@ public final class CartographyContainer extends InputContainer {
             packet.write(CartographyState.TYPE, state);
             packet.send(BedrockProtocol.class);
             this.sentState = state;
+        }
+        this.sendNativeMode();
+    }
+
+    /** The native screen's mode, which picks its map image and description (see {@link CartographyUi}). */
+    public int nativeMode() {
+        if (this.selection == null) {
+            return CartographyUi.NONE;
+        }
+        return switch (this.selection.operation()) {
+            case CREATE -> CartographyUi.BASIC_MAP;
+            case CREATE_LOCATOR, LOCATOR -> CartographyUi.LOCATOR_MAP;
+            case RENAME -> CartographyUi.RENAME;
+            case CLONE -> CartographyUi.CLONE;
+            case EXTEND -> CartographyUi.EXTEND;
+            case LOCK -> CartographyUi.LOCKED;
+        };
+    }
+
+    private void sendNativeMode() {
+        final var channels = this.user.get(ChannelStorage.class);
+        if (this.user.get(InventoryTracker.class).getCurrentContainer() != this
+                || !channels.hasChannel(NativeContainerMessage.WORKSTATIONS_CHANNEL) || !channels.hasChannel(NativeContainerData.CHANNEL)) {
+            return;
+        }
+        final var update = this.user.get(NativeContainerUiState.class).updateData(
+                Byte.toUnsignedInt(this.javaContainerId()), ContainerUi.Kind.CARTOGRAPHY, List.of(this.nativeMode()));
+        if (update != null) {
+            final PacketWrapper data = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            data.write(Types.STRING, NativeContainerData.CHANNEL);
+            data.write(NativeContainerData.TYPE, update);
+            data.send(BedrockProtocol.class);
         }
     }
 

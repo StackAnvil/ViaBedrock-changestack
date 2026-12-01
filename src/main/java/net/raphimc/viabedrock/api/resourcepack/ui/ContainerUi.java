@@ -189,6 +189,11 @@ public final class ContainerUi {
         return Map.copyOf(result);
     }
 
+    /** Resolve the encyclopedia topic a container screen's help button opens. */
+    public JsonObject help(final int topic) {
+        return HelpUi.resolve(this.program, true, topic);
+    }
+
     public enum Kind {
 
         CHEST_3_ROWS(0, 27, "chest.small_chest_screen"),
@@ -201,6 +206,7 @@ public final class ContainerUi {
         DROPPER(7, 9, "redstone.dropper_screen"),
         BREWING_STAND(8, 5, "brewing_stand.brewing_stand_screen"),
         GRINDSTONE(10, 3, "grindstone.grindstone_screen"),
+        CARTOGRAPHY(11, 3, "cartography.cartography_screen"),
         /**
          * An actor-backed generic container with a variable metadata size. Bedrock hosts it in the small chest
          * screen, and its authored grids address every logical slot.
@@ -254,7 +260,15 @@ public final class ContainerUi {
 
         /** Workstation screens travel on the workstation channel. */
         public boolean workstation() {
-            return this == BREWING_STAND || this == GRINDSTONE;
+            return this == BREWING_STAND || this == GRINDSTONE || this == CARTOGRAPHY;
+        }
+
+        /**
+         * The encyclopedia topic the screen's help button opens, or -1 without one. The native cartography controller
+         * opens topic 15 (Navigation) from its button.help handler (0x1474d27b0).
+         */
+        public int helpTopic() {
+            return this == CARTOGRAPHY ? 15 : -1;
         }
 
         public int minimumFormat() {
@@ -262,7 +276,7 @@ public final class ContainerUi {
         }
 
         public List<Integer> initialData() {
-            return this == BREWING_STAND ? List.of(0, 0, 0) : List.of();
+            return this == BREWING_STAND ? List.of(0, 0, 0) : this == CARTOGRAPHY ? List.of(0) : List.of();
         }
 
         public void validateData(final List<Integer> data) {
@@ -379,6 +393,11 @@ public final class ContainerUi {
                 this.registerSingleton("grindstone_result_items", 2, "");
                 // Native GrindstoneScreenController (0x14711e8d0) crosses out an empty result while either input holds an item.
                 this.globals.put("#cross_out_icon", new JsonPrimitive(this.empty(2) && (!this.empty(0) || !this.empty(1))));
+            } else if (menu.kind == Kind.CARTOGRAPHY) {
+                this.registerSingleton("cartography_input_items", 0, "");
+                this.registerSingleton("cartography_additional_items", 1, "");
+                this.registerSingleton("cartography_result_items", 2, "");
+                this.globals.putAll(CartographyUi.bindings(menu.data));
             }
         }
 
@@ -640,16 +659,15 @@ public final class ContainerUi {
 
         /** Workstation slots name their own take and coalesce buttons, which act like the shared container buttons. */
         private static String slotAction(final String action) {
-            if (action != null && action.startsWith("button.grindstone_")) {
-                final String shared = action.substring("button.grindstone_".length());
-                if (shared.equals("coalesce_stack")) {
-                    return "button.coalesce_stack";
-                }
-                if (shared.equals("take_all_place_all") || shared.equals("take_half_place_one")) {
+            if (action == null || !action.startsWith("button.") || action.startsWith("button.container_")) {
+                return action;
+            }
+            for (final String shared : List.of("take_all_place_all", "take_half_place_one")) {
+                if (action.endsWith("_" + shared)) {
                     return "button.container_" + shared;
                 }
             }
-            return action;
+            return action.endsWith("_coalesce_stack") ? "button.coalesce_stack" : action;
         }
 
         private static String countSource(final JsonObject control, final Map<String, JsonElement> values) {
