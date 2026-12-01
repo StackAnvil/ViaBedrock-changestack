@@ -1670,6 +1670,7 @@ public final class InventoryPackets {
             case CARTOGRAPHY -> size == 3 ? ContainerUi.Kind.CARTOGRAPHY : null;
             case SMITHING_TABLE -> size == 4 ? ContainerUi.Kind.SMITHING_TABLE : null;
             case CRAFTER -> size == 9 ? ContainerUi.Kind.CRAFTER : null;
+            case STONECUTTER -> size == 2 ? ContainerUi.Kind.STONECUTTER : null;
             default -> null;
         };
     }
@@ -1681,6 +1682,7 @@ public final class InventoryPackets {
             case CARTOGRAPHY -> container instanceof CartographyContainer;
             case SMITHING_TABLE -> container instanceof SmithingContainer;
             case CRAFTER -> container instanceof CrafterContainer;
+            case STONECUTTER -> container instanceof StonecutterContainer;
             default -> false;
         };
     }

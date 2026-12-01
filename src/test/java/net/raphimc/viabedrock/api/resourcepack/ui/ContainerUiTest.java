@@ -327,6 +327,35 @@ class ContainerUiTest {
                 && node.has("inventory_slot") && node.get("inventory_slot").getAsInt() == 45));
     }
 
+    @Test
+    void stonecutterListsEachRecipeOptionAndInvertsTheSelectedCell() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final List<ContainerUi.Slot> slots = new ArrayList<>();
+        for (int index = 0; index < 2 + 36 + 3; index++) {
+            slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index == 39 ? 2 : 1))));
+        }
+        final var scene = ui.resolveScene(new ContainerUi.MenuView(7, ContainerUi.Kind.STONECUTTER, "Stonecutter", slots, Map.of(), List.of(1, 3)));
+        final var controls = nodes(scene.getAsJsonObject("root"));
+        assertTrue(scene.getAsJsonArray("missing_templates").isEmpty());
+        assertEquals(Set.of(0, 1, 2), controls.stream().filter(node -> node.has("option_slot"))
+                .map(node -> node.get("option_slot").getAsInt()).collect(java.util.stream.Collectors.toSet()));
+        // Options are display-only; only the input, result and player inventory address Java slots.
+        assertTrue(controls.stream().filter(node -> node.has("inventory_slot"))
+                .allMatch(node -> node.get("inventory_slot").getAsInt() < 38));
+        // The cell backgrounds resolve to pack textures; only the selected cell uses the inverted image.
+        final List<String> textures = controls.stream().filter(node -> "stones".equals(JsonUiProgram.string(node, "collection"))
+                        && "bg".equals(JsonUiProgram.string(node, "name")))
+                .sorted(java.util.Comparator.comparingInt(node -> node.get("collection_index").getAsInt()))
+                .map(node -> JsonUiProgram.string(node, "texture")).toList();
+        assertEquals(3, textures.size(), textures.toString());
+        assertEquals(textures.get(0), textures.get(2));
+        assertNotEquals(textures.get(0), textures.get(1));
+        assertThrows(IllegalArgumentException.class, () -> new ContainerUi.MenuView(7, ContainerUi.Kind.STONECUTTER, "Stonecutter",
+                slots, Map.of(), List.of(3, 3)));
+    }
+
     private static boolean grindstoneCrossOut(final ContainerUi ui, final int input, final int additional, final int result) {
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         final int[] counts = {input, additional, result};

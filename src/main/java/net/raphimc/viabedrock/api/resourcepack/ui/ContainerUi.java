@@ -215,6 +215,11 @@ public final class ContainerUi {
          */
         CRAFTER(13, 9, "redstone.crafter_screen"),
         /**
+         * The stonecutter's input and result. The data holds the selected recipe index, or -1, and the number of recipe
+         * options; each option follows the menu's Java slots as a display-only entry.
+         */
+        STONECUTTER(14, 2, "stonecutter.stonecutter_screen"),
+        /**
          * An actor-backed generic container with a variable metadata size. Bedrock hosts it in the small chest
          * screen, and its authored grids address every logical slot.
          */
@@ -224,6 +229,8 @@ public final class ContainerUi {
         public static final int MIN_LOGICAL_SLOTS = 1;
         /** Bounds client-side storage and native action slot indices. */
         public static final int MAX_LOGICAL_SLOTS = 1024;
+        /** Bounds the stonecutter's recipe options, which travel with every frame. */
+        public static final int MAX_STONECUTTER_OPTIONS = 256;
 
         private final int wireId;
         private final int containerSlots;
@@ -253,6 +260,11 @@ public final class ContainerUi {
             return this == CRAFTER ? 1 : 0;
         }
 
+        /** Entries after the player inventory: the extra Java slots and, for the stonecutter, its recipe options. */
+        public int extraSlots(final List<Integer> data) {
+            return this == STONECUTTER ? data.get(1) : this.extraSlots();
+        }
+
         /** Java chest rows cover the visible prefix; partial final rows contain inert padding. */
         public int javaContainerSlots(final int slots) {
             this.validateContainerSlots(slots);
@@ -272,7 +284,8 @@ public final class ContainerUi {
 
         /** Workstation screens travel on the workstation channel. */
         public boolean workstation() {
-            return this == BREWING_STAND || this == GRINDSTONE || this == CARTOGRAPHY || this == SMITHING_TABLE || this == CRAFTER;
+            return this == BREWING_STAND || this == GRINDSTONE || this == CARTOGRAPHY || this == SMITHING_TABLE || this == CRAFTER
+                    || this == STONECUTTER;
         }
 
         /**
@@ -289,12 +302,15 @@ public final class ContainerUi {
 
         public List<Integer> initialData() {
             return this == BREWING_STAND ? List.of(0, 0, 0) : this == CARTOGRAPHY || this == SMITHING_TABLE ? List.of(0)
-                    : this == CRAFTER ? List.of(0, 0) : List.of();
+                    : this == CRAFTER ? List.of(0, 0) : this == STONECUTTER ? List.of(-1, 0) : List.of();
         }
 
         public void validateData(final List<Integer> data) {
             if (data == null || data.size() != this.initialData().size()) {
                 throw new IllegalArgumentException("Invalid native container data shape");
+            }
+            if (this == STONECUTTER && (data.get(1) < 0 || data.get(1) > MAX_STONECUTTER_OPTIONS || data.get(0) < -1 || data.get(0) >= data.get(1))) {
+                throw new IllegalArgumentException("Invalid stonecutter selection");
             }
         }
 
@@ -364,7 +380,7 @@ public final class ContainerUi {
                     throw new IllegalArgumentException("Duplicate Java menu slot");
                 }
             }
-            if (ids.size() != containerSlots + 36 + kind.extraSlots()) {
+            if (ids.size() != containerSlots + 36 + kind.extraSlots(data)) {
                 throw new IllegalArgumentException("Incomplete Java container menu");
             }
             for (int index = 0; index < ids.size(); index++) {
@@ -423,6 +439,10 @@ public final class ContainerUi {
                 this.globals.putAll(this.smithingBindings(menu.data));
             } else if (menu.kind == Kind.CRAFTER) {
                 this.globals.putAll(this.crafterBindings(menu.data));
+            } else if (menu.kind == Kind.STONECUTTER) {
+                this.registerSingleton("stonecutter_input_items", 0, "");
+                this.registerSingleton("stonecutter_result_items", 1, "");
+                this.collections.put("stones", this.stones(menu.data));
             }
         }
 
@@ -600,6 +620,8 @@ public final class ContainerUi {
                 node.addProperty("collection_index", scope.index());
                 if (this.variables(scope).get("#item_renderer_data") instanceof JsonObject reference && reference.has("java_slot")) {
                     node.addProperty("inventory_slot", reference.get("java_slot").getAsInt());
+                } else if (this.variables(scope).get("#item_renderer_data") instanceof JsonObject reference && reference.has("option_slot")) {
+                    node.addProperty("option_slot", reference.get("option_slot").getAsInt());
                 } else if (this.variables(scope).get("#item_renderer_data") instanceof JsonObject reference && reference.has("bundle_slot")) {
                     node.addProperty("bundle_slot", reference.get("bundle_slot").getAsInt());
                     node.addProperty("bundle_identity", reference.get("bundle_identity").getAsInt());
@@ -728,6 +750,33 @@ public final class ContainerUi {
             final JsonElement hover = result == null ? null : result.presentation.get("#hover_text");
             bindings.put("#crafting_preview_info", hover == null ? new JsonPrimitive("") : hover);
             return bindings;
+        }
+
+        /**
+         * The stonecutter's recipe options. The native controller (registrar 0x14709a3f0) reports the option count,
+         * clamped at 0, as #stone_selector_total_items (0x147123bd0), and draws the selected option's cell with
+         * textures/ui/cell_image_invert and every other cell with textures/ui/cell_image_normal (0x147123bf0).
+         */
+        private Collection stones(final List<Integer> data) {
+            Kind.STONECUTTER.validateData(data);
+            final int selected = data.get(0);
+            final int count = data.get(1);
+            final List<Map<String, JsonElement>> entries = new ArrayList<>();
+            for (int index = 0; index < count; index++) {
+                final Slot option = this.slots.get(Kind.STONECUTTER.containerSlots + 36 + index);
+                final Map<String, JsonElement> values = new HashMap<>(option.presentation);
+                final JsonObject reference = new JsonObject();
+                reference.addProperty("option_slot", index);
+                values.put("#item_renderer_data", reference);
+                values.put("#collection_index", new JsonPrimitive(index));
+                final JsonElement amount = option.presentation.get("#inventory_stack_count");
+                values.put("#item_stack_count", new JsonPrimitive(amount == null ? "" : InventoryStackCount.format(amount.getAsInt())));
+                values.put("#stone_cell_background_texture", new JsonPrimitive(index == selected
+                        ? "textures/ui/cell_image_invert" : "textures/ui/cell_image_normal"));
+                entries.add(values);
+            }
+            return new Collection(entries, Map.of("#collection_total_items", new JsonPrimitive(count),
+                    "#stone_selector_total_items", new JsonPrimitive(count)));
         }
 
         private boolean empty(final int javaSlot) {
