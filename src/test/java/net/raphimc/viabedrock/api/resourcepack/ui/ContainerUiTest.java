@@ -237,9 +237,29 @@ class ContainerUiTest {
             final boolean ignored = mapping.has("ignored") && mapping.get("ignored").getAsBoolean();
             assertFalse(!ignored && JsonUiProgram.string(mapping, "to_button_id").startsWith("button.grindstone_"), mapping.toString());
         });
-        final var crossOut = nodes(scene.getAsJsonObject("root")).stream()
-                .filter(node -> "cross_out_icon".equals(JsonUiProgram.string(node, "name"))).findFirst().orElseThrow();
-        assertFalse(crossOut.get("visible").getAsBoolean());
+    }
+
+    @Test
+    void grindstoneCrossesOutAnEmptyResultOnlyWhileAnInputHoldsAnItem() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        assertFalse(grindstoneCrossOut(ui, 0, 0, 0));
+        assertTrue(grindstoneCrossOut(ui, 1, 0, 0));
+        assertTrue(grindstoneCrossOut(ui, 0, 1, 0));
+        assertFalse(grindstoneCrossOut(ui, 1, 1, 1));
+    }
+
+    private static boolean grindstoneCrossOut(final ContainerUi ui, final int input, final int additional, final int result) {
+        final List<ContainerUi.Slot> slots = new ArrayList<>();
+        final int[] counts = {input, additional, result};
+        for (int index = 0; index < 3 + 36; index++) {
+            slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index < 3 ? counts[index] : 0))));
+        }
+        final var scene = ui.resolveScene(new ContainerUi.MenuView(7, ContainerUi.Kind.GRINDSTONE, "Grindstone", slots, Map.of(), List.of()));
+        return nodes(scene.getAsJsonObject("root")).stream()
+                .filter(node -> "cross_out_icon".equals(JsonUiProgram.string(node, "name"))).findFirst().orElseThrow()
+                .get("visible").getAsBoolean();
     }
 
     @Test

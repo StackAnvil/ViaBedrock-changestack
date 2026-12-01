@@ -377,7 +377,8 @@ public final class ContainerUi {
                 this.registerSingleton("grindstone_input_items", 0, "");
                 this.registerSingleton("grindstone_additional_items", 1, "");
                 this.registerSingleton("grindstone_result_items", 2, "");
-                this.globals.put("#cross_out_icon", new JsonPrimitive(false));
+                // Native GrindstoneScreenController (0x14711e8d0) crosses out an empty result while either input holds an item.
+                this.globals.put("#cross_out_icon", new JsonPrimitive(this.empty(2) && (!this.empty(0) || !this.empty(1))));
             }
         }
 
@@ -629,6 +630,12 @@ public final class ContainerUi {
             if (!actions.isEmpty()) {
                 node.add("inventory_actions", actions);
             }
+        }
+
+        private boolean empty(final int javaSlot) {
+            final Slot slot = this.slots.get(javaSlot);
+            final JsonElement count = slot == null ? null : slot.presentation.get("#inventory_stack_count");
+            return count == null || !count.isJsonPrimitive() || count.getAsInt() <= 0;
         }
 
         /** Workstation slots name their own take and coalesce buttons, which act like the shared container buttons. */
