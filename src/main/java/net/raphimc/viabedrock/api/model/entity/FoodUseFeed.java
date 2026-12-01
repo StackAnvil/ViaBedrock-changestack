@@ -16,6 +16,7 @@ public final class FoodUseFeed {
 
     private int data;
     private int ticks = -1;
+    private Runnable restart;
 
     /**
      * Starts a food use.
@@ -27,12 +28,44 @@ public final class FoodUseFeed {
         this.ticks = 0;
     }
 
+    /**
+     * Starts the use that follows a server completion. Native begins counting it one input tick later than a fresh
+     * use: its first FEED comes eight ticks after the completion, against seven after a fresh start.
+     */
+    public void restart(final int data) {
+        this.data = data;
+        this.ticks = -2;
+    }
+
+    /** Ends the use without a server completion, dropping a held restart. */
     public void stop() {
         this.ticks = -1;
+        this.restart = null;
+    }
+
+    /** Whether the server has not yet completed or ended the current use. */
+    public boolean active() {
+        return this.ticks >= 0 || this.ticks == -2;
+    }
+
+    /** Holds a use start until the server completes the current use. */
+    public void holdRestart(final Runnable restart) {
+        this.restart = restart;
+    }
+
+    /** Ends the use on the server's completion and returns the held restart, or null. */
+    public Runnable complete() {
+        final Runnable held = this.restart;
+        this.stop();
+        return held;
     }
 
     /** Advances one input tick and returns the FEED data to send on this tick, or null. */
     public Integer tick() {
+        if (this.ticks == -2) {
+            this.ticks = 0;
+            return null;
+        }
         if (this.ticks < 0) {
             return null;
         }

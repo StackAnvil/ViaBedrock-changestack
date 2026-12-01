@@ -135,6 +135,8 @@ class FoodUseAdmissionPacketTest {
                 final Difficulty difficulty = difficulties[index];
                 final boolean useModifiers = index == 3;
                 entities.getClientPlayer().authInputData().clear();
+                // Each attempt is a fresh use; a start during an unfinished server use waits for its completion.
+                entities.getClientPlayer().foodUseFeed().stop();
                 when(items.foodProperties(held)).thenReturn(new ItemFoodProperties(true, false, useModifiers, 0, 0F, "none"));
                 final var update = Unpooled.buffer();
                 final var input = Unpooled.buffer();

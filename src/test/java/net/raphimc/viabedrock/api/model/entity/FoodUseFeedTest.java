@@ -10,7 +10,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class FoodUseFeedTest {
 
@@ -26,6 +28,40 @@ final class FoodUseFeedTest {
             }
         }
         assertEquals(List.of(8, 12, 16, 20, 24, 28, 32), ticks);
+    }
+
+    @Test
+    void heldRestartRunsOnlyOnTheServerCompletion() {
+        // Native sends its next bread use right after CompletedUsingItem; Java restarts one completion earlier.
+        final FoodUseFeed feed = new FoodUseFeed();
+        feed.start(0x1050000);
+        final List<String> sent = new ArrayList<>();
+        assertTrue(feed.active());
+        feed.holdRestart(() -> sent.add("restart"));
+        assertEquals(List.of(), sent);
+        final Runnable restart = feed.complete();
+        assertFalse(feed.active());
+        restart.run();
+        assertEquals(List.of("restart"), sent);
+        feed.start(0x1050000);
+        feed.holdRestart(() -> sent.add("dropped"));
+        feed.stop();
+        assertNull(feed.complete());
+    }
+
+    @Test
+    void aUseRestartedOnCompletionFeedsOneTickLater() {
+        // Native's next FEED after a held use completes comes 8 ticks after CompletedUsingItem.
+        final FoodUseFeed feed = new FoodUseFeed();
+        feed.restart(0x1050000);
+        assertTrue(feed.active());
+        int first = -1;
+        for (int tick = 1; tick <= 12 && first < 0; tick++) {
+            if (feed.tick() != null) {
+                first = tick;
+            }
+        }
+        assertEquals(9, first);
     }
 
     @Test

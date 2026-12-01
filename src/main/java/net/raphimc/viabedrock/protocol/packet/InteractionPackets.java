@@ -306,6 +306,36 @@ public final class InteractionPackets {
                     ? canStartFoodUse(clientPlayer, food, wrapper.user().get(GameSessionStorage.class))
                     : isContinuousUseItem(itemIdentifier, itemIdentifier == null ? Set.of()
                             : BedrockProtocol.MAPPINGS.getBedrockItemTags().getOrDefault(itemIdentifier, Set.of()));
+            final int feedData = usedItem.identifier() << 16 | usedItem.data() & 0xFFFF;
+            if (food.food() && startUsingItem && clientPlayer.foodUseFeed().active()) {
+                // Java finishes eating locally and restarts in the same tick, before the server's CompletedUsingItem,
+                // and the server ignores that start. Native sends its restart right after the completion, built from
+                // the hand the completion left, so hold this start and build it then.
+                wrapper.cancel();
+                final var transactionType = inventoryTransactionRewriter.getInventoryTransactionType();
+                final var user = wrapper.user();
+                clientPlayer.foodUseFeed().holdRestart(() -> {
+                    final BedrockItem current = hand == InteractionHand.OFF_HAND
+                            ? inventoryTracker.getOffhandContainer().getItem(0)
+                            : inventoryContainer.getSelectedHotbarItem();
+                    if (current.isEmpty() || current.identifier() != usedItem.identifier()) {
+                        return;
+                    }
+                    final BedrockInventoryTransaction restartTransaction = beginItemUse(clientPlayer,
+                            user.get(InventoryTracker.class), hand, inventoryContainer.getSelectedHotbarSlot(), current,
+                            itemIdentifier, true, prediction);
+                    if (restartTransaction == null) {
+                        return;
+                    }
+                    clientPlayer.foodUseFeed().restart(feedData);
+                    final PacketWrapper restart = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
+                    writeItemUse(restart, transactionType, restartTransaction, inventoryContainer);
+                    if (!restart.isCancelled()) {
+                        restart.sendToServer(BedrockProtocol.class);
+                    }
+                });
+                return;
+            }
             final BedrockInventoryTransaction transaction = beginItemUse(clientPlayer,
                     wrapper.user().get(InventoryTracker.class), hand,
                     inventoryContainer.getSelectedHotbarSlot(), usedItem, itemIdentifier,
@@ -318,7 +348,7 @@ public final class InteractionPackets {
                 return;
             }
             if (food.food() && startUsingItem) {
-                clientPlayer.foodUseFeed().start(usedItem.identifier() << 16 | usedItem.data() & 0xFFFF);
+                clientPlayer.foodUseFeed().start(feedData);
             }
             writeItemUse(wrapper, inventoryTransactionRewriter.getInventoryTransactionType(), transaction, inventoryContainer);
         });
@@ -420,7 +450,13 @@ public final class InteractionPackets {
                 wrapper.cancel();
                 return;
             }
-            wrapper.user().get(EntityTracker.class).getClientPlayer().foodUseFeed().stop();
+            final Runnable restart = wrapper.user().get(EntityTracker.class).getClientPlayer().foodUseFeed().complete();
+            if (restart != null) {
+                // Java already completed this use locally and started the next one; this completion must not end it.
+                wrapper.cancel();
+                restart.run();
+                return;
+            }
             final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
             final BedrockItem heldItem = inventory.getInventoryContainer().getSelectedHotbarItem();
             if (heldItem.isEmpty() || heldItem.identifier() != usedItemId) {
