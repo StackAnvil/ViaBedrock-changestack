@@ -12,6 +12,7 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.function.Function;
 import java.util.List;
@@ -354,6 +355,35 @@ class ContainerUiTest {
         assertNotEquals(textures.get(0), textures.get(1));
         assertThrows(IllegalArgumentException.class, () -> new ContainerUi.MenuView(7, ContainerUi.Kind.STONECUTTER, "Stonecutter",
                 slots, Map.of(), List.of(3, 3)));
+    }
+
+    @Test
+    void loomListsEachPatternOptionAndShowsEmptyInputOverlays() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final List<ContainerUi.Slot> slots = new ArrayList<>();
+        // A banner in the input slot; dye and pattern item slots stay empty.
+        for (int index = 0; index < 4 + 36 + 2; index++) {
+            slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index == 0 || index >= 40 ? 1 : 0))));
+        }
+        final var scene = ui.resolveScene(new ContainerUi.MenuView(7, ContainerUi.Kind.LOOM, "Loom", slots, Map.of(), List.of(0, 2)));
+        final var controls = nodes(scene.getAsJsonObject("root"));
+        assertTrue(scene.getAsJsonArray("missing_templates").isEmpty());
+        assertEquals(Set.of(0, 1), controls.stream().filter(node -> node.has("option_slot")
+                        && "banner_pattern_renderer".equals(JsonUiProgram.string(node, "renderer")))
+                .map(node -> node.get("option_slot").getAsInt()).collect(java.util.stream.Collectors.toSet()));
+        final List<String> textures = controls.stream().filter(node -> "patterns".equals(JsonUiProgram.string(node, "collection"))
+                        && "bg".equals(JsonUiProgram.string(node, "name")))
+                .sorted(java.util.Comparator.comparingInt(node -> node.get("collection_index").getAsInt()))
+                .map(node -> JsonUiProgram.string(node, "texture")).toList();
+        assertEquals(2, textures.size(), textures.toString());
+        assertNotEquals(textures.get(0), textures.get(1));
+        final Map<String, Boolean> overlays = new HashMap<>();
+        controls.stream().filter(node -> "item_cell_overlay_ref".equals(JsonUiProgram.string(node, "name"))
+                        && JsonUiProgram.string(node, "collection").startsWith("loom_"))
+                .forEach(node -> overlays.put(JsonUiProgram.string(node, "collection"), !node.has("visible") || node.get("visible").getAsBoolean()));
+        assertEquals(Map.of("loom_input_items", false, "loom_dye_items", true, "loom_material_items", true), overlays);
     }
 
     private static boolean grindstoneCrossOut(final ContainerUi ui, final int input, final int additional, final int result) {

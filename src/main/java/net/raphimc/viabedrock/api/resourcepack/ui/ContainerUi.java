@@ -220,6 +220,11 @@ public final class ContainerUi {
          */
         STONECUTTER(14, 2, "stonecutter.stonecutter_screen"),
         /**
+         * The loom's banner, dye, pattern item and result. Like the stonecutter, the data holds the selected pattern
+         * index, or -1, and the number of selectable patterns, which follow the menu's Java slots.
+         */
+        LOOM(15, 4, "loom.loom_screen"),
+        /**
          * An actor-backed generic container with a variable metadata size. Bedrock hosts it in the small chest
          * screen, and its authored grids address every logical slot.
          */
@@ -229,8 +234,8 @@ public final class ContainerUi {
         public static final int MIN_LOGICAL_SLOTS = 1;
         /** Bounds client-side storage and native action slot indices. */
         public static final int MAX_LOGICAL_SLOTS = 1024;
-        /** Bounds the stonecutter's recipe options, which travel with every frame. */
-        public static final int MAX_STONECUTTER_OPTIONS = 256;
+        /** Bounds the selectable options, which travel with every frame. */
+        public static final int MAX_OPTIONS = 256;
 
         private final int wireId;
         private final int containerSlots;
@@ -260,9 +265,14 @@ public final class ContainerUi {
             return this == CRAFTER ? 1 : 0;
         }
 
-        /** Entries after the player inventory: the extra Java slots and, for the stonecutter, its recipe options. */
+        /** Screens that list selectable options after their Java slots: stonecutter recipes and loom patterns. */
+        public boolean selectsOption() {
+            return this == STONECUTTER || this == LOOM;
+        }
+
+        /** Entries after the player inventory: the extra Java slots and the selectable options. */
         public int extraSlots(final List<Integer> data) {
-            return this == STONECUTTER ? data.get(1) : this.extraSlots();
+            return this.selectsOption() ? data.get(1) : this.extraSlots();
         }
 
         /** Java chest rows cover the visible prefix; partial final rows contain inert padding. */
@@ -285,15 +295,16 @@ public final class ContainerUi {
         /** Workstation screens travel on the workstation channel. */
         public boolean workstation() {
             return this == BREWING_STAND || this == GRINDSTONE || this == CARTOGRAPHY || this == SMITHING_TABLE || this == CRAFTER
-                    || this == STONECUTTER;
+                    || this == STONECUTTER || this == LOOM;
         }
 
         /**
          * The encyclopedia topic the screen's help button opens, or -1 without one. The native button.help handlers pass
-         * 15 (Navigation) for cartography (0x1474d27b0) and 33 (Smithing Table) for smithing (0x147122480).
+         * 15 (Navigation) for cartography (0x1474d27b0), 33 (Smithing Table) for smithing (0x147122480) and 32 (Loom)
+         * for the loom (0x147120950).
          */
         public int helpTopic() {
-            return this == CARTOGRAPHY ? 15 : this == SMITHING_TABLE ? 33 : -1;
+            return this == CARTOGRAPHY ? 15 : this == SMITHING_TABLE ? 33 : this == LOOM ? 32 : -1;
         }
 
         public int minimumFormat() {
@@ -302,15 +313,15 @@ public final class ContainerUi {
 
         public List<Integer> initialData() {
             return this == BREWING_STAND ? List.of(0, 0, 0) : this == CARTOGRAPHY || this == SMITHING_TABLE ? List.of(0)
-                    : this == CRAFTER ? List.of(0, 0) : this == STONECUTTER ? List.of(-1, 0) : List.of();
+                    : this == CRAFTER ? List.of(0, 0) : this.selectsOption() ? List.of(-1, 0) : List.of();
         }
 
         public void validateData(final List<Integer> data) {
             if (data == null || data.size() != this.initialData().size()) {
                 throw new IllegalArgumentException("Invalid native container data shape");
             }
-            if (this == STONECUTTER && (data.get(1) < 0 || data.get(1) > MAX_STONECUTTER_OPTIONS || data.get(0) < -1 || data.get(0) >= data.get(1))) {
-                throw new IllegalArgumentException("Invalid stonecutter selection");
+            if (this.selectsOption() && (data.get(1) < 0 || data.get(1) > MAX_OPTIONS || data.get(0) < -1 || data.get(0) >= data.get(1))) {
+                throw new IllegalArgumentException("Invalid option selection");
             }
         }
 
@@ -442,7 +453,17 @@ public final class ContainerUi {
             } else if (menu.kind == Kind.STONECUTTER) {
                 this.registerSingleton("stonecutter_input_items", 0, "");
                 this.registerSingleton("stonecutter_result_items", 1, "");
-                this.collections.put("stones", this.stones(menu.data));
+                this.collections.put("stones", this.options(menu.kind, menu.data, "#stone_selector_total_items", "#stone_cell_background_texture"));
+            } else if (menu.kind == Kind.LOOM) {
+                this.registerSingleton("loom_input_items", 0, "#empty_image_visible");
+                this.registerSingleton("loom_dye_items", 1, "#empty_image_visible");
+                this.registerSingleton("loom_material_items", 2, "#empty_image_visible");
+                this.registerSingleton("loom_result_items", 3, "");
+                // Native LoomScreenController (0x147121650) shows textures/ui/cell_image_red when the selected pattern
+                // needs a pattern item the material slot lacks. Java's loom lists such a pattern only while its item is
+                // in that slot, so the selection Java reports always has its item.
+                this.withBinding("loom_material_items", "#container_cell_background_texture", new JsonPrimitive("textures/ui/cell_image"));
+                this.collections.put("patterns", this.options(menu.kind, menu.data, "#pattern_selector_total_items", "#pattern_cell_background_texture"));
             }
         }
 
@@ -752,18 +773,32 @@ public final class ContainerUi {
             return bindings;
         }
 
+        private void withBinding(final String collection, final String name, final JsonElement value) {
+            final Collection current = this.collections.get(collection);
+            final var details = new HashMap<>(current.details());
+            details.put(name, value);
+            final List<Map<String, JsonElement>> entries = new ArrayList<>();
+            for (final var entry : current.entries()) {
+                final var values = new HashMap<>(entry);
+                values.put(name, value);
+                entries.add(values);
+            }
+            this.collections.put(collection, new Collection(entries, details));
+        }
+
         /**
-         * The stonecutter's recipe options. The native controller (registrar 0x14709a3f0) reports the option count,
-         * clamped at 0, as #stone_selector_total_items (0x147123bd0), and draws the selected option's cell with
-         * textures/ui/cell_image_invert and every other cell with textures/ui/cell_image_normal (0x147123bf0).
+         * The stonecutter's recipes or the loom's patterns. Both native controllers report the option count, clamped
+         * at 0, as the selector total (stonecutter 0x147123bd0, loom 0x147120a40), and draw the selected option's cell
+         * with textures/ui/cell_image_invert and every other cell with textures/ui/cell_image_normal (stonecutter
+         * 0x147123bf0, loom 0x147121590). Loom cells draw their pattern through banner_pattern_renderer; native binds a
+         * gray base with the white pattern ("0_{pattern}_" and "8_15_", 0x147120ad0 and 0x147120b90).
          */
-        private Collection stones(final List<Integer> data) {
-            Kind.STONECUTTER.validateData(data);
+        private Collection options(final Kind kind, final List<Integer> data, final String total, final String background) {
             final int selected = data.get(0);
             final int count = data.get(1);
             final List<Map<String, JsonElement>> entries = new ArrayList<>();
             for (int index = 0; index < count; index++) {
-                final Slot option = this.slots.get(Kind.STONECUTTER.containerSlots + 36 + index);
+                final Slot option = this.slots.get(kind.containerSlots() + 36 + index);
                 final Map<String, JsonElement> values = new HashMap<>(option.presentation);
                 final JsonObject reference = new JsonObject();
                 reference.addProperty("option_slot", index);
@@ -771,12 +806,12 @@ public final class ContainerUi {
                 values.put("#collection_index", new JsonPrimitive(index));
                 final JsonElement amount = option.presentation.get("#inventory_stack_count");
                 values.put("#item_stack_count", new JsonPrimitive(amount == null ? "" : InventoryStackCount.format(amount.getAsInt())));
-                values.put("#stone_cell_background_texture", new JsonPrimitive(index == selected
+                values.put(background, new JsonPrimitive(index == selected
                         ? "textures/ui/cell_image_invert" : "textures/ui/cell_image_normal"));
                 entries.add(values);
             }
             return new Collection(entries, Map.of("#collection_total_items", new JsonPrimitive(count),
-                    "#stone_selector_total_items", new JsonPrimitive(count)));
+                    total, new JsonPrimitive(count)));
         }
 
         private boolean empty(final int javaSlot) {
