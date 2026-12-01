@@ -157,11 +157,20 @@ final class UiFonts {
             offset += Character.charCount(character);
             if (character == '§' && offset < text.length()) {
                 offset += Character.charCount(text.codePointAt(offset));
-            } else if (!Character.isWhitespace(character) && characters.indexOf(character) < 0) {
+            } else if (!Character.isWhitespace(character) && characters.indexOf(character) < 0 && !privateUse(character)) {
                 return "viabedrock:unicode";
             }
         }
         return null;
+    }
+
+    /**
+     * Private-use glyphs (U+E000-U+F8FF, the emoticon range vanilla's MinecraftTenEmoticon alias names) draw from their
+     * glyph sheets without switching a bitmap label to Unicode. A paired BDS 1.26.60 title control drew "Ag" and "B" in
+     * the bitmap font around a pack glyph, while a Han character switches the whole label.
+     */
+    private static boolean privateUse(final int character) {
+        return character >= 0xE000 && character <= 0xF8FF;
     }
 
     private String family(final String name) {

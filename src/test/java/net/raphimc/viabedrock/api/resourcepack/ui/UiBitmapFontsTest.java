@@ -207,6 +207,10 @@ final class UiBitmapFontsTest {
         assertNull(fonts.id("", "§aA\nB§r"));
         assertNull(fonts.id("", "W" + (char) 1 + "W"));
         assertEquals("viabedrock:unicode", fonts.id("MinecraftTen", "A 日本語"));
+        // Private-use glyphs keep the bitmap label; a Han character beside them still switches it.
+        assertNull(fonts.id("", "Ag" + (char) 0xE100 + "B"));
+        assertNull(fonts.id("MinecraftTen", "Ag" + (char) 0xE100 + "B"));
+        assertEquals("viabedrock:unicode", fonts.id("", "A" + (char) 0xE100 + "日"));
         // Replacing an atlas changes its own map and invalidates the cached selection.
         final UiFonts singlePage = new UiFonts();
         singlePage.load(Map.of("font/default8.json", metadata(true, null, null), "font/default8.png", atlas));
