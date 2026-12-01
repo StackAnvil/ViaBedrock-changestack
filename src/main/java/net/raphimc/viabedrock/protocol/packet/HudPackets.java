@@ -213,6 +213,25 @@ public final class HudPackets {
         }
     }
 
+    /**
+     * The Java bar color closest to how the Bedrock client draws a boss bar color. Bedrock tints one gray bar with
+     * the color's RGBA from the map built at 0x144b583f0: pink (0.953, 0.545, 0.667), blue, red, green, yellow,
+     * purple (1, 0, 1), rebecca purple (0.4, 0.2, 0.6) and white, and draws an unknown color as purple. Bedrock's
+     * purple is magenta, so it maps to Java's magenta pink bar; rebecca purple maps to Java's violet purple bar.
+     */
+    static int javaBossBarColor(final int bedrockColor) {
+        final BossBarColor color = BossBarColor.getByValue(bedrockColor, BossBarColor.PURPLE);
+        return switch (color) {
+            case PINK, PURPLE -> 0;
+            case BLUE -> 1;
+            case RED -> 2;
+            case GREEN -> 3;
+            case YELLOW -> 4;
+            case REBECCA_PURPLE -> 5;
+            case WHITE -> 6;
+        };
+    }
+
     private static void sendJavaBossEvent(final UserConnection user, final Entity entity, final BossEventOperationType operation,
                                           final NativeHudBossBars.Bar bar) {
         final PacketWrapper bossEvent = PacketWrapper.create(ClientboundPackets26_3.BOSS_EVENT, user);
@@ -678,7 +697,7 @@ public final class HudPackets {
             final String bossName = wrapper.read(BedrockTypes.STRING);
             final String filteredBossName = wrapper.read(BedrockTypes.STRING); // filtered boss name
             final float healthPercent = wrapper.read(BedrockTypes.FLOAT_LE);
-            final int color = MathUtil.getOrFallback(wrapper.read(Types.BYTE), 0, 5, 0);
+            final int color = javaBossBarColor(wrapper.read(Types.BYTE));
             final int overlay = wrapper.read(Types.BYTE);
 
             final UserConnection user = wrapper.user();
