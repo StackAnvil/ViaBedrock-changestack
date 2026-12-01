@@ -12,6 +12,8 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -360,6 +362,26 @@ class CraftingDataTrackerTest {
         assertEquals(List.of(replacement), tracker.getCraftingDataList());
         tracker.updateCraftingDataList(List.of(afterRejectedName), false);
         assertEquals(List.of(replacement), tracker.getCraftingDataList());
+    }
+
+    @Test
+    void javaIngredientResolvesNamesThatSpellTheirAuxiliaryValue() throws Exception {
+        // BDS 1.26.60 sends stonecutter_cobblestone_from_stone with the input name "minecraft:stone:0".
+        final var rewriter = Mockito.mock(ItemRewriter.class, Mockito.CALLS_REAL_METHODS);
+        final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry("minecraft:stone", 1, false, ItemVersion.Legacy, null)});
+        for (final var fieldValue : Map.of("registry", registry, "items", registry.ids()).entrySet()) {
+            final var field = ItemRewriter.class.getDeclaredField(fieldValue.getKey());
+            field.setAccessible(true);
+            field.set(rewriter, fieldValue.getValue());
+        }
+        Mockito.doAnswer(call -> new StructuredItem(100 + ((BedrockItem) call.getArgument(0)).identifier(), 1,
+                new StructuredDataContainer())).when(rewriter).javaItem(Mockito.any(BedrockItem.class));
+
+        for (final var name : List.of("minecraft:stone", "minecraft:stone:0")) {
+            assertArrayEquals(new int[]{101}, CraftingDataTracker.javaIngredient(rewriter,
+                    new ItemDescriptor.ItemNameDescriptor(name, 0)).ids(), name);
+        }
+        assertNull(CraftingDataTracker.javaIngredient(rewriter, new ItemDescriptor.ItemNameDescriptor("minecraft:missing:0", 0)));
     }
 
     @Test

@@ -728,7 +728,7 @@ public final class CraftingDataTracker extends StoredObject {
                 continue;
             }
             final ItemDescriptor descriptor = recipe.getIngredients().get(0);
-            final HolderSet inputs = this.javaIngredient(rewriter, descriptor);
+            final HolderSet inputs = javaIngredient(rewriter, descriptor);
             if (inputs == null || inputs.ids().length == 0) {
                 continue;
             }
@@ -850,7 +850,7 @@ public final class CraftingDataTracker extends StoredObject {
             final List<HolderSet> holders = new ArrayList<>(ingredients.size());
             boolean representable = true;
             for (final ItemDescriptor ingredient : ingredients) {
-                final HolderSet holder = this.javaIngredient(rewriter, ingredient);
+                final HolderSet holder = javaIngredient(rewriter, ingredient);
                 if (holder == null || (station != RecipeBookStation.CRAFTING_TABLE && holder.ids().length == 0)) {
                     representable = false;
                     break;
@@ -902,18 +902,18 @@ public final class CraftingDataTracker extends StoredObject {
         return auxValue >= 0 && auxValue < Short.MAX_VALUE ? (short) auxValue : 0;
     }
 
-    private HolderSet javaIngredient(final ItemRewriter rewriter,
+    static HolderSet javaIngredient(final ItemRewriter rewriter,
             final ItemDescriptor ingredient) {
         if (ingredient instanceof ItemDescriptor.InvalidDescriptor) {
             return HolderSet.of(new int[0]);
         }
         if (ingredient instanceof ItemDescriptor.ItemNameDescriptor named) {
-            final Integer id = rewriter.getItems().get(named.fullName());
-            if (id == null) {
+            // Servers also spell names as "minecraft:stone:0"; the native lookup parses that auxiliary suffix.
+            final var lookup = rewriter.getItemRegistry().lookup(named.fullName(), named.auxValue());
+            if (lookup.definition() == null) {
                 return null;
             }
-            final short data = javaDisplayAuxValue(named.auxValue());
-            final Item javaItem = rewriter.javaItem(new BedrockItem(id, data, (byte) 1));
+            final Item javaItem = rewriter.javaItem(new BedrockItem(lookup.definition().id(), javaDisplayAuxValue(lookup.auxiliary()), (byte) 1));
             return javaItem.isEmpty() ? null : HolderSet.of(new int[] {javaItem.identifier()});
         }
         final Predicate<Collection<String>> tagMatcher;

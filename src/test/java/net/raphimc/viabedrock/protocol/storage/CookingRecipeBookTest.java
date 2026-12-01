@@ -5,7 +5,6 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
-import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
@@ -76,9 +75,9 @@ class CookingRecipeBookTest {
         Class.forName(StructuredDataKey.class.getName());
         final UserConnection user = mock(UserConnection.class);
         final ItemRewriter items = mock(ItemRewriter.class);
-        when(items.getItems()).thenReturn(HashBiMap.create(Map.of(
+        stubItems(items, Map.of(
                 "minecraft:furnace", 11, "minecraft:blast_furnace", 12, "minecraft:smoker", 13,
-                "minecraft:input", 2)));
+                "minecraft:input", 2));
         when(items.javaItem(any(BedrockItem.class))).thenAnswer(call -> {
             final BedrockItem item = call.getArgument(0);
             return item.isEmpty() ? StructuredItem.empty() : new StructuredItem(item.identifier() + 100, item.amount());
@@ -108,7 +107,7 @@ class CookingRecipeBookTest {
     void publishedBookRejectsRetiredIdsAndUnlockSnapshots() throws ClassNotFoundException {
         Class.forName(StructuredDataKey.class.getName());
         final var items = mock(ItemRewriter.class);
-        when(items.getItems()).thenReturn(HashBiMap.create(Map.of("minecraft:furnace", 11, "minecraft:input", 2)));
+        stubItems(items, Map.of("minecraft:furnace", 11, "minecraft:input", 2));
         when(items.javaItem(any(BedrockItem.class))).thenAnswer(call -> {
             final BedrockItem item = call.getArgument(0);
             return item.isEmpty() ? StructuredItem.empty() : new StructuredItem(item.identifier() + 100, item.amount());
@@ -189,6 +188,14 @@ class CookingRecipeBookTest {
             final List<ItemDescriptor> inputs, final boolean unlocked) {
         return new CraftingDataStorage(RecipeType.SHAPELESS, networkId,
                 new ShapelessRecipe(name, UUID.randomUUID(), tag, 0, inputs, List.of(new BedrockItem(3))), unlocked);
+    }
+
+    private static void stubItems(final ItemRewriter items, final Map<String, Integer> ids) {
+        final var registry = new ItemRegistry(ids.entrySet().stream()
+                .map(entry -> new ItemEntry(entry.getKey(), entry.getValue(), false, ItemVersion.Legacy, null))
+                .toArray(ItemEntry[]::new));
+        when(items.getItemRegistry()).thenReturn(registry);
+        when(items.getItems()).thenReturn(registry.ids());
     }
 
 }
