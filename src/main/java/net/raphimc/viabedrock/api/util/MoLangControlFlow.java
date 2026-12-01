@@ -428,6 +428,10 @@ final class MoLangControlFlow {
             case IdentifierExpression identifier -> {
                 final String name = identifier.name();
                 final int kind = MoLangEngine.Layer.kind(name);
+                if (kind == MoLangEngine.Layer.BASE) {
+                    final int slot = MoLangEngine.Layer.rootSlot(name);
+                    yield frame -> frame.layer != null ? frame.layer.lookupBase(slot, name) : frame.scope.get(name);
+                }
                 yield frame -> frame.layer != null ? frame.layer.lookup(kind, name) : frame.scope.get(name);
             }
             case AccessExpression access -> {

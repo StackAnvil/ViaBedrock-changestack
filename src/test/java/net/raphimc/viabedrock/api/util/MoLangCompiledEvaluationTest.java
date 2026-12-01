@@ -103,6 +103,23 @@ class MoLangCompiledEvaluationTest {
         return value == null ? "null" : value.getClass().getSimpleName();
     }
 
+    @Test
+    void reusableEvaluationsReadRebindingsOfRevisionedScopes() throws Exception {
+        final Revisioned scope = new Revisioned();
+        final MutableObjectBinding first = new MutableObjectBinding();
+        first.set("x", NumberValue.of(1));
+        scope.set("v", first);
+        final var evaluation = MoLangEngine.createReusableEvaluation(scope);
+        final List<Expression> expression = MoLangEngine.parse("v.x + v.x");
+        assertEquals(2, evaluation.eval(expression).getAsNumber());
+        first.set("x", NumberValue.of(2));
+        assertEquals(4, evaluation.eval(expression).getAsNumber());
+        final MutableObjectBinding second = new MutableObjectBinding();
+        second.set("x", NumberValue.of(5));
+        scope.set("v", second);
+        assertEquals(10, evaluation.eval(expression).getAsNumber());
+    }
+
     private static Map<String, String> variables(final Scope scope) {
         final Map<String, String> result = new TreeMap<>();
         if (scope.get("variable") instanceof MutableObjectBinding variables) {
@@ -144,6 +161,48 @@ class MoLangCompiledEvaluationTest {
 
     private interface Evaluation {
         Value run() throws Exception;
+    }
+
+    /** A caller scope that counts its rebindings, as actor scopes do. */
+    private static final class Revisioned implements MoLangEngine.RevisionedScope {
+        private final Scope delegate = Scope.create();
+        private long revision;
+
+        @Override
+        public ObjectProperty getProperty(final String name) {
+            return this.delegate.getProperty(name);
+        }
+
+        @Override
+        public boolean set(final String name, final Value value) {
+            this.revision++;
+            return this.delegate.set(name, value);
+        }
+
+        @Override
+        public Scope copy() {
+            return this.delegate.copy();
+        }
+
+        @Override
+        public void readOnly(final boolean readOnly) {
+            this.delegate.readOnly(readOnly);
+        }
+
+        @Override
+        public boolean readOnly() {
+            return this.delegate.readOnly();
+        }
+
+        @Override
+        public Map<String, ObjectProperty> entries() {
+            return this.delegate.entries();
+        }
+
+        @Override
+        public long revision() {
+            return this.revision;
+        }
     }
 
 }

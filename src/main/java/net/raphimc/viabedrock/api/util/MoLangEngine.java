@@ -28,12 +28,17 @@ import org.redlance.mocha.runtime.value.ObjectValue;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.util.Arrays;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class MoLangEngine {
+
+    private static final int MAX_ROOT_SLOTS = 64;
+    private static final Map<String, Integer> ROOT_SLOTS = new ConcurrentHashMap<>();
 
     public static void bindPropertyQueries(final MutableObjectBinding queries, final Map<String, Object> properties) {
         queries.set("has_property", (Function<Object>) (context, arguments) -> Value.of(arguments.length() > 0 && properties.containsKey(arguments.next().eval().getAsString())));
@@ -88,6 +93,14 @@ public final class MoLangEngine {
     }
 
     private MoLangEngine() {
+    }
+
+    /**
+     * A scope that counts changes to its top-level bindings. Reusable evaluations over it keep the bindings that
+     * compiled identifiers resolved, such as {@code query} and {@code variable}, until the next change.
+     */
+    public interface RevisionedScope extends Scope {
+        long revision();
     }
 
     /** Caller-owned compiled source. Evaluation state always belongs to the supplied scope. */
@@ -191,6 +204,9 @@ public final class MoLangEngine {
 
         private final Scope base;
         private final Map<String, ObjectProperty> functions;
+        private final RevisionedScope revisioned;
+        private final ObjectProperty[] roots;
+        private long rootsRevision = -1;
         // Most expressions never touch temporary variables, so the binding is created on first use.
         private ObjectProperty temp;
         private final ObjectProperty math;
@@ -199,6 +215,8 @@ public final class MoLangEngine {
         private Layer(final Scope base, final Map<String, ObjectProperty> functions) {
             this.base = base;
             this.functions = functions;
+            this.revisioned = base instanceof RevisionedScope revisionedBase ? revisionedBase : null;
+            this.roots = this.revisioned != null ? new ObjectProperty[MAX_ROOT_SLOTS] : null;
             this.math = base.get("math") instanceof ObjectValue standard ? ObjectProperty.property(MoLangMath.extend(standard), false) : null;
         }
 
@@ -226,6 +244,48 @@ public final class MoLangEngine {
             };
             final ObjectProperty property = local != null ? local : this.base.getProperty(name);
             return property == null ? Value.nil() : property.value();
+        }
+
+        /** Resolves a caller-scope name through its {@link #rootSlot}, reusing the binding until the scope changes. */
+        Value lookupBase(final int slot, final String name) {
+            if (slot >= 0 && this.revisioned != null) {
+                final long revision = this.revisioned.revision();
+                if (revision != this.rootsRevision) {
+                    Arrays.fill(this.roots, null);
+                    this.rootsRevision = revision;
+                }
+                ObjectProperty property = this.roots[slot];
+                if (property == null) {
+                    property = this.base.getProperty(name);
+                    if (property == null) {
+                        return Value.nil();
+                    }
+                    this.roots[slot] = property;
+                }
+                return property.value();
+            }
+            final ObjectProperty property = this.base.getProperty(name);
+            return property == null ? Value.nil() : property.value();
+        }
+
+        /** A small index for a caller-scope name as written, or -1 once the shared index is full. */
+        static int rootSlot(final String name) {
+            final Integer known = ROOT_SLOTS.get(name);
+            if (known != null) {
+                return known;
+            }
+            synchronized (ROOT_SLOTS) {
+                final Integer existing = ROOT_SLOTS.get(name);
+                if (existing != null) {
+                    return existing;
+                }
+                if (ROOT_SLOTS.size() >= MAX_ROOT_SLOTS) {
+                    return -1;
+                }
+                final int slot = ROOT_SLOTS.size();
+                ROOT_SLOTS.put(name, slot);
+                return slot;
+            }
         }
 
         /** The local binding a name selects, decided once for compiled identifiers. */
