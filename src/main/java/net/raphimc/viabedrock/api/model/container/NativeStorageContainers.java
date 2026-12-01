@@ -46,7 +46,7 @@ public final class NativeStorageContainers {
             case HOPPER -> container.getClass() == HopperContainer.class;
             case DISPENSER -> container.type() == ContainerType.DISPENSER;
             case DROPPER -> container.type() == ContainerType.DROPPER;
-            case BREWING_STAND, GRINDSTONE, CARTOGRAPHY, SMITHING_TABLE, CRAFTER, STONECUTTER, LOOM, LOGICAL_CHEST -> false;
+            case BREWING_STAND, GRINDSTONE, CARTOGRAPHY, SMITHING_TABLE, CRAFTER, STONECUTTER, LOOM, ENCHANTING, LOGICAL_CHEST -> false;
         };
     }
 

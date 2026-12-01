@@ -58,7 +58,7 @@ class ContainerUiTest {
     private static ContainerUi.MenuView menu(final ContainerUi.Kind kind, final String title, final int amount) {
         final int external = kind.containerSlots();
         final List<ContainerUi.Slot> slots = new ArrayList<>();
-        for (int index = 0; index < external + 36 + kind.extraSlots(); index++) {
+        for (int index = 0; index < external + 36 + kind.extraSlots(kind.initialData()); index++) {
             slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index == 0 ? amount : index),
                     "#item_durability_visible", new JsonPrimitive(index == 0), "#item_durability_total_amount", new JsonPrimitive(100),
                     "#item_durability_current_amount", new JsonPrimitive(index == 0 ? 45 : 100))));
@@ -384,6 +384,44 @@ class ContainerUiTest {
                         && JsonUiProgram.string(node, "collection").startsWith("loom_"))
                 .forEach(node -> overlays.put(JsonUiProgram.string(node, "collection"), !node.has("visible") || node.get("visible").getAsBoolean()));
         assertEquals(Map.of("loom_input_items", false, "loom_dye_items", true, "loom_material_items", true), overlays);
+    }
+
+    @Test
+    void enchantingOptionsFollowTheNativeLapisLevelAndCreativeRules() {
+        assertEquals(3, ContainerUi.Controller.enchantStatus(0, 0, 3, 30, false));
+        assertEquals(0, ContainerUi.Controller.enchantStatus(1, 5, 2, 5, false));
+        assertEquals(1, ContainerUi.Controller.enchantStatus(2, 5, 2, 30, false));
+        assertEquals(2, ContainerUi.Controller.enchantStatus(0, 9, 3, 8, false));
+        assertEquals(0, ContainerUi.Controller.enchantStatus(2, 30, 0, 0, true));
+    }
+
+    @Test
+    void enchantingRowsShowSelectableUnselectableAndAbsentOptions() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final List<ContainerUi.Slot> slots = new ArrayList<>();
+        for (int index = 0; index < 2 + 36; index++) {
+            slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index < 2 ? 1 : 0))));
+        }
+        for (int index = 0; index < 3; index++) {
+            slots.add(new ContainerUi.Slot(38 + index, Map.of("#runes", new JsonPrimitive("rune" + index))));
+        }
+        // Two lapis and level 10: the first row is selectable, the second lacks levels and the third is absent.
+        final var scene = ui.resolveScene(new ContainerUi.MenuView(7, ContainerUi.Kind.ENCHANTING, "Enchant", slots, Map.of(),
+                List.of(3, 12, 0, 2, 10, 0)));
+        final var controls = nodes(scene.getAsJsonObject("root"));
+        assertTrue(scene.getAsJsonArray("missing_templates").isEmpty());
+        final Map<String, Set<Integer>> visible = new HashMap<>();
+        controls.stream().filter(node -> Set.of("selectable_button", "unselectable_button").contains(JsonUiProgram.string(node, "name"))
+                        && (!node.has("visible") || node.get("visible").getAsBoolean()))
+                .forEach(node -> visible.computeIfAbsent(JsonUiProgram.string(node, "name"), key -> new HashSet<>())
+                        .add(node.get("collection_index").getAsInt()));
+        assertEquals(Map.of("selectable_button", Set.of(0), "unselectable_button", Set.of(1)), visible);
+        assertTrue(controls.stream().anyMatch(node -> "label".equals(JsonUiProgram.string(node, "type"))
+                && "12".equals(JsonUiProgram.string(node, "text"))));
+        assertTrue(controls.stream().anyMatch(node -> "label".equals(JsonUiProgram.string(node, "type"))
+                && "rune0".equals(JsonUiProgram.string(node, "text"))));
     }
 
     private static boolean grindstoneCrossOut(final ContainerUi ui, final int input, final int additional, final int result) {

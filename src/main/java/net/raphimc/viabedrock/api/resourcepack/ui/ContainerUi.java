@@ -225,6 +225,12 @@ public final class ContainerUi {
          */
         LOOM(15, 4, "loom.loom_screen"),
         /**
+         * The enchanting table's item and lapis. The data holds the three option costs (0 without an option), the lapis
+         * count, the player's level and whether the player is in Creative. The three options follow the menu's Java
+         * slots as entries that carry their rune text.
+         */
+        ENCHANTING(16, 2, "enchanting.enchanting_screen"),
+        /**
          * An actor-backed generic container with a variable metadata size. Bedrock hosts it in the small chest
          * screen, and its authored grids address every logical slot.
          */
@@ -234,6 +240,8 @@ public final class ContainerUi {
         public static final int MIN_LOGICAL_SLOTS = 1;
         /** Bounds client-side storage and native action slot indices. */
         public static final int MAX_LOGICAL_SLOTS = 1024;
+        /** The enchanting table always offers three option rows. */
+        public static final int ENCHANT_OPTIONS = 3;
         /** Bounds the selectable options, which travel with every frame. */
         public static final int MAX_OPTIONS = 256;
 
@@ -272,7 +280,7 @@ public final class ContainerUi {
 
         /** Entries after the player inventory: the extra Java slots and the selectable options. */
         public int extraSlots(final List<Integer> data) {
-            return this.selectsOption() ? data.get(1) : this.extraSlots();
+            return this.selectsOption() ? data.get(1) : this == ENCHANTING ? ENCHANT_OPTIONS : this.extraSlots();
         }
 
         /** Java chest rows cover the visible prefix; partial final rows contain inert padding. */
@@ -295,7 +303,7 @@ public final class ContainerUi {
         /** Workstation screens travel on the workstation channel. */
         public boolean workstation() {
             return this == BREWING_STAND || this == GRINDSTONE || this == CARTOGRAPHY || this == SMITHING_TABLE || this == CRAFTER
-                    || this == STONECUTTER || this == LOOM;
+                    || this == STONECUTTER || this == LOOM || this == ENCHANTING;
         }
 
         /**
@@ -313,7 +321,8 @@ public final class ContainerUi {
 
         public List<Integer> initialData() {
             return this == BREWING_STAND ? List.of(0, 0, 0) : this == CARTOGRAPHY || this == SMITHING_TABLE ? List.of(0)
-                    : this == CRAFTER ? List.of(0, 0) : this.selectsOption() ? List.of(-1, 0) : List.of();
+                    : this == CRAFTER ? List.of(0, 0) : this.selectsOption() ? List.of(-1, 0)
+                    : this == ENCHANTING ? List.of(0, 0, 0, 0, 0, 0) : List.of();
         }
 
         public void validateData(final List<Integer> data) {
@@ -464,6 +473,10 @@ public final class ContainerUi {
                 // in that slot, so the selection Java reports always has its item.
                 this.withBinding("loom_material_items", "#container_cell_background_texture", new JsonPrimitive("textures/ui/cell_image"));
                 this.collections.put("patterns", this.options(menu.kind, menu.data, "#pattern_selector_total_items", "#pattern_cell_background_texture"));
+            } else if (menu.kind == Kind.ENCHANTING) {
+                this.registerSingleton("enchanting_input_items", 0, "");
+                this.registerSingleton("enchanting_lapis_items", 1, "");
+                this.collections.put("#enchant_buttons", this.enchantButtons(menu.data));
             }
         }
 
@@ -771,6 +784,56 @@ public final class ContainerUi {
             final JsonElement hover = result == null ? null : result.presentation.get("#hover_text");
             bindings.put("#crafting_preview_info", hover == null ? new JsonPrimitive("") : hover);
             return bindings;
+        }
+
+        /**
+         * The native enchanting option state (0x14cca8880): 3 hides an absent option, 0 is selectable, 1 lacks lapis
+         * for the option's row and 2 lacks levels. Creative skips both requirements.
+         */
+        static int enchantStatus(final int index, final int cost, final int lapis, final int level, final boolean creative) {
+            if (cost <= 0) {
+                return 3;
+            }
+            if (creative) {
+                return 0;
+            }
+            if (lapis <= index) {
+                return 1;
+            }
+            return level < cost ? 2 : 0;
+        }
+
+        /**
+         * The enchanting table's three option rows (registrar near 0x147483231). The selectable button and dust show for
+         * status 0 (0x1474da420), the unselectable ones for statuses 1 and 2 (0x1474da440), and #cost shows the level
+         * cost (0x1474da1d0). Runes come from each option entry. The hover text stays empty so the Java tooltip, with the
+         * same clue, lapis and level lines as native (0x14ccaa710), stands in.
+         */
+        private Collection enchantButtons(final List<Integer> data) {
+            final int lapis = data.get(3);
+            final int level = data.get(4);
+            final boolean creative = data.get(5) != 0;
+            final List<Map<String, JsonElement>> entries = new ArrayList<>();
+            boolean open = false;
+            for (int index = 0; index < Kind.ENCHANT_OPTIONS; index++) {
+                final int cost = data.get(index);
+                final int status = enchantStatus(index, cost, lapis, level, creative);
+                open |= status != 3;
+                final Slot option = this.slots.get(Kind.ENCHANTING.containerSlots + 36 + index);
+                final JsonElement runes = option.presentation.get("#runes");
+                final Map<String, JsonElement> values = new HashMap<>();
+                values.put("#collection_index", new JsonPrimitive(index));
+                values.put("#selectable_button_visibility", new JsonPrimitive(status == 0));
+                values.put("#selectable_dust_is_visible", new JsonPrimitive(status == 0));
+                values.put("#unselectable_button_visibility", new JsonPrimitive(status == 1 || status == 2));
+                values.put("#unselectable_dust_is_visible", new JsonPrimitive(status == 1 || status == 2));
+                values.put("#cost", new JsonPrimitive(status == 3 ? "" : Integer.toString(cost)));
+                values.put("#runes", status == 3 || runes == null ? new JsonPrimitive("") : runes);
+                values.put("#hover_text", new JsonPrimitive(""));
+                entries.add(values);
+            }
+            this.globals.put("#open", new JsonPrimitive(open));
+            return new Collection(entries, Map.of("#collection_total_items", new JsonPrimitive(Kind.ENCHANT_OPTIONS)));
         }
 
         private void withBinding(final String collection, final String name, final JsonElement value) {

@@ -297,13 +297,13 @@ public final class JsonUiProgram {
         // A template grid over a collection the HUD controller supplies expands like its native grid.
         final boolean collectionGrid = "grid".equals(string(control, "type")) && control.has("grid_item_template")
                 && !control.has("collection_index") && control.has("collection_name")
-                && bindings.ownsCollection(UiExpression.text(resolveValue(control.get("collection_name"), inherited, 0)));
+                && bindings.ownsCollection(UiExpression.text(collectionName(control.get("collection_name"), inherited)));
         // A panel whose factory creates one row per entry of an owned collection expands like that collection.
         final JsonElement factory = control.has("factory") ? resolveValue(control.get("factory"), inherited, 0) : JsonNull.INSTANCE;
         final boolean collectionFactory = !collectionGrid && factory.isJsonObject() && factory.getAsJsonObject().has("control_name")
                 && Set.of("panel", "stack_panel").contains(control.has("type") ? string(control, "type") : "panel")
                 && !control.has("collection_index") && control.has("collection_name")
-                && bindings.ownsCollection(UiExpression.text(resolveValue(control.get("collection_name"), inherited, 0)))
+                && bindings.ownsCollection(UiExpression.text(collectionName(control.get("collection_name"), inherited)))
                 && this.hudPresentable(UiExpression.text(resolveValue(factory.getAsJsonObject().get("control_name"), inherited, 0)),
                         new HashSet<>());
         if (!collectionFactory && (control.has("factory") || "factory".equals(string(control, "type"))
@@ -1075,6 +1075,14 @@ public final class JsonUiProgram {
         return value;
     }
 
+    /**
+     * A collection name expands variables but is otherwise literal: native screens name controller collections with a
+     * leading #, such as the enchanting table's #enchant_buttons, which is not a binding.
+     */
+    static JsonElement collectionName(final JsonElement value, final Map<String, JsonElement> values) {
+        return resolveValue(value, values, 0, true);
+    }
+
     static String bindingName(final JsonObject binding, final String key, final Map<String, JsonElement> values) {
         String name = string(binding, key);
         for (int depth = 0; name.startsWith("$") || name.startsWith("("); depth++) {
@@ -1521,7 +1529,7 @@ public final class JsonUiProgram {
             values.put("#enabled", new JsonPrimitive(true));
             declarations(control, values);
             if (control.has("collection_name")) {
-                values.put("$__collection_name", resolveValue(control.get("collection_name"), values, 0));
+                values.put("$__collection_name", collectionName(control.get("collection_name"), values));
             }
             final JsonElement collectionIndex = resolveValue(control.get("collection_index"), values, 0);
             final UiBindings.Scope selectedScope;
@@ -1547,7 +1555,7 @@ public final class JsonUiProgram {
                     throw new IllegalArgumentException("Invalid UI collection index");
                 }
                 final String collection = control.has("collection_name")
-                        ? UiExpression.text(resolveValue(control.get("collection_name"), values, 0))
+                        ? UiExpression.text(collectionName(control.get("collection_name"), values))
                         : values.containsKey("$__collection_name") ? UiExpression.text(values.get("$__collection_name"))
                         : scope == null ? this.bindings.defaultCollection() : scope.collection();
                 final UiBindings.Scope parent = scope != null && collection.equals(scope.collection()) ? scope.parent() : scope;
@@ -1596,7 +1604,8 @@ public final class JsonUiProgram {
                 if (entry.getKey().startsWith("$") || UNRESOLVED_CONTROL_KEYS.contains(entry.getKey())) {
                     continue;
                 }
-                node.add(entry.getKey(), resolveValue(entry.getValue(), values, 0, entry.getKey().equals("text_box_name")));
+                node.add(entry.getKey(), resolveValue(entry.getValue(), values, 0,
+                        entry.getKey().equals("text_box_name") || entry.getKey().equals("collection_name")));
             }
             for (int index = 0; index < BOUND_PROPERTIES.size(); index++) {
                 final String property = BOUND_PROPERTIES.get(index);
