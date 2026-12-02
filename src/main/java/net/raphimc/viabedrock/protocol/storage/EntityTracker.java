@@ -217,7 +217,7 @@ public class EntityTracker extends StoredObject {
             if (vehicle != null && this.clientPlayerEntity != null
                     && link.toEntityUniqueId() == this.clientPlayerEntity.uniqueId()
                     && this.clientPlayerEntity.mountEntityRuntimeId() == vehicle.runtimeId()) {
-                this.clientPlayerEntity.dismountVehicle(vehicle);
+                this.clientPlayerEntity.leaveVehicleOnUnlink(vehicle);
                 this.clientPlayerEntity.scheduleDismountPositionCorrection();
             }
             return;

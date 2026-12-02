@@ -177,6 +177,41 @@ class EntityTrackerTest {
     }
 
     @Test
+    void serverUnlinkReportsTheNativeExitOnceAndPlacesThePlayerThere() {
+        final UserConnection user = user();
+        final EntityTracker tracker = new EntityTracker(user);
+        final Position3f exit = new Position3f(50.5F, 101F, 52.5F);
+        final List<Position3f> requests = new ArrayList<>();
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0)) {
+            @Override
+            protected Position3f dismountExit(final Entity vehicle) {
+                return exit;
+            }
+
+            @Override
+            protected void sendDismountRequest(final Position3f eye) {
+                requests.add(eye);
+            }
+
+            @Override
+            public void scheduleDismountPositionCorrection() {
+            }
+        };
+        tracker.addEntity(player, false);
+        final Entity boat = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
+        boat.setPosition(new Position3f(50.5F, 101.375F, 53.5F));
+        tracker.applyEntityLink(link(boat.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
+
+        // Native 1.26.60.5 answers a server unlink with its own stop-riding interact that carries the exit.
+        tracker.applyEntityLink(link(boat.uniqueId(), player.uniqueId(), ActorLinkType.None));
+
+        assertEquals(List.of(new Position3f(50.5F, 102.62001F, 52.5F)), requests);
+        assertEquals(new Position3f(50.5F, 102.62001F, 52.5F), player.position());
+        assertEquals(-1, player.mountEntityRuntimeId());
+    }
+
+    @Test
     void repeatedRiderLinkPreservesExistingSeatOwnership() {
         final UserConnection user = user();
         final EntityTracker tracker = new EntityTracker(user);

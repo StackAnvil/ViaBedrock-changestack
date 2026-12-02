@@ -178,10 +178,9 @@ public class ClientPlayerEntity extends PlayerEntity {
 
         if (this.mountRuntimeId != -1 && this.sneaking && !this.requestedDismount
                 && this.user.get(PlayerInputStorage.class).permissions().allows(PlayerInputPermissions.Control.DISMOUNT)) {
-            final Position3f exit = this.dismountExit();
-            PlayerActionPacketFactory.sendBedrockDismount(this.user, this.mountRuntimeId, exit == null ? null : exit.add(0F, this.eyeOffset(), 0F));
-            this.requestedDismount = true;
-            this.requestedDismountExit = exit;
+            final EntityTracker entityTracker = this.user.get(EntityTracker.class);
+            final Entity vehicle = entityTracker == null ? null : entityTracker.getEntityByRid(this.mountRuntimeId);
+            this.requestDismount(vehicle == null ? null : this.dismountExit(vehicle));
         }
     }
 
@@ -659,12 +658,36 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.requestedDismountExit = null;
     }
 
+    /**
+     * A server unlink. The native client also picks the exit for it and reports it with its own stop-riding interact
+     * right after the link packet.
+     */
+    public void leaveVehicleOnUnlink(final Entity vehicle) {
+        if (this.mountRuntimeId == vehicle.runtimeId() && !this.requestedDismount) {
+            final Position3f exit = this.dismountExit(vehicle);
+            if (exit != null) {
+                this.requestDismount(exit);
+            }
+        }
+        this.dismountVehicle(vehicle);
+    }
+
+    private void requestDismount(final Position3f exit) {
+        this.sendDismountRequest(exit == null ? null : exit.add(0F, this.eyeOffset(), 0F));
+        this.requestedDismount = true;
+        this.requestedDismountExit = exit;
+    }
+
+    /** Sends the stop-riding interact with the exit's eye position, or without a position when no exit fits. */
+    protected void sendDismountRequest(final Position3f eye) {
+        PlayerActionPacketFactory.sendBedrockDismount(this.user, this.mountRuntimeId, eye);
+    }
+
     /** The spot that the native client sends with its stop-riding request (see {@link VehicleDismount}). */
-    private Position3f dismountExit() {
-        final Entity vehicle = this.user.get(EntityTracker.class).getEntityByRid(this.mountRuntimeId);
+    protected Position3f dismountExit(final Entity vehicle) {
         final ChunkTracker chunkTracker = this.user.get(ChunkTracker.class);
         final BlockStateRewriter blockStateRewriter = this.user.get(BlockStateRewriter.class);
-        if (vehicle == null || chunkTracker == null || blockStateRewriter == null) {
+        if (chunkTracker == null || blockStateRewriter == null) {
             return null;
         }
         final BoundingBoxDimensions dimensions = this.boundingBoxDimensions();
