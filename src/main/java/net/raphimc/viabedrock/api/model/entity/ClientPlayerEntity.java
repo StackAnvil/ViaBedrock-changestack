@@ -697,7 +697,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         final Position3f seat = VehicleDismount.seat(Key.namespaced(vehicle.type()), vehicle.position(), vehicle.rotation().y(),
                 index < 0 ? riders.size() : index, index < 0 ? riders.size() + 1 : riders.size());
         final Position3f motion = this.predictedVehicleRuntimeId == vehicle.runtimeId() ? this.lastVehicleDelta : Position3f.ZERO;
-        return VehicleDismount.exit(seat, motion, dimensions.width().orElse(PLAYER_WIDTH), dimensions.height().orElse(PLAYER_HEIGHT), (x, y, z) -> {
+        final Position3f exit = VehicleDismount.exit(seat, motion, dimensions.width().orElse(PLAYER_WIDTH), dimensions.height().orElse(PLAYER_HEIGHT), (x, y, z) -> {
             final int bedrockState = chunkTracker.getBlockState(new BlockPosition(x, y, z));
             final NativeBlockGeometry geometry = blockStateRewriter.blockGeometry(bedrockState);
             if (geometry == null) {
@@ -719,6 +719,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             }
             return boxes;
         });
+        return exit != null ? exit : VehicleDismount.fallback(Key.namespaced(vehicle.type()), seat);
     }
 
     public void scheduleDismountPositionCorrection() {

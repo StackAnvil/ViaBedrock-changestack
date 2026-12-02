@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class VehicleDismountTest {
 
@@ -80,6 +81,23 @@ class VehicleDismountTest {
         assertEquals(feet(51.5F, 53.5F), VehicleDismount.exit(BOAT, new Position3f(0F, 0F, -0.8F), 0.6F, 1.8F, lookup(world)));
         // A diagonal push takes its larger axis.
         assertEquals(feet(50.5F, 54.5F), VehicleDismount.exit(BOAT, new Position3f(0.65F, 0F, 0.33F), 0.6F, 1.8F, lookup(world)));
+    }
+
+    @Test
+    void boatsWithoutAnExitSpotLeaveFromTheNativeSeatedPosition() {
+        // Native boxed-in boat at y 101.375: no spot fits, and the request carried eye y 103.296 in the boat's column.
+        final Map<BlockPosition, float[]> world = floor();
+        for (int x = 49; x <= 51; x++) {
+            for (int z = 52; z <= 54; z++) {
+                world.put(new BlockPosition(x, 102, z), FULL);
+            }
+        }
+        assertNull(exit(world));
+        final Position3f exit = VehicleDismount.fallback("minecraft:boat", BOAT);
+        assertEquals(103.296F, exit.y() + 1.62F, 1.0E-3F);
+        assertEquals(BOAT.x(), exit.x());
+        assertEquals(BOAT.z(), exit.z());
+        assertNull(VehicleDismount.fallback("minecraft:horse", BOAT));
     }
 
     private static Map<BlockPosition, float[]> floor() {

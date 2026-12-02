@@ -13,6 +13,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Chooses where the local player stands after asking to leave a vehicle. The native client picks this spot itself and
@@ -31,6 +32,8 @@ import java.util.Map;
 public final class VehicleDismount {
 
     private static final float CONTACT_TOLERANCE = 1.0E-5F;
+    private static final float BOAT_SEATED_FEET = 0.301F;
+    private static final Set<String> BOATS = Set.of("minecraft:boat", "minecraft:chest_boat");
 
     /**
      * Horizontal seat offsets from the newest {@code minecraft:rideable} definitions in the 1.26.60.5 vanilla behavior
@@ -99,6 +102,16 @@ public final class VehicleDismount {
             }
         }
         return null;
+    }
+
+    /**
+     * The exit a native boat rider sends when no spot fits, for example on open water: its seated position, 0.301 above
+     * the boat's position in the boat's own column. Native 1.26.60.5 sent an eye position 1.921 above the boat in two
+     * boxed-in trials on stone and 1.919 above a bobbing boat on water. Other vehicles have no native capture and send no
+     * exit.
+     */
+    public static Position3f fallback(final String type, final Position3f seat) {
+        return BOATS.contains(type) ? seat.add(0F, BOAT_SEATED_FEET, 0F) : null;
     }
 
     /** The exit offsets for the nearest horizontal direction of the motion; no motion counts as west. */
