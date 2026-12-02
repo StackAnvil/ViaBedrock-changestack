@@ -23,6 +23,14 @@ import java.util.Set;
 /** Authored player and workbench scenes retain actual slot and recipe-cell identities. */
 public final class PlayerInventoryUi {
 
+    /**
+     * A {@link State#selectedIndex()} that leaves the selected cell to the client. Every cell then resolves as selected,
+     * and each control whose visibility binds the cell's selection flag carries {@code selected_cell_visible}, so the
+     * client shows only the selected cell's control and a new selection does not need a new scene.
+     */
+    public static final int DRAWN_SELECTION = -2;
+    private static final Set<String> SELECTION_FLAGS = Set.of("#is_recipe_selected_slot", "#is_creative_selected_slot");
+
     private final JsonUiProgram program;
     private final Boolean workbench;
     private final UiRetainedBindings retained;
@@ -99,7 +107,7 @@ public final class PlayerInventoryUi {
                         String selectedCollection, int selectedIndex) {
         public State {
             if (inventoryLayout < 0 || inventoryLayout > 4 || craftingLayout < 0 || craftingLayout > 4 || leftTab < 0 || leftTab > 6 || rightTab < 0 || rightTab > 2
-                    || selectedIndex < -1 || categoryCounts.size() != 4 || categoryCounts.stream().anyMatch(count -> count < 0)) {
+                    || selectedIndex < DRAWN_SELECTION || categoryCounts.size() != 4 || categoryCounts.stream().anyMatch(count -> count < 0)) {
                 throw new IllegalArgumentException("Invalid player inventory state");
             }
             Objects.requireNonNull(query);
@@ -219,8 +227,8 @@ public final class PlayerInventoryUi {
         public Map<String, JsonElement> variables(final Scope scope) {
             final Map<String, JsonElement> values = new HashMap<>(super.variables(scope));
             if (scope != null) {
-                values.put("#is_recipe_selected_slot", new JsonPrimitive(this.state.selectedCollection.equals(scope.collection())
-                        && this.state.selectedIndex == scope.index()));
+                values.put("#is_recipe_selected_slot", new JsonPrimitive(this.state.selectedIndex == DRAWN_SELECTION
+                        || this.state.selectedCollection.equals(scope.collection()) && this.state.selectedIndex == scope.index()));
                 values.put("#is_creative_selected_slot", values.get("#is_recipe_selected_slot"));
                 if (scope.collection().equals("armor_items")) {
                     values.put("#empty_armor_image_visible", new JsonPrimitive(values.get("#inventory_stack_count").getAsInt() == 0));
@@ -245,6 +253,9 @@ public final class PlayerInventoryUi {
                     node.add("inventory_actions", outputActions);
                 }
             }
+            if (scope != null && this.state.selectedIndex == DRAWN_SELECTION && selectionBound(control, resolved)) {
+                node.addProperty("selected_cell_visible", true);
+            }
             if (scope == null || !scope.collection().equals("recipe_book")) {
                 return;
             }
@@ -261,6 +272,26 @@ public final class PlayerInventoryUi {
             if (!actions.isEmpty()) {
                 node.add("recipe_actions", actions);
             }
+        }
+
+        /** Whether the control's visibility binds a cell's selection flag, as the vanilla {@code common.slot_selected} image does. */
+        private static boolean selectionBound(final JsonObject control, final Map<String, JsonElement> resolved) {
+            if (!(control.get("bindings") instanceof JsonArray bindings)) {
+                return false;
+            }
+            for (final JsonElement value : bindings) {
+                if (!(value instanceof JsonObject binding) || !"#visible".equals(JsonUiProgram.string(binding, "binding_name_override"))) {
+                    continue;
+                }
+                String name = JsonUiProgram.string(binding, "binding_name");
+                if (name.startsWith("$") && resolved.get(name) instanceof JsonPrimitive variable) {
+                    name = variable.getAsString();
+                }
+                if (SELECTION_FLAGS.contains(name)) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
