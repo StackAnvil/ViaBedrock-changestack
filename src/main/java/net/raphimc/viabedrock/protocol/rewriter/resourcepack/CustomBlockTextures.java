@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.awt.image.BufferedImage;
@@ -17,9 +18,13 @@ import java.util.Map;
 /** Reuses decoded images and alpha summaries for one block compilation or conversion pass. */
 public final class CustomBlockTextures {
 
+    private static final String MISSING_TILE = "textures/blocks/missing_tile";
+
     private final ResourcePackStorage storage;
     private final Map<String, Content.LazyImage> images = new HashMap<>();
     private final Map<Content.LazyImage, Transparency> transparency = new IdentityHashMap<>();
+    private Content.LazyImage missingTile;
+    private boolean missingTileResolved;
 
     public CustomBlockTextures(final ResourcePackStorage storage) {
         this.storage = storage;
@@ -34,6 +39,27 @@ public final class CustomBlockTextures {
             this.images.put(path, this.find(path));
         }
         return this.images.get(path);
+    }
+
+    /**
+     * Like {@link #get}, but a texture that does not resolve becomes the vanilla {@code missing_tile} sprite. Native
+     * 1.26.60.5 drew that sprite for a material whose texture had no terrain entry and for one whose image file was
+     * absent. Texture names with a vanilla Java sprite stay unresolved here, and their callers use that sprite.
+     */
+    public Content.LazyImage resolve(final String texture) {
+        final Content.LazyImage image = this.get(texture);
+        if (image != null || CustomBlockResourceRewriter.vanillaTexture(texture) != null) {
+            return image;
+        }
+        if (!this.missingTileResolved) {
+            this.missingTile = this.find(MISSING_TILE);
+            if (this.missingTile == null) {
+                final byte[] bundled = JsonUiProgram.builtinFile(MISSING_TILE + ".png");
+                this.missingTile = bundled == null ? null : new Content.LazyImage(bundled, "png");
+            }
+            this.missingTileResolved = true;
+        }
+        return this.missingTile;
     }
 
     public boolean hasOpaquePixels(final Content.LazyImage texture) {

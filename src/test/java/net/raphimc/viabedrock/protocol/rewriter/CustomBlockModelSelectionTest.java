@@ -715,8 +715,17 @@ class CustomBlockModelSelectionTest {
         final var model = JsonParser.parseString(visual.modelJson()).getAsJsonObject();
         assertEquals("minecraft:block/red_mushroom_block", model.getAsJsonObject("textures").get("west").getAsString());
         assertTrue(visual.occluding());
-        assertNull(CustomBlockModel.compile(storage, "test:missing", 15,
-                components("minecraft:geometry.full_block", "missing_custom_texture", "opaque")));
+    }
+
+    @Test
+    void materialInstancesWithoutGeometryDrawFullCubes() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        final CompoundTag withoutGeometry = components("minecraft:geometry.full_block", "ruby", "opaque");
+        withoutGeometry.remove("minecraft:geometry");
+        final var visual = CustomBlockModel.compile(storage, "test:plain", 16, withoutGeometry);
+        assertNotNull(visual);
+        assertEquals(CustomBlockModel.compile(storage, "test:plain", 16, components("minecraft:geometry.full_block", "ruby", "opaque")).modelJson(),
+                visual.modelJson());
     }
 
     @Test

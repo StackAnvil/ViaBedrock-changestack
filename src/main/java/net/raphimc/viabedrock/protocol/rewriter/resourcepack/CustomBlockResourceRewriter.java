@@ -105,12 +105,12 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
         for (CustomBlockVisual visual : storage.getCustomBlockVisuals().values()) {
             final Map<String, String> replacements = new HashMap<>();
             for (Map.Entry<String, String> texture : visual.textures().entrySet()) {
-                final Content.LazyImage image = textures.get(texture.getValue());
+                final Content.LazyImage image = textures.resolve(texture.getValue());
                 if (image == null) {
                     continue; // This model references a vanilla Java sprite.
                 }
                 if (image.getImage() == null) {
-                    continue; // The sprite stays unresolved, so Java draws it as missing like Bedrock does.
+                    continue; // The image cannot be decoded, so Java draws its own missing sprite.
                 }
                 final String method = visual.textureRenderMethods().get(texture.getKey());
                 final String pixels = method.startsWith("alpha_test") ? "alpha_test" : method;

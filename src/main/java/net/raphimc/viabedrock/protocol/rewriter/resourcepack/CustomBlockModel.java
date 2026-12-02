@@ -72,10 +72,11 @@ public final class CustomBlockModel {
                     material.putString("texture", entry.getValue());
                     materials.put(entry.getKey(), material);
                 }
-                if (!materials.isEmpty() && geometry.isEmpty()) {
-                    geometry = "minecraft:geometry.full_block";
-                }
             }
+        }
+        if (!materials.isEmpty() && geometry.isEmpty()) {
+            // Native 1.26.60.5 draws a textured block without minecraft:geometry as a full cube.
+            geometry = "minecraft:geometry.full_block";
         }
         final Map<Direction, String> textureIds = new LinkedHashMap<>();
         final Map<String, String> textureBindings = new LinkedHashMap<>();
@@ -101,7 +102,7 @@ public final class CustomBlockModel {
             if (pixels == null) {
                 return null;
             }
-            final var image = textures.get(texture.getValue());
+            final var image = textures.resolve(texture.getValue());
             final String vanillaTexture = image == null ? CustomBlockResourceRewriter.vanillaTexture(texture.getValue()) : null;
             if (image == null && vanillaTexture == null) {
                 return null;

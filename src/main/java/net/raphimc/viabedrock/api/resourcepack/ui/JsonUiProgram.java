@@ -1315,6 +1315,12 @@ public final class JsonUiProgram {
         }
     }
 
+    /** One file of the bundled native resources, or {@code null} when it is not bundled. */
+    public static byte[] builtinFile(final String path) {
+        final byte[] bytes = Builtins.FILES.get(path);
+        return bytes == null ? null : bytes.clone();
+    }
+
     /** The bundled UI layer below every accepted pack. Callers must not modify the returned arrays. */
     static Map<String, byte[]> builtinFiles() {
         return Builtins.FILES;
