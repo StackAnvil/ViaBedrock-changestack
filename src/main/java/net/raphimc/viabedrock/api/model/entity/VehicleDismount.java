@@ -11,6 +11,9 @@ package net.raphimc.viabedrock.api.model.entity;
 
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
+import java.util.List;
+import java.util.Map;
+
 /**
  * Chooses where the local player stands after asking to leave a vehicle. The native client picks this spot itself and
  * sends it with the stop-riding interact, so the server keeps the player there instead of correcting it.
@@ -20,13 +23,56 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
  * rider yaw. The offsets keep the vehicle's exact x and z. A spot needs a floor in the vehicle's block layer: the collision
  * top of that block, or the block below when it is empty. A full block or a missing floor rejects the spot. The player's
  * collision box must also fit there.
+ * <p>
+ * The search starts at the rider's seat rather than the vehicle center. A native horse capture (yaw -90) left from x 50.3
+ * beside a horse at x 50.5, which is its {@code minecraft:rideable} seat {@code [0, 1.1, -0.2]} turned by the vehicle yaw.
  */
 public final class VehicleDismount {
 
     private static final int[][] OFFSETS = {{0, -1}, {0, 1}, {1, -1}, {1, 1}, {-1, -1}, {-1, 1}, {1, 0}, {-1, 0}, {0, 0}};
     private static final float CONTACT_TOLERANCE = 1.0E-5F;
 
+    /**
+     * Horizontal seat offsets from the newest {@code minecraft:rideable} definitions in the 1.26.60.5 vanilla behavior
+     * packs. Strider and zombie nautilus have component groups with different seats, so they keep the vehicle center.
+     */
+    private static final Map<String, List<Seat>> SEATS = Map.ofEntries(
+            single("minecraft:horse", 0F, -0.2F), single("minecraft:donkey", 0F, -0.2F), single("minecraft:mule", 0F, -0.2F),
+            single("minecraft:skeleton_horse", 0F, -0.2F), single("minecraft:zombie_horse", 0F, -0.2F),
+            single("minecraft:llama", 0F, -0.3F), single("minecraft:trader_llama", 0F, -0.3F),
+            Map.entry("minecraft:camel", List.of(new Seat(0, 2, 0F, 0.5F), new Seat(1, 2, 0F, -0.5F))),
+            Map.entry("minecraft:camel_husk", List.of(new Seat(0, 2, 0F, 0.5F), new Seat(1, 2, 0F, -0.5F))),
+            Map.entry("minecraft:happy_ghast", List.of(new Seat(0, 4, 0F, 1.7F), new Seat(1, 4, -1.7F, 0F),
+                    new Seat(2, 4, 0F, -1.7F), new Seat(3, 4, 1.7F, 0F))),
+            Map.entry("minecraft:boat", List.of(new Seat(0, 1, 0F, 0F), new Seat(2, 2, 0.2F, 0F), new Seat(2, 2, -0.6F, 0F))),
+            Map.entry("minecraft:chest_boat", List.of(new Seat(0, 1, 0.2F, 0F))));
+
     private VehicleDismount() {
+    }
+
+    /**
+     * The rider's seat position: the vehicle position plus the seat offset turned by the native vehicle yaw. A rider takes
+     * the seat at its passenger index among the seats whose rider-count range holds the current passenger count.
+     */
+    public static Position3f seat(final String type, final Position3f vehicle, final float yaw, final int riderIndex, final int riderCount) {
+        final List<Seat> seats = SEATS.get(type);
+        if (seats == null || riderIndex < 0) {
+            return vehicle;
+        }
+        int index = 0;
+        for (final Seat seat : seats) {
+            if (riderCount < seat.minRiders() || riderCount > seat.maxRiders()) {
+                continue;
+            }
+            if (index++ == riderIndex) {
+                final double radians = Math.toRadians(-yaw);
+                final double cos = Math.cos(radians);
+                final double sin = Math.sin(radians);
+                return new Position3f((float) (vehicle.x() + seat.x() * cos + seat.z() * sin), vehicle.y(),
+                        (float) (vehicle.z() + seat.z() * cos - seat.x() * sin));
+            }
+        }
+        return vehicle;
     }
 
     /**
@@ -101,6 +147,13 @@ public final class VehicleDismount {
 
     private static int floor(final float value) {
         return (int) Math.floor(value);
+    }
+
+    private static Map.Entry<String, List<Seat>> single(final String type, final float x, final float z) {
+        return Map.entry(type, List.of(new Seat(0, Integer.MAX_VALUE, x, z)));
+    }
+
+    private record Seat(int minRiders, int maxRiders, float x, float z) {
     }
 
 }

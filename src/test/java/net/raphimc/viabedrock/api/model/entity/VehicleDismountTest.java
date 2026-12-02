@@ -58,6 +58,18 @@ class VehicleDismountTest {
         assertEquals(new Position3f(50.7F, 101F, 52.7F), exit);
     }
 
+    @Test
+    void startsFromTheRidersSeatTurnedByTheVehicleYaw() {
+        // Native horse capture: a horse at x 50.5 with yaw -90 left its rider's exit at x 50.3.
+        final Position3f horse = new Position3f(50.5F, 101F, 53.5F);
+        final Position3f seat = VehicleDismount.seat("minecraft:horse", horse, -90F, 0, 1);
+        assertEquals(new Position3f(50.3F, 101F, 52.5F), VehicleDismount.exit(seat, 0.6F, 1.8F, lookup(floor())));
+        // A lone camel rider sits in front; a second rider takes the rear seat.
+        final Position3f camel = new Position3f(0F, 64F, 0F);
+        assertEquals(new Position3f(0F, 64F, 0.5F), VehicleDismount.seat("minecraft:camel", camel, 0F, 0, 1));
+        assertEquals(new Position3f(0F, 64F, -0.5F), VehicleDismount.seat("minecraft:camel", camel, 0F, 1, 2));
+    }
+
     private static Map<BlockPosition, float[]> floor() {
         final Map<BlockPosition, float[]> world = new HashMap<>();
         for (int x = 40; x <= 60; x++) {

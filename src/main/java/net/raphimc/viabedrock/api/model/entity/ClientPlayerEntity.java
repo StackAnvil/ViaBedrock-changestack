@@ -25,6 +25,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.util.EnumUtil;
@@ -691,7 +692,12 @@ public class ClientPlayerEntity extends PlayerEntity {
             return null;
         }
         final BoundingBoxDimensions dimensions = this.boundingBoxDimensions();
-        return VehicleDismount.exit(vehicle.position(), dimensions.width().orElse(PLAYER_WIDTH), dimensions.height().orElse(PLAYER_HEIGHT), (x, y, z) -> {
+        // A server unlink has already removed this rider from the vehicle, so count it as the last one.
+        final List<Long> riders = vehicle.passengers();
+        final int index = riders.indexOf(this.uniqueId());
+        final Position3f seat = VehicleDismount.seat(Key.namespaced(vehicle.type()), vehicle.position(), vehicle.rotation().y(),
+                index < 0 ? riders.size() : index, index < 0 ? riders.size() + 1 : riders.size());
+        return VehicleDismount.exit(seat, dimensions.width().orElse(PLAYER_WIDTH), dimensions.height().orElse(PLAYER_HEIGHT), (x, y, z) -> {
             final int bedrockState = chunkTracker.getBlockState(new BlockPosition(x, y, z));
             final NativeBlockGeometry geometry = blockStateRewriter.blockGeometry(bedrockState);
             if (geometry == null) {
