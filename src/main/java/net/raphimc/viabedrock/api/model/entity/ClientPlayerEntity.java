@@ -115,6 +115,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     // Riding
     private boolean requestedDismount = false;
+    private boolean dismountSneakHeld;
     private Position3f requestedDismountExit;
     private long predictedVehicleRuntimeId = -1;
     private Position3f previousVehiclePosition;
@@ -177,13 +178,35 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.prevPosition = this.position;
         this.prevOnGround = this.onGround;
         this.prevInputFlags = this.inputFlags;
+    }
 
-        if (this.mountRuntimeId != -1 && this.sneaking && !this.requestedDismount
+    /**
+     * Native 1.26.60.5 sends the stop-riding interact on the tick of the sneak press, before that tick's input, which
+     * already reports the exit as the player's own position. The press never becomes sneak input: native sent no sneak
+     * or raw sneak flags until the key was released. Paired horse trials on BDS 1.26.66.1 rejected add-on exits that
+     * reported a sneaking rider for a few ticks first.
+     *
+     * @param rawSneaking whether the sneak key is physically held
+     * @return whether this tick's sneak input belongs to a dismount press
+     */
+    public boolean dismountOnSneakPress(final boolean rawSneaking) {
+        if (this.mountRuntimeId != -1 && this.inputFlags.contains(InputFlag.SHIFT) && !this.requestedDismount && !this.dismountSneakHeld
                 && this.user.get(PlayerInputStorage.class).permissions().allows(PlayerInputPermissions.Control.DISMOUNT)) {
             final EntityTracker entityTracker = this.user.get(EntityTracker.class);
             final Entity vehicle = entityTracker == null ? null : entityTracker.getEntityByRid(this.mountRuntimeId);
             this.requestDismount(vehicle == null ? null : this.dismountExit(vehicle));
+            this.dismountSneakHeld = true;
         }
+        final boolean held = this.dismountSneakHeld;
+        if (held && !rawSneaking && !this.inputFlags.contains(InputFlag.SHIFT)) {
+            this.dismountSneakHeld = false;
+        }
+        return held;
+    }
+
+    /** Whether the player asked to leave its vehicle and now reports the exit spot until the server unlinks it. */
+    public boolean isLeavingVehicle() {
+        return this.mountRuntimeId != -1 && this.requestedDismount && this.requestedDismountExit != null;
     }
 
     public void sendPlayerPositionPacketToClient(final Set<Relative> relatives) {
@@ -678,6 +701,9 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.sendDismountRequest(exit == null ? null : exit.add(0F, this.eyeOffset(), 0F));
         this.requestedDismount = true;
         this.requestedDismountExit = exit;
+        if (exit != null) {
+            this.setPosition(exit.add(0F, this.eyeOffset(), 0F));
+        }
     }
 
     /** Sends the stop-riding interact with the exit's eye position, or without a position when no exit fits. */

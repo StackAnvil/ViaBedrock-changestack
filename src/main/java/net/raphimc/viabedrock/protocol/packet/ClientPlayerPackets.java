@@ -92,6 +92,7 @@ import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.inventory.ItemStackRequestType;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -101,6 +102,8 @@ import java.util.logging.Level;
 public final class ClientPlayerPackets {
 
     private static final float GROUNDED_BOAT_FALL = -0.0392F;
+    private static final Set<PlayerAuthInputData> DISMOUNT_SNEAK_EVENTS = EnumSet.of(PlayerAuthInputData.SneakCurrentRaw,
+            PlayerAuthInputData.SneakPressedRaw, PlayerAuthInputData.SneakReleasedRaw);
     private static final int CREDITS_START = 0;
     private static final int CREDITS_END = 1;
 
@@ -963,15 +966,20 @@ public final class ClientPlayerPackets {
             final Position3f prevPosition = clientPlayer.prevPosition();
             final boolean prevOnGround = clientPlayer.prevOnGround();
             final Set<InputFlag> prevInputFlags = clientPlayer.prevInputFlags();
-            final Entity vehicle = predictedVehicle(entityTracker, clientPlayer);
+            final PlayerInputStorage playerInput = wrapper.user().get(PlayerInputStorage.class);
+            final boolean dismountSneak = clientPlayer.dismountOnSneakPress(playerInput.rawInput().sneaking());
+            final Entity mountedVehicle = predictedVehicle(entityTracker, clientPlayer);
+            // A rider that asked to leave reports its exit spot on foot, as native does, until the server unlinks it.
+            final boolean leavingVehicle = clientPlayer.isLeavingVehicle();
+            final Entity vehicle = leavingVehicle ? null : mountedVehicle;
             final VehiclePredictionStorage vehicleStorage = wrapper.user().get(VehiclePredictionStorage.class);
-            final CompletedPredictions predictions = completedPredictions(predictionStorage, vehicleStorage, vehicle, clientPlayer.javaPosition());
+            final CompletedPredictions predictions = completedPredictions(predictionStorage, vehicleStorage, mountedVehicle, clientPlayer.javaPosition());
             final PlayerPrediction prediction = predictions.player();
-            final VehiclePrediction vehiclePrediction = predictions.vehicle();
+            final VehiclePrediction vehiclePrediction = leavingVehicle ? null : predictions.vehicle();
             if (vehiclePrediction != null) {
                 vehicle.setPredictedJavaPosition(vehiclePrediction.position());
             }
-            final boolean completedPrediction = prediction != null && vehicle == null
+            final boolean completedPrediction = prediction != null && mountedVehicle == null
                     && clientPlayer.isInitiallySpawned() && !clientPlayer.isDead() && clientPlayer.dimensionChangeInfo() == null
                     && clientPlayer.updatePredictionPosition(prediction.position());
             clientPlayer.tick();
@@ -1013,8 +1021,11 @@ public final class ClientPlayerPackets {
                 return;
             }
 
-            final PlayerInputStorage playerInput = wrapper.user().get(PlayerInputStorage.class);
-            clientPlayer.authInputData().addAll(playerInput.takeButtonEvents());
+            final Set<PlayerAuthInputData> buttonEvents = playerInput.takeButtonEvents();
+            if (dismountSneak) {
+                buttonEvents.removeAll(DISMOUNT_SNEAK_EVENTS);
+            }
+            clientPlayer.authInputData().addAll(buttonEvents);
             clientPlayer.addAuthInputData(PlayerAuthInputData.BlockBreakingDelayEnabled);
             if (completedPrediction ? prediction.verticalCollision() : clientPlayer.isOnGround()) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.VerticalCollision);
@@ -1040,7 +1051,7 @@ public final class ClientPlayerPackets {
             if (clientPlayer.inputFlags().contains(InputFlag.SPRINT)) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.SprintDown, PlayerAuthInputData.Sprinting);
             }
-            if (clientPlayer.inputFlags().contains(InputFlag.SHIFT) && !prevInputFlags.contains(InputFlag.SHIFT)) {
+            if (clientPlayer.inputFlags().contains(InputFlag.SHIFT) && !prevInputFlags.contains(InputFlag.SHIFT) && !dismountSneak) {
                 clientPlayer.setSneaking(true);
             }
             if (prevInputFlags.contains(InputFlag.SHIFT) && !clientPlayer.inputFlags().contains(InputFlag.SHIFT)) {

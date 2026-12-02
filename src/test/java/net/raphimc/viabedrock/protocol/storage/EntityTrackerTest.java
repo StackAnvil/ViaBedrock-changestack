@@ -15,6 +15,7 @@ import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
+import net.raphimc.viabedrock.protocol.data.enums.java.InputFlag;
 import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -25,11 +26,14 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class EntityTrackerTest {
@@ -209,6 +213,58 @@ class EntityTrackerTest {
         assertEquals(List.of(new Position3f(50.5F, 102.62001F, 52.5F)), requests);
         assertEquals(new Position3f(50.5F, 102.62001F, 52.5F), player.position());
         assertEquals(-1, player.mountEntityRuntimeId());
+    }
+
+    @Test
+    void sneakPressLeavesOnItsOwnTickWithoutBecomingSneakInput() {
+        final Object[] storages = new Object[2];
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get")
+                        ? args[0] == PlayerInputStorage.class ? storages[0] : args[0] == EntityTracker.class ? storages[1] : null
+                        : null);
+        storages[0] = new PlayerInputStorage(user);
+        final EntityTracker tracker = new EntityTracker(user);
+        storages[1] = tracker;
+        final Position3f exit = new Position3f(50.3F, 101F, 52.5F);
+        final List<Position3f> requests = new ArrayList<>();
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0)) {
+            @Override
+            protected Position3f dismountExit(final Entity vehicle) {
+                return exit;
+            }
+
+            @Override
+            protected void sendDismountRequest(final Position3f eye) {
+                requests.add(eye);
+            }
+
+            @Override
+            public void scheduleDismountPositionCorrection() {
+            }
+        };
+        tracker.addEntity(player, false);
+        final Entity horse = tracker.addEntity(10, 100, EntityTypes26_3.HORSE.identifier(), EntityTypes26_3.HORSE);
+        horse.setPosition(new Position3f(50.5F, 101F, 53.5F));
+        tracker.applyEntityLink(link(horse.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
+        final Position3f eye = new Position3f(50.3F, 102.62001F, 52.5F);
+
+        // Native 1.26.60.5 sends the interact on the press tick, and that tick's input already stands at the exit.
+        player.setInputFlags(EnumSet.of(InputFlag.SHIFT));
+        assertTrue(player.dismountOnSneakPress(true));
+        assertEquals(List.of(eye), requests);
+        assertTrue(player.isLeavingVehicle());
+        assertEquals(eye, player.position());
+
+        // The held key stays the dismount press after the unlink, through the tick that releases it.
+        tracker.applyEntityLink(link(horse.uniqueId(), player.uniqueId(), ActorLinkType.None));
+        assertFalse(player.isLeavingVehicle());
+        assertTrue(player.dismountOnSneakPress(true));
+        player.setInputFlags(EnumSet.noneOf(InputFlag.class));
+        assertTrue(player.dismountOnSneakPress(false));
+        assertFalse(player.dismountOnSneakPress(false));
+        assertEquals(List.of(eye), requests);
+        assertEquals(eye, player.position());
     }
 
     @Test
