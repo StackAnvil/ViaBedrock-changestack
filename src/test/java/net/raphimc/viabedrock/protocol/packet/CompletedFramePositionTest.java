@@ -49,6 +49,7 @@ import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
+import net.raphimc.viabedrock.protocol.provider.CameraRotationProvider;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.NativeSkinStorage;
@@ -936,6 +937,7 @@ class CompletedFramePositionTest {
             final ViaProviders providers = mock(ViaProviders.class);
             when(this.manager.getProviders()).thenReturn(providers);
             when(providers.get(EmoteProvider.class)).thenReturn(mock(EmoteProvider.class));
+            when(providers.get(CameraRotationProvider.class)).thenReturn(new CameraRotationProvider());
             when(this.user.getProtocolInfo()).thenReturn(this.info);
             when(this.info.getClientState()).thenReturn(State.PLAY);
             when(this.info.getServerState()).thenReturn(State.PLAY);

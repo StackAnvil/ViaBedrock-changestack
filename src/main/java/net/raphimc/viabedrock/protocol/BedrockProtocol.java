@@ -49,6 +49,7 @@ import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
 import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
+import net.raphimc.viabedrock.protocol.provider.CameraRotationProvider;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
@@ -165,6 +166,7 @@ public class BedrockProtocol
         providers.register(BuiltinResourcePackProvider.class, new BuiltinResourcePackProvider());
         providers.register(SkinProvider.class, new SkinProvider());
         providers.register(EmoteProvider.class, new EmoteProvider());
+        providers.register(CameraRotationProvider.class, new CameraRotationProvider());
         providers.register(ResourcePackDownloadProvider.class, new ResourcePackDownloadProvider());
 
         if (!ViaBedrock.getConfig()

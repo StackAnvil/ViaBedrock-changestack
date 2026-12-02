@@ -90,4 +90,24 @@ class BedrockTrigonometryTest {
         }
     }
 
+    @Test
+    void roundsInteractAnglesDownToTheNativeCameraStep() {
+        // Settled player and interact angles from a native 1.26.60.5 Windows recording. The native values carry
+        // float noise below 0.0003 degrees; a wrong rounding direction is off by a whole 0.0055-degree step.
+        for (final float[] pair : new float[][]{
+                {25.985107421875F, 25.98265838623047F}, {26.50482177734375F, 26.504493713378906F},
+                {81.0736083984375F, 81.06808471679688F}, {-0.0000152587890625F, -0.00550079345703125F},
+                {0F, 0F}, {10.394058227539062F, 10.393229484558105F}, {12.2130126953125F, 12.2115478515625F}}) {
+            assertEquals(pair[1], BedrockTrigonometry.cameraStep(pair[0]), 0.0003F, "angle " + pair[0]);
+        }
+    }
+
+    @Test
+    void sendsInteractYawInTheNativeAtan2Range() {
+        // Native 1.26.60.5 interact yaws past 90 degrees, which the client reports below -180.
+        assertEquals(-227.537841796875F, BedrockTrigonometry.interactYaw(132.46481323242188F));
+        assertEquals(-245.8575439453125F, BedrockTrigonometry.interactYaw(114.14572143554688F));
+        assertEquals(0.6591796875F, BedrockTrigonometry.interactYaw(0.662322998046875F), 0.00001F);
+    }
+
 }
