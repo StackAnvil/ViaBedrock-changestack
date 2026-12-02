@@ -437,7 +437,15 @@ final class MoLangControlFlow {
             case AccessExpression access -> {
                 final Node object = compile(access.object());
                 final String property = access.property();
-                yield frame -> object.eval(frame) instanceof ObjectValue value ? value.get(property) : NumberValue.zero();
+                final MemberSlot slot = new MemberSlot(property);
+                yield frame -> {
+                    final Value value = object.eval(frame);
+                    if (value instanceof MoLangEngine.KeyedMembers keyed) {
+                        final ObjectProperty found = keyed.property(slot.key(keyed));
+                        return found == null ? Value.nil() : found.value();
+                    }
+                    return value instanceof ObjectValue binding ? binding.get(property) : NumberValue.zero();
+                };
             }
             case ArrayAccessExpression array -> {
                 final Node values = compile(array.array());
@@ -603,14 +611,16 @@ final class MoLangControlFlow {
                 }
                 final Node object = compile(arguments.get(0));
                 final Node property = compile(arguments.get(1));
+                final MemberSlot slot = arguments.get(1) instanceof StringExpression constant ? new MemberSlot(constant.value()) : null;
                 return frame -> {
                     final Value source = object.eval(frame);
-                    final String key = property.eval(frame).getAsString();
+                    final String key = slot != null ? slot.name : property.eval(frame).getAsString();
                     if (!(source instanceof ObjectValue binding)) {
                         frame.result.set(NumberValue.zero());
                         throw FlowSignal.UNDEFINED;
                     }
-                    final var found = binding.getProperty(key);
+                    final var found = slot != null && binding instanceof MoLangEngine.KeyedMembers keyed
+                        ? keyed.property(slot.key(keyed)) : binding.getProperty(key);
                     if (found == null) {
                         frame.result.set(NumberValue.zero());
                         throw FlowSignal.UNDEFINED;
@@ -626,11 +636,16 @@ final class MoLangControlFlow {
                 }
                 final Node object = compile(target.object());
                 final String property = target.property();
+                final MemberSlot slot = new MemberSlot(property);
                 final Node value = compile(arguments.get(1));
                 return frame -> {
-                    final Value stored = value.eval(frame);
-                    if (object.eval(frame) instanceof ObjectValue binding) {
-                        binding.set(property, stored instanceof NumberValue && !Float.isFinite(stored.getAsNumber()) ? NumberValue.zero() : stored);
+                    final Value evaluated = value.eval(frame);
+                    final Value stored = evaluated instanceof NumberValue && !Float.isFinite(evaluated.getAsNumber()) ? NumberValue.zero() : evaluated;
+                    final Value binding = object.eval(frame);
+                    if (binding instanceof MoLangEngine.KeyedMembers keyed) {
+                        keyed.set(slot.key(keyed), stored);
+                    } else if (binding instanceof ObjectValue members) {
+                        members.set(property, stored);
                     }
                     return frame.result.value();
                 };
@@ -908,6 +923,31 @@ final class MoLangControlFlow {
             this.value = value;
         }
 
+    }
+
+    /** A member name with its key, derived once for each implementing class of {@link MoLangEngine.KeyedMembers}. */
+    private static final class MemberSlot {
+
+        private final String name;
+        private MemberKey cached;
+
+        private MemberSlot(final String name) {
+            this.name = name;
+        }
+
+        private long key(final MoLangEngine.KeyedMembers members) {
+            final MemberKey known = this.cached;
+            if (known != null && known.type == members.getClass()) {
+                return known.key;
+            }
+            final long key = members.memberKey(this.name);
+            this.cached = new MemberKey(members.getClass(), key);
+            return key;
+        }
+
+    }
+
+    private record MemberKey(Class<?> type, long key) {
     }
 
 }

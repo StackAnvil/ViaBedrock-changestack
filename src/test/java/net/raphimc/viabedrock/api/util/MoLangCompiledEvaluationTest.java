@@ -17,7 +17,9 @@ import org.redlance.mocha.runtime.value.StringValue;
 import org.redlance.mocha.runtime.value.Value;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -120,6 +122,17 @@ class MoLangCompiledEvaluationTest {
         assertEquals(10, evaluation.eval(expression).getAsNumber());
     }
 
+    @Test
+    void compiledMemberAccessUsesTheKeysOfKeyedMembers() throws Exception {
+        final Scope scope = Scope.create();
+        final CaseFolded members = new CaseFolded();
+        members.set("speed", NumberValue.of(3));
+        scope.set("v", members);
+        final var evaluation = MoLangEngine.createReusableEvaluation(scope);
+        assertEquals(6, evaluation.eval(MoLangEngine.parse("v.Speed = v.SPEED * 2; return v.speed;")).getAsNumber());
+        assertEquals(6, members.get("speed").getAsNumber());
+    }
+
     private static Map<String, String> variables(final Scope scope) {
         final Map<String, String> result = new TreeMap<>();
         if (scope.get("variable") instanceof MutableObjectBinding variables) {
@@ -203,6 +216,39 @@ class MoLangCompiledEvaluationTest {
         public long revision() {
             return this.revision;
         }
+    }
+
+    /** Members keyed by their lowercase name, so only key-based access finds differently cased names. */
+    private static final class CaseFolded extends MutableObjectBinding implements MoLangEngine.KeyedMembers {
+
+        private final Map<Long, ObjectProperty> properties = new HashMap<>();
+
+        @Override
+        public ObjectProperty getProperty(final String name) {
+            return this.properties.get((long) name.hashCode());
+        }
+
+        @Override
+        public boolean set(final String name, final Value value) {
+            return this.set((long) name.hashCode(), value);
+        }
+
+        @Override
+        public long memberKey(final String name) {
+            return name.toLowerCase(Locale.ROOT).hashCode();
+        }
+
+        @Override
+        public ObjectProperty property(final long key) {
+            return this.properties.get(key);
+        }
+
+        @Override
+        public boolean set(final long key, final Value value) {
+            this.properties.put(key, ObjectProperty.property(value, false));
+            return true;
+        }
+
     }
 
 }

@@ -103,6 +103,21 @@ public final class MoLangEngine {
         long revision();
     }
 
+    /**
+     * An object whose members resolve through a key derived from the member name, such as a struct of hashed
+     * variables. Compiled member reads and writes derive each name's key once for every implementing class.
+     */
+    public interface KeyedMembers extends ObjectValue {
+        /** The key for a member name. It must depend only on the name and the implementing class. */
+        long memberKey(String name);
+
+        /** The member under a key, or {@code null}. */
+        ObjectProperty property(long key);
+
+        /** Stores a member under a key with the same rules as {@link #set(String, Value)}. */
+        boolean set(long key, Value value);
+    }
+
     /** Caller-owned compiled source. Evaluation state always belongs to the supplied scope. */
     public static final class CompiledExpressions {
 
