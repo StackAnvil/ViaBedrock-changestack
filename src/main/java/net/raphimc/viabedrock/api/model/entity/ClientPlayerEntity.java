@@ -692,6 +692,10 @@ public class ClientPlayerEntity extends PlayerEntity {
             final Position3f exit = this.dismountExit(vehicle);
             if (exit != null) {
                 this.requestDismount(exit);
+            } else if (this.predictedVehicleRuntimeId != vehicle.runtimeId()) {
+                // With no exit, native stays where it is: on its seat, or where a MovePlayer just before the unlink put it.
+                this.setMountEntityRuntimeId(-1);
+                return;
             }
         }
         this.dismountVehicle(vehicle);

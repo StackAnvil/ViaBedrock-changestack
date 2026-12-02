@@ -101,6 +101,25 @@ class EntityTrackerTest {
     }
 
     @Test
+    void serverUnlinkWithoutAnExitKeepsThePositionTheServerSentBeforeIt() {
+        // Native happy ghast unlink: MovePlayer put the rider on the ghast's back, then the unlink kept it there.
+        final UserConnection user = user();
+        final EntityTracker tracker = new EntityTracker(user);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
+        tracker.addEntity(player, false);
+        final Entity ghast = tracker.addEntity(10, 100, "minecraft:happy_ghast", EntityTypes26_3.HAPPY_GHAST);
+        ghast.setPosition(new Position3f(60.5F, 101F, 44.5F));
+        player.setMountEntityRuntimeId(ghast.runtimeId());
+        ghast.addPassenger(player.uniqueId());
+        player.setPosition(new Position3f(60.5F, 108.265F, 44.5F));
+
+        player.leaveVehicleOnUnlink(ghast);
+
+        assertEquals(-1, player.mountEntityRuntimeId());
+        assertEquals(new Position3f(60.5F, 108.265F, 44.5F), player.position());
+    }
+
+    @Test
     void nonPlayerRidersRetainTheirArrivalOrder() {
         final EntityTracker tracker = new EntityTracker(user());
         final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
