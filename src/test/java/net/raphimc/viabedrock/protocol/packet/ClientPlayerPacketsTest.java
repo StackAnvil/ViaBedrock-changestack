@@ -14,6 +14,8 @@ import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import net.raphimc.viabedrock.api.model.VehiclePrediction;
+import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.type.Types;
@@ -297,17 +299,37 @@ class ClientPlayerPacketsTest {
     }
 
     @Test
-    void paddleInputOnlyLastsForOneAuthInputTick() {
+    void boatsPaddleOnlyTheSideTheyTurnTowardLikeTheNativeClient() {
+        // Native boat captures: W sends no paddle flag, A sends PaddlingLeft and D sends PaddlingRight.
         final ClientPlayerEntity player = player();
-        player.setPaddling(true, false);
+        player.addAuthInputData(PlayerAuthInputData.Up);
+        player.addPaddlingInput();
+        assertFalse(player.authInputData().contains(PlayerAuthInputData.PaddlingLeft));
+        assertFalse(player.authInputData().contains(PlayerAuthInputData.PaddlingRight));
 
+        player.authInputData().clear();
+        player.addAuthInputData(PlayerAuthInputData.Left);
         player.addPaddlingInput();
         assertTrue(player.authInputData().contains(PlayerAuthInputData.PaddlingLeft));
         assertFalse(player.authInputData().contains(PlayerAuthInputData.PaddlingRight));
 
         player.authInputData().clear();
+        player.addAuthInputData(PlayerAuthInputData.Right);
         player.addPaddlingInput();
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.PaddlingRight));
         assertFalse(player.authInputData().contains(PlayerAuthInputData.PaddlingLeft));
+    }
+
+    @Test
+    void groundedBoatsReportTheNativeRestingFallSpeed() {
+        // Native boats resting on ice report -0.0392 vertical velocity; a Java boat reports 0 after landing.
+        final var context = new VehiclePredictionContext(1, new VehiclePredictionContext.Identity(2, UUID.randomUUID(), UUID.randomUUID(), 3, 4));
+        final var grounded = new VehiclePrediction(1, context, Position3f.ZERO, new Position3f(-0.5F, 0F, 0F), true);
+        assertEquals(new Position3f(-0.5F, -0.0392F, 0F), ClientPlayerPackets.groundedBoatMotion(grounded));
+        final var airborne = new VehiclePrediction(2, context, Position3f.ZERO, new Position3f(-0.5F, 0F, 0F), false);
+        assertEquals(new Position3f(-0.5F, 0F, 0F), ClientPlayerPackets.groundedBoatMotion(airborne));
+        final var falling = new VehiclePrediction(3, context, Position3f.ZERO, new Position3f(0F, -0.3F, 0F), true);
+        assertEquals(new Position3f(0F, -0.3F, 0F), ClientPlayerPackets.groundedBoatMotion(falling));
     }
 
     @Test

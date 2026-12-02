@@ -99,6 +99,7 @@ import java.util.logging.Level;
 
 public final class ClientPlayerPackets {
 
+    private static final float GROUNDED_BOAT_FALL = -0.0392F;
     private static final int CREDITS_START = 0;
     private static final int CREDITS_END = 1;
 
@@ -914,17 +915,8 @@ public final class ClientPlayerPackets {
                 vehicle.setOnGround(onGround);
             }
         });
-        protocol.registerServerbound(ServerboundPackets26_3.PADDLE_BOAT, null, wrapper -> {
-            wrapper.cancel();
-            final boolean left = wrapper.read(Types.BOOLEAN);
-            final boolean right = wrapper.read(Types.BOOLEAN);
-            final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-            final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
-            final Entity vehicle = predictedVehicle(entityTracker, clientPlayer);
-            if (vehicle != null && vehicle.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)) {
-                clientPlayer.setPaddling(left, right);
-            }
-        });
+        // Bedrock paddle flags follow the turn input (see ClientPlayerEntity#addPaddlingInput), not Java's paddle state.
+        protocol.cancelServerbound(ServerboundPackets26_3.PADDLE_BOAT);
         protocol.registerServerbound(ServerboundPackets26_3.ACCEPT_TELEPORTATION, null, wrapper -> {
             wrapper.cancel();
             final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
@@ -1077,7 +1069,8 @@ public final class ClientPlayerPackets {
             }
             final Position3f velocity;
             if (vehiclePrediction != null) {
-                velocity = vehiclePrediction.motion();
+                velocity = vehicle != null && vehicle.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)
+                        ? groundedBoatMotion(vehiclePrediction) : vehiclePrediction.motion();
             } else if (completedPrediction) {
                 velocity = prediction.motion();
             } else if (vehicle != null || clientPlayer.isGliding() || !clientPlayer.isInitiallySpawned() || clientPlayer.dimensionChangeInfo() != null || clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying)) {
@@ -1252,6 +1245,15 @@ public final class ClientPlayerPackets {
         // Validate the vehicle itself while retaining the shared frame identity for the input clock.
         final VehiclePrediction mounted = vehicles != null ? vehicles.take(vehicle, frame) : null;
         return new CompletedPredictions(player, mounted, vehicle == null ? player : mounted != null ? frame : null);
+    }
+
+    /**
+     * A native 1.26.60.5 boat resting on a block reports a vertical velocity of -0.0392 (boat gravity 0.04 after the 0.98
+     * drag) on every tick; a Java boat zeroes it on landing. BDS corrects a ridden boat every six ticks while the two differ.
+     */
+    static Position3f groundedBoatMotion(final VehiclePrediction prediction) {
+        final Position3f motion = prediction.motion();
+        return prediction.verticalCollision() && motion.y() == 0F ? new Position3f(motion.x(), GROUNDED_BOAT_FALL, motion.z()) : motion;
     }
 
     private static void swapOffhand(final PacketWrapper wrapper) {

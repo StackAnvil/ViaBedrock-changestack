@@ -119,8 +119,6 @@ public class ClientPlayerEntity extends PlayerEntity {
     private long predictedVehicleRuntimeId = -1;
     private Position3f previousVehiclePosition;
     private Position3f lastVehicleDelta = Position3f.ZERO;
-    private boolean paddlingLeft;
-    private boolean paddlingRight;
 
     // Misc data
     private GameType gameType;
@@ -773,8 +771,6 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.predictedVehicleRuntimeId = -1;
         this.previousVehiclePosition = null;
         this.lastVehicleDelta = Position3f.ZERO;
-        this.paddlingLeft = false;
-        this.paddlingRight = false;
     }
 
     @Override
@@ -785,20 +781,19 @@ public class ClientPlayerEntity extends PlayerEntity {
         super.setMountEntityRuntimeId(runtimeId);
     }
 
-    public void setPaddling(final boolean left, final boolean right) {
-        this.paddlingLeft = left;
-        this.paddlingRight = right;
-    }
-
+    /**
+     * Native 1.26.60.5 boat riders send PaddlingLeft while turning left and PaddlingRight while turning right, and no
+     * paddle flag while paddling straight. Java's paddle state instead paddles both sides forward and the opposite side
+     * when turning, so derive the flags from the turn input.
+     */
     public void addPaddlingInput() {
-        if (this.paddlingLeft) {
+        final boolean left = this.authInputData.contains(PlayerAuthInputData.Left);
+        final boolean right = this.authInputData.contains(PlayerAuthInputData.Right);
+        if (left && !right) {
             this.addAuthInputData(PlayerAuthInputData.PaddlingLeft);
-        }
-        if (this.paddlingRight) {
+        } else if (right && !left) {
             this.addAuthInputData(PlayerAuthInputData.PaddlingRight);
         }
-        this.paddlingLeft = false;
-        this.paddlingRight = false;
     }
 
     public boolean isSprinting() {
