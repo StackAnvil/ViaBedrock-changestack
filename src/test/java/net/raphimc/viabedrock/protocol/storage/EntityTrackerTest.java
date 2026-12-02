@@ -235,6 +235,42 @@ class EntityTrackerTest {
     }
 
     @Test
+    void serverUnlinkSearchesFromTheSeatThePlayerHeldAheadOfMobRider() {
+        final UserConnection user = user();
+        final EntityTracker tracker = new EntityTracker(user);
+        final List<Position3f> requests = new ArrayList<>();
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0)) {
+            @Override
+            protected Position3f dismountExit(final Entity vehicle) {
+                return this.dismountSeat(vehicle);
+            }
+
+            @Override
+            protected void sendDismountRequest(final Position3f eye) {
+                requests.add(eye);
+            }
+
+            @Override
+            public void scheduleDismountPositionCorrection() {
+            }
+        };
+        tracker.addEntity(player, false);
+        final Entity boat = tracker.addEntity(10, 100, "minecraft:boat", EntityTypes26_3.OAK_BOAT);
+        boat.setPosition(new Position3f(60.5F, 101.375F, 87.5F));
+        boat.setRotation(new Position3f(0F, 90F, 0F));
+        final Entity villager = tracker.addEntity(11, 101, EntityTypes26_3.VILLAGER.identifier(), EntityTypes26_3.VILLAGER);
+        tracker.applyEntityLink(link(boat.uniqueId(), villager.uniqueId(), ActorLinkType.Riding));
+        tracker.applyEntityLink(link(boat.uniqueId(), player.uniqueId(), ActorLinkType.Passenger));
+
+        // Native 1.26.60.5 left this boat one block from the 0.2 seat (z 86.7), where the server kept it; the -0.6 seat gave 85.9.
+        tracker.applyEntityLink(link(boat.uniqueId(), player.uniqueId(), ActorLinkType.None));
+
+        assertEquals(List.of(new Position3f(60.5F, 101.375F + player.eyeOffset(), 87.7F)), requests);
+        assertEquals(List.of(villager.uniqueId()), boat.passengers());
+    }
+
+    @Test
     void sneakPressLeavesOnItsOwnTickWithoutBecomingSneakInput() {
         final Object[] storages = new Object[2];
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),

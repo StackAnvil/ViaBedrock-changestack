@@ -205,6 +205,13 @@ public class EntityTracker extends StoredObject {
         this.pendingEntityLinks.remove(key);
         if (link.type() == ActorLinkType.None) {
             final Entity vehicle = this.getEntityByUid(link.fromEntityUniqueId());
+            // The local rider picks its exit from the seat it still holds, before the link leaves the passenger list.
+            final boolean localRider = vehicle != null && this.clientPlayerEntity != null
+                    && link.toEntityUniqueId() == this.clientPlayerEntity.uniqueId()
+                    && this.clientPlayerEntity.mountEntityRuntimeId() == vehicle.runtimeId();
+            if (localRider) {
+                this.clientPlayerEntity.leaveVehicleOnUnlink(vehicle);
+            }
             if (vehicle != null && vehicle.passengers().contains(link.toEntityUniqueId())) {
                 vehicle.removePassenger(link.toEntityUniqueId());
                 this.passengerUpdates.add(vehicle.uniqueId());
@@ -214,10 +221,7 @@ public class EntityTracker extends StoredObject {
                     && passenger.mountEntityRuntimeId() == vehicle.runtimeId()) {
                 passenger.setMountEntityRuntimeId(-1);
             }
-            if (vehicle != null && this.clientPlayerEntity != null
-                    && link.toEntityUniqueId() == this.clientPlayerEntity.uniqueId()
-                    && this.clientPlayerEntity.mountEntityRuntimeId() == vehicle.runtimeId()) {
-                this.clientPlayerEntity.leaveVehicleOnUnlink(vehicle);
+            if (localRider) {
                 this.clientPlayerEntity.scheduleDismountPositionCorrection();
             }
             return;

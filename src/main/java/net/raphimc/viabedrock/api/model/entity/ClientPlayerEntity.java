@@ -733,6 +733,18 @@ public class ClientPlayerEntity extends PlayerEntity {
                 riders.indexOf(this.uniqueId()), riders.size());
     }
 
+    /**
+     * The seat that the exit search starts from: the one this rider holds, as both a requested dismount and a server unlink
+     * search while the rider is still listed. A player that joined a mob rider sits first in the native order, so on a boat
+     * with a villager in front native 1.26.60.5 exits one block from the 0.2 seat. A rider not listed counts as the last one.
+     */
+    protected Position3f dismountSeat(final Entity vehicle) {
+        final List<Long> riders = vehicle.passengers();
+        final int index = riders.indexOf(this.uniqueId());
+        return VehicleDismount.seat(Key.namespaced(vehicle.type()), vehicle.position(), vehicle.rotation().y(),
+                index < 0 ? riders.size() : index, index < 0 ? riders.size() + 1 : riders.size());
+    }
+
     /** The spot that the native client sends with its stop-riding request (see {@link VehicleDismount}). */
     protected Position3f dismountExit(final Entity vehicle) {
         final ChunkTracker chunkTracker = this.user.get(ChunkTracker.class);
@@ -741,11 +753,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             return null;
         }
         final BoundingBoxDimensions dimensions = this.boundingBoxDimensions();
-        // A server unlink has already removed this rider from the vehicle, so count it as the last one.
-        final List<Long> riders = vehicle.passengers();
-        final int index = riders.indexOf(this.uniqueId());
-        final Position3f seat = VehicleDismount.seat(Key.namespaced(vehicle.type()), vehicle.position(), vehicle.rotation().y(),
-                index < 0 ? riders.size() : index, index < 0 ? riders.size() + 1 : riders.size());
+        final Position3f seat = this.dismountSeat(vehicle);
         final Position3f motion = this.predictedVehicleRuntimeId == vehicle.runtimeId() ? this.lastVehicleDelta : Position3f.ZERO;
         final Position3f exit = VehicleDismount.exit(seat, motion, dimensions.width().orElse(PLAYER_WIDTH), dimensions.height().orElse(PLAYER_HEIGHT), (x, y, z) -> {
             final int bedrockState = chunkTracker.getBlockState(new BlockPosition(x, y, z));
