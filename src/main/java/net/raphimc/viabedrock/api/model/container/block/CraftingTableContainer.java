@@ -21,8 +21,8 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
-import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.CraftingPlacement;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.NativeCraftingOutput;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -46,7 +46,13 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import java.util.List;
 
-public final class CraftingTableContainer extends Container {
+/**
+ * The crafting grid is a temporary input: like the native client, closing the table returns each grid stack to the
+ * player inventory through a request before the close, as the server keeps unreturned grid items out of reach.
+ */
+public final class CraftingTableContainer extends InputContainer {
+
+    private static final int[] GRID = {32, 33, 34, 35, 36, 37, 38, 39, 40};
 
     public CraftingTableContainer(
             final UserConnection user,
@@ -72,6 +78,11 @@ public final class CraftingTableContainer extends Container {
             return new FullContainerName(ContainerEnumName.CraftingOutputPreviewContainer, null);
         }
         throw new IllegalArgumentException("Invalid crafting table slot: " + slot);
+    }
+
+    @Override
+    protected int[] inputSlots() {
+        return GRID;
     }
 
     @Override
@@ -148,6 +159,18 @@ public final class CraftingTableContainer extends Container {
     public void refreshOutput() {
         this.updateOutput();
         PacketFactory.sendJavaContainerSetContent(this.user, this);
+    }
+
+    /**
+     * Any grid change recomputes the output preview, as the native client derives CraftingOutputPreviewContainer from
+     * its grid. A completed transfer batch restores its snapshots and replays the accepted requests, which would
+     * otherwise leave the restored empty preview after placing an ingredient.
+     */
+    @Override
+    protected void onSlotChanged(final int slot, final BedrockItem oldItem, final BedrockItem newItem) {
+        if (slot >= 1 && slot <= 9 && !oldItem.equals(newItem)) {
+            this.updateOutput();
+        }
     }
 
     private void updateOutput() {

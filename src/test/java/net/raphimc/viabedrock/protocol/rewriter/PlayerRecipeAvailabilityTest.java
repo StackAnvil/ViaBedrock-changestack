@@ -21,6 +21,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import org.junit.jupiter.api.Test;
@@ -252,6 +253,7 @@ class PlayerRecipeAvailabilityTest {
         final var requests = mock(InventoryRequestTracker.class);
         when(requests.isPredictingClick()).thenReturn(true);
         when(user.get(InventoryRequestTracker.class)).thenReturn(requests);
+        when(user.get(CraftingDataTracker.class)).thenReturn(mock(CraftingDataTracker.class));
         final var blocks = mock(BlockStateRewriter.class);
         when(blocks.restrictionBlocks(any())).thenReturn(Set.of());
         when(user.get(BlockStateRewriter.class)).thenReturn(blocks);

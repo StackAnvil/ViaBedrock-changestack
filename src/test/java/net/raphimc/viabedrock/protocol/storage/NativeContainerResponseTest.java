@@ -159,6 +159,7 @@ final class NativeContainerResponseTest {
                     final var requests = new InventoryRequestTracker(user);
                     when(user.get(InventoryTracker.class)).thenReturn(inventory);
                     when(user.get(InventoryRequestTracker.class)).thenReturn(requests);
+                    when(user.get(CraftingDataTracker.class)).thenReturn(mock(CraftingDataTracker.class));
                     requests.setPredictingClick(true);
                     final var table = new CraftingTableContainer(user, (byte) 6, null, null);
                     if (workstationOpen) {
@@ -236,6 +237,7 @@ final class NativeContainerResponseTest {
             stores.put(InventoryRequestTracker.class, this.requests);
             stores.put(GameSessionStorage.class, game);
             stores.put(ItemRewriter.class, items);
+            stores.put(CraftingDataTracker.class, mock(CraftingDataTracker.class));
             when(this.user.get(any())).thenAnswer(call -> stores.get(call.getArgument(0)));
             when(game.isInventoryServerAuthoritative()).thenReturn(true);
             when(items.maxStackSize(any())).thenReturn(64);

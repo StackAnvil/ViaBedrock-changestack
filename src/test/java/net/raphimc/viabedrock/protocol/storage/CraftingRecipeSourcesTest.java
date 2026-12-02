@@ -92,6 +92,7 @@ class CraftingRecipeSourcesTest {
         Mockito.when(requests.isPredictingClick()).thenReturn(true);
         Mockito.when(user.get(InventoryRequestTracker.class)).thenReturn(requests);
         Mockito.when(user.get(InventoryTracker.class)).thenReturn(tracker);
+        Mockito.when(user.get(CraftingDataTracker.class)).thenReturn(Mockito.mock(CraftingDataTracker.class));
         final var items = Mockito.mock(ItemRewriter.class, Mockito.CALLS_REAL_METHODS);
         Mockito.doReturn(user).when(items).user();
         final var registry = ItemRewriter.class.getDeclaredField("registry");

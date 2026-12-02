@@ -437,6 +437,7 @@ class NativeRecipeCraftingTest {
             when(this.user.get(InventoryTracker.class)).thenReturn(this.inventory);
             when(this.user.get(InventoryRequestTracker.class)).thenReturn(this.requests);
             when(this.user.get(ItemRewriter.class)).thenReturn(this.items);
+            when(this.user.get(CraftingDataTracker.class)).thenReturn(mock(CraftingDataTracker.class));
             this.requests.setPredictingClick(true);
             this.inventory.setCurrentContainer(this.player());
             when(this.items.maxStackSize(any())).thenReturn(64);

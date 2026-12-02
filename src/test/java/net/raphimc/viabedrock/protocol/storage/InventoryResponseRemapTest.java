@@ -28,6 +28,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 final class InventoryResponseRemapTest {
 
@@ -163,6 +164,7 @@ final class InventoryResponseRemapTest {
         final InventoryRequestTracker requests = new InventoryRequestTracker(user);
         stores.put(InventoryTracker.class, inventory);
         stores.put(InventoryRequestTracker.class, requests);
+        stores.put(CraftingDataTracker.class, mock(CraftingDataTracker.class));
         requests.setPredictingClick(true);
         return new Fixture(user, inventory, requests);
     }

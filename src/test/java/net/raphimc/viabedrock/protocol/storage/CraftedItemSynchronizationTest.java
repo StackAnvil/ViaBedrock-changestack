@@ -45,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 class CraftedItemSynchronizationTest {
 
@@ -266,6 +267,7 @@ class CraftedItemSynchronizationTest {
             this.requests = new InventoryRequestTracker(user);
             storage.put(InventoryTracker.class, this.inventory);
             storage.put(InventoryRequestTracker.class, this.requests);
+            storage.put(CraftingDataTracker.class, mock(CraftingDataTracker.class));
             this.inventory.setCurrentContainer(this.inventory.getInventoryContainer());
             this.requests.setPredictingClick(true);
         }

@@ -390,6 +390,7 @@ class InventoryRequestTrackerTest {
                 (proxy, method, args) -> method.getName().equals("get") ? storage.get(args[0]) : null);
         final InventoryTracker inventory = new InventoryTracker(user);
         storage.put(InventoryTracker.class, inventory);
+        storage.put(CraftingDataTracker.class, mock(CraftingDataTracker.class));
         final Container[] containers = {
             new CraftingTableContainer(user, (byte) 5, null, null),
             new EnchantmentContainer(user, (byte) 6, null, null),
