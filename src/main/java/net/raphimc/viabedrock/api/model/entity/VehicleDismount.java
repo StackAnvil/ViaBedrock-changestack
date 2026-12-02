@@ -18,9 +18,10 @@ import java.util.Map;
  * Chooses where the local player stands after asking to leave a vehicle. The native client picks this spot itself and
  * sends it with the stop-riding interact, so the server keeps the player there instead of correcting it.
  * <p>
- * Native 1.26.60.5 captures of stationary boats and minecarts try the vehicle position offset by one block north, south,
- * north-east, south-east, north-west, south-west, east and west, then the vehicle position itself, whatever the vehicle or
- * rider yaw. The offsets keep the vehicle's exact x and z. A spot needs a floor in the vehicle's block layer: the collision
+ * The order follows the vehicle's horizontal motion. Native 1.26.60.5 boats pushed east, west, south and north on ice
+ * first tried the block clockwise of the motion (south, north, west and east), then counter-clockwise, the two rear
+ * diagonals, the two front diagonals, behind, ahead, and finally the seat itself. A stationary boat or minecart uses
+ * the west order (north, south, north-east, south-east, north-west, south-west, east, west), whatever its yaw. The offsets keep the vehicle's exact x and z. A spot needs a floor in the vehicle's block layer: the collision
  * top of that block, or the block below when it is empty. A full block or a missing floor rejects the spot. The player's
  * collision box must also fit there.
  * <p>
@@ -29,7 +30,6 @@ import java.util.Map;
  */
 public final class VehicleDismount {
 
-    private static final int[][] OFFSETS = {{0, -1}, {0, 1}, {1, -1}, {1, 1}, {-1, -1}, {-1, 1}, {1, 0}, {-1, 0}, {0, 0}};
     private static final float CONTACT_TOLERANCE = 1.0E-5F;
 
     /**
@@ -77,14 +77,16 @@ public final class VehicleDismount {
 
     /**
      * @param vehicle the vehicle position
+     * @param motion  the vehicle's horizontal motion for the last tick
      * @param width   the player's collision width
      * @param height  the player's collision height
      * @param shapes  block-local collision boxes
      * @return the player's feet position, or {@code null} when no spot fits
      */
-    public static Position3f exit(final Position3f vehicle, final float width, final float height, final ActorStepSounds.ShapeLookup shapes) {
+    public static Position3f exit(final Position3f vehicle, final Position3f motion, final float width, final float height,
+                                  final ActorStepSounds.ShapeLookup shapes) {
         final int layer = floor(vehicle.y());
-        for (final int[] offset : OFFSETS) {
+        for (final int[] offset : offsets(motion)) {
             final float x = vehicle.x() + offset[0];
             final float z = vehicle.z() + offset[1];
             final float floorHeight = floorHeight(shapes, floor(x), layer, floor(z));
@@ -97,6 +99,30 @@ public final class VehicleDismount {
             }
         }
         return null;
+    }
+
+    /** The exit offsets for the nearest horizontal direction of the motion; no motion counts as west. */
+    static int[][] offsets(final Position3f motion) {
+        int dx = -1;
+        int dz = 0;
+        float best = Float.MIN_VALUE;
+        // North, south, west, east; a tie keeps the earlier direction.
+        final int[][] directions = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+        for (final int[] direction : directions) {
+            final float dot = direction[0] * motion.x() + direction[1] * motion.z();
+            if (dot > best) {
+                best = dot;
+                dx = direction[0];
+                dz = direction[1];
+            }
+        }
+        final int cwX = -dz;
+        final int cwZ = dx;
+        final int[][] offsets = {
+            {cwX, cwZ}, {-cwX, -cwZ}, {cwX - dx, cwZ - dz}, {-cwX - dx, -cwZ - dz},
+            {cwX + dx, cwZ + dz}, {-cwX + dx, -cwZ + dz}, {-dx, -dz}, {dx, dz}, {0, 0}
+        };
+        return offsets;
     }
 
     private static float floorHeight(final ActorStepSounds.ShapeLookup shapes, final int x, final int y, final int z) {

@@ -118,6 +118,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private Position3f requestedDismountExit;
     private long predictedVehicleRuntimeId = -1;
     private Position3f previousVehiclePosition;
+    private Position3f lastVehicleDelta = Position3f.ZERO;
     private boolean paddlingLeft;
     private boolean paddlingRight;
 
@@ -697,7 +698,8 @@ public class ClientPlayerEntity extends PlayerEntity {
         final int index = riders.indexOf(this.uniqueId());
         final Position3f seat = VehicleDismount.seat(Key.namespaced(vehicle.type()), vehicle.position(), vehicle.rotation().y(),
                 index < 0 ? riders.size() : index, index < 0 ? riders.size() + 1 : riders.size());
-        return VehicleDismount.exit(seat, dimensions.width().orElse(PLAYER_WIDTH), dimensions.height().orElse(PLAYER_HEIGHT), (x, y, z) -> {
+        final Position3f motion = this.predictedVehicleRuntimeId == vehicle.runtimeId() ? this.lastVehicleDelta : Position3f.ZERO;
+        return VehicleDismount.exit(seat, motion, dimensions.width().orElse(PLAYER_WIDTH), dimensions.height().orElse(PLAYER_HEIGHT), (x, y, z) -> {
             final int bedrockState = chunkTracker.getBlockState(new BlockPosition(x, y, z));
             final NativeBlockGeometry geometry = blockStateRewriter.blockGeometry(bedrockState);
             if (geometry == null) {
@@ -763,12 +765,14 @@ public class ClientPlayerEntity extends PlayerEntity {
                 : Position3f.ZERO;
         this.predictedVehicleRuntimeId = vehicle.runtimeId();
         this.previousVehiclePosition = vehicle.position();
+        this.lastVehicleDelta = delta;
         return delta;
     }
 
     public void resetPredictedVehicle() {
         this.predictedVehicleRuntimeId = -1;
         this.previousVehiclePosition = null;
+        this.lastVehicleDelta = Position3f.ZERO;
         this.paddlingLeft = false;
         this.paddlingRight = false;
     }

@@ -54,7 +54,7 @@ class VehicleDismountTest {
 
     @Test
     void keepsTheVehiclesExactHorizontalPosition() {
-        final Position3f exit = VehicleDismount.exit(new Position3f(50.7F, 101.375F, 53.7F), 0.6F, 1.8F, lookup(floor()));
+        final Position3f exit = VehicleDismount.exit(new Position3f(50.7F, 101.375F, 53.7F), Position3f.ZERO, 0.6F, 1.8F, lookup(floor()));
         assertEquals(new Position3f(50.7F, 101F, 52.7F), exit);
     }
 
@@ -63,11 +63,23 @@ class VehicleDismountTest {
         // Native horse capture: a horse at x 50.5 with yaw -90 left its rider's exit at x 50.3.
         final Position3f horse = new Position3f(50.5F, 101F, 53.5F);
         final Position3f seat = VehicleDismount.seat("minecraft:horse", horse, -90F, 0, 1);
-        assertEquals(new Position3f(50.3F, 101F, 52.5F), VehicleDismount.exit(seat, 0.6F, 1.8F, lookup(floor())));
+        assertEquals(new Position3f(50.3F, 101F, 52.5F), VehicleDismount.exit(seat, Position3f.ZERO, 0.6F, 1.8F, lookup(floor())));
         // A lone camel rider sits in front; a second rider takes the rear seat.
         final Position3f camel = new Position3f(0F, 64F, 0F);
         assertEquals(new Position3f(0F, 64F, 0.5F), VehicleDismount.seat("minecraft:camel", camel, 0F, 0, 1));
         assertEquals(new Position3f(0F, 64F, -0.5F), VehicleDismount.seat("minecraft:camel", camel, 0F, 1, 2));
+    }
+
+    @Test
+    void movingVehiclesTryTheSideClockwiseOfTheirMotionFirst() {
+        // Native boats pushed on ice: east exits south, west exits north, south exits west, north exits east.
+        final Map<BlockPosition, float[]> world = floor();
+        assertEquals(feet(50.5F, 54.5F), VehicleDismount.exit(BOAT, new Position3f(0.8F, 0F, 0F), 0.6F, 1.8F, lookup(world)));
+        assertEquals(feet(50.5F, 52.5F), VehicleDismount.exit(BOAT, new Position3f(-0.8F, 0F, 0F), 0.6F, 1.8F, lookup(world)));
+        assertEquals(feet(49.5F, 53.5F), VehicleDismount.exit(BOAT, new Position3f(0F, 0F, 0.8F), 0.6F, 1.8F, lookup(world)));
+        assertEquals(feet(51.5F, 53.5F), VehicleDismount.exit(BOAT, new Position3f(0F, 0F, -0.8F), 0.6F, 1.8F, lookup(world)));
+        // A diagonal push takes its larger axis.
+        assertEquals(feet(50.5F, 54.5F), VehicleDismount.exit(BOAT, new Position3f(0.65F, 0F, 0.33F), 0.6F, 1.8F, lookup(world)));
     }
 
     private static Map<BlockPosition, float[]> floor() {
@@ -81,7 +93,7 @@ class VehicleDismountTest {
     }
 
     private static Position3f exit(final Map<BlockPosition, float[]> world) {
-        return VehicleDismount.exit(BOAT, 0.6F, 1.8F, lookup(world));
+        return VehicleDismount.exit(BOAT, Position3f.ZERO, 0.6F, 1.8F, lookup(world));
     }
 
     private static ActorStepSounds.ShapeLookup lookup(final Map<BlockPosition, float[]> world) {
