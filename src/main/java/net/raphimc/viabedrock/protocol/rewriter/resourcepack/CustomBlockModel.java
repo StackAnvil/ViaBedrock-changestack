@@ -33,6 +33,11 @@ public final class CustomBlockModel {
 
     public static final String EXTENDED_BOUNDS = "viabedrock_extended_bounds";
     public static final float MAX_COORDINATE = 1024F;
+    /**
+     * Row-major 3x3 map from an element's box, about its rotation origin, to block space. It is written only when a
+     * nonuniform block scale shears a turned cube; the Euler angles beside it are then the nearest pure turn.
+     */
+    public static final String LINEAR_TRANSFORM = "viabedrock_transform";
 
     private CustomBlockModel() {
     }
@@ -535,23 +540,19 @@ public final class CustomBlockModel {
             final double[] center = new double[]{(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2};
             double[][] local = rotation(0, 0, 0);
             if (element.get("rotation") instanceof JsonObject rotation) {
-                double x = 0;
-                double y = 0;
-                double z = 0;
-                if (rotation.has("axis")) {
+                if (rotation.get(LINEAR_TRANSFORM) instanceof JsonArray linear) {
+                    local = matrix(linear);
+                } else if (rotation.has("axis")) {
                     final double angle = rotation.get("angle").getAsDouble();
-                    switch (rotation.get("axis").getAsString()) {
-                        case "x" -> x = angle;
-                        case "y" -> y = angle;
-                        case "z" -> z = angle;
+                    local = switch (rotation.get("axis").getAsString()) {
+                        case "x" -> rotation(angle, 0, 0);
+                        case "y" -> rotation(0, angle, 0);
+                        case "z" -> rotation(0, 0, angle);
                         default -> throw new IllegalArgumentException("Unknown model rotation axis");
-                    }
+                    };
                 } else {
-                    x = number(rotation, "x", 0);
-                    y = number(rotation, "y", 0);
-                    z = number(rotation, "z", 0);
+                    local = rotation(number(rotation, "x", 0), number(rotation, "y", 0), number(rotation, "z", 0));
                 }
-                local = rotation(x, y, z);
                 final double[] pivot = point(rotation.getAsJsonArray("origin"));
                 final double[] relative = new double[]{center[0] - pivot[0], center[1] - pivot[1], center[2] - pivot[2]};
                 final double[] rotated = apply(local, relative);
@@ -563,33 +564,26 @@ public final class CustomBlockModel {
             final double[] half = new double[]{(to[0] - from[0]) * transform.scale[0] / 2,
                 (to[1] - from[1]) * transform.scale[1] / 2, (to[2] - from[2]) * transform.scale[2] / 2};
             double[][] shape = local;
-            if (!transform.uniformScale() && !identity(local)) {
-                // Native transforms every vertex. A box stays a box when the scaled local axes stay perpendicular,
-                // for example a quarter turn or a turn about an axis whose two other scales match. Java elements
-                // cannot shear, so other combinations still require mesh baking.
+            if (!transform.uniformScale() && !identity(local) || !orthonormal(local)) {
+                // Native transforms every vertex, so a nonuniform scale shears a turned cube. The element keeps its
+                // own extents along the scaled local axes, and the remaining linear map stays with it.
                 shape = multiply(diagonal(transform.scale), local);
                 for (int axis = 0; axis < 3; axis++) {
                     final double length = Math.sqrt(shape[0][axis] * shape[0][axis] + shape[1][axis] * shape[1][axis] + shape[2][axis] * shape[2][axis]);
                     if (!(length > 1E-12) || transform.scale[axis] <= 0) {
-                        throw new IllegalArgumentException("Nonuniform scaling of a rotated cube requires mesh baking");
+                        throw new IllegalArgumentException("A cube with a nonpositive scale has no Java element");
                     }
                     half[axis] = (to[axis] - from[axis]) * length / 2;
                     for (int row = 0; row < 3; row++) {
                         shape[row][axis] /= length;
                     }
                 }
-                for (int first = 0; first < 3; first++) {
-                    for (int second = first + 1; second < 3; second++) {
-                        final double dot = shape[0][first] * shape[0][second] + shape[1][first] * shape[1][second] + shape[2][first] * shape[2][second];
-                        if (Math.abs(dot) > 1E-8) {
-                            throw new IllegalArgumentException("Nonuniform scaling of a rotated cube requires mesh baking");
-                        }
-                    }
-                }
             }
             element.add("from", vector(positioned[0] - half[0], positioned[1] - half[1], positioned[2] - half[2]));
             element.add("to", vector(positioned[0] + half[0], positioned[1] + half[1], positioned[2] + half[2]));
-            final double[][] orientation = multiply(transform.rotation, shape);
+            final double[][] linear = multiply(transform.rotation, shape);
+            // Java's Euler rotation cannot shear. It gets the nearest turn, and LINEAR_TRANSFORM carries the exact map.
+            final double[][] orientation = orthonormal(linear) ? linear : orthonormalize(linear);
             final JsonObject rotation = new JsonObject();
             rotation.add("origin", vector(positioned));
             final double y = Math.asin(Math.max(-1, Math.min(1, -orientation[2][0])));
@@ -598,6 +592,15 @@ public final class CustomBlockModel {
             rotation.addProperty("x", Math.toDegrees(x));
             rotation.addProperty("y", Math.toDegrees(y));
             rotation.addProperty("z", Math.toDegrees(z));
+            if (orientation != linear) {
+                final JsonArray values = new JsonArray();
+                for (double[] row : linear) {
+                    for (double entry : row) {
+                        values.add(Math.abs(entry) < 1E-10 ? 0 : entry);
+                    }
+                }
+                rotation.add(LINEAR_TRANSFORM, values);
+            }
             element.add("rotation", rotation);
         }
     }
@@ -645,6 +648,61 @@ public final class CustomBlockModel {
         final double sz = Math.sin(z);
         return new double[][]{{cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx},
             {sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx}, {-sy, cy * sx, cy * cx}};
+    }
+
+    private static boolean orthonormal(final double[][] matrix) {
+        for (int first = 0; first < 3; first++) {
+            for (int second = first; second < 3; second++) {
+                final double dot = matrix[0][first] * matrix[0][second] + matrix[1][first] * matrix[1][second] + matrix[2][first] * matrix[2][second];
+                if (Math.abs(dot - (first == second ? 1 : 0)) > 1E-8) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Gram-Schmidt on the columns, keeping the first column's direction. */
+    private static double[][] orthonormalize(final double[][] matrix) {
+        final double[][] result = new double[3][3];
+        for (int column = 0; column < 3; column++) {
+            final double[] vector = {matrix[0][column], matrix[1][column], matrix[2][column]};
+            for (int previous = 0; previous < column; previous++) {
+                final double dot = vector[0] * result[0][previous] + vector[1] * result[1][previous] + vector[2] * result[2][previous];
+                for (int row = 0; row < 3; row++) {
+                    vector[row] -= dot * result[row][previous];
+                }
+            }
+            final double length = Math.sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
+            if (!(length > 1E-12)) {
+                throw new IllegalArgumentException("A degenerate cube has no Java element");
+            }
+            for (int row = 0; row < 3; row++) {
+                result[row][column] = vector[row] / length;
+            }
+        }
+        if (determinant(result) < 0) {
+            for (int row = 0; row < 3; row++) {
+                result[row][2] = -result[row][2];
+            }
+        }
+        return result;
+    }
+
+    private static double determinant(final double[][] m) {
+        return m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    }
+
+    private static double[][] matrix(final JsonArray values) {
+        if (values.size() != 9) {
+            throw new IllegalArgumentException("Expected a 3x3 element transform");
+        }
+        final double[][] result = new double[3][3];
+        for (int i = 0; i < 9; i++) {
+            result[i / 3][i % 3] = values.get(i).getAsDouble();
+        }
+        return result;
     }
 
     private static boolean identity(final double[][] matrix) {

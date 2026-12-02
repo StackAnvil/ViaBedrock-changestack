@@ -19,11 +19,13 @@ import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockTextures
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -552,7 +554,7 @@ class CustomBlockModelSelectionTest {
     }
 
     @Test
-    void scalesQuarterTurnedCubesAlongTheirTurnedAxesAndRejectsShear() {
+    void scalesQuarterTurnedCubesAlongTheirTurnedAxes() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
         final var geometry = storage.getModels().blockModels().get("geometry.test").getParents().get(0);
         geometry.getRotation().set(0, 90, 0);
@@ -568,10 +570,66 @@ class CustomBlockModelSelectionTest {
         assertEquals(16, element.getAsJsonArray("to").get(0).getAsDouble() - element.getAsJsonArray("from").get(0).getAsDouble(), 1E-6);
         assertEquals(8, element.getAsJsonArray("to").get(1).getAsDouble() - element.getAsJsonArray("from").get(1).getAsDouble(), 1E-6);
         assertEquals(8, element.getAsJsonArray("to").get(2).getAsDouble() - element.getAsJsonArray("from").get(2).getAsDouble(), 1E-6);
-        geometry.getRotation().set(0, 30, 0);
-        assertThrows(IllegalArgumentException.class, () -> CustomBlockModel.compile(storage, "test:bench", 1, components));
+        assertFalse(element.getAsJsonObject("rotation").has(CustomBlockModel.LINEAR_TRANSFORM));
+    }
+
+    @Test
+    void nonuniformScaleShearsTurnedCubeLikeTheNativeVertexTransform() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
+        storage.getModels().blockModels().get("geometry.test").getParents().get(0).getRotation().set(0, 30, 0);
+        final CompoundTag components = components("geometry.test", "ruby", "opaque");
+        final List<double[]> turned = corners(element(CustomBlockModel.compile(storage, "test:bench", 1, components)));
+        final CompoundTag transform = unitScale();
+        transform.putFloat("SX", 0.5F);
+        components.put("minecraft:transformation", transform);
+        final JsonObject sheared = element(CustomBlockModel.compile(storage, "test:bench", 1, components));
+        // Native scales every vertex of the turned cube along block X about the block center.
+        final List<double[]> expected = turned.stream().map(point -> new double[]{(point[0] - 8) * 0.5 + 8, point[1], point[2]}).toList();
+        final List<double[]> actual = corners(sheared);
+        for (int corner = 0; corner < expected.size(); corner++) {
+            assertArrayEquals(expected.get(corner), actual.get(corner), 1E-6);
+        }
+        // A scale that keeps the turned axes perpendicular needs no extra transform.
         transform.putFloat("SZ", 0.5F);
-        assertNotNull(CustomBlockModel.compile(storage, "test:bench", 1, components));
+        assertFalse(element(CustomBlockModel.compile(storage, "test:bench", 1, components)).getAsJsonObject("rotation").has(CustomBlockModel.LINEAR_TRANSFORM));
+    }
+
+    private static JsonObject element(final CustomBlockVisual visual) {
+        return JsonParser.parseString(visual.modelJson()).getAsJsonObject().getAsJsonArray("elements").get(0).getAsJsonObject();
+    }
+
+    /** The element's box corners in block space, through its linear transform or, without one, its Y turn. */
+    private static List<double[]> corners(final JsonObject element) {
+        final JsonObject rotation = element.getAsJsonObject("rotation");
+        final double[][] linear = new double[3][3];
+        if (rotation.get(CustomBlockModel.LINEAR_TRANSFORM) instanceof JsonArray values) {
+            for (int i = 0; i < 9; i++) {
+                linear[i / 3][i % 3] = values.get(i).getAsDouble();
+            }
+        } else {
+            assertEquals(0, rotation.get("x").getAsDouble(), 1E-9);
+            assertEquals(0, rotation.get("z").getAsDouble(), 1E-9);
+            final double angle = Math.toRadians(rotation.get("y").getAsDouble());
+            linear[0] = new double[]{Math.cos(angle), 0, Math.sin(angle)};
+            linear[1] = new double[]{0, 1, 0};
+            linear[2] = new double[]{-Math.sin(angle), 0, Math.cos(angle)};
+        }
+        final JsonArray origin = rotation.getAsJsonArray("origin");
+        final JsonArray from = element.getAsJsonArray("from");
+        final JsonArray to = element.getAsJsonArray("to");
+        final List<double[]> corners = new ArrayList<>();
+        for (int corner = 0; corner < 8; corner++) {
+            final double[] offset = new double[3];
+            for (int axis = 0; axis < 3; axis++) {
+                offset[axis] = ((corner >> axis & 1) == 0 ? from : to).get(axis).getAsDouble() - origin.get(axis).getAsDouble();
+            }
+            final double[] point = new double[3];
+            for (int row = 0; row < 3; row++) {
+                point[row] = origin.get(row).getAsDouble() + linear[row][0] * offset[0] + linear[row][1] * offset[1] + linear[row][2] * offset[2];
+            }
+            corners.add(point);
+        }
+        return corners;
     }
 
     @Test
