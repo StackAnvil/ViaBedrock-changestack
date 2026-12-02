@@ -14,9 +14,12 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** Acquired native fonts retain case-sensitive families and pack-local bitmap metadata. */
@@ -26,6 +29,18 @@ final class UiFonts {
     static final double TTF_DISPLAY_SCALE = 1.5D;
     private static final int MAX_FONTS = 256;
     private static final int MAX_FONT_BYTES = 16 << 20;
+    /**
+     * The bundle rasterizes each native 64-pixel MSDF cell into a 32-pixel coverage cell. Paired 1.26.60.5 title
+     * captures put a native cell at 32/3 label units (a 4/3 em over the 8-unit bitmap font) with the glyph baseline at the
+     * bitmap font's baseline. Vanilla Java bitmap providers need whole units, so they round the cell to 11 units with an
+     * ascent of 8; the add-on reads the native advance table beside each page for exact metrics.
+     */
+    static final String SMOOTH_PAGE = ".coverage.png";
+    private static final int SMOOTH_CELL_HEIGHT = 11;
+    private static final int SMOOTH_ASCENT = 8;
+    private static final int ADVANCE_TABLE_BYTES = 4 + 256 * 4;
+    private static final int MAX_SMOOTH_PAGE_BYTES = 1 << 20;
+    private static final int MAX_SMOOTH_FILES = 1024;
     private static final String RUNE_FONT_DEFINITION = "assets/minecraft/font/alt.json";
     private final UiBitmapFonts bitmaps = new UiBitmapFonts();
     private final Map<String, byte[]> files = new LinkedHashMap<>();
@@ -33,6 +48,10 @@ final class UiFonts {
     private final Map<String, String> aliases = new LinkedHashMap<>();
     private final Map<String, Integer> renderHeights = new LinkedHashMap<>();
     private final Map<String, UiFontGlyphs> fileGlyphs = new LinkedHashMap<>();
+    /** MSDF families by their page path prefix, for example {@code font/smooth/smooth_}. */
+    private final Map<String, String> smoothFamilies = new LinkedHashMap<>();
+    /** Bundled coverage pages rasterized from native MSDF atlases, and the native per-page advance tables. */
+    private final Map<String, byte[]> smoothPages = new LinkedHashMap<>();
 
     void load(final Map<String, byte[]> layer) {
         this.load(layer, true);
@@ -46,6 +65,10 @@ final class UiFonts {
                     && path.endsWith(".ttf") && bytes.length <= MAX_FONT_BYTES && (this.files.containsKey(path) || this.files.size() < MAX_FONTS)) {
                 this.files.put(path, bytes);
                 this.fileGlyphs.remove(path);
+            } else if (path.startsWith("font/") && JsonUiProgram.safePath(path)
+                    && (path.endsWith(SMOOTH_PAGE) && bytes.length <= MAX_SMOOTH_PAGE_BYTES || path.endsWith(".fontdata") && bytes.length == ADVANCE_TABLE_BYTES)
+                    && (this.smoothPages.containsKey(path) || this.smoothPages.size() < MAX_SMOOTH_FILES)) {
+                this.smoothPages.put(path, bytes);
             }
         });
         final byte[] metadata = layer.get("font/font_metadata.json");
@@ -72,6 +95,14 @@ final class UiFonts {
                 // A newer declaration also overrides a previously supported family with an unsupported format.
                 this.families.remove(name);
                 this.renderHeights.remove(name);
+                this.smoothFamilies.remove(name);
+                if ("msdf".equals(font.get("font_format").getAsString())) {
+                    final String prefix = font.get("font_file").getAsString();
+                    if (prefix.startsWith("font/") && JsonUiProgram.safePath(prefix + "00" + SMOOTH_PAGE)) {
+                        this.smoothFamilies.put(name, prefix);
+                    }
+                    continue;
+                }
                 if (!"ttf".equals(font.get("font_format").getAsString())) {
                     continue;
                 }
@@ -126,13 +157,23 @@ final class UiFonts {
         if (family == null) {
             return null;
         }
+        final String prefix = this.smoothFamilies.get(family);
+        if (prefix != null) {
+            return this.smoothPages(prefix).isEmpty() ? null : identifier(family);
+        }
         final String path = this.families.get(family);
         return path != null && metrics(this.files.get(path), this.renderHeights.getOrDefault(family, 64)) != null ? identifier(family) : null;
     }
 
     String id(final String name, final String text) {
         final String declared = this.id(name);
-        if (declared != null) {
+        final String smooth = this.smoothPrefix(name);
+        if (declared != null && smooth != null) {
+            final List<Integer> pages = this.smoothPages(smooth);
+            if (text.codePoints().allMatch(character -> Character.isWhitespace(character) || pages.contains(character >> 8))) {
+                return declared;
+            }
+        } else if (declared != null) {
             final UiFontGlyphs glyphs = this.glyphs(name);
             // Older transported programs have identifiers without coverage metadata.
             if (glyphs == null || glyphs.supports(text)) {
@@ -173,6 +214,32 @@ final class UiFonts {
         return character >= 0xE000 && character <= 0xF8FF;
     }
 
+    /** Native MSDF faces draw on the label grid without the TrueType display transform. */
+    double originScale(final String name) {
+        return this.smoothPrefix(name) != null ? 1D : TTF_DISPLAY_SCALE;
+    }
+
+    private String smoothPrefix(final String name) {
+        final String family = this.family(name);
+        return family == null ? null : this.smoothFamilies.get(family);
+    }
+
+    /** Pages with both a coverage image and its native advance table, by the high byte of their code points. */
+    private List<Integer> smoothPages(final String prefix) {
+        final List<Integer> pages = new ArrayList<>();
+        for (int page = 0; page < 256; page++) {
+            final String name = prefix + pageName(page);
+            if (this.smoothPages.containsKey(name + SMOOTH_PAGE) && this.smoothPages.containsKey(name + ".fontdata")) {
+                pages.add(page);
+            }
+        }
+        return pages;
+    }
+
+    private static String pageName(final int page) {
+        return String.format(Locale.ROOT, "%02X", page);
+    }
+
     private String family(final String name) {
         String family = name;
         for (int depth = 0; depth < MAX_FONTS; depth++) {
@@ -201,6 +268,12 @@ final class UiFonts {
     Map<String, String> ids() {
         final Map<String, String> result = new LinkedHashMap<>();
         for (final String name : this.families.keySet()) {
+            final String id = this.id(name);
+            if (id != null) {
+                result.put(name, id);
+            }
+        }
+        for (final String name : this.smoothFamilies.keySet()) {
             final String id = this.id(name);
             if (id != null) {
                 result.put(name, id);
@@ -264,6 +337,44 @@ final class UiFonts {
             final JsonObject nativeMetadata = new JsonObject();
             nativeMetadata.add("viabedrock:truetype", nativeLayout);
             result.put("assets/viabedrock/font/" + resource + ".ttf.mcmeta", nativeMetadata.toString().getBytes(StandardCharsets.UTF_8));
+        });
+        this.smoothFamilies.forEach((name, prefix) -> {
+            final List<Integer> pages = this.smoothPages(prefix);
+            if (pages.isEmpty()) {
+                return;
+            }
+            final String id = identifier(name);
+            final String resource = id.substring("viabedrock:".length());
+            final JsonArray providers = new JsonArray();
+            for (final int page : pages) {
+                final String file = resource + "/" + pageName(page).toLowerCase(Locale.ROOT);
+                final JsonObject provider = new JsonObject();
+                provider.addProperty("type", "bitmap");
+                provider.addProperty("file", "viabedrock:" + file + ".png");
+                // Vanilla Java needs whole units; the add-on reads the native table beside the page for exact advances.
+                provider.addProperty("height", SMOOTH_CELL_HEIGHT);
+                provider.addProperty("ascent", SMOOTH_ASCENT);
+                final JsonArray rows = new JsonArray();
+                for (int row = 0; row < 16; row++) {
+                    final StringBuilder characters = new StringBuilder();
+                    for (int column = 0; column < 16; column++) {
+                        final int character = page << 8 | row << 4 | column;
+                        characters.append(Character.isISOControl(character) || Character.isSurrogate((char) character) ? '\0' : (char) character);
+                    }
+                    rows.add(characters.toString());
+                }
+                provider.add("chars", rows);
+                providers.add(provider);
+                result.put("assets/viabedrock/textures/" + file + ".png", this.smoothPages.get(prefix + pageName(page) + SMOOTH_PAGE));
+                result.put("assets/viabedrock/textures/" + file + ".fontdata", this.smoothPages.get(prefix + pageName(page) + ".fontdata"));
+            }
+            final JsonObject fallback = new JsonObject();
+            fallback.addProperty("type", "reference");
+            fallback.addProperty("id", "minecraft:default");
+            providers.add(fallback);
+            final JsonObject definition = new JsonObject();
+            definition.add("providers", providers);
+            result.put("assets/viabedrock/font/" + resource + ".json", definition.toString().getBytes(StandardCharsets.UTF_8));
         });
         return Collections.unmodifiableMap(result);
     }

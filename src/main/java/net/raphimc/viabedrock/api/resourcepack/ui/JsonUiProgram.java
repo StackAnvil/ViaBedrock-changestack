@@ -1752,7 +1752,7 @@ public final class JsonUiProgram {
             if (font != null) {
                 node.addProperty("font", font);
                 if (font.equals(JsonUiProgram.this.fonts.id(fontType))) {
-                    node.addProperty("font_origin_scale", UiFonts.TTF_DISPLAY_SCALE);
+                    node.addProperty("font_origin_scale", JsonUiProgram.this.fonts.originScale(fontType));
                 }
                 final Double lineHeight = JsonUiProgram.this.fonts.lineHeight(fontType);
                 if (lineHeight != null && font.equals(JsonUiProgram.this.fonts.id(fontType))) {

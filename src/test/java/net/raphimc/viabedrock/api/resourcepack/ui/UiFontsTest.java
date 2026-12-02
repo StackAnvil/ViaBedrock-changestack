@@ -111,6 +111,43 @@ final class UiFontsTest {
     }
 
     @Test
+    void smoothAliasesDrawFromBundledCoveragePagesWithTheirNativeAdvanceTables() {
+        // Vanilla 1.26.60.5 declares OldSmoothFont as msdf pages font/smooth/smooth_XX; SmoothWithEmoticons leads with it.
+        final String metadata = "{\"version\":1,\"fonts\":[{\"font_format\":\"msdf\",\"font_name\":\"OldSmoothFont\","
+                + "\"font_file\":\"font/smooth/smooth_\"}],\"font_aliases\":[{\"alias\":\"SmoothWithEmoticons\",\"fonts\":["
+                + "{\"font_reference\":\"OldSmoothFont\"},{\"font_reference\":\"UnicodeFont\",\"font_scale\":1.0,"
+                + "\"font_ranges\":[{\"first\":44032,\"last\":55203}]}]}]}";
+        final byte[] page = {1, 2, 3};
+        final byte[] advances = new byte[4 + 256 * 4];
+        final var fonts = new UiFonts();
+        fonts.load(Map.of("font/font_metadata.json", metadata.getBytes(StandardCharsets.UTF_8)));
+        assertNull(fonts.id("SmoothWithEmoticons"));
+        fonts.load(Map.of("font/smooth/smooth_00.coverage.png", page, "font/smooth/smooth_00.fontdata", advances,
+                "font/smooth/smooth_01.coverage.png", page, "font/smooth/smooth_02.fontdata", new byte[12]));
+        final String id = fonts.id("SmoothWithEmoticons");
+        assertNotNull(id);
+        assertEquals(id, fonts.id("SmoothWithEmoticons", "Ag B"));
+        // Hangul has no bundled page, so the label leaves the smooth face.
+        assertNotEquals(id, fonts.id("SmoothWithEmoticons", "Ag " + (char) 0xAC00));
+        assertEquals(1D, fonts.originScale("SmoothWithEmoticons"));
+        final String resource = id.substring("viabedrock:".length());
+        final var resources = fonts.resources();
+        assertSame(page, resources.get("assets/viabedrock/textures/" + resource + "/00.png"));
+        assertSame(advances, resources.get("assets/viabedrock/textures/" + resource + "/00.fontdata"));
+        assertFalse(resources.containsKey("assets/viabedrock/textures/" + resource + "/01.png"));
+        final var providers = JsonParser.parseString(new String(resources.get("assets/viabedrock/font/" + resource + ".json"),
+                StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonArray("providers");
+        assertEquals(2, providers.size());
+        final var bitmap = providers.get(0).getAsJsonObject();
+        assertEquals("viabedrock:" + resource + "/00.png", bitmap.get("file").getAsString());
+        final var rows = bitmap.getAsJsonArray("chars");
+        assertEquals(16, rows.size());
+        assertEquals('H', rows.get(4).getAsString().charAt(8));
+        assertEquals(0, rows.get(0).getAsString().charAt(10));
+        assertEquals("minecraft:default", providers.get(1).getAsJsonObject().get("id").getAsString());
+    }
+
+    @Test
     void resolvesAuthoredFontTypesAfterControllerProgramRoundTrip() {
         final JsonUiProgram server = new JsonUiProgram(java.util.List.of(Map.of(
                 "font/font_metadata.json", metadata("Title", "ttf", "font/title"),
