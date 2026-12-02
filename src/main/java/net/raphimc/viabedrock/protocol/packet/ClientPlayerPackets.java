@@ -979,7 +979,9 @@ public final class ClientPlayerPackets {
             if (vehiclePrediction != null) {
                 vehicle.setPredictedJavaPosition(vehiclePrediction.position());
             }
-            final boolean completedPrediction = prediction != null && mountedVehicle == null
+            // A rider of a vehicle that the server moves reports its seat, still and touching the seat, as native does.
+            final Position3f seatEye = leavingVehicle || mountedVehicle != null ? null : clientPlayer.riderSeatEye();
+            final boolean completedPrediction = prediction != null && mountedVehicle == null && seatEye == null
                     && clientPlayer.isInitiallySpawned() && !clientPlayer.isDead() && clientPlayer.dimensionChangeInfo() == null
                     && clientPlayer.updatePredictionPosition(prediction.position());
             clientPlayer.tick();
@@ -1027,7 +1029,7 @@ public final class ClientPlayerPackets {
             }
             clientPlayer.authInputData().addAll(buttonEvents);
             clientPlayer.addAuthInputData(PlayerAuthInputData.BlockBreakingDelayEnabled);
-            if (completedPrediction ? prediction.verticalCollision() : clientPlayer.isOnGround()) {
+            if (completedPrediction ? prediction.verticalCollision() : seatEye != null || clientPlayer.isOnGround()) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.VerticalCollision);
             }
             if (completedPrediction ? prediction.horizontalCollision() : clientPlayer.horizontalCollision()) {
@@ -1096,6 +1098,11 @@ public final class ClientPlayerPackets {
                 clientPlayer.addPaddlingInput();
                 inputPosition = vehicle.position();
                 positionDelta = clientPlayer.vehiclePositionDelta(vehicle);
+            } else if (seatEye != null) {
+                clientPlayer.resetPredictedVehicle();
+                clientPlayer.setPosition(seatEye);
+                inputPosition = seatEye;
+                positionDelta = Position3f.ZERO;
             } else {
                 clientPlayer.resetPredictedVehicle();
                 inputPosition = clientPlayer.position();
@@ -1110,7 +1117,7 @@ public final class ClientPlayerPackets {
                         ? groundedBoatMotion(vehiclePrediction) : vehiclePrediction.motion();
             } else if (completedPrediction) {
                 velocity = prediction.motion();
-            } else if (vehicle != null || clientPlayer.isGliding() || !clientPlayer.isInitiallySpawned() || clientPlayer.dimensionChangeInfo() != null || clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying)) {
+            } else if (vehicle != null || seatEye != null || clientPlayer.isGliding() || !clientPlayer.isInitiallySpawned() || clientPlayer.dimensionChangeInfo() != null || clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying)) {
                 velocity = positionDelta;
             } else {
                 float dx = positionDelta.x() * 0.98F;

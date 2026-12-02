@@ -72,6 +72,18 @@ class VehicleDismountTest {
     }
 
     @Test
+    void riderOfVehicleTheServerMovesReportsTheNativeEyeAboveItsSeat() {
+        // Native rides at x 60.5, z 44.5: pig, minecart and happy ghast riders reported these eye positions.
+        assertPosition(new Position3f(60.5F, 102.85F, 44.5F),
+                VehicleDismount.riderEye("minecraft:pig", new Position3f(60.5F, 101F, 44.5F), 0F, 0, 1));
+        assertPosition(new Position3f(60.5F, 102.37F, 44.5F),
+                VehicleDismount.riderEye("minecraft:minecart", new Position3f(60.5F, 101.35F, 44.5F), 0F, 0, 1));
+        assertPosition(new Position3f(60.5F, 106.02F, 46.2F),
+                VehicleDismount.riderEye("minecraft:happy_ghast", new Position3f(60.5F, 101F, 44.5F), 0F, 0, 1));
+        assertNull(VehicleDismount.riderEye("minecraft:armor_stand", new Position3f(0F, 64F, 0F), 0F, 0, 1));
+    }
+
+    @Test
     void movingVehiclesTryTheSideClockwiseOfTheirMotionFirst() {
         // Native boats pushed on ice: east exits south, west exits north, south exits west, north exits east.
         final Map<BlockPosition, float[]> world = floor();
@@ -116,6 +128,12 @@ class VehicleDismountTest {
 
     private static ActorStepSounds.ShapeLookup lookup(final Map<BlockPosition, float[]> world) {
         return (x, y, z) -> world.get(new BlockPosition(x, y, z));
+    }
+
+    private static void assertPosition(final Position3f expected, final Position3f actual) {
+        assertEquals(expected.x(), actual.x(), 1.0E-4F);
+        assertEquals(expected.y(), actual.y(), 1.0E-4F);
+        assertEquals(expected.z(), actual.z(), 1.0E-4F);
     }
 
     private static Position3f feet(final float x, final float z) {

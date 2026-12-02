@@ -36,31 +36,55 @@ public final class VehicleDismount {
     private static final Set<String> BOATS = Set.of("minecraft:boat", "minecraft:chest_boat");
 
     /**
-     * Horizontal seat offsets from the newest {@code minecraft:rideable} definitions in the 1.26.60.5 vanilla behavior
-     * packs. Strider and zombie nautilus have component groups with different seats, so they keep the vehicle center.
+     * Seat offsets from the newest {@code minecraft:rideable} definitions in the 1.26.60.5 vanilla behavior packs. Strider and
+     * zombie nautilus have component groups with different horizontal seats, so they keep the vehicle center there.
      */
     private static final Map<String, List<Seat>> SEATS = Map.ofEntries(
-            single("minecraft:horse", 0F, -0.2F), single("minecraft:donkey", 0F, -0.2F), single("minecraft:mule", 0F, -0.2F),
-            single("minecraft:skeleton_horse", 0F, -0.2F), single("minecraft:zombie_horse", 0F, -0.2F),
-            single("minecraft:llama", 0F, -0.3F), single("minecraft:trader_llama", 0F, -0.3F),
-            Map.entry("minecraft:camel", List.of(new Seat(0, 2, 0F, 0.5F), new Seat(1, 2, 0F, -0.5F))),
-            Map.entry("minecraft:camel_husk", List.of(new Seat(0, 2, 0F, 0.5F), new Seat(1, 2, 0F, -0.5F))),
-            Map.entry("minecraft:happy_ghast", List.of(new Seat(0, 4, 0F, 1.7F), new Seat(1, 4, -1.7F, 0F),
-                    new Seat(2, 4, 0F, -1.7F), new Seat(3, 4, 1.7F, 0F))),
-            Map.entry("minecraft:boat", List.of(new Seat(0, 1, 0F, 0F), new Seat(2, 2, 0.2F, 0F), new Seat(2, 2, -0.6F, 0F))),
-            Map.entry("minecraft:chest_boat", List.of(new Seat(0, 1, 0.2F, 0F))));
+            single("minecraft:horse", 1.1F, -0.2F), single("minecraft:donkey", 0.925F, -0.2F), single("minecraft:mule", 0.975F, -0.2F),
+            single("minecraft:skeleton_horse", 1.2F, -0.2F), single("minecraft:zombie_horse", 1.1F, -0.2F),
+            single("minecraft:llama", 1.17F, -0.3F), single("minecraft:trader_llama", 1.17F, -0.3F),
+            single("minecraft:pig", 0.63F, 0F), single("minecraft:minecart", -0.2F, 0F), single("minecraft:strider", 1.7F, 0F),
+            single("minecraft:nautilus", 0.925F, 0F), single("minecraft:zombie_nautilus", 0.925F, 0F),
+            Map.entry("minecraft:camel", List.of(new Seat(0, 2, 0F, 1.905F, 0.5F), new Seat(1, 2, 0F, 1.905F, -0.5F))),
+            Map.entry("minecraft:camel_husk", List.of(new Seat(0, 2, 0F, 1.905F, 0.5F), new Seat(1, 2, 0F, 1.905F, -0.5F))),
+            Map.entry("minecraft:happy_ghast", List.of(new Seat(0, 4, 0F, 3.8F, 1.7F), new Seat(1, 4, -1.7F, 3.8F, 0F),
+                    new Seat(2, 4, 0F, 3.8F, -1.7F), new Seat(3, 4, 1.7F, 3.8F, 0F))),
+            Map.entry("minecraft:boat", List.of(new Seat(0, 1, 0F, -0.2F, 0F), new Seat(2, 2, 0.2F, -0.2F, 0F), new Seat(2, 2, -0.6F, -0.2F, 0F))),
+            Map.entry("minecraft:chest_boat", List.of(new Seat(0, 1, 0.2F, -0.2F, 0F))));
+
+    /**
+     * How far a native player's eye sits above its seat. Native 1.26.60.5 riders reported eye positions 1.22 above the seat on a
+     * pig (vehicle y 101, seat 0.63, eye 102.85), a minecart (vehicle y 101.35, seat -0.2, eye 102.37) and a happy ghast
+     * (vehicle y 101, seat 3.8, eye 106.02).
+     */
+    private static final float RIDER_EYE_ABOVE_SEAT = 1.22F;
 
     private VehicleDismount() {
     }
 
     /**
      * The rider's seat position: the vehicle position plus the seat offset turned by the native vehicle yaw. A rider takes
-     * the seat at its passenger index among the seats whose rider-count range holds the current passenger count.
+     * the seat at its passenger index among the seats whose rider-count range holds the current passenger count. The height
+     * stays at the vehicle's, as the exit search uses the vehicle's block layer.
      */
     public static Position3f seat(final String type, final Position3f vehicle, final float yaw, final int riderIndex, final int riderCount) {
+        final Seat seat = seatFor(type, riderIndex, riderCount);
+        return seat == null ? vehicle : turned(seat, vehicle, yaw, 0F);
+    }
+
+    /**
+     * The eye position that a native rider reports while a server-moved vehicle carries it: the seat including its height,
+     * plus {@link #RIDER_EYE_ABOVE_SEAT}. Returns {@code null} for a vehicle without a known seat.
+     */
+    public static Position3f riderEye(final String type, final Position3f vehicle, final float yaw, final int riderIndex, final int riderCount) {
+        final Seat seat = seatFor(type, riderIndex, riderCount);
+        return seat == null ? null : turned(seat, vehicle, yaw, seat.y() + RIDER_EYE_ABOVE_SEAT);
+    }
+
+    private static Seat seatFor(final String type, final int riderIndex, final int riderCount) {
         final List<Seat> seats = SEATS.get(type);
         if (seats == null || riderIndex < 0) {
-            return vehicle;
+            return null;
         }
         int index = 0;
         for (final Seat seat : seats) {
@@ -68,14 +92,18 @@ public final class VehicleDismount {
                 continue;
             }
             if (index++ == riderIndex) {
-                final double radians = Math.toRadians(-yaw);
-                final double cos = Math.cos(radians);
-                final double sin = Math.sin(radians);
-                return new Position3f((float) (vehicle.x() + seat.x() * cos + seat.z() * sin), vehicle.y(),
-                        (float) (vehicle.z() + seat.z() * cos - seat.x() * sin));
+                return seat;
             }
         }
-        return vehicle;
+        return null;
+    }
+
+    private static Position3f turned(final Seat seat, final Position3f vehicle, final float yaw, final float height) {
+        final double radians = Math.toRadians(-yaw);
+        final double cos = Math.cos(radians);
+        final double sin = Math.sin(radians);
+        return new Position3f((float) (vehicle.x() + seat.x() * cos + seat.z() * sin), vehicle.y() + height,
+                (float) (vehicle.z() + seat.z() * cos - seat.x() * sin));
     }
 
     /**
@@ -188,11 +216,11 @@ public final class VehicleDismount {
         return (int) Math.floor(value);
     }
 
-    private static Map.Entry<String, List<Seat>> single(final String type, final float x, final float z) {
-        return Map.entry(type, List.of(new Seat(0, Integer.MAX_VALUE, x, z)));
+    private static Map.Entry<String, List<Seat>> single(final String type, final float y, final float z) {
+        return Map.entry(type, List.of(new Seat(0, Integer.MAX_VALUE, 0F, y, z)));
     }
 
-    private record Seat(int minRiders, int maxRiders, float x, float z) {
+    private record Seat(int minRiders, int maxRiders, float x, float y, float z) {
     }
 
 }

@@ -711,6 +711,24 @@ public class ClientPlayerEntity extends PlayerEntity {
         PlayerActionPacketFactory.sendBedrockDismount(this.user, this.mountRuntimeId, eye);
     }
 
+    /**
+     * The eye position that a native rider reports while a vehicle it does not predict carries it, or {@code null} when it does
+     * not ride such a vehicle. Java sends no player position while riding, so this follows the vehicle's tracked position.
+     */
+    public Position3f riderSeatEye() {
+        if (this.mountRuntimeId == -1) {
+            return null;
+        }
+        final EntityTracker entityTracker = this.user.get(EntityTracker.class);
+        final Entity vehicle = entityTracker == null ? null : entityTracker.getEntityByRid(this.mountRuntimeId);
+        if (vehicle == null) {
+            return null;
+        }
+        final List<Long> riders = vehicle.passengers();
+        return VehicleDismount.riderEye(Key.namespaced(vehicle.type()), vehicle.position(), vehicle.rotation().y(),
+                riders.indexOf(this.uniqueId()), riders.size());
+    }
+
     /** The spot that the native client sends with its stop-riding request (see {@link VehicleDismount}). */
     protected Position3f dismountExit(final Entity vehicle) {
         final ChunkTracker chunkTracker = this.user.get(ChunkTracker.class);
