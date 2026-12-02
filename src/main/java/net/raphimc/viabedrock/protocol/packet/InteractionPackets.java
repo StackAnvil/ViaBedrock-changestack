@@ -27,7 +27,9 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.BlockUsePrediction;
+import net.raphimc.viabedrock.api.model.BoatPlacement;
 import net.raphimc.viabedrock.api.model.ItemUsePrediction;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.api.model.container.Container;
@@ -40,6 +42,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
 import net.raphimc.viabedrock.protocol.model.inventory.LegacySetItemSlotData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -73,6 +76,8 @@ import java.util.logging.Level;
 
 public final class InteractionPackets {
 
+    // The block interaction range that ViaBedrock gives the Java player.
+    private static final float BOAT_PLACEMENT_REACH = 5.7F;
     private static final String ITEM_USE_STOP_CHANNEL = "viabedrock:item_use_stop";
 
     private static final Set<String> CONSUMING_AIR_USE_ITEMS = Set.of(
@@ -277,8 +282,8 @@ public final class InteractionPackets {
             final int javaHand = wrapper.read(Types.VAR_INT); // hand
             final int sequence = wrapper.read(Types.VAR_INT); // sequence
             final ItemUsePrediction prediction = wrapper.user().get(PlayerInputStorage.class).takeItemUsePrediction(sequence);
-            wrapper.read(Types.FLOAT); // yaw
-            wrapper.read(Types.FLOAT); // pitch
+            final float yaw = wrapper.read(Types.FLOAT); // yaw
+            final float pitch = wrapper.read(Types.FLOAT); // pitch
 
             if (javaHand < 0 || javaHand >= InteractionHand.values().length) {
                 wrapper.cancel();
@@ -299,6 +304,18 @@ public final class InteractionPackets {
                 openBook.write(Types.VAR_INT, javaHand);
                 openBook.send(BedrockProtocol.class);
                 return;
+            }
+            if (hand == InteractionHand.MAIN_HAND && BoatPlacement.isBoat(itemIdentifier)) {
+                // Native places a boat with a block use on the water it looks at, before the air use.
+                final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
+                final BlockStateRewriter blockStateRewriter = wrapper.user().get(BlockStateRewriter.class);
+                final BoatPlacement.Hit hit = BoatPlacement.waterHit(clientPlayer.position(), yaw, pitch, BOAT_PLACEMENT_REACH, position -> {
+                    final BlockState state = blockStateRewriter.blockState(chunkTracker.getBlockState(position));
+                    return state == null ? null : state.namespacedIdentifier();
+                });
+                if (hit != null) {
+                    sendUseItemOnBlock(wrapper.user(), hit.position(), hit.face(), hit.click(), false, sequence);
+                }
             }
             final ItemFoodProperties food = itemRewriter.foodProperties(usedItem);
             // Native still sends refused food use; only admission controls StartUsingItem.
