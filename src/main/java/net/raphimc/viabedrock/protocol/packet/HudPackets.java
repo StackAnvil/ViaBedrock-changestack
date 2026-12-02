@@ -216,10 +216,8 @@ public final class HudPackets {
     }
 
     /**
-     * The Java bar color closest to how the Bedrock client draws a boss bar color. Bedrock tints one gray bar with
-     * the color's RGBA from the map built at 0x144b583f0: pink (0.953, 0.545, 0.667), blue, red, green, yellow,
-     * purple (1, 0, 1), rebecca purple (0.4, 0.2, 0.6) and white, and draws an unknown color as purple. Bedrock's
-     * purple is magenta, so it maps to Java's magenta pink bar; rebecca purple maps to Java's violet purple bar.
+     * The Java bar color closest to the {@link #nativeBossBarTint native tint}. Bedrock's purple is magenta, so it maps
+     * to Java's magenta pink bar; rebecca purple maps to Java's violet purple bar.
      */
     static int javaBossBarColor(final int bedrockColor) {
         final BossBarColor color = BossBarColor.getByValue(bedrockColor, BossBarColor.PURPLE);
@@ -256,7 +254,10 @@ public final class HudPackets {
         packet.send(BedrockProtocol.class);
     }
 
-    /** The tint the Bedrock client multiplies its gray boss bar by, as 0xRRGGBB, from the color map at 0x144b583f0. */
+    /**
+     * The tint the Bedrock client multiplies its gray boss bar by, as 0xRRGGBB, from the color map built at
+     * 0x144b583f0. An unknown color draws as purple.
+     */
     static int nativeBossBarTint(final int bedrockColor) {
         return switch (BossBarColor.getByValue(bedrockColor, BossBarColor.PURPLE)) {
             case PINK -> 0xF38BAA; // (0.9529412, 0.54509807, 0.6666667)
