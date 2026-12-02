@@ -38,6 +38,10 @@ class VehiclePredictionTest {
             VehiclePrediction.TYPE.write(buffer, frame);
             assertEquals(frame, VehiclePrediction.TYPE.read(buffer));
             assertFalse(buffer.isReadable());
+            final var grounded = new VehiclePrediction(3, CONTEXT, Position3f.ZERO, Position3f.ZERO, true);
+            VehiclePrediction.TYPE.write(buffer, grounded);
+            assertEquals(grounded, VehiclePrediction.TYPE.read(buffer));
+            assertFalse(buffer.isReadable());
         } finally {
             buffer.release();
         }

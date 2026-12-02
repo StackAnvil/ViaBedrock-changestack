@@ -12,8 +12,13 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.util.Objects;
 
-/** Completed motion of the controlling local vehicle, paired with a player frame. */
-public record VehiclePrediction(long frameId, VehiclePredictionContext context, Position3f position, Position3f motion) {
+/**
+ * Completed motion of the controlling local vehicle, paired with a player frame.
+ *
+ * @param verticalCollision whether the vehicle's last move hit a block vertically; native sends it with the rider's input
+ */
+public record VehiclePrediction(long frameId, VehiclePredictionContext context, Position3f position, Position3f motion,
+                                boolean verticalCollision) {
 
     public static final String CHANNEL = "viabedrock:vehicle_prediction_v1";
     public static final Type<VehiclePrediction> TYPE = new Type<>(VehiclePrediction.class) {
@@ -21,7 +26,8 @@ public record VehiclePrediction(long frameId, VehiclePredictionContext context, 
         public VehiclePrediction read(final ByteBuf buffer) {
             VehiclePredictionContext.readHeader(buffer);
             final long frameId = Types.VAR_LONG.readPrimitive(buffer);
-            final VehiclePrediction frame = new VehiclePrediction(frameId, VehiclePredictionContext.readContext(buffer), readVector(buffer), readVector(buffer));
+            final VehiclePrediction frame = new VehiclePrediction(frameId, VehiclePredictionContext.readContext(buffer), readVector(buffer), readVector(buffer),
+                    buffer.readBoolean());
             if (buffer.isReadable()) {
                 throw new IllegalArgumentException("Unexpected vehicle prediction fields");
             }
@@ -35,8 +41,13 @@ public record VehiclePrediction(long frameId, VehiclePredictionContext context, 
             VehiclePredictionContext.writeContext(buffer, value.context());
             writeVector(buffer, value.position());
             writeVector(buffer, value.motion());
+            buffer.writeBoolean(value.verticalCollision());
         }
     };
+
+    public VehiclePrediction(final long frameId, final VehiclePredictionContext context, final Position3f position, final Position3f motion) {
+        this(frameId, context, position, motion, false);
+    }
 
     public VehiclePrediction {
         Objects.requireNonNull(context, "context");
