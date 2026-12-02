@@ -130,6 +130,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     private BlockBreakingInfo completedBlockBreaking;
     private boolean nativeMiningInput;
     private boolean closingCompletedBlockBreak;
+    private long hoveredActorRuntimeId;
+    private Position3f hoveredActorPosition;
 
     public ClientPlayerEntity(final UserConnection user, final long runtimeId, final UUID javaUuid, final PlayerAbilities abilities) {
         super(user, runtimeId, 1, javaUuid, abilities);
@@ -738,6 +740,32 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void setShieldBlockingHand(final InteractionHand hand) {
         this.shieldBlockingHand = hand;
+    }
+
+    /**
+     * Records the actor under the crosshair and the point the view ray hits on it.
+     *
+     * @return whether the hovered actor changed, which is when the native client reports it
+     */
+    public boolean hoverActor(final long runtimeId, final Position3f position) {
+        final boolean changed = this.hoveredActorRuntimeId != runtimeId;
+        this.hoveredActorRuntimeId = runtimeId;
+        this.hoveredActorPosition = runtimeId == 0 ? null : position;
+        return changed;
+    }
+
+    public long hoveredActorRuntimeId() {
+        return this.hoveredActorRuntimeId;
+    }
+
+    public Position3f hoveredActorPosition() {
+        return this.hoveredActorPosition;
+    }
+
+    /** The interact button text the server derived from the hovered actor and the held item, or an empty string. */
+    public String interactText() {
+        final EntityData data = this.entityData.get(ActorDataIds.INTERACT_TEXT);
+        return data != null && data.value() instanceof String text ? text : "";
     }
 
     public boolean isBedrockSneaking() {

@@ -299,6 +299,30 @@ class ClientPlayerPacketsTest {
     }
 
     @Test
+    void interactUpdatesNameTheHoveredActorAndItsHitPointLikeTheNativeClient() {
+        // Native 1.26.60.5 capture: InteractUpdate for cow 174 at its hit point, sent once per hovered actor.
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0));
+        final Position3f hit = new Position3f(20.5F, 102.19F, 22.95F);
+        assertTrue(player.hoverActor(174L, hit));
+        assertFalse(player.hoverActor(174L, hit));
+
+        final PacketWrapper hovered = new PacketWrapperImpl(ServerboundBedrockPackets.INTERACT, Unpooled.buffer(), user);
+        ClientPlayerPackets.writeInteractUpdate(hovered, player);
+        assertEquals(4, hovered.get(Types.UNSIGNED_BYTE, 0).intValue());
+        assertEquals(174L, hovered.get(BedrockTypes.UNSIGNED_VAR_LONG, 0));
+        assertEquals(hit, hovered.get(BedrockTypes.OPTIONAL_POSITION_3F, 0));
+
+        assertTrue(player.hoverActor(0L, hit));
+        final PacketWrapper cleared = new PacketWrapperImpl(ServerboundBedrockPackets.INTERACT, Unpooled.buffer(), user);
+        ClientPlayerPackets.writeInteractUpdate(cleared, player);
+        assertEquals(0L, cleared.get(BedrockTypes.UNSIGNED_VAR_LONG, 0));
+        assertNull(cleared.get(BedrockTypes.OPTIONAL_POSITION_3F, 0));
+    }
+
+    @Test
     void boatsPaddleOnlyTheSideTheyTurnTowardLikeTheNativeClient() {
         // Native boat captures: W sends no paddle flag, A sends PaddlingLeft and D sends PaddlingRight.
         final ClientPlayerEntity player = player();

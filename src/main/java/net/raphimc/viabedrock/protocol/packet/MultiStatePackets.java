@@ -80,6 +80,7 @@ import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerBlockUse;
+import net.raphimc.viabedrock.api.model.HoveredActor;
 import net.raphimc.viabedrock.api.model.BlockUsePrediction;
 import net.raphimc.viabedrock.api.model.ItemUsePrediction;
 import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
@@ -592,6 +593,16 @@ public final class MultiStatePackets {
                     throw new IllegalArgumentException("Unexpected block-use prediction fields");
                 }
                 wrapper.user().get(BlockUseStorage.class).predict(prediction);
+            }
+            return;
+        }
+        if (channel.equals(HoveredActor.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
+                final HoveredActor hovered = wrapper.read(HoveredActor.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected hovered actor fields");
+                }
+                ClientPlayerPackets.hoverActor(wrapper.user(), hovered);
             }
             return;
         }

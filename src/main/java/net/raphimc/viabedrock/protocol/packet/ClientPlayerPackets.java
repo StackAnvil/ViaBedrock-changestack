@@ -34,6 +34,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.HoveredActor;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.BorderBlockAnimation;
@@ -244,6 +245,31 @@ public final class ClientPlayerPackets {
 
         entityTracker.getClientPlayer().sendSwingPacketToServer();
         entityTracker.getClientPlayer().cancelNextSwingPacket();
+    }
+
+    /** Records the actor under the Java crosshair and reports a change to the server like the native client. */
+    public static void hoverActor(final UserConnection user, final HoveredActor hovered) {
+        final EntityTracker entityTracker = user.get(EntityTracker.class);
+        final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
+        final Entity entity = hovered.javaEntityId() < 0 ? null : entityTracker.getEntityByJid(hovered.javaEntityId());
+        final long runtimeId = entity == null || entity == clientPlayer ? 0L : entity.runtimeId();
+        final Position3f position = runtimeId == 0L ? null : entityTracker.interactionClickPosition(hovered.javaEntityId(),
+                new Vector3d(hovered.x(), hovered.y(), hovered.z()));
+        if (clientPlayer.hoverActor(runtimeId, position)) {
+            final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, user);
+            writeInteractUpdate(interact, clientPlayer);
+            interact.sendToServer(BedrockProtocol.class);
+        }
+    }
+
+    /**
+     * Reports the hovered actor. The server answers with the player's interact text for that actor and the held item, so
+     * a native client sends this when the hovered actor changes and when the held item changes.
+     */
+    public static void writeInteractUpdate(final PacketWrapper wrapper, final ClientPlayerEntity clientPlayer) {
+        wrapper.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.InteractUpdate.getValue()); // action
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, clientPlayer.hoveredActorRuntimeId()); // target entity runtime id
+        wrapper.write(BedrockTypes.OPTIONAL_POSITION_3F, clientPlayer.hoveredActorPosition()); // position
     }
 
     static void writeOpenInventoryInteraction(final PacketWrapper wrapper, final ClientPlayerEntity clientPlayer) {
