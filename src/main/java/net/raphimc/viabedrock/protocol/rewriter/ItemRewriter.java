@@ -256,6 +256,26 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                 id -> this.registry.identifier(id), this.items.getOrDefault("minecraft:shield", 0));
     }
 
+    /**
+     * Picks the Java item for a block item. Experimental items can be in the item registry
+     * and creative list while the session's block palette lacks their block, so the item
+     * has no block state. Without one, use the Java item that every known variant maps to.
+     */
+    static BedrockMappingData.JavaItemMapping blockItemMapping(final Map<BlockState, BedrockMappingData.JavaItemMapping> mappings,
+                                                              final BlockState blockState) {
+        if (blockState != null) {
+            return mappings.get(blockState);
+        }
+        BedrockMappingData.JavaItemMapping shared = null;
+        for (final BedrockMappingData.JavaItemMapping mapping : mappings.values()) {
+            if (shared != null && !shared.equals(mapping)) {
+                return null;
+            }
+            shared = mapping;
+        }
+        return shared;
+    }
+
     public Item javaItem(final BedrockItem bedrockItem) {
         this.javaItemDepth++;
         try {
@@ -293,7 +313,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                 displayState = validBlockStates != null && !validBlockStates.isEmpty()
                         ? this.user().get(BlockStateRewriter.class).blockState(validBlockStates.firstInt()) : null;
             }
-            javaItemMapping = displayState != null ? blockItemMappings.get(displayState) : null;
+            javaItemMapping = blockItemMapping(blockItemMappings, displayState);
         } else {
             final int meta = bedrockItem.data() & 0xFFFF;
             final String newIdentifier =
@@ -305,8 +325,8 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                         BedrockProtocol.MAPPINGS.getBedrockToJavaBlockItems().get(newIdentifier);
                 if (newBlockItemMappings != null) {
                     final IntSortedSet validBlockStates = this.blockItemValidBlockStates.get(bedrockItem.identifier());
-                    javaItemMapping = validBlockStates != null && !validBlockStates.isEmpty()
-                            ? newBlockItemMappings.get(this.user().get(BlockStateRewriter.class).blockState(validBlockStates.firstInt())) : null;
+                    javaItemMapping = blockItemMapping(newBlockItemMappings, validBlockStates != null && !validBlockStates.isEmpty()
+                            ? this.user().get(BlockStateRewriter.class).blockState(validBlockStates.firstInt()) : null);
                 } else {
                     javaItemMapping = null;
                 }
