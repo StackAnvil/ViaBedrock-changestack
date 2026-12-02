@@ -17,8 +17,6 @@
  */
 package net.raphimc.viabedrock.api.model.container.block;
 
-import com.viaversion.nbt.tag.CompoundTag;
-import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
@@ -35,6 +33,7 @@ import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -45,6 +44,8 @@ import java.util.List;
 public class AnvilContainer extends Container {
 
     private String renameText = "";
+    /** Repair material units the current preview uses; other crafts consume one material item. */
+    private int consumedMaterial = 1;
 
     public AnvilContainer(
             final UserConnection user, final byte containerId, final TextComponent title, final BlockPosition position) {
@@ -125,7 +126,7 @@ public class AnvilContainer extends Container {
         if (!material.isEmpty()) {
             actions.add(
                     new ItemStackRequestAction.ConsumeAction(
-                            1,
+                            Math.max(1, this.consumedMaterial),
                             new ItemStackRequestSlotInfo(
                                     this.getFullContainerName(2), (byte) 2, material.netId())));
         }
@@ -162,7 +163,7 @@ public class AnvilContainer extends Container {
                         List.of(this.copy())));
         this.setItem(1, this.itemAfterRemovingAmount(input, 1));
         if (!material.isEmpty()) {
-            this.setItem(2, this.itemAfterRemovingAmount(material, 1));
+            this.setItem(2, this.itemAfterRemovingAmount(material, Math.max(1, this.consumedMaterial)));
         }
         inventory.getHudContainer().setItem(0, result.copy());
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[] {request});
@@ -187,38 +188,26 @@ public class AnvilContainer extends Container {
     }
 
     private void refreshPreview() {
-        final Preview preview = renamePreview(this.items[0], this.items[1], this.renameText);
+        final AnvilRules.Preview preview = AnvilRules.vanilla().preview(this.items[0], this.items[1], this.renameText, this.ruleItems());
         this.items[2] = preview.result();
+        this.consumedMaterial = preview.consumed();
         PacketFactory.sendJavaContainerSetContent(this.user, this);
         PacketFactory.sendJavaContainerProperties(this.user, this, (short) 0, (short) preview.cost());
     }
 
-    /**
-     * A rename with an empty material slot. Native readings price it at the input's prior work (RepairCost) plus 1:
-     * renaming a sword repaired once costs 2. The native computation (0x14cc96b10) clamps a rename-only cost to 39, so
-     * a rename never becomes too expensive. Repairs and combinations need the client's compiled durability, repair
-     * material and enchantment tables, which ViaBedrock does not have, so they show no result.
-     */
-    static Preview renamePreview(final BedrockItem input, final BedrockItem material, final String name) {
-        if (input.isEmpty() || !material.isEmpty() || name == null || name.isEmpty() || name.equals(customName(input))) {
-            return Preview.NONE;
-        }
-        final CompoundTag tag = input.tag() == null ? new CompoundTag() : input.tag().copy();
-        final int prior = tag.get("RepairCost") instanceof NumberTag repairCost ? Math.max(0, repairCost.asInt()) : 0;
-        final CompoundTag display = tag.get("display") instanceof CompoundTag existing ? existing : new CompoundTag();
-        display.putString("Name", name);
-        tag.put("display", display);
-        final BedrockItem result = input.copy();
-        result.setTag(tag);
-        return new Preview(result, Math.min(39, prior + 1));
-    }
+    private AnvilRules.Items ruleItems() {
+        final ItemRewriter rewriter = this.user.get(ItemRewriter.class);
+        return new AnvilRules.Items() {
+            @Override
+            public String id(final BedrockItem item) {
+                return rewriter.itemIdentifier(item);
+            }
 
-    private static String customName(final BedrockItem item) {
-        return item.tag() != null && item.tag().get("display") instanceof CompoundTag display ? display.getString("Name", "") : "";
-    }
-
-    record Preview(BedrockItem result, int cost) {
-        static final Preview NONE = new Preview(BedrockItem.empty(), 0);
+            @Override
+            public List<String> tags(final BedrockItem item) {
+                return rewriter.getItemRegistry().tags(item);
+            }
+        };
     }
 
 }
