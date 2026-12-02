@@ -76,11 +76,11 @@ public record PrimitiveShape(long networkId, ScriptModuleMinecraft_ScriptPrimiti
             case 4 -> new Line(BedrockTypes.POSITION_3F.read(buffer));
             case 5 -> new Segments(buffer.readUnsignedByte()); // sphere and circle
             case 6 -> {
-                // The schema declares both radii as Vec2 fields over float members, so each one also writes the member
-                // after it: radius x, radius z, radius z, height, height. The native reader keeps the last write.
+                // BDS 1.26.66 writes the radii pair twice before the height: a 3 by 1 cylinder of height 2 arrived as
+                // 3, 1, 3, 1, 2. Native draws the first value along x and the second along z.
                 final float radiusX = BedrockTypes.FLOAT_LE.readPrimitive(buffer);
-                BedrockTypes.FLOAT_LE.readPrimitive(buffer);
                 final float radiusZ = BedrockTypes.FLOAT_LE.readPrimitive(buffer);
+                BedrockTypes.FLOAT_LE.readPrimitive(buffer);
                 BedrockTypes.FLOAT_LE.readPrimitive(buffer);
                 final float height = BedrockTypes.FLOAT_LE.readPrimitive(buffer);
                 yield new Cylinder(radiusX, radiusZ, height, buffer.readUnsignedByte());

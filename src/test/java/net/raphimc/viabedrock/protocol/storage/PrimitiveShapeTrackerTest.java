@@ -36,6 +36,9 @@ class PrimitiveShapeTrackerTest {
      */
     private static final String NATIVE_SHAPES = "048a818080a080808001000000000000000000008a818080b080808001010401000060c0000068c20000d040010000803f01000000000000000000000000010000000001000080bf01ffffffff0106000210416e63686f720a54776f206c696e65730000000000000001009281808090808080010101010000c04000006cc200000041010000803f01000000000000000000000000010000000001000080bf01ffffffff010600030000803f0000803f0000803fa881808080808080010105010000c0c000006cc200000041010000803f01000000000000000000000000010000000001000080bf01ffffffff01060001010000c0c0000064c200000041010000803f010000003f0104";
 
+    /** A cylinder with radii 3 (x) and 1 (z), height 2 and 16 segments, as BDS 1.26.66 sent it to a native client. */
+    private static final String NATIVE_CYLINDER = "018f818080a080808001010601000072420000ce4200008142010000803f01000000000000000000000000010000000001000080bf01ff4c00ff01060006000040400000803f000040400000803f0000004010";
+
     private static final List<String> TEXT_DISPLAY_FIELDS = List.of(
             EntityDataFields.TRANSLATION, EntityDataFields.SCALE, EntityDataFields.LEFT_ROTATION, EntityDataFields.BILLBOARD_RENDER_CONSTRAINTS,
             EntityDataFields.BRIGHTNESS_OVERRIDE, EntityDataFields.VIEW_RANGE, EntityDataFields.TEXT,
@@ -66,6 +69,16 @@ class PrimitiveShapeTrackerTest {
         assertEquals(ScriptModuleMinecraft_ScriptPrimitiveShapeType.Arrow, shapes.get(3).type());
         assertNull(shapes.get(3).text());
         assertEquals(new PrimitiveShape.Arrow(new Position3f(-6F, -57F, 8F), 1F, .5F, (short) 4), shapes.get(3).data());
+    }
+
+    @Test
+    void readsCylinderRadiiAsTheNativeClientDrawsThem() {
+        final ByteBuf buffer = Unpooled.wrappedBuffer(ByteBufUtil.decodeHexDump(NATIVE_CYLINDER));
+        final List<PrimitiveShape> shapes = PrimitiveShape.readList(buffer);
+
+        assertEquals(0, buffer.readableBytes());
+        // The native client drew this shape as an ellipse 6 blocks wide along x and 2 blocks deep along z.
+        assertEquals(new PrimitiveShape.Cylinder(3F, 1F, 2F, 16), shapes.get(0).data());
     }
 
     @Test
