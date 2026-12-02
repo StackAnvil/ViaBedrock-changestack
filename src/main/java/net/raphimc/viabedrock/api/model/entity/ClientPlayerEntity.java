@@ -48,11 +48,13 @@ import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerMiningInput;
 import net.raphimc.viabedrock.api.model.FlightMovementContext;
 import net.raphimc.viabedrock.api.model.LastDeathLocation;
+import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.CommandsStorage;
@@ -71,6 +73,9 @@ import java.util.logging.Level;
 public class ClientPlayerEntity extends PlayerEntity {
 
     private static final float SPRINT_SPEED_BOOST = 0.3F;
+    // The native player collision box, used when the server sends no collision metadata.
+    private static final float PLAYER_WIDTH = 0.6F;
+    private static final float PLAYER_HEIGHT = 1.8F;
 
     private final AtomicInteger teleportId = new AtomicInteger(1);
     private final GameSessionStorage gameSession;
@@ -109,6 +114,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     // Riding
     private boolean requestedDismount = false;
+    private Position3f requestedDismountExit;
     private long predictedVehicleRuntimeId = -1;
     private Position3f previousVehiclePosition;
     private boolean paddlingLeft;
@@ -172,8 +178,10 @@ public class ClientPlayerEntity extends PlayerEntity {
 
         if (this.mountRuntimeId != -1 && this.sneaking && !this.requestedDismount
                 && this.user.get(PlayerInputStorage.class).permissions().allows(PlayerInputPermissions.Control.DISMOUNT)) {
-            PlayerActionPacketFactory.sendBedrockDismount(this.user, this.mountRuntimeId);
+            final Position3f exit = this.dismountExit();
+            PlayerActionPacketFactory.sendBedrockDismount(this.user, this.mountRuntimeId, exit == null ? null : exit.add(0F, this.eyeOffset(), 0F));
             this.requestedDismount = true;
+            this.requestedDismountExit = exit;
         }
     }
 
@@ -644,10 +652,44 @@ public class ClientPlayerEntity extends PlayerEntity {
             return;
         }
 
-        final Position3f vehiclePosition = vehicle.javaPosition();
-        this.setPosition(vehiclePosition.add(0F, this.eyeOffset(), 0F));
+        final Position3f feet = this.requestedDismountExit != null ? this.requestedDismountExit : vehicle.javaPosition();
+        this.setPosition(feet.add(0F, this.eyeOffset(), 0F));
         this.setMountEntityRuntimeId(-1);
         this.requestedDismount = false;
+        this.requestedDismountExit = null;
+    }
+
+    /** The spot that the native client sends with its stop-riding request (see {@link VehicleDismount}). */
+    private Position3f dismountExit() {
+        final Entity vehicle = this.user.get(EntityTracker.class).getEntityByRid(this.mountRuntimeId);
+        final ChunkTracker chunkTracker = this.user.get(ChunkTracker.class);
+        final BlockStateRewriter blockStateRewriter = this.user.get(BlockStateRewriter.class);
+        if (vehicle == null || chunkTracker == null || blockStateRewriter == null) {
+            return null;
+        }
+        final BoundingBoxDimensions dimensions = this.boundingBoxDimensions();
+        return VehicleDismount.exit(vehicle.position(), dimensions.width().orElse(PLAYER_WIDTH), dimensions.height().orElse(PLAYER_HEIGHT), (x, y, z) -> {
+            final int bedrockState = chunkTracker.getBlockState(new BlockPosition(x, y, z));
+            final NativeBlockGeometry geometry = blockStateRewriter.blockGeometry(bedrockState);
+            if (geometry == null) {
+                return BedrockProtocol.MAPPINGS.getJavaCollisionBoxes(blockStateRewriter.javaId(bedrockState));
+            }
+            if (geometry.collisionBoxes().isEmpty()) {
+                return null;
+            }
+            final var offset = geometry.randomOffset().at(x, y, z);
+            final float[] boxes = new float[geometry.collisionBoxes().size() * 6];
+            for (int i = 0; i < geometry.collisionBoxes().size(); i++) {
+                final var box = geometry.collisionBoxes().get(i);
+                boxes[i * 6] = (float) (box.minX() + Math.floor(offset.x()));
+                boxes[i * 6 + 1] = (float) (box.minY() + Math.floor(offset.y()));
+                boxes[i * 6 + 2] = (float) (box.minZ() + Math.floor(offset.z()));
+                boxes[i * 6 + 3] = (float) (box.maxX() + Math.floor(offset.x()));
+                boxes[i * 6 + 4] = (float) (box.maxY() + Math.floor(offset.y()));
+                boxes[i * 6 + 5] = (float) (box.maxZ() + Math.floor(offset.z()));
+            }
+            return boxes;
+        });
     }
 
     public void scheduleDismountPositionCorrection() {

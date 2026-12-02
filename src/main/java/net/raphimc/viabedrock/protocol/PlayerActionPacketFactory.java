@@ -25,6 +25,7 @@ import com.viaversion.viaversion.protocols.v1_21_9to1_21_11.packet.ClientboundPa
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
@@ -42,11 +43,11 @@ public final class PlayerActionPacketFactory {
         startItemUseOn.sendToServer(BedrockProtocol.class);
     }
 
-    public static void sendBedrockDismount(final UserConnection user, final long entityRuntimeId) {
+    public static void sendBedrockDismount(final UserConnection user, final long entityRuntimeId, final Position3f position) {
         final PacketWrapper dismountPacket = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, user);
         dismountPacket.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.StopRiding.getValue()); // action
         dismountPacket.write(BedrockTypes.UNSIGNED_VAR_LONG, entityRuntimeId); // target entity runtime id
-        dismountPacket.write(BedrockTypes.OPTIONAL_POSITION_3F, null); // position
+        dismountPacket.write(BedrockTypes.OPTIONAL_POSITION_3F, position); // position
         dismountPacket.sendToServer(BedrockProtocol.class);
     }
 
