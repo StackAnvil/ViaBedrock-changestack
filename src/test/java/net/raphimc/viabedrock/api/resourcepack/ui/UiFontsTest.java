@@ -10,6 +10,7 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -108,6 +109,66 @@ final class UiFontsTest {
         assertNull(fonts.id("Missing"));
         fonts.load(Map.of("font/font_metadata.json", metadata("Unsafe", "ttf", "font/../escape")));
         assertNull(fonts.id("Unsafe"));
+    }
+
+    @Test
+    void smoothFontTypeAndSmoothSmallDrawTheNativeSmoothFace() {
+        // Vanilla 1.26.60.5 metadata: native fills the smooth slot from SmoothFontWithHangulFallback, and SmoothSmall
+        // overrides the scale factor with 1. A paired capture draws both like smooth; other override values are unobserved.
+        final String metadata = "{\"version\":1,\"fonts\":[{\"font_format\":\"msdf\",\"font_name\":\"OldSmoothFont\","
+                + "\"font_file\":\"font/smooth/smooth_\"}],\"font_aliases\":["
+                + "{\"alias\":\"SmoothFontWithHangulFallback\",\"fonts\":[{\"font_reference\":\"OldSmoothFont\"}]},"
+                + "{\"alias\":\"SmoothSmall\",\"font_scale_factor_override\":1,\"fonts\":[{\"font_reference\":\"OldSmoothFont\"}]},"
+                + "{\"alias\":\"HalfSmooth\",\"font_scale_factor_override\":0.5,\"fonts\":[{\"font_reference\":\"OldSmoothFont\"}]}]}";
+        final var fonts = new UiFonts();
+        fonts.load(Map.of("font/font_metadata.json", metadata.getBytes(StandardCharsets.UTF_8),
+                "font/smooth/smooth_00.coverage.png", new byte[]{1}, "font/smooth/smooth_00.fontdata", new byte[4 + 256 * 4]));
+        final String smooth = fonts.id("OldSmoothFont");
+        assertNotNull(smooth);
+        assertEquals(smooth, fonts.id("smooth", "Hxg"));
+        assertEquals(1D, fonts.originScale("smooth"));
+        assertEquals(40D / 3D, fonts.lineHeight("smooth"), 1.0E-9);
+        assertEquals(.5D, fonts.lineOffset("smooth"));
+        assertEquals(0D, fonts.lineOffset("default"));
+        assertEquals(smooth, fonts.id("SmoothSmall", "Hxg"));
+        assertNull(fonts.id("HalfSmooth"));
+    }
+
+    @Test
+    void serverMsdfPagesReplaceTheBundledSmoothCoveragePage() throws Exception {
+        // A paired 1.26.60.5 capture draws a server pack's font/smooth/smooth_00.png in place of the vanilla page.
+        final String metadata = "{\"version\":1,\"fonts\":[{\"font_format\":\"msdf\",\"font_name\":\"OldSmoothFont\","
+                + "\"font_file\":\"font/smooth/smooth_\"}],\"font_aliases\":[]}";
+        final byte[] bundled = {1};
+        final var fonts = new UiFonts();
+        fonts.load(Map.of("font/font_metadata.json", metadata.getBytes(StandardCharsets.UTF_8),
+                "font/smooth/smooth_00.coverage.png", bundled, "font/smooth/smooth_00.fontdata", new byte[4 + 256 * 4]));
+        // The distance field covers the left half of cell 0x41 (row 4, column 1) and reaches the edge nowhere else.
+        final BufferedImage msdf = new BufferedImage(1024, 1024, BufferedImage.TYPE_INT_RGB);
+        for (int y = 256; y < 320; y++) {
+            for (int x = 64; x < 96; x++) {
+                msdf.setRGB(x, y, 0xFFFFFF);
+            }
+        }
+        final ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(msdf, "png", png);
+        fonts.load(Map.of("font/smooth/smooth_00.png", png.toByteArray()), false);
+        final String resource = fonts.id("OldSmoothFont").substring("viabedrock:".length());
+        final byte[] page = fonts.resources().get("assets/viabedrock/textures/" + resource + "/00.png");
+        assertNotSame(bundled, page);
+        final BufferedImage coverage = ImageIO.read(new ByteArrayInputStream(page));
+        assertEquals(512, coverage.getWidth());
+        assertEquals(0xFFFFFFFF, coverage.getRGB(36, 140));
+        assertEquals(0, coverage.getRGB(52, 140) >>> 24);
+        assertEquals(0, coverage.getRGB(36, 100) >>> 24);
+        // A page of another size is not a native MSDF page.
+        assertNull(UiFonts.rasterizeMsdfPage(scaled(msdf)));
+    }
+
+    private static byte[] scaled(final BufferedImage image) throws Exception {
+        final ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(image.getSubimage(0, 0, 512, 512), "png", png);
+        return png.toByteArray();
     }
 
     @Test

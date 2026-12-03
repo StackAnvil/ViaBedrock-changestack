@@ -1753,6 +1753,7 @@ public final class JsonUiProgram {
                 node.add(textProperty + "_component", TextUtil.textComponentToGson(TextUtil.stringToTextComponent(text, JsonUiProgram.this.formattingColors)));
             }
             node.remove("font_origin_scale");
+            node.remove("font_line_offset");
             final String fontType = JsonUiProgram.this.fontType(string(node, "font_type"), string(node, "backup_font_type"));
             final String font = JsonUiProgram.this.fonts.id(fontType, string(node, textProperty));
             if (font != null) {
@@ -1763,6 +1764,10 @@ public final class JsonUiProgram {
                 final Double lineHeight = JsonUiProgram.this.fonts.lineHeight(fontType);
                 if (lineHeight != null && font.equals(JsonUiProgram.this.fonts.id(fontType))) {
                     node.addProperty("font_line_height", lineHeight);
+                    final double lineOffset = JsonUiProgram.this.fonts.lineOffset(fontType);
+                    if (lineOffset != 0) {
+                        node.addProperty("font_line_offset", lineOffset);
+                    }
                 }
             }
             this.bindings.decorate(node, control, values, this.controllerScope(selectedScope));

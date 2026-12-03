@@ -9,6 +9,10 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import javax.imageio.ImageIO;
 
 /** Acquired native fonts retain case-sensitive families and pack-local bitmap metadata. */
 final class UiFonts {
@@ -41,7 +46,30 @@ final class UiFonts {
     private static final int ADVANCE_TABLE_BYTES = 4 + 256 * 4;
     private static final int MAX_SMOOTH_PAGE_BYTES = 1 << 20;
     private static final int MAX_SMOOTH_FILES = 1024;
+    /**
+     * Paired 1.26.60.5 captures space stacked smooth labels 27 pixels apart at UI scale 2 and alternately 53 and 54
+     * pixels at font_scale_factor 2: the bitmap font's 10-unit line times the smooth face's 4/3 cell ratio.
+     */
+    private static final double SMOOTH_LINE_HEIGHT = 40D / 3D;
+    /**
+     * Paired captures at UI scale 2 put smooth glyphs half a label unit lower than the bitmap baseline the add-on draws
+     * at: without the offset the add-on's H tops sit 1, 3 and 4 pixels high at font_scale_factor 1, 2 and 4.
+     */
+    private static final double SMOOTH_LINE_OFFSET = .5D;
+    private static final int MAX_MSDF_PAGE_BYTES = 8 << 20;
+    /** Native MSDF pages are 16x16 grids of 64-pixel cells; coverage pages halve each cell. */
+    private static final int MSDF_GRID = 16;
+    private static final int MSDF_CELL = 64;
+    private static final int COVERAGE_CELL = 32;
+    private static final int COVERAGE_SAMPLES = 4;
+    /** A paired 1.26.60.5 title fit places the native smooth glyph edge at a median distance of 74/255. */
+    private static final int MSDF_NATIVE_EDGE = 74;
     private static final String RUNE_FONT_DEFINITION = "assets/minecraft/font/alt.json";
+    /**
+     * 1.26.60.5 stores the alias with this name in the font manager's smooth slot while it builds aliases
+     * ({@code 0x140ec7f37-0x140ec7f85}), and JSON UI {@code font_type} {@code smooth} draws from that slot.
+     */
+    private static final String SMOOTH_FONT_ALIAS = "SmoothFontWithHangulFallback";
     private final UiBitmapFonts bitmaps = new UiBitmapFonts();
     private final Map<String, byte[]> files = new LinkedHashMap<>();
     private final Map<String, String> families = new LinkedHashMap<>();
@@ -69,6 +97,16 @@ final class UiFonts {
                     && (path.endsWith(SMOOTH_PAGE) && bytes.length <= MAX_SMOOTH_PAGE_BYTES || path.endsWith(".fontdata") && bytes.length == ADVANCE_TABLE_BYTES)
                     && (this.smoothPages.containsKey(path) || this.smoothPages.size() < MAX_SMOOTH_FILES)) {
                 this.smoothPages.put(path, bytes);
+            } else if (path.startsWith("font/") && JsonUiProgram.safePath(path) && path.endsWith(".png")
+                    && bytes.length <= MAX_MSDF_PAGE_BYTES && this.msdfPage(path)) {
+                // Native draws a pack's replacement MSDF page, so it replaces the bundled coverage page.
+                final String coverage = path.substring(0, path.length() - ".png".length()) + SMOOTH_PAGE;
+                if (this.smoothPages.containsKey(coverage) || this.smoothPages.size() < MAX_SMOOTH_FILES) {
+                    final byte[] page = rasterizeMsdfPage(bytes);
+                    if (page != null) {
+                        this.smoothPages.put(coverage, page);
+                    }
+                }
             }
         });
         final byte[] metadata = layer.get("font/font_metadata.json");
@@ -128,8 +166,10 @@ final class UiFonts {
                         continue;
                     }
                     this.aliases.remove(name);
-                    if (alias.has("font_scale_factor_override") || !alias.has("fonts") || !alias.get("fonts").isJsonArray()
-                            || alias.getAsJsonArray("fonts").isEmpty()) {
+                    // Vanilla SmoothSmall overrides the scale factor with 1, and paired captures draw it exactly like
+                    // smooth at label factors 1 and 2. No other override value is observable, so those aliases fall back.
+                    if (alias.has("font_scale_factor_override") && alias.get("font_scale_factor_override").getAsDouble() != 1
+                            || !alias.has("fonts") || !alias.get("fonts").isJsonArray() || alias.getAsJsonArray("fonts").isEmpty()) {
                         continue;
                     }
                     // A whole-string face is available only for an unrestricted, unscaled primary.
@@ -236,12 +276,82 @@ final class UiFonts {
         return pages;
     }
 
+    private boolean msdfPage(final String path) {
+        for (final String prefix : this.smoothFamilies.values()) {
+            if (path.length() == prefix.length() + 2 + ".png".length() && path.startsWith(prefix)
+                    && path.substring(prefix.length(), prefix.length() + 2).chars().allMatch(c -> Character.digit(c, 16) >= 0)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Converts a native MSDF page into a white coverage page with half-size cells, as the UI bundle does for the
+     * vanilla pages. A sample is inside a glyph where the median of its three bilinear distance channels reaches the
+     * native edge, and each output pixel averages a 4x4 grid of samples. Returns null for an unreadable page.
+     */
+    static byte[] rasterizeMsdfPage(final byte[] png) {
+        final BufferedImage source;
+        try {
+            source = ImageIO.read(new ByteArrayInputStream(png));
+        } catch (final IOException | RuntimeException e) {
+            return null;
+        }
+        if (source == null || source.getWidth() != MSDF_GRID * MSDF_CELL || source.getHeight() != MSDF_GRID * MSDF_CELL) {
+            return null;
+        }
+        final int width = source.getWidth();
+        final int[] argb = source.getRGB(0, 0, width, source.getHeight(), null, 0, width);
+        final int size = MSDF_GRID * COVERAGE_CELL;
+        final double scale = (double) width / size;
+        final BufferedImage output = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                int inside = 0;
+                for (int sy = 0; sy < COVERAGE_SAMPLES; sy++) {
+                    for (int sx = 0; sx < COVERAGE_SAMPLES; sx++) {
+                        final double u = (x + (sx + .5) / COVERAGE_SAMPLES) * scale - .5;
+                        final double v = (y + (sy + .5) / COVERAGE_SAMPLES) * scale - .5;
+                        final double r = bilinear(argb, width, u, v, 16);
+                        final double g = bilinear(argb, width, u, v, 8);
+                        final double b = bilinear(argb, width, u, v, 0);
+                        if (Math.max(Math.min(r, g), Math.min(Math.max(r, g), b)) >= MSDF_NATIVE_EDGE) {
+                            inside++;
+                        }
+                    }
+                }
+                output.setRGB(x, y, (int) Math.round(inside * 255D / (COVERAGE_SAMPLES * COVERAGE_SAMPLES)) << 24 | 0xFFFFFF);
+            }
+        }
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try {
+            ImageIO.write(output, "png", bytes);
+        } catch (final IOException e) {
+            return null;
+        }
+        return bytes.toByteArray();
+    }
+
+    private static double bilinear(final int[] argb, final int width, final double u, final double v, final int shift) {
+        final int height = argb.length / width;
+        final int x0 = Math.min(Math.max((int) Math.floor(u), 0), width - 1);
+        final int y0 = Math.min(Math.max((int) Math.floor(v), 0), height - 1);
+        final int x1 = Math.min(x0 + 1, width - 1);
+        final int y1 = Math.min(y0 + 1, height - 1);
+        final double fx = Math.min(Math.max(u - x0, 0), 1);
+        final double fy = Math.min(Math.max(v - y0, 0), 1);
+        final double top = (argb[y0 * width + x0] >> shift & 0xFF) * (1 - fx) + (argb[y0 * width + x1] >> shift & 0xFF) * fx;
+        final double bottom = (argb[y1 * width + x0] >> shift & 0xFF) * (1 - fx) + (argb[y1 * width + x1] >> shift & 0xFF) * fx;
+        return top * (1 - fy) + bottom * fy;
+    }
+
     private static String pageName(final int page) {
         return String.format(Locale.ROOT, "%02X", page);
     }
 
     private String family(final String name) {
-        String family = name;
+        String family = name.equals("smooth") ? SMOOTH_FONT_ALIAS : name;
         for (int depth = 0; depth < MAX_FONTS; depth++) {
             final String parent = this.aliases.get(family);
             if (parent == null) {
@@ -288,7 +398,14 @@ final class UiFonts {
         return Collections.unmodifiableMap(result);
     }
 
+    double lineOffset(final String name) {
+        return this.smoothPrefix(name) != null ? SMOOTH_LINE_OFFSET : 0D;
+    }
+
     Double lineHeight(final String name) {
+        if (this.smoothPrefix(name) != null) {
+            return SMOOTH_LINE_HEIGHT;
+        }
         final String family = this.family(name);
         final String path = family == null ? null : this.families.get(family);
         final Metrics metrics = path != null ? metrics(this.files.get(path), this.renderHeights.getOrDefault(family, 64)) : null;
