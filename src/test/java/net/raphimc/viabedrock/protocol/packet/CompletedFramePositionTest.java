@@ -433,6 +433,39 @@ class CompletedFramePositionTest {
     }
 
     @Test
+    void respawnWaitsForJavaAndThenStopsAndRestartsTheSprint() throws Exception {
+        // Native 1.26.60.5 on BDS 1.26.66.1: after a sprint-swimming death, the first input follows the respawn and
+        // carries StopSprinting. A later sprint reports StartSprinting again. Java can end one more tick of the dead
+        // player after the respawn arrives, and its new player need not send any sprint command.
+        final var attributes = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityAttributes");
+        attributes.setAccessible(true);
+        final Object previous = attributes.get(BedrockProtocol.MAPPINGS);
+        attributes.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of(Attributes.MOVEMENT_SPEED, 0)));
+        try (Fixture fixture = new Fixture()) {
+            fixture.command(PlayerCommandAction.START_SPRINTING);
+            assertTrue(fixture.tick().flags().contains(PlayerAuthInputData.StartSprinting));
+            fixture.player.setHealth(0F);
+            fixture.command(PlayerCommandAction.STOP_SPRINTING);
+            assertNull(fixture.tick());
+
+            fixture.player.setHealth(20F);
+            fixture.player.sendPlayerPositionPacketToClient(Relative.NONE);
+            fixture.player.awaitRespawn();
+            assertNull(fixture.tick());
+
+            fixture.player.confirmTeleport(fixture.corrections.getLast().get(Types.VAR_INT, 0));
+            final Set<PlayerAuthInputData> flags = fixture.tick().flags();
+            assertTrue(flags.contains(PlayerAuthInputData.StopSprinting), flags::toString);
+            assertFalse(fixture.tick().flags().contains(PlayerAuthInputData.StopSprinting));
+
+            fixture.command(PlayerCommandAction.START_SPRINTING);
+            assertTrue(fixture.tick().flags().contains(PlayerAuthInputData.StartSprinting));
+        } finally {
+            attributes.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
+
+    @Test
     void ordinaryJavaWithoutNegotiationKeepsMovementAndFallbackVelocity() throws Exception {
         try (Fixture fixture = new Fixture(false)) {
             fixture.player.abilities().abilityLayers().get(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Flying, true);

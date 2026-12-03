@@ -87,6 +87,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private DimensionChangeInfo dimensionChangeInfo;
     private boolean showingCredits;
     private boolean wasInsideUnloadedChunk;
+    private int respawnTeleportId;
 
     // Position syncing
     private int pendingTeleportId;
@@ -111,6 +112,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean bedrockSneaking;
     private InteractionHand shieldBlockingHand;
     private boolean sprinting;
+    private boolean reportedSprinting;
     private boolean gliding;
 
     // Riding
@@ -337,6 +339,9 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void confirmTeleport(final int teleportId) {
         if (teleportId == 0) {
             return;
+        }
+        if (this.respawnTeleportId == teleportId) {
+            this.respawnTeleportId = 0;
         }
         if (this.pendingTeleportId == teleportId) {
             this.pendingTeleportId = 0;
@@ -885,6 +890,28 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public boolean isSprinting() {
         return this.sprinting;
+    }
+
+    /**
+     * Returns the sprint edge that the next sent input owes, or null. Native reports only the net change since its
+     * previous input, so a player that died sprinting stops in its first input after respawn, also when Java's new
+     * player never sends a sprint command.
+     */
+    public PlayerAuthInputData takeSprintTransition() {
+        if (this.sprinting == this.reportedSprinting) {
+            return null;
+        }
+        this.reportedSprinting = this.sprinting;
+        return this.sprinting ? PlayerAuthInputData.StartSprinting : PlayerAuthInputData.StopSprinting;
+    }
+
+    /** Holds PlayerAuthInput until Java confirms the respawn position, the first tick of its respawned player. */
+    public void awaitRespawn() {
+        this.respawnTeleportId = this.pendingTeleportId;
+    }
+
+    public boolean isAwaitingRespawn() {
+        return this.respawnTeleportId != 0;
     }
 
     public void setSprinting(final boolean sprinting) {

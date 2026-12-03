@@ -473,7 +473,12 @@ public final class ClientPlayerPackets {
                     }
                     wrapper.cancel();
 
+                    final boolean respawning = clientPlayer.isInitiallySpawned();
                     clientPlayer.sendPlayerPositionPacketToClient(Relative.NONE);
+                    if (respawning) {
+                        // Java can still end a tick of the dead player before it applies the respawn.
+                        clientPlayer.awaitRespawn();
+                    }
                 }
                 case SearchingForSpawn, ClientReadyToSpawn -> wrapper.cancel();
                 default -> throw new IllegalStateException("Unhandled PlayerRespawnState: " + state);
@@ -735,12 +740,11 @@ public final class ClientPlayerPackets {
             switch (action) {
                 case STOP_SLEEPING -> clientPlayer.sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
                 case START_SPRINTING, STOP_SPRINTING -> {
-                    // Native keeps the dead player's sprint flag and reports only changes of it. Java stops sprinting on
-                    // the death screen and restarts from the kept actor data on respawn, before stopping again.
+                    // Sprint edges are the net change at the next sent input (see ClientPlayerEntity#takeSprintTransition).
+                    // Java stops sprinting on the death screen and can restart from the kept actor data on respawn.
                     final boolean sprinting = action == PlayerCommandAction.START_SPRINTING;
-                    if (!clientPlayer.isDead() && clientPlayer.isSprinting() != sprinting) {
+                    if (clientPlayer.isSprinting() != sprinting) {
                         clientPlayer.setSprinting(sprinting);
-                        clientPlayer.addAuthInputData(sprinting ? PlayerAuthInputData.StartSprinting : PlayerAuthInputData.StopSprinting);
                     }
                 }
                 case START_FALL_FLYING -> {
@@ -1011,8 +1015,8 @@ public final class ClientPlayerPackets {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.StopGliding);
             }
 
-            if (!clientPlayer.isInitiallySpawned() || clientPlayer.isDead()) {
-                if (clientPlayer.isDead() && prediction != null) {
+            if (!clientPlayer.isInitiallySpawned() || clientPlayer.isDead() || clientPlayer.isAwaitingRespawn()) {
+                if ((clientPlayer.isDead() || clientPlayer.isAwaitingRespawn()) && prediction != null) {
                     // The client keeps evaluating the dead body's posture. Its edges wait for the respawn input.
                     predictionStorage.deferPostureTransitions(prediction);
                 }
@@ -1038,6 +1042,10 @@ public final class ClientPlayerPackets {
                 buttonEvents.removeAll(DISMOUNT_SNEAK_EVENTS);
             }
             clientPlayer.authInputData().addAll(buttonEvents);
+            final PlayerAuthInputData sprintTransition = clientPlayer.takeSprintTransition();
+            if (sprintTransition != null) {
+                clientPlayer.addAuthInputData(sprintTransition);
+            }
             clientPlayer.addAuthInputData(PlayerAuthInputData.BlockBreakingDelayEnabled);
             if (completedPrediction ? prediction.verticalCollision() : seatEye != null || clientPlayer.isOnGround()) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.VerticalCollision);
