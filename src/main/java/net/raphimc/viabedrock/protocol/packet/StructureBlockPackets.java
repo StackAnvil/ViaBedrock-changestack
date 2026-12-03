@@ -17,6 +17,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
+import net.raphimc.viabedrock.api.model.StructureBlockSettings;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -118,6 +119,17 @@ public final class StructureBlockPackets {
     }
 
     /**
+     * Records the native editor settings that Java's packet cannot carry on the tracked block entity. The client sends
+     * them just before its structure block packet, whose merge then keeps them.
+     */
+    static void handleNativeSettings(final UserConnection user, final StructureBlockSettings settings) {
+        final BedrockBlockEntity blockEntity = user.get(ChunkTracker.class).getBlockEntity(settings.position());
+        if (blockEntity != null && "StructureBlock".equals(blockEntity.tag().getString("id"))) {
+            settings.applyTo(blockEntity.tag());
+        }
+    }
+
+    /**
      * Answers a native STRUCTURE_EDITOR window. Java opens its own editor from the block entity, so the native window
      * closes at once. The native editor queries a Load mode template when it opens (0x1470a9020).
      */
@@ -160,8 +172,9 @@ public final class StructureBlockPackets {
     /**
      * Applies a Java edit to a copy of the Bedrock block entity. A Java value that still shows the Bedrock value keeps the
      * Bedrock value. This preserves 3D Export mode, the XZ mirror, sizes and offsets beyond Java's limit of 48 and
-     * integrity seeds outside the unsigned 32-bit range. Java has no include players, remove blocks, animation or redstone
-     * save mode fields, so those keep their Bedrock values.
+     * integrity seeds outside the unsigned 32-bit range. Java has no remove blocks, animation or redstone save mode fields;
+     * they keep the Bedrock values, which {@link #handleNativeSettings} updates from the client's editor. Include players
+     * keeps its Bedrock value because the native editor defines that toggle but shows it in no mode.
      */
     static CompoundTag mergeJavaEdit(final CompoundTag original, final JavaStructureEdit edit) {
         final CompoundTag state = original.copy();

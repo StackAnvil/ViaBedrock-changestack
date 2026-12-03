@@ -60,7 +60,11 @@ public class StructureBlockBlockEntityRewriter implements BlockEntityRewriter.Re
         this.copy(bedrockTag, javaTag, "isPowered", "powered", ByteTag.class);
         this.copy(bedrockTag, javaTag, "showBoundingBox", "showboundingbox", ByteTag.class);
         this.copy(bedrockTag, javaTag, "seed", LongTag.class);
-        // Bedrock's removeBlocks skips blocks when saving or loading. Java's showair only renders air, so it has no counterpart.
+        // Java has no counterpart for these native editor settings. Clients that edit them read them back under the Bedrock keys.
+        javaTag.putByte("removeBlocks", (byte) (intValue(bedrockTag, "removeBlocks", 0) != 0 ? 1 : 0));
+        javaTag.putInt("redstoneSaveMode", intValue(bedrockTag, "redstoneSaveMode", 0));
+        javaTag.putByte("animationMode", (byte) intValue(bedrockTag, "animationMode", 0));
+        javaTag.putFloat("animationSeconds", bedrockTag.get("animationSeconds") instanceof NumberTag seconds ? seconds.asFloat() : 0F);
 
         return new BlockEntityImpl(bedrockBlockEntity.packedXZ(), bedrockBlockEntity.y(), -1, javaTag);
     }

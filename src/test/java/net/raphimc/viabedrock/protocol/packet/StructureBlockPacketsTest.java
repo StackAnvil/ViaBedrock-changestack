@@ -15,6 +15,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
+import net.raphimc.viabedrock.api.model.StructureBlockSettings;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.StructureBlockType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.StructureTemplateRequestOperation;
@@ -29,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StructureBlockPacketsTest {
@@ -184,6 +186,28 @@ class StructureBlockPacketsTest {
         assertEquals(1, merged.getByte("rotation"));
         assertEquals(1, merged.getByte("showBoundingBox"));
         assertEquals(0, merged.getByte("ignoreEntities"));
+    }
+
+    @Test
+    void nativeEditorSettingsReachTheNextStructureUpdate() {
+        final ByteBuf wire = Unpooled.buffer();
+        StructureBlockSettings.TYPE.write(wire, new StructureBlockSettings(ORIGIN, true, 1, 2, 3.5F));
+        final CompoundTag tracked = structureBlock(StructureBlockType.Load, "tower");
+
+        StructureBlockSettings.TYPE.read(wire).applyTo(tracked);
+        final CompoundTag merged = StructureBlockPackets.mergeJavaEdit(tracked, edit(1, "tower", new BlockPosition(0, 0, 0),
+                new BlockPosition(5, 5, 5), 0, 1F, 0L));
+
+        assertEquals(1, merged.getByte("removeBlocks"));
+        assertEquals(1, merged.getInt("redstoneSaveMode"));
+        assertEquals(2, merged.getByte("animationMode"));
+        assertEquals(3.5F, merged.getFloat("animationSeconds"));
+    }
+
+    @Test
+    void rejectsAnAnimationModeTheNativeEditorCannotSelect() {
+        assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 3, 0F));
+        assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 0, -1F));
     }
 
     @Test

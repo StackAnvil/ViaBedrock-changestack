@@ -63,6 +63,7 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CommandBlockEdit;
+import net.raphimc.viabedrock.api.model.StructureBlockSettings;
 import net.raphimc.viabedrock.api.model.CommandMinecartEdit;
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
@@ -407,6 +408,16 @@ public final class MultiStatePackets {
                     ClientPlayerPackets.handleNativeActorAttack(wrapper.user(), wrapper.read(NativeActorAttack.TYPE));
                 } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
                     // Invalid coordinates or identities never become a Bedrock attack.
+                }
+            }
+            return;
+        }
+        if (channel.equals(StructureBlockSettings.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
+                try {
+                    StructureBlockPackets.handleNativeSettings(wrapper.user(), wrapper.read(StructureBlockSettings.TYPE));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Malformed fields never reach the structure block.
                 }
             }
             return;
