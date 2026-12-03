@@ -734,13 +734,14 @@ public final class ClientPlayerPackets {
 
             switch (action) {
                 case STOP_SLEEPING -> clientPlayer.sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
-                case START_SPRINTING -> {
-                    clientPlayer.setSprinting(true);
-                    clientPlayer.addAuthInputData(PlayerAuthInputData.StartSprinting);
-                }
-                case STOP_SPRINTING -> {
-                    clientPlayer.setSprinting(false);
-                    clientPlayer.addAuthInputData(PlayerAuthInputData.StopSprinting);
+                case START_SPRINTING, STOP_SPRINTING -> {
+                    // Native keeps the dead player's sprint flag and reports only changes of it. Java stops sprinting on
+                    // the death screen and restarts from the kept actor data on respawn, before stopping again.
+                    final boolean sprinting = action == PlayerCommandAction.START_SPRINTING;
+                    if (!clientPlayer.isDead() && clientPlayer.isSprinting() != sprinting) {
+                        clientPlayer.setSprinting(sprinting);
+                        clientPlayer.addAuthInputData(sprinting ? PlayerAuthInputData.StartSprinting : PlayerAuthInputData.StopSprinting);
+                    }
                 }
                 case START_FALL_FLYING -> {
                     clientPlayer.setGliding(true);
@@ -1016,7 +1017,12 @@ public final class ClientPlayerPackets {
                     predictionStorage.deferPostureTransitions(prediction);
                 }
                 clientPlayer.discardUnsentAuthInput();
-                wrapper.user().get(PlayerInputStorage.class).takeButtonEvents();
+                if (clientPlayer.isInitiallySpawned()) {
+                    // The death screen releases held buttons. Native reports that release in the first input after respawn.
+                    wrapper.user().get(PlayerInputStorage.class).deferButtonEvents();
+                } else {
+                    wrapper.user().get(PlayerInputStorage.class).takeButtonEvents();
+                }
                 // Held sneak is state, not a one-shot transition. Java releases it when the death screen opens.
                 clientPlayer.setSneaking(clientPlayer.inputFlags().contains(InputFlag.SHIFT));
                 clientPlayer.setShieldBlockingHand(null);

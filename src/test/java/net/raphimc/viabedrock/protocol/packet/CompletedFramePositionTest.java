@@ -31,6 +31,8 @@ import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.BoatEntity;
 import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.generated.java.Attributes;
+import com.google.common.collect.HashBiMap;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.Position2f;
@@ -42,6 +44,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.protocol.data.enums.java.AbilitiesFlag;
 import net.raphimc.viabedrock.protocol.data.enums.java.InputFlag;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerCommandAction;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -71,6 +74,7 @@ import org.mockito.MockedStatic;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 import java.util.UUID;
@@ -378,6 +382,8 @@ class CompletedFramePositionTest {
 
     @Test
     void sneakReleasedWhileDeadDoesNotSurviveRespawn() throws Exception {
+        // Native 1.26.60.5 on BDS 1.26.66.1: dying with sneak held, the first input after respawn carries
+        // SneakReleasedRaw and StopSneaking, also when the key stays held through respawn.
         try (Fixture fixture = new Fixture()) {
             fixture.input(InputFlag.SHIFT.getBit());
             assertTrue(fixture.tick().flags().contains(PlayerAuthInputData.SneakDown));
@@ -385,12 +391,44 @@ class CompletedFramePositionTest {
             // Java releases held keys when the death screen opens.
             fixture.input((byte) 0);
             assertNull(fixture.tick());
+            assertNull(fixture.tick());
 
             fixture.player.setHealth(20F);
             final Set<PlayerAuthInputData> flags = fixture.tick().flags();
-            for (PlayerAuthInputData held : List.of(PlayerAuthInputData.SneakDown, PlayerAuthInputData.WantDown, PlayerAuthInputData.Sneaking)) {
+            for (PlayerAuthInputData held : List.of(PlayerAuthInputData.SneakDown, PlayerAuthInputData.WantDown,
+                    PlayerAuthInputData.Sneaking, PlayerAuthInputData.SneakCurrentRaw, PlayerAuthInputData.SneakPressedRaw)) {
                 assertFalse(flags.contains(held), held.name());
             }
+            assertTrue(flags.containsAll(List.of(PlayerAuthInputData.SneakReleasedRaw, PlayerAuthInputData.StopSneaking)), flags::toString);
+            assertFalse(fixture.tick().flags().contains(PlayerAuthInputData.SneakReleasedRaw));
+        }
+    }
+
+    @Test
+    void respawnInputStopsTheSprintThatTheDeadPlayerKept() throws Exception {
+        // Native 1.26.60.5 on BDS 1.26.66.1: dying while sprint-swimming, the first input after respawn carries
+        // StopSprinting without a StartSprinting.
+        // Sprint changes update the Java movement speed attribute.
+        final var attributes = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityAttributes");
+        attributes.setAccessible(true);
+        final Object previous = attributes.get(BedrockProtocol.MAPPINGS);
+        attributes.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of(Attributes.MOVEMENT_SPEED, 0)));
+        try (Fixture fixture = new Fixture()) {
+            fixture.command(PlayerCommandAction.START_SPRINTING);
+            assertTrue(fixture.tick().flags().contains(PlayerAuthInputData.StartSprinting));
+            fixture.player.setHealth(0F);
+            // Java stops sprinting on the death screen, then restarts from the kept actor data on respawn.
+            fixture.command(PlayerCommandAction.STOP_SPRINTING);
+            assertNull(fixture.tick());
+
+            fixture.player.setHealth(20F);
+            fixture.command(PlayerCommandAction.START_SPRINTING);
+            fixture.command(PlayerCommandAction.STOP_SPRINTING);
+            final Set<PlayerAuthInputData> flags = fixture.tick().flags();
+            assertTrue(flags.contains(PlayerAuthInputData.StopSprinting), flags::toString);
+            assertFalse(flags.contains(PlayerAuthInputData.StartSprinting), flags::toString);
+        } finally {
+            attributes.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 
@@ -1116,6 +1154,21 @@ class CompletedFramePositionTest {
             try {
                 Types.BYTE.write(bytes, flags);
                 final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundPackets26_3.PLAYER_ABILITIES, bytes, this.user);
+                this.protocol.translate(wrapper);
+                assertTrue(wrapper.isCancelled());
+                assertFalse(bytes.isReadable());
+            } finally {
+                bytes.release();
+            }
+        }
+
+        private void command(final PlayerCommandAction action) throws Exception {
+            final var bytes = Unpooled.buffer();
+            try {
+                Types.VAR_INT.writePrimitive(bytes, 0);
+                Types.VAR_INT.writePrimitive(bytes, action.ordinal());
+                Types.VAR_INT.writePrimitive(bytes, 0);
+                final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundPackets26_3.PLAYER_COMMAND, bytes, this.user);
                 this.protocol.translate(wrapper);
                 assertTrue(wrapper.isCancelled());
                 assertFalse(bytes.isReadable());

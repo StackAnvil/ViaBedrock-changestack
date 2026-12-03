@@ -36,6 +36,7 @@ public final class PlayerInputStorage extends StoredObject {
     private PlayerInput rawInput = PlayerInput.NONE;
     private int pressed;
     private int released;
+    private int reported;
     private ItemUsePrediction itemUsePrediction;
 
     public PlayerInputStorage(final UserConnection user) {
@@ -117,7 +118,19 @@ public final class PlayerInputStorage extends StoredObject {
         }
         this.pressed = 0;
         this.released = 0;
+        this.reported = this.rawInput.flags();
         return events;
+    }
+
+    /**
+     * Keeps a tick's button edges for the next sent input as the net change since the last sent input. Native
+     * 1.26.60.5 sends no input while dead, and its first input after respawn reports the release of a button that the
+     * death screen took from the player.
+     */
+    public void deferButtonEvents() {
+        final int current = this.rawInput.flags();
+        this.pressed &= current & ~this.reported;
+        this.released &= this.reported & ~current;
     }
 
     public void markJoined() {
