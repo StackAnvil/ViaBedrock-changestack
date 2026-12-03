@@ -81,6 +81,7 @@ import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerModeStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.concurrent.ThreadLocalRandom;
@@ -775,7 +776,8 @@ public final class EntityPackets {
                 }
                 attributes[i] = new EntityAttribute(name, currentValue, minValue, maxValue, defaultValue, defaultMinValue, defaultMaxValue, modifiers);
             }
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
+            final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
+            PlayerModeStorage.sendAttributeTiming(wrapper.user(), entityRuntimeId, tick);
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
             if (entity instanceof LivingEntity livingEntity) {

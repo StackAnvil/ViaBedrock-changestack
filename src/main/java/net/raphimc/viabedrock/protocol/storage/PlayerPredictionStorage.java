@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
+import net.raphimc.viabedrock.api.model.PlayerModeTiming;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.model.SneakingInputState;
@@ -90,6 +91,14 @@ public final class PlayerPredictionStorage implements StorableObject {
         }
         final int oldest = (this.historyIndex - this.historyCount + this.inputTicks.length) % this.inputTicks.length;
         return Long.compareUnsigned(tick, this.inputTicks[oldest]) >= 0;
+    }
+
+    /** Bind a server tick to retained input frames, or return null when native history no longer holds it. */
+    public PlayerModeTiming timing(final long tick) {
+        if (this.inputFrame < 0 || !this.acceptsCorrectionTick(tick)) {
+            return null;
+        }
+        return new PlayerModeTiming(tick, this.inputTick, this.inputFrame, this.oldestInputTick(), this.clientFrame(tick), this.clientFrame(tick + 1));
     }
 
     public long inputTick() {

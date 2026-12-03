@@ -5,7 +5,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-/** Exact input bindings for a native game-type event, including holes in retained history. */
+/** Exact input bindings for a native tick-bound player event, including holes in retained history. */
 public record PlayerModeTiming(long tick, long inputTick, long inputFrame, long historyStartTick,
                                long sourceFrame, long followingFrame) {
 

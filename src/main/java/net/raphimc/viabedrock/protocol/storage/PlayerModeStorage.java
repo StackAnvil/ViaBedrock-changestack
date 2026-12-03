@@ -13,6 +13,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import java.util.Objects;
 import java.util.UUID;
+import net.raphimc.viabedrock.api.model.PlayerAttributeTiming;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.raphimc.viabedrock.api.model.PlayerModeTiming;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -50,14 +51,37 @@ public final class PlayerModeStorage implements StorableObject {
             return;
         }
         final PlayerPredictionStorage predictions = user.get(PlayerPredictionStorage.class);
-        final PlayerModeTiming timing = change && predictions != null && predictions.inputFrame() >= 0 && predictions.acceptsCorrectionTick(tick)
-                ? new PlayerModeTiming(tick, predictions.inputTick(), predictions.inputFrame(), predictions.oldestInputTick(),
-                    predictions.clientFrame(tick), predictions.clientFrame(tick + 1)) : null;
+        final PlayerModeTiming timing = change && predictions != null ? predictions.timing(tick) : null;
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, PlayerModeMessage.CHANNEL);
         packet.write(PlayerModeMessage.TYPE, new PlayerModeMessage(player.javaId(), player.javaUuid(), lifetime, this.sequence++, state, change, timing));
         packet.send(BedrockProtocol.class);
         this.previous = state;
+    }
+
+    /**
+     * Native clients store a local UpdateAttributes at its server tick in retained history and replay later
+     * frames. Send the binding before the Java update so that the client can place that update in its history.
+     */
+    public static void sendAttributeTiming(final UserConnection user, final long runtimeId, final long tick) {
+        final EntityTracker tracker = user.get(EntityTracker.class);
+        final ChannelStorage channels = user.get(ChannelStorage.class);
+        final PlayerPredictionStorage predictions = user.get(PlayerPredictionStorage.class);
+        if (tracker == null || tracker.getClientPlayer() == null || tracker.getClientPlayer().runtimeId() != runtimeId
+                || predictions == null || channels == null || !channels.hasChannel(PlayerAttributeTiming.CHANNEL)
+                || user.getProtocolInfo().getServerState() != State.PLAY || !tracker.nativeActorsJoined()) {
+            return;
+        }
+        // The changed value first moves the input after the one that follows the packet tick.
+        final PlayerModeTiming timing = predictions.timing(tick + 1);
+        if (timing == null) {
+            return;
+        }
+        final var player = tracker.getClientPlayer();
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        packet.write(Types.STRING, PlayerAttributeTiming.CHANNEL);
+        packet.write(PlayerAttributeTiming.TYPE, new PlayerAttributeTiming(player.javaId(), player.javaUuid(), player.nativeActorSnapshot().lifetime(), timing));
+        packet.send(BedrockProtocol.class);
     }
 
 }
