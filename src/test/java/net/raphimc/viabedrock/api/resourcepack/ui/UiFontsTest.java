@@ -126,10 +126,8 @@ final class UiFontsTest {
         final String smooth = fonts.id("OldSmoothFont");
         assertNotNull(smooth);
         assertEquals(smooth, fonts.id("smooth", "Hxg"));
-        assertEquals(1D, fonts.originScale("smooth"));
+        assertFalse(fonts.snapsOrigin("smooth"));
         assertEquals(40D / 3D, fonts.lineHeight("smooth"), 1.0E-9);
-        assertEquals(.5D, fonts.lineOffset("smooth"));
-        assertEquals(0D, fonts.lineOffset("default"));
         assertEquals(smooth, fonts.id("SmoothSmall", "Hxg"));
         assertNull(fonts.id("HalfSmooth"));
     }
@@ -190,7 +188,7 @@ final class UiFontsTest {
         assertEquals(id, fonts.id("SmoothWithEmoticons", "Ag B"));
         // Hangul has no bundled page, so the label leaves the smooth face.
         assertNotEquals(id, fonts.id("SmoothWithEmoticons", "Ag " + (char) 0xAC00));
-        assertEquals(1D, fonts.originScale("SmoothWithEmoticons"));
+        assertFalse(fonts.snapsOrigin("SmoothWithEmoticons"));
         final String resource = id.substring("viabedrock:".length());
         final var resources = fonts.resources();
         assertSame(page, resources.get("assets/viabedrock/textures/" + resource + "/00.png"));

@@ -51,11 +51,6 @@ final class UiFonts {
      * pixels at font_scale_factor 2: the bitmap font's 10-unit line times the smooth face's 4/3 cell ratio.
      */
     private static final double SMOOTH_LINE_HEIGHT = 40D / 3D;
-    /**
-     * Paired captures at UI scale 2 put smooth glyphs half a label unit lower than the bitmap baseline the add-on draws
-     * at: without the offset the add-on's H tops sit 1, 3 and 4 pixels high at font_scale_factor 1, 2 and 4.
-     */
-    private static final double SMOOTH_LINE_OFFSET = .5D;
     private static final int MAX_MSDF_PAGE_BYTES = 8 << 20;
     /** Native MSDF pages are 16x16 grids of 64-pixel cells; coverage pages halve each cell. */
     private static final int MSDF_GRID = 16;
@@ -254,9 +249,16 @@ final class UiFonts {
         return character >= 0xE000 && character <= 0xF8FF;
     }
 
-    /** Native MSDF faces draw on the label grid without the TrueType display transform. */
     double originScale(final String name) {
-        return this.smoothPrefix(name) != null ? 1D : TTF_DISPLAY_SCALE;
+        return TTF_DISPLAY_SCALE;
+    }
+
+    /**
+     * Native 1.26.60.5 truncates a label origin to its font's pixel grid only when the font asks for it
+     * ({@code 0x146c0b7b7}): bitmap and TrueType labels snap, while an MSDF title draws from its fractional origin.
+     */
+    boolean snapsOrigin(final String name) {
+        return this.smoothPrefix(name) == null;
     }
 
     private String smoothPrefix(final String name) {
@@ -396,10 +398,6 @@ final class UiFonts {
             }
         }
         return Collections.unmodifiableMap(result);
-    }
-
-    double lineOffset(final String name) {
-        return this.smoothPrefix(name) != null ? SMOOTH_LINE_OFFSET : 0D;
     }
 
     Double lineHeight(final String name) {
