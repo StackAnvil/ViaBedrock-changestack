@@ -1011,6 +1011,10 @@ public final class ClientPlayerPackets {
             }
 
             if (!clientPlayer.isInitiallySpawned() || clientPlayer.isDead()) {
+                if (clientPlayer.isDead() && prediction != null) {
+                    // The client keeps evaluating the dead body's posture. Its edges wait for the respawn input.
+                    predictionStorage.deferPostureTransitions(prediction.posture());
+                }
                 clientPlayer.discardUnsentAuthInput();
                 wrapper.user().get(PlayerInputStorage.class).takeButtonEvents();
                 // Held sneak is state, not a one-shot transition. Java releases it when the death screen opens.

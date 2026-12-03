@@ -341,6 +341,42 @@ class CompletedFramePositionTest {
     }
 
     @Test
+    void respawnInputReportsCrawlingEdgesTheDeadBodyTookSinceTheLastSentInput() throws Exception {
+        // Native 1.26.60.5 on BDS 1.26.66.1: a block placed at the dead player's head makes the body crawl, and the
+        // first input on open ground after respawn carries StartCrawling and StopCrawling together.
+        final PlayerPosture crawling = new PlayerPosture(false, true, false);
+        try (Fixture fixture = new Fixture()) {
+            assertFalse(fixture.tick(posture(1, PlayerPosture.STANDING)).contains(PlayerAuthInputData.StartCrawling));
+            fixture.player.setHealth(0F);
+            assertNull(fixture.tick(posture(2, PlayerPosture.STANDING)));
+            assertNull(fixture.tick(posture(3, crawling)));
+            assertNull(fixture.tick(posture(4, crawling)));
+
+            fixture.player.setHealth(20F);
+            final Set<PlayerAuthInputData> respawn = fixture.tick(posture(5, PlayerPosture.STANDING));
+            assertTrue(respawn.containsAll(List.of(PlayerAuthInputData.StartCrawling, PlayerAuthInputData.StopCrawling)), respawn::toString);
+            final Set<PlayerAuthInputData> next = fixture.tick(posture(6, PlayerPosture.STANDING));
+            assertFalse(next.contains(PlayerAuthInputData.StartCrawling) || next.contains(PlayerAuthInputData.StopCrawling), next::toString);
+        }
+        // A crawl that the last living input already reported ends with only StopCrawling.
+        try (Fixture fixture = new Fixture()) {
+            assertTrue(fixture.tick(posture(1, crawling)).contains(PlayerAuthInputData.StartCrawling));
+            fixture.player.setHealth(0F);
+            assertNull(fixture.tick(posture(2, crawling)));
+
+            fixture.player.setHealth(20F);
+            final Set<PlayerAuthInputData> respawn = fixture.tick(posture(3, PlayerPosture.STANDING));
+            assertTrue(respawn.contains(PlayerAuthInputData.StopCrawling), respawn::toString);
+            assertFalse(respawn.contains(PlayerAuthInputData.StartCrawling), respawn::toString);
+        }
+    }
+
+    private static PlayerPrediction posture(final long frame, final PlayerPosture posture) {
+        return new PlayerPrediction(frame, new Position3f(0.0001F, 64F, -0.0001F), Position3f.ZERO, posture,
+                false, false, false, false, 1F);
+    }
+
+    @Test
     void sneakReleasedWhileDeadDoesNotSurviveRespawn() throws Exception {
         try (Fixture fixture = new Fixture()) {
             fixture.input(InputFlag.SHIFT.getBit());
@@ -1150,6 +1186,12 @@ class CompletedFramePositionTest {
             } finally {
                 bytes.release();
             }
+        }
+
+        private Set<PlayerAuthInputData> tick(final PlayerPrediction prediction) throws Exception {
+            this.accept(prediction);
+            final Input input = this.tick();
+            return input == null ? null : input.flags();
         }
 
         private Input tick() throws Exception {

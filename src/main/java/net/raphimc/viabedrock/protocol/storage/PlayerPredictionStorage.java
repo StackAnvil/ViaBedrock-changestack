@@ -28,6 +28,7 @@ public final class PlayerPredictionStorage implements StorableObject {
     private long inputTick;
     private long inputFrame = -1;
     private PlayerPosture posture = PlayerPosture.STANDING;
+    private final Set<PlayerAuthInputData> unsentPostureTransitions = EnumSet.noneOf(PlayerAuthInputData.class);
     private final SneakingInputState sneakingInput = new SneakingInputState();
 
     public SneakingInputState sneakingInput() {
@@ -127,16 +128,26 @@ public final class PlayerPredictionStorage implements StorableObject {
         return this.posture;
     }
 
+    /** Returns this sent tick's posture edges together with the edges of earlier ticks that sent no input. */
     public Set<PlayerAuthInputData> postureTransitions(final PlayerPosture posture) {
-        final Set<PlayerAuthInputData> transitions = EnumSet.noneOf(PlayerAuthInputData.class);
+        this.deferPostureTransitions(posture);
+        final Set<PlayerAuthInputData> transitions = EnumSet.copyOf(this.unsentPostureTransitions);
+        this.unsentPostureTransitions.clear();
+        return transitions;
+    }
+
+    /**
+     * Native posture evaluation ORs its edges into a pending set and keeps running for the dead player, which sends no
+     * PlayerAuthInput. The first input after respawn reports every edge since the last sent input.
+     */
+    public void deferPostureTransitions(final PlayerPosture posture) {
         if (this.posture.swimming() != posture.swimming()) {
-            transitions.add(posture.swimming() ? PlayerAuthInputData.StartSwimming : PlayerAuthInputData.StopSwimming);
+            this.unsentPostureTransitions.add(posture.swimming() ? PlayerAuthInputData.StartSwimming : PlayerAuthInputData.StopSwimming);
         }
         if (this.posture.crawling() != posture.crawling()) {
-            transitions.add(posture.crawling() ? PlayerAuthInputData.StartCrawling : PlayerAuthInputData.StopCrawling);
+            this.unsentPostureTransitions.add(posture.crawling() ? PlayerAuthInputData.StartCrawling : PlayerAuthInputData.StopCrawling);
         }
         this.posture = posture;
-        return transitions;
     }
 
 }
