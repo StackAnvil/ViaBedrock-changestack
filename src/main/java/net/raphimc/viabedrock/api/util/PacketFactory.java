@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.api.model.NativeDeathText;
 import net.raphimc.viabedrock.api.model.NativeContainerItems;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.block.StonecutterContainer;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -217,6 +218,10 @@ public final class PacketFactory {
             if (!storage.hasPrediction()) {
                 storage.capturePrediction(user.get(InventoryTracker.class));
             }
+        }
+        final InventoryTracker inventory = user.get(InventoryTracker.class);
+        if (inventory != null && inventory.getCurrentContainer() instanceof StonecutterContainer stonecutter) {
+            stonecutter.beforeRequests(requests);
         }
         final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.ITEM_STACK_REQUEST, user);
         packet.write(new ArrayType<>(new ItemStackRequestType(user.get(ItemRewriter.class).stackRequestResultType()), BedrockTypes.UNSIGNED_VAR_INT), requests);

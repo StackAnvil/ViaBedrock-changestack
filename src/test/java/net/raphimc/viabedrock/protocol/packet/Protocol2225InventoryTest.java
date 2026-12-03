@@ -24,6 +24,7 @@ import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.types.inventory.ItemStackRequestResultType;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -104,6 +105,30 @@ class Protocol2225InventoryTest {
     }
 
     @Test
+    void stonecutterReportsTheFirstRecipeTwiceBeforeAnInputChangeRequest() {
+        try (var fixture = new Fixture()) {
+            final var stonecutter = fixture.stonecutter();
+            assertTrue(stonecutter.handleButtonClick(1));
+            fixture.events.clear();
+            assertTrue(stonecutter.handleClick(1, (short) 0, (byte) 0, ContainerInput.PICKUP));
+            assertEquals(List.of("select:0", "select:0", "request"), fixture.events);
+            assertTrue(stonecutter.handleButtonClick(0));
+            assertEquals(List.of("select:0", "select:0", "request"), fixture.events);
+        }
+    }
+
+    @Test
+    void stonecutterReportsTheFirstRecipeTwiceBeforeReturningItsInputOnClose() {
+        try (var fixture = new Fixture()) {
+            final var stonecutter = fixture.stonecutter();
+            stonecutter.beginClose();
+            assertEquals(List.of("select:0", "select:0", "request"), fixture.events);
+            assertTrue(stonecutter.getItem(3).isEmpty());
+            assertEquals(4, fixture.inventory.getInventoryContainer().getItem(0).amount());
+        }
+    }
+
+    @Test
     void stonecutterIgnoresForeignPlayersContainersAndInvalidIndexes() throws Exception {
         try (var fixture = new Fixture()) {
             final var stonecutter = fixture.stonecutter();
@@ -135,10 +160,15 @@ class Protocol2225InventoryTest {
             final var rewriter = mock(ItemRewriter.class);
             when(this.user.get(ItemRewriter.class)).thenReturn(rewriter);
             when(rewriter.maxStackSize(any())).thenReturn(64);
+            when(rewriter.stackRequestResultType()).thenReturn(new ItemStackRequestResultType(id -> "minecraft:stone", 0));
             this.inventory.getHudContainer().setItem(0, item(1, 5));
             this.wrappers.when(() -> PacketWrapper.create(any(PacketType.class), eq(this.user))).thenAnswer(invocation -> {
                 final var wrapper = spy(new PacketWrapperImpl(invocation.getArgument(0, PacketType.class), null, this.user));
                 doAnswer(send -> {
+                    if (wrapper.getPacketType() != ServerboundBedrockPackets.CURSOR_ITEM_DRAG
+                            && wrapper.getPacketType() != ServerboundBedrockPackets.STONECUTTER_SET_RECIPE) {
+                        return null;
+                    }
                     final var buffer = Unpooled.buffer();
                     try {
                         wrapper.writeToBuffer(buffer);
@@ -149,6 +179,10 @@ class Protocol2225InventoryTest {
                             assertEquals(358, BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
                             this.events.add("drag:" + buffer.readUnsignedByte());
                             assertFalse(buffer.isReadable());
+                        } else if (wrapper.getPacketType() == ServerboundBedrockPackets.STONECUTTER_SET_RECIPE) {
+                            BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+                            buffer.readUnsignedByte();
+                            this.events.add("select:" + BedrockTypes.VAR_INT.read(buffer));
                         }
                     } finally {
                         buffer.release();
@@ -161,6 +195,7 @@ class Protocol2225InventoryTest {
             this.packets.when(() -> PacketFactory.sendBedrockStonecutterSelection(eq(this.user), anyByte(), anyInt())).thenCallRealMethod();
             this.packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(this.user), any(ItemStackRequestInfo[].class)))
                     .thenAnswer(invocation -> {
+                        invocation.callRealMethod();
                         this.events.add("request");
                         if (this.failRequest) {
                             throw new IllegalStateException();

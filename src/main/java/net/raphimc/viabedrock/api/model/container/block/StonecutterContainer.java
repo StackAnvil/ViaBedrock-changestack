@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -43,7 +44,16 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class StonecutterContainer extends Container {
+/**
+ * The stonecutter input is temporary: like the native client, closing the screen returns it to the player inventory
+ * through a request, as the server keeps an unreturned input out of reach. The native client also reports the first
+ * recipe twice when the screen opens and before each request that moves an item into or out of the input, including
+ * that return, so the server resets its selection at the same points. A craft only consumes the input and sends no
+ * report here; no native capture shows a report before a craft.
+ */
+public final class StonecutterContainer extends InputContainer {
+
+    private static final int[] INPUT = {3};
 
     private List<CraftingDataStorage> availableRecipes = List.of();
     private int selectedRecipe;
@@ -62,6 +72,16 @@ public final class StonecutterContainer extends Container {
                 2,
                 "stonecutter_block",
                 "stonecutter");
+    }
+
+    @Override
+    protected int[] inputSlots() {
+        return INPUT;
+    }
+
+    /** Report the first recipe as the native client does when the screen opens. */
+    public void reportOpened() {
+        this.reportFirstRecipe();
     }
 
     @Override
@@ -179,10 +199,48 @@ public final class StonecutterContainer extends Container {
         if (button < 0 || button >= this.availableRecipes.size()) {
             return false;
         }
+        final boolean changed = button != this.selectedRecipe;
         this.selectedRecipe = button;
         this.refreshOutput();
-        PacketFactory.sendBedrockStonecutterSelection(this.user, this.containerId(), button);
+        if (changed) {
+            PacketFactory.sendBedrockStonecutterSelection(this.user, this.containerId(), button);
+        }
         return true;
+    }
+
+    /** Report the first recipe before requests that move an item into or out of the input, as the native client does. */
+    public void beforeRequests(final ItemStackRequestInfo[] requests) {
+        for (final ItemStackRequestInfo request : requests) {
+            for (final ItemStackRequestAction action : request.actions()) {
+                if (touchesInput(action)) {
+                    this.reportFirstRecipe();
+                    return;
+                }
+            }
+        }
+    }
+
+    private static boolean touchesInput(final ItemStackRequestAction action) {
+        if (action instanceof ItemStackRequestAction.TakeAction take) {
+            return isInput(take.source()) || isInput(take.destination());
+        } else if (action instanceof ItemStackRequestAction.PlaceAction place) {
+            return isInput(place.source()) || isInput(place.destination());
+        } else if (action instanceof ItemStackRequestAction.SwapAction swap) {
+            return isInput(swap.source()) || isInput(swap.destination());
+        } else if (action instanceof ItemStackRequestAction.DropAction drop) {
+            return isInput(drop.item());
+        }
+        return false;
+    }
+
+    private static boolean isInput(final ItemStackRequestSlotInfo slot) {
+        return slot.container().name() == ContainerEnumName.StonecutterInputContainer;
+    }
+
+    private void reportFirstRecipe() {
+        this.selectedRecipe = 0;
+        PacketFactory.sendBedrockStonecutterSelection(this.user, this.containerId(), 0);
+        PacketFactory.sendBedrockStonecutterSelection(this.user, this.containerId(), 0);
     }
 
     public boolean applyServerSelection(final int recipeIndex) {

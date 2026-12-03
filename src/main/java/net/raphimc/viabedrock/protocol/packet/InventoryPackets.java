@@ -723,6 +723,9 @@ public final class InventoryPackets {
                     }
                     container.resolveBlockBinding();
                     inventoryTracker.setCurrentContainer(container, openContext);
+                    if (container instanceof StonecutterContainer stonecutter) {
+                        stonecutter.reportOpened();
+                    }
                     if (container instanceof CartographyContainer cartography) {
                         cartography.sendState();
                         if (!wrapper.user().get(ChannelStorage.class).hasChannel(CartographyState.CHANNEL)) {
