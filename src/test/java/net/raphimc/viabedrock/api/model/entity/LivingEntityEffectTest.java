@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class LivingEntityEffectTest {
 
     @Test
-    void effectIconsRemainVisibleIndependentlyOfParticlesAndAmbientState() throws ReflectiveOperationException {
+    void effectIconsRemainVisibleAndOnlyAddedEffectsBlendIn() throws ReflectiveOperationException {
         final var effects = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEffects");
         final var translation = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("bedrockToJavaEffects");
         effects.setAccessible(true);
@@ -34,12 +34,15 @@ class LivingEntityEffectTest {
             final var entity = new LivingEntity(null, 1, 2, "minecraft:player", 3, null, EntityTypes26_3.PLAYER);
             for (final boolean particles : new boolean[]{false, true}) {
                 for (final boolean ambient : new boolean[]{false, true}) {
-                    final var effect = new EntityEffect("minecraft:speed", 2, -1, particles, ambient);
-                    final var packet = new PacketWrapperImpl(ClientboundPackets26_3.UPDATE_MOB_EFFECT, null, null);
-                    entity.updateEffect(effect, packet);
-                    assertEquals((byte) (4 | (particles ? 2 : 0) | (ambient ? 1 : 0)), packet.get(Types.BYTE, 0));
-                    assertEquals(-1, packet.get(Types.VAR_INT, 3));
-                    assertSame(effect, entity.effects().get(effect.identifier()));
+                    for (final boolean added : new boolean[]{false, true}) {
+                        final var effect = new EntityEffect("minecraft:speed", 2, -1, particles, ambient);
+                        final var packet = new PacketWrapperImpl(ClientboundPackets26_3.UPDATE_MOB_EFFECT, null, null);
+                        entity.updateEffect(effect, packet, added);
+                        // Only an added effect fades in (BLEND, 8); updates and replayed snapshots apply at once.
+                        assertEquals((byte) (4 | (particles ? 2 : 0) | (ambient ? 1 : 0) | (added ? 8 : 0)), packet.get(Types.BYTE, 0));
+                        assertEquals(-1, packet.get(Types.VAR_INT, 3));
+                        assertSame(effect, entity.effects().get(effect.identifier()));
+                    }
                 }
             }
         } finally {

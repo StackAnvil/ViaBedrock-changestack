@@ -148,12 +148,16 @@ public class LivingEntity extends Entity {
     public final void sendEffects() {
         for (EntityEffect effect : this.effects.values()) {
             final PacketWrapper updateMobEffect = PacketWrapper.create(ClientboundPackets26_3.UPDATE_MOB_EFFECT, this.user);
-            this.updateEffect(effect, updateMobEffect);
+            this.updateEffect(effect, updateMobEffect, false);
             updateMobEffect.send(BedrockProtocol.class);
         }
     }
 
-    public final void updateEffect(final EntityEffect effect, final PacketWrapper javaEffect) {
+    /**
+     * @param blend whether the client fades the effect in, as for a newly added effect. Native 1.26.60.5 fades
+     *              darkness in over about one second and nausea over several seconds after an add event.
+     */
+    public final void updateEffect(final EntityEffect effect, final PacketWrapper javaEffect, final boolean blend) {
         this.effects.put(effect.identifier(), effect);
         javaEffect.write(Types.VAR_INT, this.javaId); // entity id
         javaEffect.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEffects().get(BedrockProtocol.MAPPINGS.getBedrockToJavaEffects().get(effect.identifier()))); // effect id
@@ -165,6 +169,9 @@ public class LivingEntity extends Entity {
         }
         if (effect.showParticles()) {
             flags |= UpdateMobEffectFlag.VISIBLE.getBit();
+        }
+        if (blend) {
+            flags |= UpdateMobEffectFlag.BLEND.getBit();
         }
         javaEffect.write(Types.BYTE, flags); // flags
     }
