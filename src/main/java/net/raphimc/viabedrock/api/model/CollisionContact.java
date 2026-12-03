@@ -18,22 +18,13 @@ public final class CollisionContact {
     }
 
     /**
-     * Resolves Y, X, then Z using native float stores when an initial overlap fits the supplied per-axis allowance.
-     * Returns null otherwise so a caller can retain its ordinary contact path and its precise face boundaries.
+     * Resolves Y, X, then Z using native float stores when an overlap fits the supplied per-axis allowance at the
+     * start of any pass, including one that an earlier pass leaves just inside a face. Returns null otherwise so a
+     * caller can retain its ordinary contact path and its precise face boundaries.
      */
     public static Position3f recover(final Box body, final Position3f requested, final List<Box> obstacles,
                                      final Position3f allowance) {
-        boolean admitted = false;
-        for (final Box obstacle : obstacles) {
-            final Overlap overlap = overlap(obstacle, body);
-            if (overlap != null && overlap.depth <= component(allowance, overlap.axis)) {
-                admitted = true;
-                break;
-            }
-        }
-        if (!admitted) {
-            return null;
-        }
+        boolean recovered = false;
         Box moving = body;
         Position3f result = Position3f.ZERO;
         for (final int axis : new int[]{1, 0, 2}) {
@@ -45,6 +36,7 @@ public final class CollisionContact {
                 if (overlap == null || overlap.depth > component(allowance, overlap.axis)) {
                     motion = clip(obstacle, moving, motion);
                 } else {
+                    recovered = true;
                     final float current = component(motion, overlap.axis);
                     motion = with(motion, overlap.axis, overlap.amount > 0F
                             ? Math.max(current, overlap.amount) : Math.min(current, overlap.amount));
@@ -54,7 +46,7 @@ public final class CollisionContact {
             moving = new Box(moving.minX + motion.x(), moving.minY + motion.y(), moving.minZ + motion.z(),
                     moving.maxX + motion.x(), moving.maxY + motion.y(), moving.maxZ + motion.z());
         }
-        return result;
+        return recovered ? result : null;
     }
 
     private static Overlap overlap(final Box obstacle, final Box moving) {

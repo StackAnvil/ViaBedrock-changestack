@@ -39,6 +39,21 @@ class CollisionContactTest {
     }
 
     @Test
+    void snapsOntoTheFaceThatAnEarlierPassLeavesJustInside() {
+        // Original 1.26.60.5 ActorMove: a body pushed out of a stone column ends its X pass 7.6E-6 inside the face.
+        final CollisionContact.Box body = new CollisionContact.Box(Float.intBitsToFloat(0x420A0002), 121F, 10.3F,
+                Float.intBitsToFloat(0x420C6668), 122.8F, 10.9F);
+        final List<CollisionContact.Box> obstacles = List.of(
+                new CollisionContact.Box(34F, 120F, 10F, 35F, 121F, 11F),
+                new CollisionContact.Box(35F, 120F, 10F, 36F, 121F, 11F),
+                new CollisionContact.Box(35F, 121F, 10F, 36F, 122F, 11F),
+                new CollisionContact.Box(35F, 122F, 10F, 36F, 123F, 11F));
+        final Position3f result = CollisionContact.recover(body, new Position3f(-0.1F, -0.0784F, 0F), obstacles,
+                new Position3f(0.01F, 0.01F, 0.01F));
+        assertEquals(new Position3f(Float.intBitsToFloat(0xBDCCD0CD), 0F, 0F), result);
+    }
+
+    @Test
     void keepsDeepOverlapAndSeparatedBodiesOnTheOrdinaryContactPath() {
         final CollisionContact.Box body = new CollisionContact.Box(0F, 0F, 0F, 0.6F, 1.8F, 0.6F);
         final Position3f allowance = new Position3f(0.01F, 0.01F, 0.01F);
