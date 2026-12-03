@@ -8,7 +8,12 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
+import net.raphimc.viabedrock.api.model.container.block.AnvilContainer;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
+import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
+import net.raphimc.viabedrock.api.model.container.block.GrindstoneContainer;
+import net.raphimc.viabedrock.api.model.container.block.SmithingContainer;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
@@ -23,12 +28,15 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -117,6 +125,55 @@ class InputContainerCloseTest {
             requests.removeRequest(request.requestId());
             requests.drainQueuedInteractions();
             packets.verify(() -> PacketFactory.sendBedrockContainerClose(user, (byte) 5, ContainerType.NONE), times(1));
+        }
+    }
+
+    enum Workstation {
+        SMITHING(user -> new SmithingContainer(user, (byte) 5, null, null), 51, ContainerEnumName.SmithingTableInputContainer),
+        GRINDSTONE(user -> new GrindstoneContainer(user, (byte) 5, null, null), 16, ContainerEnumName.GrindstoneInputContainer),
+        ANVIL(user -> new AnvilContainer(user, (byte) 5, null, null), 1, ContainerEnumName.AnvilInputContainer),
+        ENCHANTING(user -> new EnchantmentContainer(user, (byte) 5, null, null), 14, ContainerEnumName.EnchantingInputContainer);
+
+        private final Function<UserConnection, Container> factory;
+        private final int inputSlot;
+        private final ContainerEnumName inputName;
+
+        Workstation(final Function<UserConnection, Container> factory, final int inputSlot, final ContainerEnumName inputName) {
+            this.factory = factory;
+            this.inputSlot = inputSlot;
+            this.inputName = inputName;
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Workstation.class)
+    void closingWorkstationReturnsItsInputBeforeClosing(final Workstation workstation) {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = mock(UserConnection.class);
+        when(user.get(any())).thenAnswer(call -> storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+        try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
+            final InventoryTracker inventory = new InventoryTracker(user);
+            final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+            storage.put(InventoryTracker.class, inventory);
+            storage.put(InventoryRequestTracker.class, requests);
+            requests.setPredictingClick(true);
+            when(((ItemRewriter) user.get(ItemRewriter.class)).maxStackSize(any())).thenReturn(64);
+            final Container screen = workstation.factory.apply(user);
+            inventory.setCurrentContainer(screen);
+            final BedrockItem sword = new BedrockItem(5, (short) 0, (byte) 1);
+            sword.setNetId(9);
+            screen.setItem(workstation.inputSlot, sword);
+
+            // Native returns the input to the first free hotbar slot; the server keeps an unreturned item out of reach.
+            ((InputContainer) screen).beginClose();
+            final ArgumentCaptor<ItemStackRequestInfo[]> sent = ArgumentCaptor.forClass(ItemStackRequestInfo[].class);
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), sent.capture()));
+            final ItemStackRequestAction.PlaceAction place = (ItemStackRequestAction.PlaceAction) sent.getValue()[0].actions().getFirst();
+            assertEquals(workstation.inputName, place.source().container().name());
+            assertEquals(workstation.inputSlot, place.source().slot());
+            assertEquals(0, place.destination().slot());
+            assertEquals(sword, inventory.getInventoryContainer().getItem(0));
+            packets.verify(() -> PacketFactory.sendBedrockContainerClose(any(), anyByte(), any()), never());
         }
     }
 

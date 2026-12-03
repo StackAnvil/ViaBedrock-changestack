@@ -25,6 +25,7 @@ import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.RegistryUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -46,7 +47,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
 
-public class EnchantmentContainer extends Container {
+public class EnchantmentContainer extends InputContainer {
+
+    // The native client returns these inputs to the player inventory before it closes the screen.
+    private static final int[] INPUTS = {14, 15};
 
     private List<EnchantData> data = List.of();
 
@@ -60,6 +64,11 @@ public class EnchantmentContainer extends Container {
                 position,
                 2,
                 CustomBlockTags.ENCHANTING_TABLE);
+    }
+
+    @Override
+    protected int[] inputSlots() {
+        return INPUTS;
     }
 
     @Override

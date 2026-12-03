@@ -21,13 +21,16 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
-import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 
-public class GrindstoneContainer extends Container {
+public class GrindstoneContainer extends InputContainer {
+
+    // The native client returns these inputs to the player inventory before it closes the screen.
+    private static final int[] INPUTS = {16, 17};
 
     public GrindstoneContainer(
             final UserConnection user, final byte containerId, final TextComponent title, final BlockPosition position) {
@@ -39,6 +42,11 @@ public class GrindstoneContainer extends Container {
                 position,
                 3,
                 CustomBlockTags.GRINDSTONE);
+    }
+
+    @Override
+    protected int[] inputSlots() {
+        return INPUTS;
     }
 
     @Override

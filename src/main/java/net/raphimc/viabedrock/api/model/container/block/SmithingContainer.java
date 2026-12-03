@@ -21,7 +21,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
-import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -43,12 +43,15 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 
 import java.util.List;
 
-public class SmithingContainer extends Container {
+public class SmithingContainer extends InputContainer {
 
     public static final int RESULT_SLOT = 50;
     public static final int INPUT_SLOT = 51;
     public static final int MATERIAL_SLOT = 52;
     public static final int TEMPLATE_SLOT = 53;
+
+    // The native client returns these inputs to the player inventory before it closes the screen.
+    private static final int[] INPUTS = {TEMPLATE_SLOT, INPUT_SLOT, MATERIAL_SLOT};
 
     public SmithingContainer(
             final UserConnection user, final byte containerId, final TextComponent title, final BlockPosition position) {
@@ -60,6 +63,11 @@ public class SmithingContainer extends Container {
                 position,
                 4,
                 CustomBlockTags.SMITHING_TABLE);
+    }
+
+    @Override
+    protected int[] inputSlots() {
+        return INPUTS;
     }
 
     @Override

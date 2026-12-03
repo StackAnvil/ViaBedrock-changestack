@@ -21,7 +21,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
-import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
@@ -41,7 +41,10 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import java.util.ArrayList;
 import java.util.List;
 
-public class AnvilContainer extends Container {
+public class AnvilContainer extends InputContainer {
+
+    // The native client returns these inputs to the player inventory before it closes the screen.
+    private static final int[] INPUTS = {1, 2};
 
     private String renameText = "";
     /** Repair material units the current preview uses; other crafts consume one material item. */
@@ -50,6 +53,11 @@ public class AnvilContainer extends Container {
     public AnvilContainer(
             final UserConnection user, final byte containerId, final TextComponent title, final BlockPosition position) {
         super(user, containerId, ContainerType.ANVIL, title, position, 3, CustomBlockTags.ANVIL);
+    }
+
+    @Override
+    protected int[] inputSlots() {
+        return INPUTS;
     }
 
     @Override
