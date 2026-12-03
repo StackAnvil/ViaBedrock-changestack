@@ -1013,7 +1013,7 @@ public final class ClientPlayerPackets {
             if (!clientPlayer.isInitiallySpawned() || clientPlayer.isDead()) {
                 if (clientPlayer.isDead() && prediction != null) {
                     // The client keeps evaluating the dead body's posture. Its edges wait for the respawn input.
-                    predictionStorage.deferPostureTransitions(prediction.posture());
+                    predictionStorage.deferPostureTransitions(prediction);
                 }
                 clientPlayer.discardUnsentAuthInput();
                 wrapper.user().get(PlayerInputStorage.class).takeButtonEvents();
@@ -1113,7 +1113,7 @@ public final class ClientPlayerPackets {
                 positionDelta = inputPosition.subtract(prevPosition);
             }
             if (completedPrediction) {
-                clientPlayer.authInputData().addAll(predictionStorage.postureTransitions(prediction.posture()));
+                clientPlayer.authInputData().addAll(predictionStorage.postureTransitions(prediction));
             }
             final Position3f velocity;
             if (vehiclePrediction != null) {

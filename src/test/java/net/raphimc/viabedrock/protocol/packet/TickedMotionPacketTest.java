@@ -44,7 +44,7 @@ class TickedMotionPacketTest {
         final var predictions = new PlayerPredictionStorage();
         for (int frame = 20; frame <= 25; frame++) {
             predictions.remember(frame + 80, new PlayerPrediction(frame, Position3f.ZERO, Position3f.ZERO,
-                    PlayerPosture.STANDING, false, false, false, false, 1F));
+                    PlayerPosture.STANDING, false, false, false, false, 1F, false));
         }
         final var channels = new ChannelStorage();
         final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(
@@ -106,7 +106,7 @@ class TickedMotionPacketTest {
         channels.addChannels(List.of(ActorMotionCommand.CHANNEL));
         final var predictions = new PlayerPredictionStorage();
         predictions.remember(105, new PlayerPrediction(25, Position3f.ZERO, Position3f.ZERO, PlayerPosture.STANDING,
-                false, false, false, false, 1F));
+                false, false, false, false, 1F, false));
         when(user.get(EntityTracker.class)).thenReturn(tracker);
         when(user.get(PlayerPredictionStorage.class)).thenReturn(predictions);
         when(user.get(VehiclePredictionStorage.class)).thenReturn(vehicles);

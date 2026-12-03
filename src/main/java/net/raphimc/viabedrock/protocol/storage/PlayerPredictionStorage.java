@@ -28,6 +28,7 @@ public final class PlayerPredictionStorage implements StorableObject {
     private long inputTick;
     private long inputFrame = -1;
     private PlayerPosture posture = PlayerPosture.STANDING;
+    private boolean serverCrawling;
     private final Set<PlayerAuthInputData> unsentPostureTransitions = EnumSet.noneOf(PlayerAuthInputData.class);
     private final SneakingInputState sneakingInput = new SneakingInputState();
 
@@ -129,8 +130,8 @@ public final class PlayerPredictionStorage implements StorableObject {
     }
 
     /** Returns this sent tick's posture edges together with the edges of earlier ticks that sent no input. */
-    public Set<PlayerAuthInputData> postureTransitions(final PlayerPosture posture) {
-        this.deferPostureTransitions(posture);
+    public Set<PlayerAuthInputData> postureTransitions(final PlayerPrediction prediction) {
+        this.deferPostureTransitions(prediction);
         final Set<PlayerAuthInputData> transitions = EnumSet.copyOf(this.unsentPostureTransitions);
         this.unsentPostureTransitions.clear();
         return transitions;
@@ -139,8 +140,17 @@ public final class PlayerPredictionStorage implements StorableObject {
     /**
      * Native posture evaluation ORs its edges into a pending set and keeps running for the dead player, which sends no
      * PlayerAuthInput. The first input after respawn reports every edge since the last sent input.
+     * <p>
+     * The native posture callback (0x14b313690) compares against the actor's CRAWLING flag, which a server SetActorData
+     * also writes. When the frame reports a changed server flag, it replaces the previous crawling state, so a crawl that
+     * the server applied first sends no StartCrawling.
      */
-    public void deferPostureTransitions(final PlayerPosture posture) {
+    public void deferPostureTransitions(final PlayerPrediction prediction) {
+        if (prediction.serverCrawling() != this.serverCrawling) {
+            this.serverCrawling = prediction.serverCrawling();
+            this.posture = new PlayerPosture(this.posture.swimming(), this.serverCrawling, this.posture.sneaking());
+        }
+        final PlayerPosture posture = prediction.posture();
         if (this.posture.swimming() != posture.swimming()) {
             this.unsentPostureTransitions.add(posture.swimming() ? PlayerAuthInputData.StartSwimming : PlayerAuthInputData.StopSwimming);
         }

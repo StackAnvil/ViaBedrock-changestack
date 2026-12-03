@@ -13,14 +13,17 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.util.Objects;
 
-/** Completed local physics for one Java movement frame, admitted through the Java movement gates. */
-public record PlayerPrediction(long frameId, Position3f position, Position3f motion, PlayerPosture posture, boolean horizontalCollision, boolean verticalCollision, boolean groundJump, boolean inWater, float itemUseScale) {
+/**
+ * Completed local physics for one Java movement frame, admitted through the Java movement gates.
+ * {@code serverCrawling} is the CRAWLING actor flag that the client had received from the server when it evaluated the frame.
+ */
+public record PlayerPrediction(long frameId, Position3f position, Position3f motion, PlayerPosture posture, boolean horizontalCollision, boolean verticalCollision, boolean groundJump, boolean inWater, float itemUseScale, boolean serverCrawling) {
 
-    public static final String CHANNEL = "viabedrock:player_prediction_v7";
+    public static final String CHANNEL = "viabedrock:player_prediction_v8";
     public static final Type<PlayerPrediction> TYPE = new Type<>(PlayerPrediction.class) {
         @Override
         public PlayerPrediction read(final ByteBuf buffer) {
-            if (Types.VAR_INT.readPrimitive(buffer) != 7
+            if (Types.VAR_INT.readPrimitive(buffer) != 8
                     || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                 throw new IllegalArgumentException("Unsupported player prediction");
             }
@@ -28,21 +31,18 @@ public record PlayerPrediction(long frameId, Position3f position, Position3f mot
             final Position3f position = readVector(buffer);
             final Position3f motion = readVector(buffer);
             final int flags = buffer.readUnsignedByte();
-            if ((flags & ~127) != 0) {
-                throw new IllegalArgumentException("Invalid player prediction flags");
-            }
-            return new PlayerPrediction(frameId, position, motion, new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 64) != 0, buffer.readFloat());
+            return new PlayerPrediction(frameId, position, motion, new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 64) != 0, buffer.readFloat(), (flags & 128) != 0);
         }
 
         @Override
         public void write(final ByteBuf buffer, final PlayerPrediction value) {
-            Types.VAR_INT.writePrimitive(buffer, 7);
+            Types.VAR_INT.writePrimitive(buffer, 8);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             Types.VAR_LONG.writePrimitive(buffer, value.frameId());
             writeVector(buffer, value.position());
             writeVector(buffer, value.motion());
             buffer.writeByte((value.posture().swimming() ? 1 : 0) | (value.horizontalCollision() ? 2 : 0) | (value.verticalCollision() ? 4 : 0) | (value.groundJump() ? 8 : 0)
-                    | (value.posture().crawling() ? 16 : 0) | (value.posture().sneaking() ? 32 : 0) | (value.inWater() ? 64 : 0));
+                    | (value.posture().crawling() ? 16 : 0) | (value.posture().sneaking() ? 32 : 0) | (value.inWater() ? 64 : 0) | (value.serverCrawling() ? 128 : 0));
             buffer.writeFloat(value.itemUseScale());
         }
     };

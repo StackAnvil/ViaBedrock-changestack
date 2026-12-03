@@ -140,7 +140,7 @@ class PlayerCorrectionPacketTest {
                         predictions.configureHistory(3);
                         for (long retainedTick = 8; retainedTick <= 10; retainedTick++) {
                             predictions.remember(retainedTick, negotiated ? new PlayerPrediction(retainedTick - 8, Position3f.ZERO,
-                                    Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, 1F) : null);
+                                    Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, 1F, false) : null);
                         }
                         final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(),
                                 new Class<?>[]{ProtocolInfo.class}, (proxy, method, args) -> method.getName().equals("getServerState") ? State.PLAY : null);
@@ -173,7 +173,7 @@ class PlayerCorrectionPacketTest {
                         final Position3f previousPosition = player.position();
                         final PlayerPrediction completedInput = new PlayerPrediction(3, player.javaPosition(),
                                 new Position3f(0.125F, -0.0784F, 0.25F), PlayerPosture.STANDING,
-                                false, false, false, false, 1F);
+                                false, false, false, false, 1F, false);
                         predictions.record(completedInput);
                         final var input = Unpooled.buffer();
                         final var output = Unpooled.buffer();
@@ -260,7 +260,7 @@ class PlayerCorrectionPacketTest {
         final PlayerPredictionStorage predictions = new PlayerPredictionStorage();
         predictions.configureHistory(3);
         predictions.remember(8, new PlayerPrediction(0, Position3f.ZERO, Position3f.ZERO, PlayerPosture.STANDING,
-                false, false, false, false, 1F));
+                false, false, false, false, 1F, false));
         predictions.remember(9, null);
         final EntityTracker[] trackers = new EntityTracker[1];
         final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(),

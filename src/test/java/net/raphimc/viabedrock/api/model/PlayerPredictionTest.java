@@ -24,18 +24,18 @@ class PlayerPredictionTest {
         final var buffer = Unpooled.buffer();
         try {
             final var frame = new PlayerPrediction(42, new Position3f(-6.5F, 101.86157F, 1.5F),
-                    new Position3f(0.125F, -0.022315647F, -0.25F), new PlayerPosture(true, true, true), true, false, true, true, 0.35F * 0.35F);
+                    new Position3f(0.125F, -0.022315647F, -0.25F), new PlayerPosture(true, true, true), true, false, true, true, 0.35F * 0.35F, false);
             PlayerPrediction.TYPE.write(buffer, frame);
             assertEquals(frame, PlayerPrediction.TYPE.read(buffer));
             assertFalse(buffer.isReadable());
-            for (final int revision : new int[]{1, 2, 3, 4, 5, 6, 8}) {
+            for (final int revision : new int[]{1, 2, 3, 4, 5, 6, 7, 9}) {
                 buffer.clear();
                 Types.VAR_INT.writePrimitive(buffer, revision);
                 Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
                 assertThrows(IllegalArgumentException.class, () -> PlayerPrediction.TYPE.read(buffer));
             }
             buffer.clear();
-            Types.VAR_INT.writePrimitive(buffer, 7);
+            Types.VAR_INT.writePrimitive(buffer, 8);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION + 1);
             assertThrows(IllegalArgumentException.class, () -> PlayerPrediction.TYPE.read(buffer));
         } finally {
@@ -44,26 +44,18 @@ class PlayerPredictionTest {
     }
 
     @Test
-    void rejectsNonFiniteMotionAndUnknownPoseFlags() {
+    void rejectsNonFiniteMotion() {
         assertThrows(IllegalArgumentException.class, () -> new PlayerPrediction(-1, Position3f.ZERO,
-                Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, 1F));
+                Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, 1F, false));
         for (float invalid : new float[]{Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
             assertThrows(IllegalArgumentException.class, () -> new PlayerPrediction(42, Position3f.ZERO,
-                    new Position3f(0F, invalid, 0F), PlayerPosture.STANDING, false, false, false, false, 1F));
+                    new Position3f(0F, invalid, 0F), PlayerPosture.STANDING, false, false, false, false, 1F, false));
             assertThrows(IllegalArgumentException.class, () -> new PlayerPrediction(42,
-                    new Position3f(invalid, 0F, 0F), Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, 1F));
+                    new Position3f(invalid, 0F, 0F), Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, 1F, false));
         }
         for (float invalid : new float[]{-1F, Float.NaN, Float.POSITIVE_INFINITY}) {
             assertThrows(IllegalArgumentException.class, () -> new PlayerPrediction(42, Position3f.ZERO,
-                    Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, invalid));
-        }
-        final var buffer = Unpooled.buffer();
-        try {
-            PlayerPrediction.TYPE.write(buffer, frame(Position3f.ZERO, false));
-            buffer.setByte(buffer.writerIndex() - 5, 128);
-            assertThrows(IllegalArgumentException.class, () -> PlayerPrediction.TYPE.read(buffer));
-        } finally {
-            buffer.release();
+                    Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, invalid, false));
         }
     }
 
@@ -71,10 +63,10 @@ class PlayerPredictionTest {
     void preservesIndependentPoseCollisionAndJumpEventsInStationaryFrames() {
         final var buffer = Unpooled.buffer();
         try {
-            for (int flags = 0; flags < 128; flags++) {
+            for (int flags = 0; flags < 256; flags++) {
                 for (float scale : new float[]{0F, 0.35F * 0.35F, 0.25F, 1F}) {
                     final var frame = new PlayerPrediction(42, Position3f.ZERO, Position3f.ZERO,
-                            new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 64) != 0, scale);
+                            new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 64) != 0, scale, (flags & 128) != 0);
                     PlayerPrediction.TYPE.write(buffer, frame);
                     assertEquals(frame, PlayerPrediction.TYPE.read(buffer));
                     buffer.clear();
@@ -89,16 +81,16 @@ class PlayerPredictionTest {
     void consumesTheNewestFrameOnceAndDiscardsAuthoritativePositionStaleness() {
         final var storage = new PlayerPredictionStorage();
         final var frame = new PlayerPrediction(42, new Position3f(0.5F, 101F, 0.5F), Position3f.ZERO,
-                PlayerPosture.STANDING, false, false, true, false, 1F);
+                PlayerPosture.STANDING, false, false, true, false, 1F, false);
         storage.record(frame);
         assertEquals(frame, storage.take());
         assertNull(storage.take());
-        final var misplaced = new PlayerPrediction(43, frame.position(), frame.motion(), frame.posture(), false, false, true, false, 1F);
+        final var misplaced = new PlayerPrediction(43, frame.position(), frame.motion(), frame.posture(), false, false, true, false, 1F, false);
         storage.record(misplaced);
         storage.discardPending();
         assertNull(storage.take());
-        final var next = new PlayerPrediction(44, frame.position(), frame.motion(), frame.posture(), false, false, false, false, 1F);
-        final var replacement = new PlayerPrediction(45, frame.position(), Position3f.ZERO, frame.posture(), false, false, false, false, 1F);
+        final var next = new PlayerPrediction(44, frame.position(), frame.motion(), frame.posture(), false, false, false, false, 1F, false);
+        final var replacement = new PlayerPrediction(45, frame.position(), Position3f.ZERO, frame.posture(), false, false, false, false, 1F, false);
         storage.record(next);
         storage.record(replacement);
         assertEquals(replacement, storage.take());
@@ -109,7 +101,7 @@ class PlayerPredictionTest {
         final var storage = new PlayerPredictionStorage();
         final var older = frame(Position3f.ZERO, false);
         final var newer = new PlayerPrediction(43, Position3f.ZERO, Position3f.ZERO,
-                PlayerPosture.STANDING, false, false, false, false, 1F);
+                PlayerPosture.STANDING, false, false, false, false, 1F, false);
         storage.record(older);
         storage.record(newer);
         storage.record(older);
@@ -122,16 +114,16 @@ class PlayerPredictionTest {
     void retainsFrameIdentityAfterDiscardAndResetsOnNewConnection() {
         final var storage = new PlayerPredictionStorage();
         final var frame = new PlayerPrediction(Long.MAX_VALUE, Position3f.ZERO, Position3f.ZERO,
-                PlayerPosture.STANDING, false, false, false, false, 1F);
+                PlayerPosture.STANDING, false, false, false, false, 1F, false);
         storage.record(frame);
         storage.discardPending();
         storage.record(frame);
         storage.record(new PlayerPrediction(0, Position3f.ZERO, Position3f.ZERO,
-                PlayerPosture.STANDING, false, false, false, false, 1F));
+                PlayerPosture.STANDING, false, false, false, false, 1F, false));
         assertNull(storage.take());
         final var reconnected = new PlayerPredictionStorage();
         final var first = new PlayerPrediction(0, Position3f.ZERO, Position3f.ZERO,
-                PlayerPosture.STANDING, false, false, false, false, 1F);
+                PlayerPosture.STANDING, false, false, false, false, 1F, false);
         reconnected.record(first);
         assertEquals(first, reconnected.take());
     }
@@ -142,7 +134,7 @@ class PlayerPredictionTest {
         assertEquals(-1, storage.clientFrame(0));
         for (int tick = 1; tick <= 513; tick++) {
             final var prediction = new PlayerPrediction(1000L + tick, Position3f.ZERO, Position3f.ZERO,
-                    PlayerPosture.STANDING, false, false, false, false, 1F);
+                    PlayerPosture.STANDING, false, false, false, false, 1F, false);
             storage.remember(tick, prediction);
             assertEquals(1000L + tick, storage.clientFrame(tick));
         }
@@ -236,21 +228,39 @@ class PlayerPredictionTest {
     @Test
     void emitsIndependentSwimmingAndCrawlingEdgesOncePerConnection() {
         final var storage = new PlayerPredictionStorage();
-        assertTrue(storage.postureTransitions(PlayerPosture.STANDING).isEmpty());
+        assertTrue(storage.postureTransitions(posture(PlayerPosture.STANDING, false)).isEmpty());
         final var swimming = new PlayerPosture(true, false, false);
         final var crawling = new PlayerPosture(false, true, false);
-        assertEquals(java.util.Set.of(StartSwimming), storage.postureTransitions(swimming));
-        assertTrue(storage.postureTransitions(swimming).isEmpty());
-        assertEquals(java.util.Set.of(StopSwimming, StartCrawling), storage.postureTransitions(crawling));
-        assertTrue(storage.postureTransitions(crawling).isEmpty());
+        assertEquals(java.util.Set.of(StartSwimming), storage.postureTransitions(posture(swimming, false)));
+        assertTrue(storage.postureTransitions(posture(swimming, false)).isEmpty());
+        assertEquals(java.util.Set.of(StopSwimming, StartCrawling), storage.postureTransitions(posture(crawling, false)));
+        assertTrue(storage.postureTransitions(posture(crawling, false)).isEmpty());
         assertEquals(crawling, storage.posture());
-        assertEquals(java.util.Set.of(StartSwimming, StopCrawling), storage.postureTransitions(swimming));
-        assertEquals(java.util.Set.of(StopSwimming), storage.postureTransitions(PlayerPosture.STANDING));
-        assertTrue(new PlayerPredictionStorage().postureTransitions(PlayerPosture.STANDING).isEmpty());
+        assertEquals(java.util.Set.of(StartSwimming, StopCrawling), storage.postureTransitions(posture(swimming, false)));
+        assertEquals(java.util.Set.of(StopSwimming), storage.postureTransitions(posture(PlayerPosture.STANDING, false)));
+        assertTrue(new PlayerPredictionStorage().postureTransitions(posture(PlayerPosture.STANDING, false)).isEmpty());
+    }
+
+    @Test
+    void comparesCrawlingEdgesWithTheServerCrawlingFlag() {
+        // BDS 1.26.66.1 sets CRAWLING when a block lands at a standing player's head. Native 1.26.60.5 then sends no
+        // StartCrawling, and it sends StopCrawling only when it stands up before the server clears the flag.
+        final var storage = new PlayerPredictionStorage();
+        final var crawling = new PlayerPosture(false, true, false);
+        assertTrue(storage.postureTransitions(posture(crawling, true)).isEmpty());
+        assertTrue(storage.postureTransitions(posture(PlayerPosture.STANDING, false)).isEmpty());
+        assertEquals(java.util.Set.of(StartCrawling), storage.postureTransitions(posture(crawling, false)));
+        assertEquals(java.util.Set.of(StopCrawling), storage.postureTransitions(posture(PlayerPosture.STANDING, false)));
+        assertEquals(java.util.Set.of(StopCrawling), storage.postureTransitions(posture(PlayerPosture.STANDING, true)));
+        assertTrue(storage.postureTransitions(posture(PlayerPosture.STANDING, true)).isEmpty());
+    }
+
+    private static PlayerPrediction posture(final PlayerPosture posture, final boolean serverCrawling) {
+        return new PlayerPrediction(42, Position3f.ZERO, Position3f.ZERO, posture, false, false, false, false, 1F, serverCrawling);
     }
 
     private static PlayerPrediction frame(final Position3f position, final boolean swimming) {
-        return new PlayerPrediction(42, position, new Position3f(0F, -0.022315647F, 0F), new PlayerPosture(swimming, false, false), false, false, false, false, 1F);
+        return new PlayerPrediction(42, position, new Position3f(0F, -0.022315647F, 0F), new PlayerPosture(swimming, false, false), false, false, false, false, 1F, false);
     }
 
 }

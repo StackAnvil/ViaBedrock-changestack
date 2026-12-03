@@ -43,7 +43,7 @@ class MovementEffectPacketsTest {
             final ChannelStorage channels = new ChannelStorage();
             final PlayerPredictionStorage predictions = new PlayerPredictionStorage();
             predictions.remember(91, new PlayerPrediction(42, Position3f.ZERO, Position3f.ZERO,
-                    PlayerPosture.STANDING, false, false, false, false, 1F));
+                    PlayerPosture.STANDING, false, false, false, false, 1F, false));
             if (supported) {
                 channels.addChannels(List.of(MovementEffect.CHANNEL));
             }

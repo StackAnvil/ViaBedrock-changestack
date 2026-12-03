@@ -83,7 +83,7 @@ final class LocalAttributeTimingPacketTest {
     }
 
     private static PlayerPrediction prediction(final long frame) {
-        return new PlayerPrediction(frame, Position3f.ZERO, Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, 1F);
+        return new PlayerPrediction(frame, Position3f.ZERO, Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, 1F, false);
     }
 
     private static final class Fixture {

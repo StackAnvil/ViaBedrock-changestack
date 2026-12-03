@@ -122,7 +122,7 @@ class CompletedFramePositionTest {
             final Position3f feet = new Position3f(0.0001F, 64F, -0.0001F);
             final Position3f velocity = new Position3f(0.00009F, -0.03125F, -0.00009F);
             fixture.accept(new PlayerPrediction(4, feet, velocity, PlayerPosture.STANDING,
-                    false, false, false, false, 1F));
+                    false, false, false, false, 1F, false));
             final Input input = fixture.tick();
             assertEquals(velocity, input.velocity());
             assertEquals(new Position3f(feet.x(), feet.y() + fixture.player.eyeOffset(), feet.z()), input.position());
@@ -373,7 +373,7 @@ class CompletedFramePositionTest {
 
     private static PlayerPrediction posture(final long frame, final PlayerPosture posture) {
         return new PlayerPrediction(frame, new Position3f(0.0001F, 64F, -0.0001F), Position3f.ZERO, posture,
-                false, false, false, false, 1F);
+                false, false, false, false, 1F, false);
     }
 
     @Test
@@ -909,7 +909,7 @@ class CompletedFramePositionTest {
 
     private static PlayerPrediction prediction(final long frame, final Position3f feet) {
         return new PlayerPrediction(frame, feet, new Position3f(0.03125F, -0.0625F, -0.03125F),
-                PlayerPosture.STANDING, false, false, false, false, 1F);
+                PlayerPosture.STANDING, false, false, false, false, 1F, false);
     }
 
     private record Input(Position3f position, Position3f velocity, long tick, Long vehicleId, Set<PlayerAuthInputData> flags) { }

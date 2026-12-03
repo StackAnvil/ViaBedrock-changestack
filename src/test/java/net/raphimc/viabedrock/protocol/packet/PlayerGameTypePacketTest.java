@@ -180,7 +180,7 @@ final class PlayerGameTypePacketTest {
     }
 
     private static PlayerPrediction prediction(final long frame) {
-        return new PlayerPrediction(frame, new Position3f(0, 0, 0), new Position3f(0, 0, 0), PlayerPosture.STANDING, false, false, false, false, 1F);
+        return new PlayerPrediction(frame, new Position3f(0, 0, 0), new Position3f(0, 0, 0), PlayerPosture.STANDING, false, false, false, false, 1F, false);
     }
 
     private static final class Fixture {

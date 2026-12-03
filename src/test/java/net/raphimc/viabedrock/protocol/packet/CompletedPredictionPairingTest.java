@@ -87,7 +87,7 @@ class CompletedPredictionPairingTest {
     }
 
     private static PlayerPrediction player(final long frame, final Position3f position) {
-        return new PlayerPrediction(frame, position, Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, 1F);
+        return new PlayerPrediction(frame, position, Position3f.ZERO, PlayerPosture.STANDING, false, false, false, false, 1F, false);
     }
 
     private static void set(final Object target, final String name, final Object value) throws ReflectiveOperationException {
