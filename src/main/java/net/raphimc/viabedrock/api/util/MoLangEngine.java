@@ -127,6 +127,40 @@ public final class MoLangEngine {
         boolean set(long key, Value value);
     }
 
+    /**
+     * Members stored at fixed slots, such as {@link MoLangSlots}. Compiled expressions resolve each member name to
+     * its slot once for every implementing class, then read and write the slot without boxing numbers.
+     */
+    public interface SlottedMembers extends ObjectValue {
+        /** The slot for a member name, or -1 to use the name. It must depend only on the name and the implementing class. */
+        int memberSlot(String name);
+
+        /** Whether reading the slot finds a member, as a non-null {@link #getProperty} would report. */
+        boolean has(int slot);
+
+        /** The member's {@link Value#getAsNumber()}, without boxing a number. */
+        float number(int slot);
+
+        /** The member's {@link Value#getAsBoolean()}, without boxing a number. */
+        boolean test(int slot);
+
+        /** The member, or {@code null} when {@link #has} is false. */
+        Value value(int slot);
+
+        /** Stores a member with the same rules as {@link #set(String, Value)}. */
+        boolean set(int slot, Value value);
+
+        /** Stores a number with the same rules as {@link #set(String, Value)} for its {@link NumberValue}. */
+        boolean set(int slot, float number);
+    }
+
+    /**
+     * An object whose members never change once read, such as a table of bound host functions. Compiled calls
+     * keep the function they read from it while the same object stays bound.
+     */
+    public interface StableMembers extends ObjectValue {
+    }
+
     /** Caller-owned compiled source. Evaluation state always belongs to the supplied scope. */
     public static final class CompiledExpressions {
 
@@ -214,8 +248,23 @@ public final class MoLangEngine {
         }
 
         public Value eval(final List<Expression> expressions, final float current) {
-            this.scope.current = ObjectProperty.property(NumberValue.of(current), false);
+            this.scope.current(current);
             return this.eval(expressions);
+        }
+
+        /** Evaluates like {@link #eval(List)} and converts the result to a number without boxing a numeric result. */
+        public float number(final List<Expression> expressions) {
+            if (this.isolated) {
+                this.scope.temp = null;
+                this.result.reset();
+            }
+            return this.runtime.evaluateNumber(this.scope, expressions, this.result);
+        }
+
+        /** Evaluates like {@link #eval(List, float)} and converts the result like {@link #number(List)}. */
+        public float number(final List<Expression> expressions, final float current) {
+            this.scope.current(current);
+            return this.number(expressions);
         }
 
     }
@@ -240,7 +289,10 @@ public final class MoLangEngine {
         // Most expressions never touch temporary variables, so the binding is created on first use.
         private ObjectProperty temp;
         private final ObjectProperty math;
+        // Channels pass their current value on every evaluation, but few expressions read it, so it is boxed on use.
         private ObjectProperty current;
+        private boolean hasCurrent;
+        private float currentNumber;
 
         private Layer(final Scope base, final Map<String, ObjectProperty> functions) {
             this.base = base;
@@ -252,9 +304,22 @@ public final class MoLangEngine {
 
         private ObjectProperty temp() {
             if (this.temp == null) {
-                this.temp = ObjectProperty.property(new MutableObjectBinding(), false);
+                this.temp = ObjectProperty.property(new Temporaries(), false);
             }
             return this.temp;
+        }
+
+        private void current(final float current) {
+            this.hasCurrent = true;
+            this.currentNumber = current;
+            this.current = null;
+        }
+
+        private ObjectProperty current() {
+            if (this.current == null && this.hasCurrent) {
+                this.current = ObjectProperty.property(NumberValue.of(this.currentNumber), false);
+            }
+            return this.current;
         }
 
         @Override
@@ -269,7 +334,7 @@ public final class MoLangEngine {
                 case FUNCTION -> this.functions.get(name);
                 case TEMP -> this.temp();
                 case MATH -> this.math;
-                case THIS -> this.current;
+                case THIS -> this.current();
                 default -> null;
             };
             final ObjectProperty property = local != null ? local : this.base.getProperty(name);
@@ -340,7 +405,7 @@ public final class MoLangEngine {
             } else if (name.equalsIgnoreCase("math")) {
                 return this.math;
             } else if (name.equalsIgnoreCase("this")) {
-                return this.current;
+                return this.current();
             }
             return null;
         }
@@ -359,8 +424,8 @@ public final class MoLangEngine {
             if (this.math != null) {
                 entries.put("math", this.math);
             }
-            if (this.current != null) {
-                entries.put("this", this.current);
+            if (this.current() != null) {
+                entries.put("this", this.current());
             }
             return entries;
         }
@@ -379,6 +444,76 @@ public final class MoLangEngine {
 
         @Override
         public boolean readOnly() {
+            return true;
+        }
+
+    }
+
+    /**
+     * Temporary variables in fixed slots. They keep {@link MutableObjectBinding}'s exact-name rules, and names
+     * beyond the registry's bound use its map.
+     */
+    static final class Temporaries extends MutableObjectBinding implements SlottedMembers {
+
+        private static final MoLangSlots.Registry<String> NAMES = new MoLangSlots.Registry<>(4096);
+        private final MoLangSlots slots = new MoLangSlots();
+
+        @Override
+        public ObjectProperty getProperty(final String name) {
+            final int slot = NAMES.find(name);
+            if (slot < 0) {
+                return super.getProperty(name);
+            }
+            final Value value = this.slots.value(slot);
+            return value == null ? null : ObjectProperty.property(value, false);
+        }
+
+        @Override
+        public boolean set(final String name, final Value value) {
+            final int slot = NAMES.index(name);
+            return slot < 0 ? super.set(name, value) : this.set(slot, value);
+        }
+
+        @Override
+        public int memberSlot(final String name) {
+            return NAMES.index(name);
+        }
+
+        @Override
+        public boolean has(final int slot) {
+            return this.slots.has(slot);
+        }
+
+        @Override
+        public float number(final int slot) {
+            return this.slots.number(slot);
+        }
+
+        @Override
+        public boolean test(final int slot) {
+            return this.slots.test(slot);
+        }
+
+        @Override
+        public Value value(final int slot) {
+            return this.slots.value(slot);
+        }
+
+        @Override
+        public boolean set(final int slot, final Value value) {
+            if (this.blocked()) {
+                return false;
+            }
+            this.slots.set(slot, value);
+            return true;
+        }
+
+        @Override
+        public boolean set(final int slot, final float number) {
+            if (this.blocked()) {
+                return false;
+            }
+            this.slots.set(slot, number);
             return true;
         }
 

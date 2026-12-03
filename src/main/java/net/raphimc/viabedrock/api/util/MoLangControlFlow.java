@@ -31,6 +31,7 @@ import org.redlance.mocha.runtime.value.StringValue;
 import org.redlance.mocha.runtime.value.Value;
 
 import java.io.IOException;
+import java.lang.invoke.MethodHandles;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -44,17 +45,17 @@ import java.util.function.BiConsumer;
 /** Compiles native Molang result slots and control flow into bounded host evaluation. */
 final class MoLangControlFlow {
 
-    private static final String READ = "\0viabedrock_read";
-    private static final String COALESCE = "\0viabedrock_coalesce";
+    static final String READ = "\0viabedrock_read";
+    static final String COALESCE = "\0viabedrock_coalesce";
     static final String EQUAL = "\0viabedrock_equal";
     static final String LOOP = "\0viabedrock_loop";
     static final String FOR_EACH = "\0viabedrock_for_each";
     static final String CONTINUE = "\0viabedrock_continue";
-    private static final String RETURN = "\0viabedrock_return";
-    private static final String BREAK = "\0viabedrock_break";
-    private static final String LOAD = "\0viabedrock_load";
-    private static final String STORE = "\0viabedrock_store";
-    private static final String EXECUTE_SCOPE = "\0viabedrock_scope";
+    static final String RETURN = "\0viabedrock_return";
+    static final String BREAK = "\0viabedrock_break";
+    static final String LOAD = "\0viabedrock_load";
+    static final String STORE = "\0viabedrock_store";
+    static final String EXECUTE_SCOPE = "\0viabedrock_scope";
     private static final Set<String> RANDOM_MATH = Set.of("random", "random_integer", "die_roll", "die_roll_integer");
     private static final ObjectValue CONSTANT_MATH = MoLangMath.extend((ObjectValue) MolangInterpreter.standard().scope().get("math"));
     private static final int LOOP_LIMIT = 16384;
@@ -69,7 +70,13 @@ final class MoLangControlFlow {
             return NumberValue.zero();
         }
     };
+    // The generated classes join this class's nest, so they reach the frame and result slot directly.
+    static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
+    private static final Arguments NO_ARGUMENTS = new Arguments(null, new Node[0], new Expression[0]);
     private int remaining = LOOP_LIMIT;
+    // Each evaluation reused one frame, unless a host function evaluates again inside it.
+    private Frame frame;
+    private int depth;
 
     MoLangControlFlow() {
     }
@@ -280,7 +287,7 @@ final class MoLangControlFlow {
                 throw FlowSignal.UNDEFINED;
             }
             final Value value = property.value();
-            result.reference(binding, name);
+            result.reference(binding, name, -1);
             return value;
         });
         bind.accept(STORE, (Function<Object>) (context, arguments) -> {
@@ -355,11 +362,18 @@ final class MoLangControlFlow {
         Value value = NumberValue.zero();
         try {
             if (expressions instanceof Lowered lowered) {
-                final Frame frame = new Frame(scope, this, result);
-                for (final Node node : lowered.compiled()) {
-                    value = node.eval(frame);
+                final Node[] nodes = lowered.compiled();
+                final Frame frame = this.enter(scope, result);
+                try {
+                    // Only the last statement's value is the result, so earlier statements skip boxing it.
+                    final int last = nodes.length - 1;
+                    for (int index = 0; index < last; index++) {
+                        nodes[index].run(frame);
+                    }
+                    return last < 0 ? value : nodes[last].eval(frame);
+                } finally {
+                    this.depth--;
                 }
-                return value;
             }
             final ExpressionInterpreter<Void> evaluator = new ExpressionInterpreter<>(null, scope);
             evaluator.warnOnReflectiveFunctionUsage(false);
@@ -375,6 +389,44 @@ final class MoLangControlFlow {
         }
     }
 
+    /** Runs one expression list like {@link #evaluate} and converts its value, without boxing a numeric result. */
+    float evaluateNumber(final Scope scope, final List<Expression> expressions, final Result result) {
+        if (!(expressions instanceof Lowered lowered)) {
+            return this.evaluate(scope, expressions, result).getAsNumber();
+        }
+        this.remaining = LOOP_LIMIT;
+        try {
+            final Node[] nodes = lowered.compiled();
+            final Frame frame = this.enter(scope, result);
+            try {
+                final int last = nodes.length - 1;
+                for (int index = 0; index < last; index++) {
+                    nodes[index].run(frame);
+                }
+                return last < 0 ? 0F : nodes[last].number(frame);
+            } finally {
+                this.depth--;
+            }
+        } catch (final FlowSignal signal) {
+            if (signal.kind == FlowKind.UNDEFINED || signal.kind == FlowKind.LIMIT) {
+                result.set(NumberValue.zero());
+            }
+            return signal.value.getAsNumber();
+        }
+    }
+
+    private Frame enter(final Scope scope, final Result result) {
+        if (this.depth++ == 0) {
+            final Frame frame = this.frame;
+            if (frame != null && frame.scope == scope && frame.result == result) {
+                frame.flag = null;
+                return frame;
+            }
+            return this.frame = new Frame(scope, this, result);
+        }
+        return new Frame(scope, this, result);
+    }
+
     private static Value requireProperty(final ObjectValue object, final String name) {
         final var property = object.getProperty(name);
         if (property == null) {
@@ -385,20 +437,241 @@ final class MoLangControlFlow {
 
     @SuppressWarnings("unchecked")
     private boolean iteration(final ExecutionContext<Object> context, final Value body) {
-        // Preserve the host budget across all nested loops and entity contexts.
-        if (this.remaining-- <= 0) {
-            throw FlowSignal.LIMIT;
-        }
+        this.iterate();
         try {
             ((Function<Object>) body).evaluate(context);
             return true;
         } catch (final FlowSignal signal) {
-            return switch (signal.kind) {
-                case BREAK -> false;
-                case CONTINUE -> true;
-                default -> throw signal;
-            };
+            return continues(signal);
         }
+    }
+
+    private void iterate() {
+        // Preserve the host budget across all nested loops and entity contexts.
+        if (this.remaining-- <= 0) {
+            throw FlowSignal.LIMIT;
+        }
+    }
+
+    /** Whether a loop continues after a body ended by a signal. Signals other than break and continue propagate. */
+    private static boolean continues(final FlowSignal signal) {
+        return switch (signal.kind) {
+            case BREAK -> false;
+            case CONTINUE -> true;
+            default -> throw signal;
+        };
+    }
+
+    // Operations shared by the closures and the generated classes. They are small, so the JIT inlines them into
+    // every compiled expression, and their member resolution is cached in the call site's MemberSlot.
+
+    private static Value root(final Frame frame, final int kind, final int slot, final String name) {
+        if (frame.layer == null) {
+            return frame.scope.get(name);
+        }
+        return kind == MoLangEngine.Layer.BASE ? frame.layer.lookupBase(slot, name) : frame.layer.lookup(kind, name);
+    }
+
+    private static Value index(final Value source, final float position) {
+        if (!(source instanceof ArrayValue list)) {
+            return Value.nil();
+        }
+        final Value[] items = list.values();
+        return items[Math.max(0, (int) position) % items.length];
+    }
+
+    private static boolean equal(final Value first, final Value second) {
+        return first != null && second != null && (first.isString() || second.isString()
+            ? first.isString() && second.isString() && first.getAsString().equals(second.getAsString())
+            : first.getAsNumber() == second.getAsNumber());
+    }
+
+    // Entry points of the generated classes for the result slot, flow signals and loops.
+
+    private static float loadNumber(final Frame frame, final float value) {
+        frame.result.number(value);
+        return value;
+    }
+
+    private static Value loadValue(final Frame frame, final Value value) {
+        frame.result.set(value);
+        return value;
+    }
+
+    private static Value resultValue(final Frame frame) {
+        return frame.result.value();
+    }
+
+    private static void resultTouch(final Frame frame) {
+        frame.result.touch();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Value conditional(final Frame frame, final Value value) {
+        return value instanceof Function<?> function ? Value.of(((Function<Object>) function).evaluate(frame)) : value;
+    }
+
+    private static boolean flagged(final Frame frame) {
+        return frame.flag != null;
+    }
+
+    private static void iterate(final Frame frame) {
+        frame.runtime.iterate();
+    }
+
+    private static void coalesced(final Frame frame, final FlowSignal signal) {
+        if (signal.kind != FlowKind.UNDEFINED) {
+            throw signal;
+        }
+        frame.result.set(NumberValue.zero());
+    }
+
+    private static FlowSignal returned(final Value value) {
+        return new FlowSignal(FlowKind.RETURN, value);
+    }
+
+    private static Value[] elements(final Value source) {
+        return source instanceof ArrayValue array ? array.values() : null;
+    }
+
+    private static void bindEach(final Value object, final String property, final Value value) {
+        if (object instanceof MutableObjectBinding binding) {
+            binding.set(property, value);
+        }
+    }
+
+    /** A member site for generated classes, which cannot name the private type. */
+    static Object memberSlot(final String name) {
+        return new MemberSlot(name);
+    }
+
+    /** A call site for generated classes, which cannot name the private type. */
+    static Object callSite(final String name) {
+        return new CallSite(name);
+    }
+
+    private static FlowSignal undefined(final Frame frame) {
+        frame.result.set(NumberValue.zero());
+        return FlowSignal.UNDEFINED;
+    }
+
+    /** A member read through a variable root, which keeps the member live in the result slot. */
+    private static Value read(final Frame frame, final Value object, final MemberSlot member) {
+        if (object instanceof MoLangEngine.SlottedMembers slotted) {
+            final int slot = member.slot(slotted);
+            if (slot >= 0) {
+                final Value value = slotted.value(slot);
+                if (value == null) {
+                    throw undefined(frame);
+                }
+                frame.result.reference(slotted, member.name, slot);
+                return value;
+            }
+        }
+        if (!(object instanceof ObjectValue binding)) {
+            throw undefined(frame);
+        }
+        final ObjectProperty found = binding instanceof MoLangEngine.KeyedMembers keyed
+            ? keyed.property(member.key(keyed)) : binding.getProperty(member.name);
+        if (found == null) {
+            throw undefined(frame);
+        }
+        final Value value = found.value();
+        frame.result.reference(binding, member.name, -1);
+        return value;
+    }
+
+    private static float readNumber(final Frame frame, final Value object, final MemberSlot member) {
+        if (object instanceof MoLangEngine.SlottedMembers slotted) {
+            final int slot = member.slot(slotted);
+            if (slot >= 0) {
+                if (!slotted.has(slot)) {
+                    throw undefined(frame);
+                }
+                frame.result.reference(slotted, member.name, slot);
+                return slotted.number(slot);
+            }
+        }
+        return read(frame, object, member).getAsNumber();
+    }
+
+    private static boolean readTest(final Frame frame, final Value object, final MemberSlot member) {
+        if (object instanceof MoLangEngine.SlottedMembers slotted) {
+            final int slot = member.slot(slotted);
+            if (slot >= 0) {
+                if (!slotted.has(slot)) {
+                    throw undefined(frame);
+                }
+                frame.result.reference(slotted, member.name, slot);
+                return slotted.test(slot);
+            }
+        }
+        return read(frame, object, member).getAsBoolean();
+    }
+
+    /** A member read outside the variable roots, which reads a missing member as nil. */
+    private static Value access(final Value object, final MemberSlot member) {
+        if (object instanceof MoLangEngine.SlottedMembers slotted) {
+            final int slot = member.slot(slotted);
+            if (slot >= 0) {
+                final Value value = slotted.value(slot);
+                return value == null ? Value.nil() : value;
+            }
+        }
+        if (object instanceof MoLangEngine.KeyedMembers keyed) {
+            final ObjectProperty found = keyed.property(member.key(keyed));
+            return found == null ? Value.nil() : found.value();
+        }
+        return object instanceof ObjectValue binding ? binding.get(member.name) : NumberValue.zero();
+    }
+
+    private static float accessNumber(final Value object, final MemberSlot member) {
+        if (object instanceof MoLangEngine.SlottedMembers slotted) {
+            final int slot = member.slot(slotted);
+            if (slot >= 0) {
+                return slotted.number(slot);
+            }
+        }
+        return access(object, member).getAsNumber();
+    }
+
+    /** Stores a member, converting a non-finite number to zero as native stores do. */
+    private static void store(final Value object, final MemberSlot member, final Value value) {
+        final Value stored = value instanceof NumberValue && !Float.isFinite(value.getAsNumber()) ? NumberValue.zero() : value;
+        if (object instanceof MoLangEngine.SlottedMembers slotted) {
+            final int slot = member.slot(slotted);
+            if (slot >= 0) {
+                slotted.set(slot, stored);
+                return;
+            }
+        }
+        if (object instanceof MoLangEngine.KeyedMembers keyed) {
+            keyed.set(member.key(keyed), stored);
+        } else if (object instanceof ObjectValue members) {
+            members.set(member.name, stored);
+        }
+    }
+
+    private static void storeNumber(final Value object, final MemberSlot member, final float value) {
+        final float stored = Float.isFinite(value) ? value : 0F;
+        if (object instanceof MoLangEngine.SlottedMembers slotted) {
+            final int slot = member.slot(slotted);
+            if (slot >= 0) {
+                slotted.set(slot, stored);
+                return;
+            }
+        }
+        store(object, member, NumberValue.of(stored));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Value invoke(final Frame frame, final Value callee, final Node[] values, final Expression[] sources) {
+        if (!(callee instanceof Function<?> target)) {
+            return Value.nil();
+        }
+        final Arguments arguments = values.length == 0 ? NO_ARGUMENTS : new Arguments(frame, values, sources);
+        final Value value = ((Function<Object>) target).evaluate(frame, arguments);
+        return value == null ? Value.nil() : value;
     }
 
     private static Node[] compileAll(final List<Expression> expressions) {
@@ -414,7 +687,7 @@ final class MoLangControlFlow {
     }
 
     @SuppressWarnings("unchecked")
-    private static Node compile(final Expression expression) {
+    static Node compile(final Expression expression) {
         return switch (expression) {
             case FloatExpression number -> new Constant(number.value());
             case StringExpression string -> {
@@ -424,23 +697,22 @@ final class MoLangControlFlow {
             case IdentifierExpression identifier -> {
                 final String name = identifier.name();
                 final int kind = MoLangEngine.Layer.kind(name);
-                if (kind == MoLangEngine.Layer.BASE) {
-                    final int slot = MoLangEngine.Layer.rootSlot(name);
-                    yield frame -> frame.layer != null ? frame.layer.lookupBase(slot, name) : frame.scope.get(name);
-                }
-                yield frame -> frame.layer != null ? frame.layer.lookup(kind, name) : frame.scope.get(name);
+                final int slot = kind == MoLangEngine.Layer.BASE ? MoLangEngine.Layer.rootSlot(name) : -1;
+                yield frame -> root(frame, kind, slot, name);
             }
             case AccessExpression access -> {
                 final Node object = compile(access.object());
-                final String property = access.property();
-                final MemberSlot slot = new MemberSlot(property);
-                yield frame -> {
-                    final Value value = object.eval(frame);
-                    if (value instanceof MoLangEngine.KeyedMembers keyed) {
-                        final ObjectProperty found = keyed.property(slot.key(keyed));
-                        return found == null ? Value.nil() : found.value();
+                final MemberSlot slot = new MemberSlot(access.property());
+                yield new Node() {
+                    @Override
+                    public Value eval(final Frame frame) {
+                        return access(object.eval(frame), slot);
                     }
-                    return value instanceof ObjectValue binding ? binding.get(property) : NumberValue.zero();
+
+                    @Override
+                    public float number(final Frame frame) {
+                        return accessNumber(object.eval(frame), slot);
+                    }
                 };
             }
             case ArrayAccessExpression array -> {
@@ -448,12 +720,7 @@ final class MoLangControlFlow {
                 final Node index = compile(array.index());
                 yield frame -> {
                     final Value source = values.eval(frame);
-                    final float position = index.number(frame);
-                    if (!(source instanceof ArrayValue list)) {
-                        return Value.nil();
-                    }
-                    final Value[] items = list.values();
-                    return items[Math.max(0, (int) position) % items.length];
+                    return index(source, index.number(frame));
                 };
             }
             case UnaryExpression unary -> {
@@ -501,7 +768,7 @@ final class MoLangControlFlow {
                 final Function<Object> block = (context, _) -> {
                     for (int index = 0; index < statements.length; index++) {
                         if (context instanceof Frame frame) {
-                            statements[index].eval(frame);
+                            statements[index].run(frame);
                         } else {
                             context.eval(sources.get(index));
                         }
@@ -586,13 +853,7 @@ final class MoLangControlFlow {
                     return divisor == 0F ? 0F : dividend / divisor;
                 }
             };
-            case CONDITIONAL -> frame -> {
-                if (!left.test(frame)) {
-                    return NumberValue.zero();
-                }
-                final Value value = right.eval(frame);
-                return value instanceof Function<?> function ? Value.of(((Function<Object>) function).evaluate(frame)) : value;
-            };
+            case CONDITIONAL -> frame -> left.test(frame) ? conditional(frame, right.eval(frame)) : NumberValue.zero();
             case ASSIGN -> {
                 if (!(binary.left() instanceof AccessExpression access)) {
                     yield right;
@@ -643,17 +904,17 @@ final class MoLangControlFlow {
                 return control;
             }
         }
-        final Node function = compile(call.function());
         final Node[] values = compileAll(arguments);
         final Expression[] sources = arguments.toArray(Expression[]::new);
-        final Node generic = frame -> {
-            final Value callee = function.eval(frame);
-            if (!(callee instanceof Function<?> target)) {
-                return Value.nil();
-            }
-            final Value value = ((Function<Object>) target).evaluate(frame, new Arguments(frame, values, sources));
-            return value == null ? Value.nil() : value;
-        };
+        final Node generic;
+        if (call.function() instanceof AccessExpression member) {
+            final Node object = compile(member.object());
+            final CallSite site = new CallSite(member.property());
+            generic = frame -> invoke(frame, site.callee(object.eval(frame)), values, sources);
+        } else {
+            final Node function = compile(call.function());
+            generic = frame -> invoke(frame, function.eval(frame), values, sources);
+        }
         if (math(call.function()) && call.function() instanceof AccessExpression access && MoLangMath.numeric(access.property())) {
             return new MathCall(compile(access.object()), access.property(), values, generic);
         }
@@ -692,22 +953,37 @@ final class MoLangControlFlow {
                 }
                 final Node object = compile(arguments.get(0));
                 final Node property = compile(arguments.get(1));
-                final MemberSlot slot = arguments.get(1) instanceof StringExpression constant ? new MemberSlot(constant.value()) : null;
+                if (arguments.get(1) instanceof StringExpression constant) {
+                    final MemberSlot member = new MemberSlot(constant.value());
+                    return new Node() {
+                        @Override
+                        public Value eval(final Frame frame) {
+                            return read(frame, object.eval(frame), member);
+                        }
+
+                        @Override
+                        public float number(final Frame frame) {
+                            return readNumber(frame, object.eval(frame), member);
+                        }
+
+                        @Override
+                        public boolean test(final Frame frame) {
+                            return readTest(frame, object.eval(frame), member);
+                        }
+                    };
+                }
                 return frame -> {
                     final Value source = object.eval(frame);
-                    final String key = slot != null ? slot.name : property.eval(frame).getAsString();
+                    final String key = property.eval(frame).getAsString();
                     if (!(source instanceof ObjectValue binding)) {
-                        frame.result.set(NumberValue.zero());
-                        throw FlowSignal.UNDEFINED;
+                        throw undefined(frame);
                     }
-                    final var found = slot != null && binding instanceof MoLangEngine.KeyedMembers keyed
-                        ? keyed.property(slot.key(keyed)) : binding.getProperty(key);
+                    final var found = binding.getProperty(key);
                     if (found == null) {
-                        frame.result.set(NumberValue.zero());
-                        throw FlowSignal.UNDEFINED;
+                        throw undefined(frame);
                     }
                     final Value value = found.value();
-                    frame.result.reference(binding, key);
+                    frame.result.reference(binding, key, -1);
                     return value;
                 };
             }
@@ -716,26 +992,27 @@ final class MoLangControlFlow {
                     return null;
                 }
                 final Node object = compile(target.object());
-                final String property = target.property();
-                final MemberSlot slot = new MemberSlot(property);
+                final MemberSlot slot = new MemberSlot(target.property());
                 final Node value = compile(arguments.get(1));
                 final boolean number = value.numeric();
-                return frame -> {
-                    final Value stored;
-                    if (number) {
-                        final float evaluated = value.number(frame);
-                        stored = Float.isFinite(evaluated) ? NumberValue.of(evaluated) : NumberValue.zero();
-                    } else {
-                        final Value evaluated = value.eval(frame);
-                        stored = evaluated instanceof NumberValue && !Float.isFinite(evaluated.getAsNumber()) ? NumberValue.zero() : evaluated;
+                return new Node() {
+                    @Override
+                    public Value eval(final Frame frame) {
+                        this.run(frame);
+                        return frame.result.value();
                     }
-                    final Value binding = object.eval(frame);
-                    if (binding instanceof MoLangEngine.KeyedMembers keyed) {
-                        keyed.set(slot.key(keyed), stored);
-                    } else if (binding instanceof ObjectValue members) {
-                        members.set(property, stored);
+
+                    @Override
+                    public void run(final Frame frame) {
+                        if (number) {
+                            final float evaluated = value.number(frame);
+                            storeNumber(object.eval(frame), slot, evaluated);
+                        } else {
+                            final Value evaluated = value.eval(frame);
+                            store(object.eval(frame), slot, evaluated);
+                        }
+                        frame.result.touch();
                     }
-                    return frame.result.value();
                 };
             }
             case EXECUTE_SCOPE -> {
@@ -755,10 +1032,7 @@ final class MoLangControlFlow {
                     try {
                         return left.eval(frame);
                     } catch (final FlowSignal signal) {
-                        if (signal.kind != FlowKind.UNDEFINED) {
-                            throw signal;
-                        }
-                        frame.result.set(NumberValue.zero());
+                        coalesced(frame, signal);
                         return right.eval(frame);
                     }
                 };
@@ -788,16 +1062,25 @@ final class MoLangControlFlow {
                 }
                 final Node times = compile(arguments.get(0));
                 final Node body = compile(arguments.get(1));
-                return frame -> {
-                    float remaining = times.number(frame);
-                    final Value block = body.eval(frame);
-                    while (remaining > 0F) {
-                        if (!frame.runtime.iteration(frame, block)) {
-                            break;
-                        }
-                        remaining -= 1F;
+                return new Node() {
+                    @Override
+                    public Value eval(final Frame frame) {
+                        this.run(frame);
+                        return frame.result.value();
                     }
-                    return frame.result.value();
+
+                    @Override
+                    public void run(final Frame frame) {
+                        float remaining = times.number(frame);
+                        final Value block = body.eval(frame);
+                        while (remaining > 0F) {
+                            if (!frame.runtime.iteration(frame, block)) {
+                                break;
+                            }
+                            remaining -= 1F;
+                        }
+                        frame.result.touch();
+                    }
                 };
             }
             case FOR_EACH -> {
@@ -809,13 +1092,11 @@ final class MoLangControlFlow {
                 final Node source = compile(arguments.get(1));
                 final Node body = compile(arguments.get(2));
                 return frame -> {
-                    final Value values = source.eval(frame);
+                    final Value[] values = elements(source.eval(frame));
                     final Value block = body.eval(frame);
-                    if (values instanceof ArrayValue array) {
-                        for (final Value value : array.values()) {
-                            if (object.eval(frame) instanceof MutableObjectBinding binding) {
-                                binding.set(property, value);
-                            }
+                    if (values != null) {
+                        for (final Value value : values) {
+                            bindEach(object.eval(frame), property, value);
                             if (!frame.runtime.iteration(frame, block)) {
                                 break;
                             }
@@ -838,10 +1119,7 @@ final class MoLangControlFlow {
                             return left.number(frame) == right.number(frame) ? 1F : 0F;
                         }
                         final Value first = left.eval(frame);
-                        final Value second = right.eval(frame);
-                        return first != null && second != null && (first.isString() || second.isString()
-                            ? first.isString() && second.isString() && first.getAsString().equals(second.getAsString())
-                            : first.getAsNumber() == second.getAsNumber()) ? 1F : 0F;
+                        return equal(first, right.eval(frame)) ? 1F : 0F;
                     }
                 };
             }
@@ -861,9 +1139,21 @@ final class MoLangControlFlow {
 
         private final List<Expression> expressions;
         private volatile Node[] compiled;
+        // Counted without synchronization: a lost count only delays generation, and a repeat is harmless.
+        private int evaluations;
+        private boolean submitted;
 
         private Lowered(final List<Expression> expressions) {
             this.expressions = List.copyOf(expressions);
+        }
+
+        List<Expression> expressions() {
+            return this.expressions;
+        }
+
+        /** Replaces the closures with a generated class once the list has run often enough. */
+        void install(final Node generated) {
+            this.compiled = new Node[]{generated};
         }
 
         @Override
@@ -882,6 +1172,10 @@ final class MoLangControlFlow {
                 nodes = compileAll(this.expressions);
                 this.compiled = nodes;
             }
+            if (!this.submitted && ++this.evaluations >= MoLangBytecode.THRESHOLD) {
+                this.submitted = true;
+                MoLangBytecode.submit(this);
+            }
             return nodes;
         }
 
@@ -892,7 +1186,7 @@ final class MoLangControlFlow {
      * nothing. {@link #number} and {@link #test} always equal converting {@link #eval}, with the same side effects.
      */
     @FunctionalInterface
-    private interface Node {
+    interface Node {
         Value eval(Frame frame);
 
         default float number(final Frame frame) {
@@ -901,6 +1195,11 @@ final class MoLangControlFlow {
 
         default boolean test(final Frame frame) {
             return this.eval(frame).getAsBoolean();
+        }
+
+        /** Evaluates for side effects only, as a statement whose value nobody reads. */
+        default void run(final Frame frame) {
+            this.eval(frame);
         }
 
         /** Whether {@link #eval} always answers a number, so a float can stand for its value. */
@@ -921,6 +1220,11 @@ final class MoLangControlFlow {
         @Override
         public boolean test(final Frame frame) {
             return this.number(frame) != 0F;
+        }
+
+        @Override
+        public void run(final Frame frame) {
+            this.number(frame);
         }
 
         @Override
@@ -1092,6 +1396,7 @@ final class MoLangControlFlow {
         // A property read keeps its reference, so a later store sees the property's current value.
         private ObjectValue referenceObject;
         private String referenceName;
+        private int referenceSlot;
 
         private void set(final Value value) {
             this.value = value;
@@ -1104,13 +1409,38 @@ final class MoLangControlFlow {
             this.referenceObject = null;
         }
 
-        private void reference(final ObjectValue object, final String name) {
-            this.referenceObject = object;
-            this.referenceName = name;
+        /** Keeps a member live. A slot of -1 reads it by name again. */
+        private void reference(final ObjectValue object, final String name, final int slot) {
+            // Scripts read the same member repeatedly, so an unchanged reference skips the stores and their GC barriers.
+            if (this.referenceObject != object || this.referenceName != name) {
+                this.referenceObject = object;
+                this.referenceName = name;
+            }
+            this.referenceSlot = slot;
+        }
+
+        /** Checks that a referenced member still exists, as reading {@link #value} would, without boxing a number. */
+        private void touch() {
+            if (this.referenceObject != null) {
+                if (this.referenceSlot >= 0 && this.referenceObject instanceof MoLangEngine.SlottedMembers slotted) {
+                    if (!slotted.has(this.referenceSlot)) {
+                        throw FlowSignal.UNDEFINED;
+                    }
+                } else {
+                    requireProperty(this.referenceObject, this.referenceName);
+                }
+            }
         }
 
         private Value value() {
             if (this.referenceObject != null) {
+                if (this.referenceSlot >= 0 && this.referenceObject instanceof MoLangEngine.SlottedMembers slotted) {
+                    final Value value = slotted.value(this.referenceSlot);
+                    if (value == null) {
+                        throw FlowSignal.UNDEFINED;
+                    }
+                    return value;
+                }
                 return requireProperty(this.referenceObject, this.referenceName);
             }
             if (this.value == null) {
@@ -1146,11 +1476,15 @@ final class MoLangControlFlow {
 
     }
 
-    /** A member name with its key, derived once for each implementing class of {@link MoLangEngine.KeyedMembers}. */
+    /**
+     * A member name with its key and slot, derived once for each implementing class of
+     * {@link MoLangEngine.KeyedMembers} and {@link MoLangEngine.SlottedMembers}.
+     */
     private static final class MemberSlot {
 
         private final String name;
         private MemberKey cached;
+        private MemberIndex indexed;
 
         private MemberSlot(final String name) {
             this.name = name;
@@ -1166,9 +1500,53 @@ final class MoLangControlFlow {
             return key;
         }
 
+        private int slot(final MoLangEngine.SlottedMembers members) {
+            final MemberIndex known = this.indexed;
+            if (known != null && known.type == members.getClass()) {
+                return known.slot;
+            }
+            final int slot = members.memberSlot(this.name);
+            this.indexed = new MemberIndex(members.getClass(), slot);
+            return slot;
+        }
+
     }
 
     private record MemberKey(Class<?> type, long key) {
+    }
+
+    private record MemberIndex(Class<?> type, int slot) {
+    }
+
+    /**
+     * The callee of a member call. A {@link MoLangEngine.StableMembers} object always answers the same member,
+     * so the callee is kept while the same object is bound.
+     */
+    private static final class CallSite {
+
+        private final MemberSlot member;
+        private BoundCallee bound;
+
+        private CallSite(final String name) {
+            this.member = new MemberSlot(name);
+        }
+
+        private Value callee(final Value object) {
+            if (!(object instanceof MoLangEngine.StableMembers)) {
+                return access(object, this.member);
+            }
+            final BoundCallee known = this.bound;
+            if (known != null && known.object == object) {
+                return known.callee;
+            }
+            final Value callee = access(object, this.member);
+            this.bound = new BoundCallee(object, callee);
+            return callee;
+        }
+
+    }
+
+    private record BoundCallee(Value object, Value callee) {
     }
 
 }

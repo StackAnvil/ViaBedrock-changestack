@@ -10,6 +10,7 @@ import org.redlance.mocha.runtime.value.Function;
 import org.redlance.mocha.runtime.value.NumberValue;
 import org.redlance.mocha.runtime.value.ObjectProperty;
 import org.redlance.mocha.runtime.value.ObjectValue;
+import org.redlance.mocha.runtime.value.Value;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -65,6 +66,16 @@ public final class MoLangMath {
     /** Whether a math function name has a float form, before any binding resolves it. */
     static boolean numeric(final String name) {
         return NUMERIC.containsKey(name.toLowerCase(Locale.ROOT));
+    }
+
+    /** The float form of a library function, or {@code null}. It applies only when the math object is {@link #extended}. */
+    static Numeric function(final String name) {
+        return NUMERIC.get(name.toLowerCase(Locale.ROOT));
+    }
+
+    /** Whether a math object is this library's extension, whose functions have float forms. */
+    static boolean extended(final Value math) {
+        return math instanceof Extended;
     }
 
     /** The float form of a math function as this binding resolves it, or null when the binding is not this extension. */
