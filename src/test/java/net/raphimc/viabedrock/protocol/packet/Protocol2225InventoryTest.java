@@ -16,8 +16,10 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
@@ -78,6 +80,24 @@ class Protocol2225InventoryTest {
             assertThrows(IllegalStateException.class,
                     () -> container.handleClick(1, (short) -999, (byte) 2, ContainerInput.QUICK_CRAFT));
             assertEquals(List.of("drag:0", "request", "drag:1"), fixture.events);
+        }
+    }
+
+    @Test
+    void takingFromTheHotbarNamesTheHotbarContainerLikeNative() {
+        try (var fixture = new Fixture()) {
+            fixture.inventory.getHudContainer().setItem(0, BedrockItem.empty());
+            final var inventory = fixture.inventory.getInventoryContainer();
+            // Hotbar slot 1: the selected slot 0 would also send held-item updates.
+            inventory.setItem(1, Fixture.item(1, 4));
+            assertTrue(inventory.handleClick(1, (short) 37, (byte) 0, ContainerInput.PICKUP));
+            final var hotbarTake = (ItemStackRequestAction.TakeAction) fixture.requestsSent.getLast().actions().getFirst();
+            assertEquals(ContainerEnumName.HotbarContainer, hotbarTake.source().container().name());
+            assertEquals(1, hotbarTake.source().slot());
+            fixture.requests.removeRequest(fixture.requestsSent.getLast().requestId());
+            assertTrue(inventory.handleClick(1, (short) 38, (byte) 0, ContainerInput.PICKUP));
+            final var hotbarPlace = (ItemStackRequestAction.PlaceAction) fixture.requestsSent.getLast().actions().getFirst();
+            assertEquals(ContainerEnumName.CombinedHotbarAndInventoryContainer, hotbarPlace.destination().container().name());
         }
     }
 
@@ -150,6 +170,7 @@ class Protocol2225InventoryTest {
         private final InventoryRequestTracker requests = new InventoryRequestTracker(this.user);
         private final List<String> events = new ArrayList<>();
         private final List<byte[]> sent = new ArrayList<>();
+        private final List<ItemStackRequestInfo> requestsSent = new ArrayList<>();
         private final MockedStatic<PacketWrapper> wrappers = mockStatic(PacketWrapper.class);
         private final MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class);
         private boolean failRequest;
@@ -196,6 +217,7 @@ class Protocol2225InventoryTest {
             this.packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(this.user), any(ItemStackRequestInfo[].class)))
                     .thenAnswer(invocation -> {
                         invocation.callRealMethod();
+                        this.requestsSent.addAll(List.of(invocation.getArgument(1, ItemStackRequestInfo[].class)));
                         this.events.add("request");
                         if (this.failRequest) {
                             throw new IllegalStateException();

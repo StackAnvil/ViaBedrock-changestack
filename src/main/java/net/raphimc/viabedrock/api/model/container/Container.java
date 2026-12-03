@@ -387,7 +387,7 @@ public abstract class Container {
 
         return new ItemStackRequestAction.TakeAction(
                 amountToTake,
-                container.requestSlotInfo(bedrockSlot, item.netId()),
+                container.takeSlotInfo(bedrockSlot, item.netId()),
                 cursor.requestSlotInfo(0, cursorItem.isEmpty() ? 0 : cursorItem.netId()));
     }
 
@@ -830,9 +830,12 @@ public abstract class Container {
                 final var source = transfer.source.container().getItem(transfer.source.bedrockSlot());
                 final var target = transfer.destination.container().getItem(transfer.destination.bedrockSlot());
                 final int id = requests.nextRequestId();
-                final var from = transfer.source.container().requestSlotInfo(transfer.source.bedrockSlot(), source.netId());
+                final boolean take = transfer.destination.equals(cursorSlot);
+                final var from = take
+                        ? transfer.source.container().takeSlotInfo(transfer.source.bedrockSlot(), source.netId())
+                        : transfer.source.container().requestSlotInfo(transfer.source.bedrockSlot(), source.netId());
                 final var to = transfer.destination.container().requestSlotInfo(transfer.destination.bedrockSlot(), target.isEmpty() ? 0 : target.netId());
-                final ItemStackRequestAction action = transfer.destination.equals(cursorSlot)
+                final ItemStackRequestAction action = take
                         ? new ItemStackRequestAction.TakeAction(transfer.count, from, to)
                         : new ItemStackRequestAction.PlaceAction(transfer.count, from, to);
                 final var remaining = this.itemAfterRemovingAmount(source, transfer.count);
@@ -1028,7 +1031,7 @@ public abstract class Container {
             clickContext.snapshot(container);
             actions.add(new ItemStackRequestAction.TakeAction(
                     amount,
-                    container.requestSlotInfo(slot, item.netId()),
+                    container.takeSlotInfo(slot, item.netId()),
                     cursorContainer.requestSlotInfo(0, cursor.netId())));
             container.setItem(slot, this.itemAfterRemovingAmount(item, amount));
             final BedrockItem collected = cursor.copy();
@@ -1462,6 +1465,11 @@ public abstract class Container {
 
     public FullContainerName getFullContainerName(final int slot) {
         return new FullContainerName(ContainerEnumName.LevelEntityContainer, null);
+    }
+
+    /** Name the source of a take onto the cursor; the player inventory names hotbar slots differently there. */
+    public ItemStackRequestSlotInfo takeSlotInfo(final int slot, final int stackNetworkId) {
+        return this.requestSlotInfo(slot, stackNetworkId);
     }
 
     public ItemStackRequestSlotInfo requestSlotInfo(final int slot, final int stackNetworkId) {

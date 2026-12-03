@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessi
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
@@ -88,6 +89,19 @@ public class InventoryContainer extends Container {
     @Override
     public FullContainerName getFullContainerName(final int slot) {
         return new FullContainerName(ContainerEnumName.CombinedHotbarAndInventoryContainer, null);
+    }
+
+    /**
+     * Native journals name a hotbar slot {@code HotbarContainer} when they take from it onto the cursor, and
+     * {@code CombinedHotbarAndInventoryContainer} when they place into it.
+     */
+    @Override
+    public ItemStackRequestSlotInfo takeSlotInfo(final int slot, final int stackNetworkId) {
+        if (slot >= 0 && slot < 9) {
+            return new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.HotbarContainer, null),
+                    (byte) this.requestSlot(slot), stackNetworkId);
+        }
+        return super.takeSlotInfo(slot, stackNetworkId);
     }
 
     @Override
