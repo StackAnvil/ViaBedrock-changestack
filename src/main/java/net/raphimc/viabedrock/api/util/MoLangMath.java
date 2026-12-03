@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.api.util;
 
+import org.redlance.mocha.runtime.standard.MochaMath;
 import org.redlance.mocha.runtime.value.Function;
 import org.redlance.mocha.runtime.value.NumberValue;
 import org.redlance.mocha.runtime.value.ObjectProperty;
@@ -23,37 +24,75 @@ public final class MoLangMath {
 
     private static final float PI = (float) Math.PI;
     private static final float TAU = 2F * PI;
+    /**
+     * The library's pure float functions under the names its math binding registers. The library binds them through
+     * reflection, so the extension defines them over the same methods.
+     */
+    private static final Map<String, Numeric> LIBRARY = Map.ofEntries(
+            Map.entry("abs", new Numeric(1, (value, _, _) -> Math.abs(value))),
+            Map.entry("acos", new Numeric(1, (value, _, _) -> MochaMath.acos(value))),
+            Map.entry("asin", new Numeric(1, (value, _, _) -> MochaMath.asin(value))),
+            Map.entry("atan", new Numeric(1, (value, _, _) -> MochaMath.atan(value))),
+            Map.entry("atan2", new Numeric(2, (y, x, _) -> MochaMath.atan2(y, x))),
+            Map.entry("ceil", new Numeric(1, (value, _, _) -> MochaMath.ceil(value))),
+            Map.entry("copy_sign", new Numeric(2, (magnitude, sign, _) -> MochaMath.copySign(magnitude, sign))),
+            Map.entry("cos", new Numeric(1, (value, _, _) -> MochaMath.cos(value))),
+            Map.entry("exp", new Numeric(1, (value, _, _) -> MochaMath.exp(value))),
+            Map.entry("floor", new Numeric(1, (value, _, _) -> MochaMath.floor(value))),
+            Map.entry("hermite_blend", new Numeric(1, (value, _, _) -> MochaMath.hermiteBlend(value))),
+            Map.entry("lerp", new Numeric(3, MochaMath::lerp)),
+            Map.entry("ln", new Numeric(1, (value, _, _) -> MochaMath.log(value))),
+            Map.entry("max", new Numeric(2, (first, second, _) -> Math.max(first, second))),
+            Map.entry("min", new Numeric(2, (first, second, _) -> Math.min(first, second))),
+            Map.entry("mod", new Numeric(2, (value, divisor, _) -> MochaMath.mod(value, divisor))),
+            Map.entry("pow", new Numeric(2, (base, exponent, _) -> MochaMath.pow(base, exponent))),
+            Map.entry("round", new Numeric(1, (value, _, _) -> MochaMath.round(value))),
+            Map.entry("sin", new Numeric(1, (value, _, _) -> MochaMath.sin(value))),
+            Map.entry("sqrt", new Numeric(1, (value, _, _) -> MochaMath.sqrt(value))),
+            Map.entry("trunc", new Numeric(1, (value, _, _) -> MochaMath.trunc(value))),
+            Map.entry("d2r", new Numeric(1, (value, _, _) -> MochaMath.d2r(value))),
+            Map.entry("r2d", new Numeric(1, (value, _, _) -> MochaMath.r2d(value))));
+    private static final Map<String, Numeric> NUMERIC = numeric();
     private static final Map<String, ObjectProperty> FUNCTIONS = functions();
 
     private MoLangMath() {
     }
 
     public static ObjectValue extend(final ObjectValue standard) {
-        return name -> {
-            final ObjectProperty property = FUNCTIONS.get(name.toLowerCase(Locale.ROOT));
-            return property == null ? standard.getProperty(name) : property;
-        };
+        return new Extended(standard);
+    }
+
+    /** Whether a math function name has a float form, before any binding resolves it. */
+    static boolean numeric(final String name) {
+        return NUMERIC.containsKey(name.toLowerCase(Locale.ROOT));
+    }
+
+    /** The float form of a math function as this binding resolves it, or null when the binding is not this extension. */
+    static Numeric numeric(final ObjectValue math, final String name) {
+        return math instanceof Extended ? NUMERIC.get(name.toLowerCase(Locale.ROOT)) : null;
+    }
+
+    private static Map<String, Numeric> numeric() {
+        final Map<String, Numeric> functions = new HashMap<>(LIBRARY);
+        functions.put("min_angle", new Numeric(1, (angle, _, _) -> minAngle(angle)));
+        functions.put("lerprotate", new Numeric(3, MoLangMath::lerpRotate));
+        // Native 1.26.60.5 results that differ from the library, measured with BDS 1.26.66.1 behavior pack probes.
+        functions.put("sign", new Numeric(1, (value, _, _) -> sign(value)));
+        functions.put("clamp", new Numeric(3, MoLangMath::clamp));
+        for (final Operation operation : Operation.values()) {
+            functions.put(operation.name().toLowerCase(Locale.ROOT), new Numeric(3, operation::evaluate));
+        }
+        return Map.copyOf(functions);
     }
 
     private static Map<String, ObjectProperty> functions() {
         final Map<String, ObjectProperty> functions = new HashMap<>();
-        functions.put("min_angle", ObjectProperty.property((Function<Object>) (_, arguments) ->
-                NumberValue.of(minAngle(arguments.next().eval().getAsNumber())), true));
-        functions.put("lerprotate", ObjectProperty.property((Function<Object>) (_, arguments) -> {
-            final float start = arguments.next().eval().getAsNumber();
-            final float end = arguments.next().eval().getAsNumber();
-            final float progress = arguments.next().eval().getAsNumber();
-            return NumberValue.of(lerpRotate(start, end, progress));
-        }, true));
-        // Native 1.26.60.5 results that differ from the library, measured with BDS 1.26.66.1 behavior pack probes.
-        functions.put("sign", ObjectProperty.property((Function<Object>) (_, arguments) ->
-                NumberValue.of(sign(arguments.next().eval().getAsNumber())), true));
-        functions.put("clamp", ObjectProperty.property((Function<Object>) (_, arguments) -> {
-            final float value = arguments.next().eval().getAsNumber();
-            final float min = arguments.next().eval().getAsNumber();
-            final float max = arguments.next().eval().getAsNumber();
-            return NumberValue.of(clamp(value, min, max));
-        }, true));
+        NUMERIC.forEach((name, numeric) -> functions.put(name, ObjectProperty.property((Function<Object>) (_, arguments) -> {
+            final float first = numeric.arity() > 0 ? arguments.next().eval().getAsNumber() : 0F;
+            final float second = numeric.arity() > 1 ? arguments.next().eval().getAsNumber() : 0F;
+            final float third = numeric.arity() > 2 ? arguments.next().eval().getAsNumber() : 0F;
+            return NumberValue.of(numeric.body().apply(first, second, third));
+        }, true)));
         functions.put("die_roll", ObjectProperty.property((Function<Object>) (_, arguments) -> {
             final float count = arguments.next().eval().getAsNumber();
             final float low = arguments.next().eval().getAsNumber();
@@ -72,18 +111,6 @@ public final class MoLangMath {
             return NumberValue.of(randomInteger(low, high,
                     ThreadLocalRandom.current().nextLong((long) Math.floor(low), (long) Math.ceil(high) + 1L)));
         }, false));
-        for (final Operation operation : Operation.values()) {
-            final Function<Object> function =
-                    (_, arguments) -> {
-                        final float start = arguments.next().eval().getAsNumber();
-                        final float end = arguments.next().eval().getAsNumber();
-                        final float progress = arguments.next().eval().getAsNumber();
-                        return NumberValue.of(operation.evaluate(start, end, progress));
-                    };
-            functions.put(
-                    operation.name().toLowerCase(Locale.ROOT),
-                    ObjectProperty.property(function, true));
-        }
         return Map.copyOf(functions);
     }
 
@@ -289,6 +316,23 @@ public final class MoLangMath {
 
     private static float elasticSine(final float phase) {
         return sine((phase - .075F) * TAU / .3F);
+    }
+
+    /** A pure math function over floats. Absent arguments read as zero and extra arguments are not evaluated. */
+    record Numeric(int arity, Body body) {
+    }
+
+    @FunctionalInterface
+    interface Body {
+        float apply(float first, float second, float third);
+    }
+
+    private record Extended(ObjectValue standard) implements ObjectValue {
+        @Override
+        public ObjectProperty getProperty(final String name) {
+            final ObjectProperty property = FUNCTIONS.get(name.toLowerCase(Locale.ROOT));
+            return property == null ? this.standard.getProperty(name) : property;
+        }
     }
 
 }

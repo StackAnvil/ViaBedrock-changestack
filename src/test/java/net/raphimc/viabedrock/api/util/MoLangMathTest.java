@@ -11,7 +11,10 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.redlance.mocha.parser.ast.Expression;
 import org.redlance.mocha.runtime.MolangInterpreter;
 import org.redlance.mocha.runtime.Scope;
+import org.redlance.mocha.runtime.value.Function;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
+import org.redlance.mocha.runtime.value.NumberValue;
+import org.redlance.mocha.runtime.value.ObjectValue;
 import org.redlance.mocha.runtime.value.Value;
 
 import java.nio.file.Files;
@@ -25,6 +28,67 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MoLangMathTest {
+
+    @Test
+    void libraryMathKeepsTheLibraryResultsWithoutItsReflectiveCalls() throws Exception {
+        final Object[][] calls = {
+            {"abs", -2.5F}, {"acos", .5F}, {"asin", .5F}, {"atan", 2F}, {"atan2", 1F, -1F}, {"ceil", 1.2F},
+            {"copy_sign", 3F, -1F}, {"cos", 60F}, {"exp", 1.5F}, {"floor", -1.2F}, {"hermite_blend", .3F},
+            {"lerp", 2F, 6F, .25F}, {"ln", 10F}, {"max", 2F, 7F}, {"min", 2F, 7F}, {"mod", -7F, 3F},
+            {"pow", .7F, 2F}, {"round", 2.5F}, {"sin", 36F}, {"sqrt", 2F}, {"trunc", -2.7F}, {"d2r", 180F},
+            {"r2d", 1F}, {"pow", 3F}, {"lerp", 2F, 6F}, {"max", 1F, 2F, 9F}
+        };
+        final ObjectValue library = (ObjectValue) MolangInterpreter.standard().scope().get("math");
+        final Scope scope = Scope.create();
+        final MutableObjectBinding variables = new MutableObjectBinding();
+        scope.set("v", variables);
+        scope.set("math", library);
+        for (final Object[] call : calls) {
+            final String name = (String) call[0];
+            final float[] arguments = new float[call.length - 1];
+            final StringBuilder source = new StringBuilder("math.").append(name).append('(');
+            for (int index = 0; index < arguments.length; index++) {
+                arguments[index] = (Float) call[index + 1];
+                // Variable operands keep the call out of constant folding.
+                variables.set("a" + index, Value.of(arguments[index]));
+                source.append(index == 0 ? "" : ", ").append("v.a").append(index);
+            }
+            final String expression = source.append(')').toString();
+            assertEquals(library(library, name, arguments), MoLangEngine.eval(scope, expression).getAsNumber(), expression);
+        }
+        variables.set("n", Value.of(1F));
+        assertEquals(2F, MoLangEngine.eval(scope, "v.n = 1; return math.max(1, 2, v.n = 9) * v.n;").getAsNumber(),
+                "a call does not evaluate arguments beyond its arity");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static float library(final ObjectValue math, final String name, final float... values) {
+        final Function<Object> function = (Function<Object>) math.getProperty(name).value();
+        return function.evaluate(null, new Function.Arguments() {
+            private int next;
+
+            @Override
+            public Function.Argument next() {
+                final int index = this.next++;
+                return new Function.Argument() {
+                    @Override
+                    public Expression expression() {
+                        return null;
+                    }
+
+                    @Override
+                    public Value eval() {
+                        return index < values.length ? NumberValue.of(values[index]) : NumberValue.zero();
+                    }
+                };
+            }
+
+            @Override
+            public int length() {
+                return values.length;
+            }
+        }).getAsNumber();
+    }
 
     @Test
     void reducesHalfTurnsAndLargeFiniteAnglesWithoutIteration() {
