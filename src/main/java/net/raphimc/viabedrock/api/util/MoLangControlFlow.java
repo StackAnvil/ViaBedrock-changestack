@@ -595,6 +595,36 @@ final class MoLangControlFlow {
         return read(frame, object, member).getAsNumber();
     }
 
+    /**
+     * A variable read whose result-slot reference a later load overwrites before anything reads it. It checks that
+     * the member exists like {@link #readNumber}, and skips the reference.
+     */
+    private static float peekNumber(final Frame frame, final Value object, final MemberSlot member) {
+        if (object instanceof MoLangEngine.SlottedMembers slotted) {
+            final int slot = member.slot(slotted);
+            if (slot >= 0) {
+                if (!slotted.has(slot)) {
+                    throw undefined(frame);
+                }
+                return slotted.number(slot);
+            }
+        }
+        return read(frame, object, member).getAsNumber();
+    }
+
+    private static boolean peekTest(final Frame frame, final Value object, final MemberSlot member) {
+        if (object instanceof MoLangEngine.SlottedMembers slotted) {
+            final int slot = member.slot(slotted);
+            if (slot >= 0) {
+                if (!slotted.has(slot)) {
+                    throw undefined(frame);
+                }
+                return slotted.test(slot);
+            }
+        }
+        return read(frame, object, member).getAsBoolean();
+    }
+
     private static boolean readTest(final Frame frame, final Value object, final MemberSlot member) {
         if (object instanceof MoLangEngine.SlottedMembers slotted) {
             final int slot = member.slot(slotted);

@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -90,6 +91,29 @@ class MoLangBytecodeTest {
             compare(source, false);
             compare(source, true);
         }
+    }
+
+    @Test
+    void generatesStatementsTooLargeForOneMethod() throws IOException {
+        // One statement of 512 terms exceeds HotSpot's method size limit unless its parts get their own methods.
+        compare("return " + sum(512, i -> "(v.a * 0.5 + t.x * v.b - math.pow(v.c, 2) + " + i + ")") + ";", true);
+        compare("t.x = 2; v.r = " + sum(256, i -> "(v.a > " + i + " ? v.b * " + i + " : (v.c ?? 1) / v.zero)") + "; return v.r;", false);
+        compare("loop(3, { v.k = (v.k ?? 0) + " + sum(128, i -> "(v.a + " + i + ")") + "; v.k > 9999 ? { break; }; }); return v.k;", true);
+    }
+
+    private static String sum(final int count, final IntFunction<String> term) {
+        List<String> terms = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            terms.add(term.apply(index));
+        }
+        while (terms.size() > 1) {
+            final List<String> pairs = new ArrayList<>();
+            for (int index = 0; index < terms.size(); index += 2) {
+                pairs.add(index + 1 < terms.size() ? "(" + terms.get(index) + " + " + terms.get(index + 1) + ")" : terms.get(index));
+            }
+            terms = pairs;
+        }
+        return terms.getFirst();
     }
 
     @Test

@@ -37,11 +37,13 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -64,6 +66,13 @@ final class MoLangBytecode {
     private static final boolean ENABLED = !Boolean.getBoolean("viabedrock.molang.interpretOnly");
     // HotSpot does not compile methods over 8000 bytes of bytecode, which would leave them slower than closures.
     private static final int MAX_CODE_LENGTH = 7900;
+    /**
+     * The estimated weight of one generated method. Larger expressions spread over several methods. A unit emits at
+     * most about four bytes, which keeps each method well below {@link #MAX_CODE_LENGTH}.
+     */
+    private static final int METHOD_WEIGHT = 1024;
+    /** The weight a method keeps for the calls into its outlined parts. */
+    private static final int CALL_WEIGHT = 4;
     private static final ExecutorService COMPILER = Executors.newSingleThreadExecutor(task -> {
         final Thread thread = new Thread(task, "ViaBedrock Molang compiler");
         thread.setDaemon(true);
@@ -94,8 +103,19 @@ final class MoLangBytecode {
     private final List<Object> constants = new ArrayList<>();
     private final List<ClassDesc> constantTypes = new ArrayList<>();
     private final Map<Float, Integer> numbers = new HashMap<>();
+    private final Map<List<Object>, Integer> shared = new HashMap<>();
     private final Queue<Outlined> outlined = new ArrayDeque<>();
     private final Map<String, Integer> owners = new HashMap<>();
+    private final Map<Expression, Integer> weights = new IdentityHashMap<>();
+    private final Map<Expression, Boolean> pure = new IdentityHashMap<>();
+    /** The weight the current method can still take. */
+    private int budget;
+    /** Nonzero while emitting an expression that fits the current method whole. */
+    private int fitting;
+    /** Whether the current code runs inside a pure numeric load, where only that load's result-slot write survives. */
+    private boolean quiet;
+    /** The locals that cache roots, such as {@code variable}, inside the current quiet region. */
+    private Map<String, Integer> roots = Map.of();
     private int statement;
     private int methods;
 
@@ -175,6 +195,10 @@ final class MoLangBytecode {
                 this.statement = method.statement;
                 this.owners.put(method.name, method.statement);
                 type.withMethodBody(method.name, method.context.descriptor(), ClassFile.ACC_PRIVATE, code -> {
+                    this.startMethod(method.quiet);
+                    if (method.quiet) {
+                        this.cacheRoots(code, method.expression);
+                    }
                     method.body.emit(code);
                     method.context.returnFrom(code);
                 });
@@ -206,10 +230,11 @@ final class MoLangBytecode {
         final Expression expression = this.statements.get(index);
         final Expression returned = context != Context.EFFECT ? returned(expression) : null;
         type.withMethodBody(name, context.descriptor(), ClassFile.ACC_PRIVATE, code -> {
+            this.startMethod(false);
             if (this.interpreted.contains(index)) {
                 this.fallback(code, expression, context);
             } else {
-                this.emit(code, returned != null ? returned : expression, context);
+                this.emitHere(code, returned != null ? returned : expression, context);
             }
             context.returnFrom(code);
         });
@@ -266,6 +291,33 @@ final class MoLangBytecode {
         code.getfield(GENERATED, "k" + index, type);
     }
 
+    /**
+     * Loads a constant that every use with the same key shares. Large expressions repeat the same members and
+     * functions, and the constructor that stores one field for each constant must stay within the method size limit.
+     */
+    private void shared(final CodeBuilder code, final List<Object> key, final Supplier<Object> value, final ClassDesc type) {
+        final Integer known = this.shared.get(key);
+        if (known != null) {
+            code.aload(0);
+            code.getfield(GENERATED, "k" + known, type);
+            return;
+        }
+        this.shared.put(key, this.constants.size());
+        this.constant(code, value.get(), type);
+    }
+
+    /**
+     * A member slot shared by the accesses of one member on the same named object, such as every {@code v.a}. Its
+     * cache holds one class at a time, so accesses on different objects keep their own slot.
+     */
+    private void memberSlot(final CodeBuilder code, final Expression object, final String name) {
+        if (object instanceof IdentifierExpression owner) {
+            this.shared(code, List.of(MEMBER, owner.name(), name), () -> member(name), MEMBER);
+        } else {
+            this.constant(code, member(name), MEMBER);
+        }
+    }
+
     private void numberValue(final CodeBuilder code, final float number) {
         final Integer known = this.numbers.get(number);
         if (known != null) {
@@ -283,8 +335,160 @@ final class MoLangBytecode {
 
     /** Emits an expression and leaves the value the context asks for. */
     private void emit(final CodeBuilder code, final Expression expression, final Context context) {
+        if (this.fitting > 0) {
+            this.emitHere(code, expression, context);
+            return;
+        }
+        final int weight = this.weight(expression);
+        if (weight <= this.budget) {
+            this.budget -= weight;
+            this.fitting++;
+            try {
+                this.emitHere(code, expression, context);
+            } finally {
+                this.fitting--;
+            }
+        } else if (weight <= METHOD_WEIGHT || this.budget < 2 * CALL_WEIGHT) {
+            // A part that fits a method of its own, or any part once this method is full.
+            this.budget -= CALL_WEIGHT;
+            this.outline(code, context, body -> this.emitHere(body, expression, context), expression);
+        } else {
+            // Too large for one method: this node stays here, and its operands are placed one by one.
+            this.budget -= 2;
+            this.emitHere(code, expression, context);
+        }
+    }
+
+    private void startMethod(final boolean quiet) {
+        this.budget = METHOD_WEIGHT;
+        this.fitting = 0;
+        this.quiet = quiet;
+        this.roots = Map.of();
+    }
+
+    /** Emits an expression into the current method, even when it is large enough for its own. */
+    private void emitHere(final CodeBuilder code, final Expression expression, final Context context) {
         final Context produced = this.produce(code, expression, context);
         convert(code, produced, context);
+    }
+
+    /**
+     * Whether an expression only reads and computes. Inside a load of such an expression nothing observes the result
+     * slot until the load writes it, and the roots it reads cannot change: it stores nothing, calls only library math
+     * and has no flow control. An undefined read still resets the result slot before it leaves the expression.
+     */
+    private boolean pure(final Expression expression) {
+        final Boolean known = this.pure.get(expression);
+        if (known != null) {
+            return known;
+        }
+        final boolean pure = switch (expression) {
+            case FloatExpression _, StringExpression _, IdentifierExpression _ -> true;
+            case AccessExpression access -> this.pure(access.object());
+            case ArrayAccessExpression array -> this.pure(array.array()) && this.pure(array.index());
+            case UnaryExpression unary -> (unary.op() == UnaryExpression.Op.LOGICAL_NEGATION
+                || unary.op() == UnaryExpression.Op.ARITHMETICAL_NEGATION) && this.pure(unary.expression());
+            case BinaryExpression binary -> switch (binary.op()) {
+                case AND, OR, LT, LTE, GT, GTE, ADD, SUB, MUL, DIV, EQ, NEQ -> this.pure(binary.left()) && this.pure(binary.right());
+                default -> false;
+            };
+            case TernaryConditionalExpression ternary -> this.pure(ternary.condition())
+                && this.pure(ternary.trueExpression()) && this.pure(ternary.falseExpression());
+            case CallExpression call when call.function() instanceof IdentifierExpression identifier -> switch (identifier.name()) {
+                case MoLangControlFlow.LOAD -> call.arguments().size() == 1 && this.pure(call.arguments().getFirst());
+                case MoLangControlFlow.READ -> call.arguments().size() == 2 && call.arguments().get(1) instanceof StringExpression
+                    && this.pure(call.arguments().getFirst());
+                case MoLangControlFlow.EQUAL -> call.arguments().size() == 2
+                    && this.pure(call.arguments().get(0)) && this.pure(call.arguments().get(1));
+                default -> false;
+            };
+            case CallExpression call -> call.function() instanceof AccessExpression access && mathFunction(access) != null
+                && call.arguments().stream().allMatch(this::pure);
+            default -> false;
+        };
+        this.pure.put(expression, pure);
+        return pure;
+    }
+
+    /** Gives each root a quiet region reads a local, so the region resolves each root once. */
+    private void cacheRoots(final CodeBuilder code, final Expression region) {
+        final Map<String, Integer> roots = new HashMap<>();
+        this.collectRoots(code, region, roots);
+        this.roots = roots;
+    }
+
+    private void collectRoots(final CodeBuilder code, final Expression expression, final Map<String, Integer> roots) {
+        switch (expression) {
+            case IdentifierExpression identifier when !roots.containsKey(identifier.name()) -> {
+                final int local = code.allocateLocal(TypeKind.REFERENCE);
+                code.aconst_null();
+                code.astore(local);
+                roots.put(identifier.name(), local);
+            }
+            case AccessExpression access -> this.collectRoots(code, access.object(), roots);
+            case ArrayAccessExpression array -> {
+                this.collectRoots(code, array.array(), roots);
+                this.collectRoots(code, array.index(), roots);
+            }
+            case UnaryExpression unary -> this.collectRoots(code, unary.expression(), roots);
+            case BinaryExpression binary -> {
+                this.collectRoots(code, binary.left(), roots);
+                this.collectRoots(code, binary.right(), roots);
+            }
+            case TernaryConditionalExpression ternary -> {
+                this.collectRoots(code, ternary.condition(), roots);
+                this.collectRoots(code, ternary.trueExpression(), roots);
+                this.collectRoots(code, ternary.falseExpression(), roots);
+            }
+            case CallExpression call -> {
+                if (!(call.function() instanceof IdentifierExpression)) {
+                    this.collectRoots(code, call.function(), roots);
+                }
+                for (final Expression argument : call.arguments()) {
+                    this.collectRoots(code, argument, roots);
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    /**
+     * An estimate of an expression's generated size, where member reads and calls weigh most because the JIT
+     * inlines their helpers. Larger parts get their own methods: the JIT stops inlining into a method once its
+     * inlined code grows past a budget, and it does not compile methods past 8000 bytes at all.
+     */
+    private int weight(final Expression expression) {
+        final Integer known = this.weights.get(expression);
+        if (known != null) {
+            return known;
+        }
+        final int weight = switch (expression) {
+            case FloatExpression _, StringExpression _ -> 1;
+            case AccessExpression access -> 4 + this.weight(access.object());
+            case ArrayAccessExpression array -> 4 + this.weight(array.array()) + this.weight(array.index());
+            case UnaryExpression unary -> 1 + this.weight(unary.expression());
+            case BinaryExpression binary -> 2 + this.weight(binary.left()) + this.weight(binary.right());
+            case TernaryConditionalExpression ternary -> 2 + this.weight(ternary.condition())
+                + this.weight(ternary.trueExpression()) + this.weight(ternary.falseExpression());
+            case CallExpression call -> {
+                int sum = 4 + this.weight(call.function());
+                for (final Expression argument : call.arguments()) {
+                    sum += this.weight(argument);
+                }
+                yield sum;
+            }
+            case ExecutionScopeExpression block -> {
+                int sum = 1;
+                for (final Expression statement : block.expressions()) {
+                    sum += this.weight(statement);
+                }
+                yield sum;
+            }
+            default -> 4;
+        };
+        this.weights.put(expression, weight);
+        return weight;
     }
 
     private static void convert(final CodeBuilder code, final Context produced, final Context wanted) {
@@ -348,22 +552,35 @@ final class MoLangBytecode {
                 return Context.NUMBER;
             }
             case StringExpression string -> {
-                this.constant(code, StringValue.of(string.value()), VALUE);
+                this.shared(code, List.of(VALUE, string.value()), () -> StringValue.of(string.value()), VALUE);
                 return Context.VALUE;
             }
             case IdentifierExpression identifier -> {
                 final String name = identifier.name();
+                final Integer cached = this.roots.get(name);
+                final Label resolved = code.newLabel();
+                if (cached != null) {
+                    code.aload(cached);
+                    code.dup();
+                    code.ifnonnull(resolved);
+                    code.pop();
+                }
                 final int kind = MoLangEngine.Layer.kind(name);
                 code.aload(FRAME_LOCAL);
                 code.loadConstant(kind);
                 code.loadConstant(kind == MoLangEngine.Layer.BASE ? MoLangEngine.Layer.rootSlot(name) : -1);
                 code.loadConstant(name);
                 helper(code, "root", VALUE, FRAME, ConstantDescs.CD_int, ConstantDescs.CD_int, ConstantDescs.CD_String);
+                if (cached != null) {
+                    code.dup();
+                    code.astore(cached);
+                    code.labelBinding(resolved);
+                }
                 return Context.VALUE;
             }
             case AccessExpression access -> {
                 this.emit(code, access.object(), Context.VALUE);
-                this.constant(code, member(access.property()), MEMBER);
+                this.memberSlot(code, access.object(), access.property());
                 if (context == Context.NUMBER) {
                     helper(code, "accessNumber", ConstantDescs.CD_float, VALUE, MEMBER);
                     return Context.NUMBER;
@@ -530,7 +747,11 @@ final class MoLangBytecode {
                 return this.math(code, call, access, function);
             }
             code.aload(FRAME_LOCAL);
-            this.constant(code, MoLangControlFlow.callSite(access.property()), CALL_SITE);
+            if (access.object() instanceof IdentifierExpression owner) {
+                this.shared(code, List.of(CALL_SITE, owner.name(), access.property()), () -> MoLangControlFlow.callSite(access.property()), CALL_SITE);
+            } else {
+                this.constant(code, MoLangControlFlow.callSite(access.property()), CALL_SITE);
+            }
             this.emit(code, access.object(), Context.VALUE);
             code.invokevirtual(CALL_SITE, "callee", MethodTypeDesc.of(VALUE, VALUE));
         } else {
@@ -561,7 +782,7 @@ final class MoLangBytecode {
         this.emit(code, access.object(), Context.VALUE);
         code.invokestatic(MATH, "extended", MethodTypeDesc.of(ConstantDescs.CD_boolean, VALUE));
         code.ifeq(generic);
-        this.constant(code, function.body(), BODY);
+        this.shared(code, List.of(BODY, access.property().toLowerCase(Locale.ROOT)), function::body, BODY);
         for (int index = 0; index < 3; index++) {
             if (index < function.arity() && index < call.arguments().size()) {
                 this.emit(code, call.arguments().get(index), Context.NUMBER);
@@ -585,13 +806,30 @@ final class MoLangBytecode {
                 if (count != 1) {
                     return null;
                 }
+                final Expression value = arguments.getFirst();
+                final boolean number = numeric(value);
+                if (this.quiet) {
+                    // The enclosing load writes the result slot after this one, so this write is never read.
+                    final Context wanted = number ? Context.NUMBER : context;
+                    this.emit(code, value, wanted);
+                    return wanted;
+                }
                 code.aload(FRAME_LOCAL);
-                if (numeric(arguments.getFirst())) {
-                    this.emit(code, arguments.getFirst(), Context.NUMBER);
+                final boolean region = this.pure(value);
+                final Map<String, Integer> roots = this.roots;
+                if (region) {
+                    this.quiet = true;
+                    this.cacheRoots(code, value);
+                }
+                this.emit(code, value, number ? Context.NUMBER : Context.VALUE);
+                if (region) {
+                    this.quiet = false;
+                    this.roots = roots;
+                }
+                if (number) {
                     helper(code, "loadNumber", ConstantDescs.CD_float, FRAME, ConstantDescs.CD_float);
                     return Context.NUMBER;
                 }
-                this.emit(code, arguments.getFirst(), Context.VALUE);
                 helper(code, "loadValue", VALUE, FRAME, VALUE);
                 return Context.VALUE;
             }
@@ -601,14 +839,15 @@ final class MoLangBytecode {
                 }
                 code.aload(FRAME_LOCAL);
                 this.emit(code, arguments.get(0), Context.VALUE);
-                this.constant(code, member(property.value()), MEMBER);
+                this.memberSlot(code, arguments.get(0), property.value());
+                // Inside a quiet region the enclosing load replaces the reference a read keeps in the result slot.
                 return switch (context) {
                     case NUMBER -> {
-                        helper(code, "readNumber", ConstantDescs.CD_float, FRAME, VALUE, MEMBER);
+                        helper(code, this.quiet ? "peekNumber" : "readNumber", ConstantDescs.CD_float, FRAME, VALUE, MEMBER);
                         yield Context.NUMBER;
                     }
                     case TEST -> {
-                        helper(code, "readTest", ConstantDescs.CD_boolean, FRAME, VALUE, MEMBER);
+                        helper(code, this.quiet ? "peekTest" : "readTest", ConstantDescs.CD_boolean, FRAME, VALUE, MEMBER);
                         yield Context.TEST;
                     }
                     default -> {
@@ -627,7 +866,7 @@ final class MoLangBytecode {
                     this.emit(code, value, Context.NUMBER);
                     code.fstore(stored);
                     this.emit(code, target.object(), Context.VALUE);
-                    this.constant(code, member(target.property()), MEMBER);
+                    this.memberSlot(code, target.object(), target.property());
                     code.fload(stored);
                     helper(code, "storeNumber", ConstantDescs.CD_void, VALUE, MEMBER, ConstantDescs.CD_float);
                 } else {
@@ -635,7 +874,7 @@ final class MoLangBytecode {
                     this.emit(code, value, Context.VALUE);
                     code.astore(stored);
                     this.emit(code, target.object(), Context.VALUE);
-                    this.constant(code, member(target.property()), MEMBER);
+                    this.memberSlot(code, target.object(), target.property());
                     code.aload(stored);
                     helper(code, "store", ConstantDescs.CD_void, VALUE, MEMBER, VALUE);
                 }
@@ -817,8 +1056,14 @@ final class MoLangBytecode {
 
     /** Moves a construct with a handler into its own method and calls it. */
     private Context outline(final CodeBuilder code, final Context context, final Body body) {
+        return this.outline(code, context, body, null);
+    }
+
+    /** Moves an expression into its own method. A part of a quiet region stays quiet there. */
+    private Context outline(final CodeBuilder code, final Context context, final Body body, final Expression expression) {
         final String name = "o" + this.methods++;
-        this.outlined.add(new Outlined(name, this.statement, context, body));
+        final boolean quiet = expression != null && this.quiet;
+        this.outlined.add(new Outlined(name, this.statement, context, body, quiet, expression));
         this.invokeOwn(code, name, context);
         return context;
     }
@@ -950,7 +1195,7 @@ final class MoLangBytecode {
         void emit(CodeBuilder code);
     }
 
-    private record Outlined(String name, int statement, Context context, Body body) {
+    private record Outlined(String name, int statement, Context context, Body body, boolean quiet, Expression expression) {
     }
 
 }
