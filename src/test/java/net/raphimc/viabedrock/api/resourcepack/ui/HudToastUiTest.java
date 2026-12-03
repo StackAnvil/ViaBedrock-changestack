@@ -60,6 +60,28 @@ final class HudToastUiTest {
         assertEquals("+ 5 more recipes", named(hidden, "label").get("text").getAsString());
     }
 
+    @Test
+    void matchmakingPopupShowsTheQueueTitleTimeAndKeyboardExitHintAtTheTopRight() {
+        Assumptions.assumeTrue(HudToastUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var program = new ResourcePackStorage(List.of()).getJsonUiProgram();
+
+        final var shown = nodes(new HudMatchmakingPopupUi("In queue: Bed Wars", "01:05", HudToastUi.Phase.IN).resolve(program));
+        final JsonObject popup = named(shown, "matchmaking_popup");
+        assertEquals("[{\"anim_type\":\"offset\",\"easing\":\"linear\",\"from\":[-4,-36],\"to\":[-4,4],\"duration\":0.5,"
+                + "\"end_event\":\"toast_animation_in_finished\"}]", popup.getAsJsonObject("animation_program").get("tracks").toString());
+        assertEquals("In queue: Bed Wars", named(shown, "title_text_label").get("text").getAsString());
+        assertEquals("01:05", named(shown, "timer_text").get("text").getAsString());
+        assertEquals("F4", named(shown, "keyboard_character").get("text").getAsString());
+        assertTrue(named(shown, "non_touch_popup").get("visible").getAsBoolean());
+        assertFalse(named(shown, "touch_collapsed_button").get("visible").getAsBoolean(), "keyboard and mouse input hides the touch popup");
+        assertFalse(named(shown, "touch_expanded_popup").get("visible").getAsBoolean());
+
+        final var hidden = nodes(new HudMatchmakingPopupUi("In queue: Bed Wars", "01:05", HudToastUi.Phase.OUT).resolve(program));
+        assertEquals("[{\"anim_type\":\"offset\",\"easing\":\"linear\",\"from\":[-4,4],\"to\":[-4,-36],\"duration\":0.4,"
+                + "\"end_event\":\"toast_animation_out_finished\"}]",
+                named(hidden, "matchmaking_popup").getAsJsonObject("animation_program").get("tracks").toString());
+    }
+
     private static List<JsonObject> nodes(final JsonObject scene) {
         assertNotNull(scene);
         final var nodes = new ArrayList<JsonObject>();

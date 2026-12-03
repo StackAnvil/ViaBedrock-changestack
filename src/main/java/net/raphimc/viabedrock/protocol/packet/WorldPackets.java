@@ -681,7 +681,8 @@ public final class WorldPackets {
         final var capability = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
         capability.write(Types.STRING, "minecraft:register");
         capability.write(Types.REMAINING_BYTES,
-                (CommandBlockEdit.CHANNEL + '\0' + CommandMinecartEdit.CHANNEL + '\0' + StructureBlockSettings.CHANNEL)
+                (CommandBlockEdit.CHANNEL + '\0' + CommandMinecartEdit.CHANNEL + '\0' + StructureBlockSettings.CHANNEL
+                        + '\0' + MatchmakingPackets.EXIT_CHANNEL)
                         .getBytes(StandardCharsets.UTF_8));
         capability.send(BedrockProtocol.class);
     }

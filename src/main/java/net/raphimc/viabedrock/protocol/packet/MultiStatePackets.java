@@ -234,6 +234,10 @@ public final class MultiStatePackets {
             }
             return;
         }
+        if (channel.equals(MatchmakingPackets.EXIT_CHANNEL)) {
+            MatchmakingPackets.handleExit(wrapper.user());
+            return;
+        }
         if (channel.equals(EmoteAction.CHANNEL)) {
             if (EmoteProvider.actionsEnabled(wrapper.user())) {
                 try {

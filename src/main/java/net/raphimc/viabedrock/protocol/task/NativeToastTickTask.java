@@ -9,6 +9,7 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.packet.HudPackets;
+import net.raphimc.viabedrock.protocol.packet.MatchmakingPackets;
 import net.raphimc.viabedrock.protocol.storage.NativeToastQueue;
 
 /** Advances queued ToastRequest toasts once per tick on each connection's event loop. */
@@ -26,6 +27,7 @@ public class NativeToastTickTask implements Runnable {
 
                     try {
                         HudPackets.presentToast(info, toasts.tick());
+                        MatchmakingPackets.tick(info);
                     } catch (final Throwable e) {
                         BedrockProtocol.kickForIllegalState(info, "Error ticking toasts. See console for details.", e);
                     }

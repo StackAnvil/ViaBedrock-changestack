@@ -14,6 +14,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudActionbarUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudChatUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.HudMatchmakingPopupUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudRecipeToastUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudRootUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudTitleUi;
@@ -124,6 +125,14 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
         return inputs;
     }
 
+    public static JsonObject matchmaking(final String title, final String timer, final HudToastUi.Phase phase) {
+        final JsonObject inputs = new JsonObject();
+        inputs.addProperty("title", title);
+        inputs.addProperty("timer", timer);
+        inputs.addProperty("phase", phase.name());
+        return inputs;
+    }
+
     public static JsonObject actionbar(final String text) {
         final JsonObject inputs = new JsonObject();
         inputs.addProperty("text", text);
@@ -209,6 +218,8 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
                     HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program)
                     : new HudToastUi(string(inputs, "title"), string(inputs, "content"),
                     HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program);
+            case MATCHMAKING -> new HudMatchmakingPopupUi(string(inputs, "title"), string(inputs, "timer"),
+                    HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program);
             case ROOT -> {
                 final List<String> names = new ArrayList<>();
                 array(inputs, "boss_names", 256).forEach(name -> names.add(name.getAsString()));
@@ -248,7 +259,7 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
     }
 
     public enum Kind {
-        ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR, TOAST
+        ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR, TOAST, MATCHMAKING
     }
 
 }

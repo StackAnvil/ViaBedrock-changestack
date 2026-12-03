@@ -17,22 +17,36 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
+import net.raphimc.viabedrock.api.resourcepack.ui.HudToastUi;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MatchmakingState;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.storage.MatchmakingQueue;
 import net.raphimc.viabedrock.protocol.storage.NativeToastQueue;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 /**
- * Shows matchmaking queue changes as the native matchmaking toasts. The native state dispatch (0x146bb5280-0x146bb6ba7)
- * formats the same {@code matchmaking.toast.*} keys for each state. The interactive queue popup needs its native scene
- * and is not shown.
+ * Shows matchmaking queue changes as the native matchmaking toasts and queue popup. The native state dispatch
+ * (0x146bb5280-0x146bb6ba7) formats the same {@code matchmaking.toast.*} keys for each state. While the state is in
+ * queue, MatchmakingToastPresenter (0x1402131c0) shows the toast type 22 popup with the in-queue text instead of a toast,
+ * and any other state removes it. The popup's Exit Queue action (0x145292ac0) sends ServerboundMatchmakingCancel and
+ * leaves the queue without a confirmation.
  */
 public final class MatchmakingPackets {
+
+    /** A frontend sends an empty payload on this channel when the player exits the queue from the popup. */
+    public static final String EXIT_CHANNEL = "viabedrock:matchmaking_exit_v1";
+    // The popup stays until the queue ends, up to the longest scene lifetime a frontend accepts.
+    private static final int POPUP_TICKS = 216000;
+    private static final int SLIDE_OUT_TICKS = 8;
 
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.MATCHMAKING_STATE, null, wrapper -> {
@@ -45,6 +59,13 @@ public final class MatchmakingPackets {
                 return;
             }
             final TextDefinitions texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
+            final MatchmakingQueue queue = wrapper.user().get(MatchmakingQueue.class);
+            if (state == MatchmakingState.Matchmaking) {
+                final boolean hidden = queue.enter(texts.translate("matchmaking.toast.inQueue", destination), System.nanoTime());
+                presentPopup(wrapper.user(), HudToastUi.Phase.IN, hidden);
+            } else if (queue.leave()) {
+                presentPopup(wrapper.user(), HudToastUi.Phase.OUT, true);
+            }
             final String message = message(state, destination, options, texts);
             if (message != null) {
                 HudPackets.presentToast(wrapper.user(), wrapper.user().get(NativeToastQueue.class)
@@ -60,7 +81,7 @@ public final class MatchmakingPackets {
     static String message(final MatchmakingState state, final String destination, final Options options,
                           final TextDefinitions texts) {
         return switch (state) {
-            case Matchmaking -> texts.translate("matchmaking.toast.inQueue", destination);
+            case Matchmaking, Idle -> null;
             case MatchFound -> texts.translate("matchmaking.toast.loading", destination);
             case Canceled -> {
                 if (options != null && options.local()) {
@@ -84,8 +105,44 @@ public final class MatchmakingPackets {
             case ServerShutdown -> texts.translate("matchmaking.toast.serverShutdown");
             case TimedOut -> texts.translate("matchmaking.toast.timedOut");
             case RequeueAsParty -> texts.translate("matchmaking.toast.requeueAsParty");
-            case Idle -> null;
         };
+    }
+
+    /** Advances the shown queue time once per tick. */
+    public static void tick(final UserConnection user) {
+        final MatchmakingQueue queue = user.get(MatchmakingQueue.class);
+        if (queue != null && queue.tick(System.nanoTime())) {
+            presentPopup(user, HudToastUi.Phase.IN, false);
+        }
+    }
+
+    /** Exits the queue like the popup's Exit Queue action. A frontend outside the queue changes nothing. */
+    public static void handleExit(final UserConnection user) {
+        final MatchmakingQueue queue = user.get(MatchmakingQueue.class);
+        if (queue == null || !queue.inQueue()) {
+            return;
+        }
+        PacketWrapper.create(ServerboundBedrockPackets.MATCHMAKING_CANCEL, user).sendToServer(BedrockProtocol.class);
+        queue.leave();
+        presentPopup(user, HudToastUi.Phase.OUT, true);
+    }
+
+    private static void presentPopup(final UserConnection user, final HudToastUi.Phase phase, final boolean restart) {
+        final int context = ResourcePackStorage.nativeUiContext(user, NativeHudInputs.CHANNEL);
+        if (context == 0) {
+            return;
+        }
+        final MatchmakingQueue queue = user.get(MatchmakingQueue.class);
+        final NativeHudInputs inputs = new NativeHudInputs(context, NativeHudInputs.Kind.MATCHMAKING,
+                NativeHudInputs.matchmaking(queue.title(), queue.timer(), phase).toString(), restart,
+                phase == HudToastUi.Phase.IN ? POPUP_TICKS : SLIDE_OUT_TICKS);
+        if (inputs.resolve(user.get(ResourcePackStorage.class).getJsonUiProgram()).scene().isEmpty()) {
+            return;
+        }
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        payload.write(Types.STRING, NativeHudInputs.CHANNEL);
+        payload.write(NativeHudInputs.TYPE, inputs);
+        payload.send(BedrockProtocol.class);
     }
 
     private MatchmakingPackets() {

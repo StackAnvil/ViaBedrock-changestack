@@ -35,8 +35,8 @@ final class MatchmakingPacketsTest {
     @Test
     void stateToastsUseTheNativeKeysAndArguments() throws Exception {
         final TextDefinitions texts = texts();
-        assertEquals("In queue: Bed Wars",
-                MatchmakingPackets.message(MatchmakingState.Matchmaking, "Bed Wars", null, texts));
+        assertNull(MatchmakingPackets.message(MatchmakingState.Matchmaking, "Bed Wars", null, texts),
+                "the queue popup replaces the in-queue toast");
         assertEquals("Loading Bed Wars!",
                 MatchmakingPackets.message(MatchmakingState.MatchFound, "Bed Wars", null, texts));
         assertEquals("The queue was canceled",
