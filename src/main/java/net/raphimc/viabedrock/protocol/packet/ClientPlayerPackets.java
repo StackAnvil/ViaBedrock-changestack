@@ -980,7 +980,7 @@ public final class ClientPlayerPackets {
                 vehicle.setPredictedJavaPosition(vehiclePrediction.position());
             }
             // A rider of a vehicle that the server moves reports its seat, still and touching the seat, as native does.
-            final Position3f seatEye = leavingVehicle || mountedVehicle != null ? null : clientPlayer.riderSeatEye();
+            final Position3f seatEye = leavingVehicle || mountedVehicle != null ? null : clientPlayer.tickRiderSeatEye();
             final boolean completedPrediction = prediction != null && mountedVehicle == null && seatEye == null
                     && clientPlayer.isInitiallySpawned() && !clientPlayer.isDead() && clientPlayer.dimensionChangeInfo() == null
                     && clientPlayer.updatePredictionPosition(prediction.position());

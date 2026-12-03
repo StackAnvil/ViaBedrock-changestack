@@ -117,6 +117,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean requestedDismount = false;
     private boolean dismountSneakHeld;
     private Position3f requestedDismountExit;
+    private final NativeVehicleLerp vehicleLerp = new NativeVehicleLerp();
     private long predictedVehicleRuntimeId = -1;
     private Position3f previousVehiclePosition;
     private Position3f lastVehicleDelta = Position3f.ZERO;
@@ -716,10 +717,11 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     /**
-     * The eye position that a native rider reports while a vehicle it does not predict carries it, or {@code null} when it does
-     * not ride such a vehicle. Java sends no player position while riding, so this follows the vehicle's tracked position.
+     * The eye position that a native rider reports this tick while a vehicle it does not predict carries it, or {@code null} when
+     * it does not ride such a vehicle. Java sends no player position while riding, so this follows the vehicle the way native
+     * moves it between network updates. Call it once per input tick.
      */
-    public Position3f riderSeatEye() {
+    public Position3f tickRiderSeatEye() {
         if (this.mountRuntimeId == -1) {
             return null;
         }
@@ -729,7 +731,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             return null;
         }
         final List<Long> riders = vehicle.passengers();
-        return VehicleDismount.riderEye(Key.namespaced(vehicle.type()), vehicle.position(), vehicle.rotation().y(),
+        return VehicleDismount.riderEye(Key.namespaced(vehicle.type()), this.vehicleLerp.tick(vehicle), vehicle.rotation().y(),
                 riders.indexOf(this.uniqueId()), riders.size());
     }
 

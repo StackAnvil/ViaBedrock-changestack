@@ -578,6 +578,11 @@ public class Entity {
         this.lastReceivedInterpolationTicks = interpolationTicks;
     }
 
+    /** Counts admitted network movement and interpolation resets, so a reader can tell when a new update arrived. */
+    public long spatialRevision() {
+        return this.spatialRevision;
+    }
+
     /** Retain admitted network movement independently of ignored updates and live simulation. */
     public void admitSpatialUpdate(final Position3f position, final short flags, final long interpolationTicks) {
         this.spatialAction = ActorSpatialCommand.Action.MOVE;
