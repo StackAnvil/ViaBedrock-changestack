@@ -83,10 +83,10 @@ class StructureBlockPacketsTest {
     }
 
     private static void assertSettings(final ByteBuf buffer, final long lastEditPlayer) {
-        assertEquals("", BedrockTypes.STRING.read(buffer)); // palette
+        assertEquals("default", BedrockTypes.STRING.read(buffer)); // palette: native sends this name, and an empty one loads nothing
         assertTrue(Types.BOOLEAN.read(buffer)); // ignore entities
         assertTrue(Types.BOOLEAN.read(buffer)); // ignore blocks
-        assertFalse(Types.BOOLEAN.read(buffer)); // non-ticking chunks
+        assertTrue(Types.BOOLEAN.read(buffer)); // non-ticking chunks, as native sends
         assertEquals(new BlockPosition(5, 4, 3), BedrockTypes.BLOCK_POSITION.read(buffer));
         assertEquals(new BlockPosition(-2, 1, 0), BedrockTypes.BLOCK_POSITION.read(buffer));
         assertEquals(lastEditPlayer, BedrockTypes.VAR_LONG.read(buffer));
@@ -189,9 +189,9 @@ class StructureBlockPacketsTest {
     }
 
     @Test
-    void nativeEditorSettingsReachTheNextStructureUpdate() {
+    void nativeEditorSettingsReachTheNextStructureUpdate() throws Exception {
         final ByteBuf wire = Unpooled.buffer();
-        StructureBlockSettings.TYPE.write(wire, new StructureBlockSettings(ORIGIN, true, 1, 2, 3.5F));
+        StructureBlockSettings.TYPE.write(wire, new StructureBlockSettings(ORIGIN, true, 1, 2, 3.5F, true));
         final CompoundTag tracked = structureBlock(StructureBlockType.Load, "tower");
 
         StructureBlockSettings.TYPE.read(wire).applyTo(tracked);
@@ -202,12 +202,23 @@ class StructureBlockPacketsTest {
         assertEquals(1, merged.getInt("redstoneSaveMode"));
         assertEquals(2, merged.getByte("animationMode"));
         assertEquals(3.5F, merged.getFloat("animationSeconds"));
+        // The update packet ends with the waterlogged flag, which only the client's editor toggle supplies.
+        final PacketWrapper update = new PacketWrapperImpl(ServerboundBedrockPackets.STRUCTURE_BLOCK_UPDATE, null, null);
+        StructureBlockPackets.writeUpdate(update, ORIGIN, merged, -1L, true);
+        final ByteBuf buffer = Unpooled.buffer();
+        try {
+            update.writeToBuffer(buffer);
+            assertTrue(buffer.getBoolean(buffer.writerIndex() - 1));
+        } finally {
+            buffer.release();
+            wire.release();
+        }
     }
 
     @Test
     void rejectsAnAnimationModeTheNativeEditorCannotSelect() {
-        assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 3, 0F));
-        assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 0, -1F));
+        assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 3, 0F, false));
+        assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 0, -1F, false));
     }
 
     @Test

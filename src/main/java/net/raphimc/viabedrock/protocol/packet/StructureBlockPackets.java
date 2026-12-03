@@ -223,7 +223,7 @@ public final class StructureBlockPackets {
         writeSettings(wrapper, state, lastEditPlayer);
         wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, intValue(state, "redstoneSaveMode", 0)); // redstone save mode
         wrapper.write(Types.BOOLEAN, trigger); // trigger
-        wrapper.write(Types.BOOLEAN, false); // waterlogged
+        wrapper.write(Types.BOOLEAN, intValue(state, StructureBlockSettings.WATERLOG_KEY, 0) != 0); // waterlogged
     }
 
     /** Writes the protocol 2225 StructureTemplateDataRequestPacket fields after the packet id. */
@@ -238,10 +238,12 @@ public final class StructureBlockPackets {
     private static void writeSettings(final PacketWrapper wrapper, final CompoundTag state, final long lastEditPlayer) {
         final BlockPosition size = new BlockPosition(intValue(state, "xStructureSize", 0), intValue(state, "yStructureSize", 0),
                 intValue(state, "zStructureSize", 0));
-        wrapper.write(BedrockTypes.STRING, ""); // palette name
+        // The 1.26.60.5 editor sends the "default" palette and allows non-ticking chunks in both its update and template
+        // query. A server loads nothing from an empty palette name.
+        wrapper.write(BedrockTypes.STRING, "default"); // palette name
         wrapper.write(Types.BOOLEAN, intValue(state, "ignoreEntities", 0) != 0); // ignore entities
         wrapper.write(Types.BOOLEAN, intValue(state, "removeBlocks", 0) != 0); // ignore blocks
-        wrapper.write(Types.BOOLEAN, false); // allow non-ticking chunks
+        wrapper.write(Types.BOOLEAN, true); // allow non-ticking chunks
         wrapper.write(BedrockTypes.BLOCK_POSITION, size); // structure size
         wrapper.write(BedrockTypes.BLOCK_POSITION, new BlockPosition(intValue(state, "xStructureOffset", 0),
                 intValue(state, "yStructureOffset", 0), intValue(state, "zStructureOffset", 0))); // structure offset

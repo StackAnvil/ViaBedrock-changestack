@@ -16,13 +16,19 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.StructureRed
 
 /**
  * The native structure editor settings that Java's structure block packet cannot carry. The 1.26.60.5 editor shows remove
- * blocks and the redstone save mode in Save mode, and remove blocks, the animation mode and the animation time in Load mode.
- * The client sends them just before its structure block packet for the same position.
+ * blocks and the redstone save mode in Save mode, and remove blocks, waterlog blocks, the animation mode and the animation
+ * time in Load mode. The client sends them just before its structure block packet for the same position.
  */
 public record StructureBlockSettings(BlockPosition position, boolean removeBlocks, int redstoneSaveMode, int animationMode,
-                                     float animationSeconds) {
+                                     float animationSeconds, boolean waterlog) {
 
-    public static final String CHANNEL = "viabedrock:structure_block_settings_v1";
+    public static final String CHANNEL = "viabedrock:structure_block_settings_v2";
+    /**
+     * The tracked-tag key for the waterlog toggle. The native block entity saves no waterlog value (its load and save
+     * functions at 0x14776a594-0x14776ad01 read none), and the native editor shows the toggle off whenever it opens, so
+     * the value lives only until the next structure block update packet carries it.
+     */
+    public static final String WATERLOG_KEY = "viabedrock:waterlog";
     public static final Type<StructureBlockSettings> TYPE = new Type<>(StructureBlockSettings.class) {
         @Override
         public StructureBlockSettings read(final ByteBuf buffer) {
@@ -30,7 +36,7 @@ public record StructureBlockSettings(BlockPosition position, boolean removeBlock
                 throw new IllegalArgumentException("Unsupported native structure block settings");
             }
             final var settings = new StructureBlockSettings(Types.BLOCK_POSITION1_14.read(buffer), buffer.readBoolean(),
-                    Types.VAR_INT.readPrimitive(buffer), Types.VAR_INT.readPrimitive(buffer), buffer.readFloat());
+                    Types.VAR_INT.readPrimitive(buffer), Types.VAR_INT.readPrimitive(buffer), buffer.readFloat(), buffer.readBoolean());
             if (buffer.isReadable()) {
                 throw new IllegalArgumentException("Unexpected structure block settings fields");
             }
@@ -45,6 +51,7 @@ public record StructureBlockSettings(BlockPosition position, boolean removeBlock
             Types.VAR_INT.writePrimitive(buffer, settings.redstoneSaveMode);
             Types.VAR_INT.writePrimitive(buffer, settings.animationMode);
             buffer.writeFloat(settings.animationSeconds);
+            buffer.writeBoolean(settings.waterlog);
         }
     };
 
@@ -55,12 +62,13 @@ public record StructureBlockSettings(BlockPosition position, boolean removeBlock
         }
     }
 
-    /** Writes the settings into a Bedrock StructureBlock tag with the keys of the native block entity. */
+    /** Writes the settings into a Bedrock StructureBlock tag with the keys of the native block entity and {@link #WATERLOG_KEY}. */
     public void applyTo(final CompoundTag tag) {
         tag.putByte("removeBlocks", (byte) (this.removeBlocks ? 1 : 0));
         tag.putInt("redstoneSaveMode", this.redstoneSaveMode);
         tag.putByte("animationMode", (byte) this.animationMode);
         tag.putFloat("animationSeconds", this.animationSeconds);
+        tag.putByte(WATERLOG_KEY, (byte) (this.waterlog ? 1 : 0));
     }
 
 }
