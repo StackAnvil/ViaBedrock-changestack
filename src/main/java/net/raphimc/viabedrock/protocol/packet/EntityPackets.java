@@ -817,7 +817,7 @@ public final class EntityPackets {
             final int amplifier = wrapper.read(BedrockTypes.VAR_INT); // amplifier
             final boolean showParticles = wrapper.read(Types.BOOLEAN); // show particles
             final int duration = wrapper.read(BedrockTypes.VAR_INT); // duration
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
+            final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
             final boolean ambient = wrapper.read(Types.BOOLEAN); // ambient
 
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(entityRuntimeId);
@@ -825,6 +825,7 @@ public final class EntityPackets {
                 wrapper.cancel();
                 return;
             }
+            PlayerModeStorage.effectChanged(wrapper.user(), entityRuntimeId, tick);
 
             final String bedrockIdentifier = BedrockProtocol.MAPPINGS.getBedrockEffects().inverse().get(effectId);
             if (bedrockIdentifier == null) {

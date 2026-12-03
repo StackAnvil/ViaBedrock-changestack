@@ -25,6 +25,7 @@ public final class PlayerModeStorage implements StorableObject {
     private UUID lifetime;
     private PlayerModeMessage.State previous;
     private int portalDuration = 80;
+    private long effectTick = -1;
 
     public void send(final UserConnection user, final boolean change, final long tick) {
         final EntityTracker tracker = user.get(EntityTracker.class);
@@ -59,16 +60,29 @@ public final class PlayerModeStorage implements StorableObject {
         this.previous = state;
     }
 
+    /** Remembers the server tick of the local player's latest MobEffect, which native replays from that tick. */
+    public static void effectChanged(final UserConnection user, final long runtimeId, final long tick) {
+        final EntityTracker tracker = user.get(EntityTracker.class);
+        final PlayerModeStorage modes = user.get(PlayerModeStorage.class);
+        if (modes != null && tracker != null && tracker.getClientPlayer() != null && tracker.getClientPlayer().runtimeId() == runtimeId) {
+            modes.effectTick = tick;
+        }
+    }
+
     /**
-     * Native clients store a local UpdateAttributes at its server tick in retained history and replay later
-     * frames. Send the binding before the Java update so that the client can place that update in its history.
+     * Native clients store a MobEffect at its server tick in retained history and replay later frames, so the
+     * movement values of an UpdateAttributes for that tick first move the input after it. Send the binding before the
+     * Java update so that the client can place that update in its history. An UpdateAttributes without an effect
+     * change, such as the powder snow freeze modifier, moves only the inputs simulated after it arrives.
      */
     public static void sendAttributeTiming(final UserConnection user, final long runtimeId, final long tick) {
         final EntityTracker tracker = user.get(EntityTracker.class);
         final ChannelStorage channels = user.get(ChannelStorage.class);
         final PlayerPredictionStorage predictions = user.get(PlayerPredictionStorage.class);
+        final PlayerModeStorage modes = user.get(PlayerModeStorage.class);
         if (tracker == null || tracker.getClientPlayer() == null || tracker.getClientPlayer().runtimeId() != runtimeId
                 || predictions == null || channels == null || !channels.hasChannel(PlayerAttributeTiming.CHANNEL)
+                || modes == null || modes.effectTick != tick
                 || user.getProtocolInfo().getServerState() != State.PLAY || !tracker.nativeActorsJoined()) {
             return;
         }

@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.google.common.collect.HashBiMap;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
@@ -29,14 +30,18 @@ import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MobEffectPacketPayload_Event;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.PlayerModeStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -49,8 +54,9 @@ import static org.junit.jupiter.api.Assertions.*;
 final class LocalAttributeTimingPacketTest {
 
     @Test
-    void localAttributeUpdatesFirstMoveTheInputAfterTheirServerTick() throws Exception {
+    void effectAttributeUpdatesFirstMoveTheInputAfterTheirServerTick() throws Exception {
         final var fixture = new Fixture();
+        assertEquals(ClientboundPackets26_3.UPDATE_MOB_EFFECT, fixture.mobEffect(fixture.local.runtimeId(), 101).getPacketType());
         final PacketWrapper java = fixture.updateAttributes(fixture.local.runtimeId(), 101);
         assertFalse(java.isCancelled());
         assertEquals(ClientboundPackets26_3.UPDATE_ATTRIBUTES, java.getPacketType());
@@ -71,11 +77,24 @@ final class LocalAttributeTimingPacketTest {
     }
 
     @Test
+    void attributeUpdatesWithoutAnEffectChangeMoveOnlyLaterInputs() throws Exception {
+        final var fixture = new Fixture();
+        // Native 1.26.60.5 in powder snow: the freeze modifier of tick 8800 arrived after input 8801 and first slowed
+        // input 8802, without replaying 8801. A Speed effect of an earlier tick does not bind it either.
+        fixture.mobEffect(fixture.local.runtimeId(), 100);
+        assertFalse(fixture.updateAttributes(fixture.local.runtimeId(), 101).isCancelled());
+        assertTrue(fixture.sent.isEmpty());
+    }
+
+    @Test
     void attributeUpdatesOutsideRetainedLocalHistoryKeepOnlyTheJavaUpdate() throws Exception {
         final var fixture = new Fixture();
         // Native applies these at once: tick zero, a tick before the oldest input, and an unregistered client.
+        fixture.mobEffect(fixture.local.runtimeId(), 0);
         assertFalse(fixture.updateAttributes(fixture.local.runtimeId(), 0).isCancelled());
+        fixture.mobEffect(fixture.local.runtimeId(), 98);
         assertFalse(fixture.updateAttributes(fixture.local.runtimeId(), 98).isCancelled());
+        fixture.mobEffect(fixture.local.runtimeId(), 101);
         fixture.channels.removeChannels(List.of(PlayerAttributeTiming.CHANNEL));
         assertFalse(fixture.updateAttributes(fixture.local.runtimeId(), 101).isCancelled());
         assertTrue(fixture.sent.isEmpty());
@@ -131,6 +150,7 @@ final class LocalAttributeTimingPacketTest {
             this.storage.put(PlayerPredictionStorage.class, predictions);
             final var tracker = new EntityTracker(this.user);
             this.storage.put(EntityTracker.class, tracker);
+            this.storage.put(PlayerModeStorage.class, new PlayerModeStorage());
             final var joined = EntityTracker.class.getDeclaredField("nativeActorsJoined");
             joined.setAccessible(true);
             joined.set(tracker, true);
@@ -150,14 +170,46 @@ final class LocalAttributeTimingPacketTest {
                 BedrockTypes.STRING.write(input, "minecraft:lava_movement");
                 BedrockTypes.UNSIGNED_VAR_INT.write(input, 0); // modifier count
                 BedrockTypes.UNSIGNED_VAR_LONG.write(input, tick);
-                return this.translate(input);
+                return this.translate(ClientboundBedrockPackets.UPDATE_ATTRIBUTES, input);
             } finally {
                 input.release();
             }
         }
 
-        private PacketWrapper translate(final ByteBuf input) throws Exception {
-            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.UPDATE_ATTRIBUTES, input, this.user);
+        private PacketWrapper mobEffect(final long runtimeId, final long tick) throws Exception {
+            final var input = Unpooled.buffer();
+            final Field bedrock = BedrockMappingData.class.getDeclaredField("bedrockEffects");
+            final Field java = BedrockMappingData.class.getDeclaredField("javaEffects");
+            final Field translation = BedrockMappingData.class.getDeclaredField("bedrockToJavaEffects");
+            final List<Field> fields = List.of(bedrock, java, translation);
+            final List<Object> previous = new ArrayList<>();
+            for (final Field field : fields) {
+                field.setAccessible(true);
+                previous.add(field.get(BedrockProtocol.MAPPINGS));
+            }
+            try {
+                bedrock.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of("minecraft:speed", 1)));
+                java.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of("minecraft:speed", 1)));
+                translation.set(BedrockProtocol.MAPPINGS, Map.of("minecraft:speed", "minecraft:speed"));
+                BedrockTypes.UNSIGNED_VAR_LONG.write(input, runtimeId);
+                input.writeByte(MobEffectPacketPayload_Event.Add.getValue());
+                BedrockTypes.VAR_INT.write(input, 1); // speed
+                BedrockTypes.VAR_INT.write(input, 2); // amplifier
+                input.writeBoolean(true); // show particles
+                BedrockTypes.VAR_INT.write(input, 200); // duration
+                BedrockTypes.UNSIGNED_VAR_LONG.write(input, tick);
+                input.writeBoolean(false); // ambient
+                return this.translate(ClientboundBedrockPackets.MOB_EFFECT, input);
+            } finally {
+                for (int i = 0; i < fields.size(); i++) {
+                    fields.get(i).set(BedrockProtocol.MAPPINGS, previous.get(i));
+                }
+                input.release();
+            }
+        }
+
+        private PacketWrapper translate(final ClientboundBedrockPackets type, final ByteBuf input) throws Exception {
+            final var packet = new PacketWrapperImpl(type, input, this.user);
             final var mapping = this.protocol.clientbound(packet);
             mapping.applyType(packet);
             final ProtocolManager protocolManager = (ProtocolManager) Proxy.newProxyInstance(ProtocolManager.class.getClassLoader(),
