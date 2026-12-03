@@ -19,6 +19,7 @@ import org.redlance.mocha.runtime.value.StringValue;
 import org.redlance.mocha.runtime.value.Value;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +28,7 @@ import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Generated classes must produce the closures' results and side effects, with map or slot variables. */
@@ -99,6 +101,24 @@ class MoLangBytecodeTest {
         compare("return " + sum(512, i -> "(v.a * 0.5 + t.x * v.b - math.pow(v.c, 2) + " + i + ")") + ";", true);
         compare("t.x = 2; v.r = " + sum(256, i -> "(v.a > " + i + " ? v.b * " + i + " : (v.c ?? 1) / v.zero)") + "; return v.r;", false);
         compare("loop(3, { v.k = (v.k ?? 0) + " + sum(128, i -> "(v.a + " + i + ")") + "; v.k > 9999 ? { break; }; }); return v.k;", true);
+    }
+
+    @Test
+    void listsThatDifferOnlyInNumbersShareOneClassAndKeepTheirNumbers() throws Exception {
+        final List<Expression> first = MoLangEngine.parse("v.a * 1.5 + (v.missing ?? 2)");
+        final List<Expression> second = MoLangEngine.parse("v.a * 0.25 + (v.missing ?? 7)");
+        assertTrue(MoLangBytecode.compile((MoLangControlFlow.Lowered) first));
+        assertTrue(MoLangBytecode.compile((MoLangControlFlow.Lowered) second));
+        assertSame(generatedClass(first), generatedClass(second));
+        final var evaluation = MoLangEngine.createReusableEvaluation(scope(true));
+        assertEquals(5F, evaluation.number(first));
+        assertEquals(7.5F, evaluation.number(second));
+    }
+
+    private static Class<?> generatedClass(final List<Expression> expressions) throws ReflectiveOperationException {
+        final Field compiled = MoLangControlFlow.Lowered.class.getDeclaredField("compiled");
+        compiled.setAccessible(true);
+        return ((Object[]) compiled.get(expressions))[0].getClass();
     }
 
     private static String sum(final int count, final IntFunction<String> term) {

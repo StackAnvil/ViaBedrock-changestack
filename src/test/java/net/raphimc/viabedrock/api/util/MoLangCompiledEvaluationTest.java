@@ -123,6 +123,32 @@ class MoLangCompiledEvaluationTest {
     }
 
     @Test
+    void rootsThatShareOneCacheEntryReadTheirOwnBindings() throws Exception {
+        // Find two root names whose slots land in the same entry of a layer's root cache.
+        final String first = "collide_" + System.nanoTime();
+        final int slot = MoLangEngine.Layer.rootSlot(first);
+        String second = null;
+        for (int index = 0; second == null; index++) {
+            final String name = first + "_" + index;
+            final int other = MoLangEngine.Layer.rootSlot(name);
+            if (other != slot && (other & 15) == (slot & 15)) {
+                second = name;
+            }
+        }
+        final Revisioned scope = new Revisioned();
+        final MutableObjectBinding one = new MutableObjectBinding();
+        one.set("x", NumberValue.of(1));
+        final MutableObjectBinding two = new MutableObjectBinding();
+        two.set("x", NumberValue.of(20));
+        scope.set(first, one);
+        scope.set(second, two);
+        final var evaluation = MoLangEngine.createReusableEvaluation(scope);
+        final List<Expression> expression = MoLangEngine.parse(first + ".x + " + second + ".x * 2 + " + first + ".x");
+        assertEquals(42, evaluation.eval(expression).getAsNumber());
+        assertEquals(42, evaluation.eval(expression).getAsNumber());
+    }
+
+    @Test
     void compiledMemberAccessUsesTheKeysOfKeyedMembers() throws Exception {
         final Scope scope = Scope.create();
         final CaseFolded members = new CaseFolded();

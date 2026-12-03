@@ -18,7 +18,8 @@ import java.util.function.UnaryOperator;
  * Members stored at fixed indices, for {@link MoLangEngine.SlottedMembers}. A {@link Registry} gives each member
  * name one index for the whole process, so compiled expressions resolve a name once and then read an array.
  * Storage is paged: an instance allocates only the pages of the indices it uses, which keeps short-lived owners
- * such as particles small even when many packs have registered names.
+ * such as particles small even when many packs have registered names. The first page also sits in fields, so hosts
+ * that register their per-frame names first, such as particle clocks, write them without walking the page table.
  */
 public final class MoLangSlots {
 
@@ -31,8 +32,16 @@ public final class MoLangSlots {
     private static final Value NUMBER = (ObjectValue) _ -> null;
     private float[][] numbers = NO_NUMBERS;
     private Value[][] values = NO_VALUES;
+    // The first page, also held in the page table. A particle touches its state once per frame, and each array
+    // on the way to a slot is another cache miss.
+    private float[] firstNumbers;
+    private Value[] firstValues;
 
     private Value member(final int slot) {
+        if (slot < PAGE_SIZE) {
+            final Value[] first = this.firstValues;
+            return first == null ? null : first[slot];
+        }
         final int page = slot >>> PAGE_BITS;
         final Value[][] values = this.values;
         if (page >= values.length) {
@@ -51,7 +60,7 @@ public final class MoLangSlots {
     public float number(final int slot) {
         final Value member = this.member(slot);
         if (member == NUMBER) {
-            return this.numbers[slot >>> PAGE_BITS][slot & PAGE_MASK];
+            return this.storedNumber(slot);
         }
         return member == null ? 0F : member.getAsNumber();
     }
@@ -60,7 +69,7 @@ public final class MoLangSlots {
     public boolean test(final int slot) {
         final Value member = this.member(slot);
         if (member == NUMBER) {
-            return this.numbers[slot >>> PAGE_BITS][slot & PAGE_MASK] != 0F;
+            return this.storedNumber(slot) != 0F;
         }
         return member != null && member.getAsBoolean();
     }
@@ -69,12 +78,28 @@ public final class MoLangSlots {
     public Value value(final int slot) {
         final Value member = this.member(slot);
         if (member == NUMBER) {
-            return NumberValue.of(this.numbers[slot >>> PAGE_BITS][slot & PAGE_MASK]);
+            return NumberValue.of(this.storedNumber(slot));
         }
         return member;
     }
 
+    private float storedNumber(final int slot) {
+        return slot < PAGE_SIZE ? this.firstNumbers[slot] : this.numbers[slot >>> PAGE_BITS][slot & PAGE_MASK];
+    }
+
     public void set(final int slot, final float number) {
+        if (slot < PAGE_SIZE) {
+            Value[] members = this.firstValues;
+            if (members == null) {
+                this.page(slot);
+                members = this.firstValues;
+            }
+            this.firstNumbers[slot] = number;
+            if (members[slot] != NUMBER) {
+                members[slot] = NUMBER;
+            }
+            return;
+        }
         final int page = this.page(slot);
         this.numbers[page][slot & PAGE_MASK] = number;
         // Hosts rewrite the same numbers every frame, and an unchanged reference needs no store or GC barrier.
@@ -94,26 +119,6 @@ public final class MoLangSlots {
             this.values[page][slot & PAGE_MASK] = value;
         } else if (this.has(slot)) {
             this.values[slot >>> PAGE_BITS][slot & PAGE_MASK] = null;
-        }
-    }
-
-    /** Replaces this storage with the members of another, passing each non-number member through {@code copy}. */
-    public void setAll(final MoLangSlots source, final UnaryOperator<Value> copy) {
-        this.numbers = new float[source.numbers.length][];
-        this.values = new Value[source.values.length][];
-        for (int page = 0; page < source.values.length; page++) {
-            final Value[] members = source.values[page];
-            if (members == null) {
-                continue;
-            }
-            this.numbers[page] = source.numbers[page].clone();
-            final Value[] copied = members.clone();
-            for (int index = 0; index < copied.length; index++) {
-                if (copied[index] != null && copied[index] != NUMBER) {
-                    copied[index] = copy.apply(copied[index]);
-                }
-            }
-            this.values[page] = copied;
         }
     }
 
@@ -146,6 +151,10 @@ public final class MoLangSlots {
         if (this.values[page] == null) {
             this.values[page] = new Value[PAGE_SIZE];
             this.numbers[page] = new float[PAGE_SIZE];
+            if (page == 0) {
+                this.firstValues = this.values[0];
+                this.firstNumbers = this.numbers[0];
+            }
         }
         return page;
     }

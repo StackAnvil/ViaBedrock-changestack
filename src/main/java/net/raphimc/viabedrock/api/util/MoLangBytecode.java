@@ -31,13 +31,16 @@ import java.lang.classfile.attribute.CodeAttribute;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
+import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -80,6 +83,18 @@ final class MoLangBytecode {
         return thread;
     });
     private static final AtomicBoolean REPORTED = new AtomicBoolean();
+    /**
+     * Constructors of generated classes by their bytes. Packs repeat the same expressions with different numbers
+     * and strings, and each class costs its own JIT compilation and code cache space. Lists whose code matches share
+     * a class, and each instance keeps its own constants.
+     */
+    private static final int MAX_SHAPES = 4096;
+    private static final Map<Shape, MethodHandle> SHAPES = new LinkedHashMap<>(16, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<Shape, MethodHandle> eldest) {
+            return this.size() > MAX_SHAPES;
+        }
+    };
 
     private static final ClassDesc FLOW = ClassDesc.of(MoLangControlFlow.class.getName());
     private static final ClassDesc NODE = FLOW.nested("Node");
@@ -96,6 +111,9 @@ final class MoLangBytecode {
     private static final ClassFile CLASS_FILE = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(
         ClassHierarchyResolver.defaultResolver().orElse(ClassHierarchyResolver.ofClassLoading(MoLangControlFlow.LOOKUP))));
     private static final int FRAME_LOCAL = 1;
+    private static final String LITERALS = "f";
+    private static final ClassDesc FLOATS = ConstantDescs.CD_float.arrayType();
+    private static final MethodTypeDesc CONSTRUCTOR = MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object.arrayType(), FLOATS);
 
     private final List<Expression> statements;
     // Top-level statements that keep their closure, because their generated methods were too large.
@@ -103,6 +121,10 @@ final class MoLangBytecode {
     private final List<Object> constants = new ArrayList<>();
     private final List<ClassDesc> constantTypes = new ArrayList<>();
     private final Map<Float, Integer> numbers = new HashMap<>();
+    // Number literals live in an array field instead of the code, so lists that differ only in their numbers
+    // produce the same class bytes and share one class.
+    private final Map<Float, Integer> literals = new HashMap<>();
+    private final List<Float> literalValues = new ArrayList<>();
     private final Map<List<Object>, Integer> shared = new HashMap<>();
     private final Queue<Outlined> outlined = new ArrayDeque<>();
     private final Map<String, Integer> owners = new HashMap<>();
@@ -158,6 +180,10 @@ final class MoLangBytecode {
         while (true) {
             final MoLangBytecode generator = new MoLangBytecode(statements, interpreted);
             final byte[] bytes = generator.build();
+            final MethodHandle shared = shape(bytes);
+            if (shared != null) {
+                return generator.instantiate(shared);
+            }
             final Set<Integer> oversized = generator.oversized(bytes);
             if (oversized.isEmpty()) {
                 return generator.define(bytes);
@@ -206,20 +232,23 @@ final class MoLangBytecode {
             for (int index = 0; index < this.constants.size(); index++) {
                 type.withField("k" + index, this.constantTypes.get(index), ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL);
             }
-            type.withMethodBody(ConstantDescs.INIT_NAME, MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object.arrayType()),
-                ClassFile.ACC_PUBLIC, code -> {
+            type.withField(LITERALS, FLOATS, ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL);
+            type.withMethodBody(ConstantDescs.INIT_NAME, CONSTRUCTOR, ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.invokespecial(ConstantDescs.CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void);
+                code.aload(0);
+                code.aload(2);
+                code.putfield(GENERATED, LITERALS, FLOATS);
+                for (int index = 0; index < this.constants.size(); index++) {
                     code.aload(0);
-                    code.invokespecial(ConstantDescs.CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void);
-                    for (int index = 0; index < this.constants.size(); index++) {
-                        code.aload(0);
-                        code.aload(1);
-                        code.loadConstant(index);
-                        code.aaload();
-                        code.checkcast(this.constantTypes.get(index));
-                        code.putfield(GENERATED, "k" + index, this.constantTypes.get(index));
-                    }
-                    code.return_();
-                });
+                    code.aload(1);
+                    code.loadConstant(index);
+                    code.aaload();
+                    code.checkcast(this.constantTypes.get(index));
+                    code.putfield(GENERATED, "k" + index, this.constantTypes.get(index));
+                }
+                code.return_();
+            });
         });
     }
 
@@ -278,9 +307,40 @@ final class MoLangBytecode {
 
     private MoLangControlFlow.Node define(final byte[] bytes) throws Throwable {
         final MethodHandles.Lookup lookup = MoLangControlFlow.LOOKUP.defineHiddenClass(bytes, true, MethodHandles.Lookup.ClassOption.NESTMATE);
-        final Object[] values = this.constants.toArray();
-        return (MoLangControlFlow.Node) lookup.findConstructor(lookup.lookupClass(), MethodType.methodType(void.class, Object[].class))
-            .invoke(values);
+        final MethodHandle constructor = lookup.findConstructor(lookup.lookupClass(),
+            MethodType.methodType(void.class, Object[].class, float[].class));
+        synchronized (SHAPES) {
+            SHAPES.put(new Shape(bytes), constructor);
+        }
+        return this.instantiate(constructor);
+    }
+
+    private static MethodHandle shape(final byte[] bytes) {
+        synchronized (SHAPES) {
+            return SHAPES.get(new Shape(bytes));
+        }
+    }
+
+    private MoLangControlFlow.Node instantiate(final MethodHandle constructor) throws Throwable {
+        final float[] literals = new float[this.literalValues.size()];
+        for (int index = 0; index < literals.length; index++) {
+            literals[index] = this.literalValues.get(index);
+        }
+        return (MoLangControlFlow.Node) constructor.invoke(this.constants.toArray(), literals);
+    }
+
+    /** Loads a number literal from the instance's literal array. */
+    private void literal(final CodeBuilder code, final float number) {
+        Integer index = this.literals.get(number);
+        if (index == null) {
+            index = this.literalValues.size();
+            this.literals.put(number, index);
+            this.literalValues.add(number);
+        }
+        code.aload(0);
+        code.getfield(GENERATED, LITERALS, FLOATS);
+        code.loadConstant(index);
+        code.faload();
     }
 
     private void constant(final CodeBuilder code, final Object value, final ClassDesc type) {
@@ -548,7 +608,7 @@ final class MoLangBytecode {
                     this.numberValue(code, number.value());
                     return Context.VALUE;
                 }
-                code.loadConstant(number.value());
+                this.literal(code, number.value());
                 return Context.NUMBER;
             }
             case StringExpression string -> {
@@ -1193,6 +1253,23 @@ final class MoLangBytecode {
     @FunctionalInterface
     private interface Body {
         void emit(CodeBuilder code);
+    }
+
+    /** Class bytes compared by content. */
+    private record Shape(byte[] bytes, int hash) {
+        Shape(final byte[] bytes) {
+            this(bytes, Arrays.hashCode(bytes));
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            return other instanceof Shape shape && shape.hash == this.hash && Arrays.equals(shape.bytes, this.bytes);
+        }
+
+        @Override
+        public int hashCode() {
+            return this.hash;
+        }
     }
 
     private record Outlined(String name, int statement, Context context, Body body, boolean quiet, Expression expression) {

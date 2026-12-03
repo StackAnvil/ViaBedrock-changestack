@@ -37,7 +37,11 @@ import java.util.concurrent.ConcurrentHashMap;
 @SuppressWarnings("UnstableApiUsage")
 public final class MoLangEngine {
 
-    private static final int MAX_ROOT_SLOTS = 64;
+    /*
+     * Root names are slotted as written, and servers that load many packs use more spellings than a small limit
+     * allows. A name past the limit resolves through the scope on every read.
+     */
+    private static final int MAX_ROOT_SLOTS = 1 << 16;
     private static final Map<String, Integer> ROOT_SLOTS = new ConcurrentHashMap<>();
 
     public static void bindPropertyQueries(final MutableObjectBinding queries, final Map<String, Object> properties) {
@@ -280,11 +284,18 @@ public final class MoLangEngine {
         static final int TEMP = 2;
         static final int MATH = 3;
         static final int THIS = 4;
+        private static final int ROOT_CACHE = 16;
 
         private final Scope base;
         private final Map<String, ObjectProperty> functions;
         private final RevisionedScope revisioned;
-        private final ObjectProperty[] roots;
+        /*
+         * Resolved root values in a small direct-mapped cache, tagged with their slot plus one. An expression reads a
+         * handful of roots, and particles own a layer each, so the cache stays small whatever the number of slots.
+         * Scope bindings are immutable properties, and every change bumps the revision.
+         */
+        private Value[] roots;
+        private int[] rootSlots;
         private long rootsRevision = -1;
         // Most expressions never touch temporary variables, so the binding is created on first use.
         private ObjectProperty temp;
@@ -298,7 +309,6 @@ public final class MoLangEngine {
             this.base = base;
             this.functions = functions;
             this.revisioned = base instanceof RevisionedScope revisionedBase ? revisionedBase : null;
-            this.roots = this.revisioned != null ? new ObjectProperty[MAX_ROOT_SLOTS] : null;
             this.math = base.get("math") instanceof ObjectValue standard ? ObjectProperty.property(MoLangMath.extend(standard), false) : null;
         }
 
@@ -345,19 +355,27 @@ public final class MoLangEngine {
         Value lookupBase(final int slot, final String name) {
             if (slot >= 0 && this.revisioned != null) {
                 final long revision = this.revisioned.revision();
+                int[] slots = this.rootSlots;
+                if (slots == null) {
+                    slots = this.rootSlots = new int[ROOT_CACHE];
+                    this.roots = new Value[ROOT_CACHE];
+                }
                 if (revision != this.rootsRevision) {
-                    Arrays.fill(this.roots, null);
+                    Arrays.fill(slots, 0);
                     this.rootsRevision = revision;
                 }
-                ObjectProperty property = this.roots[slot];
-                if (property == null) {
-                    property = this.base.getProperty(name);
-                    if (property == null) {
-                        return Value.nil();
-                    }
-                    this.roots[slot] = property;
+                final int index = slot & ROOT_CACHE - 1;
+                if (slots[index] == slot + 1) {
+                    return this.roots[index];
                 }
-                return property.value();
+                final ObjectProperty property = this.base.getProperty(name);
+                if (property == null) {
+                    return Value.nil();
+                }
+                final Value value = property.value();
+                this.roots[index] = value;
+                slots[index] = slot + 1;
+                return value;
             }
             final ObjectProperty property = this.base.getProperty(name);
             return property == null ? Value.nil() : property.value();
