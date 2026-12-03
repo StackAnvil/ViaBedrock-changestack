@@ -22,6 +22,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.channel.Channel;
+import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.PlayerAttributeTiming;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
@@ -48,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class LocalAttributeTimingPacketTest {
 
     @Test
-    void localAttributeUpdatesBindTheirServerTickBeforeTheJavaUpdate() throws Exception {
+    void localAttributeUpdatesFirstMoveTheInputAfterTheirServerTick() throws Exception {
         final var fixture = new Fixture();
         final PacketWrapper java = fixture.updateAttributes(fixture.local.runtimeId(), 101);
         assertFalse(java.isCancelled());
@@ -62,10 +63,8 @@ final class LocalAttributeTimingPacketTest {
             assertEquals(fixture.local.javaId(), timing.entityId());
             assertEquals(fixture.local.javaUuid(), timing.uuid());
             assertEquals(fixture.local.nativeActorSnapshot().lifetime(), timing.lifetime());
-            assertEquals(102, timing.timing().tick());
-            assertEquals(102, timing.timing().inputTick());
-            assertEquals(22, timing.timing().sourceFrame());
-            assertEquals(-1, timing.timing().followingFrame());
+            // Input 102 was simulated in frame 22, so replay applies the new value before that frame.
+            assertEquals(new MovementCorrectionTiming.Placement(22, true, false), timing.timing().locate(20, 22));
         } finally {
             payload.release();
         }

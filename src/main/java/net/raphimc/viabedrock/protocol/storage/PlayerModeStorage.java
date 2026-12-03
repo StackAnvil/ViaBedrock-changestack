@@ -72,8 +72,8 @@ public final class PlayerModeStorage implements StorableObject {
                 || user.getProtocolInfo().getServerState() != State.PLAY || !tracker.nativeActorsJoined()) {
             return;
         }
-        // The changed value first moves the input after the one that follows the packet tick.
-        final PlayerModeTiming timing = predictions.timing(tick + 1);
+        // Native stores the update in the packet tick's frame and replays from the next input, as for a correction.
+        final PlayerModeTiming timing = predictions.timing(tick);
         if (timing == null) {
             return;
         }
