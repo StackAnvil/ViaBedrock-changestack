@@ -51,6 +51,17 @@ class MoLangEngineTest {
     }
 
     @Test
+    void restartedGroupSharesTemporariesOnlyWithinTheGroup() throws Exception {
+        final var group = MoLangEngine.createGroupEvaluation(scope());
+        group.restart();
+        assertEquals(0, group.eval(MoLangEngine.parse("return (t.x=3);")).getAsNumber());
+        assertEquals(3, group.eval(MoLangEngine.parse("t.x")).getAsNumber());
+        group.restart();
+        assertEquals(0, group.eval(MoLangEngine.parse("t.x")).getAsNumber());
+        assertEquals(0, group.eval(MoLangEngine.parse("return (t.x=4);")).getAsNumber());
+    }
+
+    @Test
     void runsEveryStatementInParenthesizedListsLikeNativeBedrock() throws Exception {
         // BDS 1.26.66.1 runs all four forms; an unclosed list is its "Could not find Right Parenthesis" error.
         final var group = MoLangEngine.createEvaluation(scope());

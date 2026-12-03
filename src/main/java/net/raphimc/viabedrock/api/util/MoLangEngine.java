@@ -73,6 +73,15 @@ public final class MoLangEngine {
         return new Evaluation(scope, true);
     }
 
+    /**
+     * Creates a caller-owned group evaluator over the live scope. Each {@link Evaluation#restart} begins a group like
+     * {@link #createEvaluation}, with fresh temporary variables and result slot, but keeps the function table and
+     * resolved bindings. Callers must not change top-level scope bindings while a group runs.
+     */
+    public static Evaluation createGroupEvaluation(final Scope scope) {
+        return new Evaluation(scope, false);
+    }
+
     public static List<Expression> parse(final String expression) throws IOException {
         return compile(MoLangParser.parse(expression));
     }
@@ -188,6 +197,12 @@ public final class MoLangEngine {
 
         public Value eval(final String expression) throws IOException {
             return this.eval(parse(expression));
+        }
+
+        /** Starts a new group: later calls share fresh temporary variables and result slot until the next restart. */
+        public void restart() {
+            this.scope.temp = null;
+            this.result.reset();
         }
 
         public Value eval(final List<Expression> expressions) {
