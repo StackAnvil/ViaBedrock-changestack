@@ -178,7 +178,10 @@ public final class StructureBlockPackets {
      */
     static CompoundTag mergeJavaEdit(final CompoundTag original, final JavaStructureEdit edit) {
         final CompoundTag state = original.copy();
-        state.putString("structureName", edit.name());
+        final String name = original.getString("structureName", "");
+        // Java parses the name as an identifier, so a Bedrock name without a namespace returns as minecraft:<name>. Bedrock
+        // resolves that bare name in its own default namespace, so an unchanged name keeps the Bedrock spelling.
+        state.putString("structureName", !name.contains(":") && edit.name().equals("minecraft:" + name) ? name : edit.name());
         state.putString("dataField", edit.data());
         final int data = intValue(original, "data", StructureBlockType.Data.getValue());
         state.putInt("data", edit.mode() == StructureBlockBlockEntityRewriter.javaMode(data) ? data

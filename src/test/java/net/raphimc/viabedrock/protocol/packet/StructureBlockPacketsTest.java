@@ -216,6 +216,21 @@ class StructureBlockPacketsTest {
     }
 
     @Test
+    void keepsBareBedrockStructureNamesThatJavaShowsWithTheMinecraftNamespace() {
+        final CompoundTag tracked = structureBlock(StructureBlockType.Load, "tower");
+        final BlockPosition offset = new BlockPosition(0, 0, 0);
+        final BlockPosition size = new BlockPosition(5, 5, 5);
+
+        assertEquals("tower", StructureBlockPackets.mergeJavaEdit(tracked, edit(1, "minecraft:tower", offset, size, 0, 1F, 0L))
+                .getString("structureName"));
+        assertEquals("minecraft:house", StructureBlockPackets.mergeJavaEdit(tracked, edit(1, "minecraft:house", offset, size, 0, 1F, 0L))
+                .getString("structureName"));
+        tracked.putString("structureName", "mystructure:tower");
+        assertEquals("mystructure:tower", StructureBlockPackets.mergeJavaEdit(tracked, edit(1, "mystructure:tower", offset, size, 0, 1F, 0L))
+                .getString("structureName"));
+    }
+
+    @Test
     void rejectsAnAnimationModeTheNativeEditorCannotSelect() {
         assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 3, 0F, false));
         assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 0, -1F, false));
