@@ -99,6 +99,32 @@ final class VanillaBlockVisualResourceRewriterTest {
     }
 
     @Test
+    void grassBlockIconUsesTheUntintedCarriedTopOnlyInTheGui() {
+        final var builtin = imagePack("textures/blocks/grass_carried", 0xFF4E772A);
+        builtin.content().putString("textures/terrain_texture.json",
+                "{\"texture_data\":{\"grass_carried_top\":{\"textures\":\"textures/blocks/grass_carried\"}}}");
+        final var output = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(), List.of(builtin)));
+        final var select = output.getJson("assets/minecraft/items/grass_block.json").getAsJsonObject("model");
+        assertEquals("minecraft:display_context", select.get("property").getAsString());
+        final var gui = select.getAsJsonArray("cases").get(0).getAsJsonObject();
+        assertEquals("gui", gui.get("when").getAsString());
+        final var model = output.getJson("assets/viabedrock/models/"
+                + gui.getAsJsonObject("model").get("model").getAsString().substring("viabedrock:".length()) + ".json");
+        final var elements = model.getAsJsonArray("elements");
+        final var up = elements.get(0).getAsJsonObject().getAsJsonObject("faces").getAsJsonObject("up");
+        assertFalse(up.has("tintindex"));
+        final String top = model.getAsJsonObject("textures").get(up.get("texture").getAsString().substring(1)).getAsString();
+        assertEquals(0xFF4E772A, output.getImage("assets/viabedrock/textures/" + top.substring("viabedrock:".length()) + ".png")
+                .getImage().getRGB(7, 6));
+        // The side overlay keeps Java's grass tint, which already matches native.
+        assertEquals(0, elements.get(1).getAsJsonObject().getAsJsonObject("faces").getAsJsonObject("north").get("tintindex").getAsInt());
+        assertEquals("minecraft:grass", gui.getAsJsonObject("model").getAsJsonArray("tints").get(0).getAsJsonObject().get("type").getAsString());
+        assertEquals("minecraft:block/grass_block", select.getAsJsonObject("fallback").get("model").getAsString());
+        assertFalse(VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))))
+                .contains("assets/minecraft/items/grass_block.json"));
+    }
+
+    @Test
     void preservesIndexedGlassColorsAndOnlyChangesTheirInventoryPose() {
         final var builtin = glassPanes();
         final var output = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(), List.of(builtin)));

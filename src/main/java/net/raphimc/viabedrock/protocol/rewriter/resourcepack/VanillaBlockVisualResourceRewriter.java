@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextureDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
@@ -69,7 +70,105 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
         }
         convertBeds(storage, output);
         convertGlassPanes(storage, output);
+        convertCarriedGrass(storage, output);
         return output;
+    }
+
+    /**
+     * Native draws the grass block icon from its carried textures (blocks.json {@code carried_textures}, top
+     * {@code grass_carried_top}). That top is already green and has no tint: paired 1.26.60.5 captures show the native
+     * icon top at the texture's average (78, 119, 42), while Java's tinted {@code grass_block_top} gives (72, 108, 62).
+     * The sides and bottom already match, so only the GUI top changes. Other displays keep Java's tinted model.
+     */
+    private static void convertCarriedGrass(final ResourcePackStorage storage, final Content output) {
+        final String texturePath = storage.getTextures().terrainTexture("grass_carried_top", 0);
+        if (texturePath == null) {
+            return;
+        }
+        for (final ResourcePack pack : storage.getPackStackTopToBottom()) {
+            final var source = pack.content().getShortnameImage(texturePath);
+            if (source == null) {
+                continue;
+            }
+            final var image = source.getImage();
+            if (image != null && image.getWidth() <= 1024 && image.getHeight() <= 1024) {
+                output.putPngImage("assets/viabedrock/textures/block/native/grass_carried.png", image);
+                output.putJson("assets/viabedrock/models/item/native/grass_block.json", carriedGrassModel());
+                final JsonObject gui = new JsonObject();
+                gui.add("when", new JsonPrimitive("gui"));
+                gui.add("model", grassModel("viabedrock:item/native/grass_block"));
+                final JsonArray cases = new JsonArray();
+                cases.add(gui);
+                final JsonObject select = new JsonObject();
+                select.addProperty("type", "minecraft:select");
+                select.addProperty("property", "minecraft:display_context");
+                select.add("cases", cases);
+                select.add("fallback", grassModel("minecraft:block/grass_block"));
+                final JsonObject item = new JsonObject();
+                item.add("model", select);
+                output.putJson("assets/minecraft/items/grass_block.json", item);
+            }
+            break;
+        }
+    }
+
+    private static JsonObject grassModel(final String model) {
+        final JsonObject rendering = new JsonObject();
+        rendering.addProperty("type", "minecraft:model");
+        rendering.addProperty("model", model);
+        // Java's grass_block item tint. The carried model keeps it for the side overlay.
+        final JsonObject tint = new JsonObject();
+        tint.addProperty("type", "minecraft:grass");
+        tint.addProperty("temperature", 0.5F);
+        tint.addProperty("downfall", 1F);
+        final JsonArray tints = new JsonArray();
+        tints.add(tint);
+        rendering.add("tints", tints);
+        return rendering;
+    }
+
+    /** Java's {@code block/grass_block} with the untinted carried top. */
+    private static JsonObject carriedGrassModel() {
+        final JsonObject textures = new JsonObject();
+        textures.addProperty("particle", "minecraft:block/dirt");
+        textures.addProperty("bottom", "minecraft:block/dirt");
+        textures.addProperty("top", "viabedrock:block/native/grass_carried");
+        textures.addProperty("side", "minecraft:block/grass_block_side");
+        textures.addProperty("overlay", "minecraft:block/grass_block_side_overlay");
+        final JsonObject base = new JsonObject();
+        base.add("down", face("#bottom", false));
+        base.add("up", face("#top", false));
+        final JsonObject overlay = new JsonObject();
+        for (final String side : List.of("north", "south", "west", "east")) {
+            base.add(side, face("#side", false));
+            overlay.add(side, face("#overlay", true));
+        }
+        final JsonArray elements = new JsonArray();
+        elements.add(element(base));
+        elements.add(element(overlay));
+        final JsonObject model = new JsonObject();
+        model.addProperty("parent", "minecraft:block/block");
+        model.add("textures", textures);
+        model.add("elements", elements);
+        return model;
+    }
+
+    private static JsonObject face(final String texture, final boolean tinted) {
+        final JsonObject face = new JsonObject();
+        face.add("uv", vector(0, 0, 16, 16));
+        face.addProperty("texture", texture);
+        if (tinted) {
+            face.addProperty("tintindex", 0);
+        }
+        return face;
+    }
+
+    private static JsonObject element(final JsonObject faces) {
+        final JsonObject element = new JsonObject();
+        element.add("from", vector(0, 0, 0));
+        element.add("to", vector(16, 16, 16));
+        element.add("faces", faces);
+        return element;
     }
 
     private static void convertBeds(final ResourcePackStorage storage, final Content output) {

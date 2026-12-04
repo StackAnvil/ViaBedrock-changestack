@@ -156,6 +156,26 @@ class CookingRecipeInputsTest {
     }
 
     @Test
+    void legacyNameSuffixSelectsTheInputAndItsVariant() throws Exception {
+        // Vanilla 1.26.60 BDS sends furnace_stone's input in this spelling, as "minecraft:stone:0".
+        final String name = "test:block";
+        final var user = user(new ItemRegistry(new ItemEntry[]{new ItemEntry(name, 1, false, ItemVersion.Legacy, null)}),
+                Map.of(name, new ItemCookingProperties(false, name, false)));
+        final var blocks = user.get(BlockStateRewriter.class);
+        final var state = blockState(name, "y");
+        when(blocks.blockItemState(eq(name), anyShort())).thenAnswer(call -> (short) call.getArgument(1) == 0 ? state : null);
+        when(blocks.registeredRuntimeId(state)).thenReturn(7);
+        when(blocks.blockItemNumericId(7)).thenReturn(1);
+        when(blocks.blockItemRecipeDescriptor(7)).thenReturn(new BlockItemDescriptor(1, (short) 0));
+        final var inputs = CookingRecipeInputs.expand(user, new ItemDescriptor.ItemNameDescriptor(name + ":0", 0));
+        assertEquals(1, inputs.size());
+        assertEquals(1, inputs.getFirst().identifier());
+        assertEquals(7, inputs.getFirst().blockRuntimeId());
+        // The suffix overrides the descriptor's auxiliary, so an unplaceable variant admits nothing.
+        assertTrue(CookingRecipeInputs.expand(user, new ItemDescriptor.ItemNameDescriptor(name + ":5", 0)).isEmpty());
+    }
+
+    @Test
     void concreteDefaultQueriesIgnoreDeclaredMetadataAndKeepSourceWildcards() throws Exception {
         final var user = user(new ItemRegistry(new ItemEntry[]{new ItemEntry("test:input", 321, false, ItemVersion.Legacy, null)}));
         final var items = user.get(ItemRewriter.class);

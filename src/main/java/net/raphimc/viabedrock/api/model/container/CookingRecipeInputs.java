@@ -28,12 +28,14 @@ public final class CookingRecipeInputs {
         final var registry = items.getItemRegistry();
         final List<? extends NativeItemDefinitions.Definition<?>> definitions;
         if (descriptor instanceof ItemDescriptor.ItemNameDescriptor named) {
-            final var definition = registry.definition(named.fullName());
+            // Names keep the legacy spelling, such as "minecraft:stone:0" for smooth stone, whose suffix selects the auxiliary.
+            final var lookup = registry.lookup(named.fullName(), named.auxValue());
+            final var definition = lookup.definition();
             if (definition == null) {
                 return List.of();
             }
             final String association = registry.associatedBlock(definition);
-            if (association != null && user.get(BlockStateRewriter.class).blockItemState(association, (short) named.auxValue()) == null) {
+            if (association != null && user.get(BlockStateRewriter.class).blockItemState(association, (short) lookup.auxiliary()) == null) {
                 return List.of();
             }
             definitions = List.of(definition);
