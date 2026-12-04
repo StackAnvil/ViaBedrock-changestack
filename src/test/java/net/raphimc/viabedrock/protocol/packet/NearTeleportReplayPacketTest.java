@@ -151,7 +151,7 @@ class NearTeleportReplayPacketTest {
             predictions.configureHistory(3);
             for (long tick = 8; tick <= 10; tick++) {
                 predictions.remember(tick, new PlayerPrediction(tick - 8, Position3f.ZERO, Position3f.ZERO, PlayerPosture.STANDING,
-                        false, false, false, false, 1F, false));
+                        false, false, false, false, 1F, false, false));
             }
             final EntityTracker[] trackers = new EntityTracker[1];
             final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(),

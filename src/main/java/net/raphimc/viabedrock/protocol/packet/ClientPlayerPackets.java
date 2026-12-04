@@ -1004,16 +1004,7 @@ public final class ClientPlayerPackets {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.StartJumping);
             }
 
-            if (clientPlayer.isGliding() && (
-                clientPlayer.isOnGround()
-                    || clientPlayer.effects().containsKey("minecraft:levitation")
-                    || clientPlayer.entityFlags().contains(ActorFlags.WALLCLIMBING)
-                    || clientPlayer.entityFlags().contains(ActorFlags.IN_ASCENDABLE_BLOCK)
-                    || clientPlayer.entityFlags().contains(ActorFlags.IN_SCAFFOLDING))
-            ) {
-                clientPlayer.setGliding(false);
-                clientPlayer.addAuthInputData(PlayerAuthInputData.StopGliding);
-            }
+            stopGliding(clientPlayer, completedPrediction && prediction.stopGliding());
 
             if (!clientPlayer.isInitiallySpawned() || clientPlayer.isDead() || clientPlayer.isAwaitingRespawn()) {
                 if ((clientPlayer.isDead() || clientPlayer.isAwaitingRespawn()) && prediction != null) {
@@ -1297,6 +1288,22 @@ public final class ClientPlayerPackets {
         sound.write(BedrockTypes.LONG_LE, -1L); // entity unique id
         sound.write(BedrockTypes.OPTIONAL_POSITION_3F, null); // fire at position
         sound.sendToServer(BedrockProtocol.class);
+    }
+
+    /**
+     * Native StopGlidingIntentSystem ends a glide on a jump press or water entry before the frame's travel.
+     * The add-on reports those stops in the completed frame; the other conditions follow the actor state.
+     */
+    static void stopGliding(final ClientPlayerEntity clientPlayer, final boolean predictedStop) {
+        if (clientPlayer.isGliding() && (predictedStop
+                || clientPlayer.isOnGround()
+                || clientPlayer.effects().containsKey("minecraft:levitation")
+                || clientPlayer.entityFlags().contains(ActorFlags.WALLCLIMBING)
+                || clientPlayer.entityFlags().contains(ActorFlags.IN_ASCENDABLE_BLOCK)
+                || clientPlayer.entityFlags().contains(ActorFlags.IN_SCAFFOLDING))) {
+            clientPlayer.setGliding(false);
+            clientPlayer.addAuthInputData(PlayerAuthInputData.StopGliding);
+        }
     }
 
     static CompletedPredictions completedPredictions(final PlayerPredictionStorage players, final VehiclePredictionStorage vehicles,

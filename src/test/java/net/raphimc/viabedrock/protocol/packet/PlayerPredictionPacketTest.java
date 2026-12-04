@@ -15,6 +15,9 @@ import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
@@ -22,6 +25,8 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -43,7 +48,7 @@ class PlayerPredictionPacketTest {
                     default -> null;
                 });
         final PlayerPrediction previous = new PlayerPrediction(42, Position3f.ZERO, new Position3f(0F, -0.022315647F, 0F),
-                new PlayerPosture(true, false, false), false, false, false, true, 1F, false);
+                new PlayerPosture(true, false, false), false, false, false, true, 1F, false, false);
         accept(user, previous);
         final PlayerPrediction consumed = predictions.take();
         assertEquals(previous, consumed);
@@ -60,7 +65,7 @@ class PlayerPredictionPacketTest {
         assertEquals(42, predictions.clientFrame(91));
 
         final PlayerPrediction current = new PlayerPrediction(43, Position3f.ZERO, Position3f.ZERO,
-                PlayerPosture.STANDING, true, true, true, false, 1F, false);
+                PlayerPosture.STANDING, true, true, true, false, 1F, false, false);
         accept(user, current);
         accept(user, previous);
         final PlayerPrediction next = predictions.take();
@@ -68,6 +73,28 @@ class PlayerPredictionPacketTest {
         predictions.remember(93, next);
         assertEquals(43, predictions.clientFrame(93));
         assertEquals(43, predictions.inputFrame());
+    }
+
+    @Test
+    void predictedGlideStopReportsStopGlidingOnTheFrameThatEndsTheGlide() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
+        player.setGliding(true);
+
+        // Native ignores a jump press in the first ten glide ticks, so the add-on reports no stop for those frames.
+        ClientPlayerPackets.stopGliding(player, false);
+        assertTrue(player.isGliding());
+        assertFalse(player.authInputData().contains(PlayerAuthInputData.StopGliding));
+
+        ClientPlayerPackets.stopGliding(player, true);
+        assertFalse(player.isGliding());
+        assertEquals(Set.of(PlayerAuthInputData.StopGliding), player.authInputData());
+
+        // A replayed frame that carries the same stop must not report a second StopGliding.
+        player.completeAuthInputFrame();
+        ClientPlayerPackets.stopGliding(player, true);
+        assertTrue(player.authInputData().isEmpty());
     }
 
     private static void accept(final UserConnection user, final PlayerPrediction prediction) throws Exception {
