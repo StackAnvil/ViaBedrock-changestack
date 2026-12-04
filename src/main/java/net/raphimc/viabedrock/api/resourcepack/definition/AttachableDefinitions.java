@@ -24,8 +24,11 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.data.bedrock.BedrockAttachableData;
 import org.cube.converter.parser.bedrock.data.impl.BedrockAttachableParser;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.function.Predicate;
@@ -34,6 +37,8 @@ import java.util.function.Predicate;
 public class AttachableDefinitions {
 
     private final Map<String, AttachableDefinition> attachables = new LinkedHashMap<>();
+    /** Definitions that bind each item, in definition order. Renderers select attachables for every held item each frame. */
+    private final Map<String, List<AttachableDefinition>> bindings = new HashMap<>();
 
     public AttachableDefinitions(final ResourcePackStorage resourcePackStorage) {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
@@ -55,6 +60,11 @@ public class AttachableDefinitions {
                 }
             }
         }
+        for (AttachableDefinition definition : this.attachables.values()) {
+            for (String item : definition.itemBindings().keySet()) {
+                this.bindings.computeIfAbsent(item, key -> new ArrayList<>()).add(definition);
+            }
+        }
     }
 
     public Map<String, AttachableDefinition> attachables() {
@@ -65,9 +75,8 @@ public class AttachableDefinitions {
     public AttachableDefinition selectItem(final String item, final Predicate<String> condition) {
         final String identifier = Key.namespaced(item);
         AttachableDefinition selected = null;
-        for (final AttachableDefinition definition : this.attachables.values()) {
-            final String expression = definition.itemCondition(identifier);
-            if (expression != null && condition.test(expression)) {
+        for (final AttachableDefinition definition : this.bindings.getOrDefault(identifier, List.of())) {
+            if (condition.test(definition.itemBindings().get(identifier))) {
                 selected = definition;
             }
         }
