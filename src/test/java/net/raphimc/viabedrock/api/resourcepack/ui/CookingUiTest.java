@@ -488,6 +488,44 @@ class CookingUiTest {
     }
 
     @Test
+    void vanillaFurnaceTabsStartAtTheLeftEdgeWithoutFoodRecipes() {
+        // Paired 1.26.60.5 captures with only item and block recipes draw the items tab at the left edge and the
+        // blocks tab beside it. The vanilla tabs bind their offsets with a #offset override, not an offset property.
+        final var program = new ResourcePackStorage(List.of()).getJsonUiProgram();
+        final var initial = menu(CookingUi.Family.FURNACE);
+        final var source = initial.book();
+        final var book = new CookingUi.Book(2, false, source.tab(), source.filtering(), 0, 1, 1,
+                source.tabLabel(), source.searchText(), source.selection(), source.catalog(), source.visibleRecipes());
+        final var view = new CookingUi.MenuView(initial.menuId(), initial.family(), initial.title(), initial.slots(),
+                initial.cursor(), initial.progress(), book);
+        final Map<String, String> tabs = nodes(new CookingUi(program).resolve(view).getAsJsonObject("root")).stream()
+                .filter(node -> node.has("name") && node.get("name").getAsString().matches("(food|items|blocks)_tab_.*")
+                        && node.get("visible").getAsBoolean() && node.has("offset"))
+                .collect(Collectors.toMap(node -> node.get("name").getAsString(), node -> String.valueOf(node.get("offset"))));
+        assertEquals(Map.of("items_tab_leftmost", "[-25,0]", "blocks_tab_normal", "[-25,0]"), tabs);
+    }
+
+    @Test
+    void vanillaRecipeCellsDrawUnavailableRecipesOnTheRedButton() {
+        // A paired 1.26.60.5 furnace capture draws available recipes on recipe_book_item_bg (138, 138, 138) and
+        // unavailable ones on recipe_book_red_button (214, 71, 71). The add-on drew no cell background.
+        final var program = new ResourcePackStorage(List.of()).getJsonUiProgram();
+        final var initial = menu(CookingUi.Family.FURNACE);
+        final var source = initial.book();
+        final var catalog = List.of(new CookingUi.Recipe(7, "first", 10, true, "first_output", 1, Map.of()),
+                new CookingUi.Recipe(19, "second", -10, true, "second_output", 2, Map.of()));
+        final var book = new CookingUi.Book(source.layout(), false, source.tab(), source.filtering(), source.foodCount(),
+                source.itemCount(), source.blockCount(), source.tabLabel(), source.searchText(), source.selection(), catalog, Set.of(7, 19));
+        final var view = new CookingUi.MenuView(initial.menuId(), initial.family(), initial.title(), initial.slots(),
+                initial.cursor(), initial.progress(), book);
+        final Map<Integer, String> textures = nodes(new CookingUi(program).resolve(view).getAsJsonObject("root")).stream()
+                .filter(node -> "bg".equals(JsonUiProgram.string(node, "name")) && node.has("recipe_id"))
+                .collect(Collectors.toMap(node -> node.get("recipe_id").getAsInt(),
+                        node -> node.getAsJsonObject("property_bag").get("#texture").getAsString()));
+        assertEquals(Map.of(7, "textures/ui/recipe_book_item_bg", 19, "textures/ui/recipe_book_red_button"), textures);
+    }
+
+    @Test
     void nativeRootsKeepSingletonSlotsAndRecipeActionsSeparate() {
         final var program = new ResourcePackStorage(List.of()).getJsonUiProgram();
         for (final CookingUi.Family family : CookingUi.Family.values()) {

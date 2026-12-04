@@ -14,11 +14,14 @@ final class ContainerTitleTest {
 
     @Test
     void workstationsUseTheTitlesTheNativeScreensShow() {
-        // Paired 1.26.60.5 captures: "Repair & Name", "Repair & Disenchant" and "Enchanting Table".
+        // Paired 1.26.60.5 captures: "Repair & Name", "Repair & Disenchant", "Enchanting Table" and "Blast Furnace".
+        // Bedrock's en_US.lang has no container.blast_furnace or container.smoker entry, only the block names.
         assertEquals("container.repair", InventoryPackets.defaultContainerTitle(ContainerType.ANVIL, null, 0));
         assertEquals("container.repairAndDisenchant", InventoryPackets.defaultContainerTitle(ContainerType.GRINDSTONE, null, 0));
         assertEquals("tile.enchanting_table.name", InventoryPackets.defaultContainerTitle(ContainerType.ENCHANTMENT, null, 0));
         assertEquals("container.brewing", InventoryPackets.defaultContainerTitle(ContainerType.BREWING_STAND, null, 0));
+        assertEquals("tile.blast_furnace.name", InventoryPackets.defaultContainerTitle(ContainerType.BLAST_FURNACE, null, 0));
+        assertEquals("tile.smoker.name", InventoryPackets.defaultContainerTitle(ContainerType.SMOKER, null, 0));
     }
 
 }

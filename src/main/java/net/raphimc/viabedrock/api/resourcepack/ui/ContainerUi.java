@@ -801,7 +801,8 @@ public final class ContainerUi {
          * empty below cost 1, container.repair.expensive at 40 or more outside Creative and container.repair.cost
          * otherwise. #cost_text_green (0x14cc99fa0) needs a takeable result, in Creative or within the player's level,
          * and no expensive state; #cost_text_red (0x14cc9a210) shows otherwise. The edit box shows #text_box_item_name,
-         * which the presentation supplies with the name being edited.
+         * which the presentation supplies with the name being edited. Its #text_box_enabled follows the input slot:
+         * native draws the locked box over an empty input, as Java's anvil keeps its name field uneditable then.
          */
         Map<String, JsonElement> anvilBindings(final List<Integer> data, final UnaryOperator<String> translate) {
             final int cost = data.get(0);
@@ -815,7 +816,8 @@ public final class ContainerUi {
                     "#cross_out_icon", new JsonPrimitive(this.empty(2) && (!this.empty(0) || !this.empty(1))),
                     "#cost_text", new JsonPrimitive(text),
                     "#cost_text_green", new JsonPrimitive(takeable && !expensive),
-                    "#cost_text_red", new JsonPrimitive(expensive || !takeable));
+                    "#cost_text_red", new JsonPrimitive(expensive || !takeable),
+                    "#text_box_enabled", new JsonPrimitive(!this.empty(0)));
         }
 
         /**

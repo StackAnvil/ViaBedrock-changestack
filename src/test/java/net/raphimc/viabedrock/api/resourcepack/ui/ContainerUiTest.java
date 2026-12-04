@@ -448,6 +448,24 @@ class ContainerUiTest {
         }
     }
 
+    @Test
+    void anvilNameBoxIsLockedUntilTheInputHoldsAnItem() {
+        // A paired 1.26.60.5 capture draws the locked edit box over an empty anvil input.
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        for (final int input : new int[]{0, 1}) {
+            final List<ContainerUi.Slot> slots = new ArrayList<>();
+            for (int index = 0; index < 3 + 36; index++) {
+                slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index == 0 ? input : 0))));
+            }
+            final var scene = ui.resolveScene(new ContainerUi.MenuView(7, ContainerUi.Kind.ANVIL, "Anvil", slots, Map.of(), List.of(0, 5, 0)));
+            final var box = nodes(scene.getAsJsonObject("root")).stream()
+                    .filter(node -> "edit_box".equals(JsonUiProgram.string(node, "type"))).findFirst().orElseThrow();
+            assertEquals(input > 0, box.get("enabled").getAsBoolean());
+        }
+    }
+
     private static boolean grindstoneCrossOut(final ContainerUi ui, final int input, final int additional, final int result) {
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         final int[] counts = {input, additional, result};

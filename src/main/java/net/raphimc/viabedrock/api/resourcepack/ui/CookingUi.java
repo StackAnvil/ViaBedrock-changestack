@@ -361,6 +361,10 @@ public final class CookingUi {
                     continue;
                 }
                 final Map<String, JsonElement> values = new HashMap<>(recipe.presentation);
+                // The vanilla recipe cells bind #container_item_background_texture. Native draws unavailable
+                // recipes (evaluation 2 or 3) on the red button and the others on the ordinary cell.
+                values.put("#container_item_background_texture", new JsonPrimitive((recipe.evaluation & 2) != 0
+                        ? "textures/ui/recipe_book_red_button" : "textures/ui/recipe_book_item_bg"));
                 final JsonObject reference = new JsonObject();
                 reference.addProperty("recipe_id", recipe.id);
                 values.put("#item_renderer_data", reference);

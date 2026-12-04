@@ -2110,30 +2110,30 @@ public final class InventoryPackets {
 
     /**
      * The native screen title when the container has no custom name. The vanilla anvil and grindstone screens author
-     * container.repair and container.repairAndDisenchant, and the native enchanting screen shows the table's name.
+     * container.repair and container.repairAndDisenchant. The enchanting table, blast furnace and smoker have no
+     * container text in Bedrock, and their native screens show the block's name.
      */
     static String defaultContainerTitle(final ContainerType type, final String blockTag, final int size) {
-        final String name = switch (type) {
-            case ANVIL -> "repair";
-            case GRINDSTONE -> "repairAndDisenchant";
-            case ENCHANTMENT -> null;
-            case CONTAINER -> CustomBlockTags.BARREL.equals(blockTag) ? "barrel"
-                    : CustomBlockTags.SHULKER_BOX.equals(blockTag) ? "shulkerbox"
-                    : CustomBlockTags.ENDER_CHEST.equals(blockTag) ? "enderchest"
-                    : size == 54 ? "chestDouble" : "chest";
-            case CHEST_BOAT -> "chest";
-            case MINECART_CHEST -> "minecart";
-            case MINECART_HOPPER, HOPPER -> "hopper";
-            case WORKBENCH -> "crafting";
-            case FURNACE -> "furnace";
-            case BLAST_FURNACE -> "blast_furnace";
-            case SMOKER -> "smoker";
-            case BREWING_STAND -> "brewing";
-            case SMITHING_TABLE -> "upgrade";
-            case CARTOGRAPHY -> "cartography_table";
-            default -> type.name().toLowerCase(java.util.Locale.ROOT);
+        return switch (type) {
+            case ANVIL -> "container.repair";
+            case GRINDSTONE -> "container.repairAndDisenchant";
+            case ENCHANTMENT -> "tile.enchanting_table.name";
+            case BLAST_FURNACE -> "tile.blast_furnace.name";
+            case SMOKER -> "tile.smoker.name";
+            case CONTAINER -> CustomBlockTags.BARREL.equals(blockTag) ? "container.barrel"
+                    : CustomBlockTags.SHULKER_BOX.equals(blockTag) ? "container.shulkerbox"
+                    : CustomBlockTags.ENDER_CHEST.equals(blockTag) ? "container.enderchest"
+                    : size == 54 ? "container.chestDouble" : "container.chest";
+            case CHEST_BOAT -> "container.chest";
+            case MINECART_CHEST -> "container.minecart";
+            case MINECART_HOPPER, HOPPER -> "container.hopper";
+            case WORKBENCH -> "container.crafting";
+            case FURNACE -> "container.furnace";
+            case BREWING_STAND -> "container.brewing";
+            case SMITHING_TABLE -> "container.upgrade";
+            case CARTOGRAPHY -> "container.cartography_table";
+            default -> "container." + type.name().toLowerCase(java.util.Locale.ROOT);
         };
-        return name == null ? "tile.enchanting_table.name" : "container." + name;
     }
 
     static void handleCreativeSlotPacket(final PacketWrapper wrapper) {
