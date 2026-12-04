@@ -825,8 +825,6 @@ public final class EntityPackets {
                 wrapper.cancel();
                 return;
             }
-            PlayerModeStorage.effectChanged(wrapper.user(), entityRuntimeId, tick);
-
             final String bedrockIdentifier = BedrockProtocol.MAPPINGS.getBedrockEffects().inverse().get(effectId);
             if (bedrockIdentifier == null) {
                 // An unmapped effect cannot exist in the translated entity's retained state.
@@ -837,6 +835,10 @@ public final class EntityPackets {
                 throw new IllegalStateException("Unknown bedrock effect: " + effectId);
             }
             final EntityEffect effect = new EntityEffect(bedrockIdentifier, amplifier, duration, showParticles, ambient);
+            if (event != MobEffectPacketPayload_Event.Invalid) {
+                // Bind the Java update that follows to the packet tick.
+                PlayerModeStorage.effectChanged(wrapper.user(), entityRuntimeId, tick);
+            }
             switch (event) {
                 case Invalid -> wrapper.cancel();
                 case Add -> livingEntity.updateEffect(effect, wrapper, true);

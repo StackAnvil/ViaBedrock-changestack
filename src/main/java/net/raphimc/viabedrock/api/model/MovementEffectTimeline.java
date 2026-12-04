@@ -201,6 +201,26 @@ public final class MovementEffectTimeline {
         }
     }
 
+    /**
+     * Native admits a local glide boost when a rocket is used during a glide, before the server confirms it. Without a
+     * confirmation it moves the 19 inputs from {@code frame}, the first input after the use. Its timestamp is the input
+     * before, which carries the server's MovementEffect tick, so that confirmation replaces it at once with the
+     * rocket's real duration.
+     */
+    public void predictGlideBoost(final int entityId, final long frame) {
+        final long previousInput = frame - 1;
+        final MovementEffectType type = MovementEffectType.GLIDE_BOOST;
+        final Map<MovementEffectType, EffectState> actorEffects = this.effects.computeIfAbsent(entityId, ignored -> new EnumMap<>(MovementEffectType.class));
+        final EffectState state = actorEffects.get(type);
+        final MovementEffect admission = new MovementEffect(entityId, type.getValue(), 20,
+                state == null ? 0 : state.effect().serverTick(), previousInput, 0, -1, 0);
+        actorEffects.put(type, this.state(admission, previousInput, previousInput));
+        final Frame input = this.history.get(frame);
+        if (input != null) {
+            input.inputs.add(admission);
+        }
+    }
+
     private EffectState state(final MovementEffect effect, final long predictedFrame) {
         return this.state(effect, predictedFrame, this.completedFrame);
     }
@@ -292,7 +312,8 @@ public final class MovementEffectTimeline {
                 }
                 for (MovementEffect input : frame.inputs) {
                     if (input.entityId() == entityId) {
-                        values.put(MovementEffectType.getByValue(input.type()), new ReplayValue(input, frame.id, input.duration(), true));
+                        // A local admission keeps its own timestamp, which can precede the frame that admitted it.
+                        values.put(MovementEffectType.getByValue(input.type()), new ReplayValue(input, input.clientFrame(), input.remainingAt(frame.id), true));
                     }
                 }
                 // An open frame still has to run physical movement, which consumes the duration

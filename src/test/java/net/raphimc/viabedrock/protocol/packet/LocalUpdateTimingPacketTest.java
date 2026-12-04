@@ -24,7 +24,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.channel.Channel;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
-import net.raphimc.viabedrock.api.model.PlayerAttributeTiming;
+import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -51,29 +51,28 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-final class LocalAttributeTimingPacketTest {
+final class LocalUpdateTimingPacketTest {
+
+    @Test
+    void localEffectChangesReplayFromTheInputAfterTheirServerTick() throws Exception {
+        final var fixture = new Fixture();
+        // Native 1.26.60.5 with 75 ms latency: a Levitation effect of tick 517 arrived after input 522, and input 522
+        // already held the rise of inputs 519 to 522. Its timing must reach the client before the Java effect update.
+        assertEquals(ClientboundPackets26_3.UPDATE_MOB_EFFECT, fixture.mobEffect(fixture.local.runtimeId(), 101).getPacketType());
+        assertEquals(1, fixture.sent.size());
+        fixture.assertTimingPlacedBeforeFrame(22);
+    }
 
     @Test
     void effectAttributeUpdatesFirstMoveTheInputAfterTheirServerTick() throws Exception {
         final var fixture = new Fixture();
-        assertEquals(ClientboundPackets26_3.UPDATE_MOB_EFFECT, fixture.mobEffect(fixture.local.runtimeId(), 101).getPacketType());
+        fixture.mobEffect(fixture.local.runtimeId(), 101);
+        fixture.sent.clear();
         final PacketWrapper java = fixture.updateAttributes(fixture.local.runtimeId(), 101);
         assertFalse(java.isCancelled());
         assertEquals(ClientboundPackets26_3.UPDATE_ATTRIBUTES, java.getPacketType());
         assertEquals(1, fixture.sent.size());
-        final var payload = Unpooled.wrappedBuffer(fixture.sent.getFirst());
-        try {
-            assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
-            assertEquals(PlayerAttributeTiming.CHANNEL, Types.STRING.read(payload));
-            final var timing = PlayerAttributeTiming.TYPE.read(payload);
-            assertEquals(fixture.local.javaId(), timing.entityId());
-            assertEquals(fixture.local.javaUuid(), timing.uuid());
-            assertEquals(fixture.local.nativeActorSnapshot().lifetime(), timing.lifetime());
-            // Input 102 was simulated in frame 22, so replay applies the new value before that frame.
-            assertEquals(new MovementCorrectionTiming.Placement(22, true, false), timing.timing().locate(20, 22));
-        } finally {
-            payload.release();
-        }
+        fixture.assertTimingPlacedBeforeFrame(22);
     }
 
     @Test
@@ -82,20 +81,21 @@ final class LocalAttributeTimingPacketTest {
         // Native 1.26.60.5 in powder snow: the freeze modifier of tick 8800 arrived after input 8801 and first slowed
         // input 8802, without replaying 8801. A Speed effect of an earlier tick does not bind it either.
         fixture.mobEffect(fixture.local.runtimeId(), 100);
+        fixture.sent.clear();
         assertFalse(fixture.updateAttributes(fixture.local.runtimeId(), 101).isCancelled());
         assertTrue(fixture.sent.isEmpty());
     }
 
     @Test
-    void attributeUpdatesOutsideRetainedLocalHistoryKeepOnlyTheJavaUpdate() throws Exception {
+    void updatesOutsideRetainedLocalHistoryKeepOnlyTheJavaUpdate() throws Exception {
         final var fixture = new Fixture();
         // Native applies these at once: tick zero, a tick before the oldest input, and an unregistered client.
         fixture.mobEffect(fixture.local.runtimeId(), 0);
         assertFalse(fixture.updateAttributes(fixture.local.runtimeId(), 0).isCancelled());
         fixture.mobEffect(fixture.local.runtimeId(), 98);
         assertFalse(fixture.updateAttributes(fixture.local.runtimeId(), 98).isCancelled());
+        fixture.channels.removeChannels(List.of(PlayerUpdateTiming.CHANNEL));
         fixture.mobEffect(fixture.local.runtimeId(), 101);
-        fixture.channels.removeChannels(List.of(PlayerAttributeTiming.CHANNEL));
         assertFalse(fixture.updateAttributes(fixture.local.runtimeId(), 101).isCancelled());
         assertTrue(fixture.sent.isEmpty());
     }
@@ -141,7 +141,7 @@ final class LocalAttributeTimingPacketTest {
                         }
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
-            this.channels.addChannels(List.of(PlayerAttributeTiming.CHANNEL));
+            this.channels.addChannels(List.of(PlayerUpdateTiming.CHANNEL));
             this.storage.put(ChannelStorage.class, this.channels);
             final var predictions = new PlayerPredictionStorage();
             predictions.remember(100, prediction(20));
@@ -156,6 +156,22 @@ final class LocalAttributeTimingPacketTest {
             joined.set(tracker, true);
             this.local = tracker.addEntity(new ClientPlayerEntity(this.user, 100, UUID.randomUUID(),
                     new PlayerAbilities(10, (byte) 0, (byte) 0)), false);
+        }
+
+        private void assertTimingPlacedBeforeFrame(final long frame) {
+            final var payload = Unpooled.wrappedBuffer(this.sent.getFirst());
+            try {
+                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                assertEquals(PlayerUpdateTiming.CHANNEL, Types.STRING.read(payload));
+                final var timing = PlayerUpdateTiming.TYPE.read(payload);
+                assertEquals(this.local.javaId(), timing.entityId());
+                assertEquals(this.local.javaUuid(), timing.uuid());
+                assertEquals(this.local.nativeActorSnapshot().lifetime(), timing.lifetime());
+                // Input 102 was simulated in frame 22, so replay applies the update before that frame.
+                assertEquals(new MovementCorrectionTiming.Placement(frame, true, false), timing.timing().locate(20, 22));
+            } finally {
+                payload.release();
+            }
         }
 
         private PacketWrapper updateAttributes(final long runtimeId, final long tick) throws Exception {

@@ -10,6 +10,9 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MovementEffectType;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -62,6 +65,37 @@ class MovementEffectTimelineTest {
                 predicted.completeFrame();
             }
         }
+    }
+
+    @Test
+    void aRocketUseBoostsNineteenInputsUntilTheServerConfirmsItsDuration() {
+        // Native 1.26.60.5 on BDS 1.26.66.1: with no MovementEffect in reach, a rocket boosted the 19 inputs after the
+        // use. A MovementEffect for the input before the use, with duration 23, boosted exactly the 23 inputs after it.
+        assertEquals(List.of(10, 28), boostedFrames(-1));
+        assertEquals(List.of(10, 32), boostedFrames(23));
+    }
+
+    private static List<Integer> boostedFrames(final int confirmedDuration) {
+        final MovementEffectTimeline timeline = new MovementEffectTimeline();
+        final List<Integer> boosted = new ArrayList<>();
+        for (int frame = 0; frame < 60; frame++) {
+            timeline.beginFrame();
+            if (frame == 10) {
+                timeline.predictGlideBoost(1, frame);
+            }
+            if (timeline.hasGlideBoost(1)) {
+                boosted.add(frame);
+            }
+            timeline.completeFrame();
+            if (frame == 11 && confirmedDuration >= 0) {
+                // Server tick 109 belongs to input frame 9; the confirmation arrives after input 111 (frame 11).
+                timeline.accept(new MovementEffect(1, MovementEffectType.GLIDE_BOOST.getValue(), confirmedDuration, 109, 9, 111, 11, 100));
+            }
+        }
+        for (int index = 1; index < boosted.size(); index++) {
+            assertEquals(boosted.get(index - 1) + 1, boosted.get(index));
+        }
+        return List.of(boosted.getFirst(), boosted.getLast());
     }
 
     @Test
