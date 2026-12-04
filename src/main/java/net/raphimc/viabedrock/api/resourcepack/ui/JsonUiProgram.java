@@ -36,6 +36,7 @@ import java.util.function.UnaryOperator;
 import java.util.function.Predicate;
 import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 import java.util.regex.Pattern;
 import java.util.zip.ZipInputStream;
@@ -75,7 +76,7 @@ public final class JsonUiProgram {
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
     private final Map<String, Definition> nativeDefinitions = new LinkedHashMap<>();
     private final Map<String, Map<String, JsonObject>> fileDeclarations = new HashMap<>();
-    private volatile Map<String, JsonObject> templates;
+    private volatile InheritedDefinitions templates;
     // Each chat line or title resolves its factory again. The host search below does not depend on the message.
     private final Map<HudFactoryKey, HudFactoryHost> hudFactoryHosts = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75F, true) {
         @Override
@@ -85,7 +86,7 @@ public final class JsonUiProgram {
     });
     // Declaration paths and every parent path they extend, computed with the templates after loading.
     private volatile Set<String> definitionPrefixes;
-    private volatile Map<String, JsonObject> nativeTemplates;
+    private volatile InheritedDefinitions nativeTemplates;
     private final Map<String, JsonElement> globals = new HashMap<>();
     private final Map<String, byte[]> textureFiles = new LinkedHashMap<>();
     private final UiFonts fonts = new UiFonts();
@@ -530,7 +531,7 @@ public final class JsonUiProgram {
 
     private JsonObject nativeTemplate(final String name) {
         if (this.nativeTemplates == null) {
-            this.nativeTemplates = inheritDefinitions(this.nativeDefinitions);
+            this.nativeTemplates = new InheritedDefinitions(this.nativeDefinitions);
         }
         return templateCopy(this.nativeTemplates.get(name));
     }
@@ -846,38 +847,12 @@ public final class JsonUiProgram {
 
     private JsonObject template(final String name, final Set<String> required) {
         if (this.templates == null) {
-            this.templates = inheritDefinitions(this.definitions);
+            this.templates = new InheritedDefinitions(this.definitions);
         }
         if (required != null) {
             required.addAll(this.definitionPaths(name));
         }
         return templateCopy(this.templates.get(name));
-    }
-
-    private static Map<String, JsonObject> inheritDefinitions(final Map<String, Definition> definitions) {
-        final Map<String, JsonObject> resolved = new LinkedHashMap<>();
-        for (final var entry : definitions.entrySet()) {
-            final JsonObject value = entry.getValue().value.deepCopy();
-            final Set<String> visited = new HashSet<>();
-            visited.add(entry.getKey());
-            String parent = entry.getValue().parent;
-            while (definitions.containsKey(parent) && visited.add(parent)) {
-                final Definition ancestor = definitions.get(parent);
-                final JsonObject inherited = resolved.getOrDefault(parent, ancestor.value);
-                for (final var member : inherited.entrySet()) {
-                    if (!member.getValue().isJsonNull() && !value.has(member.getKey())) {
-                        value.add(member.getKey(), member.getValue().deepCopy());
-                    }
-                }
-                // Native finalization reuses earlier completed declarations, including their nulls.
-                if (resolved.containsKey(parent)) {
-                    break;
-                }
-                parent = ancestor.parent;
-            }
-            resolved.put(entry.getKey(), value);
-        }
-        return Map.copyOf(resolved);
     }
 
     private static JsonObject templateCopy(final JsonObject definition) {
@@ -2728,6 +2703,56 @@ public final class JsonUiProgram {
             this(root, requiredDefinitions, missingTemplates, false);
         }
 
+    }
+
+    /**
+     * Declarations with their inherited members, resolved in declaration order. A declaration resolves on its first
+     * use, since resolving every one up front held about 70 MB per program on Mineville for controls no screen read.
+     */
+    private static final class InheritedDefinitions {
+        private final Map<String, Definition> definitions;
+        private final Map<String, Integer> order = new HashMap<>();
+        private final Map<String, JsonObject> resolved = new ConcurrentHashMap<>();
+
+        private InheritedDefinitions(final Map<String, Definition> definitions) {
+            this.definitions = new LinkedHashMap<>(definitions);
+            for (final String name : this.definitions.keySet()) {
+                this.order.put(name, this.order.size());
+            }
+        }
+
+        private JsonObject get(final String name) {
+            final Integer index = this.order.get(name);
+            if (index == null) {
+                return null;
+            }
+            final JsonObject cached = this.resolved.get(name);
+            if (cached != null) {
+                return cached;
+            }
+            final Definition definition = this.definitions.get(name);
+            final JsonObject value = definition.value.deepCopy();
+            final Set<String> visited = new HashSet<>();
+            visited.add(name);
+            String parent = definition.parent;
+            while (this.definitions.containsKey(parent) && visited.add(parent)) {
+                final Definition ancestor = this.definitions.get(parent);
+                // Native finalization reuses earlier completed declarations, including their nulls.
+                final boolean completed = this.order.get(parent) < index;
+                final JsonObject inherited = completed ? this.get(parent) : ancestor.value;
+                for (final var member : inherited.entrySet()) {
+                    if (!member.getValue().isJsonNull() && !value.has(member.getKey())) {
+                        value.add(member.getKey(), member.getValue().deepCopy());
+                    }
+                }
+                if (completed) {
+                    break;
+                }
+                parent = ancestor.parent;
+            }
+            final JsonObject existing = this.resolved.putIfAbsent(name, value);
+            return existing == null ? value : existing;
+        }
     }
 
     private record Definition(JsonObject value, String parent) { }
