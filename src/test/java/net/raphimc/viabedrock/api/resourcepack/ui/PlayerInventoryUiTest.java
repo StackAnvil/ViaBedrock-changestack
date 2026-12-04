@@ -140,6 +140,25 @@ class PlayerInventoryUiTest {
     }
 
     @Test
+    void emptyOffhandSlotShowsTheShieldImageUntilItHoldsAnItem() {
+        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        for (final int count : new int[]{0, 1}) {
+            final var slots = IntStream.range(0, 46).mapToObj(id -> new ContainerUi.Slot(id, Map.<String, JsonElement>of(
+                    "#inventory_stack_count", new JsonPrimitive(id == 45 ? count : 0)))).toList();
+            final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, false, "", "Recipes", "Crafting",
+                    List.of(1, 0, 0, 0), List.of(), "recipe_book", -1);
+            final var scene = ui.resolve(new PlayerInventoryUi.MenuView(0, state, slots, Map.of()));
+            final var shields = nodes(scene.getAsJsonObject("root")).stream()
+                    .filter(node -> JsonUiProgram.textureId("textures/ui/empty_armor_slot_shield").equals(
+                            node.has("texture") ? node.get("texture").getAsString() : ""))
+                    .toList();
+            assertEquals(1, shields.size(), shields.toString());
+            final var visible = shields.getFirst().get("visible");
+            assertEquals(count == 0, visible == null || visible.getAsBoolean(), shields.toString());
+        }
+    }
+
+    @Test
     void uncraftableRecipeIconsKeepTheirLightingAndOnlyTheBackgroundTurnsRed() {
         // The native 1.26.60.5 player controller binds no #inactive_item; Mystrick's red recipe cells show full-color icons.
         final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());

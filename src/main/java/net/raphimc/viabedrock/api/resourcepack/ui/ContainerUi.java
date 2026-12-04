@@ -569,15 +569,18 @@ public final class ContainerUi {
         private static Collection singleton(final Map<Integer, Slot> slots, final int slot, final String emptyBinding) {
             final var collection = collection(slots, slot, 1);
             final var details = new HashMap<>(collection.details());
-            details.putAll(collection.entries().getFirst());
+            final var entry = new HashMap<>(collection.entries().getFirst());
+            details.putAll(entry);
             if (!emptyBinding.isEmpty()) {
                 final var count = details.get("#inventory_stack_count");
                 if (count == null || !count.isJsonPrimitive() || !count.getAsJsonPrimitive().isNumber()) {
                     throw new IllegalArgumentException("Brewing slot count is unavailable");
                 }
                 details.put(emptyBinding, new JsonPrimitive(count.getAsInt() == 0));
+                // Authored grids, such as the inventory's offhand_grid, read the binding from their one cell.
+                entry.put(emptyBinding, new JsonPrimitive(count.getAsInt() == 0));
             }
-            return new Collection(collection.entries(), details);
+            return new Collection(List.of(entry), details);
         }
 
         @Override
