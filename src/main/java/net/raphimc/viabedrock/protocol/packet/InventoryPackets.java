@@ -1677,6 +1677,7 @@ public final class InventoryPackets {
             case LOOM -> size == 4 ? ContainerUi.Kind.LOOM : null;
             case ENCHANTMENT -> size == 2 ? ContainerUi.Kind.ENCHANTING : null;
             case ANVIL -> size == 3 ? ContainerUi.Kind.ANVIL : null;
+            case BEACON -> size == 1 ? ContainerUi.Kind.BEACON : null;
             default -> null;
         };
     }
@@ -1692,6 +1693,7 @@ public final class InventoryPackets {
             case LOOM -> container instanceof LoomContainer;
             case ENCHANTING -> container instanceof EnchantmentContainer;
             case ANVIL -> container instanceof AnvilContainer;
+            case BEACON -> container instanceof BeaconContainer;
             default -> false;
         };
     }

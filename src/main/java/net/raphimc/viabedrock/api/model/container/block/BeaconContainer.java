@@ -28,6 +28,7 @@ import com.viaversion.nbt.tag.NumberTag;
 
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -47,9 +48,13 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
 
 public class BeaconContainer extends Container {
 
+    private static final Set<String> BEACON_BASE = Set.of("minecraft:iron_block", "minecraft:gold_block", "minecraft:diamond_block",
+            "minecraft:emerald_block", "minecraft:netherite_block");
     private int powerLevel = -1;
 
     public BeaconContainer(
@@ -101,14 +106,15 @@ public class BeaconContainer extends Container {
                     PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_DATA, user);
             propertiesPacket2.write(Types.VAR_INT, (int) containerId);
             propertiesPacket2.write(Types.SHORT, (short) 1); // Property ID (First potion effect )
-            propertiesPacket2.write(Types.SHORT, (short) javaIdPrimary); // Property Value
+            // Java's BeaconMenu stores an effect as its registry ID plus one, with 0 for none.
+            propertiesPacket2.write(Types.SHORT, (short) (javaIdPrimary + 1)); // Property Value
             propertiesPacket2.scheduleSend(BedrockProtocol.class);
 
             final PacketWrapper propertiesPacket3 =
                     PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_DATA, user);
             propertiesPacket3.write(Types.VAR_INT, (int) containerId);
             propertiesPacket3.write(Types.SHORT, (short) 2); // Property ID (Second potion effect )
-            propertiesPacket3.write(Types.SHORT, (short) javaIdSecondary); // Property Value
+            propertiesPacket3.write(Types.SHORT, (short) (javaIdSecondary + 1)); // Property Value
             propertiesPacket3.scheduleSend(BedrockProtocol.class);
         }
     }
@@ -116,7 +122,8 @@ public class BeaconContainer extends Container {
     public void refreshPowerLevel() {
         final ChunkTracker chunkTracker = this.user.get(ChunkTracker.class);
         final BedrockBlockEntity blockEntity = chunkTracker.getBlockEntity(this.position());
-        final int nextLevel = powerLevel(blockEntity != null ? blockEntity.tag() : null);
+        final int nextLevel = blockEntity != null && blockEntity.tag().get("Levels") instanceof NumberTag
+                ? powerLevel(blockEntity.tag()) : pyramidLevel(this.position(), this::beaconBase);
         if (nextLevel == this.powerLevel) {
             return;
         }
@@ -128,6 +135,30 @@ public class BeaconContainer extends Container {
         propertiesPacket.write(Types.SHORT, (short) 0);
         propertiesPacket.write(Types.SHORT, (short) nextLevel);
         propertiesPacket.scheduleSend(BedrockProtocol.class);
+    }
+
+    /**
+     * The pyramid level below a beacon: each layer {@code n} below it must be a full (2n + 1) square of beacon base
+     * blocks. A 1.26.66.1 dedicated server sends beacon block entity data without Levels, and the native 1.26.60.5
+     * client still unlocks the effects of a four-layer pyramid, so the client measures the pyramid itself.
+     */
+    static int pyramidLevel(final BlockPosition beacon, final Predicate<BlockPosition> base) {
+        for (int level = 1; level <= 4; level++) {
+            for (int x = -level; x <= level; x++) {
+                for (int z = -level; z <= level; z++) {
+                    if (!base.test(new BlockPosition(beacon.x() + x, beacon.y() - level, beacon.z() + z))) {
+                        return level - 1;
+                    }
+                }
+            }
+        }
+        return 4;
+    }
+
+    private boolean beaconBase(final BlockPosition position) {
+        final BlockState state = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse()
+                .get(this.user.get(ChunkTracker.class).getJavaBlockState(position));
+        return state != null && BEACON_BASE.contains(state.namespacedIdentifier());
     }
 
     static int powerLevel(final CompoundTag tag) {

@@ -466,6 +466,84 @@ class ContainerUiTest {
         }
     }
 
+    @Test
+    void beaconUnlocksEffectButtonsByPyramidLevel() {
+        // A 1.26.60.5 capture of a one-level pyramid shows speed and haste open, the other primaries and regeneration
+        // locked and no extra button.
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var panels = beaconPanels(List.of(1, 0, 0, 0), 0);
+        for (final String name : List.of("speed", "haste")) {
+            assertTrue(panels.get(name).get("enabled").getAsBoolean(), name);
+        }
+        for (final String name : List.of("resist", "jump", "strength", "regen")) {
+            assertFalse(panels.get(name).get("enabled").getAsBoolean(), name);
+            assertTrue(beaconToggle(panels.get(name)).get("visible").getAsBoolean(), name);
+        }
+        assertFalse(beaconToggle(panels.get("extra")).get("visible").getAsBoolean());
+        assertTrue(beaconPanels(List.of(2, 0, 0, 0), 0).get("jump").get("enabled").getAsBoolean());
+    }
+
+    @Test
+    void beaconExtraButtonOffersThePrimaryEffectAtLevelTwo() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var panels = beaconPanels(List.of(4, 2, 2, 1), 1);
+        assertTrue(beaconToggle(panels.get("haste")).get("toggle_state").getAsBoolean());
+        assertFalse(beaconToggle(panels.get("speed")).get("toggle_state").getAsBoolean());
+        final var extra = beaconToggle(panels.get("extra"));
+        assertTrue(extra.get("visible").getAsBoolean());
+        assertTrue(extra.get("toggle_state").getAsBoolean());
+        assertFalse(beaconToggle(panels.get("regen")).get("toggle_state").getAsBoolean());
+        final var images = nodes(panels.get("extra")).stream().filter(node -> JsonUiProgram.string(node, "name").endsWith("_secondary")
+                && node.get("visible").getAsBoolean()).map(node -> JsonUiProgram.string(node, "name")).toList();
+        assertEquals(List.of("haste_secondary"), images);
+        assertTrue(nodes(panels.get("extra")).stream().anyMatch(node -> "potion.digSpeed potion.potency.1".equals(JsonUiProgram.string(node, "hover_text"))));
+        // Switching the primary keeps the stale secondary, which then no longer selects the extra button.
+        assertFalse(beaconToggle(beaconPanels(List.of(4, 1, 2, 1), 1).get("extra")).get("toggle_state").getAsBoolean());
+    }
+
+    @Test
+    void beaconConfirmNeedsPaymentAndChangedPoweredSelection() {
+        // Native keeps the confirm button locked after a confirm until the selection changes, even with a new payment.
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        assertTrue(beaconConfirm(List.of(1, 1, 0, 1), 1));
+        assertFalse(beaconConfirm(List.of(1, 1, 0, 1), 0));
+        assertFalse(beaconConfirm(List.of(1, 1, 0, 0), 1));
+        assertFalse(beaconConfirm(List.of(1, 0, 0, 1), 1));
+        // A primary the pyramid can no longer power does not count.
+        assertFalse(beaconConfirm(List.of(2, 5, 0, 1), 1));
+        assertTrue(beaconPanels(List.of(1, 0, 0, 0), 0).get("cancel").get("enabled").getAsBoolean());
+    }
+
+    private static Map<String, JsonObject> beaconPanels(final List<Integer> data, final int payment) {
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final List<ContainerUi.Slot> slots = new ArrayList<>();
+        for (int index = 0; index < 1 + 36; index++) {
+            slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index == 0 ? payment : 0))));
+        }
+        final var scene = ui.resolveScene(new ContainerUi.MenuView(7, ContainerUi.Kind.BEACON, "Beacon", slots, Map.of(), data));
+        final Map<String, JsonObject> panels = new HashMap<>();
+        nodes(scene.getAsJsonObject("root")).stream().filter(node -> JsonUiProgram.string(node, "name").endsWith("_panel"))
+                .forEach(node -> panels.put(JsonUiProgram.string(node, "name").replace("_panel", ""), node));
+        return panels;
+    }
+
+    private static JsonObject beaconToggle(final JsonObject panel) {
+        return nodes(panel).stream().filter(node -> "toggle".equals(JsonUiProgram.string(node, "type"))).findFirst().orElseThrow();
+    }
+
+    private static boolean beaconConfirm(final List<Integer> data, final int payment) {
+        final var confirm = beaconPanels(data, payment).get("confirm");
+        final boolean active = nodes(confirm).stream().anyMatch(node -> "active_button".equals(JsonUiProgram.string(node, "name"))
+                && node.get("visible").getAsBoolean());
+        final boolean locked = nodes(confirm).stream().anyMatch(node -> "inactive_button".equals(JsonUiProgram.string(node, "name"))
+                && node.get("visible").getAsBoolean());
+        assertNotEquals(active, locked);
+        return active;
+    }
+
     private static boolean grindstoneCrossOut(final ContainerUi ui, final int input, final int additional, final int result) {
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         final int[] counts = {input, additional, result};

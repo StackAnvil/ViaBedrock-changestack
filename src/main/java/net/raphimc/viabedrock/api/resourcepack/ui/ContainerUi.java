@@ -26,6 +26,8 @@ public final class ContainerUi {
      * accepted 549-slot CubeCraft EggWars shop scene is 6.5 MB of JSON.
      */
     static final int MAX_SCENE_BYTES = 1 << 24;
+    /** Native beacon controller button names, in the order of its name lookup (0x14cc9cd90). */
+    public static final List<String> BEACON_BUTTONS = List.of("confirm", "cancel", "speed", "haste", "resist", "jump", "strength", "regen", "extra");
     private final JsonUiProgram program;
     private final Title title;
     private final boolean nativeActions;
@@ -100,6 +102,9 @@ public final class ContainerUi {
         controller.bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION));
         if (menu.kind == Kind.ANVIL) {
             controller.globals.putAll(controller.anvilBindings(menu.data, this.program::translate));
+        }
+        if (menu.kind == Kind.BEACON) {
+            controller.beaconButtons(menu.data, this.program::translate);
         }
         final String host = menu.kind.host;
         final var resolved = this.program.resolve(host, controller);
@@ -198,6 +203,54 @@ public final class ContainerUi {
         return HelpUi.resolve(this.program, true, topic);
     }
 
+    /**
+     * The beacon button state (0x14cc9cb10): 0 active, 1 locked, 2 hidden, 3 selected. Confirm needs a payment and
+     * a changed selection, and checks the selection after dropping effects the pyramid cannot power. A primary
+     * effect unlocks at its pyramid level (0x14cc6ad40); the secondary column needs a primary effect and a full
+     * pyramid, and hides its extra button without a primary.
+     */
+    public static int beaconState(final int index, final List<Integer> data, final boolean payment) {
+        final int level = data.get(0);
+        int primary = data.get(1);
+        int secondary = data.get(2);
+        if (index == 0) {
+            if (!payment || data.get(3) == 0) {
+                return 1;
+            }
+            if (level < beaconLevel(primary)) {
+                primary = 0;
+            }
+            if (level != 4) {
+                secondary = 0;
+            }
+            return primary != 0 || secondary != 0 ? 0 : 1;
+        }
+        if (index == 1) {
+            return 0;
+        }
+        if (beaconSelected(index, level, primary, secondary)) {
+            return 3;
+        }
+        if (index == 7 || index == 8) {
+            return primary == 0 ? index == 8 ? 2 : 1 : level >= 4 ? 0 : 1;
+        }
+        return level >= beaconLevel(index - 1) ? 0 : 1;
+    }
+
+    /** 0x14cc6bd80: the extra button stands for the primary effect at amplifier II. */
+    private static boolean beaconSelected(final int index, final int level, final int primary, final int secondary) {
+        final int effect = index == 8 ? primary : index - 1;
+        if (effect == 0) {
+            return false;
+        }
+        return index > 6 ? secondary == effect && level == 4 : primary == effect && beaconLevel(effect) <= level;
+    }
+
+    /** The pyramid level an effect code needs: speed and haste 1, resistance and jump boost 2, strength 3, regeneration 4. */
+    public static int beaconLevel(final int effect) {
+        return effect == 0 ? 0 : effect <= 2 ? 1 : effect <= 4 ? 2 : effect == 5 ? 3 : 4;
+    }
+
     public enum Kind {
 
         CHEST_3_ROWS(0, 27, "chest.small_chest_screen"),
@@ -237,6 +290,12 @@ public final class ContainerUi {
         /** The anvil's input, material and result. The data holds the level cost, the player's level and Creative. */
         ANVIL(17, 3, "anvil.anvil_screen"),
         /**
+         * The beacon's payment slot. The data holds the pyramid level (0 to 4), the selected primary and secondary
+         * effects as codes (0 for none, see {@link #BEACON_EFFECTS}) and whether the selection changed since the
+         * screen opened or last confirmed.
+         */
+        BEACON(18, 1, "beacon.beacon_screen"),
+        /**
          * An actor-backed generic container with a variable metadata size. Bedrock hosts it in the small chest
          * screen, and its authored grids address every logical slot.
          */
@@ -250,6 +309,8 @@ public final class ContainerUi {
         public static final int ENCHANT_OPTIONS = 3;
         /** Bounds the selectable options, which travel with every frame. */
         public static final int MAX_OPTIONS = 256;
+        /** Beacon effect codes run from 1 to 6 in native's effect order: speed, haste, resistance, jump boost, strength, regeneration. */
+        public static final int BEACON_EFFECTS = 6;
 
         private final int wireId;
         private final int containerSlots;
@@ -309,7 +370,7 @@ public final class ContainerUi {
         /** Workstation screens travel on the workstation channel. */
         public boolean workstation() {
             return this == BREWING_STAND || this == GRINDSTONE || this == CARTOGRAPHY || this == SMITHING_TABLE || this == CRAFTER
-                    || this == STONECUTTER || this == LOOM || this == ENCHANTING || this == ANVIL;
+                    || this == STONECUTTER || this == LOOM || this == ENCHANTING || this == ANVIL || this == BEACON;
         }
 
         /**
@@ -328,7 +389,8 @@ public final class ContainerUi {
         public List<Integer> initialData() {
             return this == BREWING_STAND ? List.of(0, 0, 0) : this == CARTOGRAPHY || this == SMITHING_TABLE ? List.of(0)
                     : this == CRAFTER ? List.of(0, 0) : this.selectsOption() ? List.of(-1, 0)
-                    : this == ENCHANTING ? List.of(0, 0, 0, 0, 0, 0) : this == ANVIL ? List.of(0, 0, 0) : List.of();
+                    : this == ENCHANTING ? List.of(0, 0, 0, 0, 0, 0) : this == ANVIL ? List.of(0, 0, 0)
+                    : this == BEACON ? List.of(0, 0, 0, 0) : List.of();
         }
 
         public void validateData(final List<Integer> data) {
@@ -337,6 +399,10 @@ public final class ContainerUi {
             }
             if (this.selectsOption() && (data.get(1) < 0 || data.get(1) > MAX_OPTIONS || data.get(0) < -1 || data.get(0) >= data.get(1))) {
                 throw new IllegalArgumentException("Invalid option selection");
+            }
+            if (this == BEACON && (data.get(0) < 0 || data.get(0) > 4 || data.get(1) < 0 || data.get(1) > BEACON_EFFECTS
+                    || data.get(2) < 0 || data.get(2) > BEACON_EFFECTS || data.get(3) < 0 || data.get(3) > 1)) {
+                throw new IllegalArgumentException("Invalid beacon state");
             }
         }
 
@@ -424,6 +490,9 @@ public final class ContainerUi {
 
         private Map<String, Boolean> toggles = Map.of();
 
+        private static final List<String> BEACON_EFFECT_NAMES = List.of("potion.moveSpeed", "potion.digSpeed", "potion.resistance",
+                "potion.jump", "potion.damageBoost", "potion.regeneration");
+
         private static final Set<String> ACTIONS = Set.of("button.container_take_all_place_all", "button.container_take_half_place_one",
                 "button.container_auto_place", "button.drop_one", "button.drop_all", "button.coalesce_stack", "button.shape_drawing",
                 "button.container_slot_hovered");
@@ -487,6 +556,10 @@ public final class ContainerUi {
                 this.registerSingleton("enchanting_input_items", 0, "");
                 this.registerSingleton("enchanting_lapis_items", 1, "");
                 this.collections.put("#enchant_buttons", this.enchantButtons(menu.data));
+            } else if (menu.kind == Kind.BEACON) {
+                this.registerSingleton("beacon_payment_items", 0, "");
+                // Native evaluates its netherite feature flag here (0x1474d21a0); 1.26.60.5 accepts netherite ingots.
+                this.globals.put("#supports_netherite", new JsonPrimitive(true));
             }
         }
 
@@ -871,6 +944,43 @@ public final class ContainerUi {
             }
             this.globals.put("#open", new JsonPrimitive(open));
             return new Collection(entries, Map.of("#collection_total_items", new JsonPrimitive(Kind.ENCHANT_OPTIONS)));
+        }
+
+        /**
+         * Each beacon button is its own collection whose details carry the button state, as the native controller
+         * registrar (0x14746baa0) binds them: #active for states 0 and 3 (0x1474d2080), #inactive for 1 (0x1474d20d0),
+         * #selected for 3 (0x1474d2100), #button_visible unless 2 (0x1474d2130), #button_hover (0x14cc9d9c0) and
+         * #extra_image_selection (0x14cc9ddb0).
+         */
+        void beaconButtons(final List<Integer> data, final UnaryOperator<String> translate) {
+            final int primary = data.get(1);
+            for (int index = 0; index < BEACON_BUTTONS.size(); index++) {
+                final int state = beaconState(index, data, !this.empty(0));
+                final Map<String, JsonElement> details = new HashMap<>();
+                details.put("#collection_total_items", new JsonPrimitive(0));
+                details.put("#active", new JsonPrimitive(state == 0 || state == 3));
+                details.put("#inactive", new JsonPrimitive(state == 1));
+                details.put("#selected", new JsonPrimitive(state == 3));
+                details.put("#button_visible", new JsonPrimitive(state != 2));
+                details.put("#button_hover", new JsonPrimitive(beaconHover(index, primary, translate)));
+                // The secondary column shows the primary effect's image (0x14cc9ddb0).
+                details.put("#extra_image_selection", new JsonPrimitive(index == 8 ? primary != 0
+                        : index >= 2 && index <= 6 && primary == index - 1));
+                this.collections.put(BEACON_BUTTONS.get(index), new Collection(List.of(), details));
+            }
+        }
+
+        /** 0x14cc6b610: the effect name, with the amplifier for the extra button's level II effect. */
+        private static String beaconHover(final int index, final int primary, final UnaryOperator<String> translate) {
+            if (index < 2) {
+                return translate.apply(index == 0 ? "gui.done" : "gui.cancel");
+            }
+            final int effect = index == 8 ? primary : index - 1;
+            if (effect == 0) {
+                return "";
+            }
+            final String name = translate.apply(BEACON_EFFECT_NAMES.get(effect - 1));
+            return index == 8 ? name + " " + translate.apply("potion.potency.1") : name;
         }
 
         private void withBinding(final String collection, final String name, final JsonElement value) {

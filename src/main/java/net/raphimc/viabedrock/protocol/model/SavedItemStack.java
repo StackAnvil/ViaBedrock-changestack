@@ -27,6 +27,11 @@ public final class SavedItemStack {
 
     private SavedItemStack() { }
 
+    /** The item identifier a legacy numeric ID names, such as the numeric item IDs in vanilla UI property bags, or null. */
+    public static String legacyIdentifier(final short id) {
+        return LEGACY_IDS.names().get(id);
+    }
+
     public static BedrockItem read(final CompoundTag source, final Context context, final Target target) {
         if (source == null) {
             return BedrockItem.empty();
