@@ -231,6 +231,23 @@ class CompletedFramePositionTest {
     }
 
     @Test
+    void replayingClientHoldsItsOwnPositionInAnUnloadedChunkWithoutJavaResynchronization() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.channels.addChannels(List.of(PlayerCorrection.CHANNEL));
+            when(fixture.chunks.isInUnloadedChunkSection(any())).thenReturn(true);
+            // The client held its frame, then a server correction replayed it lower in the same unloaded chunk.
+            fixture.accept(prediction(1, fixture.player.javaPosition()));
+            fixture.tick();
+            fixture.accept(prediction(2, new Position3f(0F, 63.9999F, 0F)));
+            assertEquals(63.9999F + fixture.player.eyeOffset(), fixture.tick().position().y());
+            when(fixture.chunks.isInUnloadedChunkSection(any())).thenReturn(false);
+            fixture.accept(prediction(3, new Position3f(0F, 63.9998F, 0F)));
+            assertEquals(63.9998F + fixture.player.eyeOffset(), fixture.tick().position().y());
+            assertTrue(fixture.corrections.isEmpty());
+        }
+    }
+
+    @Test
     void dimensionMountAndServerCorrectionRetainTheirOwnPositionContracts() throws Exception {
         try (Fixture fixture = new Fixture()) {
             final Position3f original = fixture.player.position();

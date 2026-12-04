@@ -45,6 +45,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerMiningInput;
 import net.raphimc.viabedrock.api.model.FlightMovementContext;
@@ -1093,22 +1094,26 @@ public class ClientPlayerEntity extends PlayerEntity {
             }
             return false;
         }
+        // A client that replays server corrections holds its own physics while its chunk is missing, as native
+        // does. Its frames there carry replayed server state, and a Java resynchronization teleport would discard
+        // the history that later corrections replay through.
+        final boolean clientHoldsUnloadedChunks = this.user.get(ChannelStorage.class).hasChannel(PlayerCorrection.CHANNEL);
         // Is in unloaded chunk
-        if (chunkTracker.isInUnloadedChunkSection(this.position)) {
+        if (!clientHoldsUnloadedChunks && chunkTracker.isInUnloadedChunkSection(this.position)) {
             this.wasInsideUnloadedChunk = true;
             if (!this.position.equals(newPosition)) {
                 this.waitingForPositionSync = true;
                 this.sendPlayerPositionPacketToClient(Relative.ROTATION);
             }
             return false;
-        } else if (this.wasInsideUnloadedChunk) {
+        } else if (!clientHoldsUnloadedChunks && this.wasInsideUnloadedChunk) {
             this.wasInsideUnloadedChunk = false;
             this.waitingForPositionSync = true;
             this.sendPlayerPositionPacketToClient(Relative.ROTATION);
             return false;
         }
         // Loaded -> Unloaded chunk
-        if (newPosition != null && chunkTracker.isInUnloadedChunkSection(newPosition)) {
+        if (!clientHoldsUnloadedChunks && newPosition != null && chunkTracker.isInUnloadedChunkSection(newPosition)) {
             this.waitingForPositionSync = true;
             this.sendPlayerPositionPacketToClient(Relative.ROTATION);
             return false;

@@ -1004,7 +1004,7 @@ public final class ClientPlayerPackets {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.StartJumping);
             }
 
-            stopGliding(clientPlayer, completedPrediction && prediction.stopGliding());
+            stopGliding(clientPlayer, completedPrediction, completedPrediction && prediction.stopGliding());
 
             if (!clientPlayer.isInitiallySpawned() || clientPlayer.isDead() || clientPlayer.isAwaitingRespawn()) {
                 if ((clientPlayer.isDead() || clientPlayer.isAwaitingRespawn()) && prediction != null) {
@@ -1291,12 +1291,13 @@ public final class ClientPlayerPackets {
     }
 
     /**
-     * Native StopGlidingIntentSystem ends a glide on a jump press or water entry before the frame's travel.
-     * The add-on reports those stops in the completed frame; the other conditions follow the actor state.
+     * Native StopGlidingIntentSystem ends a glide on a jump press, water entry or ground contact before the frame's
+     * travel. A landing frame still glides, and the next frame reports StopGliding. The add-on reports those stops
+     * in the completed frame; the other conditions follow the actor state.
      */
-    static void stopGliding(final ClientPlayerEntity clientPlayer, final boolean predictedStop) {
+    static void stopGliding(final ClientPlayerEntity clientPlayer, final boolean completedPrediction, final boolean predictedStop) {
         if (clientPlayer.isGliding() && (predictedStop
-                || clientPlayer.isOnGround()
+                || !completedPrediction && clientPlayer.isOnGround()
                 || clientPlayer.effects().containsKey("minecraft:levitation")
                 || clientPlayer.entityFlags().contains(ActorFlags.WALLCLIMBING)
                 || clientPlayer.entityFlags().contains(ActorFlags.IN_ASCENDABLE_BLOCK)

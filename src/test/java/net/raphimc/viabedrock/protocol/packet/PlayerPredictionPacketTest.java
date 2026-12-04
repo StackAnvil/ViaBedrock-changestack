@@ -83,18 +83,44 @@ class PlayerPredictionPacketTest {
         player.setGliding(true);
 
         // Native ignores a jump press in the first ten glide ticks, so the add-on reports no stop for those frames.
-        ClientPlayerPackets.stopGliding(player, false);
+        ClientPlayerPackets.stopGliding(player, true, false);
         assertTrue(player.isGliding());
         assertFalse(player.authInputData().contains(PlayerAuthInputData.StopGliding));
 
-        ClientPlayerPackets.stopGliding(player, true);
+        ClientPlayerPackets.stopGliding(player, true, true);
         assertFalse(player.isGliding());
         assertEquals(Set.of(PlayerAuthInputData.StopGliding), player.authInputData());
 
         // A replayed frame that carries the same stop must not report a second StopGliding.
         player.completeAuthInputFrame();
-        ClientPlayerPackets.stopGliding(player, true);
+        ClientPlayerPackets.stopGliding(player, true, true);
         assertTrue(player.authInputData().isEmpty());
+    }
+
+    @Test
+    void completedLandingFrameKeepsTheGlideUntilTheNextFrameStopsIt() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
+        player.setGliding(true);
+        player.setOnGround(true);
+
+        // Native 1.26.60.5 glides through the landing frame and sends StopGliding with the next frame.
+        ClientPlayerPackets.stopGliding(player, true, false);
+        assertTrue(player.isGliding());
+        assertTrue(player.authInputData().isEmpty());
+
+        player.completeAuthInputFrame();
+        ClientPlayerPackets.stopGliding(player, true, true);
+        assertFalse(player.isGliding());
+        assertEquals(Set.of(PlayerAuthInputData.StopGliding), player.authInputData());
+
+        // Without a completed client frame, the grounded actor state still ends the glide.
+        player.completeAuthInputFrame();
+        player.setGliding(true);
+        ClientPlayerPackets.stopGliding(player, false, false);
+        assertFalse(player.isGliding());
+        assertEquals(Set.of(PlayerAuthInputData.StopGliding), player.authInputData());
     }
 
     private static void accept(final UserConnection user, final PlayerPrediction prediction) throws Exception {
