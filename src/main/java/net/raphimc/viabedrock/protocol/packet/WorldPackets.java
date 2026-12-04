@@ -271,6 +271,7 @@ public final class WorldPackets {
                 return;
             }
             chunk.setRequestSubChunks(requestSubChunks);
+            ChunkTracker.announceColumn(wrapper.user(), chunkX, chunkZ, true);
 
             final int fRequestSectionCount = requestSectionCount;
             final Consumer<byte[]> dataConsumer = combinedData -> {

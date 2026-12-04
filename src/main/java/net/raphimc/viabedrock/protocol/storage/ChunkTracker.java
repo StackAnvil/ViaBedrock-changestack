@@ -52,6 +52,7 @@ import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.ChunkColumnState;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -229,10 +230,27 @@ public class ChunkTracker extends StoredObject {
         this.user().get(EntityTracker.class).removeItemFrame(chunkPos);
 
         this.sendNativeBlocks(new NativeBlockIdentifiers.Forget(this.dimension.ordinal(), chunkPos.chunkX(), chunkPos.chunkZ()));
+        announceColumn(this.user(), chunkPos.chunkX(), chunkPos.chunkZ(), false);
         final PacketWrapper unloadChunk = PacketWrapper.create(ClientboundPackets26_3.FORGET_LEVEL_CHUNK, this.user());
         unloadChunk.write(Types.CHUNK_POSITION, chunkPos); // chunk position
         unloadChunk.send(BedrockProtocol.class);
         this.refreshNeighboringConnectedBorders(chunkPos.chunkX(), chunkPos.chunkZ());
+    }
+
+    /**
+     * Native 1.26.60.5 ends a far-teleport hold in the first frame after the player's LevelChunk column is loaded,
+     * before any of its requested subchunks arrive. Java receives the column only after all of them, so a client that
+     * holds its own physics learns from this message when the Bedrock column exists.
+     */
+    public static void announceColumn(final UserConnection user, final int chunkX, final int chunkZ, final boolean loaded) {
+        final ChannelStorage channels = user.get(ChannelStorage.class);
+        if (channels == null || !channels.hasChannel(ChunkColumnState.CHANNEL) || user.getProtocolInfo().getServerState() != State.PLAY) {
+            return;
+        }
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        packet.write(Types.STRING, ChunkColumnState.CHANNEL);
+        packet.write(ChunkColumnState.TYPE, new ChunkColumnState(chunkX, chunkZ, loaded));
+        packet.send(BedrockProtocol.class);
     }
 
     public BedrockChunk getChunk(final int chunkX, final int chunkZ) {

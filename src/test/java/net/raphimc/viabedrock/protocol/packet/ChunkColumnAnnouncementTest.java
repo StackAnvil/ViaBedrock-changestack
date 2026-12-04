@@ -1,0 +1,198 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2026 RK_01/RaphiMC and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package net.raphimc.viabedrock.protocol.packet;
+
+import com.vdurmont.semver4j.Semver;
+import com.viaversion.viaversion.api.Via;
+import com.viaversion.viaversion.api.ViaManager;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.ProtocolManager;
+import com.viaversion.viaversion.api.protocol.ProtocolPipeline;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.buffer.UnpooledByteBufAllocator;
+import io.netty.channel.Channel;
+import net.raphimc.viabedrock.api.chunk.BedrockChunk;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
+import net.raphimc.viabedrock.api.model.ChunkColumnState;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.Dimension;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+final class ChunkColumnAnnouncementTest {
+
+    private static final int CHUNK_X = 937;
+    private static final int CHUNK_Z = -938;
+
+    @Test
+    void announcesRequestModeColumnBeforeItsSubchunksArrive() throws Exception {
+        final var fixture = new Fixture(true);
+        // BDS 1.26.66.1 after /tp 15000 300 -15000: a column without inline sections and a request limit of 9.
+        fixture.levelChunk(9);
+        verify(fixture.tracker).requestSubChunks(CHUNK_X, CHUNK_Z, -4, 5);
+        assertEquals(List.of(new ChunkColumnState(CHUNK_X, CHUNK_Z, true)), fixture.announcements());
+    }
+
+    @Test
+    void sendsNoAnnouncementToClientWithoutTheChannel() throws Exception {
+        final var fixture = new Fixture(false);
+        fixture.levelChunk(9);
+        assertTrue(fixture.sent.isEmpty());
+    }
+
+    @Test
+    void rejectsAnotherRevision() {
+        final ByteBuf buffer = Unpooled.buffer();
+        try {
+            ChunkColumnState.TYPE.write(buffer, new ChunkColumnState(CHUNK_X, CHUNK_Z, false));
+            buffer.setByte(0, 2);
+            assertThrows(IllegalArgumentException.class, () -> ChunkColumnState.TYPE.read(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    private static final class Fixture {
+        private final Map<Class<?>, Object> storage = new HashMap<>();
+        private final List<byte[]> sent = new ArrayList<>();
+        private final ChunkTracker tracker = mock(ChunkTracker.class);
+        private final UserConnection user;
+
+        private Fixture(final boolean registered) {
+            final ProtocolPipeline pipeline = (ProtocolPipeline) Proxy.newProxyInstance(ProtocolPipeline.class.getClassLoader(),
+                    new Class<?>[]{ProtocolPipeline.class}, (proxy, method, args) -> List.of());
+            final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(),
+                    new Class<?>[]{ProtocolInfo.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getPipeline" -> pipeline;
+                        case "getServerState", "getClientState", "getState" -> State.PLAY;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+            final Channel channel = (Channel) Proxy.newProxyInstance(Channel.class.getClassLoader(),
+                    new Class<?>[]{Channel.class}, (proxy, method, args) -> UnpooledByteBufAllocator.DEFAULT);
+            this.user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                    new Class<?>[]{UserConnection.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "get" -> this.storage.get(args[0]);
+                        case "getProtocolInfo" -> info;
+                        case "getChannel" -> channel;
+                        case "sendRawPacket" -> {
+                            final ByteBuf buffer = (ByteBuf) args[0];
+                            try {
+                                final byte[] bytes = new byte[buffer.readableBytes()];
+                                buffer.readBytes(bytes);
+                                this.sent.add(bytes);
+                            } finally {
+                                buffer.release();
+                            }
+                            yield null;
+                        }
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+            final var channels = new ChannelStorage();
+            if (registered) {
+                channels.addChannels(List.of(ChunkColumnState.CHANNEL));
+            }
+            this.storage.put(ChannelStorage.class, channels);
+            final var session = mock(GameSessionStorage.class);
+            when(session.getBedrockVanillaVersion()).thenReturn(new Semver("1.26.60"));
+            this.storage.put(GameSessionStorage.class, session);
+            this.storage.put(ChunkTracker.class, this.tracker);
+            when(this.tracker.getDimension()).thenReturn(Dimension.OVERWORLD);
+            when(this.tracker.isInLoadDistance(CHUNK_X, CHUNK_Z)).thenReturn(true);
+            when(this.tracker.getMinY()).thenReturn(-64);
+            when(this.tracker.getMaxY()).thenReturn(320);
+            final var sections = new BedrockChunkSection[24];
+            for (int i = 0; i < sections.length; i++) {
+                sections[i] = new BedrockChunkSectionImpl(true);
+            }
+            final var chunk = new BedrockChunk(CHUNK_X, CHUNK_Z, sections);
+            when(this.tracker.createChunk(CHUNK_X, CHUNK_Z, 9)).thenReturn(chunk);
+            when(this.tracker.getChunk(CHUNK_X, CHUNK_Z)).thenReturn(null, chunk);
+        }
+
+        private void levelChunk(final int requestLimit) throws Exception {
+            final var protocol = mock(BedrockProtocol.class);
+            WorldPackets.register(protocol);
+            final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+            verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.LEVEL_CHUNK), isNull(), handler.capture());
+            final ByteBuf packet = Unpooled.buffer();
+            try {
+                BedrockTypes.VAR_INT.writePrimitive(packet, CHUNK_X);
+                BedrockTypes.VAR_INT.writePrimitive(packet, CHUNK_Z);
+                BedrockTypes.VAR_INT.writePrimitive(packet, Dimension.OVERWORLD.ordinal());
+                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(packet, 0); // inline sections
+                Types.BOOLEAN.write(packet, true); // client request limit
+                BedrockTypes.VAR_INT.writePrimitive(packet, requestLimit);
+                Types.BOOLEAN.write(packet, false); // caching
+                BedrockTypes.LONG_ARRAY.write(packet, new Long[0]);
+                final ByteBuf data = Unpooled.buffer();
+                for (int i = 0; i < 24; i++) {
+                    data.writeByte(i == 0 ? 1 : 255); // one biome palette, then "previous palette" markers
+                    if (i == 0) {
+                        BedrockTypes.VAR_INT.writePrimitive(data, 1);
+                    }
+                }
+                data.writeByte(0); // border block columns
+                final byte[] bytes = new byte[data.readableBytes()];
+                data.readBytes(bytes);
+                data.release();
+                BedrockTypes.BYTE_ARRAY.write(packet, bytes);
+                Types.BOOLEAN.write(packet, false); // biome update
+                final ProtocolManager protocolManager = (ProtocolManager) Proxy.newProxyInstance(ProtocolManager.class.getClassLoader(),
+                        new Class<?>[]{ProtocolManager.class}, (proxy, method, args) ->
+                                new PacketWrapperImpl((PacketType) args[0], (ByteBuf) args[1], (UserConnection) args[2]));
+                final ViaManager manager = (ViaManager) Proxy.newProxyInstance(ViaManager.class.getClassLoader(),
+                        new Class<?>[]{ViaManager.class}, (proxy, method, args) -> protocolManager);
+                final var managerField = Via.class.getDeclaredField("manager");
+                managerField.setAccessible(true);
+                final Object previousManager = managerField.get(null);
+                try {
+                    managerField.set(null, manager);
+                    handler.getValue().handle(new PacketWrapperImpl(ClientboundBedrockPackets.LEVEL_CHUNK, packet, this.user));
+                } finally {
+                    managerField.set(null, previousManager);
+                }
+                assertFalse(packet.isReadable());
+            } finally {
+                packet.release();
+            }
+        }
+
+        private List<ChunkColumnState> announcements() {
+            final List<ChunkColumnState> states = new ArrayList<>();
+            for (final byte[] bytes : this.sent) {
+                final ByteBuf payload = Unpooled.wrappedBuffer(bytes);
+                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                assertEquals(ChunkColumnState.CHANNEL, Types.STRING.read(payload));
+                states.add(ChunkColumnState.TYPE.read(payload));
+            }
+            return states;
+        }
+    }
+
+}
