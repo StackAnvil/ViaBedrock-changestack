@@ -84,6 +84,33 @@ class EntityDefinitionsTest {
     }
 
     @Test
+    void newerAnimateRootsReplaceLegacyControllerRootsAndTheReverse() {
+        final JsonObject legacy = description();
+        final JsonArray controllers = new JsonArray();
+        final JsonObject move = new JsonObject();
+        move.addProperty("move", "controller.animation.humanoid.move");
+        controllers.add(move);
+        legacy.add("animation_controllers", controllers);
+        final JsonObject modern = description();
+        final JsonObject scripts = new JsonObject();
+        final JsonArray roots = new JsonArray();
+        roots.add("move_controller");
+        scripts.add("animate", roots);
+        scripts.addProperty("scale", .5);
+        modern.add("scripts", scripts);
+
+        final JsonObject upgraded = EntityDefinitions.mergeDescriptions(legacy, modern);
+        assertFalse(upgraded.has("animation_controllers"));
+        assertEquals(roots, upgraded.getAsJsonObject("scripts").get("animate"));
+
+        final JsonObject downgraded = EntityDefinitions.mergeDescriptions(modern, legacy);
+        assertEquals(controllers, downgraded.get("animation_controllers"));
+        assertFalse(downgraded.getAsJsonObject("scripts").has("animate"));
+        assertEquals(.5, downgraded.getAsJsonObject("scripts").get("scale").getAsDouble());
+        assertEquals(roots, scripts.get("animate"));
+    }
+
+    @Test
     void sharedMergerReturnsIndependentNestedObjectsAndLists() {
         final JsonObject lower = description();
         final JsonObject inherited = new JsonObject();

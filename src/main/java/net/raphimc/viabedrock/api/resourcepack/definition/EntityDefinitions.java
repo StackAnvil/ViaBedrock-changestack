@@ -34,6 +34,8 @@ import java.util.logging.Level;
 // https://wiki.bedrock.dev/entities/entity-intro-rp.html
 public class EntityDefinitions {
 
+    private static final String LEGACY_ROOTS = "animation_controllers";
+
     private final Map<String, EntityDefinition> entities = new HashMap<>();
     private final Map<String, JsonObject> descriptions = new HashMap<>();
 
@@ -73,6 +75,15 @@ public class EntityDefinitions {
     /** Combines descriptions without modifying either input; a null lower value starts a new stack. */
     public static JsonObject mergeDescriptions(final JsonObject lower, final JsonObject higher) {
         final JsonObject merged = lower == null ? new JsonObject() : lower.deepCopy();
+        // The legacy animation_controllers list and scripts.animate both name the root animations. A layer that lists
+        // roots in either form replaces the lower roots in both forms. Otherwise a 1.8.0 vanilla zombie's legacy list
+        // survives under the 1.26.10 animate roots, and every humanoid controller runs twice.
+        if (higher.has(LEGACY_ROOTS) || higher.get("scripts") instanceof JsonObject scripts && scripts.has("animate")) {
+            merged.remove(LEGACY_ROOTS);
+            if (merged.get("scripts") instanceof JsonObject inherited) {
+                inherited.remove("animate");
+            }
+        }
         for (final var entry : higher.entrySet()) {
             final var inherited = merged.get(entry.getKey());
             final var replacement = entry.getValue();
