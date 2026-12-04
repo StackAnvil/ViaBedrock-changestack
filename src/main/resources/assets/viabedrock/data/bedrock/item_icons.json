@@ -1,7 +1,9 @@
 {
   "minecraft:black_bundle": "bundle_black",
   "minecraft:blue_bundle": "bundle_blue",
+  "minecraft:bow": "bow_standby",
   "minecraft:brown_bundle": "bundle_brown",
+  "minecraft:crossbow": "crossbow_standby",
   "minecraft:cyan_bundle": "bundle_cyan",
   "minecraft:golden_spear": "gold_spear",
   "minecraft:gray_bundle": "bundle_gray",

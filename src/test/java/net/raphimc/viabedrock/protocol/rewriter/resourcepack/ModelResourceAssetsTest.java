@@ -285,20 +285,39 @@ class ModelResourceAssetsTest {
 
     @Test
     void vanillaAttachableUsesTheIconNamedByItsItemComponents() {
-        final ResourcePack pack = pack("minecraft:wooden_spear", true);
-        pack.content().putString("textures/item_texture.json", """
-                {"texture_data":{"wood_spear":{"textures":"textures/present"}}}
-                """);
+        assertEquals("viabedrock:item_textures/wood_spear/0", inventoryIcon("minecraft:wooden_spear", "wood_spear").get("model").getAsString());
+    }
+
+    @Test
+    void crossbowUsesTheNativeClientStandbyIconInsteadOfItsEmptyTextureMesh() {
+        // item_texture.json has no crossbow key. The 1.26.60.5 client maps the item to crossbow_standby in code.
+        assertEquals("viabedrock:item_textures/crossbow_standby/0",
+                inventoryIcon("minecraft:crossbow", "crossbow_standby").get("model").getAsString());
+    }
+
+    @Test
+    void shieldIconUsesTheJavaShieldRendererInsteadOfItsFlatEntityTexture() {
+        final var icon = inventoryIcon("minecraft:shield", "shield");
+        assertEquals("minecraft:special", icon.get("type").getAsString());
+        assertEquals("minecraft:shield", icon.getAsJsonObject("model").get("type").getAsString());
+        assertEquals("minecraft:item/shield", icon.get("base").getAsString());
+    }
+
+    private static JsonObject inventoryIcon(final String identifier, final String atlasKey) {
+        final ResourcePack pack = pack(identifier, true);
+        pack.content().putString("textures/item_texture.json",
+                "{\"texture_data\":{\"" + atlasKey + "\":{\"textures\":\"textures/present\"}}}");
         final var attachable = pack.content().getJson("attachables/test.json");
         attachable.getAsJsonObject("minecraft:attachable").getAsJsonObject("description").getAsJsonObject("textures")
                 .addProperty("default", "textures/present");
         pack.content().putJson("attachables/test.json", attachable);
-        final var storage = new ResourcePackStorage(List.of(pack));
 
-        final Content result = convert(storage, new CustomAttachableResourceRewriter());
-        final var item = result.getJson("assets/viabedrock/items/attachables/minecraft/wooden_spear.json").getAsJsonObject("model");
-        assertEquals("viabedrock:item_textures/wood_spear/0", item.getAsJsonArray("cases").get(0).getAsJsonObject()
-                .getAsJsonObject("model").get("model").getAsString());
+        final Content result = convert(new ResourcePackStorage(List.of(pack)), new CustomAttachableResourceRewriter());
+        final var item = result.getJson("assets/viabedrock/items/attachables/minecraft/" + identifier.substring("minecraft:".length()) + ".json")
+                .getAsJsonObject("model");
+        final var inventory = item.getAsJsonArray("cases").get(0).getAsJsonObject();
+        assertTrue(inventory.getAsJsonArray("when").contains(new JsonPrimitive("gui")));
+        return inventory.getAsJsonObject("model");
     }
 
     @Test

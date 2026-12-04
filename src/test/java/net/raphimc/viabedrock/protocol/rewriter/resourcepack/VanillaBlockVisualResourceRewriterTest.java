@@ -125,6 +125,38 @@ final class VanillaBlockVisualResourceRewriterTest {
     }
 
     @Test
+    void foliageIconsUseUntintedCarriedTexturesOnlyInTheGui() {
+        final var builtin = imagePack("textures/blocks/leaves_oak_carried", 0xFF26650A);
+        builtin.content().put("textures/blocks/vine_carried.png", builtin.content().get("textures/blocks/leaves_oak_carried.png"));
+        builtin.content().putString("textures/terrain_texture.json", """
+                {"texture_data":{
+                  "oak_leaves_carried":{"textures":["textures/blocks/leaves_oak_carried","textures/blocks/leaves_oak_carried"]},
+                  "vine_carried":{"textures":"textures/blocks/vine_carried"}}}
+                """);
+        final var output = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(), List.of(builtin)));
+
+        final var leaves = output.getJson("assets/minecraft/items/oak_leaves.json").getAsJsonObject("model");
+        final var leavesGui = leaves.getAsJsonArray("cases").get(0).getAsJsonObject().getAsJsonObject("model");
+        assertFalse(leavesGui.has("tints"));
+        final var cube = output.getJson("assets/viabedrock/models/" + leavesGui.get("model").getAsString().substring("viabedrock:".length()) + ".json");
+        final String all = cube.getAsJsonObject("textures").get("all").getAsString();
+        assertEquals(0xFF26650A, output.getImage("assets/viabedrock/textures/" + all.substring("viabedrock:".length()) + ".png")
+                .getImage().getRGB(7, 6));
+        // Held, dropped and framed leaves keep Java's model and foliage tint.
+        final var fallback = leaves.getAsJsonObject("fallback");
+        assertEquals("minecraft:block/oak_leaves", fallback.get("model").getAsString());
+        assertEquals(-12012264, fallback.getAsJsonArray("tints").get(0).getAsJsonObject().get("value").getAsInt());
+
+        final var vineGui = output.getJson("assets/minecraft/items/vine.json").getAsJsonObject("model")
+                .getAsJsonArray("cases").get(0).getAsJsonObject().getAsJsonObject("model");
+        assertFalse(vineGui.has("tints"));
+        assertEquals("minecraft:item/generated", output.getJson("assets/viabedrock/models/"
+                + vineGui.get("model").getAsString().substring("viabedrock:".length()) + ".json").get("parent").getAsString());
+        // Items without a carried texture in the pack keep Java's definition.
+        assertFalse(output.contains("assets/minecraft/items/spruce_leaves.json"));
+    }
+
+    @Test
     void preservesIndexedGlassColorsAndOnlyChangesTheirInventoryPose() {
         final var builtin = glassPanes();
         final var output = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(), List.of(builtin)));

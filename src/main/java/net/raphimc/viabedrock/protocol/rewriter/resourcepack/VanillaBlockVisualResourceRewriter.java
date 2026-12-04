@@ -32,6 +32,30 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
     private static final List<String> BED_COLORS = List.of("white", "orange", "magenta", "light_blue",
             "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black");
 
+    /**
+     * Native draws these items' icons from blocks.json {@code carried_textures}, which are already colored and have no
+     * tint, while Java tints the same items in the GUI. Paired 1.26.60.5 inventory captures put the native plant icons
+     * at the carried colors: vine averages (72, 109, 39) against Java's tinted (33, 83, 11) and tall grass
+     * (84, 127, 45) against (75, 112, 64). Only the GUI changes. Other displays keep Java's own item definition, copied
+     * as the fallback with its tint. Untinted Java items such as cherry leaves, leaf litter and sugar cane already match.
+     */
+    private static final List<CarriedIcon> CARRIED_ICONS = List.of(
+            new CarriedIcon("grass_block", "grass_carried_top", Shape.GRASS, "minecraft:block/grass_block", grassTint()),
+            new CarriedIcon("oak_leaves", "oak_leaves_carried", Shape.CUBE, "minecraft:block/oak_leaves", constantTint(-12012264)),
+            new CarriedIcon("spruce_leaves", "spruce_leaves_carried", Shape.CUBE, "minecraft:block/spruce_leaves", constantTint(-10380959)),
+            new CarriedIcon("birch_leaves", "birch_leaves_carried", Shape.CUBE, "minecraft:block/birch_leaves", constantTint(-8345771)),
+            new CarriedIcon("jungle_leaves", "jungle_leaves_carried", Shape.CUBE, "minecraft:block/jungle_leaves", constantTint(-12012264)),
+            new CarriedIcon("acacia_leaves", "acacia_leaves_carried", Shape.CUBE, "minecraft:block/acacia_leaves", constantTint(-12012264)),
+            new CarriedIcon("dark_oak_leaves", "big_oak_leaves_carried", Shape.CUBE, "minecraft:block/dark_oak_leaves", constantTint(-12012264)),
+            new CarriedIcon("mangrove_leaves", "mangrove_leaves_carried", Shape.CUBE, "minecraft:block/mangrove_leaves", constantTint(-7158200)),
+            new CarriedIcon("vine", "vine_carried", Shape.SPRITE, "minecraft:item/vine", constantTint(-12012264)),
+            new CarriedIcon("lily_pad", "waterlily_carried", Shape.SPRITE, "minecraft:item/lily_pad", constantTint(-9321636)),
+            new CarriedIcon("short_grass", "short_grass_carried", Shape.SPRITE, "minecraft:item/short_grass", grassTint()),
+            new CarriedIcon("fern", "fern_carried", Shape.SPRITE, "minecraft:item/fern", grassTint()),
+            new CarriedIcon("tall_grass", "tall_grass_carried", Shape.SPRITE, "minecraft:item/tall_grass", grassTint()),
+            new CarriedIcon("large_fern", "large_fern_carried", Shape.SPRITE, "minecraft:item/large_fern", grassTint()),
+            new CarriedIcon("bush", "bush_carried", Shape.SPRITE, "minecraft:item/bush", grassTint()));
+
     @Override
     public void submitTasks(final ResourcePackStorage storage, final Consumer<Supplier<Content>> submitter) {
         submitter.accept(() -> convert(storage));
@@ -70,69 +94,89 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
         }
         convertBeds(storage, output);
         convertGlassPanes(storage, output);
-        convertCarriedGrass(storage, output);
+        convertCarriedIcons(storage, output);
         return output;
     }
 
-    /**
-     * Native draws the grass block icon from its carried textures (blocks.json {@code carried_textures}, top
-     * {@code grass_carried_top}). That top is already green and has no tint: paired 1.26.60.5 captures show the native
-     * icon top at the texture's average (78, 119, 42), while Java's tinted {@code grass_block_top} gives (72, 108, 62).
-     * The sides and bottom already match, so only the GUI top changes. Other displays keep Java's tinted model.
-     */
-    private static void convertCarriedGrass(final ResourcePackStorage storage, final Content output) {
-        final String texturePath = storage.getTextures().terrainTexture("grass_carried_top", 0);
-        if (texturePath == null) {
-            return;
-        }
-        for (final ResourcePack pack : storage.getPackStackTopToBottom()) {
-            final var source = pack.content().getShortnameImage(texturePath);
-            if (source == null) {
+    private static void convertCarriedIcons(final ResourcePackStorage storage, final Content output) {
+        for (final CarriedIcon icon : CARRIED_ICONS) {
+            final String texturePath = storage.getTextures().terrainTexture(icon.terrainTexture, 0);
+            if (texturePath == null) {
                 continue;
             }
-            final var image = source.getImage();
-            if (image != null && image.getWidth() <= 1024 && image.getHeight() <= 1024) {
-                output.putPngImage("assets/viabedrock/textures/block/native/grass_carried.png", image);
-                output.putJson("assets/viabedrock/models/item/native/grass_block.json", carriedGrassModel());
-                final JsonObject gui = new JsonObject();
-                gui.add("when", new JsonPrimitive("gui"));
-                gui.add("model", grassModel("viabedrock:item/native/grass_block"));
-                final JsonArray cases = new JsonArray();
-                cases.add(gui);
-                final JsonObject select = new JsonObject();
-                select.addProperty("type", "minecraft:select");
-                select.addProperty("property", "minecraft:display_context");
-                select.add("cases", cases);
-                select.add("fallback", grassModel("minecraft:block/grass_block"));
-                final JsonObject item = new JsonObject();
-                item.add("model", select);
-                output.putJson("assets/minecraft/items/grass_block.json", item);
+            for (final ResourcePack pack : storage.getPackStackTopToBottom()) {
+                final var source = pack.content().getShortnameImage(texturePath);
+                if (source == null) {
+                    continue;
+                }
+                final var image = source.getImage();
+                if (image != null && image.getWidth() <= 1024 && image.getHeight() <= 1024) {
+                    final String texture = "block/native/" + icon.javaItem + "_carried";
+                    output.putPngImage("assets/viabedrock/textures/" + texture + ".png", image);
+                    output.putJson("assets/viabedrock/models/item/native/" + icon.javaItem + ".json", icon.shape.model("viabedrock:" + texture));
+                    final JsonObject gui = new JsonObject();
+                    gui.add("when", new JsonPrimitive("gui"));
+                    // The grass block keeps its tint for the side overlay. The other carried textures are final colors.
+                    gui.add("model", itemModel("viabedrock:item/native/" + icon.javaItem, icon.shape == Shape.GRASS ? icon.javaTint : null));
+                    final JsonArray cases = new JsonArray();
+                    cases.add(gui);
+                    final JsonObject select = new JsonObject();
+                    select.addProperty("type", "minecraft:select");
+                    select.addProperty("property", "minecraft:display_context");
+                    select.add("cases", cases);
+                    select.add("fallback", itemModel(icon.javaModel, icon.javaTint));
+                    final JsonObject item = new JsonObject();
+                    item.add("model", select);
+                    output.putJson("assets/minecraft/items/" + icon.javaItem + ".json", item);
+                }
+                break;
             }
-            break;
         }
     }
 
-    private static JsonObject grassModel(final String model) {
+    private static JsonObject itemModel(final String model, final JsonObject tint) {
         final JsonObject rendering = new JsonObject();
         rendering.addProperty("type", "minecraft:model");
         rendering.addProperty("model", model);
-        // Java's grass_block item tint. The carried model keeps it for the side overlay.
+        if (tint != null) {
+            final JsonArray tints = new JsonArray();
+            tints.add(tint.deepCopy());
+            rendering.add("tints", tints);
+        }
+        return rendering;
+    }
+
+    /** Java's item tint for grass colored plants. */
+    private static JsonObject grassTint() {
         final JsonObject tint = new JsonObject();
         tint.addProperty("type", "minecraft:grass");
         tint.addProperty("temperature", 0.5F);
         tint.addProperty("downfall", 1F);
-        final JsonArray tints = new JsonArray();
-        tints.add(tint);
-        rendering.add("tints", tints);
-        return rendering;
+        return tint;
+    }
+
+    private static JsonObject constantTint(final int color) {
+        final JsonObject tint = new JsonObject();
+        tint.addProperty("type", "minecraft:constant");
+        tint.addProperty("value", color);
+        return tint;
+    }
+
+    private static JsonObject texturedModel(final String parent, final String slot, final String texture) {
+        final JsonObject textures = new JsonObject();
+        textures.addProperty(slot, texture);
+        final JsonObject model = new JsonObject();
+        model.addProperty("parent", parent);
+        model.add("textures", textures);
+        return model;
     }
 
     /** Java's {@code block/grass_block} with the untinted carried top. */
-    private static JsonObject carriedGrassModel() {
+    private static JsonObject carriedGrassModel(final String top) {
         final JsonObject textures = new JsonObject();
         textures.addProperty("particle", "minecraft:block/dirt");
         textures.addProperty("bottom", "minecraft:block/dirt");
-        textures.addProperty("top", "viabedrock:block/native/grass_carried");
+        textures.addProperty("top", top);
         textures.addProperty("side", "minecraft:block/grass_block_side");
         textures.addProperty("overlay", "minecraft:block/grass_block_side_overlay");
         final JsonObject base = new JsonObject();
@@ -262,5 +306,22 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
     }
 
     private record Visual(String javaModel, String nativeTexture, String javaTemplate, boolean item) { }
+
+    private record CarriedIcon(String javaItem, String terrainTexture, Shape shape, String javaModel, JsonObject javaTint) { }
+
+    private enum Shape {
+        GRASS,
+        CUBE,
+        SPRITE;
+
+        JsonObject model(final String texture) {
+            return switch (this) {
+                case GRASS -> carriedGrassModel(texture);
+                // cube_all has no tint index, unlike Java's leaves model.
+                case CUBE -> texturedModel("minecraft:block/cube_all", "all", texture);
+                case SPRITE -> texturedModel("minecraft:item/generated", "layer0", texture);
+            };
+        }
+    }
 
 }

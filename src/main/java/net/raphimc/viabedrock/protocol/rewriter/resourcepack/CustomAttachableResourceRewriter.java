@@ -42,6 +42,7 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
 
     private static final String SUB_FOLDER = "attachables";
     private static final String BOW = "minecraft:bow";
+    private static final String SHIELD = "minecraft:shield";
 
     public static ItemModel getItemModel(final String attachableIdentifier) {
         return new ItemModel(Key.of("viabedrock", SUB_FOLDER + '/' + StringUtil.makeIdentifierValueSafe(attachableIdentifier)));
@@ -74,9 +75,41 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
         if (definition != null && definition.iconComponent() != null) {
             return atlasIcon(packs, definition.iconComponent());
         }
+        if (SHIELD.equals(identifier)) {
+            return shieldIcon();
+        }
         final String vanillaIcon = VanillaItemIcons.icon(identifier);
-        final JsonObject icon = atlasIcon(packs, vanillaIcon != null ? vanillaIcon : Key.stripMinecraftNamespace(identifier));
-        return icon == null && BOW.equals(identifier) ? atlasIcon(packs, "bow_standby") : icon;
+        return atlasIcon(packs, vanillaIcon != null ? vanillaIcon : Key.stripMinecraftNamespace(identifier));
+    }
+
+    /**
+     * Native 1.26.60.5 does not draw the shield icon from its item_texture.json entry, which names the 64x64 entity
+     * texture. Its UI item renderer has a dedicated ui_shield material (REA ev_ef879b4a, 0x141c3a8d0) and draws the
+     * 3D shield model, so the flat atlas sprite shows a white square. Java's own shield renderer is the equivalent.
+     */
+    private static JsonObject shieldIcon() {
+        final JsonObject renderer = new JsonObject();
+        renderer.addProperty("type", "minecraft:shield");
+        final JsonObject model = new JsonObject();
+        model.addProperty("type", "minecraft:special");
+        model.addProperty("base", "minecraft:item/shield");
+        model.add("model", renderer);
+        // Java's shield item definition flips the special model into its item transforms.
+        final JsonObject transformation = new JsonObject();
+        transformation.add("left_rotation", vector(0, 0, 0, 1));
+        transformation.add("right_rotation", vector(0, 0, 0, 1));
+        transformation.add("scale", vector(1, -1, -1));
+        transformation.add("translation", vector(0, 0, 0));
+        model.add("transformation", transformation);
+        return model;
+    }
+
+    private static JsonArray vector(final float... values) {
+        final JsonArray vector = new JsonArray();
+        for (final float value : values) {
+            vector.add(value);
+        }
+        return vector;
     }
 
     private static JsonObject atlasIcon(final ResourcePackStorage packs, final String icon) {
