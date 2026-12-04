@@ -10,6 +10,7 @@ import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -296,14 +298,52 @@ class ModelResourceAssetsTest {
     }
 
     @Test
-    void shieldIconUsesTheJavaShieldRendererInsteadOfItsFlatEntityTexture() {
+    void shieldIconDrawsTheNativeUnlitShieldMeshOnlyInTheGui() {
         final var icon = inventoryIcon("minecraft:shield", "shield");
-        assertEquals("minecraft:special", icon.get("type").getAsString());
-        assertEquals("minecraft:shield", icon.getAsJsonObject("model").get("type").getAsString());
-        assertEquals("minecraft:item/shield", icon.get("base").getAsString());
+        // Dyed and patterned shields keep Java's renderer, which draws their banner layers.
+        assertEquals("minecraft:base_color", icon.get("component").getAsString());
+        assertEquals("minecraft:shield", icon.getAsJsonObject("on_true").getAsJsonObject("model").get("type").getAsString());
+        final var select = icon.getAsJsonObject("on_false");
+        assertEquals("minecraft:display_context", select.get("property").getAsString());
+        assertEquals("minecraft:item/shield", select.getAsJsonObject("fallback").get("base").getAsString());
+        final var gui = select.getAsJsonArray("cases").get(0).getAsJsonObject();
+        assertEquals("gui", gui.get("when").getAsString());
+        assertEquals("viabedrock:item/native/shield", gui.getAsJsonObject("model").get("model").getAsString());
+    }
+
+    @Test
+    void nativeShieldModelUsesTheBedrockMeshAndTheFittedGuiPose() {
+        final Content result = attachableIcon("minecraft:shield", "shield");
+        final var model = result.getJson("assets/viabedrock/models/item/native/shield.json");
+        assertEquals("front", model.get("gui_light").getAsString());
+        assertEquals("viabedrock:item/attachables/present", model.getAsJsonObject("textures").get("shield").getAsString());
+        final var plate = model.getAsJsonArray("elements").get(0).getAsJsonObject();
+        assertEquals(List.of(2F, -3F, 7.5F), floats(plate.getAsJsonArray("from")));
+        assertEquals(List.of(14F, 19F, 8.5F), floats(plate.getAsJsonArray("to")));
+        // The front of the 12x22 plate is the box-UV north region at texel (1, 1).
+        assertEquals(List.of(.25F, .25F, 3.25F, 5.75F), floats(plate.getAsJsonObject("faces").getAsJsonObject("north").getAsJsonArray("uv")));
+        final var gui = model.getAsJsonObject("display").getAsJsonObject("gui");
+        assertEquals(List.of(30F, 150F, 0F), floats(gui.getAsJsonArray("rotation")));
+        assertEquals(List.of(.4F, 0F, 0F), floats(gui.getAsJsonArray("translation")));
+        assertEquals(List.of(.6875F, .6875F, .6875F), floats(gui.getAsJsonArray("scale")));
+    }
+
+    private static List<Float> floats(final JsonArray array) {
+        final List<Float> values = new ArrayList<>();
+        array.forEach(value -> values.add(value.getAsFloat()));
+        return values;
     }
 
     private static JsonObject inventoryIcon(final String identifier, final String atlasKey) {
+        final Content result = attachableIcon(identifier, atlasKey);
+        final var item = result.getJson("assets/viabedrock/items/attachables/minecraft/" + identifier.substring("minecraft:".length()) + ".json")
+                .getAsJsonObject("model");
+        final var inventory = item.getAsJsonArray("cases").get(0).getAsJsonObject();
+        assertTrue(inventory.getAsJsonArray("when").contains(new JsonPrimitive("gui")));
+        return inventory.getAsJsonObject("model");
+    }
+
+    private static Content attachableIcon(final String identifier, final String atlasKey) {
         final ResourcePack pack = pack(identifier, true);
         pack.content().putString("textures/item_texture.json",
                 "{\"texture_data\":{\"" + atlasKey + "\":{\"textures\":\"textures/present\"}}}");
@@ -311,13 +351,7 @@ class ModelResourceAssetsTest {
         attachable.getAsJsonObject("minecraft:attachable").getAsJsonObject("description").getAsJsonObject("textures")
                 .addProperty("default", "textures/present");
         pack.content().putJson("attachables/test.json", attachable);
-
-        final Content result = convert(new ResourcePackStorage(List.of(pack)), new CustomAttachableResourceRewriter());
-        final var item = result.getJson("assets/viabedrock/items/attachables/minecraft/" + identifier.substring("minecraft:".length()) + ".json")
-                .getAsJsonObject("model");
-        final var inventory = item.getAsJsonArray("cases").get(0).getAsJsonObject();
-        assertTrue(inventory.getAsJsonArray("when").contains(new JsonPrimitive("gui")));
-        return inventory.getAsJsonObject("model");
+        return convert(new ResourcePackStorage(List.of(pack)), new CustomAttachableResourceRewriter());
     }
 
     @Test

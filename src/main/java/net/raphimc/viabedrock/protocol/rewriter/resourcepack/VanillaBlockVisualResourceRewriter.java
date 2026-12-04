@@ -8,14 +8,18 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextureDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -56,12 +60,24 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
             new CarriedIcon("large_fern", "large_fern_carried", Shape.SPRITE, "minecraft:item/large_fern", grassTint()),
             new CarriedIcon("bush", "bush_carried", Shape.SPRITE, "minecraft:item/bush", grassTint()));
 
+    // Piglin and dragon heads have their own geometry, and player heads depend on their profile.
+    private static final List<MobHead> MOB_HEADS = List.of(
+            new MobHead("skeleton_skull", "skeleton", "textures/entity/skeleton/skeleton"),
+            new MobHead("wither_skeleton_skull", "wither_skeleton", "textures/entity/skeleton/wither_skeleton"),
+            new MobHead("zombie_head", "zombie", "textures/entity/zombie/zombie"),
+            new MobHead("creeper_head", "creeper", "textures/entity/creeper/creeper"));
+
     @Override
     public void submitTasks(final ResourcePackStorage storage, final Consumer<Supplier<Content>> submitter) {
         submitter.accept(() -> convert(storage));
     }
 
     static Content convert(final ResourcePackStorage storage) {
+        final var javaItems = BedrockProtocol.MAPPINGS.getJavaItems();
+        return convert(storage, javaItems == null ? Set.of() : javaItems.keySet());
+    }
+
+    static Content convert(final ResourcePackStorage storage, final Collection<String> javaItems) {
         final Content output = new InMemoryContent();
         for (final Visual visual : VISUALS) {
             for (final ResourcePack pack : storage.getPackStackTopToBottom()) {
@@ -95,7 +111,242 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
         convertBeds(storage, output);
         convertGlassPanes(storage, output);
         convertCarriedIcons(storage, output);
+        if (!storage.getPackStackTopToBottom().isEmpty()) {
+            convertInventoryShapes(javaItems, output);
+        }
+        convertMobHeads(storage, output);
         return output;
+    }
+
+    /**
+     * Native 1.26.60.5 draws block items from their default Bedrock block, viewed from the corner opposite Java's GUI
+     * view, with texture coordinates taken from each face's position in that block. Paired 2560x1440 slot captures fit
+     * these meshes with rotation 30/45/0, scale 0.625 and a 0.15 unit downward shift. Java's stairs and fence items
+     * use a block turned 90 degrees, so their seams and bar ends differ. The GUI case keeps each item's Java block
+     * textures and adds native geometry:
+     *
+     * <ul>
+     *   <li>stairs: the upper half covers the north half, positional UVs (oak 85.8% and 81.2% at 2560x1440 and
+     *   1280x694; Java 43.0% and 44.0%)</li>
+     *   <li>slabs: Java's bottom slab in the native view (oak 90.2% and 83.6%; Java 76.4% and 76.8%)</li>
+     *   <li>trapdoors: Java's bottom trapdoor whose rim samples texture rows 0 to 3 turned 180 degrees (oak 94.6% and 81.5%; Java 79.4% and 75.1%)</li>
+     *   <li>fences: two posts and two bars 2 units thick at heights 5 and 13, reaching 2 units past the posts (oak 86.2% and 87.4%; Java 62.7% and 62.2%)</li>
+     * </ul>
+     */
+    static void convertInventoryShapes(final Collection<String> javaItems, final Content output) {
+        for (final String identifier : javaItems) {
+            final String name = Key.stripMinecraftNamespace(identifier);
+            // Waxed copper items share the unwaxed block models.
+            final String block = name.startsWith("waxed_") ? name.substring("waxed_".length()) : name;
+            final JsonObject model;
+            final String javaModel;
+            if (name.endsWith("_stairs")) {
+                javaModel = "minecraft:block/" + block;
+                model = shapeModel(javaModel, stairsElements());
+            } else if (name.endsWith("_slab")) {
+                javaModel = "minecraft:block/" + block;
+                model = shapeModel(javaModel, null);
+            } else if (name.endsWith("_trapdoor")) {
+                javaModel = "minecraft:block/" + block + "_bottom";
+                model = shapeModel(javaModel, trapdoorElements());
+            } else if (name.endsWith("_fence") && !name.equals("bamboo_fence")) {
+                // The bamboo fence has its own Java model and texture layout.
+                javaModel = "minecraft:block/" + block + "_inventory";
+                model = shapeModel(javaModel, fenceElements());
+            } else {
+                continue;
+            }
+            output.putJson("assets/viabedrock/models/item/native/shape/" + name + ".json", model);
+            final JsonObject gui = new JsonObject();
+            gui.add("when", new JsonPrimitive("gui"));
+            gui.add("model", itemModel("viabedrock:item/native/shape/" + name, null));
+            final JsonArray cases = new JsonArray();
+            cases.add(gui);
+            final JsonObject select = new JsonObject();
+            select.addProperty("type", "minecraft:select");
+            select.addProperty("property", "minecraft:display_context");
+            select.add("cases", cases);
+            select.add("fallback", itemModel(javaModel, null));
+            final JsonObject item = new JsonObject();
+            item.add("model", select);
+            output.putJson("assets/minecraft/items/" + name + ".json", item);
+        }
+    }
+
+    /**
+     * Native 1.26.60.5 draws mob head items with the unlit ui_mob_head material (REA ev_ef879b4a, 0x141c3a8d0) as the
+     * 8x8x8 head box of the entity texture. A rasterizer fitted to a paired 2560x1440 skeleton skull capture gives
+     * rotation 30/40/0 and scale 0.95, with the face texture toward the viewer's right and no face shading. The drawn
+     * skull matches 94.2% of the cell within 8 levels at 2560x1440 and 93.9% at 1280x694, against 65.8% for Java's
+     * head renderer. The GUI case draws that box with front lighting,
+     * which the add-on renders unlit. Other displays keep Java's head renderer.
+     */
+    private static void convertMobHeads(final ResourcePackStorage storage, final Content output) {
+        for (final MobHead head : MOB_HEADS) {
+            for (final ResourcePack pack : storage.getPackStackTopToBottom()) {
+                final var source = pack.content().getShortnameImage(head.texture);
+                if (source == null) {
+                    continue;
+                }
+                final var image = source.getImage();
+                if (image != null && image.getWidth() <= 1024 && image.getHeight() <= 1024) {
+                    final String texture = "viabedrock:block/native/" + head.javaItem;
+                    output.putPngImage("assets/viabedrock/textures/block/native/" + head.javaItem + ".png", image);
+                    output.putJson("assets/viabedrock/models/item/native/" + head.javaItem + ".json",
+                            headModel(texture, image.getWidth(), image.getHeight()));
+                    final JsonObject gui = new JsonObject();
+                    gui.add("when", new JsonPrimitive("gui"));
+                    gui.add("model", itemModel("viabedrock:item/native/" + head.javaItem, null));
+                    final JsonArray cases = new JsonArray();
+                    cases.add(gui);
+                    final JsonObject select = new JsonObject();
+                    select.addProperty("type", "minecraft:select");
+                    select.addProperty("property", "minecraft:display_context");
+                    select.add("cases", cases);
+                    select.add("fallback", javaHead(head.kind));
+                    final JsonObject item = new JsonObject();
+                    item.add("model", select);
+                    output.putJson("assets/minecraft/items/" + head.javaItem + ".json", item);
+                }
+                break;
+            }
+        }
+    }
+
+    private static JsonObject headModel(final String texture, final int width, final int height) {
+        final float u = 16F / width;
+        final float v = 16F / height;
+        // Box UV of an 8x8x8 cube at texel (0, 0). The native face region lands on the south face in Java's frame.
+        final JsonObject faces = new JsonObject();
+        faces.add("up", textureFace(8 * u, 0, 16 * u, 8 * v));
+        faces.add("down", textureFace(16 * u, 8 * v, 24 * u, 0));
+        faces.add("west", textureFace(0, 8 * v, 8 * u, 16 * v));
+        faces.add("south", textureFace(8 * u, 8 * v, 16 * u, 16 * v));
+        faces.add("east", textureFace(16 * u, 8 * v, 24 * u, 16 * v));
+        faces.add("north", textureFace(24 * u, 8 * v, 32 * u, 16 * v));
+        final JsonObject element = new JsonObject();
+        element.add("from", vector(4, 4, 4));
+        element.add("to", vector(12, 12, 12));
+        element.add("faces", faces);
+        final JsonArray elements = new JsonArray();
+        elements.add(element);
+        final JsonObject textures = new JsonObject();
+        textures.addProperty("head", texture);
+        textures.addProperty("particle", texture);
+        final JsonObject gui = new JsonObject();
+        gui.add("rotation", vector(30, 40, 0));
+        gui.add("scale", vector(0.95F, 0.95F, 0.95F));
+        final JsonObject display = new JsonObject();
+        display.add("gui", gui);
+        final JsonObject model = new JsonObject();
+        model.addProperty("gui_light", "front");
+        model.add("textures", textures);
+        model.add("elements", elements);
+        model.add("display", display);
+        return model;
+    }
+
+    private static JsonObject textureFace(final float u1, final float v1, final float u2, final float v2) {
+        final JsonObject face = new JsonObject();
+        face.add("uv", vector(u1, v1, u2, v2));
+        face.addProperty("texture", "#head");
+        return face;
+    }
+
+    /** Java 26.3's item definition of a mob head. */
+    private static JsonObject javaHead(final String kind) {
+        final JsonObject renderer = new JsonObject();
+        renderer.addProperty("type", "minecraft:head");
+        renderer.addProperty("kind", kind);
+        final JsonObject transformation = new JsonObject();
+        transformation.add("left_rotation", vector(1, 0, 0, 0));
+        transformation.add("right_rotation", vector(0, 0, 0, 1));
+        transformation.add("scale", vector(1, 1, 1));
+        transformation.add("translation", vector(0.5F, 0, 0.5F));
+        final JsonObject model = new JsonObject();
+        model.addProperty("type", "minecraft:special");
+        model.addProperty("base", "minecraft:item/template_skull");
+        model.add("model", renderer);
+        model.add("transformation", transformation);
+        return model;
+    }
+
+    /** The Java block model with native GUI elements, which replace the inherited ones, and the native GUI pose. */
+    private static JsonObject shapeModel(final String parent, final JsonArray elements) {
+        final JsonObject gui = new JsonObject();
+        gui.add("rotation", vector(30, 45, 0));
+        gui.add("translation", vector(0, -0.15F, 0));
+        gui.add("scale", vector(0.625F, 0.625F, 0.625F));
+        final JsonObject display = new JsonObject();
+        display.add("gui", gui);
+        final JsonObject model = new JsonObject();
+        model.addProperty("parent", parent);
+        model.add("display", display);
+        if (elements != null) {
+            model.add("elements", elements);
+        }
+        return model;
+    }
+
+    private static JsonArray stairsElements() {
+        final JsonArray elements = new JsonArray();
+        elements.add(positionalBox(0, 0, 0, 16, 8, 16, "#bottom", "#top", "#side"));
+        elements.add(positionalBox(0, 8, 0, 16, 16, 8, "#bottom", "#top", "#side"));
+        return elements;
+    }
+
+    private static JsonArray trapdoorElements() {
+        final JsonObject box = positionalBox(0, 0, 0, 16, 3, 16, "#texture", "#texture", "#texture");
+        final JsonObject faces = box.getAsJsonObject("faces");
+        for (final String side : List.of("north", "south", "west", "east")) {
+            faces.getAsJsonObject(side).add("uv", vector(16, 3, 0, 0));
+        }
+        final JsonArray elements = new JsonArray();
+        elements.add(box);
+        return elements;
+    }
+
+    private static JsonArray fenceElements() {
+        final JsonArray elements = new JsonArray();
+        elements.add(positionalBox(6, 0, 0, 10, 16, 4, "#texture", "#texture", "#texture"));
+        elements.add(positionalBox(6, 0, 12, 10, 16, 16, "#texture", "#texture", "#texture"));
+        for (final int y : List.of(5, 13)) {
+            // Each bar reaches 2 units past both posts. Java UVs cannot wrap, so the ends are separate boxes.
+            elements.add(positionalBox(7, y, -2, 9, y + 2, 0, "#texture", "#texture", "#texture"));
+            elements.add(positionalBox(7, y, 0, 9, y + 2, 16, "#texture", "#texture", "#texture"));
+            elements.add(positionalBox(7, y, 16, 9, y + 2, 18, "#texture", "#texture", "#texture"));
+        }
+        return elements;
+    }
+
+    /** A box whose faces sample the texture at their position in the block, as Java's automatic UVs do. */
+    private static JsonObject positionalBox(final float x0, final float y0, final float z0, final float x1, final float y1,
+                                            final float z1, final String bottom, final String top, final String side) {
+        final JsonObject faces = new JsonObject();
+        faces.add("down", uvFace(wrap(x0, x1), wrap(16 - z1, 16 - z0), bottom));
+        faces.add("up", uvFace(wrap(x0, x1), wrap(z0, z1), top));
+        faces.add("north", uvFace(wrap(16 - x1, 16 - x0), wrap(16 - y1, 16 - y0), side));
+        faces.add("south", uvFace(wrap(x0, x1), wrap(16 - y1, 16 - y0), side));
+        faces.add("west", uvFace(wrap(z0, z1), wrap(16 - y1, 16 - y0), side));
+        faces.add("east", uvFace(wrap(16 - z1, 16 - z0), wrap(16 - y1, 16 - y0), side));
+        final JsonObject element = new JsonObject();
+        element.add("from", vector(x0, y0, z0));
+        element.add("to", vector(x1, y1, z1));
+        element.add("faces", faces);
+        return element;
+    }
+
+    /** Moves a texture range that lies wholly outside 0..16 into it, as a repeating texture would sample it. */
+    private static float[] wrap(final float from, final float to) {
+        final float shift = from < 0 ? 16 : from >= 16 ? -16 : 0;
+        return new float[]{from + shift, to + shift};
+    }
+
+    private static JsonObject uvFace(final float[] u, final float[] v, final String texture) {
+        final JsonObject face = new JsonObject();
+        face.add("uv", vector(u[0], v[0], u[1], v[1]));
+        face.addProperty("texture", texture);
+        return face;
     }
 
     private static void convertCarriedIcons(final ResourcePackStorage storage, final Content output) {
@@ -306,6 +557,8 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
     }
 
     private record Visual(String javaModel, String nativeTexture, String javaTemplate, boolean item) { }
+
+    private record MobHead(String javaItem, String kind, String texture) { }
 
     private record CarriedIcon(String javaItem, String terrainTexture, Shape shape, String javaModel, JsonObject javaTint) { }
 

@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.minecraft.item.data.ItemModel;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.definition.AttachableDefinitions;
@@ -70,13 +71,13 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
         }
     }
 
-    private static JsonObject inventoryIcon(final ResourcePackStorage packs, final String identifier) {
+    private static JsonObject inventoryIcon(final ResourcePackStorage packs, final String identifier, final JsonObject shield) {
         final var definition = packs.getItems().get(identifier);
         if (definition != null && definition.iconComponent() != null) {
             return atlasIcon(packs, definition.iconComponent());
         }
         if (SHIELD.equals(identifier)) {
-            return shieldIcon();
+            return shield;
         }
         final String vanillaIcon = VanillaItemIcons.icon(identifier);
         return atlasIcon(packs, vanillaIcon != null ? vanillaIcon : Key.stripMinecraftNamespace(identifier));
@@ -84,10 +85,88 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
 
     /**
      * Native 1.26.60.5 does not draw the shield icon from its item_texture.json entry, which names the 64x64 entity
-     * texture. Its UI item renderer has a dedicated ui_shield material (REA ev_ef879b4a, 0x141c3a8d0) and draws the
-     * 3D shield model, so the flat atlas sprite shows a white square. Java's own shield renderer is the equivalent.
+     * texture. Its UI item renderer has a dedicated unlit ui_shield material (REA ev_ef879b4a, 0x141c3a8d0) and draws
+     * geometry.shield. Paired 2560x1440 captures fit that mesh with rotation 30/150/0, scale 11/16 and a 0.4 unit shift
+     * to the right of the plate center, without face shading. The drawn icon matches 90.1% of the cell within 8 levels
+     * at 2560x1440 and 95.8% at 1280x694, against 56.5% and 57.6% for Java's shield renderer, which uses a finer scale,
+     * another angle and lit faces. Dyed or patterned shields, and every other display, keep Java's renderer.
      */
-    private static JsonObject shieldIcon() {
+    private JsonObject shieldIcon(final ItemModelContent content, final String texturePath) {
+        final JsonObject java = javaShield();
+        if (texturePath == null) {
+            return java;
+        }
+        final String texture = "viabedrock:" + this.getJavaTexturePath(texturePath);
+        final JsonObject textures = new JsonObject();
+        textures.addProperty("shield", texture);
+        textures.addProperty("particle", texture);
+        final JsonArray elements = new JsonArray();
+        // geometry.shield, moved so the plate center (1, 28, -0.5) sits at the model center.
+        elements.add(shieldBox(2, -3, 7.5F, 12, 22, 1, 0, 0));
+        elements.add(shieldBox(7, 5, 8.5F, 2, 6, 6, 26, 0));
+        final JsonObject gui = new JsonObject();
+        gui.add("rotation", vector(30, 150, 0));
+        gui.add("translation", vector(0.4F, 0, 0));
+        gui.add("scale", vector(0.6875F, 0.6875F, 0.6875F));
+        final JsonObject display = new JsonObject();
+        display.add("gui", gui);
+        final JsonObject model = new JsonObject();
+        // Front lighting draws the faces unlit in the native GUI, like the ui_shield material.
+        model.addProperty("gui_light", "front");
+        model.add("textures", textures);
+        model.add("elements", elements);
+        model.add("display", display);
+        content.putJson("assets/viabedrock/models/item/native/shield.json", model);
+
+        final JsonObject nativeIcon = new JsonObject();
+        nativeIcon.addProperty("type", "minecraft:model");
+        nativeIcon.addProperty("model", "viabedrock:item/native/shield");
+        final JsonObject guiCase = new JsonObject();
+        guiCase.add("when", new JsonPrimitive("gui"));
+        guiCase.add("model", nativeIcon);
+        final JsonArray cases = new JsonArray();
+        cases.add(guiCase);
+        final JsonObject select = new JsonObject();
+        select.addProperty("type", "minecraft:select");
+        select.addProperty("property", "minecraft:display_context");
+        select.add("cases", cases);
+        select.add("fallback", java.deepCopy());
+        // Item translation gives every Bedrock shield with a Base or Patterns tag a base color, and many plain shields
+        // an empty pattern list, so the base color alone marks a dyed or patterned shield.
+        final JsonObject condition = new JsonObject();
+        condition.addProperty("type", "minecraft:condition");
+        condition.addProperty("property", "minecraft:has_component");
+        condition.addProperty("component", "minecraft:base_color");
+        condition.add("on_true", java.deepCopy());
+        condition.add("on_false", select);
+        return condition;
+    }
+
+    /** A Java element for a Bedrock box with box UV on the 64x64 shield texture (4 texels per model UV unit). */
+    private static JsonObject shieldBox(final float x, final float y, final float z, final int w, final int h, final int d,
+                                       final int u, final int v) {
+        final JsonObject faces = new JsonObject();
+        faces.add("up", shieldFace(u + d, v, u + d + w, v + d));
+        faces.add("down", shieldFace(u + d + w, v + d, u + d + 2 * w, v));
+        faces.add("west", shieldFace(u, v + d, u + d, v + d + h));
+        faces.add("north", shieldFace(u + d, v + d, u + d + w, v + d + h));
+        faces.add("east", shieldFace(u + d + w, v + d, u + 2 * d + w, v + d + h));
+        faces.add("south", shieldFace(u + 2 * d + w, v + d, u + 2 * d + 2 * w, v + d + h));
+        final JsonObject element = new JsonObject();
+        element.add("from", vector(x, y, z));
+        element.add("to", vector(x + w, y + h, z + d));
+        element.add("faces", faces);
+        return element;
+    }
+
+    private static JsonObject shieldFace(final int u1, final int v1, final int u2, final int v2) {
+        final JsonObject face = new JsonObject();
+        face.add("uv", vector(u1 / 4F, v1 / 4F, u2 / 4F, v2 / 4F));
+        face.addProperty("texture", "#shield");
+        return face;
+    }
+
+    private static JsonObject javaShield() {
         final JsonObject renderer = new JsonObject();
         renderer.addProperty("type", "minecraft:shield");
         final JsonObject model = new JsonObject();
@@ -187,9 +266,15 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
             javaContent.putModel(modelKey, itemModel);
             resourcePackStorage.getConverterData().put("ca_" + attachableDefinition.identifier() + '_' + modelKey, true);
         }
-        final JsonObject icon = inventoryIcon(resourcePackStorage, attachableDefinition.identifier());
+        final JsonObject icon = inventoryIcon(resourcePackStorage, attachableDefinition.identifier(),
+                SHIELD.equals(attachableDefinition.identifier()) ? this.shieldIcon(javaContent, shieldTexture(attachableDefinition, textures)) : null);
         javaContent.generateItemDefinition(icon, spriteFallback ? bowModel(javaContent) : null);
         return javaContent;
+    }
+
+    private static String shieldTexture(final AttachableDefinitions.AttachableDefinition definition, final Set<String> textures) {
+        final String texture = definition.attachableData().getTextures().get("default");
+        return textures.contains(texture) ? texture : null;
     }
 
     private static JsonObject bowModel(final ItemModelContent content) {

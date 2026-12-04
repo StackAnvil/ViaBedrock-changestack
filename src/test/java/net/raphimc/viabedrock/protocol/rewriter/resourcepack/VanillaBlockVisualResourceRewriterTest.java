@@ -4,11 +4,13 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -18,12 +20,12 @@ final class VanillaBlockVisualResourceRewriterTest {
     @Test
     void resolvesAcceptedPixelsAboveBuiltinAndLeavesJavaFallbackWhenMissing() {
         final var storage = new ResourcePackStorage(List.of(pack(0xFF445566)), List.of(pack(0xFF112233)));
-        final var output = VanillaBlockVisualResourceRewriter.convert(storage);
+        final var output = convert(storage);
         final var image = output.getImage("assets/viabedrock/textures/block/native/redstone_torch_on.png").getImage();
         assertEquals(0xFF445566, image.getRGB(7, 6));
         assertEquals(1, output.getFilesDeep("", ".png").size());
         assertEquals(3, output.getFilesDeep("", ".json").size());
-        assertTrue(VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of())).getFilesDeep("", "").isEmpty());
+        assertTrue(convert(new ResourcePackStorage(List.of())).getFilesDeep("", "").isEmpty());
     }
 
     @Test
@@ -31,7 +33,7 @@ final class VanillaBlockVisualResourceRewriterTest {
         final var nativePack = beds(16);
         final var override = imagePack("textures/items/bed_14", 0xFF446688);
         final var storage = new ResourcePackStorage(List.of(override), List.of(nativePack));
-        final var output = VanillaBlockVisualResourceRewriter.convert(storage);
+        final var output = convert(storage);
         final var colors = List.of("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
                 "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black");
         assertEquals(16, output.getFilesDeep("assets/minecraft/items/", ".json").size());
@@ -55,7 +57,7 @@ final class VanillaBlockVisualResourceRewriterTest {
             textures.set(index, new JsonPrimitive("textures/items/server_bed"));
         }
         override.content().putJson("textures/item_texture.json", atlas);
-        final var output = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(override), List.of(nativePack)));
+        final var output = convert(new ResourcePackStorage(List.of(override), List.of(nativePack)));
         assertEquals(16, output.getFilesDeep("assets/viabedrock/textures/item/native/", ".png").size());
         for (final String path : output.getFilesDeep("assets/viabedrock/textures/item/native/", ".png")) {
             assertEquals(0xFF774411, output.getImage(path).getImage().getRGB(7, 6));
@@ -68,7 +70,7 @@ final class VanillaBlockVisualResourceRewriterTest {
         final var scalar = imagePack("textures/items/shared_bed", 0xFF336688);
         scalar.content().putString("textures/item_texture.json",
                 "{\"texture_data\":{\"bed\":{\"textures\":\"textures/items/shared_bed\"}}}");
-        final var shared = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(scalar), List.of(builtin)));
+        final var shared = convert(new ResourcePackStorage(List.of(scalar), List.of(builtin)));
         assertEquals(16, shared.getFilesDeep("assets/minecraft/items/", ".json").size());
         for (final String path : shared.getFilesDeep("assets/viabedrock/textures/item/native/", ".png")) {
             assertEquals(0xFF336688, shared.getImage(path).getImage().getRGB(7, 6));
@@ -81,7 +83,7 @@ final class VanillaBlockVisualResourceRewriterTest {
         custom.content().putString("items/bed.json",
                 "{\"minecraft:item\":{\"description\":{\"identifier\":\"minecraft:bed\"},"
                         + "\"components\":{\"minecraft:icon\":\"server_beds\"}}}");
-        final var indexed = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(custom), List.of(builtin)));
+        final var indexed = convert(new ResourcePackStorage(List.of(custom), List.of(builtin)));
         assertEquals(16, indexed.getFilesDeep("assets/minecraft/items/", ".json").size());
         assertEquals(0xFF110000, indexed.getImage("assets/viabedrock/textures/item/native/white_bed.png").getImage().getRGB(7, 6));
         assertEquals(0xFF11000E, indexed.getImage("assets/viabedrock/textures/item/native/red_bed.png").getImage().getRGB(7, 6));
@@ -93,7 +95,7 @@ final class VanillaBlockVisualResourceRewriterTest {
         final var nativePack = beds(2);
         final var override = imagePack("textures/items/bed_0", 0xFF446688);
         override.content().putPngImage("textures/items/bed_0.png", new BufferedImage(1025, 16, BufferedImage.TYPE_INT_ARGB));
-        final var output = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(override, nativePack)));
+        final var output = convert(new ResourcePackStorage(List.of(override, nativePack)));
         assertEquals(1, output.getFilesDeep("assets/minecraft/items/", ".json").size());
         assertTrue(output.contains("assets/minecraft/items/orange_bed.json"));
     }
@@ -103,7 +105,7 @@ final class VanillaBlockVisualResourceRewriterTest {
         final var builtin = imagePack("textures/blocks/grass_carried", 0xFF4E772A);
         builtin.content().putString("textures/terrain_texture.json",
                 "{\"texture_data\":{\"grass_carried_top\":{\"textures\":\"textures/blocks/grass_carried\"}}}");
-        final var output = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(), List.of(builtin)));
+        final var output = convert(new ResourcePackStorage(List.of(), List.of(builtin)));
         final var select = output.getJson("assets/minecraft/items/grass_block.json").getAsJsonObject("model");
         assertEquals("minecraft:display_context", select.get("property").getAsString());
         final var gui = select.getAsJsonArray("cases").get(0).getAsJsonObject();
@@ -120,7 +122,7 @@ final class VanillaBlockVisualResourceRewriterTest {
         assertEquals(0, elements.get(1).getAsJsonObject().getAsJsonObject("faces").getAsJsonObject("north").get("tintindex").getAsInt());
         assertEquals("minecraft:grass", gui.getAsJsonObject("model").getAsJsonArray("tints").get(0).getAsJsonObject().get("type").getAsString());
         assertEquals("minecraft:block/grass_block", select.getAsJsonObject("fallback").get("model").getAsString());
-        assertFalse(VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))))
+        assertFalse(convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))))
                 .contains("assets/minecraft/items/grass_block.json"));
     }
 
@@ -133,7 +135,7 @@ final class VanillaBlockVisualResourceRewriterTest {
                   "oak_leaves_carried":{"textures":["textures/blocks/leaves_oak_carried","textures/blocks/leaves_oak_carried"]},
                   "vine_carried":{"textures":"textures/blocks/vine_carried"}}}
                 """);
-        final var output = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(), List.of(builtin)));
+        final var output = convert(new ResourcePackStorage(List.of(), List.of(builtin)));
 
         final var leaves = output.getJson("assets/minecraft/items/oak_leaves.json").getAsJsonObject("model");
         final var leavesGui = leaves.getAsJsonArray("cases").get(0).getAsJsonObject().getAsJsonObject("model");
@@ -159,7 +161,7 @@ final class VanillaBlockVisualResourceRewriterTest {
     @Test
     void preservesIndexedGlassColorsAndOnlyChangesTheirInventoryPose() {
         final var builtin = glassPanes();
-        final var output = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(), List.of(builtin)));
+        final var output = convert(new ResourcePackStorage(List.of(), List.of(builtin)));
         assertEquals(17, output.getFilesDeep("assets/minecraft/items/", ".json").size());
         assertTrue(output.getFilesDeep("assets/minecraft/models/block/", ".json").isEmpty());
         for (final String path : output.getFilesDeep("assets/viabedrock/models/item/native/", ".json")) {
@@ -179,7 +181,7 @@ final class VanillaBlockVisualResourceRewriterTest {
         final var override = imagePack("textures/items/shared_glass", 0xFF446688);
         override.content().putString("textures/terrain_texture.json",
                 "{\"texture_data\":{\"stained_glass\":{\"textures\":\"textures/items/shared_glass\"}}}");
-        final var overridden = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(override), List.of(builtin)));
+        final var overridden = convert(new ResourcePackStorage(List.of(override), List.of(builtin)));
         for (final String color : colors) {
             assertEquals(0xFF446688, overridden.getImage("assets/viabedrock/textures/item/native/"
                     + color + "_stained_glass_pane.png").getImage().getRGB(7, 6));
@@ -196,7 +198,7 @@ final class VanillaBlockVisualResourceRewriterTest {
                     "{\"minecraft:item\":{\"description\":{\"identifier\":\"minecraft:" + identifier
                             + "\"},\"components\":{\"minecraft:icon\":\"server_icon\"}}}");
         }
-        final var output = VanillaBlockVisualResourceRewriter.convert(new ResourcePackStorage(List.of(override), List.of(glassPanes())));
+        final var output = convert(new ResourcePackStorage(List.of(override), List.of(glassPanes())));
         assertEquals(17, output.getFilesDeep("assets/minecraft/items/", ".json").size());
         for (final String path : output.getFilesDeep("assets/viabedrock/textures/item/native/", ".png")) {
             assertEquals(0xFF557799, output.getImage(path).getImage().getRGB(7, 6));
@@ -204,6 +206,78 @@ final class VanillaBlockVisualResourceRewriterTest {
         for (final String path : output.getFilesDeep("assets/viabedrock/models/item/native/", ".json")) {
             assertFalse(output.getJson(path).has("display"));
         }
+    }
+
+    @Test
+    void blockShapeIconsUseNativeGeometryAndPoseOnlyInTheGui() {
+        final var output = convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))), List.of(
+                "minecraft:oak_stairs", "minecraft:waxed_cut_copper_slab", "minecraft:oak_trapdoor", "minecraft:oak_fence",
+                "minecraft:oak_fence_gate", "minecraft:bamboo_fence", "minecraft:stone"));
+        assertEquals(4, output.getFilesDeep("assets/minecraft/items/", ".json").size());
+
+        final var stairs = output.getJson("assets/minecraft/items/oak_stairs.json").getAsJsonObject("model");
+        assertEquals("minecraft:block/oak_stairs", stairs.getAsJsonObject("fallback").get("model").getAsString());
+        final var gui = stairs.getAsJsonArray("cases").get(0).getAsJsonObject();
+        assertEquals("gui", gui.get("when").getAsString());
+        final var model = output.getJson("assets/viabedrock/models/item/native/shape/oak_stairs.json");
+        assertEquals("minecraft:block/oak_stairs", model.get("parent").getAsString());
+        assertEquals(List.of(30F, 45F, 0F), floats(model.getAsJsonObject("display").getAsJsonObject("gui").getAsJsonArray("rotation")));
+        // Native's upper step covers the north half; Java's item model puts it on the east half.
+        final var upper = model.getAsJsonArray("elements").get(1).getAsJsonObject();
+        assertEquals(List.of(0F, 8F, 0F), floats(upper.getAsJsonArray("from")));
+        assertEquals(List.of(16F, 16F, 8F), floats(upper.getAsJsonArray("to")));
+        assertEquals(List.of(0F, 0F, 16F, 8F), floats(upper.getAsJsonObject("faces").getAsJsonObject("south").getAsJsonArray("uv")));
+
+        assertEquals("minecraft:block/cut_copper_slab", output.getJson("assets/minecraft/items/waxed_cut_copper_slab.json")
+                .getAsJsonObject("model").getAsJsonObject("fallback").get("model").getAsString());
+        assertFalse(output.getJson("assets/viabedrock/models/item/native/shape/waxed_cut_copper_slab.json").has("elements"));
+
+        final var trapdoor = output.getJson("assets/viabedrock/models/item/native/shape/oak_trapdoor.json");
+        assertEquals("minecraft:block/oak_trapdoor_bottom", trapdoor.get("parent").getAsString());
+        assertEquals(List.of(16F, 3F, 0F, 0F), floats(trapdoor.getAsJsonArray("elements").get(0).getAsJsonObject()
+                .getAsJsonObject("faces").getAsJsonObject("west").getAsJsonArray("uv")));
+
+        final var fence = output.getJson("assets/viabedrock/models/item/native/shape/oak_fence.json");
+        assertEquals("minecraft:block/oak_fence_inventory", fence.get("parent").getAsString());
+        // The bar end past the post samples the wrapped texture column instead of leaving 0..16.
+        final var barEnd = fence.getAsJsonArray("elements").get(2).getAsJsonObject();
+        assertEquals(List.of(7F, 5F, -2F), floats(barEnd.getAsJsonArray("from")));
+        assertEquals(List.of(14F, 9F, 16F, 11F), floats(barEnd.getAsJsonObject("faces").getAsJsonObject("west").getAsJsonArray("uv")));
+    }
+
+    @Test
+    void mobHeadIconsDrawTheUnlitNativeHeadBoxOnlyInTheGui() {
+        final var builtin = imagePack("textures/entity/skeleton/skeleton", 0xFF445566);
+        builtin.content().putPngImage("textures/entity/zombie/zombie.png", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));
+        final var output = convert(new ResourcePackStorage(List.of(), List.of(builtin)));
+        final var select = output.getJson("assets/minecraft/items/skeleton_skull.json").getAsJsonObject("model");
+        assertEquals("skeleton", select.getAsJsonObject("fallback").getAsJsonObject("model").get("kind").getAsString());
+        assertEquals("gui", select.getAsJsonArray("cases").get(0).getAsJsonObject().get("when").getAsString());
+        final var skull = output.getJson("assets/viabedrock/models/item/native/skeleton_skull.json");
+        assertEquals("front", skull.get("gui_light").getAsString());
+        assertEquals(List.of(30F, 40F, 0F), floats(skull.getAsJsonObject("display").getAsJsonObject("gui").getAsJsonArray("rotation")));
+        // The 16x16 imagePack texture stands in for a 64x32 sheet; the face region (8, 8)-(16, 16) faces south.
+        final var faces = skull.getAsJsonArray("elements").get(0).getAsJsonObject().getAsJsonObject("faces");
+        assertEquals(List.of(8F, 8F, 16F, 16F), floats(faces.getAsJsonObject("south").getAsJsonArray("uv")));
+        // A 64x64 zombie sheet keeps the same texels, at half the V scale.
+        final var zombie = output.getJson("assets/viabedrock/models/item/native/zombie_head.json").getAsJsonArray("elements")
+                .get(0).getAsJsonObject().getAsJsonObject("faces");
+        assertEquals(List.of(2F, 2F, 4F, 4F), floats(zombie.getAsJsonObject("south").getAsJsonArray("uv")));
+        assertFalse(output.contains("assets/minecraft/items/creeper_head.json"));
+    }
+
+    private static Content convert(final ResourcePackStorage storage) {
+        return convert(storage, List.of());
+    }
+
+    private static Content convert(final ResourcePackStorage storage, final List<String> javaItems) {
+        return VanillaBlockVisualResourceRewriter.convert(storage, javaItems);
+    }
+
+    private static List<Float> floats(final JsonArray array) {
+        final List<Float> values = new ArrayList<>();
+        array.forEach(value -> values.add(value.getAsFloat()));
+        return values;
     }
 
     private static ResourcePack glassPanes() {
