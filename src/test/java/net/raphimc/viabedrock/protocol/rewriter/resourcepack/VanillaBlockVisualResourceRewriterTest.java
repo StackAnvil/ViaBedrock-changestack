@@ -246,6 +246,64 @@ final class VanillaBlockVisualResourceRewriterTest {
     }
 
     @Test
+    void fullBlockIconsShowTheNativeBlockFacingSouthOnlyInTheGui() {
+        final var output = convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))), List.of(
+                "minecraft:barrel", "minecraft:fletching_table", "minecraft:light_gray_glazed_terracotta", "minecraft:furnace"));
+        assertEquals(3, output.getFilesDeep("assets/minecraft/items/", ".json").size());
+        assertEquals("minecraft:block/barrel", output.getJson("assets/minecraft/items/barrel.json").getAsJsonObject("model")
+                .getAsJsonObject("fallback").get("model").getAsString());
+
+        final var barrel = output.getJson("assets/viabedrock/models/item/native/shape/barrel.json");
+        final var gui = barrel.getAsJsonObject("display").getAsJsonObject("gui");
+        assertEquals(List.of(30F, 45F, 0F), floats(gui.getAsJsonArray("rotation")));
+        assertEquals(List.of(0F, 0F, 0F), floats(gui.getAsJsonArray("translation")));
+        final var faces = barrel.getAsJsonArray("elements").get(0).getAsJsonObject().getAsJsonObject("faces");
+        // The view shows only the top, west and south faces; the barrel's top faces south.
+        assertEquals(List.of("up", "west", "south"), new ArrayList<>(faces.keySet()));
+        assertEquals("#top", faces.getAsJsonObject("south").get("texture").getAsString());
+        assertEquals(180, faces.getAsJsonObject("up").get("rotation").getAsInt());
+        assertEquals(90, faces.getAsJsonObject("west").get("rotation").getAsInt());
+
+        final var fletching = output.getJson("assets/viabedrock/models/item/native/shape/fletching_table.json")
+                .getAsJsonArray("elements").get(0).getAsJsonObject().getAsJsonObject("faces");
+        assertEquals("#north", fletching.getAsJsonObject("west").get("texture").getAsString());
+        assertEquals("#east", fletching.getAsJsonObject("south").get("texture").getAsString());
+        final var terracotta = output.getJson("assets/viabedrock/models/item/native/shape/light_gray_glazed_terracotta.json");
+        assertEquals("minecraft:block/light_gray_glazed_terracotta", terracotta.get("parent").getAsString());
+        assertEquals(270, terracotta.getAsJsonArray("elements").get(0).getAsJsonObject().getAsJsonObject("faces")
+                .getAsJsonObject("up").get("rotation").getAsInt());
+    }
+
+    @Test
+    void wallIconsDrawTheNativeTwoPostSection() {
+        final var output = convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))), List.of("minecraft:cobblestone_wall"));
+        final var wall = output.getJson("assets/viabedrock/models/item/native/shape/cobblestone_wall.json");
+        assertEquals("minecraft:block/cobblestone_wall_inventory", wall.get("parent").getAsString());
+        final var elements = wall.getAsJsonArray("elements");
+        final var east = elements.get(1).getAsJsonObject();
+        assertEquals(List.of(12F, 0F, 4F), floats(east.getAsJsonArray("from")));
+        assertEquals(List.of(20F, 16F, 12F), floats(east.getAsJsonArray("to")));
+        // Both posts show texture columns 0 to 8.
+        assertEquals(List.of(0F, 0F, 8F, 16F), floats(east.getAsJsonObject("faces").getAsJsonObject("south").getAsJsonArray("uv")));
+        assertEquals(List.of(12F, 13F, 11F), floats(elements.get(2).getAsJsonObject().getAsJsonArray("to")));
+    }
+
+    @Test
+    void bannerIconsKeepTheirColorOnTheNativeGuiPose() {
+        final var output = convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))), List.of(
+                "minecraft:red_banner", "minecraft:light_blue_banner"));
+        final var red = output.getJson("assets/minecraft/items/red_banner.json").getAsJsonObject("model");
+        assertEquals("viabedrock:item/native/banner", red.get("base").getAsString());
+        assertEquals("red", red.getAsJsonObject("model").get("color").getAsString());
+        assertEquals("light_blue", output.getJson("assets/minecraft/items/light_blue_banner.json").getAsJsonObject("model")
+                .getAsJsonObject("model").get("color").getAsString());
+        final var model = output.getJson("assets/viabedrock/models/item/native/banner.json");
+        assertEquals("minecraft:item/template_banner", model.get("parent").getAsString());
+        assertEquals(List.of(22F, 28F, 0F), floats(model.getAsJsonObject("display").getAsJsonObject("gui").getAsJsonArray("rotation")));
+        assertEquals(1, model.getAsJsonObject("display").size());
+    }
+
+    @Test
     void mobHeadIconsDrawTheUnlitNativeHeadBoxOnlyInTheGui() {
         final var builtin = imagePack("textures/entity/skeleton/skeleton", 0xFF445566);
         builtin.content().putPngImage("textures/entity/zombie/zombie.png", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));

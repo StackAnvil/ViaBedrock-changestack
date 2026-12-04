@@ -131,6 +131,8 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
      *   <li>slabs: Java's bottom slab in the native view (oak 90.2% and 83.6%; Java 76.4% and 76.8%)</li>
      *   <li>trapdoors: Java's bottom trapdoor whose rim samples texture rows 0 to 3 turned 180 degrees (oak 94.6% and 81.5%; Java 79.4% and 75.1%)</li>
      *   <li>fences: two posts and two bars 2 units thick at heights 5 and 13, reaching 2 units past the posts (oak 86.2% and 87.4%; Java 62.7% and 62.2%)</li>
+     *   <li>walls: a section 24 units long and 8 deep, two posts and a lower arm (see {@link #wallElements()})</li>
+     *   <li>full blocks that show other faces in the native view (see {@link #nativeCube(String)})</li>
      * </ul>
      */
     static void convertInventoryShapes(final Collection<String> javaItems, final Content output) {
@@ -138,6 +140,11 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
             final String name = Key.stripMinecraftNamespace(identifier);
             // Waxed copper items share the unwaxed block models.
             final String block = name.startsWith("waxed_") ? name.substring("waxed_".length()) : name;
+            if (name.endsWith("_banner") && BED_COLORS.contains(name.substring(0, name.length() - "_banner".length()))) {
+                output.putJson("assets/viabedrock/models/item/native/banner.json", bannerModel());
+                output.putJson("assets/minecraft/items/" + name + ".json", bannerItem(name.substring(0, name.length() - "_banner".length())));
+                continue;
+            }
             final JsonObject model;
             final String javaModel;
             if (name.endsWith("_stairs")) {
@@ -153,6 +160,12 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
                 // The bamboo fence has its own Java model and texture layout.
                 javaModel = "minecraft:block/" + block + "_inventory";
                 model = shapeModel(javaModel, fenceElements());
+            } else if (name.endsWith("_wall")) {
+                javaModel = "minecraft:block/" + block + "_inventory";
+                model = shapeModel(javaModel, wallElements());
+            } else if (nativeCube(name) != null) {
+                javaModel = "minecraft:block/" + block;
+                model = cubeModel(javaModel, nativeCube(name));
             } else {
                 continue;
             }
@@ -253,6 +266,44 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
         return face;
     }
 
+    /**
+     * Java's banner item model with the native GUI pose. A flag fitted to paired 2560x1440 captures of red and black
+     * banners turns 22 degrees about x and 28 degrees about y, against Java's 30 and 20, and is 2.8% smaller. Other
+     * displays inherit Java's poses.
+     */
+    private static JsonObject bannerModel() {
+        final JsonObject gui = new JsonObject();
+        gui.add("rotation", vector(22, 28, 0));
+        gui.add("translation", vector(0.43F, -2.94F, 0));
+        gui.add("scale", vector(0.5176F, 0.5176F, 0.5176F));
+        final JsonObject display = new JsonObject();
+        display.add("gui", gui);
+        final JsonObject model = new JsonObject();
+        model.addProperty("parent", "minecraft:item/template_banner");
+        model.add("display", display);
+        return model;
+    }
+
+    /** Java 26.3's item definition of a banner, on the native GUI pose. */
+    private static JsonObject bannerItem(final String color) {
+        final JsonObject renderer = new JsonObject();
+        renderer.addProperty("type", "minecraft:banner");
+        renderer.addProperty("color", color);
+        final JsonObject transformation = new JsonObject();
+        transformation.add("left_rotation", vector(0, 0, 0, 1));
+        transformation.add("right_rotation", vector(0, 0, 0, 1));
+        transformation.add("scale", vector(2F / 3, -2F / 3, -2F / 3));
+        transformation.add("translation", vector(0.5F, 0, 0.5F));
+        final JsonObject model = new JsonObject();
+        model.addProperty("type", "minecraft:special");
+        model.addProperty("base", "viabedrock:item/native/banner");
+        model.add("model", renderer);
+        model.add("transformation", transformation);
+        final JsonObject item = new JsonObject();
+        item.add("model", model);
+        return item;
+    }
+
     /** Java 26.3's item definition of a mob head. */
     private static JsonObject javaHead(final String kind) {
         final JsonObject renderer = new JsonObject();
@@ -268,6 +319,54 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
         model.addProperty("base", "minecraft:item/template_skull");
         model.add("model", renderer);
         model.add("transformation", transformation);
+        return model;
+    }
+
+    /**
+     * The visible faces of a full block icon whose native block shows other textures than Java's item model in the
+     * native view, or null. Native draws a block item as its block facing south, with Bedrock's face textures, and the
+     * view shows the top, west and south faces. Paired 2560x1440 captures, compared per face as a 16x16 texel grid,
+     * match these Bedrock textures and turns at 99 to 100%:
+     *
+     * <ul>
+     *   <li>barrel: its top on the south face, as a barrel with facing_direction 3 in the world, although the
+     *   palette default is 0 (down); Java's item stands it upright</li>
+     *   <li>observer: its face on the south face, as with minecraft:facing_direction south; Java shows the back</li>
+     *   <li>glazed terracotta: the pattern turned per face, as with facing_direction 3</li>
+     *   <li>cartography and fletching tables: the blocks.json side textures of the south and west faces; Java's
+     *   item model shows the north and east faces</li>
+     * </ul>
+     *
+     * Java's texture variables name the same images as Bedrock's textures. Blocks whose native icon matches Java's
+     * item model with its top turned keep Java's model (see the add-on's NativeInventoryBlockIcon).
+     */
+    static CubeFaces nativeCube(final String name) {
+        return switch (name) {
+            case "barrel" -> new CubeFaces(new CubeFace("#side", 180), new CubeFace("#side", 90), new CubeFace("#top", 0));
+            case "observer" -> new CubeFaces(new CubeFace("#top", 0), new CubeFace("#side", 180), new CubeFace("#front", 0));
+            case "cartography_table" -> new CubeFaces(new CubeFace("#up", 0), new CubeFace("#west", 0), new CubeFace("#south", 0));
+            // Bedrock's fletcher_table_side2 (west) is Java's fletching_table_front, and side1 (south) its side.
+            case "fletching_table" -> new CubeFaces(new CubeFace("#up", 0), new CubeFace("#north", 0), new CubeFace("#east", 0));
+            default -> name.endsWith("_glazed_terracotta")
+                    ? new CubeFaces(new CubeFace("#pattern", 270), new CubeFace("#pattern", 90), new CubeFace("#pattern", 0))
+                    : null;
+        };
+    }
+
+    /** A full block with only the faces that the native view shows, in the native GUI pose without a shift. */
+    private static JsonObject cubeModel(final String parent, final CubeFaces cube) {
+        final JsonObject faces = new JsonObject();
+        faces.add("up", cube.up.json());
+        faces.add("west", cube.west.json());
+        faces.add("south", cube.south.json());
+        final JsonObject element = new JsonObject();
+        element.add("from", vector(0, 0, 0));
+        element.add("to", vector(16, 16, 16));
+        element.add("faces", faces);
+        final JsonArray elements = new JsonArray();
+        elements.add(element);
+        final JsonObject model = shapeModel(parent, elements);
+        model.getAsJsonObject("display").getAsJsonObject("gui").add("translation", vector(0, 0, 0));
         return model;
     }
 
@@ -316,6 +415,23 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
             elements.add(positionalBox(7, y, 0, 9, y + 2, 16, "#texture", "#texture", "#texture"));
             elements.add(positionalBox(7, y, 16, 9, y + 2, 18, "#texture", "#texture", "#texture"));
         }
+        return elements;
+    }
+
+    /**
+     * Two posts 8 units wide at x -4..4 and 12..20, joined by a 13 unit high arm 6 units thick. Each post samples the
+     * texture as if it stood 4 units further east, so both show texture columns 0 to 8. The arm samples its own
+     * position.
+     */
+    private static JsonArray wallElements() {
+        final JsonArray elements = new JsonArray();
+        for (final int x : List.of(0, 16)) {
+            final JsonObject post = positionalBox(x, 0, 4, x + 8, 16, 12, "#wall", "#wall", "#wall");
+            post.add("from", vector(x - 4, 0, 4));
+            post.add("to", vector(x + 4, 16, 12));
+            elements.add(post);
+        }
+        elements.add(positionalBox(4, 0, 5, 12, 13, 11, "#wall", "#wall", "#wall"));
         return elements;
     }
 
@@ -559,6 +675,20 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
     private record Visual(String javaModel, String nativeTexture, String javaTemplate, boolean item) { }
 
     private record MobHead(String javaItem, String kind, String texture) { }
+
+    record CubeFaces(CubeFace up, CubeFace west, CubeFace south) { }
+
+    record CubeFace(String texture, int rotation) {
+        JsonObject json() {
+            final JsonObject face = new JsonObject();
+            face.add("uv", vector(0, 0, 16, 16));
+            face.addProperty("texture", this.texture);
+            if (this.rotation != 0) {
+                face.addProperty("rotation", this.rotation);
+            }
+            return face;
+        }
+    }
 
     private record CarriedIcon(String javaItem, String terrainTexture, Shape shape, String javaModel, JsonObject javaTint) { }
 
