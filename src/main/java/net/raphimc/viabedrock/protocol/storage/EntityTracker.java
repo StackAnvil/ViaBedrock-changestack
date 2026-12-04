@@ -530,6 +530,13 @@ public class EntityTracker extends StoredObject {
         if (!authored.isEmpty() || !this.nativePickingAvailable()) {
             return NativeActorHitboxes.picking(authored);
         }
+        if (entity.javaType() == EntityTypes26_3.ENDER_DRAGON) {
+            // The client picks the dragon by the body parts that it moves itself, never by its 13 by 4 physical box.
+            return List.of();
+        }
+        if (NativeActorHitboxes.LEASH_KNOT.equals(entity.type())) {
+            return List.of(NativeActorHitboxes.physical(NativeActorHitboxes.LEASH_KNOT_SIZE, NativeActorHitboxes.LEASH_KNOT_SIZE, entity.eyeOffset()));
+        }
         final var physical = entity.boundingBoxDimensions();
         if (physical.width().isEmpty() || physical.height().isEmpty()) {
             return authored;

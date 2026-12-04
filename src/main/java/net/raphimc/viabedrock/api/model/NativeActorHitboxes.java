@@ -22,6 +22,13 @@ public final class NativeActorHitboxes {
     /** Native picking pads every box by this much on each face. */
     public static final float PICK_PADDING = 0.1F;
     private static final float MAX_COORDINATE = 1E9F;
+    public static final String LEASH_KNOT = "minecraft:leash_knot";
+    /**
+     * Native picks a leash knot by a fixed 0.5 block cube on its position and ignores the synced 0.6 by 1.8 default
+     * size. Paired BDS 1.26.66.1 probes of knots at y 101 and 102 found the sides 0.25 blocks from the center, the
+     * bottom at the knot position and the top 0.5 above it.
+     */
+    public static final float LEASH_KNOT_SIZE = 0.5F;
 
     private NativeActorHitboxes() {
     }

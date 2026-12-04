@@ -20,6 +20,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.BoatEntity;
+import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -322,6 +323,45 @@ class InteractionHitboxProxiesTest {
         state.set(State.PLAY);
         joined.setBoolean(tracker, false);
         assertEquals(false, available.invoke(tracker));
+    }
+
+    @Test
+    void leashKnotsPickByTheNativeHalfBlockCubeAndDragonsOnlyByTheirParts() throws Exception {
+        final var protocolInfoType = UserConnection.class.getMethod("getProtocolInfo").getReturnType();
+        final Object protocolInfo = Proxy.newProxyInstance(protocolInfoType.getClassLoader(), new Class<?>[]{protocolInfoType},
+                (proxy, method, args) -> method.getName().equals("getServerState") ? State.PLAY : null);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeActorMessage.CHANNEL, NativeActorPickingMessage.CHANNEL));
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getProtocolInfo" -> protocolInfo;
+                    case "has" -> args[0] == ChannelStorage.class;
+                    case "get" -> args[0] == ChannelStorage.class ? channels : null;
+                    default -> null;
+                });
+        final var tracker = new EntityTracker(user);
+        final var joined = EntityTracker.class.getDeclaredField("nativeActorsJoined");
+        joined.setAccessible(true);
+        joined.setBoolean(tracker, true);
+
+        // BDS 1.26.66.1 syncs the 0.6 by 1.8 default size for a knot on a fence at (15, 101, 20).
+        final var knot = new Entity(null, 6, 6, NativeActorHitboxes.LEASH_KNOT, 10, UUID.randomUUID(), EntityTypes26_3.LEASH_KNOT);
+        knot.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, .6F));
+        knot.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 1.8F));
+        final var knotBoxes = tracker.resolvedPickingHitboxes(knot);
+        assertEquals(1, knotBoxes.size());
+        final var knotBox = knotBoxes.getFirst();
+        final var base = knotBox.interactionPosition(new Position3f(15.5F, 101F, 20.5F));
+        final float padding = NativeActorHitboxes.PICK_PADDING;
+        assertEquals(15.25F - padding, base.x() - knotBox.dimensions().x() * .5F, 1E-4F);
+        assertEquals(15.75F + padding, base.x() + knotBox.dimensions().x() * .5F, 1E-4F);
+        assertEquals(101F - padding, base.y(), 1E-4F);
+        assertEquals(101.5F + padding, base.y() + knotBox.dimensions().y(), 1E-4F);
+
+        final var dragon = new Entity(null, 75, 75, "minecraft:ender_dragon", 11, UUID.randomUUID(), EntityTypes26_3.ENDER_DRAGON);
+        dragon.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 13F));
+        dragon.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 4F));
+        assertTrue(tracker.resolvedPickingHitboxes(dragon).isEmpty());
     }
 
     @Test
