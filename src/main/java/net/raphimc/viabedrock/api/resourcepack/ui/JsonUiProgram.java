@@ -314,7 +314,8 @@ public final class JsonUiProgram {
         if (!collectionGrid && !collectionFactory && !Set.of("panel", "stack_panel", "image", "label").contains(type)) {
             return null;
         }
-        final Map<String, JsonElement> values = new HashMap<>(inherited);
+        // A layered scope, since copying every inherited variable at each node dominated HUD resolution.
+        final Map<String, JsonElement> values = new UiBindingValues(inherited);
         if (template != null && base.contains(".")) {
             values.put("$__namespace", new JsonPrimitive(base.substring(0, base.indexOf('.'))));
         }
@@ -340,7 +341,7 @@ public final class JsonUiProgram {
                 child.getAsJsonObject().entrySet().forEach(entry -> originalChildren.put(entry.getKey(), entry.getValue().getAsJsonObject()));
             }
         }
-        final JsonElement rawChildren = resolveValue(control.get("controls"), values, 0);
+        final JsonElement rawChildren = resolveControls(control.get("controls"), values);
         final JsonArray selected = new JsonArray();
         boolean draws = false;
         if (rawChildren.isJsonArray()) {
@@ -606,7 +607,8 @@ public final class JsonUiProgram {
         final JsonObject control = template == null ? new JsonObject() : template;
         merge(control, overrides);
         applyModifications(control);
-        final Map<String, JsonElement> values = new HashMap<>(inherited);
+        // A layered scope, since copying every inherited variable at each node dominated HUD resolution.
+        final Map<String, JsonElement> values = new UiBindingValues(inherited);
         if (template != null && base.contains(".")) {
             values.put("$__namespace", new JsonPrimitive(base.substring(0, base.indexOf('.'))));
         }
@@ -618,7 +620,7 @@ public final class JsonUiProgram {
         if (factory.equals(string(control, "name")) && "factory".equals(string(control, "type"))) {
             return control;
         }
-        final JsonElement raw = resolveValue(control.get("controls"), values, 0);
+        final JsonElement raw = resolveControls(control.get("controls"), values);
         final JsonArray selected = new JsonArray();
         if (raw.isJsonArray()) {
             for (final JsonElement child : raw.getAsJsonArray()) {
@@ -1039,6 +1041,20 @@ public final class JsonUiProgram {
 
     /** Property data expands variables and expressions but retains binding names and aggregate values. */
     private static JsonElement resolveValue(final JsonElement value, final Map<String, JsonElement> values, final int depth, final boolean propertyData) {
+        return resolveValue(value, values, depth, propertyData, true);
+    }
+
+    /**
+     * Resolves a controls array without copying its child declarations. Every caller only reads them as overrides,
+     * which merge copies into the child's control. Copying each subtree at every level made HUD resolution
+     * quadratic in its depth.
+     */
+    private static JsonElement resolveControls(final JsonElement value, final Map<String, JsonElement> values) {
+        return resolveValue(value, values, 0, false, false);
+    }
+
+    private static JsonElement resolveValue(final JsonElement value, final Map<String, JsonElement> values, final int depth,
+                                            final boolean propertyData, final boolean copy) {
         if (depth > 32) {
             throw new IllegalArgumentException("Recursive UI variable");
         }
@@ -1048,12 +1064,12 @@ public final class JsonUiProgram {
         if (value.isJsonArray() && !propertyData) {
             final JsonArray result = new JsonArray();
             for (final JsonElement entry : value.getAsJsonArray()) {
-                result.add(resolveValue(entry, values, depth + 1));
+                result.add(resolveValue(entry, values, depth + 1, false, copy));
             }
             return result;
         }
         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-            return value.deepCopy();
+            return copy ? value.deepCopy() : value;
         }
         final String text = value.getAsString();
         if (text.startsWith("$") || !propertyData && text.startsWith("#")) {
@@ -1067,7 +1083,7 @@ public final class JsonUiProgram {
             if (source == value) {
                 throw new IllegalArgumentException("Recursive UI variable " + text);
             }
-            return resolveValue(source, values, depth + 1, propertyData);
+            return resolveValue(source, values, depth + 1, propertyData, copy);
         }
         if (text.startsWith("(")) {
             return UiExpression.evaluate(text, key -> resolveValue(new JsonPrimitive(key), values, depth + 1));
@@ -1793,7 +1809,7 @@ public final class JsonUiProgram {
 
         private void expandChildren(final JsonObject control, final JsonObject node, final JsonArray children,
                                     final Map<String, JsonElement> values, final UiBindings.Scope selectedScope, final int depth) {
-            final JsonElement childControls = resolveValue(control.get("controls"), values, 0);
+            final JsonElement childControls = resolveControls(control.get("controls"), values);
             if (childControls.isJsonArray()) {
                 this.children(childControls.getAsJsonArray(), children, values, selectedScope, depth, stateControls(node), manualGrid(node));
             } else if (!childControls.isJsonNull()) {

@@ -141,7 +141,10 @@ public class ResourcePackStorage implements StorableObject {
         this.renderControllers = new RenderControllerDefinitions(this);
     }
 
-    /** Reconstructs actor dependencies only. Complete source context remains available on the archive layers. */
+    /**
+     * Reconstructs actor dependencies only. Complete source context remains available on the archive layers.
+     * The storage shares the layers' file bytes, which callers must not modify.
+     */
     public static ResourcePackStorage nativeActors(final List<NativeActorLibrary.Layer> layers, final BaseGameVersion baseGameVersion) throws IOException {
         final List<ResourcePack> topToBottom = new ArrayList<>();
         final Set<ResourcePack> servers = new HashSet<>();
@@ -149,7 +152,9 @@ public class ResourcePackStorage implements StorableObject {
             for (int index = layers.size() - 1; index >= 0; index--) {
                 final NativeActorLibrary.Layer layer = layers.get(index);
                 final InMemoryContent content = new InMemoryContent();
-                layer.resources().forEach((path, bytes) -> content.put(path, bytes.clone()));
+                // Each actor type builds its own storage over the same layers. Sharing the immutable file bytes
+                // keeps one copy of every animation and controller instead of one per actor type.
+                layer.resources().forEach(content::put);
                 final ResourcePack pack = new ResourcePack(content);
                 topToBottom.add(pack);
                 if (layer.server()) {

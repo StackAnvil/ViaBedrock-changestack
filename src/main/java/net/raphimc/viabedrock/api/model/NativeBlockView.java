@@ -130,19 +130,22 @@ public final class NativeBlockView {
     }
 
     /**
-     * Fluid rendering reads the same chunk for neighbouring blocks, and each map lookup boxes its key. Writers
-     * publish a chunk before advancing the version, and readers record the version they read before the lookup,
-     * so a cached chunk from an older version is never reused.
+     * Fluid rendering reads the same chunk for neighbouring blocks, and ambient block ticks read random positions in
+     * the chunks around the camera. Each map lookup boxes its key, so recent chunks stay in a small table indexed by
+     * their low coordinate bits. Writers publish a chunk before advancing the version, and readers record the version
+     * they read before the lookup, so a cached chunk from an older version is never reused. Entries are immutable,
+     * so a reader on another thread sees either a complete entry or an older one.
      */
     private static NativeBlockSection[][] chunk(final Snapshot current, final int chunkX, final int chunkZ) {
         final long key = key(chunkX, chunkZ);
-        final LastChunk last = current.last;
+        final int slot = (chunkX & 7) | (chunkZ & 7) << 3;
+        final LastChunk last = current.recent[slot];
         final int version = current.version;
         if (last != null && last.key == key && last.version == version) {
             return last.layers;
         }
         final var layers = current.chunks.get(key);
-        current.last = new LastChunk(key, layers, version);
+        current.recent[slot] = new LastChunk(key, layers, version);
         return layers;
     }
 
@@ -178,7 +181,7 @@ public final class NativeBlockView {
         private final Map<Integer, NativeBlockIdentifiers.Name> names = new ConcurrentHashMap<>();
         private int dictionaryBytes;
         private volatile int version;
-        private volatile LastChunk last;
+        private final LastChunk[] recent = new LastChunk[64];
 
         private Snapshot(final NativeBlockIdentifiers.Reset world) {
             this.world = world;

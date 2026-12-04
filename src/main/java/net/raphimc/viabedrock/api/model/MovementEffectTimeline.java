@@ -26,6 +26,8 @@ public final class MovementEffectTimeline {
     private final SequencedMap<Long, Frame> history = new LinkedHashMap<>();
     private final List<Command> pending = new ArrayList<>();
     private final Set<Integer> movementMasks = new HashSet<>();
+    /** Every actor any retained frame names, so pruning walks the frames only after one of them leaves. */
+    private final Set<Integer> framedActors = new HashSet<>();
     private Frame capturing;
 
     /** Open the input record before local world and player simulation. Repeated calls do not replace it. */
@@ -40,6 +42,7 @@ public final class MovementEffectTimeline {
             states.forEach((type, state) -> snapshot.put(type, new EffectSnapshot(state.effect, state.predictedFrame,
                     state.remainingAt(this.completedFrame), state.presentAt(this.completedFrame))));
             this.capturing.effects.put(entityId, snapshot);
+            this.framedActors.add(entityId);
         });
         for (Command command : this.pending) {
             this.enqueue(this.capturing, command, true);
@@ -66,9 +69,18 @@ public final class MovementEffectTimeline {
     }
 
     public long pendingPhysicalFrame(final IntPredicate predictedActor) {
-        return this.history.values().stream()
-                .filter(frame -> frame.dirtyActors.stream().anyMatch(id -> predictedActor.test(id) && this.movementMasks.contains(id)))
-                .mapToLong(frame -> frame.id).findFirst().orElse(-1);
+        // Runs every client tick over up to 1000 frames, and most ticks have no masked actor at all.
+        if (this.movementMasks.isEmpty()) {
+            return -1;
+        }
+        for (Frame frame : this.history.values()) {
+            for (int id : frame.dirtyActors) {
+                if (predictedActor.test(id) && this.movementMasks.contains(id)) {
+                    return frame.id;
+                }
+            }
+        }
+        return -1;
     }
 
     /** Called after restored snapshots and between-frame writes, before the recorded physical input. */
@@ -85,6 +97,7 @@ public final class MovementEffectTimeline {
             this.effects.get(entityId).forEach((type, value) -> snapshot.put(type,
                     new EffectSnapshot(value.effect, value.predictedFrame, value.remainingAt(frameId - 1), value.presentAt(frameId - 1))));
             frame.effects.put(entityId, snapshot);
+            this.framedActors.add(entityId);
         }
         frame.inputs.removeIf(input -> predictedActor.test(input.entityId()));
         for (Command command : frame.commands) {
@@ -198,6 +211,7 @@ public final class MovementEffectTimeline {
         final Frame input = this.history.get(frame);
         if (input != null) {
             input.inputs.add(admission);
+            this.framedActors.add(entityId);
         }
     }
 
@@ -218,6 +232,7 @@ public final class MovementEffectTimeline {
         final Frame input = this.history.get(frame);
         if (input != null) {
             input.inputs.add(admission);
+            this.framedActors.add(entityId);
         }
     }
 
@@ -268,6 +283,7 @@ public final class MovementEffectTimeline {
 
     private void enqueue(final Frame frame, final Command command, final boolean dirty) {
         frame.commands.add(command);
+        this.framedActors.add(command.effect.entityId());
         if (dirty) {
             frame.dirtyActors.add(command.effect.entityId());
         }
@@ -302,6 +318,7 @@ public final class MovementEffectTimeline {
                     final Map<MovementEffectType, EffectSnapshot> snapshot = new EnumMap<>(MovementEffectType.class);
                     values.forEach((type, value) -> snapshot.put(type, value.capture()));
                     frame.effects.put(entityId, snapshot);
+                    this.framedActors.add(entityId);
                 }
                 for (Command command : frame.commands) {
                     if (command.effect.entityId() == entityId) {
@@ -339,11 +356,17 @@ public final class MovementEffectTimeline {
         this.effects.keySet().removeIf(id -> !present.test(id));
         this.movementMasks.removeIf(id -> !present.test(id));
         this.pending.removeIf(command -> !present.test(command.effect.entityId()));
+        // This runs every client tick, and walking up to 1000 frames is needed only after a framed actor leaves.
+        final Set<Integer> departed = new HashSet<>();
+        this.framedActors.removeIf(id -> !present.test(id) && departed.add(id));
+        if (departed.isEmpty()) {
+            return;
+        }
         for (Frame frame : this.history.values()) {
-            frame.effects.keySet().removeIf(id -> !present.test(id));
-            frame.commands.removeIf(command -> !present.test(command.effect.entityId()));
-            frame.inputs.removeIf(input -> !present.test(input.entityId()));
-            frame.dirtyActors.removeIf(id -> !present.test(id));
+            frame.effects.keySet().removeAll(departed);
+            frame.commands.removeIf(command -> departed.contains(command.effect.entityId()));
+            frame.inputs.removeIf(input -> departed.contains(input.entityId()));
+            frame.dirtyActors.removeAll(departed);
         }
     }
 
@@ -358,6 +381,7 @@ public final class MovementEffectTimeline {
         this.history.clear();
         this.pending.clear();
         this.movementMasks.clear();
+        this.framedActors.clear();
         this.capturing = null;
     }
 

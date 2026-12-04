@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.api.model;
 
 import com.google.gson.JsonParser;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MovementEffectType;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -119,6 +120,24 @@ class MovementEffectReplayTest {
         assertFalse(timeline.hasGeyserBoost(1));
         timeline.clear();
         assertEquals(0, timeline.completeFrame());
+    }
+
+    @Test
+    void removedActorsCannotRecoverPredictedGlideBoosts() {
+        final MovementEffectTimeline timeline = new MovementEffectTimeline();
+        for (int frame = 0; frame < 12; frame++) {
+            timeline.beginFrame();
+            if (frame == 11) {
+                // The actor leaves in the same tick, before a later frame snapshots its effects.
+                timeline.predictGlideBoost(1, timeline.frameId());
+            }
+            timeline.completeFrame();
+        }
+        timeline.retainEntities(id -> id != 1);
+        // A later correction for a reused actor ID replays from an earlier frame.
+        timeline.accept(new MovementEffect(1, MovementEffectType.GEYSER_BOOST.getValue(), 20, 102, 2, 105, 5, 100));
+        timeline.replayCorrections();
+        assertFalse(timeline.hasGlideBoost(1));
     }
 
     @Test

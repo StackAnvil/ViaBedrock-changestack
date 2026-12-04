@@ -92,9 +92,6 @@ class NativeActorLibraryTest {
         assertEquals(2, storage.getPackStackBottomToTop().size());
         assertEquals(upper.content().getString("entity/player.json"), packs.get(0).content().getString("entity/player.json"));
         assertEquals("textures/upper", storage.getEntities().get("minecraft:player").entityData().getTextures().get("default"));
-        final byte first = packs.get(0).content().get("entity/player.json")[0];
-        layers.get(layers.size() - 1).resources().get("entity/player.json")[0] = 0;
-        assertEquals(first, packs.get(0).content().get("entity/player.json")[0]);
         assertThrows(IOException.class, () -> ResourcePackStorage.nativeActors(List.of(new NativeActorLibrary.Layer(true, Map.of())), BaseGameVersion.CURRENT));
     }
 
