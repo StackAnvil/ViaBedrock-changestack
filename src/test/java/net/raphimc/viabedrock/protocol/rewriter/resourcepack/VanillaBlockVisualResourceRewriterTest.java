@@ -275,6 +275,26 @@ final class VanillaBlockVisualResourceRewriterTest {
     }
 
     @Test
+    void dedicatedShapeIconsShowJavaBlockModelsInTheNativeViewOnlyInTheGui() {
+        final var output = convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))), List.of(
+                "minecraft:sculk_sensor", "minecraft:scaffolding", "minecraft:chipped_anvil", "minecraft:lectern",
+                "minecraft:calibrated_sculk_sensor"));
+        // The lectern and calibrated sculk sensor keep Java's own view, so only three items change.
+        assertEquals(3, output.getFilesDeep("assets/minecraft/items/", ".json").size());
+        assertEquals("minecraft:block/sculk_sensor_inactive", output.getJson("assets/minecraft/items/sculk_sensor.json")
+                .getAsJsonObject("model").getAsJsonObject("fallback").get("model").getAsString());
+
+        final var sensor = output.getJson("assets/viabedrock/models/item/native/shape/sculk_sensor.json");
+        assertEquals("minecraft:block/sculk_sensor_inactive", sensor.get("parent").getAsString());
+        assertFalse(sensor.has("elements"));
+        final var gui = sensor.getAsJsonObject("display").getAsJsonObject("gui");
+        assertEquals(List.of(30F, 45F, 0F), floats(gui.getAsJsonArray("rotation")));
+        assertEquals(List.of(0F, 0F, 0F), floats(gui.getAsJsonArray("translation")));
+        assertEquals("minecraft:block/scaffolding_stable", output.getJson("assets/viabedrock/models/item/native/shape/scaffolding.json")
+                .get("parent").getAsString());
+    }
+
+    @Test
     void wallIconsDrawTheNativeTwoPostSection() {
         final var output = convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))), List.of("minecraft:cobblestone_wall"));
         final var wall = output.getJson("assets/viabedrock/models/item/native/shape/cobblestone_wall.json");

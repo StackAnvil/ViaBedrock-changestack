@@ -133,6 +133,7 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
      *   <li>fences: two posts and two bars 2 units thick at heights 5 and 13, reaching 2 units past the posts (oak 86.2% and 87.4%; Java 62.7% and 62.2%)</li>
      *   <li>walls: a section 24 units long and 8 deep, two posts and a lower arm (see {@link #wallElements()})</li>
      *   <li>full blocks that show other faces in the native view (see {@link #nativeCube(String)})</li>
+     *   <li>blocks with a dedicated native shape that Java's block model already matches (see {@link #nativeViewShape(String)})</li>
      * </ul>
      */
     static void convertInventoryShapes(final Collection<String> javaItems, final Content output) {
@@ -166,6 +167,9 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
             } else if (nativeCube(name) != null) {
                 javaModel = "minecraft:block/" + block;
                 model = cubeModel(javaModel, nativeCube(name));
+            } else if (nativeViewShape(name) != null) {
+                javaModel = "minecraft:block/" + nativeViewShape(name);
+                model = unshiftedModel(javaModel, null);
             } else {
                 continue;
             }
@@ -353,6 +357,25 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
         };
     }
 
+    /**
+     * The Java block model of an item that native 1.26.60.5 draws with a dedicated block shape, or null. Paired
+     * 2608x1488 slot captures match Java's block model in the native view, rotation 30/45/0 and scale 0.625, at the
+     * height of a full block icon. Java's own GUI view shows the opposite corner, which puts other textures on the
+     * visible faces. With the add-on's block face shades, cells within 8 levels: stonecutter 84.2%, grindstone 90.4%,
+     * composter 79.2%, sculk sensor 83.8%, anvils 93.7 to 95.2%, scaffolding 73.6%, azaleas 89.5 and 89.9%. The lectern,
+     * end portal frame and calibrated sculk sensor keep Java's view, which shows their front or input side where native
+     * does.
+     */
+    static String nativeViewShape(final String name) {
+        return switch (name) {
+            case "stonecutter", "grindstone", "composter", "anvil", "chipped_anvil", "damaged_anvil", "azalea",
+                 "flowering_azalea" -> name;
+            case "sculk_sensor" -> "sculk_sensor_inactive";
+            case "scaffolding" -> "scaffolding_stable";
+            default -> null;
+        };
+    }
+
     /** A full block with only the faces that the native view shows, in the native GUI pose without a shift. */
     private static JsonObject cubeModel(final String parent, final CubeFaces cube) {
         final JsonObject faces = new JsonObject();
@@ -365,6 +388,11 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
         element.add("faces", faces);
         final JsonArray elements = new JsonArray();
         elements.add(element);
+        return unshiftedModel(parent, elements);
+    }
+
+    /** {@link #shapeModel(String, JsonArray)} at the height of a full block icon. */
+    private static JsonObject unshiftedModel(final String parent, final JsonArray elements) {
         final JsonObject model = shapeModel(parent, elements);
         model.getAsJsonObject("display").getAsJsonObject("gui").add("translation", vector(0, 0, 0));
         return model;
