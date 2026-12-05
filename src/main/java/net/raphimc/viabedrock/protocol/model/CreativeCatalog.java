@@ -32,6 +32,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,6 +54,8 @@ public final class CreativeCatalog {
     private final Map<CreativeItemCategory, List<Entry>> categoryEntries;
     private final Int2ObjectMap<Entry> byEntryId = new Int2ObjectOpenHashMap<>();
     private final Int2ObjectMap<Entry> byJavaItemId = new Int2ObjectOpenHashMap<>();
+    private final Map<Entry, Entry> firstMatches = new IdentityHashMap<>();
+    private BiPredicate<BedrockItem, BedrockItem> firstMatchIdentity;
 
     public CreativeCatalog(final List<Group> groups, final List<Entry> entries, final ItemRegistry registry) {
         this.registry = Objects.requireNonNull(registry);
@@ -216,12 +219,35 @@ public final class CreativeCatalog {
         /** Copy the source stack and retain the first matching catalog entry once, before evaluation. */
         public CollectionEntry populate(final BedrockItem item) {
             final BedrockItem snapshot = Objects.requireNonNull(item).copy();
+            return new CollectionEntry(snapshot, this.firstMatch(snapshot));
+        }
+
+        /**
+         * {@link #populate(BedrockItem)} for one of this catalog's entries. The catalog keeps each entry's first match
+         * for the identity comparator, so later models reuse it instead of scanning the catalog again.
+         */
+        public CollectionEntry populate(final Entry source) {
+            final BedrockItem snapshot = source.bedrockItem().copy();
+            final CreativeCatalog catalog = CreativeCatalog.this;
+            if (catalog.firstMatchIdentity != this.identity) {
+                catalog.firstMatches.clear();
+                catalog.firstMatchIdentity = this.identity;
+            }
+            if (catalog.firstMatches.containsKey(source)) {
+                return new CollectionEntry(snapshot, catalog.firstMatches.get(source));
+            }
+            final Entry match = this.firstMatch(snapshot);
+            catalog.firstMatches.put(source, match);
+            return new CollectionEntry(snapshot, match);
+        }
+
+        private Entry firstMatch(final BedrockItem snapshot) {
             for (final Entry entry : CreativeCatalog.this.entries) {
                 if (this.identity.test(entry.bedrockItem(), snapshot)) {
-                    return new CollectionEntry(snapshot, entry);
+                    return entry;
                 }
             }
-            return new CollectionEntry(snapshot, null);
+            return null;
         }
 
         @Override

@@ -13,6 +13,8 @@ import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 
 import java.util.Arrays;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /** One backend's recipe query, selected output and collections, independent of screen presentation. */
@@ -27,6 +29,8 @@ public final class PlayerRecipeModel {
     private boolean filtering;
     private byte[] query;
     private BedrockItem selectedOutput = BedrockItem.empty();
+    private Map<BedrockItem, Integer> searchStates;
+    private Map<BedrockItem, Integer> categoryStates;
 
     /** Filtering is the effective backend policy; profile preferences belong to the screen controller. */
     public PlayerRecipeModel(final ItemRewriter items, final CraftingDataTracker recipes, final Container owner,
@@ -50,19 +54,57 @@ public final class PlayerRecipeModel {
     /** New catalog sources do not reconstruct the backend or recapture its installed ability policies. */
     public void replaceCatalog(final ItemRewriter items) {
         this.requireCurrentOwner();
+        this.forgetStates();
         this.collections = items.creativeInventoryModel(this::availability);
     }
 
     public int availability(final CreativeInventoryModel.View view, final BedrockItem output) {
         this.requireCurrentOwner();
-        return view == CreativeInventoryModel.View.SEARCH
+        final Map<BedrockItem, Integer> states = view == CreativeInventoryModel.View.SEARCH ? this.searchStates : this.categoryStates;
+        if (states != null) {
+            final Integer state = states.get(output);
+            if (state != null) {
+                return state;
+            }
+        }
+        final int state = view == CreativeInventoryModel.View.SEARCH
                 ? this.search.availability(output, this.selectedOutput, this.owner, this.filtering, this.includeCursor)
                 : this.recipes.playerRecipeCategoryAvailability(output, this.selectedOutput, this.owner, this.filtering, this.includeCursor);
+        if (states != null) {
+            states.put(output, state);
+        }
+        return state;
+    }
+
+    /**
+     * Reads sources, tags and output candidates once, and keeps each row's state, until {@link #release}. A row
+     * repeats in collection refreshes, tab counts and published cells. The caller holds the preparation only while
+     * no inventory, recipe, rule or ability can change, such as one inventory tick on the network thread.
+     */
+    public void prepare() {
+        this.requireCurrentOwner();
+        this.owner.prepare();
+        this.searchStates = new IdentityHashMap<>();
+        this.categoryStates = new IdentityHashMap<>();
+    }
+
+    public void release() {
+        this.owner.release();
+        this.searchStates = null;
+        this.categoryStates = null;
+    }
+
+    private void forgetStates() {
+        if (this.searchStates != null) {
+            this.searchStates.clear();
+            this.categoryStates.clear();
+        }
     }
 
     /** Explicit callback installation captures current search abilities without replacing collection sources or expansion. */
     public void reinstallPolicies(final boolean filtering) {
         this.requireCurrentOwner();
+        this.forgetStates();
         this.filtering = filtering;
         this.search = this.recipes.playerRecipeSearch(this.query);
     }
@@ -93,6 +135,7 @@ public final class PlayerRecipeModel {
             return false;
         }
         this.requireCurrentOwner();
+        this.forgetStates();
         this.selectedOutput = BedrockItem.empty();
         this.query = query.clone();
         this.search.updateQuery(this.query);
@@ -106,6 +149,7 @@ public final class PlayerRecipeModel {
 
     public void selectOutput(final BedrockItem output) {
         this.requireCurrentOwner();
+        this.forgetStates();
         this.selectedOutput = Objects.requireNonNull(output).copy();
     }
 

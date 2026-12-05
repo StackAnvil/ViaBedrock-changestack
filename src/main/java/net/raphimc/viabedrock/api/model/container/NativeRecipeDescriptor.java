@@ -64,6 +64,11 @@ public sealed interface NativeRecipeDescriptor permits NativeRecipeDescriptor.Em
 
     boolean isEmpty(Registry registry);
 
+    /** The value that matches for this position. Equal values match the same sources. */
+    default NativeRecipeDescriptor resolved(final Registry registry) {
+        return this instanceof Deferred deferred ? deferred.value(registry) : this;
+    }
+
     /** Preview descriptors never carry a source stack or its network identity. */
     default Preview preview(final Registry registry, final String preferred, final int amount) {
         return switch (this) {

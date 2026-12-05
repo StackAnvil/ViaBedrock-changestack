@@ -159,9 +159,20 @@ public final class NativePlayerRecipeState extends StoredObject {
 
     public void tick() {
         this.refreshCapability();
-        if (this.model() == null) {
+        final var model = this.model();
+        if (model == null) {
             return;
         }
+        // Nothing changes the inventory, recipes or rules during one tick, so every row reads one source capture.
+        model.prepare();
+        try {
+            this.prepared();
+        } finally {
+            model.release();
+        }
+    }
+
+    private void prepared() {
         final var items = this.user().get(ItemRewriter.class);
         final var preferences = this.user().get(InventoryOptionsStorage.class).inventoryOptions();
         if (items.creativeCatalog() != this.catalog) {
@@ -607,7 +618,6 @@ public final class NativePlayerRecipeState extends StoredObject {
         final var rules = this.user().get(GameRulesStorage.class);
         final boolean unlockGated = !creative && rules != null && Boolean.TRUE.equals(rules.getGameRule("recipesUnlock"));
         final boolean instabuild = this.user().get(EntityTracker.class).getClientPlayer().abilities().getBooleanValue(AbilitiesIndex.Instabuild);
-        final List<String> tabContexts = this.context.recipeTags(recipes);
         final var counts = new ArrayList<Integer>();
         for (final var view : List.of(CreativeInventoryModel.View.CONSTRUCTION, CreativeInventoryModel.View.EQUIPMENT,
                 CreativeInventoryModel.View.ITEMS, CreativeInventoryModel.View.NATURE)) {
@@ -618,8 +628,8 @@ public final class NativePlayerRecipeState extends StoredObject {
                 counts.add(Math.toIntExact(this.model.collections().entries(view).stream()
                         .map(CreativeCatalog.CollectionEntry::item)
                         .filter(output -> !output.isEmpty() && items.getItemRegistry().definition(output) != null)
-                        .filter(output -> instabuild || !recipes.outputCandidates(output, tabContexts).isEmpty()
-                                && recipes.isOutputUnlocked(output, tabContexts))
+                        .filter(output -> instabuild || !recipes.playerOutputCandidates(output, this.context).isEmpty()
+                                && recipes.isPlayerOutputUnlocked(output, this.context))
                         .count()));
             } else {
                 // An ungated tab is always shown, even when its category is empty.
@@ -661,7 +671,7 @@ public final class NativePlayerRecipeState extends StoredObject {
                                 && items.matchesStackQuery(representative.item(), header.bedrockIcon());
                     }
                 });
-                final boolean needsTable = !this.context.workbench() && recipes.outputCandidates(output, this.context.recipeTags(recipes)).stream()
+                final boolean needsTable = !this.context.workbench() && recipes.playerOutputCandidates(output, this.context).stream()
                         .anyMatch(data -> data.recipe() instanceof ShapedRecipe shaped
                                 ? shaped.getWidth() >= 3 || shaped.getHeight() >= 3 : recipes.recipeIngredients(data).size() >= 5);
                 final var preview = items.javaItem(output.copy());

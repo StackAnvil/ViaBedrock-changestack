@@ -10,11 +10,14 @@ import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.PlayerInventoryScreenTracker;
 
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -28,6 +31,7 @@ public final class PlayerRecipeContext {
     private final BooleanSupplier current;
     private final Supplier<Container> anchor;
     private final Container acknowledged;
+    private Preparation preparation;
 
     private PlayerRecipeContext(final UserConnection user, final boolean workbench, final BooleanSupplier current,
                                 final Supplier<Container> anchor, final Container acknowledged) {
@@ -84,13 +88,69 @@ public final class PlayerRecipeContext {
         if (this.acknowledged == null) {
             this.requireCurrent();
         }
+        if (this.preparation != null) {
+            if (this.preparation.tags == null) {
+                this.preparation.tags = recipes.recipeContexts(this.anchor.get());
+            }
+            return this.preparation.tags;
+        }
         return recipes.recipeContexts(this.anchor.get());
     }
 
     public List<NativeRecipeCounter.Source> sources(final boolean includeCursor) {
         this.requireCurrent();
+        if (this.preparation != null) {
+            final int index = includeCursor ? 1 : 0;
+            if (this.preparation.sources[index] == null) {
+                this.preparation.sources[index] = this.captureSources(includeCursor);
+            }
+            return this.preparation.sources[index];
+        }
+        return this.captureSources(includeCursor);
+    }
+
+    private List<NativeRecipeCounter.Source> captureSources(final boolean includeCursor) {
         return this.acknowledged != null ? this.inventory.craftingSources(this.acknowledged, includeCursor)
                 : this.inventory.playerCraftingSources(includeCursor);
+    }
+
+    /**
+     * Reads sources, tags and output candidates once until {@link #release}. The caller holds the preparation only
+     * while nothing can change the inventory, recipes, rules or abilities, such as one inventory tick on the network
+     * thread.
+     */
+    public void prepare() {
+        this.requireCurrent();
+        this.preparation = new Preparation();
+    }
+
+    public void release() {
+        this.preparation = null;
+    }
+
+    /** Null outside {@link #prepare}. */
+    public Preparation preparation() {
+        return this.preparation;
+    }
+
+    public static final class Preparation {
+        @SuppressWarnings("unchecked")
+        private final List<NativeRecipeCounter.Source>[] sources = new List[2];
+        private final Map<BedrockItem, List<CraftingDataStorage>> candidates = new IdentityHashMap<>();
+        private final NativeRecipeCounter.Inventory[] inventories = new NativeRecipeCounter.Inventory[4];
+        private List<String> tags;
+
+        private Preparation() {
+        }
+
+        /** Output lookup is keyed by the queried stack object, which nothing changes during a preparation. */
+        public Map<BedrockItem, List<CraftingDataStorage>> candidates() {
+            return this.candidates;
+        }
+
+        public NativeRecipeCounter.Inventory[] inventories() {
+            return this.inventories;
+        }
     }
 
 }

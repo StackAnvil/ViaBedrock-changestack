@@ -98,7 +98,7 @@ public final class CreativeInventoryModel {
                 final List<CreativeCatalog.Entry> search = collection.groups.getFirst();
                 final int count = Math.min(remaining, search.size() - this.rowIndex);
                 for (int index = 0; index < count; index++) {
-                    collection.entries.set(this.rowIndex, collection.source.populate(search.get(this.rowIndex).bedrockItem()));
+                    collection.entries.set(this.rowIndex, collection.source.populate(search.get(this.rowIndex)));
                     this.rowIndex++;
                 }
                 remaining -= count;
@@ -106,7 +106,7 @@ public final class CreativeInventoryModel {
                 while (remaining > 0 && this.groupIndex < collection.groups.size()) {
                     final List<CreativeCatalog.Entry> group = collection.groups.get(this.groupIndex);
                     while (remaining > 0 && this.memberIndex < group.size()) {
-                        collection.entries.set(this.rowIndex, collection.source.populate(group.get(this.memberIndex).bedrockItem()));
+                        collection.entries.set(this.rowIndex, collection.source.populate(group.get(this.memberIndex)));
                         this.memberIndex++;
                         this.rowIndex++;
                         remaining--;

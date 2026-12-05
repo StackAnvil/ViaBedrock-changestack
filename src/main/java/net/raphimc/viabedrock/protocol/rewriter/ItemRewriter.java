@@ -118,6 +118,7 @@ import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 import java.util.function.ToIntBiFunction;
@@ -153,6 +154,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
     private final Type<BedrockItem[]> newItemArrayType;
     private final Type<BedrockItem> stackRequestResultType;
     private volatile CreativeCatalog creativeCatalog = CreativeCatalog.empty();
+    private BiPredicate<BedrockItem, BedrockItem> stackIdentity;
 
     static {
         // TODO: Add missing item nbt rewriters
@@ -710,7 +712,11 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
     }
 
     public CreativeInventoryModel creativeInventoryModel(final ToIntBiFunction<CreativeInventoryModel.View, BedrockItem> evaluation) {
-        return new CreativeInventoryModel(this.creativeCatalog, evaluation, this::matchesStackIdentity);
+        // One comparator per connection lets the catalog keep its first matches for every later model.
+        if (this.stackIdentity == null) {
+            this.stackIdentity = this::matchesStackIdentity;
+        }
+        return new CreativeInventoryModel(this.creativeCatalog, evaluation, this.stackIdentity);
     }
 
     public PlayerRecipeModel playerRecipeModel(final Container owner, final boolean filtering, final boolean includeCursor, final byte[] query) {

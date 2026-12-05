@@ -35,32 +35,38 @@ public final class NativeRecipeCounter {
 
     private static Result count(final Recipe recipe, final int ingredientCount, final List<Source> sources,
                                 final ToIntFunction<BedrockItem> descriptorHash) {
-        final Map<Integer, Group> byHash = new HashMap<>();
-        final List<Group> groups = new ArrayList<>();
-        for (final Source source : sources) {
-            for (int slot = 0; slot < source.items.size(); slot++) {
-                final BedrockItem item = source.items.get(slot);
-                if (item.amount() == 0) {
-                    continue;
-                }
-                final int hash = descriptorHash.applyAsInt(item);
-                Group group = byHash.get(hash);
-                if (group == null) {
-                    group = new Group();
-                    for (int index = 0; index < ingredientCount; index++) {
-                        if (recipe.matchesIngredient(index, item)) {
-                            group.ingredients.add(index);
-                        }
-                    }
-                    byHash.put(hash, group);
-                    groups.add(group);
-                }
-                // Even an empty match set is cached for all later stacks with this hash.
-                if (!group.ingredients.isEmpty()) {
-                    group.amount += item.amount();
-                    group.sources.add(new Location(source.collection, slot));
+        return count(recipe, ingredientCount, Inventory.of(sources, descriptorHash));
+    }
+
+    private static Result count(final Recipe recipe, final int ingredientCount, final Inventory inventory) {
+        final Object identity = recipe.identity();
+        if (identity == null) {
+            return countUncached(recipe, ingredientCount, inventory);
+        }
+        Result result = inventory.results.get(identity);
+        if (result == null) {
+            result = countUncached(recipe, ingredientCount, inventory);
+            inventory.results.put(identity, result);
+        }
+        return result;
+    }
+
+    private static Result countUncached(final Recipe recipe, final int ingredientCount, final Inventory inventory) {
+        final List<Group> groups = new ArrayList<>(inventory.stacks.size());
+        for (int stack = 0; stack < inventory.stacks.size(); stack++) {
+            final Stack source = inventory.stacks.get(stack);
+            final Group group = new Group();
+            for (int index = 0; index < ingredientCount; index++) {
+                if (inventory.matches(recipe, index, stack)) {
+                    group.ingredients.add(index);
                 }
             }
+            // Even an empty match set is retained for every stack with this hash.
+            if (!group.ingredients.isEmpty()) {
+                group.amount = source.amount;
+                group.sources.addAll(source.locations);
+            }
+            groups.add(group);
         }
         final List<Group> ordered = NativeSort.sorted(groups, Comparator
                 .comparingInt((Group group) -> group.ingredients.size())
@@ -131,6 +137,14 @@ public final class NativeRecipeCounter {
     public static int availability(final boolean validOutput, final boolean workbench, final boolean filtering,
                                    final List<Candidate> candidates, final Supplier<List<Source>> sources,
                                    final ToIntFunction<BedrockItem> descriptorHash, final BooleanSupplier selectedOutput) {
+        return availability(validOutput, workbench, filtering, candidates,
+                () -> Inventory.of(sources.get(), descriptorHash), selectedOutput);
+    }
+
+    /** Counts each candidate against one prepared source capture, which may already hold its count. */
+    public static int availability(final boolean validOutput, final boolean workbench, final boolean filtering,
+                                   final List<Candidate> candidates, final Supplier<Inventory> sources,
+                                   final BooleanSupplier selectedOutput) {
         if (!validOutput) {
             return 3;
         }
@@ -143,7 +157,7 @@ public final class NativeRecipeCounter {
             if (!hasIngredient(candidate.recipe, ingredientCount)) {
                 continue;
             }
-            final Result result = count(candidate.recipe, ingredientCount, sources.get(), descriptorHash);
+            final Result result = count(candidate.recipe, ingredientCount, sources.get());
             if (result.count > 0) {
                 return filtering ? 0 : 1;
             }
@@ -209,17 +223,11 @@ public final class NativeRecipeCounter {
     /** Count outputs across candidates without spending the same source descriptor twice. */
     public static Quantity quantity(final List<Production> candidates,
                                     final List<Source> sources, final ToIntFunction<BedrockItem> descriptorHash) {
-        final Map<Location, BedrockItem> stacks = new HashMap<>();
-        final Map<Integer, Integer> available = new HashMap<>();
-        for (final Source source : sources) {
-            for (int slot = 0; slot < source.items.size(); slot++) {
-                final BedrockItem item = source.items.get(slot);
-                stacks.put(new Location(source.collection, slot), item);
-                if (item.amount() != 0 && RecipeIngredientMatcher.eligible(item)) {
-                    available.merge(descriptorHash.applyAsInt(item), item.amount(), Integer::sum);
-                }
-            }
-        }
+        return quantity(candidates, Inventory.of(sources, descriptorHash));
+    }
+
+    public static Quantity quantity(final List<Production> candidates, final Inventory inventory) {
+        final Map<Integer, Integer> available = inventory.available();
         final Map<Integer, Integer> spent = new HashMap<>();
         int outputCount = 0;
         int craftCount = 0;
@@ -230,7 +238,7 @@ public final class NativeRecipeCounter {
             if (!hasIngredient(candidate.recipe, ingredientCount)) {
                 continue;
             }
-            for (final List<IngredientCount> round : count(candidate.recipe, ingredientCount, sources, descriptorHash).rounds) {
+            for (final List<IngredientCount> round : count(candidate.recipe, ingredientCount, inventory).rounds) {
                 int crafts = Integer.MAX_VALUE;
                 final Map<Integer, Integer> positions = new HashMap<>();
                 final Map<Integer, Integer> consumption = new HashMap<>();
@@ -244,8 +252,7 @@ public final class NativeRecipeCounter {
                         crafts = 0;
                         break;
                     }
-                    final BedrockItem item = Objects.requireNonNull(stacks.get(ingredient.sources.getFirst()));
-                    final int hash = descriptorHash.applyAsInt(item);
+                    final int hash = Objects.requireNonNull(inventory.hashes().get(ingredient.sources.getFirst()));
                     positions.merge(hash, 1, Integer::sum);
                     consumption.merge(hash, candidate.recipe.ingredientAmount(index), Integer::sum);
                 }
@@ -298,6 +305,19 @@ public final class NativeRecipeCounter {
         default int ingredientAmount(final int index) {
             return 1;
         }
+
+        /**
+         * A non-null value identifies this recipe's count within one {@link Inventory}. Equal values must count the
+         * same ingredients the same way.
+         */
+        default Object identity() {
+            return null;
+        }
+
+        /** A non-null value shares one position's match results with every position that has an equal value. */
+        default Object ingredientKey(final int index) {
+            return null;
+        }
     }
 
     /** A captured native collection. Slots in results are relative to this collection. */
@@ -310,6 +330,105 @@ public final class NativeRecipeCounter {
         @Override
         public List<BedrockItem> items() {
             return this.items.stream().map(BedrockItem::copy).toList();
+        }
+    }
+
+    /**
+     * One capture of the source collections, grouped by descriptor hash in first-seen order as {@link #count} reads
+     * them. Matching reads the first stack of each hash, so a group's match against an ingredient position is fixed
+     * for the capture. Recipes and positions that supply keys share those matches and counts.
+     */
+    public static final class Inventory {
+        private final List<Source> sources;
+        private final List<Stack> stacks;
+        private final Map<Location, Integer> hashes;
+        private final Map<Object, boolean[]> matches = new HashMap<>();
+        private final Map<Object, Result> results = new HashMap<>();
+        private Map<Integer, Integer> available;
+
+        private Inventory(final List<Source> sources, final List<Stack> stacks, final Map<Location, Integer> hashes) {
+            this.sources = sources;
+            this.stacks = stacks;
+            this.hashes = hashes;
+        }
+
+        public static Inventory of(final List<Source> sources, final ToIntFunction<BedrockItem> descriptorHash) {
+            final List<Source> captured = List.copyOf(sources);
+            final Map<Integer, Stack> byHash = new HashMap<>();
+            final List<Stack> stacks = new ArrayList<>();
+            final Map<Location, Integer> hashes = new HashMap<>();
+            for (final Source source : captured) {
+                for (int slot = 0; slot < source.items.size(); slot++) {
+                    final BedrockItem item = source.items.get(slot);
+                    final Location location = new Location(source.collection, slot);
+                    if (item.amount() == 0) {
+                        continue;
+                    }
+                    final int hash = descriptorHash.applyAsInt(item);
+                    hashes.put(location, hash);
+                    Stack stack = byHash.get(hash);
+                    if (stack == null) {
+                        stack = new Stack(item);
+                        byHash.put(hash, stack);
+                        stacks.add(stack);
+                    }
+                    stack.amount += item.amount();
+                    stack.locations.add(location);
+                }
+            }
+            return new Inventory(captured, List.copyOf(stacks), hashes);
+        }
+
+        /** The captured collections. Equal captures count the same way. */
+        public List<Source> sources() {
+            return this.sources;
+        }
+
+        private boolean matches(final Recipe recipe, final int index, final int stack) {
+            final Object key = recipe.ingredientKey(index);
+            if (key == null) {
+                return recipe.matchesIngredient(index, this.stacks.get(stack).item);
+            }
+            boolean[] known = this.matches.get(key);
+            if (known == null) {
+                known = new boolean[this.stacks.size() * 2];
+                this.matches.put(key, known);
+            }
+            if (!known[stack * 2]) {
+                known[stack * 2] = true;
+                known[stack * 2 + 1] = recipe.matchesIngredient(index, this.stacks.get(stack).item);
+            }
+            return known[stack * 2 + 1];
+        }
+
+        private Map<Location, Integer> hashes() {
+            return this.hashes;
+        }
+
+        private Map<Integer, Integer> available() {
+            if (this.available == null) {
+                final Map<Integer, Integer> available = new HashMap<>();
+                for (final Source source : this.sources) {
+                    for (int slot = 0; slot < source.items.size(); slot++) {
+                        final BedrockItem item = source.items.get(slot);
+                        if (item.amount() != 0 && RecipeIngredientMatcher.eligible(item)) {
+                            available.merge(this.hashes.get(new Location(source.collection, slot)), item.amount(), Integer::sum);
+                        }
+                    }
+                }
+                this.available = available;
+            }
+            return this.available;
+        }
+    }
+
+    private static final class Stack {
+        private final BedrockItem item;
+        private final List<Location> locations = new ArrayList<>();
+        private int amount;
+
+        private Stack(final BedrockItem item) {
+            this.item = item;
         }
     }
 
