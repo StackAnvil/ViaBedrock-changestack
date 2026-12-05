@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 
 public class ChunkTrackerTickTask implements Runnable {
 
@@ -38,22 +39,37 @@ public class ChunkTrackerTickTask implements Runnable {
             final ChunkTracker chunkTracker = info.get(ChunkTracker.class);
             if (chunkTracker != null && this.scheduled.add(chunkTracker)) {
                 try {
-                    info.getChannel().eventLoop().execute(() -> {
-                        try {
-                            // A dimension change can replace this tracker while its tick is queued.
-                            if (!info.getChannel().isActive() || info.get(ChunkTracker.class) != chunkTracker) {
-                                return;
-                            }
-                            chunkTracker.tick();
-                        } catch (final Throwable e) {
-                            BedrockProtocol.kickForIllegalState(info, "Error ticking chunk tracker. See console for details.", e);
-                        } finally {
-                            this.scheduled.remove(chunkTracker);
-                        }
-                    });
+                    info.getChannel().eventLoop().execute(() -> this.tick(info, chunkTracker));
                 } catch (final RejectedExecutionException stopped) {
                     this.scheduled.remove(chunkTracker);
                 }
+            }
+        }
+    }
+
+    private void tick(final UserConnection info, final ChunkTracker chunkTracker) {
+        boolean continued = false;
+        try {
+            // A dimension change can replace this tracker while its tick is queued.
+            if (!info.getChannel().isActive() || info.get(ChunkTracker.class) != chunkTracker) {
+                return;
+            }
+            if (chunkTracker.tick()) {
+                // A slice that ends with chunks still waiting continues once the event loop has handled pending I/O.
+                // Waiting for the next 100 ms tick left the loop idle and capped a full view at about 100 chunks per second.
+                // A scheduled task runs only after the I/O step that follows the current task batch.
+                try {
+                    info.getChannel().eventLoop().schedule(() -> this.tick(info, chunkTracker), 0L, TimeUnit.NANOSECONDS);
+                    continued = true;
+                } catch (final RejectedExecutionException stopped) {
+                    // The channel is closing; nothing is left to deliver.
+                }
+            }
+        } catch (final Throwable e) {
+            BedrockProtocol.kickForIllegalState(info, "Error ticking chunk tracker. See console for details.", e);
+        } finally {
+            if (!continued) {
+                this.scheduled.remove(chunkTracker);
             }
         }
     }

@@ -18,6 +18,7 @@ import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -66,6 +67,49 @@ class ChunkTrackerTickTaskTest {
             when(channel.isActive()).thenReturn(false);
             pending.remove().run();
             verify(replacement, times(1)).tick();
+        }
+    }
+
+    @Test
+    void backloggedChunksContinueBeforeTheNextTickWithoutDuplicateSlices() {
+        final UserConnection user = mock(UserConnection.class);
+        final Channel channel = mock(Channel.class);
+        final EventLoop loop = mock(EventLoop.class);
+        final ViaManager manager = mock(ViaManager.class);
+        final ConnectionManager connections = mock(ConnectionManager.class);
+        final ChunkTracker tracker = mock(ChunkTracker.class);
+        final Queue<Runnable> pending = new ArrayDeque<>();
+        when(user.getChannel()).thenReturn(channel);
+        when(channel.eventLoop()).thenReturn(loop);
+        when(channel.isActive()).thenReturn(true);
+        when(user.get(ChunkTracker.class)).thenReturn(tracker);
+        when(manager.getConnectionManager()).thenReturn(connections);
+        when(connections.getConnections()).thenReturn(Set.of(user));
+        doAnswer(call -> {
+            pending.add(call.getArgument(0));
+            return null;
+        }).when(loop).execute(any(Runnable.class));
+        doAnswer(call -> {
+            pending.add(call.getArgument(0));
+            return null;
+        }).when(loop).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
+        // Three slices end at the time budget with chunks left; the fourth drains the queue.
+        when(tracker.tick()).thenReturn(true, true, true, false);
+        try (var via = mockStatic(Via.class)) {
+            via.when(Via::getManager).thenReturn(manager);
+            final ChunkTrackerTickTask task = new ChunkTrackerTickTask();
+            task.run();
+            for (int slice = 1; slice <= 3; slice++) {
+                pending.remove().run();
+                assertEquals(1, pending.size(), "A slice that ends with chunks left continues without the next scheduler tick");
+                task.run();
+                assertEquals(1, pending.size(), "A scheduler tick adds no second slice while one is queued");
+            }
+            pending.remove().run();
+            verify(tracker, times(4)).tick();
+            assertTrue(pending.isEmpty(), "A drained queue waits for the next scheduler tick");
+            task.run();
+            assertEquals(1, pending.size());
         }
     }
 

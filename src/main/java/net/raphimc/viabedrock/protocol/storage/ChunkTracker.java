@@ -1345,7 +1345,12 @@ public class ChunkTracker extends StoredObject {
         return entityTracker != null && entityTracker.getClientPlayer() != null;
     }
 
-    public void tick() {
+    /**
+     * Runs one time-limited slice of chunk work.
+     *
+     * @return whether ready chunks are still waiting for the Java client after this slice
+     */
+    public boolean tick() {
         final int acknowledgedSequence = this.blockPredictions.pollAcknowledgement(System.nanoTime());
         if (acknowledgedSequence > 0) {
             PacketFactory.sendJavaBlockChangedAck(this.user(), acknowledgedSequence);
@@ -1421,6 +1426,7 @@ public class ChunkTracker extends StoredObject {
                 throw failure;
             }
         }
+        return !this.dirtyChunks.isEmpty();
     }
 
     static OptionalLong takeLightUpdate(final LongSet dirty, final LongSet pending, final LongPredicate loaded) {
