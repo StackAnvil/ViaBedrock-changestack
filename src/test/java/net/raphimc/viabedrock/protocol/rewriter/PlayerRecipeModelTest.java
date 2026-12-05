@@ -407,8 +407,8 @@ class PlayerRecipeModelTest {
         assertTrue(model.selectedOutput().isEmpty());
         assertEquals(12, context.primary.get());
         assertEquals(1, model.collections().collection(CreativeInventoryModel.View.SEARCH).snapshot().eligibleCount());
-        assertTrue(model.tick(5));
-        assertFalse(model.tick(5));
+        assertTrue(model.settle(5));
+        assertFalse(model.settle(5));
     }
 
     @Test
@@ -433,7 +433,7 @@ class PlayerRecipeModelTest {
         context.inventory.inventory().setCurrentContainerClosed(false);
         context.inventory.inventory().setCurrentContainer(context.inventory.owner());
         assertThrows(IllegalStateException.class, () -> model.updateQuery("stone"));
-        assertThrows(IllegalStateException.class, () -> model.tick(5));
+        assertThrows(IllegalStateException.class, () -> model.settle(5));
         assertThrows(IllegalStateException.class, () -> model.reinstallPolicies(false));
         assertNotNull(context.items.playerRecipeModel(context.inventory.owner(), false, true, new byte[0]));
     }
@@ -559,7 +559,7 @@ class PlayerRecipeModelTest {
             f.screens.request(new PlayerInventoryScreenRequest(2, true));
             final var replacement = f.state.model();
             assertNotSame(retired, replacement);
-            assertThrows(IllegalStateException.class, () -> retired.tick(5));
+            assertThrows(IllegalStateException.class, () -> retired.settle(5));
             // The first answer cannot be told apart, so it belongs to the replacement.
             f.acknowledge();
             assertSame(replacement, f.state.model());
@@ -636,7 +636,7 @@ class PlayerRecipeModelTest {
         assertNotNull(retired);
         retired.updateQuery("Honey Block");
         retired.selectOutput(new BedrockItem(IDENTIFIER));
-        assertThrows(IllegalStateException.class, () -> player.tick(5));
+        assertThrows(IllegalStateException.class, () -> player.settle(5));
         f.screens.request(new PlayerInventoryScreenRequest(1, false));
         assertSame(retired, f.state.model());
         inventory.setCurrentContainerClosed(false);
@@ -646,7 +646,7 @@ class PlayerRecipeModelTest {
         assertNotSame(retired, f.state.model());
         assertArrayEquals(NbtUtf8.encode("Honey Block"), f.state.model().query());
         assertTrue(f.state.model().selectedOutput().isEmpty());
-        assertThrows(IllegalStateException.class, () -> retired.tick(5));
+        assertThrows(IllegalStateException.class, () -> retired.settle(5));
         assertThrows(IllegalStateException.class, () -> retired.updateQuery("late edit"));
         assertArrayEquals(NbtUtf8.encode("Honey Block"), f.state.model().query());
     }
@@ -715,9 +715,7 @@ class PlayerRecipeModelTest {
     }
 
     private static void populate(final PlayerRecipeModel model) {
-        for (int frame = 0; frame < 20 && !model.collections().ready(); frame++) {
-            model.tick(6);
-        }
+        model.settle(6);
         assertTrue(model.collections().ready());
     }
 

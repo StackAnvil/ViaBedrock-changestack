@@ -67,9 +67,14 @@ public final class PlayerRecipeModel {
         this.search = this.recipes.playerRecipeSearch(this.query);
     }
 
-    public boolean tick(final int leftTab) {
+    /**
+     * Runs every remaining population budget at once. Native spends one budget per rendered frame and presents the
+     * collections only after they settle. Spreading the budgets over 50 ms game ticks delayed every workbench and
+     * player presentation by three to four ticks without showing any intermediate state.
+     */
+    public boolean settle(final int leftTab) {
         this.requireCurrentOwner();
-        return this.collections.tick(leftTab, this.categoryGrouping && leftTab != CreativeInventoryModel.View.SEARCH.leftTab(), this.filtering);
+        return this.collections.settle(leftTab, this.categoryGrouping && leftTab != CreativeInventoryModel.View.SEARCH.leftTab(), this.filtering);
     }
 
     public void refresh(final CreativeInventoryModel.View view, final boolean resetExpansion) {

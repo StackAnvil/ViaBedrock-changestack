@@ -55,7 +55,7 @@ public final class CreativeInventoryModel {
     }
 
     /** Population completion dirties the active tab once, on the call after the final write phase. */
-    public boolean tick(final int leftTab, final boolean grouping, final boolean filtering) {
+    boolean tick(final int leftTab, final boolean grouping, final boolean filtering) {
         final int bit = 1 << (leftTab - 1 & 31);
         if (this.populate()) {
             this.dirty |= bit;
@@ -71,6 +71,15 @@ public final class CreativeInventoryModel {
             this.dirty &= ~bit;
         }
         return true;
+    }
+
+    /** Runs the remaining population budgets in one call, then the same active-tab refresh as {@link #tick}. */
+    public boolean settle(final int leftTab, final boolean grouping, final boolean filtering) {
+        boolean changed = this.tick(leftTab, grouping, filtering);
+        while (!this.settled()) {
+            changed |= this.tick(leftTab, grouping, filtering);
+        }
+        return changed;
     }
 
     private boolean populate() {

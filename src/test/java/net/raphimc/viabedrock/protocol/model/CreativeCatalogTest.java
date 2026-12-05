@@ -291,6 +291,23 @@ class CreativeCatalogTest {
     }
 
     @Test
+    void playerModelSettlesEveryPopulationBudgetInOneCallWithTheSameRowsAsSteppedPopulation() throws ReflectiveOperationException {
+        final var stepped = playerModel(playerCatalog(16));
+        while (!stepped.ready()) {
+            stepped.tick(1, true, false);
+        }
+        final var settled = playerModel(playerCatalog(16));
+        assertTrue(settled.settle(1, true, false));
+        assertTrue(settled.ready());
+        for (final CreativeInventoryModel.View view : CreativeInventoryModel.View.values()) {
+            assertEquals(stepped.entries(view).stream().map(row -> row.item().identifier()).toList(),
+                    settled.entries(view).stream().map(row -> row.item().identifier()).toList(), view.name());
+        }
+        assertEquals(1, settled.collection(CreativeInventoryModel.View.CONSTRUCTION).snapshot().rows().size());
+        assertFalse(settled.settle(1, true, false));
+    }
+
+    @Test
     void playerModelKeepsSmallNativeSourcesPendingAndSharesBudgetsAcrossCollections() throws ReflectiveOperationException {
         final var small = playerModel(playerCatalog(3));
         for (int frame = 0; frame < 20; frame++) {

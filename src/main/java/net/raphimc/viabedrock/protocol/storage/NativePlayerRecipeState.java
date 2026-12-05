@@ -70,8 +70,6 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 /** Retains the installed player/workbench model without granting it item-request ownership. */
 public final class NativePlayerRecipeState extends StoredObject {
 
-    static final int FRAMES_PER_GAME_TICK = 3;
-
     private long opening;
     private PlayerRecipeContext context;
     private PlayerRecipeModel model;
@@ -105,6 +103,20 @@ public final class NativePlayerRecipeState extends StoredObject {
             this.clear();
         } else if (container instanceof CraftingTableContainer) {
             this.begin(PlayerRecipeContext.forContainer(this.user(), container));
+            // Publish right after the Java open-screen packet instead of on the next inventory tick, up to 50 ms later.
+            final var channel = this.user().getChannel();
+            if (channel != null) {
+                channel.eventLoop().execute(() -> {
+                    if (!channel.isActive()) {
+                        return;
+                    }
+                    try {
+                        this.tick();
+                    } catch (final Throwable e) {
+                        BedrockProtocol.kickForIllegalState(this.user(), "Error ticking inventory tracker. See console for details.", e);
+                    }
+                });
+            }
         } else if (!(container instanceof InventoryContainer)) {
             this.clear();
         }
@@ -181,13 +193,8 @@ public final class NativePlayerRecipeState extends StoredObject {
             this.presentationDirty = true;
             this.publicationFailed = false;
         }
-        // Population advances against the retained native player-profile tab. Native spends one budget per
-        // controller tick, which runs every rendered frame; a 60 fps client runs three frames per game tick.
-        boolean changed = false;
-        for (int frame = 0; frame < FRAMES_PER_GAME_TICK; frame++) {
-            changed |= this.model.tick(preferences.leftTab());
-        }
-        if (changed) {
+        // Population advances against the retained native player-profile tab.
+        if (this.model.settle(preferences.leftTab())) {
             this.presentationDirty = true;
         }
         this.publish();
