@@ -143,7 +143,7 @@ class ModelResourceAssetsTest {
         }
         storage.setLoadedOnJavaClient();
         final var item = new StructuredItem(312, 1, components());
-        CustomAttachableResourceRewriter.applyItemModel(storage, identifier, item);
+        CustomAttachableResourceRewriter.applyItemModel(storage, identifier, item, false);
         assertNull(item.dataContainer().get(StructuredDataKey.ITEM_MODEL));
     }
 
@@ -218,19 +218,22 @@ class ModelResourceAssetsTest {
     @Test
     void appliesResolvedPackModelsAfterVanillaOrCustomItemMappingWithoutReplacingGameplayComponents() throws ReflectiveOperationException {
         for (String identifier : List.of("minecraft:iron_chestplate", "example:wings")) {
+            final boolean sameJavaItem = identifier.startsWith("minecraft:");
             final ResourcePack pack = pack(identifier, true);
             pack.content().put("textures/omitted.png", pack.content().get("textures/present.png"));
+            pack.content().putString("textures/item_texture.json",
+                    "{\"texture_data\":{\"" + identifier.substring(identifier.indexOf(':') + 1) + "\":{\"textures\":\"textures/present\"}}}");
             final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack));
             convert(storage, new CustomAttachableResourceRewriter());
             final var components = components();
             components.set(StructuredDataKey.DAMAGE, 17);
             final var item = new StructuredItem(312, 1, components);
-            CustomAttachableResourceRewriter.applyItemModel(storage, identifier, item);
+            CustomAttachableResourceRewriter.applyItemModel(storage, identifier, item, sameJavaItem);
             assertNull(components.get(StructuredDataKey.ITEM_MODEL));
             storage.setLoadedOnJavaClient();
-            CustomAttachableResourceRewriter.applyItemModel(storage, "example:other", item);
+            CustomAttachableResourceRewriter.applyItemModel(storage, "example:other", item, false);
             assertNull(components.get(StructuredDataKey.ITEM_MODEL));
-            CustomAttachableResourceRewriter.applyItemModel(storage, identifier, item);
+            CustomAttachableResourceRewriter.applyItemModel(storage, identifier, item, sameJavaItem);
             assertEquals(CustomAttachableResourceRewriter.getItemModel(identifier), components.get(StructuredDataKey.ITEM_MODEL));
             assertArrayEquals(CustomAttachableResourceRewriter.getCustomModelData("default").strings(),
                     components.get(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4).strings());
@@ -241,8 +244,28 @@ class ModelResourceAssetsTest {
         final ResourcePackStorage missing = new ResourcePackStorage(List.of(pack(identifier, true)));
         missing.setLoadedOnJavaClient();
         final var item = new StructuredItem(312, 1, components());
-        CustomAttachableResourceRewriter.applyItemModel(missing, identifier, item);
+        CustomAttachableResourceRewriter.applyItemModel(missing, identifier, item, true);
         assertNull(item.dataContainer().get(StructuredDataKey.ITEM_MODEL));
+    }
+
+    @Test
+    void vanillaItemWithoutPackIconKeepsItsJavaModel() throws ReflectiveOperationException {
+        // Native 1.26.60 harness attachables have no item atlas icon; Java would draw the worn harness mesh in slots.
+        final String identifier = "minecraft:white_harness";
+        final ResourcePack pack = pack(identifier, true);
+        pack.content().put("textures/omitted.png", pack.content().get("textures/present.png"));
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack));
+        convert(storage, new CustomAttachableResourceRewriter());
+        storage.setLoadedOnJavaClient();
+        assertEquals(true, storage.getConverterData().get("ca_" + identifier + "_default"));
+
+        final var vanilla = new StructuredItem(312, 1, components());
+        CustomAttachableResourceRewriter.applyItemModel(storage, identifier, vanilla, true);
+        assertNull(vanilla.dataContainer().get(StructuredDataKey.ITEM_MODEL));
+        // A Bedrock item drawn as another Java item has no model of its own to fall back to.
+        final var mapped = new StructuredItem(312, 1, components());
+        CustomAttachableResourceRewriter.applyItemModel(storage, identifier, mapped, false);
+        assertEquals(CustomAttachableResourceRewriter.getItemModel(identifier), mapped.dataContainer().get(StructuredDataKey.ITEM_MODEL));
     }
 
     @Test

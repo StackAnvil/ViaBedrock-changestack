@@ -476,7 +476,8 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
             }
         }
 
-        CustomAttachableResourceRewriter.applyItemModel(this.user().get(ResourcePackStorage.class), identifier, javaItem);
+        CustomAttachableResourceRewriter.applyItemModel(this.user().get(ResourcePackStorage.class), identifier, javaItem,
+                javaItemMapping != null && identifier.equals(javaItemMapping.identifier()));
         javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,
                 ItemDataRewriter.withBedrockItemData(javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA),
                         identifier, new ItemAnimationData(animation.useDurationTicks(), this.registry.tags(bedrockItem),

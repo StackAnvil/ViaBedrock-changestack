@@ -49,10 +49,15 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
         return new ItemModel(Key.of("viabedrock", SUB_FOLDER + '/' + StringUtil.makeIdentifierValueSafe(attachableIdentifier)));
     }
 
-    /** Resolved pack models override both mapped vanilla items and custom items after their gameplay data is translated. */
-    public static void applyItemModel(final ResourcePackStorage packs, final String identifier, final Item item) {
+    /**
+     * Resolved pack models override both mapped vanilla items and custom items after their gameplay data is translated.
+     * A Java item with the same identifier keeps its own model when the pack has no inventory icon for it: Java draws
+     * the converted geometry as the icon, and its harness and armor attachables are worn meshes, not item shapes.
+     */
+    public static void applyItemModel(final ResourcePackStorage packs, final String identifier, final Item item, final boolean sameJavaItem) {
         if (!packs.isLoadedOnJavaClient() || !packs.getAttachables().attachables().containsKey(identifier)
-                || !Boolean.TRUE.equals(packs.getConverterData().get("ca_" + identifier + "_default"))) {
+                || !Boolean.TRUE.equals(packs.getConverterData().get("ca_" + identifier + "_default"))
+                || sameJavaItem && !Boolean.TRUE.equals(packs.getConverterData().get("ca_" + identifier + "_icon"))) {
             return;
         }
         item.dataContainer().set(StructuredDataKey.ITEM_MODEL, getItemModel(identifier));
@@ -268,6 +273,9 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
         }
         final JsonObject icon = inventoryIcon(resourcePackStorage, attachableDefinition.identifier(),
                 SHIELD.equals(attachableDefinition.identifier()) ? this.shieldIcon(javaContent, shieldTexture(attachableDefinition, textures)) : null);
+        if (icon != null) {
+            resourcePackStorage.getConverterData().put("ca_" + attachableDefinition.identifier() + "_icon", true);
+        }
         javaContent.generateItemDefinition(icon, spriteFallback ? bowModel(javaContent) : null);
         return javaContent;
     }
