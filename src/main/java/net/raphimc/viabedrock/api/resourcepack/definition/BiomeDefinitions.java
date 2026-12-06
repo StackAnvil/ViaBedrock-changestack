@@ -71,7 +71,16 @@ public class BiomeDefinitions {
                             biomeDefinition.skyColor = Integer.parseInt(components.getAsJsonObject("minecraft:sky_color").get("sky_color").getAsString().substring(1, 7), 16);
                         }
                         if (components.has("minecraft:water_appearance")) {
-                            biomeDefinition.waterSurfaceColor = Integer.parseInt(components.getAsJsonObject("minecraft:water_appearance").get("surface_color").getAsString().substring(1, 7), 16);
+                            final JsonObject water = components.getAsJsonObject("minecraft:water_appearance");
+                            if (water.has("surface_color")) {
+                                biomeDefinition.waterSurfaceColor = Integer.parseInt(water.get("surface_color").getAsString().substring(1, 7), 16);
+                            }
+                            if (water.has("surface_opacity")) {
+                                final float opacity = water.get("surface_opacity").getAsFloat();
+                                if (Float.isFinite(opacity) && opacity >= 0 && opacity <= 1) {
+                                    biomeDefinition.waterSurfaceOpacity = opacity;
+                                }
+                            }
                         }
                         if (components.has("minecraft:fog_appearance")) {
                             biomeDefinition.fog = Key.namespaced(components.getAsJsonObject("minecraft:fog_appearance").get("fog_identifier").getAsString());
@@ -190,6 +199,7 @@ public class BiomeDefinitions {
         private final String name;
         private Integer skyColor;
         private Integer waterSurfaceColor;
+        private Float waterSurfaceOpacity;
         private String fog;
 
         public BiomeDefinition(final String name) {
@@ -206,6 +216,11 @@ public class BiomeDefinitions {
 
         public Integer waterSurfaceColor() {
             return this.waterSurfaceColor;
+        }
+
+        /** The {@code surface_opacity} of {@code minecraft:water_appearance}, or null when the biome does not set one. */
+        public Float waterSurfaceOpacity() {
+            return this.waterSurfaceOpacity;
         }
 
         public String fog() {

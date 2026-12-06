@@ -63,7 +63,17 @@ public final class FogStorage extends StoredObject {
         return new FogState(this.identifiers.stream().map(identifier -> {
             final FogDefinitions.FogDefinition definition = definitions.get(identifier);
             return new FogState.Layer(identifier, definition == null ? Map.of() : definition.distances());
-        }).toList(), biomes, defaults(resources.getBiomes(), defaults));
+        }).toList(), biomes, defaults(resources.getBiomes(), defaults), waterOpacity(resources.getBiomes()));
+    }
+
+    private static Map<String, Float> waterOpacity(final BiomeDefinitions biomes) {
+        final Map<String, Float> opacity = new LinkedHashMap<>();
+        for (final BiomeDefinitions.BiomeDefinition biome : biomes.biomes().values()) {
+            if (biome.waterSurfaceOpacity() != null) {
+                opacity.put(biome.name(), biome.waterSurfaceOpacity());
+            }
+        }
+        return opacity;
     }
 
     /**

@@ -66,7 +66,7 @@ class FogStateTest {
         final var defaults = new HashMap<String, FogState.Distance>();
         biomes.put("the_end", new FogState.Layer("test:red", Map.of("air", distance)));
         defaults.put("water", new FogState.Distance(0, 8, 0, false));
-        final var state = new FogState(List.of(), biomes, defaults);
+        final var state = new FogState(List.of(), biomes, defaults, Map.of("warm_ocean", 0.55F));
         biomes.clear();
         defaults.clear();
         final var buffer = Unpooled.buffer();
@@ -76,6 +76,8 @@ class FogStateTest {
             assertEquals(state, decoded);
             assertEquals(distance, decoded.biomes().get("minecraft:the_end").distances().get("air"));
             assertEquals(8, decoded.defaults().get("water").end(192));
+            assertEquals(Map.of("minecraft:warm_ocean", 0.55F), decoded.waterOpacity());
+            assertThrows(IllegalArgumentException.class, () -> new FogState(List.of(), Map.of(), Map.of(), Map.of("warm_ocean", 1.5F)));
             biomes.put("the_end", state.biomes().get("minecraft:the_end"));
             biomes.put("minecraft:the_end", state.biomes().get("minecraft:the_end"));
             assertThrows(IllegalArgumentException.class, () -> new FogState(List.of(), biomes, Map.of()));

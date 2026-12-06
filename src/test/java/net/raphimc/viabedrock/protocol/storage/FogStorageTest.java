@@ -141,6 +141,14 @@ class FogStorageTest {
         assertEquals(new FogState.Distance(0.92F, 1F, 0xABD2FF, true), state.defaults().get("air"));
     }
 
+    @Test
+    void vanillaWarmOceanPublishesItsLowerWaterOpacityAndUnsetBiomesKeepTheDefault() throws IOException, URISyntaxException {
+        final var opacity = new FogStorage(mock(UserConnection.class)).snapshot(vanillaResources()).waterOpacity();
+        assertEquals(0.55F, opacity.get("minecraft:warm_ocean"));
+        assertEquals(0.65F, opacity.get("minecraft:swampland"));
+        assertFalse(opacity.containsKey("minecraft:plains"));
+    }
+
     private static FogState.Distance command(final FogState state, final String medium) {
         assertEquals(1, state.layers().size());
         return state.layers().get(0).distances().get(medium);

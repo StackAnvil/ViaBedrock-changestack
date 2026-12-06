@@ -15,15 +15,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Atomic command and biome settings resolved against this connection's selected resource packs. */
-public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String, Distance> defaults) {
+/**
+ * Atomic command and biome settings resolved against this connection's selected resource packs. It also carries each
+ * biome's client {@code surface_opacity}, which native blends across biome borders like the water surface color.
+ */
+public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String, Distance> defaults, Map<String, Float> waterOpacity) {
 
     public static final String CHANNEL = "viabedrock:fog";
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
     public static final int MAX_LAYERS = 16;
     public static final int MAX_BIOMES = 1024;
     private static final int MAX_SETTINGS = 16;
-    public static final FogState EMPTY = new FogState(List.of(), Map.of(), Map.of());
+    public static final FogState EMPTY = new FogState(List.of(), Map.of(), Map.of(), Map.of());
     public static final Type<FogState> TYPE = new Type<>(FogState.class) {
         @Override
         public FogState read(final ByteBuf buffer) {
@@ -44,10 +47,17 @@ public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String
                 }
             }
             final Map<String, Distance> defaults = readDistances(buffer);
+            final int opacityCount = boundedCount(buffer, MAX_BIOMES);
+            final Map<String, Float> waterOpacity = new LinkedHashMap<>();
+            for (int i = 0; i < opacityCount; i++) {
+                if (waterOpacity.put(Types.STRING.read(buffer), buffer.readFloat()) != null) {
+                    throw new IllegalArgumentException("Duplicate water opacity biome");
+                }
+            }
             if (buffer.isReadable()) {
                 throw new IllegalArgumentException("Unexpected fog payload fields");
             }
-            return new FogState(layers, biomes, defaults);
+            return new FogState(layers, biomes, defaults, waterOpacity);
         }
 
         @Override
@@ -63,6 +73,11 @@ public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String
                 writeLayer(buffer, entry.getValue());
             }
             writeDistances(buffer, state.defaults);
+            Types.VAR_INT.writePrimitive(buffer, state.waterOpacity.size());
+            for (final Map.Entry<String, Float> entry : state.waterOpacity.entrySet()) {
+                Types.STRING.write(buffer, entry.getKey());
+                buffer.writeFloat(entry.getValue());
+            }
         }
 
         private static Layer readLayer(final ByteBuf buffer) {
@@ -135,6 +150,25 @@ public record FogState(List<Layer> layers, Map<String, Layer> biomes, Map<String
         }
         biomes = Map.copyOf(canonical);
         defaults = immutableDistances(defaults);
+        if (waterOpacity.size() > MAX_BIOMES) {
+            throw new IllegalArgumentException("Too many water opacity biomes");
+        }
+        final Map<String, Float> opacity = new LinkedHashMap<>();
+        for (final Map.Entry<String, Float> entry : waterOpacity.entrySet()) {
+            final float value = entry.getValue();
+            if (entry.getKey().isEmpty() || entry.getKey().length() > 256 || !(value >= 0 && value <= 1)) {
+                throw new IllegalArgumentException("Invalid water opacity");
+            }
+            if (opacity.put(Key.namespaced(entry.getKey()), value) != null) {
+                throw new IllegalArgumentException("Duplicate water opacity biome");
+            }
+        }
+        waterOpacity = Map.copyOf(opacity);
+    }
+
+    /** A state without per-biome water opacity, so every biome takes the native default. */
+    public FogState(final List<Layer> layers, final Map<String, Layer> biomes, final Map<String, Distance> defaults) {
+        this(layers, biomes, defaults, Map.of());
     }
 
     private static Map<String, Distance> immutableDistances(final Map<String, Distance> distances) {
