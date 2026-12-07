@@ -5,9 +5,11 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
+import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -23,6 +25,17 @@ final class GeyserBuiltInBlocks {
             "red_mushroom_block", "mushroom_stem", "test_block", "test_instance_block");
 
     private GeyserBuiltInBlocks() {
+    }
+
+    /**
+     * Returns the custom states that need a converted model on a carrier. A built-in block with a Java state uses that
+     * state, so a carrier model for it would only make the join wait for a block supplement pack that nothing uses.
+     */
+    static List<BedrockBlockState> needingVisuals(final List<BedrockBlockState> customStates, final Map<BlockState, Integer> javaStates) {
+        return customStates.stream().filter(state -> {
+            final BlockState javaState = javaState(state);
+            return javaState == null || !javaStates.containsKey(javaState);
+        }).toList();
     }
 
     /** Returns the Java state for a Geyser built-in block, or null for any other block. */

@@ -169,7 +169,7 @@ public class BlockStateRewriter implements StorableObject {
         }
         if (resourcePackStorage.isLoadedOnJavaClient()) {
             final CustomBlockVisualCache.Snapshot compiled = CustomBlockVisualCache.load(resourcePackStorage, blockProperties,
-                    () -> this.compileCustomBlockVisuals(resourcePackStorage, customBlockStates));
+                    () -> this.compileCustomBlockVisuals(resourcePackStorage, GeyserBuiltInBlocks.needingVisuals(customBlockStates, javaBlockStates)));
             resourcePackStorage.setCustomBlockVisuals(compiled.visuals());
             resourcePackStorage.setCustomBlockStateMappings(compiled.mappings());
             for (final BedrockBlockState state : customBlockStates) {

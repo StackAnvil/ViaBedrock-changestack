@@ -43,7 +43,7 @@ import java.util.function.Supplier;
 public final class CustomBlockVisualCache {
 
     // Advance when compilation, physical/material semantics or carrier assignment changes.
-    private static final int FORMAT = 3;
+    private static final int FORMAT = 4;
     private static final int MAX_ENTRY_BYTES = 32 << 20;
     private static final Gson GSON = new Gson();
     private static final Store SHARED = new Store(32L << 20, 128L << 20, 8);

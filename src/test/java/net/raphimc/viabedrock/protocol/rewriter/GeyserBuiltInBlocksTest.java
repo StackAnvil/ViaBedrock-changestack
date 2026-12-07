@@ -5,9 +5,12 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
+import com.viaversion.nbt.tag.CompoundTag;
+import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,9 +30,27 @@ class GeyserBuiltInBlocksTest {
     }
 
     @Test
+    void compilesCarrierModelsOnlyForBlocksMissingTheirJavaState() {
+        final BedrockBlockState obsidian = state("geyser_custom:obsidian");
+        final BedrockBlockState testInstance = state("geyser_custom:test_instance_block");
+        final BedrockBlockState ruby = state("geyser_custom:ruby_ore");
+        // A Java mapping without test_instance_block keeps that block on a carrier.
+        final Map<BlockState, Integer> javaStates = Map.of(BlockState.fromString("minecraft:obsidian"), 1);
+        assertEquals(List.of(testInstance, ruby), GeyserBuiltInBlocks.needingVisuals(List.of(obsidian, testInstance, ruby), javaStates));
+        assertEquals(List.of(), GeyserBuiltInBlocks.needingVisuals(List.of(obsidian), javaStates));
+    }
+
+    @Test
     void leavesServerDefinedCustomBlocksToThePackPipeline() {
         assertNull(GeyserBuiltInBlocks.javaState(BlockState.fromString("geyser_custom:ruby_ore")));
         assertNull(GeyserBuiltInBlocks.javaState(BlockState.fromString("server:obsidian")));
+    }
+
+    private static BedrockBlockState state(final String name) {
+        final CompoundTag tag = new CompoundTag();
+        tag.putString("name", name);
+        tag.put("states", new CompoundTag());
+        return BedrockBlockState.fromNbt(tag);
     }
 
 }
