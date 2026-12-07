@@ -21,7 +21,7 @@ import net.raphimc.viabedrock.api.resourcepack.http.ResourcePackHttpServer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ResourcePackAction;
-import net.raphimc.viabedrock.protocol.storage.JavaResourcePackRequest;
+import net.raphimc.viabedrock.protocol.storage.JavaResourcePackGate;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -29,7 +29,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -82,56 +81,36 @@ class JavaResourcePackLifecycleTest {
         assertEquals(id, request.get(Types.UUID, 0));
         assertEquals("http://localhost/packs?token=" + token, request.get(Types.STRING, 0));
         assertEquals("exact-zip-hash", request.get(Types.STRING, 1));
-        verify(user).put(new JavaResourcePackRequest(id));
     }
 
     @Test
-    void retiredPackRepliesCannotFinishTheDestinationNegotiation() throws Exception {
+    void javaReportsReleaseTheJoinOnceAndNeverReachTheServer() throws Exception {
         final UserConnection user = mock(UserConnection.class);
-        final UUID current = UUID.randomUUID();
-        when(user.get(JavaResourcePackRequest.class)).thenReturn(new JavaResourcePackRequest(current));
+        final UUID base = UUID.randomUUID();
+        final List<Boolean> joined = new ArrayList<>();
+        final JavaResourcePackGate gate = new JavaResourcePackGate((loaded, blocks) -> joined.add(loaded));
+        gate.expect(base, null);
+        when(user.get(JavaResourcePackGate.class)).thenReturn(gate);
         final var protocol = new ResponseProtocol();
-        for (final UUID id : List.of(UUID.randomUUID(), current)) {
-            for (final ResourcePackAction action : List.of(ResourcePackAction.DISCARDED, ResourcePackAction.SUCCESSFULLY_LOADED)) {
-                final var input = Unpooled.buffer();
-                try {
-                    Types.UUID.write(input, id);
-                    Types.VAR_INT.write(input, action.ordinal());
-                    final var wrapper = new PacketWrapperImpl(ServerboundConfigurationPackets1_21_9.RESOURCE_PACK, input, user);
-                    protocol.response.handle(wrapper);
-                    assertEquals(!id.equals(current) || action == ResourcePackAction.DISCARDED, wrapper.isCancelled());
-                    assertFalse(input.isReadable());
-                } finally {
-                    input.release();
-                }
-            }
-        }
-    }
-
-    @Test
-    void aRepeatedLoadReportFinishesTheStackOnlyOnce() throws Exception {
-        final UserConnection user = mock(UserConnection.class);
-        final UUID id = UUID.randomUUID();
-        final var stored = new AtomicReference<>(new JavaResourcePackRequest(id));
-        when(user.get(JavaResourcePackRequest.class)).thenAnswer(ignored -> stored.get());
-        when(user.remove(JavaResourcePackRequest.class)).thenAnswer(ignored -> stored.getAndSet(null));
-        final var protocol = new ResponseProtocol();
-        final List<Boolean> cancelled = new ArrayList<>();
-        for (final ResourcePackAction action : List.of(ResourcePackAction.ACCEPTED, ResourcePackAction.DOWNLOADED,
-                ResourcePackAction.SUCCESSFULLY_LOADED, ResourcePackAction.SUCCESSFULLY_LOADED)) {
+        // A previous server's pack, then the base, reported again by a later reload.
+        final List<Map.Entry<UUID, ResourcePackAction>> reports = List.of(Map.entry(UUID.randomUUID(), ResourcePackAction.DISCARDED),
+                Map.entry(base, ResourcePackAction.ACCEPTED), Map.entry(base, ResourcePackAction.DOWNLOADED),
+                Map.entry(base, ResourcePackAction.SUCCESSFULLY_LOADED), Map.entry(base, ResourcePackAction.SUCCESSFULLY_LOADED));
+        for (final Map.Entry<UUID, ResourcePackAction> report : reports) {
             final var input = Unpooled.buffer();
             try {
-                Types.UUID.write(input, id);
-                Types.VAR_INT.write(input, action.ordinal());
+                Types.UUID.write(input, report.getKey());
+                Types.VAR_INT.write(input, report.getValue().ordinal());
                 final var wrapper = new PacketWrapperImpl(ServerboundConfigurationPackets1_21_9.RESOURCE_PACK, input, user);
                 protocol.response.handle(wrapper);
-                cancelled.add(wrapper.isCancelled());
+                // Minehut disconnected with "Illegal duplicate resource pack response" when a second report reached it.
+                assertTrue(wrapper.isCancelled());
+                assertFalse(input.isReadable());
             } finally {
                 input.release();
             }
         }
-        // Minehut disconnected with "Illegal duplicate resource pack response" when both reports reached it.
-        assertEquals(List.of(true, true, false, true), cancelled);
+        assertEquals(List.of(true), joined);
     }
 
     private static final class ResponseProtocol extends BedrockProtocol {

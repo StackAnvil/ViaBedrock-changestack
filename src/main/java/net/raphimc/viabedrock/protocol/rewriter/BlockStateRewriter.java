@@ -167,7 +167,7 @@ public class BlockStateRewriter implements StorableObject {
                 }
             }
         }
-        if (resourcePackStorage.isLoadedOnJavaClient()) {
+        if (resourcePackStorage.isOfferedToJavaClient()) {
             final CustomBlockVisualCache.Snapshot compiled = CustomBlockVisualCache.load(resourcePackStorage, blockProperties,
                     () -> this.compileCustomBlockVisuals(resourcePackStorage, GeyserBuiltInBlocks.needingVisuals(customBlockStates, javaBlockStates)));
             resourcePackStorage.setCustomBlockVisuals(compiled.visuals());

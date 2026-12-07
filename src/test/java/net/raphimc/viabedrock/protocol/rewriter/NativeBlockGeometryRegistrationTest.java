@@ -64,7 +64,7 @@ class NativeBlockGeometryRegistrationTest {
             via.when(ViaBedrock::getPlatform).thenReturn(platform);
             for (final boolean accepted : new boolean[]{false, true}) {
                 final var storage = mock(ResourcePackStorage.class);
-                when(storage.isLoadedOnJavaClient()).thenReturn(accepted);
+                when(storage.isOfferedToJavaClient()).thenReturn(accepted);
                 when(storage.getBlocks()).thenReturn(mock(BlockDefinitions.class));
                 final var rewriter = new BlockStateRewriter(new BlockProperties[]{definition("probe:shape", "probe:no_match"),
                         definition("probe:slab", "slab_block")}, true, storage);

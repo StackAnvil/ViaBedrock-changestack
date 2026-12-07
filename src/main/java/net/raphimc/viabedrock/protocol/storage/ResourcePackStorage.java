@@ -44,12 +44,12 @@ public class ResourcePackStorage implements StorableObject {
     private final Set<ResourcePack> packStackTopToBottom = Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75F, false));
     private final Set<ResourcePack> serverPacks = new HashSet<>();
 
+    private boolean offeredToJavaClient;
     private boolean loadedOnJavaClient;
     private volatile String uiContextToken;
     private volatile int uiContextGeneration;
     private volatile Map<Integer, CustomBlockVisual> customBlockVisuals = Map.of();
     private volatile Map<String, Integer> customBlockStateMappings = Map.of();
-    private UUID customBlockPackId;
     private final Map<String, Object> converterData = new ConcurrentHashMap<>();
 
     private final TextDefinitions texts;
@@ -185,20 +185,24 @@ public class ResourcePackStorage implements StorableObject {
         return this.packStackTopToBottom;
     }
 
+    /**
+     * Whether the converted stack goes to the Java client. START_GAME reads this before Java applies the pack, because
+     * the pack waits for the block supplement that START_GAME defines.
+     */
+    public boolean isOfferedToJavaClient() {
+        return this.offeredToJavaClient;
+    }
+
+    public void offerToJavaClient() {
+        this.offeredToJavaClient = true;
+    }
+
     public boolean isLoadedOnJavaClient() {
         return this.loadedOnJavaClient;
     }
 
     public Map<Integer, CustomBlockVisual> getCustomBlockVisuals() {
         return this.customBlockVisuals;
-    }
-
-    public UUID getCustomBlockPackId() {
-        return this.customBlockPackId;
-    }
-
-    public void setCustomBlockPackId(final UUID id) {
-        this.customBlockPackId = id;
     }
 
     public void setCustomBlockVisuals(final Map<Integer, CustomBlockVisual> visuals) {

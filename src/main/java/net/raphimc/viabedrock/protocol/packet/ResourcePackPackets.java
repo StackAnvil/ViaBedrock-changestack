@@ -45,12 +45,12 @@ import net.raphimc.viabedrock.protocol.model.Experiment;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
-import net.raphimc.viabedrock.protocol.storage.JavaResourcePackRequest;
+import net.raphimc.viabedrock.protocol.storage.JavaResourcePackBatch;
+import net.raphimc.viabedrock.protocol.storage.JavaResourcePackGate;
 import net.raphimc.viabedrock.protocol.storage.NativeResourcePublication;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackDownloadTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackLoadStateTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import net.raphimc.viabedrock.protocol.storage.CustomBlockPackStorage;
 import net.raphimc.viabedrock.protocol.storage.WorldPacketBuffer;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
@@ -241,51 +241,23 @@ public final class ResourcePackPackets {
         });
 
         protocol.registerServerboundTransition(ServerboundConfigurationPackets1_21_9.RESOURCE_PACK, ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, wrapper -> {
+            // The server already received the stack response when the stack was converted. Java's reports only
+            // release the join, and a later reload can report the same packs again.
+            wrapper.cancel();
             final UUID id = wrapper.read(Types.UUID); // id
             final ResourcePackAction action = ResourcePackAction.values()[wrapper.read(Types.VAR_INT)]; // action
-            final JavaResourcePackRequest request = wrapper.user().get(JavaResourcePackRequest.class);
-            if (request == null || !id.equals(request.id()) || action == ResourcePackAction.DISCARDED) {
-                // Removing a previous server's pack must not complete this server's negotiation.
-                wrapper.cancel();
+            final JavaResourcePackGate gate = wrapper.user().get(JavaResourcePackGate.class);
+            if (gate == null) {
                 return;
-            }
-            final CustomBlockPackStorage customBlocks = wrapper.user().get(CustomBlockPackStorage.class);
-            if (customBlocks != null) {
-                wrapper.cancel();
-                switch (action) {
-                    case SUCCESSFULLY_LOADED -> customBlocks.complete(id, true);
-                    case FAILED_DOWNLOAD, FAILED_RELOAD, DECLINED, INVALID_URL -> customBlocks.complete(id, false);
-                    case ACCEPTED, DOWNLOADED -> { }
-                    default -> throw new IllegalStateException("Unhandled ResourcePackAction: " + action);
-                }
-                return;
-            }
-            final ResourcePackStorage packStorage = wrapper.user().get(ResourcePackStorage.class);
-            if (packStorage != null && id.equals(packStorage.getCustomBlockPackId())) {
-                wrapper.cancel();
-                return;
-            }
-            if (action != ResourcePackAction.ACCEPTED && action != ResourcePackAction.DOWNLOADED) {
-                // Native answers the pack stack once. A Java reload can report the same pack again, for example when
-                // a later pack joins the stack, and the server disconnects on a duplicate stack response.
-                wrapper.user().remove(JavaResourcePackRequest.class);
             }
             switch (action) {
-                case SUCCESSFULLY_LOADED -> {
-                    final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
-                    if (resourcePackStorage != null) {
-                        resourcePackStorage.setLoadedOnJavaClient();
+                case SUCCESSFULLY_LOADED -> gate.complete(id, true);
+                case FAILED_DOWNLOAD, FAILED_RELOAD, DECLINED, INVALID_URL, DISCARDED -> {
+                    if (gate.complete(id, false)) {
+                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Java did not load the converted resource pack: " + action);
                     }
-                    ResourcePackClientResponse.write(wrapper, ResourcePackResponse.ResourcePackStackFinished);
                 }
-                case FAILED_DOWNLOAD, FAILED_RELOAD -> {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Client resource pack download/load failed");
-                    ResourcePackClientResponse.write(wrapper, ResourcePackResponse.ResourcePackStackFinished);
-                }
-                case DECLINED, INVALID_URL -> {
-                    ResourcePackClientResponse.write(wrapper, ResourcePackResponse.ResourcePackStackFinished);
-                }
-                case ACCEPTED, DOWNLOADED -> wrapper.cancel();
+                case ACCEPTED, DOWNLOADED -> { }
                 default -> throw new IllegalStateException("Unhandled ResourcePackAction: " + action);
             }
         });
@@ -369,9 +341,14 @@ public final class ResourcePackPackets {
                                     try {
                                         final UUID httpToken = UUID.randomUUID();
                                         ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
-                                        sendJavaResourcePack(user, pack, httpToken, true);
+                                        // The block supplement needs START_GAME, which the server sends only after the
+                                        // stack response. Answer now and push the base with the supplement and the
+                                        // native payload, so Java reloads its resources once.
+                                        storage.offerToJavaClient();
+                                        user.put(new JavaResourcePackBatch(storage, new JavaResourcePackBatch.Push(pack, httpToken)));
                                         user.put(new NativeResourcePublication(storage));
                                         publishNativePayload(user);
+                                        sendStackFinished(user);
                                     } catch (final Throwable publicationError) {
                                         BedrockProtocol.kickForIllegalState(user, "Failed to advertise the server resource packs.", publicationError);
                                     }
@@ -441,22 +418,32 @@ public final class ResourcePackPackets {
         response.scheduleSendToServer(BedrockProtocol.class);
     }
 
-    /** A non-null held buffer keeps its packets ahead of world packets that arrive while Java loads the blocks. */
-    public static void loadCustomBlocks(final UserConnection user, final WorldPacketBuffer held, final Consumer<Boolean> joined) {
+    /**
+     * Pushes the converted packs after START_GAME and keeps Java in configuration until it applied them. A non-null held
+     * buffer keeps its packets ahead of world packets that arrive while Java loads the packs. The callback receives
+     * whether the custom block models loaded.
+     */
+    public static void loadJavaResourcePacks(final UserConnection user, final WorldPacketBuffer held, final Consumer<Boolean> joined) {
+        final ResourcePackStorage storage = user.get(ResourcePackStorage.class);
+        final JavaResourcePackBatch batch = user.get(JavaResourcePackBatch.class);
         final WorldPacketBuffer buffered = held != null ? held : new WorldPacketBuffer();
-        final CustomBlockPackStorage gate = new CustomBlockPackStorage(loaded -> {
-            user.remove(CustomBlockPackStorage.class);
+        final JavaResourcePackGate gate = new JavaResourcePackGate((baseLoaded, blocksLoaded) -> {
+            user.remove(JavaResourcePackGate.class);
             user.remove(WorldPacketBuffer.class);
-            joined.accept(loaded);
+            if (baseLoaded) {
+                storage.setLoadedOnJavaClient();
+            }
+            joined.accept(blocksLoaded);
             buffered.drain(user);
         });
         user.put(gate);
         user.put(buffered);
-        final ResourcePackStorage storage = user.get(ResourcePackStorage.class);
-        ViaBedrock.getResourcePackServer().prepare(storage).whenComplete((pack, error) -> {
+        final CompletableFuture<ConvertedResourcePackCache.Pack> supplement = storage.getCustomBlockVisuals().isEmpty()
+                ? CompletableFuture.completedFuture(null) : ViaBedrock.getResourcePackServer().prepare(storage);
+        supplement.whenComplete((pack, error) -> {
             user.getChannel().eventLoop().execute(() -> {
                 // A supplement or failure must belong to the base stack that is still accepted.
-                if (!user.getChannel().isActive() || user.get(CustomBlockPackStorage.class) != gate
+                if (!user.getChannel().isActive() || user.get(JavaResourcePackGate.class) != gate
                         || user.get(ResourcePackStorage.class) != storage) {
                     return;
                 }
@@ -464,16 +451,37 @@ public final class ResourcePackPackets {
                     BedrockProtocol.kickForIllegalState(user, "Failed to prepare custom block models.", error);
                     return;
                 }
-                gate.expect(pack.id());
-                storage.setCustomBlockPackId(pack.id());
-                final UUID token = UUID.randomUUID();
-                ViaBedrock.getResourcePackServer().addConnection(token, user, pack);
-                sendJavaResourcePack(user, pack, token, false);
+                JavaResourcePackBatch.Push push = null;
+                if (pack != null) {
+                    push = new JavaResourcePackBatch.Push(pack, UUID.randomUUID());
+                    ViaBedrock.getResourcePackServer().addConnection(push.token(), user, pack);
+                }
+                gate.expect(batch.base().pack().id(), pack != null ? pack.id() : null);
+                batch.setSupplement(push);
+                publishJavaResourcePacks(user, batch);
             });
         });
         if (held != null) {
             // Pre-play packets resume now, as they would have without off-thread block preparation.
             held.release(user);
+        }
+    }
+
+    /** Pushes the batch once START_GAME and the native payload are ready. Java downloads them together and reloads once. */
+    private static void publishJavaResourcePacks(final UserConnection user, final JavaResourcePackBatch batch) {
+        final JavaResourcePackBatch.Packs packs = batch.takeReady();
+        if (packs == null) {
+            return;
+        }
+        user.remove(JavaResourcePackBatch.class);
+        sendJavaResourcePack(user, packs.base().pack(), packs.base().token(), true);
+        if (packs.supplement() != null) {
+            sendJavaResourcePack(user, packs.supplement().pack(), packs.supplement().token(), false);
+        }
+        if (packs.nativePayload() != null) {
+            final PacketWrapper resourcePack = PacketWrapper.create(ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH, user);
+            writeNativePayloadPush(resourcePack, packs.nativePayload().pack(), packs.nativePayload().token());
+            resourcePack.scheduleSend(BedrockProtocol.class);
         }
     }
 
@@ -513,6 +521,10 @@ public final class ResourcePackPackets {
             return;
         }
         final ResourcePackStorage storage = publication.storage();
+        final JavaResourcePackBatch batch = user.get(JavaResourcePackBatch.class);
+        if (batch != null && batch.storage() == storage) {
+            batch.expectNativePayload();
+        }
         ViaBedrock.getResourcePackServer().prepareNativePayload(storage)
                 // The payload pack indexes the native sources, so it identifies the frontend UI program off the event loop.
                 .thenCompose(pack -> ViaBedrock.getResourcePackServer().prepareResources(() -> {
@@ -527,16 +539,31 @@ public final class ResourcePackPackets {
         if (!user.getChannel().isActive() || user.get(NativeResourcePublication.class) != publication) {
             return;
         }
+        final JavaResourcePackBatch batch = user.get(JavaResourcePackBatch.class);
+        final boolean batched = batch != null && batch.storage() == publication.storage();
         if (error != null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to prepare the native resource payload", error);
+            if (batched && batch.addNativePayload(null)) {
+                publishJavaResourcePacks(user, batch);
+            }
             return;
         }
         final UUID httpToken = UUID.randomUUID();
         ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
+        if (batched && batch.addNativePayload(new JavaResourcePackBatch.Push(pack, httpToken))) {
+            publishJavaResourcePacks(user, batch);
+            return;
+        }
+        // A payload that arrives after the batch costs Java a second reload.
         // Java decodes play IDs as soon as it receives FINISH_CONFIGURATION, before it acknowledges the switch.
         // Follow the state of the clientbound stream and write now, so no state change can come in between.
         final PacketWrapper resourcePack = PacketWrapper.create(user.getProtocolInfo().getServerState() == State.PLAY
                 ? ClientboundPackets26_3.RESOURCE_PACK_PUSH : ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH, user);
+        writeNativePayloadPush(resourcePack, pack, httpToken);
+        resourcePack.send(BedrockProtocol.class);
+    }
+
+    private static void writeNativePayloadPush(final PacketWrapper resourcePack, final ConvertedResourcePackCache.Pack pack, final UUID httpToken) {
         resourcePack.write(Types.UUID, pack.id()); // id
         resourcePack.write(Types.STRING, ViaBedrock.getResourcePackServer().getUrl() + "?token=" + httpToken); // url
         resourcePack.write(Types.STRING, pack.sha1()); // hash
@@ -546,12 +573,10 @@ public final class ResourcePackPackets {
                 "\n§aThis pack holds the server's original Bedrock resources for native Bedrock rendering. "
                     + "If you decline, Bedrock screens, models, and sounds fall back to the Java conversion.")
         ); // prompt
-        resourcePack.send(BedrockProtocol.class);
     }
 
     private static void sendJavaResourcePack(final UserConnection user, final ConvertedResourcePackCache.Pack pack, final UUID httpToken,
                                             final boolean replaceStack) {
-        user.put(new JavaResourcePackRequest(pack.id()));
         if (replaceStack) {
             // A destination base replaces every pack from the previous server, including its block supplement.
             final PacketWrapper remove = PacketWrapper.create(ClientboundConfigurationPackets26_3.RESOURCE_PACK_POP, user);

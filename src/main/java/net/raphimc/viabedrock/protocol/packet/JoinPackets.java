@@ -380,7 +380,7 @@ public final class JoinPackets {
                 final ResourcePackStorage acceptedResources = resourcePackStorage;
                 final String brand = "Bedrock" + (!serverEngine.isEmpty() ? " @" + serverEngine : "") + " v: " + vanillaVersion;
                 final Supplier<BlockStateRewriter> blockStates = () -> new BlockStateRewriter(blockProperties, hashedRuntimeBlockIds, acceptedResources);
-                if (ViaBedrock.getResourcePackServer() == null || !acceptedResources.isLoadedOnJavaClient()) {
+                if (ViaBedrock.getResourcePackServer() == null || !acceptedResources.isOfferedToJavaClient()) {
                     continueStartGame(user, blockStates.get(), dimension, clientPlayer, brand, enabledFeatures, null);
                     return;
                 }
@@ -527,10 +527,9 @@ public final class JoinPackets {
             updateEnabledFeatures.send(BedrockProtocol.class);
         }
 
-        final ResourcePackStorage resourcePackStorage = user.get(ResourcePackStorage.class);
-        if (!resourcePackStorage.getCustomBlockVisuals().isEmpty()) {
-            ResourcePackPackets.loadCustomBlocks(user, held, loaded -> {
-                if (!loaded) {
+        if (user.has(JavaResourcePackBatch.class)) {
+            ResourcePackPackets.loadJavaResourcePacks(user, held, blocksLoaded -> {
+                if (!blocksLoaded) {
                     user.get(BlockStateRewriter.class).disableCustomBlocks(user.get(ResourcePackStorage.class));
                 }
                 finishJoin(user);
