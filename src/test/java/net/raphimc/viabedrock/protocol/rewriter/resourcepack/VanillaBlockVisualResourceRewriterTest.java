@@ -295,6 +295,37 @@ final class VanillaBlockVisualResourceRewriterTest {
     }
 
     @Test
+    void composterAndDragonEggIconsDrawTheNativeTessellatorMeshes() {
+        final var output = convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))), List.of(
+                "minecraft:composter", "minecraft:dragon_egg"));
+        assertEquals("minecraft:block/composter", output.getJson("assets/minecraft/items/composter.json")
+                .getAsJsonObject("model").getAsJsonObject("fallback").get("model").getAsString());
+
+        final var composter = output.getJson("assets/viabedrock/models/item/native/shape/composter.json").getAsJsonArray("elements");
+        // A full cube whose see-through top shows the walls' inner faces and the bottom texture 2 units up.
+        final var cube = composter.get(0).getAsJsonObject();
+        assertEquals(List.of(16F, 16F, 16F), floats(cube.getAsJsonArray("to")));
+        assertEquals("#top", cube.getAsJsonObject("faces").getAsJsonObject("up").get("texture").getAsString());
+        // Native leaves the inner faces unshaded, like the top.
+        final var innerWall = composter.get(1).getAsJsonObject();
+        assertEquals(List.of("south"), new ArrayList<>(innerWall.getAsJsonObject("faces").keySet()));
+        assertEquals("up", innerWall.get("shade_direction_override").getAsString());
+        assertFalse(cube.has("shade_direction_override"));
+        final var floor = composter.get(5).getAsJsonObject();
+        assertEquals(List.of(14F, 2F, 14F), floats(floor.getAsJsonArray("to")));
+        assertEquals("#bottom", floor.getAsJsonObject("faces").getAsJsonObject("up").get("texture").getAsString());
+
+        final var egg = output.getJson("assets/viabedrock/models/item/native/shape/dragon_egg.json");
+        assertEquals(List.of(0F, 0F, 0F), floats(egg.getAsJsonObject("display").getAsJsonObject("gui").getAsJsonArray("translation")));
+        final var layers = egg.getAsJsonArray("elements");
+        assertEquals(8, layers.size());
+        // The top layer samples texture row 0 at its position, where Java's model samples row 15.
+        assertEquals(List.of(6F, 0F, 10F, 1F), floats(layers.get(0).getAsJsonObject().getAsJsonObject("faces")
+                .getAsJsonObject("south").getAsJsonArray("uv")));
+        assertEquals(List.of(3F, 0F, 3F), floats(layers.get(7).getAsJsonObject().getAsJsonArray("from")));
+    }
+
+    @Test
     void wallIconsDrawTheNativeTwoPostSection() {
         final var output = convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))), List.of("minecraft:cobblestone_wall"));
         final var wall = output.getJson("assets/viabedrock/models/item/native/shape/cobblestone_wall.json");

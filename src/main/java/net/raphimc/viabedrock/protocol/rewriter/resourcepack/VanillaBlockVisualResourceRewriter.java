@@ -133,6 +133,8 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
      *   <li>fences: two posts and two bars 2 units thick at heights 5 and 13, reaching 2 units past the posts (oak 86.2% and 87.4%; Java 62.7% and 62.2%)</li>
      *   <li>walls: a section 24 units long and 8 deep, two posts and a lower arm (see {@link #wallElements()})</li>
      *   <li>full blocks that show other faces in the native view (see {@link #nativeCube(String)})</li>
+     *   <li>the composter and dragon egg, whose native shape tessellators differ from Java's models (see
+     *   {@link #composterElements()} and {@link #dragonEggElements()})</li>
      *   <li>blocks with a dedicated native shape that Java's block model already matches (see {@link #nativeViewShape(String)})</li>
      * </ul>
      */
@@ -167,6 +169,12 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
             } else if (nativeCube(name) != null) {
                 javaModel = "minecraft:block/" + block;
                 model = cubeModel(javaModel, nativeCube(name));
+            } else if (name.equals("composter")) {
+                javaModel = "minecraft:block/composter";
+                model = unshiftedModel(javaModel, composterElements());
+            } else if (name.equals("dragon_egg")) {
+                javaModel = "minecraft:block/dragon_egg";
+                model = unshiftedModel(javaModel, dragonEggElements());
             } else if (nativeViewShape(name) != null) {
                 javaModel = "minecraft:block/" + nativeViewShape(name);
                 model = unshiftedModel(javaModel, null);
@@ -362,13 +370,13 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
      * 2608x1488 slot captures match Java's block model in the native view, rotation 30/45/0 and scale 0.625, at the
      * height of a full block icon. Java's own GUI view shows the opposite corner, which puts other textures on the
      * visible faces. With the add-on's block face shades, cells within 8 levels: stonecutter 84.2%, grindstone 90.4%,
-     * composter 79.2%, sculk sensor 83.8%, anvils 93.7 to 95.2%, scaffolding 73.6%, azaleas 89.5 and 89.9%. The lectern,
+     * sculk sensor 83.8%, anvils 93.7 to 95.2%, scaffolding 73.6%, azaleas 89.5 and 89.9%. The lectern,
      * end portal frame and calibrated sculk sensor keep Java's view, which shows their front or input side where native
      * does.
      */
     static String nativeViewShape(final String name) {
         return switch (name) {
-            case "stonecutter", "grindstone", "composter", "anvil", "chipped_anvil", "damaged_anvil", "azalea",
+            case "stonecutter", "grindstone", "anvil", "chipped_anvil", "damaged_anvil", "azalea",
                  "flowering_azalea" -> name;
             case "sculk_sensor" -> "sculk_sensor_inactive";
             case "scaffolding" -> "scaffolding_stable";
@@ -420,6 +428,55 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
         elements.add(positionalBox(0, 0, 0, 16, 8, 16, "#bottom", "#top", "#side"));
         elements.add(positionalBox(0, 8, 0, 16, 16, 8, "#bottom", "#top", "#side"));
         return elements;
+    }
+
+    /**
+     * The native composter shape (1.26.60.5 shape 118, tessellator {@code 0x146871b60}): a full cube with the top, side
+     * and bottom textures, whose transparent top shows the inner faces of the four 2 unit walls and, for an empty
+     * composter, the bottom texture 2 units up. Java's model builds the walls and floor from separate boxes instead.
+     * Native draws the inner faces with single-face calls that apply no face shade, and paired 2608 x 1488 captures show
+     * them at the brightness of the top, so they take the up shade.
+     */
+    private static JsonArray composterElements() {
+        final JsonArray elements = new JsonArray();
+        elements.add(positionalBox(0, 0, 0, 16, 16, 16, "#bottom", "#top", "#side"));
+        elements.add(upShaded(positionalFace(0, 0, 0, 16, 16, 2, "south", "#side")));
+        elements.add(upShaded(positionalFace(14, 0, 0, 16, 16, 16, "west", "#side")));
+        elements.add(upShaded(positionalFace(0, 0, 14, 16, 16, 16, "north", "#side")));
+        elements.add(upShaded(positionalFace(0, 0, 0, 2, 16, 16, "east", "#side")));
+        elements.add(positionalFace(2, 0, 2, 14, 2, 14, "up", "#bottom"));
+        return elements;
+    }
+
+    /**
+     * The native dragon egg shape (1.26.60.5 shape 44, tessellator {@code 0x1468cb360}): Java's eight layers, but every
+     * face samples the texture at its position in the block, so the top layer shows texture row 0 where Java's model
+     * shows row 15.
+     */
+    private static JsonArray dragonEggElements() {
+        final JsonArray elements = new JsonArray();
+        final int[][] layers = {{6, 15, 10, 16}, {5, 14, 11, 15}, {5, 13, 11, 14}, {3, 11, 13, 13}, {2, 8, 14, 11}, {1, 3, 15, 8},
+            {2, 1, 14, 3}, {3, 0, 13, 1}};
+        for (final int[] layer : layers) {
+            elements.add(positionalBox(layer[0], layer[1], layer[0], layer[2], layer[3], layer[2], "#all", "#all", "#all"));
+        }
+        return elements;
+    }
+
+    /** One face of {@link #positionalBox}. */
+    private static JsonObject positionalFace(final float x0, final float y0, final float z0, final float x1, final float y1,
+                                             final float z1, final String face, final String texture) {
+        final JsonObject box = positionalBox(x0, y0, z0, x1, y1, z1, texture, texture, texture);
+        final JsonObject faces = new JsonObject();
+        faces.add(face, box.getAsJsonObject("faces").get(face));
+        box.add("faces", faces);
+        return box;
+    }
+
+    /** Gives an element the shade of an up face, as Java's {@code shade_direction_override}. */
+    private static JsonObject upShaded(final JsonObject element) {
+        element.addProperty("shade_direction_override", "up");
+        return element;
     }
 
     private static JsonArray trapdoorElements() {
