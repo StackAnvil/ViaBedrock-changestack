@@ -234,8 +234,9 @@ public final class DataDrivenScreenUi {
                 case "Context.List" -> {
                     final String list = this.path(attribs.get("data"), context);
                     final Reference reference = reference(list);
-                    if (reference != null && this.values.get(reference.dataStore(), reference.property(),
-                            reference.path()) instanceof List<?> entries) {
+                    final List<?> entries = reference == null ? null
+                            : entries(this.values.get(reference.dataStore(), reference.property(), reference.path()));
+                    if (entries != null) {
                         for (int index = 0; index < entries.size(); index++) {
                             this.children(children, list + "[" + index + "]", depth);
                         }
@@ -292,7 +293,8 @@ public final class DataDrivenScreenUi {
                 }
                 case "Form.Dropdown" -> {
                     final List<Option> options = new ArrayList<>();
-                    if (this.value(attribs, "options", context) instanceof List<?> entries) {
+                    final List<?> entries = entries(this.value(attribs, "options", context));
+                    if (entries != null) {
                         for (int index = 0; index < entries.size(); index++) {
                             if (entries.get(index) instanceof Map<?, ?> option) {
                                 options.add(new Option(this.text.apply(option.get("label") instanceof String label ? label : ""),
@@ -412,6 +414,25 @@ public final class DataDrivenScreenUi {
                 operation = parts[--end];
             }
             return new Reference(parts[0], parts[1], String.join(".", List.of(parts).subList(2, end)), operation);
+        }
+
+        /**
+         * A list value. Script API arrays reach the data store as maps keyed by index plus a numeric {@code length},
+         * which OreUI reads as array-like objects, so their entries come in index order whatever the map order.
+         */
+        private static List<?> entries(final Object value) {
+            if (value instanceof List<?> list) {
+                return list;
+            }
+            if (value instanceof Map<?, ?> map && map.get("length") instanceof Number length) {
+                final int size = (int) Math.clamp(length.doubleValue(), 0, MAX_ELEMENTS);
+                final List<Object> entries = new ArrayList<>(size);
+                for (int index = 0; index < size; index++) {
+                    entries.add(map.get(Integer.toString(index)));
+                }
+                return entries;
+            }
+            return null;
         }
 
         private static boolean truth(final Object value) {

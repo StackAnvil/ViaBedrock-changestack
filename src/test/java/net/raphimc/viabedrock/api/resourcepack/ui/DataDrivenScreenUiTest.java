@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
@@ -55,6 +56,33 @@ class DataDrivenScreenUiTest {
                         "layout[3].layout[0].onClick"), false, false, "textures/ui/left", "pack", true),
                 new DataDrivenScreenUi.Image("textures/ui/banner", "pack", 0.5, "", new DataDrivenScreenUi.Binding("minecraft",
                         "custom_form_data_7", "layout[4].image_onClick"), true)), controls);
+    }
+
+    @Test
+    void showsScriptArraysThatArriveAsIndexKeyedMapsInIndexOrder() {
+        // BDS 1.26.66 sends @minecraft/server-ui arrays as maps keyed by index with a length, in hash order.
+        final Map<String, Object> items = new LinkedHashMap<>();
+        items.put("1", Map.of("label", "Easy", "value", 1D));
+        items.put("0", Map.of("label", "Peaceful", "value", 0D));
+        items.put("length", 2L);
+        final Map<String, Object> layout = new LinkedHashMap<>();
+        layout.put("1", Map.of("visible", true, "dropdown_visible", true, "label", "Difficulty", "value", 1D, "items", items));
+        layout.put("0", Map.of("visible", true, "label_visible", true, "text", "Body"));
+        layout.put("length", 2L);
+        final DataDrivenUiStorage values = new DataDrivenUiStorage();
+        values.apply(new DataStoreAction.Change("minecraft", "custom_form_data_9", 1, Map.of(
+                "title", "Game Settings", "layout", layout)));
+
+        final var controls = DataDrivenScreenUi.of(List.of())
+                .resolve("minecraft:custom_form", 9L, values::get, UnaryOperator.identity()).controls().stream()
+                .filter(element -> !(element instanceof DataDrivenScreenUi.Spacing)).toList();
+
+        assertEquals(List.of(
+                new DataDrivenScreenUi.Text("Body", false, ""),
+                new DataDrivenScreenUi.Dropdown("Difficulty", "", new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_9",
+                        "layout[1].value"), 1, List.of(
+                                new DataDrivenScreenUi.Option("Peaceful", 0),
+                                new DataDrivenScreenUi.Option("Easy", 1)), false)), controls);
     }
 
     @Test
