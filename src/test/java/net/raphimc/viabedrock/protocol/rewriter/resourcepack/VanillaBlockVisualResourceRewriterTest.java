@@ -277,21 +277,66 @@ final class VanillaBlockVisualResourceRewriterTest {
     @Test
     void dedicatedShapeIconsShowJavaBlockModelsInTheNativeViewOnlyInTheGui() {
         final var output = convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))), List.of(
-                "minecraft:sculk_sensor", "minecraft:scaffolding", "minecraft:chipped_anvil", "minecraft:lectern",
-                "minecraft:calibrated_sculk_sensor"));
-        // The lectern and calibrated sculk sensor keep Java's own view, so only three items change.
-        assertEquals(3, output.getFilesDeep("assets/minecraft/items/", ".json").size());
-        assertEquals("minecraft:block/sculk_sensor_inactive", output.getJson("assets/minecraft/items/sculk_sensor.json")
+                "minecraft:chipped_anvil", "minecraft:end_portal_frame"));
+        // The end portal frame keeps Java's own view, so only the anvil changes.
+        assertEquals(1, output.getFilesDeep("assets/minecraft/items/", ".json").size());
+        assertEquals("minecraft:block/chipped_anvil", output.getJson("assets/minecraft/items/chipped_anvil.json")
                 .getAsJsonObject("model").getAsJsonObject("fallback").get("model").getAsString());
 
-        final var sensor = output.getJson("assets/viabedrock/models/item/native/shape/sculk_sensor.json");
-        assertEquals("minecraft:block/sculk_sensor_inactive", sensor.get("parent").getAsString());
-        assertFalse(sensor.has("elements"));
-        final var gui = sensor.getAsJsonObject("display").getAsJsonObject("gui");
+        final var anvil = output.getJson("assets/viabedrock/models/item/native/shape/chipped_anvil.json");
+        assertEquals("minecraft:block/chipped_anvil", anvil.get("parent").getAsString());
+        assertFalse(anvil.has("elements"));
+        final var gui = anvil.getAsJsonObject("display").getAsJsonObject("gui");
         assertEquals(List.of(30F, 45F, 0F), floats(gui.getAsJsonArray("rotation")));
         assertEquals(List.of(0F, 0F, 0F), floats(gui.getAsJsonArray("translation")));
-        assertEquals("minecraft:block/scaffolding_stable", output.getJson("assets/viabedrock/models/item/native/shape/scaffolding.json")
-                .get("parent").getAsString());
+    }
+
+    @Test
+    void lecternScaffoldingAndSculkSensorIconsDrawTheNativeTessellatorMeshes() {
+        final var output = convert(new ResourcePackStorage(List.of(), List.of(pack(0xFF112233))), List.of(
+                "minecraft:lectern", "minecraft:scaffolding", "minecraft:sculk_sensor", "minecraft:calibrated_sculk_sensor"));
+        assertEquals(4, output.getFilesDeep("assets/minecraft/items/", ".json").size());
+
+        // The default lectern faces south: its front is on the south side and the board rises toward the north.
+        final var lectern = output.getJson("assets/viabedrock/models/item/native/shape/lectern.json");
+        assertEquals(List.of(0.625F, 0.625F, 0.625F), floats(lectern.getAsJsonObject("display").getAsJsonObject("gui").getAsJsonArray("scale")));
+        final var lecternElements = lectern.getAsJsonArray("elements");
+        final var post = lecternElements.get(1).getAsJsonObject().getAsJsonObject("faces").getAsJsonObject("south");
+        assertEquals("#front", post.get("texture").getAsString());
+        assertEquals(List.of(0F, 0F, 8F, 13F), floats(post.getAsJsonArray("uv")));
+        final var board = lecternElements.get(2).getAsJsonObject();
+        assertEquals(List.of(0.1F, 11F, 1F), floats(board.getAsJsonArray("from")));
+        assertEquals(22.5F, board.getAsJsonObject("rotation").get("angle").getAsFloat());
+        assertEquals(List.of(8F, 7F, 9F), floats(board.getAsJsonObject("rotation").getAsJsonArray("origin")));
+
+        // Four posts, four bars at the top, four at the bottom and a 12 by 12 top plate.
+        final var scaffolding = output.getJson("assets/viabedrock/models/item/native/shape/scaffolding.json").getAsJsonArray("elements");
+        assertEquals(13, scaffolding.size());
+        final var westTopBar = scaffolding.get(6).getAsJsonObject();
+        assertEquals(List.of(0F, 14F, 2F), floats(westTopBar.getAsJsonArray("from")));
+        assertEquals(List.of(14F, 0F, 2F, 2F), floats(westTopBar.getAsJsonObject("faces").getAsJsonObject("west").getAsJsonArray("uv")));
+        final var southBottomBar = scaffolding.get(8).getAsJsonObject();
+        assertEquals(List.of(2F, 0F, 14F), floats(southBottomBar.getAsJsonArray("from")));
+        assertEquals(List.of(2F, 14F, 14F, 16F), floats(southBottomBar.getAsJsonObject("faces").getAsJsonObject("south").getAsJsonArray("uv")));
+        assertEquals(List.of(2F, 15.936F, 2F), floats(scaffolding.get(12).getAsJsonObject().getAsJsonArray("from")));
+
+        // Each tendril shows the whole texture on a plane 0.72 blocks across, u 0 at its west end, at the east face shade.
+        final var sensor = output.getJson("assets/viabedrock/models/item/native/shape/sculk_sensor.json").getAsJsonArray("elements");
+        assertEquals(5, sensor.size());
+        final var northWest = sensor.get(1).getAsJsonObject();
+        assertEquals(45F, northWest.getAsJsonObject("rotation").get("angle").getAsFloat());
+        assertEquals(-5.146F, floats(northWest.getAsJsonArray("from")).get(0), 0.001F);
+        assertEquals(List.of(0F, 0F, 16F, 16F), floats(northWest.getAsJsonObject("faces").getAsJsonObject("south").getAsJsonArray("uv")));
+        assertEquals("east", northWest.get("shade_direction_override").getAsString());
+        final var calibratedModel = output.getJson("assets/viabedrock/models/item/native/shape/calibrated_sculk_sensor.json");
+        assertEquals("side", calibratedModel.get("gui_light").getAsString());
+        final var calibrated = calibratedModel.getAsJsonArray("elements");
+        assertEquals(7, calibrated.size());
+        assertEquals("#calibrated_side", calibrated.get(0).getAsJsonObject().getAsJsonObject("faces").getAsJsonObject("south")
+                .get("texture").getAsString());
+        final var amethyst = calibrated.get(3).getAsJsonObject();
+        assertEquals("#amethyst", amethyst.getAsJsonObject("faces").getAsJsonObject("south").get("texture").getAsString());
+        assertEquals("up", amethyst.get("shade_direction_override").getAsString());
     }
 
     @Test

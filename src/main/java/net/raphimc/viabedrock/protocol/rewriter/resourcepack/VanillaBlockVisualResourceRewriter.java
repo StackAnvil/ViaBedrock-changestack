@@ -133,8 +133,9 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
      *   <li>fences: two posts and two bars 2 units thick at heights 5 and 13, reaching 2 units past the posts (oak 86.2% and 87.4%; Java 62.7% and 62.2%)</li>
      *   <li>walls: a section 24 units long and 8 deep, two posts and a lower arm (see {@link #wallElements()})</li>
      *   <li>full blocks that show other faces in the native view (see {@link #nativeCube(String)})</li>
-     *   <li>the composter and dragon egg, whose native shape tessellators differ from Java's models (see
-     *   {@link #composterElements()} and {@link #dragonEggElements()})</li>
+     *   <li>the composter, dragon egg, lectern, scaffolding and sculk sensors, whose native shape tessellators differ
+     *   from Java's models (see {@link #composterElements()}, {@link #dragonEggElements()}, {@link #lecternElements()},
+     *   {@link #scaffoldingElements()} and {@link #sculkSensorElements(boolean)})</li>
      *   <li>blocks with a dedicated native shape that Java's block model already matches (see {@link #nativeViewShape(String)})</li>
      * </ul>
      */
@@ -175,6 +176,16 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
             } else if (name.equals("dragon_egg")) {
                 javaModel = "minecraft:block/dragon_egg";
                 model = unshiftedModel(javaModel, dragonEggElements());
+            } else if (name.equals("lectern")) {
+                javaModel = "minecraft:block/lectern";
+                model = unshiftedModel(javaModel, lecternElements());
+            } else if (name.equals("scaffolding")) {
+                javaModel = "minecraft:block/scaffolding_stable";
+                model = unshiftedModel(javaModel, scaffoldingElements());
+            } else if (name.equals("sculk_sensor") || name.equals("calibrated_sculk_sensor")) {
+                javaModel = "minecraft:block/" + name + "_inactive";
+                model = unshiftedModel(javaModel, sculkSensorElements(name.equals("calibrated_sculk_sensor")));
+                model.addProperty("gui_light", "side");
             } else if (nativeViewShape(name) != null) {
                 javaModel = "minecraft:block/" + nativeViewShape(name);
                 model = unshiftedModel(javaModel, null);
@@ -370,16 +381,13 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
      * 2608x1488 slot captures match Java's block model in the native view, rotation 30/45/0 and scale 0.625, at the
      * height of a full block icon. Java's own GUI view shows the opposite corner, which puts other textures on the
      * visible faces. With the add-on's block face shades, cells within 8 levels: stonecutter 84.2%, grindstone 90.4%,
-     * sculk sensor 83.8%, anvils 93.7 to 95.2%, scaffolding 73.6%, azaleas 89.5 and 89.9%. The lectern,
-     * end portal frame and calibrated sculk sensor keep Java's view, which shows their front or input side where native
-     * does.
+     * anvils 93.7 to 95.2%, azaleas 89.5 and 89.9%. The end portal frame keeps Java's view, which shows its front where
+     * native does.
      */
     static String nativeViewShape(final String name) {
         return switch (name) {
             case "stonecutter", "grindstone", "anvil", "chipped_anvil", "damaged_anvil", "azalea",
                  "flowering_azalea" -> name;
-            case "sculk_sensor" -> "sculk_sensor_inactive";
-            case "scaffolding" -> "scaffolding_stable";
             default -> null;
         };
     }
@@ -471,6 +479,173 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
         faces.add(face, box.getAsJsonObject("faces").get(face));
         box.add("faces", faces);
         return box;
+    }
+
+    /**
+     * The native lectern shape (1.26.60.5 shape 115, tessellator {@code 0x146870780}) for the default block, which faces
+     * south. The base (0,0,0 to 16,2,16) and post (4,2,4 to 12,15,12) take per-face sub-UVs through the facing tables
+     * {@code 0x14f2c1bf0}, {@code 0x14f2c1c00} and {@code 0x14f2c1c20}: Java's model turned 180 degrees. The top board
+     * comes from the per-facing table {@code 0x1529f96e0}, whose south entry holds an offset P of 0,1,-1 and the corners
+     * 0.1,12,0 and 15.9,16,13. Native draws the box from the corners minus P, turned 22.5 degrees about x
+     * ({@code 0x14f2c03c0}) around the block center minus P, which paired captures confirm: the board outline matches
+     * native's at 97.8% of the pixels, against 89.9% for the same box drawn at the corners. The lowered board cuts
+     * through the post's top, which native's icon does not show, so the post has no up face.
+     */
+    private static JsonArray lecternElements() {
+        final JsonArray elements = new JsonArray();
+        final JsonObject base = element(0, 0, 0, 16, 2, 16);
+        base.getAsJsonObject("faces").add("down", face(0, 0, 16, 16, "#bottom", 180));
+        base.getAsJsonObject("faces").add("up", face(0, 0, 16, 16, "#base", 0));
+        base.getAsJsonObject("faces").add("south", face(0, 14, 16, 16, "#base", 0));
+        for (final String side : List.of("north", "west", "east")) {
+            base.getAsJsonObject("faces").add(side, face(0, 6, 16, 8, "#base", 0));
+        }
+        elements.add(base);
+        final JsonObject post = element(4, 2, 4, 12, 15, 12);
+        post.getAsJsonObject("faces").add("down", face(4, 4, 12, 12, "#sides", 0));
+        post.getAsJsonObject("faces").add("south", face(0, 0, 8, 13, "#front", 0));
+        post.getAsJsonObject("faces").add("north", face(8, 3, 16, 16, "#front", 0));
+        post.getAsJsonObject("faces").add("west", face(2, 16, 15, 8, "#sides", 90));
+        post.getAsJsonObject("faces").add("east", face(2, 8, 15, 16, "#sides", 270));
+        elements.add(post);
+        final JsonObject board = element(0.1F, 11, 1, 15.9F, 15, 14);
+        board.getAsJsonObject("faces").add("down", face(0, 0, 16, 13, "#bottom", 180));
+        board.getAsJsonObject("faces").add("up", face(0, 1, 16, 14, "#top", 0));
+        board.getAsJsonObject("faces").add("south", face(0, 0, 16, 4, "#sides", 0));
+        board.getAsJsonObject("faces").add("north", face(0, 4, 16, 8, "#sides", 0));
+        board.getAsJsonObject("faces").add("west", face(0, 4, 13, 8, "#sides", 0));
+        board.getAsJsonObject("faces").add("east", face(0, 4, 13, 8, "#sides", 0));
+        board.add("rotation", rotation(22.5F, "x", 8, 7, 9));
+        elements.add(board);
+        return elements;
+    }
+
+    /**
+     * The native scaffolding shape (1.26.60.5 shape 110, tessellator {@code 0x14685c810}) without a block below, as in
+     * an inventory slot. Four posts with positional UVs ({@code 0x146898c60}), four bars along the top and four along
+     * the bottom ({@code 0x146898670}) and a 12 by 12 top plate. A bar is 12 by 2 by 2. Its long faces sample side
+     * texture columns 2 to 14 in rows 0 to 2 at the top and 14 to 16 at the bottom, and its underside samples the bottom
+     * texture. Java's stable model has no bottom bars and samples rows 2 to 4 inside its top bars.
+     */
+    private static JsonArray scaffoldingElements() {
+        final JsonArray elements = new JsonArray();
+        elements.add(positionalBox(0, 0, 0, 2, 16, 2, "#bottom", "#top", "#side"));
+        elements.add(positionalBox(14, 0, 14, 16, 16, 16, "#bottom", "#top", "#side"));
+        elements.add(positionalBox(14, 0, 0, 16, 16, 2, "#bottom", "#top", "#side"));
+        elements.add(positionalBox(0, 0, 14, 2, 16, 16, "#bottom", "#top", "#side"));
+        for (final boolean bottom : new boolean[]{false, true}) {
+            final float y = bottom ? 0 : 14;
+            elements.add(scaffoldingBar(3, 2, y, 14, bottom));
+            elements.add(scaffoldingBar(0, 2, y, 0, bottom));
+            elements.add(scaffoldingBar(2, 0, y, 2, bottom));
+            elements.add(scaffoldingBar(1, 14, y, 2, bottom));
+        }
+        final JsonObject plate = element(2, 15.936F, 2, 14, 16, 14);
+        plate.getAsJsonObject("faces").add("up", face(2, 2, 14, 14, "#top", 0));
+        plate.getAsJsonObject("faces").add("down", face(2, 2, 14, 14, "#top", 90));
+        elements.add(plate);
+        return elements;
+    }
+
+    /**
+     * One scaffolding bar from {@code 0x146898670}: side 0 and 3 bars run along x, side 1 and 2 bars along z. The top
+     * bars mirror the long faces that the helper marks with UV rotation 4.
+     */
+    private static JsonObject scaffoldingBar(final int side, final float x, final float y, final float z, final boolean bottom) {
+        final boolean alongX = side == 0 || side == 3;
+        final JsonObject bar = positionalBox(x, y, z, x + (alongX ? 12 : 2), y + 2, z + (alongX ? 2 : 12), "#bottom", "#top", "#side");
+        final JsonObject faces = bar.getAsJsonObject("faces");
+        final float v = bottom ? 14 : 0;
+        final List<String> longFaces = alongX ? List.of("north", "south") : List.of("west", "east");
+        for (final String longFace : longFaces) {
+            final boolean mirrored = !bottom && switch (side) {
+                case 1 -> true;
+                case 2 -> longFace.equals("west");
+                case 3 -> longFace.equals("north");
+                default -> false;
+            };
+            faces.add(longFace, mirrored ? face(14, v, 2, v + 2, "#side", 0) : face(2, v, 14, v + 2, "#side", 0));
+        }
+        final int rotation = switch (side) {
+            case 1 -> 90;
+            case 2 -> 270;
+            case 3 -> 180;
+            default -> 0;
+        };
+        faces.add("down", face(2, 14, 14, 16, "#bottom", rotation));
+        if (bottom) {
+            final float upV = side == 1 || side == 2 ? 14 : 0;
+            faces.add("up", face(2, upV, 14, upV + 2, "#bottom", rotation));
+        }
+        return bar;
+    }
+
+    /**
+     * The native sculk sensor shapes (1.26.60.5 shapes 125 and 147, tessellators {@code 0x146873060} and
+     * {@code 0x1468730e0}): an 8 unit base box with positional UVs and four tendrils from {@code 0x1468b05c0}. Each
+     * tendril is one diagonal plane through a point 3 units from two sides, 0.72 blocks across in x and z and 16 units
+     * high from y 8, showing the whole tendril texture with u 0 at its west end. Java's tendrils sample half the texture
+     * on a plane half as large, which draws the same texels, but its north tendrils run the texture the other way. The
+     * calibrated sensor adds the amethyst from {@code 0x1468b13a0}: the cross of {@code 0x146899520} with radius 0.36,
+     * two planes of the whole texture 16 units high from y 8, where Java stretches texture rows 4 to 16 over a larger
+     * cross. Paired captures show the tendrils at 0.57 of the texture's brightness and the amethyst at full brightness,
+     * so the tendrils take the 0.6 shade of an east face and the amethyst the shade of an up face. The calibrated sensor
+     * keeps the block face shades instead of the front light of Java's model.
+     */
+    private static JsonArray sculkSensorElements(final boolean calibrated) {
+        final JsonArray elements = new JsonArray();
+        final JsonObject base = positionalBox(0, 0, 0, 16, 8, 16, "#bottom", "#top", "#side");
+        if (calibrated) {
+            base.getAsJsonObject("faces").getAsJsonObject("south").addProperty("texture", "#calibrated_side");
+        }
+        elements.add(base);
+        elements.add(diagonalPlane(3, 3, 45, "#tendrils", "east"));
+        elements.add(diagonalPlane(13, 3, -45, "#tendrils", "east"));
+        if (calibrated) {
+            elements.add(diagonalPlane(8, 8, -45, "#amethyst", "up"));
+            elements.add(diagonalPlane(8, 8, 45, "#amethyst", "up"));
+        }
+        elements.add(diagonalPlane(3, 13, -45, "#tendrils", "east"));
+        elements.add(diagonalPlane(13, 13, 45, "#tendrils", "east"));
+        return elements;
+    }
+
+    /**
+     * A plane 0.72 blocks across in x and z through {@code x}, {@code z}, from y 8 to 24, with the whole texture and u 0
+     * at its west end on both sides, shaded like a face toward {@code shade}.
+     */
+    private static JsonObject diagonalPlane(final float x, final float z, final float angle, final String texture, final String shade) {
+        final float half = (float) (0.36 * Math.sqrt(2) * 16);
+        final JsonObject plane = element(x - half, 8, z, x + half, 24, z);
+        plane.addProperty("shade_direction_override", shade);
+        plane.getAsJsonObject("faces").add("north", face(16, 0, 0, 16, texture, 0));
+        plane.getAsJsonObject("faces").add("south", face(0, 0, 16, 16, texture, 0));
+        plane.add("rotation", rotation(angle, "y", x, 16, z));
+        return plane;
+    }
+
+    private static JsonObject element(final float x0, final float y0, final float z0, final float x1, final float y1, final float z1) {
+        final JsonObject element = new JsonObject();
+        element.add("from", vector(x0, y0, z0));
+        element.add("to", vector(x1, y1, z1));
+        element.add("faces", new JsonObject());
+        return element;
+    }
+
+    private static JsonObject face(final float u0, final float v0, final float u1, final float v1, final String texture, final int rotation) {
+        final JsonObject face = uvFace(new float[]{u0, u1}, new float[]{v0, v1}, texture);
+        if (rotation != 0) {
+            face.addProperty("rotation", rotation);
+        }
+        return face;
+    }
+
+    private static JsonObject rotation(final float angle, final String axis, final float x, final float y, final float z) {
+        final JsonObject rotation = new JsonObject();
+        rotation.addProperty("angle", angle);
+        rotation.addProperty("axis", axis);
+        rotation.add("origin", vector(x, y, z));
+        return rotation;
     }
 
     /** Gives an element the shade of an up face, as Java's {@code shade_direction_override}. */
