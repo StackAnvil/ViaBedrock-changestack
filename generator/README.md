@@ -17,7 +17,7 @@ The mod targets Java Edition 26.3, which matches this checkout. The project uses
 1. From `generator`, run `./gradlew build` (or `gradlew.bat build` on Windows).
 2. Install the jar from `build/libs` in a Fabric client for the Minecraft version in `gradle.properties`. Use Java 25.
 3. Start the client. The mod writes effects, entity fields, and heightmap states to the game's `dumps` directory.
-4. Connect to a vanilla server of the same version. The mod writes `registries.nbt` and `tags.nbt` from configuration packets.
+4. Connect to a vanilla server of the same version. The mod writes `registries.nbt` and `tags.nbt` from configuration packets. It reports no known packs, so the server sends the full data of every registry entry.
 5. Compare the five dumps with `src/main/resources/assets/viabedrock/data/java/` before copying them into ViaBedrock.
 
 Set `-Dviabedrock.generator.output=/path/to/dumps` as a Java argument to change the output directory. Each client launch clears the previous registry and tag dumps. Wait for login to finish before
