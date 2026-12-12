@@ -13,6 +13,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventoryLef
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventoryLayout;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -48,6 +49,10 @@ public final class PlayerInventoryUi {
     /** A player inventory view over a complete program for one family, as its presentation message names it. */
     public static PlayerInventoryUi forContext(final JsonUiProgram program, final boolean workbench) {
         return new PlayerInventoryUi(program, workbench, new UiRetainedBindings());
+    }
+
+    UiRetainedBindings retainedBindings() {
+        return this.retained;
     }
 
     /** Whether the accepted program defines the authored player or workbench screen. */
@@ -272,6 +277,13 @@ public final class PlayerInventoryUi {
             if (!actions.isEmpty()) {
                 node.add("recipe_actions", actions);
             }
+        }
+
+        /** Decorate also reads the drawn selection and the recipe cell's id. */
+        @Override
+        public Object decorationKey(final Scope scope) {
+            return Arrays.asList(this.containerDecorationKey(scope), this.state.selectedIndex == DRAWN_SELECTION,
+                    scope != null && scope.collection().equals("recipe_book") ? this.state.cells.get(scope.index()).id : null);
         }
 
         /** Whether the control's visibility binds a cell's selection flag, as the vanilla {@code common.slot_selected} image does. */

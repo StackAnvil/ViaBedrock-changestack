@@ -31,9 +31,36 @@ final class UiBindingValues extends AbstractMap<String, JsonElement> {
     private Layer snapshot;
 
     UiBindingValues(final Map<String, JsonElement> inherited) {
-        final Map<String, JsonElement> frozen = inherited instanceof UiBindingValues scope
-                ? scope.snapshot() : Collections.unmodifiableMap(new HashMap<>(inherited));
+        final Map<String, JsonElement> frozen = frozen(inherited);
         this.parent = frozen instanceof Layer layer && layer.depth >= MAX_PARENT_DEPTH ? layer.flattened() : frozen;
+    }
+
+    private UiBindingValues(final Map<String, JsonElement> parent, final Void adopted) {
+        this.parent = parent;
+    }
+
+    /** A scope over a parent that never changes, used as is instead of copied. */
+    static UiBindingValues adopting(final Map<String, JsonElement> parent) {
+        return new UiBindingValues(parent, null);
+    }
+
+    /** The values a new scope over {@code inherited} reads, unaffected by later changes to {@code inherited}. */
+    static Map<String, JsonElement> frozen(final Map<String, JsonElement> inherited) {
+        return inherited instanceof UiBindingValues scope ? scope.snapshot() : Collections.unmodifiableMap(new HashMap<>(inherited));
+    }
+
+    /** The overrides a snapshot adds to {@code base}, or null when the snapshot does not extend that map. */
+    static Delta delta(final Map<String, JsonElement> snapshot, final Map<String, JsonElement> base) {
+        if (!(snapshot instanceof Layer layer)) {
+            return null;
+        }
+        final Layer flattened = layer.flattened();
+        return flattened.parent == base ? new Delta(flattened.local, flattened.removed) : null;
+    }
+
+    /** A snapshot that applies the same overrides to another frozen base. The snapshot keeps the delta's maps, which must not change. */
+    static Map<String, JsonElement> reroot(final Delta delta, final Map<String, JsonElement> base) {
+        return new Layer(base, delta.local(), delta.removed());
     }
 
     Map<String, JsonElement> snapshot() {
@@ -155,6 +182,9 @@ final class UiBindingValues extends AbstractMap<String, JsonElement> {
                 };
             }
         };
+    }
+
+    record Delta(Map<String, JsonElement> local, Set<String> removed) {
     }
 
     private static final class Layer extends AbstractMap<String, JsonElement> {

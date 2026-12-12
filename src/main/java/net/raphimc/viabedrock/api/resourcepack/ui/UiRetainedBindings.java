@@ -9,6 +9,7 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -49,11 +50,17 @@ public final class UiRetainedBindings {
         if (this.controls.isEmpty() || previous != null && previous <= size) {
             return;
         }
+        this.controls.keySet().removeIf(removedRows(path, collection, parent, factorySuffix, size));
+    }
+
+    /** Whether a control key belongs to a row that resizing the collection to {@code size} rows removes. */
+    static Predicate<String> removedRows(final String path, final String collection, final UiBindings.Scope parent,
+                                         final String factorySuffix, final int size) {
         final String prefix = path + "/";
         // Binding keys contain Scope.toString(), including enclosing row scopes for nested controls.
         final Pattern rowScope = Pattern.compile(Pattern.quote("Scope[collection=" + collection + ", index=")
                 + "([0-9]+)" + Pattern.quote(", parent=" + parent + "]"));
-        this.controls.keySet().removeIf(key -> {
+        return key -> {
             if (!key.startsWith(prefix)) {
                 return false;
             }
@@ -73,7 +80,7 @@ public final class UiRetainedBindings {
                 }
             }
             return false;
-        });
+        };
     }
 
     /** A snapshot of the retained state, so a frontend resolves the next scene from the same state as the backend. */

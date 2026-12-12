@@ -59,6 +59,15 @@ public interface UiBindings {
 
     void decorate(JsonObject node, JsonObject control, Map<String, JsonElement> resolved, Scope scope);
 
+    /**
+     * An immutable value that changes whenever {@link #decorate} would read different controller state for this scope,
+     * apart from its node, control and resolved arguments. A resolve reuses a collection cell expanded earlier only
+     * when this value is equal. Null, the default, always expands cells again.
+     */
+    default Object decorationKey(final Scope scope) {
+        return null;
+    }
+
     record Scope(String collection, int index, Scope parent) { }
 
     record Window(int start, int count, int retainedStart, int retainedCount) {

@@ -11,6 +11,7 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -821,6 +822,26 @@ public final class ContainerUi {
             if (!actions.isEmpty()) {
                 node.add("inventory_actions", actions);
             }
+        }
+
+        /**
+         * A subclass that overrides {@link #decorate} must also override this method, or its cells are never reused. It can
+         * build its key from {@link #containerDecorationKey}.
+         */
+        @Override
+        public Object decorationKey(final Scope scope) {
+            return this.getClass() == Controller.class ? this.containerDecorationKey(scope) : null;
+        }
+
+        /** Decorate reads the native actions flag, singleton slots, the selected item and the cell's slot reference. */
+        protected final Object containerDecorationKey(final Scope scope) {
+            final Map<String, JsonElement> singletons = new HashMap<>();
+            for (final String name : this.singletonCollections) {
+                singletons.put(name, this.collections.get(name).details().get("#item_renderer_data").deepCopy());
+            }
+            final JsonElement reference = scope == null ? null : this.variables(scope).get("#item_renderer_data");
+            return Arrays.asList(this.nativeActions, singletons, this.selectedItem == null ? null : this.selectedItem.sourceSlot,
+                    reference == null ? null : reference.deepCopy());
         }
 
         /**

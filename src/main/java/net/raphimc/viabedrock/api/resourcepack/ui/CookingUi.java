@@ -432,6 +432,12 @@ public final class CookingUi {
             return values;
         }
 
+        /** Decorate adds only the recipe cell's id, which the container key already covers through the cell's slot reference. */
+        @Override
+        public Object decorationKey(final Scope scope) {
+            return this.containerDecorationKey(scope);
+        }
+
         @Override
         public void decorate(final JsonObject node, final JsonObject control, final Map<String, JsonElement> resolved, final Scope scope) {
             super.decorate(node, control, resolved, scope);
