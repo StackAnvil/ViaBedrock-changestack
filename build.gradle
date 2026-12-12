@@ -18,7 +18,7 @@ if (builtinImages.present) {
     processResources {
         from(builtinImages.get()) {
             into "assets/viabedrock"
-            rename { "builtin_images.zip" }
+            rename { "builtin_images.zip.xz" }
         }
     }
 }
@@ -158,6 +158,7 @@ dependencies {
         exclude group: "com.viaversion.mcstructs", module: "converter"
     }
     api "org.apache.commons:commons-compress:1.28.0"
+    implementation "org.tukaani:xz:1.12"
     implementation "commons-io:commons-io:2.20.0"
     api "com.vdurmont:semver4j:3.1.0"
     api "com.mojang:brigadier:1.3.10"
@@ -268,6 +269,10 @@ if (builtinUi.present) {
 // Compile the image preparer separately so resource generation never depends on main resources.
 sourceSets {
     uiImageGenerator
+}
+
+dependencies {
+    uiImageGeneratorImplementation "org.tukaani:xz:1.12"
 }
 
 tasks.named("compileUiImageGeneratorJava") {

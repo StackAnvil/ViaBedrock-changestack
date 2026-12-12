@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.api.resourcepack.content;
 
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureLimits;
+import org.tukaani.xz.XZInputStream;
 
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
@@ -38,10 +39,12 @@ public final class UiImageGenerator {
         generate(Path.of(args[0]), Path.of(args[1]));
     }
 
+    /** Reads the native image bundle, a ZIP with stored entries inside one xz stream. */
     public static void generate(final Path source, final Path destination) throws Exception {
         final Map<String, byte[]> images = new TreeMap<>();
         long total = 0;
-        try (var zip = new ZipInputStream(Files.newInputStream(source))) {
+        // A 64 MiB LZMA2 dictionary plus decoder state, in KiB.
+        try (var zip = new ZipInputStream(new XZInputStream(Files.newInputStream(source), 65 * 1024))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
                 if (entry.isDirectory() || !entry.getName().endsWith(".tga")) {
                     continue;

@@ -13,6 +13,8 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureResourceRewriter;
 import org.junit.jupiter.api.Test;
+import org.tukaani.xz.LZMA2Options;
+import org.tukaani.xz.XZOutputStream;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -20,6 +22,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -77,6 +80,18 @@ final class BundledImagePacksTest {
     }
 
     @Test
+    void rejectsTruncatedOrDamagedXzStreams() throws Exception {
+        final byte[] valid = bundle(Map.of("library/vanilla/textures/items/test.png", image(0xFF123456)), List.of("vanilla"), _ -> { });
+        assertEquals(1, BundledImagePacks.read(new ByteArrayInputStream(valid), "1.26.51").size());
+        // Cutting the stream footer leaves every ZIP entry readable, so only the xz check can notice.
+        assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(Arrays.copyOf(valid, valid.length - 12)), "1.26.51"));
+        final byte[] damaged = valid.clone();
+        damaged[damaged.length / 2] ^= 1;
+        assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(damaged), "1.26.51"));
+        assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(new byte[]{'P', 'K', 3, 4}), "1.26.51"));
+    }
+
+    @Test
     void validatesBaseLayerAndNumericOverlayOrderRatherThanLexicalOrder() throws Exception {
         final var files = new LinkedHashMap<String, byte[]>();
         for (final String layer : List.of("vanilla", "vanilla_base", "vanilla_1.21.20", "vanilla_1.21.100")) {
@@ -92,7 +107,7 @@ final class BundledImagePacksTest {
 
     @Test
     void suppliesRealBundledItemImagesThroughTheDefaultProvider() throws Exception {
-        assumeTrue(BundledImagePacks.class.getResource("/assets/viabedrock/builtin_images.zip") != null);
+        assumeTrue(BundledImagePacks.class.getResource("/assets/viabedrock/builtin_images.zip.xz") != null);
         final var layers = new BuiltinResourcePackProvider().load(null, net.raphimc.viabedrock.api.resourcepack.BaseGameVersion.CURRENT);
         final var server = new InMemoryContent();
         server.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":\"1.0.0\",\"name\":\"fixture\"}}");
@@ -147,7 +162,7 @@ final class BundledImagePacksTest {
         manifest.add("files", records);
         mutation.accept(manifest);
         final var bytes = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(bytes)) {
+        try (var zip = new ZipOutputStream(new XZOutputStream(bytes, new LZMA2Options()))) {
             for (final var file : files.entrySet()) {
                 zip.putNextEntry(new ZipEntry(file.getKey()));
                 zip.write(file.getValue());

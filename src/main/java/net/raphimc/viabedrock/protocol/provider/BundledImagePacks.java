@@ -12,9 +12,11 @@ import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import org.tukaani.xz.XZInputStream;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -29,6 +31,8 @@ import java.util.zip.ZipInputStream;
 /** Optional versioned images retain native paths and lower-priority overlay order. */
 final class BundledImagePacks {
 
+    /** A 64 MiB LZMA2 dictionary plus decoder state, in KiB. */
+    static final int XZ_MEMORY_LIMIT_KIB = 65 * 1024;
     private static List<ResourcePack> bundled;
 
     private BundledImagePacks() {
@@ -36,18 +40,20 @@ final class BundledImagePacks {
 
     static synchronized List<ResourcePack> load() throws IOException {
         if (bundled == null) {
-            try (InputStream input = BundledImagePacks.class.getResourceAsStream("/assets/viabedrock/builtin_images.zip")) {
+            try (InputStream input = BundledImagePacks.class.getResourceAsStream("/assets/viabedrock/builtin_images.zip.xz")) {
                 bundled = input == null ? List.of() : read(input, ProtocolConstants.BEDROCK_VERSION_NAME);
             }
         }
         return bundled;
     }
 
+    /** Reads the bundle, a ZIP with stored entries inside one xz stream. */
     static List<ResourcePack> read(final InputStream input, final String protocolVersion) throws IOException {
         try {
             final Map<String, byte[]> files = new LinkedHashMap<>();
             long total = 0;
-            try (var zip = new ZipInputStream(input)) {
+            try (var xz = new XZInputStream(input, XZ_MEMORY_LIMIT_KIB);
+                 var zip = new ZipInputStream(xz)) {
                 for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
                     final String path = entry.getName();
                     if (entry.isDirectory() || files.size() >= 32769 || !safePath(path)) {
@@ -60,6 +66,8 @@ final class BundledImagePacks {
                         throw new IOException("Invalid bundled image size or duplicate entry");
                     }
                 }
+                // The ZIP reader stops at the central directory. Read the rest so the xz check runs.
+                xz.transferTo(OutputStream.nullOutputStream());
             }
             final byte[] metadata = files.remove("manifest.json");
             if (metadata == null) {

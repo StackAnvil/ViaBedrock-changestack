@@ -7,6 +7,8 @@ package net.raphimc.viabedrock.api.resourcepack.content;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.tukaani.xz.LZMA2Options;
+import org.tukaani.xz.XZOutputStream;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -31,7 +33,7 @@ class PreparedUiImagesTest {
     void generatedImagesMatchTheDecoderAndCannotBeMutatedOrReusedForChangedSources() throws Exception {
         final byte[] tga = image();
         final Path source = this.directory.resolve("native.zip");
-        Files.write(source, zip(Map.of("library/vanilla/textures/test.tga", tga,
+        Files.write(source, nativeBundle(Map.of("library/vanilla/textures/test.tga", tga,
                 "library/vanilla_1.20/textures/test.tga", tga.clone())));
         final Path first = this.directory.resolve("first.zip");
         final Path second = this.directory.resolve("second.zip");
@@ -56,7 +58,7 @@ class PreparedUiImagesTest {
         final byte[] tga = image();
         final Path source = this.directory.resolve("native.zip");
         final Path prepared = this.directory.resolve("prepared.zip");
-        Files.write(source, zip(Map.of("textures/test.tga", tga)));
+        Files.write(source, nativeBundle(Map.of("textures/test.tga", tga)));
         UiImageGenerator.generate(source, prepared);
         final Map<String, byte[]> files = files(Files.readAllBytes(prepared));
         final String imagePath = files.keySet().stream().filter(path -> path.endsWith(".png")).findFirst().orElseThrow();
@@ -80,7 +82,7 @@ class PreparedUiImagesTest {
         unsupported[2] = 1;
         final Path source = this.directory.resolve("native.zip");
         final Path prepared = this.directory.resolve("prepared.zip");
-        Files.write(source, zip(Map.of("textures/valid.tga", valid, "textures/unsupported.tga", unsupported)));
+        Files.write(source, nativeBundle(Map.of("textures/valid.tga", valid, "textures/unsupported.tga", unsupported)));
         UiImageGenerator.generate(source, prepared);
         final var catalog = PreparedUiImages.read(Files.newInputStream(prepared));
         assertNotNull(catalog.find(valid));
@@ -98,6 +100,15 @@ class PreparedUiImagesTest {
             tga[i] = (byte) (i * 7);
         }
         return tga;
+    }
+
+    /** The native image bundle stores its ZIP inside one xz stream. */
+    private static byte[] nativeBundle(final Map<String, byte[]> files) throws Exception {
+        final var bytes = new ByteArrayOutputStream();
+        try (var xz = new XZOutputStream(bytes, new LZMA2Options())) {
+            xz.write(zip(files));
+        }
+        return bytes.toByteArray();
     }
 
     private static byte[] zip(final Map<String, byte[]> files) throws Exception {
