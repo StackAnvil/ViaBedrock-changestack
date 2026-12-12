@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.Protocol;
@@ -203,6 +204,41 @@ class WorldPacketBufferTest {
         assertEquals(List.of(ClientboundBedrockPackets.PLAYER_LIST, ClientboundBedrockPackets.PLAYER_SKIN, ClientboundBedrockPackets.PLAYER_SKIN), handled);
         assertEquals(List.of(102, 103), sent);
         assertEquals(0, gate.packetCount());
+    }
+
+    @Test
+    void replaysOnlyTheLastHeldMoveOfEachActorUntilAnActorSpawns() {
+        final WorldPacketBuffer buffer = new WorldPacketBuffer();
+        buffer.queue(ClientboundBedrockPackets.MOVE_ENTITY_ABSOLUTE, move(7, 0, 1));
+        buffer.queue(ClientboundBedrockPackets.MOVE_ENTITY_ABSOLUTE, move(8, 0, 2));
+        buffer.queue(ClientboundBedrockPackets.ADD_ENTITY, new byte[]{3});
+        buffer.queue(ClientboundBedrockPackets.MOVE_ENTITY_ABSOLUTE, move(7, 0, 4));
+        buffer.queue(ClientboundBedrockPackets.MOVE_ENTITY_ABSOLUTE, move(7, 2, 5));
+        buffer.queue(ClientboundBedrockPackets.MOVE_ENTITY_ABSOLUTE, move(8, 0, 6));
+        buffer.queue(ClientboundBedrockPackets.MOVE_ENTITY_ABSOLUTE, move(7, 1, 7));
+        buffer.queue(ClientboundBedrockPackets.MOVE_ENTITY_ABSOLUTE, move(8, 1, 8));
+
+        final List<Integer> replayed = new ArrayList<>();
+        buffer.drain((type, payload) -> replayed.add((int) payload[payload.length - 1]));
+
+        // The moves before the spawn stay; after it, a teleport stays and only the last move of each actor follows.
+        assertEquals(List.of(1, 2, 3, 5, 7, 8), replayed);
+        assertEquals(0, buffer.packetCount());
+    }
+
+    private static byte[] move(final long runtimeId, final int flags, final int marker) {
+        final ByteBuf buffer = Unpooled.buffer();
+        try {
+            BedrockTypes.UNSIGNED_VAR_LONG.write(buffer, runtimeId);
+            buffer.writeByte(flags);
+            buffer.writeZero(12 + 2);
+            buffer.writeByte(marker);
+            final byte[] payload = new byte[buffer.readableBytes()];
+            buffer.readBytes(payload);
+            return payload;
+        } finally {
+            buffer.release();
+        }
     }
 
     private static Protocol<?, ?, ?, ?> protocol(final boolean base, final Transform transform) {
