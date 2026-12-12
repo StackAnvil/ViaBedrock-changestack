@@ -365,7 +365,7 @@ public class ConvertedResourcePackCache {
         final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom(), conversionVersion))
                 .append("\nbase-with-block-supplements:1");
         if (!storage.getCustomBlockVisuals().isEmpty()) {
-            identity.append("\nshared-custom-block-textures:1");
+            identity.append("\nshared-custom-block-textures:1\ncarrier-selectors:2");
         }
         identity.append("\nbase-game:").append(storage.getBaseGameVersion());
         identity.append("\nui:").append(JsonUiProgram.builtinIdentity());

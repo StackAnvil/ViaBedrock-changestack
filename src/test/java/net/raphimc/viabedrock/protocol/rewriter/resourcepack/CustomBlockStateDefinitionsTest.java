@@ -102,7 +102,7 @@ class CustomBlockStateDefinitionsTest {
     }
 
     @Test
-    void waterloggedReservedStatesShowTheirDryCustomBlockWithoutBecomingCarriers() throws Exception {
+    void oneSelectorCoversBothDryAndWaterloggedStatesOfEachReservedSlot() throws Exception {
         final Map<BlockState, Integer> states = new LinkedHashMap<>();
         for (int slot = 0; slot < 2; slot++) {
             for (final String water : List.of("false", "true")) {
@@ -117,7 +117,7 @@ class CustomBlockStateDefinitionsTest {
             states.keySet().forEach(state -> assertEquals(state.hasProperty("waterlogged", "false"), CustomBlockStateDefinitions.carrier(state)));
             final JsonObject variants = CustomBlockStateDefinitions.create(states, Map.of(40002, "viabedrock:block/custom/slot_40002"))
                     .get("test:carrier").getAsJsonObject("variants");
-            assertEquals(4, variants.size());
+            assertEquals(2, variants.size());
             for (final BlockState state : states.keySet()) {
                 final var selected = variants.entrySet().stream().filter(entry -> matchesVariant(entry.getKey(), state)).toList();
                 assertEquals(1, selected.size());

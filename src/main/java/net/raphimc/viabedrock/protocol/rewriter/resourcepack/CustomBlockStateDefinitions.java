@@ -46,7 +46,7 @@ final class CustomBlockStateDefinitions {
 
     /**
      * Returns block state definitions keyed by block path, or by namespaced identifier outside minecraft.
-     * A reserved block with an assigned state lists every state, so its unused states keep the empty model.
+     * A reserved block with an assigned state covers every state, so its unused states keep the empty model.
      */
     static Map<String, JsonObject> create(final Map<BlockState, Integer> states, final Map<Integer, String> assignments,
                                           final String reservedEmptyModel) {
@@ -64,13 +64,19 @@ final class CustomBlockStateDefinitions {
                 .map(entry -> entry.getKey().identifier()).collect(Collectors.toSet());
         for (Map.Entry<BlockState, Integer> state : states.entrySet()) {
             if (assignedReserved.contains(state.getKey().namespacedIdentifier())) {
-                final String serialized = state.getKey().toBlockStateString();
-                final String selector = serialized.contains("[") ? serialized.substring(serialized.indexOf('[') + 1, serialized.length() - 1) : "";
-                // A waterlogged twin shows its dry state's custom block; Java draws the water from its fluid state.
-                final Integer dry = state.getKey().hasProperty("waterlogged", "true")
-                        ? states.get(state.getKey().withProperty("waterlogged", "false")) : state.getValue();
-                reservedVariants.computeIfAbsent(state.getKey().namespacedIdentifier(), ignored -> new JsonObject())
-                        .add(selector, model(dry == null ? reservedEmptyModel : assignments.getOrDefault(dry, reservedEmptyModel), 0));
+                // Java tests each selector against every state. Fluid rendering is independent of the model,
+                // so one selector without waterlogged covers both twins.
+                final BlockState key = state.getKey();
+                final boolean wet = key.hasProperty("waterlogged", "true");
+                if (wet && states.containsKey(key.withProperty("waterlogged", "false"))) {
+                    continue;
+                }
+                final String selector = key.properties().entrySet().stream()
+                        .filter(property -> !property.getKey().equals("waterlogged"))
+                        .map(property -> property.getKey() + "=" + property.getValue())
+                        .collect(Collectors.joining(","));
+                reservedVariants.computeIfAbsent(key.namespacedIdentifier(), ignored -> new JsonObject())
+                        .add(selector, model(wet ? reservedEmptyModel : assignments.getOrDefault(state.getValue(), reservedEmptyModel), 0));
             } else if (state.getKey().namespacedIdentifier().equals("minecraft:note_block")) {
                 final String serialized = state.getKey().toBlockStateString();
                 final String variant = serialized.substring(serialized.indexOf('[') + 1, serialized.length() - 1);
