@@ -27,6 +27,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
@@ -44,7 +45,7 @@ final class BundledImagePacksTest {
         files.put("library/vanilla/textures/item_texture.json", "{\"texture_data\":{\"probe\":{\"textures\":\"textures/items/Test\"}}}".getBytes(StandardCharsets.UTF_8));
         files.put("library/vanilla_1.16/textures/items/Test.png", image(0xFF00FF00));
         files.put("library/vanilla_1.16.100/textures/items/Test.png", image(0xFF0000FF));
-        final var layers = BundledImagePacks.read(new ByteArrayInputStream(bundle(files, List.of("vanilla", "vanilla_1.16", "vanilla_1.16.100"), _ -> { })), "1.26.51");
+        final var layers = BundledImagePacks.read(new ByteArrayInputStream(bundle(files, List.of("vanilla", "vanilla_1.16", "vanilla_1.16.100"), _ -> { })), "1.26.51", _ -> null);
         final var nativeOnly = new ResourcePackStorage(List.of(), layers);
         assertEquals(0xFF0000FF, nativeOnly.getPackStackTopToBottom().stream().map(pack -> pack.content().getShortnameImage("textures/items/Test")).filter(java.util.Objects::nonNull).findFirst().orElseThrow().getImage().getRGB(0, 0));
         final var server = new InMemoryContent();
@@ -73,22 +74,36 @@ final class BundledImagePacksTest {
                     packs.add("vanilla_1.16");
                     m.add("packs", packs);
                 })) {
-            assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(bundle(files, List.of("vanilla"), mutation)), "1.26.51"));
+            assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(bundle(files, List.of("vanilla"), mutation)), "1.26.51", _ -> null));
         }
         assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(bundle(
-                Map.of("library/vanilla/models/actor.json", new byte[]{1}), List.of("vanilla"), _ -> { })), "1.26.51"));
+                Map.of("library/vanilla/models/actor.json", new byte[]{1}), List.of("vanilla"), _ -> { })), "1.26.51", _ -> null));
+    }
+
+    @Test
+    void readsImagesMarkedSharedFromTheBundledUiLayer() throws Exception {
+        final String path = "library/vanilla/textures/ui/button.png";
+        final byte[] button = image(0xFF345678);
+        final byte[] bytes = bundle(Map.of(path, button), List.of("vanilla"), Set.of(path), _ -> { });
+        final var packs = BundledImagePacks.read(new ByteArrayInputStream(bytes), "1.26.51",
+                resource -> resource.equals("textures/ui/button.png") ? button.clone() : null);
+        assertEquals(0xFF345678, packs.getFirst().content().getShortnameImage("textures/ui/button").getImage().getRGB(0, 0));
+        // A UI layer without the image, or with different bytes, does not complete the bundle.
+        assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(bytes), "1.26.51", _ -> null));
+        assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(bytes), "1.26.51",
+                _ -> image(0xFF000000)));
     }
 
     @Test
     void rejectsTruncatedOrDamagedXzStreams() throws Exception {
         final byte[] valid = bundle(Map.of("library/vanilla/textures/items/test.png", image(0xFF123456)), List.of("vanilla"), _ -> { });
-        assertEquals(1, BundledImagePacks.read(new ByteArrayInputStream(valid), "1.26.51").size());
+        assertEquals(1, BundledImagePacks.read(new ByteArrayInputStream(valid), "1.26.51", _ -> null).size());
         // Cutting the stream footer leaves every ZIP entry readable, so only the xz check can notice.
-        assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(Arrays.copyOf(valid, valid.length - 12)), "1.26.51"));
+        assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(Arrays.copyOf(valid, valid.length - 12)), "1.26.51", _ -> null));
         final byte[] damaged = valid.clone();
         damaged[damaged.length / 2] ^= 1;
-        assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(damaged), "1.26.51"));
-        assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(new byte[]{'P', 'K', 3, 4}), "1.26.51"));
+        assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(damaged), "1.26.51", _ -> null));
+        assertThrows(IOException.class, () -> BundledImagePacks.read(new ByteArrayInputStream(new byte[]{'P', 'K', 3, 4}), "1.26.51", _ -> null));
     }
 
     @Test
@@ -98,7 +113,7 @@ final class BundledImagePacksTest {
             files.put("library/" + layer + "/textures/items/test.png", image(0xFF112200 | files.size()));
         }
         final var packs = BundledImagePacks.read(new ByteArrayInputStream(bundle(files,
-                List.of("vanilla", "vanilla_base", "vanilla_1.21.20", "vanilla_1.21.100"), _ -> { })), "1.26.51");
+                List.of("vanilla", "vanilla_base", "vanilla_1.21.20", "vanilla_1.21.100"), _ -> { })), "1.26.51", _ -> null);
         assertEquals(4, packs.size());
         for (int index = 0; index < packs.size(); index++) {
             assertEquals(0xFF112200 | index, packs.get(index).content().getShortnameImage("textures/items/test").getImage().getRGB(0, 0));
@@ -146,8 +161,14 @@ final class BundledImagePacksTest {
 
     private static byte[] bundle(final Map<String, byte[]> files, final List<String> layers,
                                  final Consumer<JsonObject> mutation) throws Exception {
+        return bundle(files, layers, Set.of(), mutation);
+    }
+
+    /** Builds a bundle whose {@code shared} paths are records marked {@code ui}, without entries. */
+    private static byte[] bundle(final Map<String, byte[]> files, final List<String> layers, final Set<String> shared,
+                                 final Consumer<JsonObject> mutation) throws Exception {
         final JsonObject manifest = new JsonObject();
-        manifest.addProperty("format", 1);
+        manifest.addProperty("format", 2);
         manifest.addProperty("version", "1.26.51.1");
         final JsonArray packs = new JsonArray();
         final JsonArray records = new JsonArray();
@@ -156,6 +177,9 @@ final class BundledImagePacksTest {
             final JsonObject record = new JsonObject();
             record.addProperty("path", file.getKey());
             record.addProperty("sha256", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.getValue())));
+            if (shared.contains(file.getKey())) {
+                record.addProperty("ui", true);
+            }
             records.add(record);
         }
         manifest.add("packs", packs);
@@ -164,6 +188,9 @@ final class BundledImagePacksTest {
         final var bytes = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(new XZOutputStream(bytes, new LZMA2Options()))) {
             for (final var file : files.entrySet()) {
+                if (shared.contains(file.getKey())) {
+                    continue;
+                }
                 zip.putNextEntry(new ZipEntry(file.getKey()));
                 zip.write(file.getValue());
                 zip.closeEntry();

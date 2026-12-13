@@ -11,6 +11,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import org.tukaani.xz.XZInputStream;
 
@@ -26,9 +27,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.zip.ZipInputStream;
 
-/** Optional versioned images retain native paths and lower-priority overlay order. */
+/**
+ * Optional versioned images retain native paths and lower-priority overlay order. The bundle omits
+ * images that the bundled UI layer carries with the same bytes at the same pack path; their manifest
+ * records are marked {@code ui} and are read from that layer, so the JAR stores each image once.
+ */
 final class BundledImagePacks {
 
     /** A 64 MiB LZMA2 dictionary plus decoder state, in KiB. */
@@ -41,14 +47,18 @@ final class BundledImagePacks {
     static synchronized List<ResourcePack> load() throws IOException {
         if (bundled == null) {
             try (InputStream input = BundledImagePacks.class.getResourceAsStream("/assets/viabedrock/builtin_images.zip.xz")) {
-                bundled = input == null ? List.of() : read(input, ProtocolConstants.BEDROCK_VERSION_NAME);
+                bundled = input == null ? List.of() : read(input, ProtocolConstants.BEDROCK_VERSION_NAME, JsonUiProgram::builtinFile);
             }
         }
         return bundled;
     }
 
-    /** Reads the bundle, a ZIP with stored entries inside one xz stream. */
-    static List<ResourcePack> read(final InputStream input, final String protocolVersion) throws IOException {
+    /**
+     * Reads the bundle, a ZIP with stored entries inside one xz stream. {@code uiFiles} returns a file of
+     * the bundled UI layer by path, or {@code null}.
+     */
+    static List<ResourcePack> read(final InputStream input, final String protocolVersion,
+                                   final Function<String, byte[]> uiFiles) throws IOException {
         try {
             final Map<String, byte[]> files = new LinkedHashMap<>();
             long total = 0;
@@ -75,7 +85,7 @@ final class BundledImagePacks {
             }
             final JsonObject manifest = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8)).getAsJsonObject();
             final String version = manifest.get("version").getAsString();
-            if (manifest.get("format").getAsInt() != 1 || !version.matches("[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+")
+            if (manifest.get("format").getAsInt() != 2 || !version.matches("[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+")
                     || !version.startsWith(protocolVersion + '.')) {
                 throw new IOException("Bundled images do not match the target version");
             }
@@ -96,16 +106,17 @@ final class BundledImagePacks {
             for (final var value : manifest.getAsJsonArray("files")) {
                 final var record = value.getAsJsonObject();
                 final String path = record.get("path").getAsString();
-                final byte[] bytes = files.remove(path);
-                if (bytes == null || !hash(bytes).equals(record.get("sha256").getAsString()) || !path.startsWith("library/")) {
-                    throw new IOException("Bundled image identity mismatch");
-                }
                 final int separator = path.indexOf('/', "library/".length());
-                if (separator < 0) {
+                if (!path.startsWith("library/") || separator < 0) {
                     throw new IOException("Invalid bundled image layer path");
                 }
                 final var pack = packs.get(path.substring("library/".length(), separator));
                 final String resource = path.substring(separator + 1);
+                final boolean shared = record.has("ui") && record.get("ui").getAsBoolean();
+                final byte[] bytes = shared ? uiFiles.apply(resource) : files.remove(path);
+                if (bytes == null || !hash(bytes).equals(record.get("sha256").getAsString())) {
+                    throw new IOException("Bundled image identity mismatch");
+                }
                 if (pack == null || !resource.startsWith("textures/") || !(resource.endsWith(".png") || resource.endsWith(".jpg")
                         || resource.endsWith(".tga") || resource.equals("textures/item_texture.json") || resource.equals("textures/terrain_texture.json"))) {
                     throw new IOException("Unsupported bundled image resource");
