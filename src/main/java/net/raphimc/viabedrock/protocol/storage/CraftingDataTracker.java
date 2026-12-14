@@ -65,6 +65,7 @@ import java.util.function.Supplier;
 public final class CraftingDataTracker extends StoredObject {
 
     private List<CraftingDataStorage> recipes = List.of();
+    private List<BedrockItem> brewingReagents = List.of();
     private Map<CraftingDataStorage, List<NativeRecipeDescriptor>> recipeIngredients = new IdentityHashMap<>();
     private final Map<CraftingDataStorage, Integer> displayIds = new IdentityHashMap<>();
     private long catalogRevision;
@@ -558,6 +559,16 @@ public final class CraftingDataTracker extends StoredObject {
                 || this.unlockedRecipeIds.contains(data.recipe().getUniqueId());
     }
 
+    public void updateBrewingReagents(final List<BedrockItem> reagents, final boolean clear) {
+        if (clear) {
+            this.brewingReagents = List.copyOf(reagents);
+        } else {
+            final List<BedrockItem> combined = new ArrayList<>(this.brewingReagents);
+            combined.addAll(reagents);
+            this.brewingReagents = List.copyOf(combined);
+        }
+    }
+
     public CraftingDataStorage getRecipeData(final Container container, final String tag) {
         if (!"smithing_table".equals(tag)) {
             final RecipeMatch craft = "crafting_table".equals(tag) ? this.getRecipeMatch(container)
@@ -839,6 +850,10 @@ public final class CraftingDataTracker extends StoredObject {
         final PacketWrapper packet =
                 PacketWrapper.create(ClientboundPackets26_3.UPDATE_RECIPES, user);
         final Map<String, int[]> propertySets = this.smithingPropertySets(rewriter);
+        final int[] reagents = this.brewingReagentIds(rewriter);
+        if (reagents.length > 0) {
+            propertySets.put("minecraft:brewing_reagent", reagents);
+        }
         packet.write(Types.VAR_INT, propertySets.size()); // property sets
         for (final Map.Entry<String, int[]> set : propertySets.entrySet()) {
             packet.write(Types.STRING, set.getKey());
@@ -1051,6 +1066,21 @@ public final class CraftingDataTracker extends StoredObject {
                     slotDisplayId.applyAsInt("minecraft:tag"));
             packet.write(Types.HOLDER_SET, ingredient);
         }
+    }
+
+    /**
+     * Java's brewing stand admits an item into its ingredient slot only if it is in the brewing_reagent property set.
+     * Bedrock lists its reagents in the potion and container mixes of CRAFTING_DATA.
+     */
+    int[] brewingReagentIds(final ItemRewriter rewriter) {
+        final Set<Integer> javaIds = new LinkedHashSet<>();
+        for (final BedrockItem reagent : this.brewingReagents) {
+            final Item javaItem = rewriter.javaItem(reagent);
+            if (!javaItem.isEmpty()) {
+                javaIds.add(javaItem.identifier());
+            }
+        }
+        return javaIds.stream().mapToInt(Integer::intValue).toArray();
     }
 
     /**

@@ -25,8 +25,8 @@ import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
 import org.junit.jupiter.api.Test;
 
 import java.util.HexFormat;
-import java.util.UUID;
 import java.util.List;
+import java.util.UUID;
 
 import static org.mockito.Mockito.*;
 import java.lang.reflect.Proxy;
@@ -40,14 +40,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CraftingDataReaderTest {
 
     @Test
-    void retainsKnownDynamicRecipeIdsAndSkipsUnknownFactoriesWithoutConsumingFollowingArrays() {
+    void retainsKnownDynamicRecipeIdsAndBrewingReagentsAndSkipsUnknownFactoriesWithoutConsumingFollowingArrays() {
         // Target protocol 2193: three cartography switches plus an unknown unsigned network ID.
         final var buffer = Unpooled.wrappedBuffer(HexFormat.of().parseHex(
                 "00000443457282ed852d445dd0de908f41f1a69825"
                         + "3c4829188c26368bf2a856713b99f1a09a25"
                         + "5343c1cae43422604b0270ffebb1b78b9b25"
                         + "00112233445566778899aabbccddeeff98f5f2f60f"
-                        + "000000000001020406080a0c0000015a"));
+                        + "000000000001020406080a0c010e1012"
+                        + "00015a"));
         try {
             final var data = CraftingDataReader.read(new PacketWrapperImpl(0, buffer, connection()));
             final UUID[] ids = {
@@ -63,6 +64,8 @@ class CraftingDataReaderTest {
                 assertEquals(networkIds[index], recipe.networkId());
                 assertEquals(ids[index], assertInstanceOf(MultiRecipe.class, recipe.recipe()).getRecipeId());
             }
+            // One potion mix (reagent 3, data 4) and one container mix (reagent 8) admit their reagents for brewing.
+            assertEquals(List.of(new BedrockItem(3, (short) 4, (byte) 1), new BedrockItem(8)), data.brewingReagents());
             assertTrue(data.clearRecipes());
             assertEquals(0x5A, buffer.readUnsignedByte());
             assertFalse(buffer.isReadable());

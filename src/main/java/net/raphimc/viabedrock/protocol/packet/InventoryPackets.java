@@ -975,6 +975,7 @@ public final class InventoryPackets {
                             wrapper.user().get(CraftingDataTracker.class);
                     final CraftingDataReader.Data data = CraftingDataReader.read(wrapper);
                     tracker.updateCraftingDataList(data.recipes(), data.clearRecipes());
+                    tracker.updateBrewingReagents(data.brewingReagents(), data.clearRecipes());
                     wrapper.user().get(InventoryTracker.class).getInventoryContainer()
                             .refreshCraftingOutput();
                     tracker.sendJavaUpdateRecipes(wrapper.user());

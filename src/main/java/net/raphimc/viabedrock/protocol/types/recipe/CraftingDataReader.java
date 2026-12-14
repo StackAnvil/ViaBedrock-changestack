@@ -51,15 +51,22 @@ public final class CraftingDataReader {
         readShaped(packet, items, recipes, RecipeType.SHAPED_CHEMISTRY);
         readSmithing(packet, items, recipes, true);
         readSmithing(packet, items, recipes, false);
+        // Brewing mixes are kept only for their reagents, which Java needs to admit an item into the ingredient slot.
+        final List<BedrockItem> brewingReagents = new ArrayList<>();
         for (int i = 0, size = packet.read(BedrockTypes.UNSIGNED_VAR_INT); i < size; i++) {
-            for (int field = 0; field < 6; field++) {
-                packet.read(BedrockTypes.VAR_INT);
-            }
+            packet.read(BedrockTypes.VAR_INT); // input potion
+            packet.read(BedrockTypes.VAR_INT); // input potion data
+            final int reagent = packet.read(BedrockTypes.VAR_INT);
+            final int reagentData = packet.read(BedrockTypes.VAR_INT);
+            packet.read(BedrockTypes.VAR_INT); // output potion
+            packet.read(BedrockTypes.VAR_INT); // output potion data
+            brewingReagents.add(new BedrockItem(reagent, (short) Math.max(0, reagentData), (byte) 1));
         }
         for (int i = 0, size = packet.read(BedrockTypes.UNSIGNED_VAR_INT); i < size; i++) {
-            for (int field = 0; field < 3; field++) {
-                packet.read(BedrockTypes.VAR_INT);
-            }
+            packet.read(BedrockTypes.VAR_INT); // input container
+            final int reagent = packet.read(BedrockTypes.VAR_INT);
+            packet.read(BedrockTypes.VAR_INT); // output container
+            brewingReagents.add(new BedrockItem(reagent));
         }
         for (int i = 0, size = packet.read(BedrockTypes.UNSIGNED_VAR_INT); i < size; i++) {
             packet.read(BedrockTypes.VAR_INT);
@@ -71,7 +78,7 @@ public final class CraftingDataReader {
             }
         }
         final boolean clearRecipes = packet.read(Types.BOOLEAN);
-        return new Data(recipes, clearRecipes);
+        return new Data(recipes, List.copyOf(brewingReagents), clearRecipes);
     }
 
     private static void readShaped(
@@ -180,6 +187,6 @@ public final class CraftingDataReader {
 
     private CraftingDataReader() { }
 
-    public record Data(List<CraftingDataStorage> recipes, boolean clearRecipes) { }
+    public record Data(List<CraftingDataStorage> recipes, List<BedrockItem> brewingReagents, boolean clearRecipes) { }
 
 }
