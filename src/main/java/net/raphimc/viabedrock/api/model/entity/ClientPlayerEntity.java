@@ -45,6 +45,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.api.model.HoveredActor;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerMiningInput;
@@ -830,6 +831,25 @@ public class ClientPlayerEntity extends PlayerEntity {
     public String interactText() {
         final EntityData data = this.entityData.get(ActorDataIds.INTERACT_TEXT);
         return data != null && data.value() instanceof String text ? text : "";
+    }
+
+    /**
+     * Forwards each interact text change to a client that registered for it. A client behind a proxy has no access to
+     * this entity, and needs the text to tell an actor interaction from an air use.
+     */
+    @Override
+    protected boolean translateEntityData(final ActorDataIds id, final EntityData entityData, final List<EntityData> javaEntityData) {
+        if (id != ActorDataIds.INTERACT_TEXT) {
+            return super.translateEntityData(id, entityData, javaEntityData);
+        }
+        final ChannelStorage channels = this.user.get(ChannelStorage.class);
+        if (channels != null && channels.hasChannel(HoveredActor.INTERACT_TEXT_CHANNEL)) {
+            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            payload.write(Types.STRING, HoveredActor.INTERACT_TEXT_CHANNEL);
+            payload.write(Types.STRING, this.interactText());
+            payload.send(BedrockProtocol.class);
+        }
+        return true;
     }
 
     public boolean isBedrockSneaking() {

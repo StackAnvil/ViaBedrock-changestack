@@ -19,6 +19,8 @@ public record HoveredActor(int javaEntityId, float x, float y, float z) {
 
     public static final HoveredActor NONE = new HoveredActor(-1, 0F, 0F, 0F);
     public static final String CHANNEL = "viabedrock:hovered_actor";
+    /** Carries the server's interact text for the hovered actor and held item as a string, empty when there is none. */
+    public static final String INTERACT_TEXT_CHANNEL = "viabedrock:interact_text";
     public static final Type<HoveredActor> TYPE = new Type<>(HoveredActor.class) {
         @Override
         public HoveredActor read(final ByteBuf buffer) {
