@@ -31,22 +31,35 @@ final class FoodUseFeedTest {
     }
 
     @Test
-    void heldRestartRunsOnlyOnTheServerCompletion() {
-        // Native sends its next bread use right after CompletedUsingItem; Java restarts one completion earlier.
+    void heldRestartWaitsForTheStackTheCompletionLeaves() {
+        // BDS sends the consumed stack, with a new network id, right after CompletedUsingItem. A restart built
+        // before that update carries the old stack and the server ignores it.
         final FoodUseFeed feed = new FoodUseFeed();
         feed.start(0x1050000);
-        final List<String> sent = new ArrayList<>();
-        assertTrue(feed.active());
-        feed.holdRestart(() -> sent.add("restart"));
-        assertEquals(List.of(), sent);
-        final Runnable restart = feed.complete();
+        final int[] heldCount = {6};
+        final List<Integer> sent = new ArrayList<>();
+        feed.holdRestart(() -> sent.add(heldCount[0]));
+        assertNull(feed.takeQueuedRestart());
+        assertTrue(feed.complete());
         assertFalse(feed.active());
-        restart.run();
-        assertEquals(List.of("restart"), sent);
+        heldCount[0] = 5;
+        assertEquals(List.of(), sent);
+        feed.takeQueuedRestart().run();
+        assertEquals(List.of(5), sent);
+        assertNull(feed.takeQueuedRestart());
+    }
+
+    @Test
+    void releaseBeforeTheNextInputTickDropsTheRestart() {
+        final FoodUseFeed feed = new FoodUseFeed();
         feed.start(0x1050000);
-        feed.holdRestart(() -> sent.add("dropped"));
+        feed.holdRestart(() -> {
+        });
+        assertTrue(feed.complete());
         feed.stop();
-        assertNull(feed.complete());
+        assertNull(feed.takeQueuedRestart());
+        feed.start(0x1050000);
+        assertFalse(feed.complete());
     }
 
     @Test

@@ -17,6 +17,7 @@ public final class FoodUseFeed {
     private int data;
     private int ticks = -1;
     private Runnable restart;
+    private Runnable queuedRestart;
 
     /**
      * Starts a food use.
@@ -41,6 +42,7 @@ public final class FoodUseFeed {
     public void stop() {
         this.ticks = -1;
         this.restart = null;
+        this.queuedRestart = null;
     }
 
     /** Whether the server has not yet completed or ended the current use. */
@@ -53,11 +55,25 @@ public final class FoodUseFeed {
         this.restart = restart;
     }
 
-    /** Ends the use on the server's completion and returns the held restart, or null. */
-    public Runnable complete() {
+    /**
+     * Ends the use on the server's completion and queues the held restart for the next input tick. The server sends
+     * the consumed stack, with a new stack network id, right after the completion, and a restart built from the stack
+     * before it is ignored.
+     *
+     * @return whether a restart was held
+     */
+    public boolean complete() {
         final Runnable held = this.restart;
         this.stop();
-        return held;
+        this.queuedRestart = held;
+        return held != null;
+    }
+
+    /** Returns the restart queued by the last completion once, or null. */
+    public Runnable takeQueuedRestart() {
+        final Runnable queued = this.queuedRestart;
+        this.queuedRestart = null;
+        return queued;
     }
 
     /** Advances one input tick and returns the FEED data to send on this tick, or null. */

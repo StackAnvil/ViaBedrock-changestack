@@ -467,11 +467,9 @@ public final class InteractionPackets {
                 wrapper.cancel();
                 return;
             }
-            final Runnable restart = wrapper.user().get(EntityTracker.class).getClientPlayer().foodUseFeed().complete();
-            if (restart != null) {
+            if (wrapper.user().get(EntityTracker.class).getClientPlayer().foodUseFeed().complete()) {
                 // Java already completed this use locally and started the next one; this completion must not end it.
                 wrapper.cancel();
-                restart.run();
                 return;
             }
             final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
