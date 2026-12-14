@@ -624,10 +624,50 @@ public abstract class Container {
         return this.dropItem(container, source.bedrockSlot(), button == 0 ? 1 : item.amount());
     }
 
-    /** Close after retained input is reconciled. Temporary input containers return items first. */
+    /**
+     * Close after retained input is reconciled. Temporary input containers return items first. The native client
+     * returns a held cursor stack to the inventory before it closes any container, so it is not left on the server's
+     * cursor where the player can no longer reach it.
+     */
     public void beginClose() {
-        this.user.get(InventoryTracker.class).markPendingClose(this);
+        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
+        if (!inventory.getHudContainer().getItem(0).isEmpty() && this.returnToInventory(inventory.getHudContainer(), 0) == null) {
+            return;
+        }
+        inventory.markPendingClose(this);
         PacketFactory.sendBedrockContainerClose(this.user, this.containerId, ContainerType.NONE);
+    }
+
+    /**
+     * Sends a request that moves a stack the screen still holds into the player inventory and drops what does not
+     * fit, as the native client does when a screen closes. Returns null, after a kick, when the stack cannot be placed.
+     */
+    protected ItemStackRequestInfo returnToInventory(final Container source, final int slot) {
+        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
+        final Container player = inventory.getInventoryContainer();
+        final BedrockItem item = source.getItem(slot);
+        final InventoryPlacement.ReturnedInput returned = InventoryPlacement.returnInput(item, player.getItems(),
+                this.user.get(ItemRewriter.class)::maxStackSize, true);
+        if (returned == null) {
+            BedrockProtocol.kickForIllegalState(this.user, "Container items could not be synchronized. Reconnect to refresh your inventory.");
+            return null;
+        }
+        final List<ItemStackRequestAction> actions = new ArrayList<>();
+        for (final InventoryPlacement.ReturnTransfer transfer : returned.transfers()) {
+            final BedrockItem destination = player.getItem(transfer.destination());
+            actions.add(new ItemStackRequestAction.PlaceAction(transfer.amount(), source.requestSlotInfo(slot, item.netId()),
+                    player.requestSlotInfo(transfer.destination(), destination.isEmpty() ? 0 : destination.netId())));
+        }
+        if (returned.dropped() > 0) {
+            actions.add(new ItemStackRequestAction.DropAction(returned.dropped(), source.requestSlotInfo(slot, item.netId()), false));
+        }
+        final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
+        final ItemStackRequestInfo request = new ItemStackRequestInfo(requests.nextRequestId(), actions, List.of(), TextProcessingEventOrigin.unknown);
+        requests.addRequest(new InventoryRequestStorage(request, 0, inventory.getHudContainer().copy(), List.of(this.copy(), player.copy())));
+        player.setItems(returned.inventory());
+        source.setItem(slot, BedrockItem.empty());
+        PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{request});
+        return request;
     }
 
     public void cancelQuickCraft() {

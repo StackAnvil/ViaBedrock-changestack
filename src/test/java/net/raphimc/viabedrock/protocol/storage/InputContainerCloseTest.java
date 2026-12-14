@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.block.AnvilContainer;
@@ -124,6 +125,40 @@ class InputContainerCloseTest {
             table.handleResponse(request.requestId(), true);
             requests.removeRequest(request.requestId());
             requests.drainQueuedInteractions();
+            packets.verify(() -> PacketFactory.sendBedrockContainerClose(user, (byte) 5, ContainerType.NONE), times(1));
+        }
+    }
+
+    @Test
+    void closingChestReturnsTheHeldCursorStackBeforeClosing() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = mock(UserConnection.class);
+        when(user.get(any())).thenAnswer(call -> storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+        try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
+            final InventoryTracker inventory = new InventoryTracker(user);
+            final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+            storage.put(InventoryTracker.class, inventory);
+            storage.put(InventoryRequestTracker.class, requests);
+            when(((ItemRewriter) user.get(ItemRewriter.class)).maxStackSize(any())).thenReturn(64);
+            final ChestContainer chest = new ChestContainer(user, (byte) 5, null, null, 27);
+            inventory.setCurrentContainer(chest);
+            final BedrockItem emeralds = new BedrockItem(388, (short) 0, (byte) 4);
+            emeralds.setNetId(9);
+            inventory.getHudContainer().setItem(0, emeralds);
+
+            // A stack taken from the chest is still on the cursor when the screen closes. Native 1.26.60.5 puts it
+            // back in the inventory; left on the server's cursor, it disappears from the player's view.
+            requests.setPredictingClick(true);
+            chest.beginClose();
+            final ArgumentCaptor<ItemStackRequestInfo[]> sent = ArgumentCaptor.forClass(ItemStackRequestInfo[].class);
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), sent.capture()));
+            final ItemStackRequestAction.PlaceAction place = (ItemStackRequestAction.PlaceAction) sent.getValue()[0].actions().getFirst();
+            assertEquals(4, place.count());
+            assertEquals(ContainerEnumName.CursorContainer, place.source().container().name());
+            assertEquals(9, place.source().stackNetworkId());
+            assertEquals(ContainerEnumName.CombinedHotbarAndInventoryContainer, place.destination().container().name());
+            assertTrue(inventory.getHudContainer().getItem(0).isEmpty());
+            assertEquals(emeralds, inventory.getInventoryContainer().getItem(0));
             packets.verify(() -> PacketFactory.sendBedrockContainerClose(user, (byte) 5, ContainerType.NONE), times(1));
         }
     }

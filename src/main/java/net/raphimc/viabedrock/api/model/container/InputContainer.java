@@ -10,17 +10,11 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
-import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
-import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
-import java.util.ArrayList;
-import java.util.List;
 
 /** Returns temporary inputs and the cursor before acknowledging a screen close. */
 public abstract class InputContainer extends Container {
@@ -79,7 +73,6 @@ public abstract class InputContainer extends Container {
     public boolean handleClose() {
         this.closeQueued = false;
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
-        final Container player = inventory.getInventoryContainer();
         final int[] inputs = this.inputSlots();
         for (int index = 0; index <= inputs.length; index++) {
             final Container source = index == inputs.length ? inventory.getHudContainer() : this;
@@ -88,28 +81,10 @@ public abstract class InputContainer extends Container {
             if (item.isEmpty()) {
                 continue;
             }
-            final InventoryPlacement.ReturnedInput returned = InventoryPlacement.returnInput(item, player.getItems(),
-                    this.user.get(ItemRewriter.class)::maxStackSize, true);
-            if (returned == null) {
-                BedrockProtocol.kickForIllegalState(this.user, "Container items could not be synchronized. Reconnect to refresh your inventory.");
-                return true;
+            final ItemStackRequestInfo request = this.returnToInventory(source, slot);
+            if (request != null) {
+                this.closingRequestId = request.requestId();
             }
-            final List<ItemStackRequestAction> actions = new ArrayList<>();
-            for (final InventoryPlacement.ReturnTransfer transfer : returned.transfers()) {
-                final BedrockItem destination = player.getItem(transfer.destination());
-                actions.add(new ItemStackRequestAction.PlaceAction(transfer.amount(), source.requestSlotInfo(slot, item.netId()),
-                        player.requestSlotInfo(transfer.destination(), destination.isEmpty() ? 0 : destination.netId())));
-            }
-            if (returned.dropped() > 0) {
-                actions.add(new ItemStackRequestAction.DropAction(returned.dropped(), source.requestSlotInfo(slot, item.netId()), false));
-            }
-            final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
-            final ItemStackRequestInfo request = new ItemStackRequestInfo(requests.nextRequestId(), actions, List.of(), TextProcessingEventOrigin.unknown);
-            requests.addRequest(new InventoryRequestStorage(request, 0, inventory.getHudContainer().copy(), List.of(this.copy(), player.copy())));
-            this.closingRequestId = request.requestId();
-            player.setItems(returned.inventory());
-            source.setItem(slot, BedrockItem.empty());
-            PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{request});
             return true;
         }
         inventory.markPendingClose(this);

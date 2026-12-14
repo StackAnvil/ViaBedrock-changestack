@@ -310,6 +310,8 @@ class IncrementalInventoryDragTest {
     void largeDragKeepsEveryUniqueDestinationUntilRepliesSettleBeforeClose(final boolean furnace) {
         try (var f = new Fixture(furnace)) {
             final int first = furnace ? 3 : 0;
+            // The returned stack merges into hotbar slot 0; hold another slot so no equipment packet is built.
+            f.inventory.getInventoryContainer().setSelectedHotbarSlot(8);
             f.inventory.getHudContainer().setItem(0, item(64, 11));
             f.input(-999, 0);
             for (int slot = first; slot < first + 36; slot++) {
@@ -326,11 +328,15 @@ class IncrementalInventoryDragTest {
                 f.accept();
             }
             assertFalse(f.requests.hasPending());
-            assertEquals(36, f.sent.size());
+            // One request per destination, then the close returns the 28 left on the cursor to the inventory.
+            assertEquals(37, f.sent.size());
+            int total = 0;
             for (short slot = (short) first; slot < first + 36; slot++) {
-                assertEquals(1, f.menu.getItemInJavaSlot(slot).amount(), "Destination " + slot);
+                assertTrue(f.menu.getItemInJavaSlot(slot).amount() >= 1, "Destination " + slot);
+                total += f.menu.getItemInJavaSlot(slot).amount();
             }
-            assertEquals(28, f.inventory.getHudContainer().getItem(0).amount());
+            assertEquals(64, total);
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
             assertSame(f.menu, f.inventory.getPendingCloseContainer());
         }
     }
