@@ -43,8 +43,6 @@ import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.lenni0451.mcstructs_bedrock.text.utils.TranslatorOptions;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.brigadier.*;
-import net.raphimc.viabedrock.api.util.PacketFactory;
-import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.ArgumentTypeRegistry;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.CommandEnumConstraints;
@@ -52,6 +50,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.CommandFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.CommandParameterOption;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandPermissionLevel;
 import net.raphimc.viabedrock.protocol.model.CommandData;
+import net.raphimc.viabedrock.protocol.packet.ChatPackets;
 
 import java.util.*;
 import java.util.function.Function;
@@ -355,7 +354,7 @@ public class CommandsStorage extends StoredObject {
             final Function<String, String> translator = resourcePackStorage.getTexts().lookup();
             final LiteralArgumentBuilder<UserConnection> cmdBuilder = literal("help");
             cmdBuilder.executes(cmd -> {
-                PacketFactory.sendJavaSystemChat(cmd.getSource(), TextUtil.stringToNbt(BedrockTranslator.translate("§c%commands.generic.usage", translator, new Object[]{"/help <command>"})));
+                ChatPackets.sendSystemChat(cmd.getSource(), BedrockTranslator.translate("§c%commands.generic.usage", translator, new Object[]{"/help <command>"}));
                 return RESULT_CANCEL;
             });
             cmdBuilder.then(argument("command", StringArgumentType.greedyString()).suggests((context, builder) -> SuggestionsUtil.suggestMatching(this.dispatcher.getRoot().getChildren().stream().map(c -> {
@@ -391,7 +390,7 @@ public class CommandsStorage extends StoredObject {
                 }
 
                 for (String line : lines) {
-                    PacketFactory.sendJavaSystemChat(cmd.getSource(), TextUtil.stringToNbt(line));
+                    ChatPackets.sendSystemChat(cmd.getSource(), line);
                 }
                 return RESULT_CANCEL;
             }));

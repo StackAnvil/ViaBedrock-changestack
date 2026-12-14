@@ -32,6 +32,18 @@ public abstract class HudFactoryUi implements UiBindings {
         values.put("#hud_alpha", new JsonPrimitive(1));
         values.put("#hud_propagate_alpha", new JsonPrimitive(true));
         values.put("#collection_length", collection);
+        // root_panel/chat_stack holds the chat panel, and packs mount persistent panels in it. Outside Editor
+        // mode the native HUD controller (0x144b69350) shows the chat panel and applies no Editor offset or
+        // layout. A paired 1.26.60.5 capture starts the first chat row 50 GUI units down: the paper doll
+        // padding is visible (0x144b6d150) and the non-centered GUI padding is not (0x144b6d070).
+        final JsonArray editorOffset = new JsonArray();
+        editorOffset.add(0);
+        editorOffset.add(0);
+        values.put("#editor_chat_offset", editorOffset);
+        values.put("#editor_chat_visible", new JsonPrimitive(true));
+        values.put("#editor_chat_layout_active", new JsonPrimitive(false));
+        values.put("#paper_doll_visible", new JsonPrimitive(true));
+        values.put("#hud_visible_not_centered", new JsonPrimitive(false));
         this.values = Map.copyOf(values);
     }
 
@@ -70,12 +82,19 @@ public abstract class HudFactoryUi implements UiBindings {
         }
         final JsonArray children = node.getAsJsonArray("children");
         final boolean factory = this.factoryName.equals(node.has("factory_name") ? node.get("factory_name").getAsString() : "");
+        // The program kept a stack panel's earlier siblings, which draw nothing, for the factory's position.
+        final boolean stack = "stack_panel".equals(JsonUiProgram.string(node, "type"));
         final JsonArray selected = new JsonArray();
+        final JsonArray before = new JsonArray();
         if (children != null) {
             for (final JsonElement child : children) {
                 final JsonObject branch = factory ? visibleBranch(child.getAsJsonObject()) : this.factoryBranches(child.getAsJsonObject());
                 if (branch != null) {
+                    selected.addAll(before);
+                    before.asList().clear();
                     selected.add(branch);
+                } else if (stack && !factory) {
+                    before.add(child);
                 }
             }
         }

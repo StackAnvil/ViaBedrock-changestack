@@ -119,7 +119,7 @@ class HudChatUiTest {
     }
 
     @Test
-    void javaChatAloneShowsVanillaChatRowsThatPacksRestyle() {
+    void vanillaChatRowsDrawInTheNativeSceneAndStayInJavaHistory() {
         final var program = new JsonUiProgram(Map.of("ui/hud_screen.json", VANILLA_CHAT.getBytes(StandardCharsets.UTF_8)),
                 List.of(Map.of("ui/hud_screen.json", """
                         {"namespace":"hud",
@@ -128,9 +128,64 @@ class HudChatUiTest {
                         """.getBytes(StandardCharsets.UTF_8))));
         final var ordinary = new HudChatUi("Player: hello", List.of(HudChatUi.instance(1, "Player: hello")));
         assertTrue(ordinary.javaVisible(program));
-        final var scene = ordinary.resolve(program);
-        assertNotNull(scene);
-        assertFalse(HudChatUi.hasContent(scene));
+        final var labels = new ArrayList<String>();
+        labels(ordinary.resolve(program).getAsJsonObject("root"), labels);
+        assertEquals(List.of("Player: hello"), labels);
+        final var toast = new HudChatUi("%toast%cCoins received", List.of(HudChatUi.instance(2, "%toast%cCoins received")));
+        assertFalse(toast.javaVisible(program));
+        assertFalse(HudChatUi.hasContent(toast.resolve(program)));
+    }
+
+    @Test
+    void vanillaChatPanelShowsOutsideEditorBelowThePaperDollPadding() {
+        // The chat_stack shape of the 1.26.60.5 vanilla hud_screen.json.
+        final var program = new JsonUiProgram(List.of(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud",
+                 "chat_label":{"type":"label","text":"#text","bindings":[
+                   {"binding_name":"#chat_text","binding_name_override":"#text","binding_type":"collection","binding_collection_name":"chat_text_grid"}]},
+                 "chat_grid_item":{"type":"panel","controls":[{"chat_text@hud.chat_label":{}}]},
+                 "chat_panel":{"type":"panel","controls":[{"stack_panel":{"type":"stack_panel",
+                   "factory":{"name":"chat_item_factory","control_ids":{"chat_item":"chat_item@hud.chat_grid_item"}}}}]},
+                 "root_panel":{"type":"panel","controls":[{"chat_stack":{"type":"stack_panel","controls":[
+                   {"paper_doll_padding":{"type":"panel","size":["100%",50],"bindings":[{"binding_name":"#paper_doll_visible"},
+                     {"binding_name":"#editor_chat_layout_active","binding_condition":"always"},
+                     {"binding_type":"view","source_property_name":"(#paper_doll_visible and not #editor_chat_layout_active)","target_property_name":"#visible"}]}},
+                   {"non_centered_gui_padding":{"type":"panel","size":["100%",32],"bindings":[{"binding_name":"#hud_visible_not_centered","binding_type":"global"},
+                     {"binding_name":"#editor_chat_layout_active","binding_condition":"always"},
+                     {"binding_type":"view","source_property_name":"(#hud_visible_not_centered and not #editor_chat_layout_active)","target_property_name":"#visible"}]}},
+                   {"chat_panel@hud.chat_panel":{"bindings":[{"binding_name":"#editor_chat_visible","binding_name_override":"#visible","binding_condition":"always"}]}}],
+                   "bindings":[{"binding_name":"#editor_chat_offset","binding_name_override":"#offset","binding_condition":"always"}]}}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var root = new HudChatUi("You have been given Dirt * 2", List.of(HudChatUi.instance(1, "You have been given Dirt * 2")))
+                .resolve(program).getAsJsonObject("root");
+        final var labels = new ArrayList<String>();
+        labels(root, labels);
+        assertEquals(List.of("You have been given Dirt * 2"), labels);
+        final var visible = new ArrayList<String>();
+        visibleChildren(find(root, "chat_stack"), visible);
+        assertEquals(List.of("paper_doll_padding", "chat_panel"), visible);
+    }
+
+    private static JsonObject find(final JsonObject node, final String name) {
+        if (name.equals(JsonUiProgram.string(node, "name"))) {
+            return node;
+        }
+        for (final var child : node.getAsJsonArray("children")) {
+            final var found = find(child.getAsJsonObject(), name);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static void visibleChildren(final JsonObject node, final List<String> names) {
+        for (final var child : node.getAsJsonArray("children")) {
+            final var object = child.getAsJsonObject();
+            if (!object.has("visible") || object.get("visible").getAsBoolean()) {
+                names.add(JsonUiProgram.string(object, "name"));
+            }
+        }
     }
 
     private static JsonUiProgram program() {

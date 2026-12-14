@@ -650,15 +650,29 @@ public final class JsonUiProgram {
         }
         final JsonElement raw = resolveControls(control.get("controls"), values);
         final JsonArray selected = new JsonArray();
+        // A stack panel places each child after the ones before it. Keep those earlier siblings so the factory
+        // keeps its native position, such as the chat panel below root_panel/chat_stack's paddings, but draw
+        // nothing from them: the root HUD scene already presents them.
+        final boolean stack = "stack_panel".equals(string(control, "type"));
+        final JsonArray before = new JsonArray();
         if (raw.isJsonArray()) {
             for (final JsonElement child : raw.getAsJsonArray()) {
                 for (final Map.Entry<String, JsonElement> entry : child.getAsJsonObject().entrySet()) {
                     final JsonObject branch = this.factoryBranch(entry.getKey(), entry.getValue().getAsJsonObject(),
                             values, factory, required, count, depth + 1);
                     if (branch != null) {
+                        selected.addAll(before);
+                        before.asList().clear();
                         final JsonObject declaration = new JsonObject();
                         declaration.add(entry.getKey(), branch);
                         selected.add(declaration);
+                    } else if (stack) {
+                        final JsonObject layout = entry.getValue().getAsJsonObject().deepCopy();
+                        layout.addProperty("alpha", 0);
+                        layout.addProperty("propagate_alpha", true);
+                        final JsonObject declaration = new JsonObject();
+                        declaration.add(entry.getKey(), layout);
+                        before.add(declaration);
                     }
                 }
             }
@@ -1825,7 +1839,6 @@ public final class JsonUiProgram {
                 case CONTROL_BINDINGS -> this.bindings.controlBindings((String) first);
                 case FACTORY_INSTANCES -> this.bindings.factoryInstances((String) first, (UiBindings.Scope) query.second());
                 case FACTORY_KEY -> this.bindings.factoryKey();
-                case CREATES_FACTORY_CONTROL -> this.bindings.createsFactoryControl((String) first);
                 case FACTORY_PROPERTIES -> new HashMap<>(this.factoryProperties);
                 case RETAINED_STATE -> this.bindings.retainedBindings() != null;
                 case RETAINED -> {
@@ -2548,14 +2561,6 @@ public final class JsonUiProgram {
             if (template == null) {
                 return;
             }
-            final String[] reference = substitute(UiExpression.text(resolveValue(template, values, 0)), values).split("@", 2);
-            final String declared = reference[reference.length - 1];
-            final String definition = declared.contains(".") ? declared : UiExpression.text(values.get("$__namespace")) + "." + declared;
-            final boolean creates = this.bindings.createsFactoryControl(definition);
-            this.read(Read.CREATES_FACTORY_CONTROL, definition, null, null, creates);
-            if (!creates) {
-                return;
-            }
             final Map<String, JsonElement> context = this.created(values, owner);
             properties.entrySet().stream().filter(entry -> entry.getKey().startsWith("$"))
                     .forEach(entry -> context.put(entry.getKey(), entry.getValue()));
@@ -3140,7 +3145,7 @@ public final class JsonUiProgram {
     /** The kinds of input a collection cell can read, each repeatable against a later resolve. */
     private enum Read {
         CONTEXT, CONTEXT_ALL, GLOBAL, GLOBALS, BINDING, VARIABLES, SIZE, DETAIL, OWNS, DEFAULT_COLLECTION, WINDOW,
-        CONTROL_BINDINGS, FACTORY_INSTANCES, FACTORY_KEY, CREATES_FACTORY_CONTROL, FACTORY_PROPERTIES, RETAINED_STATE,
+        CONTROL_BINDINGS, FACTORY_INSTANCES, FACTORY_KEY, FACTORY_PROPERTIES, RETAINED_STATE,
         RETAINED, DECORATION, CONTROL, CONTROL_VALUE, CONTROL_VALUES, SIBLING, SIBLING_VALUE, SIBLING_VALUES
     }
 

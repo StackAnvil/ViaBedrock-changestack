@@ -97,11 +97,6 @@ public final class HudRootUi extends HudFactoryUi {
         values.put("#hud_subtitle_text_string", new JsonPrimitive(subtitle));
         // The Java client keeps the HUD visible whenever these decorations are drawn.
         values.put("#hud_visible", new JsonPrimitive(true));
-        // Outside Editor mode the chat stack has no offset. Packs mount persistent panels inside root_panel/chat_stack.
-        final JsonArray editorOffset = new JsonArray();
-        editorOffset.add(0);
-        editorOffset.add(0);
-        values.put("#editor_chat_offset", editorOffset);
         values.put("#scoreboard_sidebar_visible", new JsonPrimitive(sidebar != null));
         values.put("#objective_sidebar_name", new JsonPrimitive(sidebar == null ? "" : sidebar.title()));
         values.put("#scoreboard_sidebar_size", new JsonPrimitive(sidebar == null ? 0 : sidebar.rows().size()));

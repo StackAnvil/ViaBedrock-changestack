@@ -37,6 +37,10 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetTitlePacket_TitleType;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.NativeHudChatState;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandOutputType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandOriginType;
+import net.raphimc.viabedrock.protocol.model.CommandOriginData;
 import net.raphimc.viabedrock.protocol.storage.NativeHudActionbarState;
 import net.raphimc.viabedrock.protocol.storage.NativeHudBossBars;
 import net.raphimc.viabedrock.protocol.storage.NativeHudTitleState;
@@ -166,6 +170,76 @@ final class NativeHudPacketTest {
     }
 
     @Test
+    void commandOutputJoinsTheNativeChatPanelAndKeepsJavaHistory() throws Exception {
+        Assumptions.assumeTrue(NativeHudPacketTest.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var resources = new ResourcePackStorage(List.of());
+        resources.setLoadedOnJavaClient();
+        final String token = "a".repeat(64);
+        resources.setUiContextToken(token);
+        assertTrue(resources.confirmUiContext(new NativeUiContext.Confirmation(4, token)));
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeHudInputs.CHANNEL));
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        storage.put(ResourcePackStorage.class, resources);
+        storage.put(ChannelStorage.class, channels);
+        storage.put(NativeHudChatState.class, new NativeHudChatState());
+        final var user = mock(UserConnection.class);
+        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        final var sent = new ArrayList<NativeHudInputs>();
+        final var platform = mock(ViaBedrockPlatform.class);
+        when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+        try (var via = mockStatic(ViaBedrock.class);
+             var wrappers = mockStatic(PacketWrapper.class)) {
+            via.when(ViaBedrock::getPlatform).thenReturn(platform);
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenAnswer(call -> {
+                final var payload = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, user));
+                doAnswer(send -> {
+                    final var buffer = Unpooled.buffer();
+                    try {
+                        payload.writeToBuffer(buffer);
+                        Types.VAR_INT.readPrimitive(buffer);
+                        assertEquals(NativeHudInputs.CHANNEL, Types.STRING.read(buffer));
+                        sent.add(NativeHudInputs.TYPE.read(buffer));
+                    } finally {
+                        buffer.release();
+                    }
+                    return null;
+                }).when(payload).send(BedrockProtocol.class);
+                return payload;
+            });
+            final String message = "Incorrect permission level for command: time.";
+            final var input = Unpooled.buffer();
+            try {
+                BedrockTypes.COMMAND_ORIGIN_DATA.write(input, new CommandOriginData(CommandOriginType.Player, UUID.randomUUID(), ""));
+                BedrockTypes.STRING.write(input, CommandOutputType.AllOutput.name());
+                BedrockTypes.UNSIGNED_INT_LE.write(input, 0L);
+                BedrockTypes.UNSIGNED_VAR_INT.write(input, 1);
+                BedrockTypes.STRING.write(input, message);
+                Types.BOOLEAN.write(input, false);
+                BedrockTypes.STRING_ARRAY.write(input, new String[0]);
+                BedrockTypes.OPTIONAL_STRING.write(input, null);
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.COMMAND_OUTPUT, input, user);
+                final var mapping = new ChatProtocol().mapping(packet);
+                mapping.applyType(packet);
+                mapping.handler().handle(packet);
+                assertFalse(input.isReadable());
+                // Java chat keeps the line for its chat screen; the native chat panel draws it on the HUD.
+                assertFalse(packet.isCancelled());
+                assertEquals(ClientboundPackets26_3.SYSTEM_CHAT, packet.getPacketType());
+            } finally {
+                input.release();
+            }
+            assertEquals(1, sent.size());
+            assertEquals(NativeHudInputs.Kind.CHAT, sent.getFirst().kind());
+            final var nodes = new ArrayList<JsonObject>();
+            collect(JsonParser.parseString(sent.getFirst().resolve(new ResourcePackStorage(List.of()).getJsonUiProgram()).scene())
+                    .getAsJsonObject().getAsJsonObject("root"), nodes);
+            assertEquals(List.of("§c" + message), nodes.stream().filter(node -> node.get("type").getAsString().equals("label")
+                    && node.get("visible").getAsBoolean()).map(node -> node.get("text").getAsString()).toList());
+        }
+    }
+
+    @Test
     void prefixedTitlesReachAnAuthoredRootPanelInsteadOfTheJavaTitle() throws Exception {
         final var program = hudProgram();
         // The frontend builds its own program from the same sources and resolves only the sent inputs.
@@ -287,6 +361,18 @@ final class NativeHudPacketTest {
         for (final var child : node.getAsJsonArray("children")) {
             collect(child.getAsJsonObject(), nodes);
         }
+    }
+
+    private static final class ChatProtocol extends BedrockProtocol {
+
+        private ChatProtocol() {
+            ChatPackets.register(this);
+        }
+
+        private PacketMapping mapping(final PacketWrapper packet) {
+            return this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
+        }
+
     }
 
     private static final class TestProtocol extends BedrockProtocol {

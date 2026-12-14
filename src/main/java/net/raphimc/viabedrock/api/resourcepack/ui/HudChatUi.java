@@ -13,7 +13,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Chat notifications use authored factories while ordinary visible lines retain Java chat history. */
+/**
+ * Every chat line draws through the authored chat_item_factory, as the native HUD does. Java chat keeps
+ * the lines that hud.chat_grid_item shows, so the chat screen still lists them.
+ */
 public final class HudChatUi extends HudFactoryUi {
 
     private final String text;
@@ -22,8 +25,12 @@ public final class HudChatUi extends HudFactoryUi {
     public HudChatUi(final String text, final List<UiFactoryInstances.Instance> instances) {
         // The native HUD supplies the chat duration option to chat_label animations. Bedrock 1.26.60.5
         // stores chat_message_duration index 1 by default, the 10-second choice of 3, 10 and 30 seconds.
+        // The chat options supply the row style. By default the background opacity is 0.7, and the
+        // default typeface draws at scale 1 with line spacing round(1.0 * 10) / 10 + 0.001.
         super("chat_item_factory", "chat_item", Map.of("#on_new_death_screen", new JsonPrimitive(false),
-                "$chat_item_lifetime", new JsonPrimitive(10)));
+                "$chat_item_lifetime", new JsonPrimitive(10), "$chat_background_opacity", new JsonPrimitive(0.7F),
+                "$chat_font_type", new JsonPrimitive("default"), "$chat_font_scale_factor", new JsonPrimitive(1F),
+                "$chat_line_spacing", new JsonPrimitive(1.001F)));
         this.text = text;
         this.instances = List.copyOf(instances);
     }
@@ -121,12 +128,6 @@ public final class HudChatUi extends HudFactoryUi {
     @Override
     public List<UiFactoryInstances.Instance> factoryInstances(final String name, final Scope scope) {
         return name.equals("chat_item_factory") ? this.instances : null;
-    }
-
-    /** Java chat already presents hud.chat_grid_item rows whenever javaVisible keeps the message. */
-    @Override
-    public boolean createsFactoryControl(final String definition) {
-        return !definition.equals("hud.chat_grid_item");
     }
 
     @Override

@@ -52,11 +52,6 @@ public interface UiBindings {
         return null;
     }
 
-    /** False leaves a factory creation of this control definition to another presentation. */
-    default boolean createsFactoryControl(final String definition) {
-        return true;
-    }
-
     void decorate(JsonObject node, JsonObject control, Map<String, JsonElement> resolved, Scope scope);
 
     /**

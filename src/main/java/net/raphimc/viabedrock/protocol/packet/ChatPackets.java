@@ -35,7 +35,6 @@ import net.lenni0451.mcstructs_bedrock.text.utils.TranslatorOptions;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
-import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -77,7 +76,7 @@ public final class ChatPackets {
                     final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
                     if (!gameSession.areCommandsEnabled() || (gameSession.getChatRestrictionLevel() == ChatRestrictionLevel.Disabled && clientPlayer.abilities().playerPermission() <= PlayerPermissionLevel.Member.getValue())) {
                         wrapper.cancel();
-                        PacketFactory.sendJavaSystemChat(wrapper.user(), TextUtil.stringToNbt("§e" + wrapper.user().get(ResourcePackStorage.class).getTexts().get("commands.generic.disabled")));
+                        sendSystemChat(wrapper.user(), "§e" + wrapper.user().get(ResourcePackStorage.class).getTexts().get("commands.generic.disabled"));
                     }
                 }
             });
@@ -201,8 +200,7 @@ public final class ChatPackets {
             }
             wrapper.read(BedrockTypes.OPTIONAL_STRING); // data set
 
-            wrapper.write(Types.TAG, TextUtil.stringToNbt(message.toString()));
-            wrapper.write(Types.BOOLEAN, false); // overlay
+            writeChat(wrapper, message.toString(), false);
         });
         protocol.registerClientboundTransition(ClientboundBedrockPackets.AVAILABLE_COMMANDS,
             State.CONFIGURATION, (PacketHandler) wrapper -> {
@@ -279,7 +277,7 @@ public final class ChatPackets {
                     final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
                     if (gameSession.getChatRestrictionLevel() != ChatRestrictionLevel.None || clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Muted)) {
                         wrapper.cancel();
-                        PacketFactory.sendJavaSystemChat(wrapper.user(), TextUtil.stringToNbt("§e" + wrapper.user().get(ResourcePackStorage.class).getTexts().get("permissions.chatmute")));
+                        sendSystemChat(wrapper.user(), "§e" + wrapper.user().get(ResourcePackStorage.class).getTexts().get("permissions.chatmute"));
                     }
                 });
             }
@@ -321,7 +319,16 @@ public final class ChatPackets {
     private ChatPackets() {
     }
 
-    private static void writeChat(final PacketWrapper wrapper, final String text, final boolean overlay) throws Exception {
+    /** A chat line from the client side, which the native client lists in the same chat panel as server lines. */
+    public static void sendSystemChat(final UserConnection user, final String text) {
+        final PacketWrapper chat = PacketWrapper.create(ClientboundPackets26_3.SYSTEM_CHAT, user);
+        writeChat(chat, text, false);
+        if (!chat.isCancelled()) {
+            chat.send(BedrockProtocol.class);
+        }
+    }
+
+    private static void writeChat(final PacketWrapper wrapper, final String text, final boolean overlay) {
         wrapper.write(Types.TAG, TextUtil.stringToNbt(text));
         wrapper.write(Types.BOOLEAN, overlay);
         final ResourcePackStorage resources = wrapper.user().get(ResourcePackStorage.class);
