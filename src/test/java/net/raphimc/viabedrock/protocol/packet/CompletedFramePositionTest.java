@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
@@ -66,6 +67,7 @@ import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -479,6 +481,29 @@ class CompletedFramePositionTest {
             assertTrue(fixture.tick().flags().contains(PlayerAuthInputData.StartSprinting));
         } finally {
             attributes.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
+
+    @Test
+    void customMountReportsTheRotatedRiderAnchorInsteadOfWalkingOffTheSeat() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            final Entity vehicle = new Entity(fixture.user, 2, 3, "lab:seat", 2, UUID.randomUUID(), EntityTypes26_3.PIG);
+            fixture.tracker.addEntity(vehicle, false);
+            vehicle.setPosition(new Position3f(4F, 100F, 8F));
+            vehicle.setRotation(new Position3f(0F, 90F, 0F));
+            fixture.tracker.applyEntityLink(new EntityLink(vehicle.uniqueId(), fixture.player.uniqueId(),
+                    ActorLinkType.Riding, false, false, 0F));
+            fixture.player.entityData().put(ActorDataIds.RESERVED_056, new EntityData(56, EntityDataTypesBedrock.POSITION_3F,
+                    new Position3f(0F, 2.595F, 0.5F)));
+            fixture.input((byte) InputFlag.FORWARD.getBit());
+            final Position3f feet = new Position3f(4.1F, 100F, 8F);
+            fixture.move(feet);
+            fixture.accept(prediction(1, feet));
+            final Input input = fixture.tick();
+            assertEquals(new Position3f(3.5F, 102.595F, 8F), input.position());
+            assertEquals(Position3f.ZERO, input.velocity());
+            assertTrue(input.flags().contains(PlayerAuthInputData.VerticalCollision));
+            assertTrue(input.flags().contains(PlayerAuthInputData.Up));
         }
     }
 

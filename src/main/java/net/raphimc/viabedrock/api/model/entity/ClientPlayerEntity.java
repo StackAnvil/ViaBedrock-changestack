@@ -738,8 +738,14 @@ public class ClientPlayerEntity extends PlayerEntity {
             return null;
         }
         final List<Long> riders = vehicle.passengers();
-        return VehicleDismount.riderEye(Key.namespaced(vehicle.type()), this.vehicleLerp.tick(vehicle), vehicle.rotation().y(),
-                riders.indexOf(this.uniqueId()), riders.size());
+        final Position3f position = this.vehicleLerp.tick(vehicle);
+        final float yaw = vehicle.rotation().y();
+        final Position3f eye = VehicleDismount.riderEye(Key.namespaced(vehicle.type()), position, yaw, riders.indexOf(this.uniqueId()), riders.size());
+        if (eye != null) {
+            return eye;
+        }
+        // A custom seat's passenger anchor already includes the rider's eye height.
+        return this.riderSeatPosition().map(anchor -> VehicleDismount.turned(position, yaw, anchor.x(), anchor.y(), anchor.z())).orElse(null);
     }
 
     /**

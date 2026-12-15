@@ -69,7 +69,7 @@ public final class VehicleDismount {
      */
     public static Position3f seat(final String type, final Position3f vehicle, final float yaw, final int riderIndex, final int riderCount) {
         final Seat seat = seatFor(type, riderIndex, riderCount);
-        return seat == null ? vehicle : turned(seat, vehicle, yaw, 0F);
+        return seat == null ? vehicle : turned(vehicle, yaw, seat.x(), 0F, seat.z());
     }
 
     /**
@@ -78,7 +78,7 @@ public final class VehicleDismount {
      */
     public static Position3f riderEye(final String type, final Position3f vehicle, final float yaw, final int riderIndex, final int riderCount) {
         final Seat seat = seatFor(type, riderIndex, riderCount);
-        return seat == null ? null : turned(seat, vehicle, yaw, seat.y() + RIDER_EYE_ABOVE_SEAT);
+        return seat == null ? null : turned(vehicle, yaw, seat.x(), seat.y() + RIDER_EYE_ABOVE_SEAT, seat.z());
     }
 
     private static Seat seatFor(final String type, final int riderIndex, final int riderCount) {
@@ -98,12 +98,12 @@ public final class VehicleDismount {
         return null;
     }
 
-    private static Position3f turned(final Seat seat, final Position3f vehicle, final float yaw, final float height) {
+    static Position3f turned(final Position3f vehicle, final float yaw, final float x, final float height, final float z) {
         final double radians = Math.toRadians(-yaw);
         final double cos = Math.cos(radians);
         final double sin = Math.sin(radians);
-        return new Position3f((float) (vehicle.x() + seat.x() * cos + seat.z() * sin), vehicle.y() + height,
-                (float) (vehicle.z() + seat.z() * cos - seat.x() * sin));
+        return new Position3f((float) (vehicle.x() + x * cos + z * sin), vehicle.y() + height,
+                (float) (vehicle.z() + z * cos - x * sin));
     }
 
     /**
