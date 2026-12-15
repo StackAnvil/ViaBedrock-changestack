@@ -72,6 +72,29 @@ class TradeOfferTest {
     }
 
     @Test
+    void readsSingleIngredientOfferWithEmptySecondCostAndProgressPlaceholder() {
+        final CompoundTag recipe = new CompoundTag();
+        recipe.put("buyA", item((byte) 2, (short) 0));
+        recipe.put("buyB", new CompoundTag());
+        recipe.putInt("buyCountB", 0);
+        recipe.put("sell", item((byte) 1, (short) 0));
+        recipe.putInt("netId", 1);
+        recipe.putInt("maxUses", 16);
+
+        final CompoundTag placeholder = new CompoundTag();
+        placeholder.putInt("tier", 5);
+        placeholder.putInt("maxUses", 0);
+        final CompoundTag root = new CompoundTag();
+        root.put("Recipes", new ListTag<>(List.of(recipe, placeholder)));
+
+        final List<TradeOffer> offers = TradeOffer.read(root, tag -> new BedrockItem(9, (short) 0, tag.getByte("Count")));
+
+        assertEquals(1, offers.size());
+        assertEquals(1, offers.getFirst().networkId());
+        assertNull(offers.getFirst().second());
+    }
+
+    @Test
     void matchesRequiredTagsWithoutRejectingAdditionalItemData() {
         final CompoundTag required = new CompoundTag();
         final CompoundTag display = new CompoundTag();

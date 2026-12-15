@@ -23,8 +23,17 @@ public record TradeOffer(int networkId, int tier, Ingredient first, Ingredient s
         }
         final List<TradeOffer> offers = new ArrayList<>(recipes.size());
         for (final CompoundTag recipe : recipes) {
+            // Some servers append a hidden recipe for the trading screen's progress bar.
+            if (recipe.getInt("tier") == 5 && recipe.getInt("maxUses", -1) == 0
+                    && !recipe.contains("netId") && !recipe.contains("buyA")
+                    && !recipe.contains("buyB") && !recipe.contains("sell")) {
+                continue;
+            }
             final Ingredient first = ingredient(recipe.getCompoundTag("buyA"), recipe.getInt("buyCountA"), decoder);
-            final Ingredient second = ingredient(recipe.getCompoundTag("buyB"), recipe.getInt("buyCountB"), decoder);
+            final CompoundTag secondTag = recipe.getCompoundTag("buyB");
+            final int secondCount = recipe.getInt("buyCountB");
+            final Ingredient second = secondTag != null && secondTag.isEmpty() && secondCount == 0
+                    ? null : ingredient(secondTag, secondCount, decoder);
             final CompoundTag resultTag = recipe.getCompoundTag("sell");
             if (first == null || resultTag == null) {
                 throw new IllegalArgumentException("Trade has no cost or result");
