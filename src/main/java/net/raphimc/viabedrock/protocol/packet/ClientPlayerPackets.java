@@ -301,17 +301,16 @@ public final class ClientPlayerPackets {
 
     static void queueStartDestroyAction(final ClientPlayerEntity clientPlayer,
             final BlockPosition position, final Direction direction, final boolean creative) {
-        if (!creative && clientPlayer.continueCompletedBlockBreaking(
-                new ClientPlayerEntity.BlockBreakingInfo(position, direction))) {
+        final var target = new ClientPlayerEntity.BlockBreakingInfo(position, direction, clientPlayer.takeInstantBreak());
+        if (!creative && clientPlayer.continueCompletedBlockBreaking(target)) {
             return;
         }
         if (!creative && clientPlayer.isClosingCompletedBlockBreak()) {
             // Native serializes the completed gesture's Abort before admitting the next Start.
-            clientPlayer.startBlockBreakingAfterClose(new ClientPlayerEntity.BlockBreakingInfo(position, direction));
+            clientPlayer.startBlockBreakingAfterClose(target);
             return;
         }
-        clientPlayer.setBlockBreakingInfo(creative ? null
-                : new ClientPlayerEntity.BlockBreakingInfo(position, direction));
+        clientPlayer.setBlockBreakingInfo(creative ? null : target);
         clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
                 PlayerActionType.StartDestroyBlock, position, direction.ordinal()));
         if (creative) {
@@ -347,6 +346,25 @@ public final class ClientPlayerPackets {
         final Set<String> tags = BedrockProtocol.MAPPINGS.getBedrockItemTags()
                 .getOrDefault(identifier, Set.of());
         return tags.contains("minecraft:is_tool") || tags.contains("minecraft:is_shears");
+    }
+
+    static void completeAuthoritativeBreak(final UserConnection user, final ClientPlayerEntity player,
+                                           final BlockPosition position, final Direction direction) {
+        queueMineBlockRequest(player, user.get(InventoryTracker.class), user.get(InventoryRequestTracker.class), user.get(ItemRewriter.class));
+        queueCompletedDestroyActions(player, position, direction);
+    }
+
+    // A rapid re-press can defer Start until the previous Abort was sent. Complete it in the frame that carries Start.
+    static void finishInstantBreak(final UserConnection user, final ClientPlayerEntity player) {
+        if (player.blockBreakingInfo() == null || !player.blockBreakingInfo().instantBreak() || !player.hasNativeMiningInput()) {
+            return;
+        }
+        final var target = player.blockBreakingInfo();
+        player.setBlockBreakingInfo(null);
+        user.get(BlockInteractionSoundTracker.class).stopMining(target.position());
+        completeAuthoritativeBreak(user, player, target.position(), target.direction());
+        final var chunks = user.get(ChunkTracker.class);
+        chunks.handleBlockChange(target.position(), 0, chunks.bedrockAirId());
     }
 
     private static void queueMineBlockRequest(final ClientPlayerEntity player,
@@ -768,6 +786,7 @@ public final class ClientPlayerPackets {
             final boolean isMining = action == PlayerActionAction.START_DESTROY_BLOCK || action == PlayerActionAction.ABORT_DESTROY_BLOCK || action == PlayerActionAction.STOP_DESTROY_BLOCK || action == PlayerActionAction.CHANGE_DESTROY_DIRECTION;
             if (isMining && (gameSession.isImmutableWorld() || !clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Mine)
                     && !heldItemMayBreak(wrapper.user(), position))) {
+                clientPlayer.takeInstantBreak();
                 clientPlayer.cancelNextSwingPacket();
                 PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, chunkTracker.getJavaBlockState(position));
                 PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
@@ -779,10 +798,13 @@ public final class ClientPlayerPackets {
                     wrapper.user().get(BlockInteractionSoundTracker.class).startMining(position);
                     clientPlayer.sendSwingPacketToServer();
                     clientPlayer.cancelNextSwingPacket();
-                    // TODO: Handle instant breaking
                     // TODO: Test breaking fire
                     final boolean creative = clientPlayer.javaGameMode() == GameMode.CREATIVE;
                     queueStartDestroyAction(clientPlayer, position, direction, creative);
+                    if (!creative && clientPlayer.blockBreakingInfo() != null && clientPlayer.blockBreakingInfo().instantBreak()) {
+                        finishInstantBreak(wrapper.user(), clientPlayer);
+                        PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, ProtocolConstants.JAVA_AIR_ID);
+                    }
                     if (creative) {
                         clientPlayer.sendPlayerActionPacketToServer(
                                 PlayerActionType.CreativeDestroyBlock, position, direction.ordinal());
@@ -815,11 +837,7 @@ public final class ClientPlayerPackets {
                         clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.CrackBlock, position, direction.ordinal()));
                         clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, direction.ordinal()));
                     } else {
-                        queueMineBlockRequest(clientPlayer,
-                                wrapper.user().get(InventoryTracker.class),
-                                wrapper.user().get(InventoryRequestTracker.class),
-                                wrapper.user().get(ItemRewriter.class));
-                        queueCompletedDestroyActions(clientPlayer, position, direction);
+                        completeAuthoritativeBreak(wrapper.user(), clientPlayer, position, direction);
                     }
 
                     chunkTracker.handleBlockChange(position, 0, chunkTracker.bedrockAirId());
@@ -1148,6 +1166,7 @@ public final class ClientPlayerPackets {
             if (Via.getManager().getProviders().get(EmoteProvider.class).isEmoting(wrapper.user())) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.Emoting);
             }
+            finishInstantBreak(wrapper.user(), clientPlayer);
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, clientPlayer.authInputData().size()); // input flags count
             for (PlayerAuthInputData inputData : clientPlayer.authInputData()) {
                 wrapper.write(BedrockTypes.VAR_INT, inputData.getValue()); // input flag

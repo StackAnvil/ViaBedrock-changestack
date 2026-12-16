@@ -136,6 +136,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private BlockBreakingInfo blockBreakingAfterClose;
     private BlockBreakingInfo completedBlockBreaking;
     private boolean nativeMiningInput;
+    private boolean nextInstantBreak;
     private boolean closingCompletedBlockBreak;
     private long hoveredActorRuntimeId;
     private Position3f hoveredActorPosition;
@@ -427,6 +428,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void applyMiningInput(final PlayerMiningInput input) {
         this.nativeMiningInput = true;
+        this.nextInstantBreak = input.instantBreak() && this.hasNativeMiningInput();
         if (!input.continuing() || !this.hasNativeMiningInput()) {
             this.cancelCompletedBlockBreaking();
         }
@@ -434,6 +436,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void disableNativeMiningInput() {
         this.nativeMiningInput = false;
+        this.nextInstantBreak = false;
         this.cancelCompletedBlockBreaking();
     }
 
@@ -465,7 +468,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void updateBlockBreakingAfterClose(final BlockPosition position, final Direction direction) {
         if (this.blockBreakingAfterClose != null && this.blockBreakingAfterClose.position().equals(position)) {
-            this.blockBreakingAfterClose = new BlockBreakingInfo(position, direction);
+            this.blockBreakingAfterClose = new BlockBreakingInfo(position, direction, this.blockBreakingAfterClose.instantBreak());
         }
     }
 
@@ -1026,6 +1029,12 @@ public class ClientPlayerEntity extends PlayerEntity {
         return this.blockBreakingInfo;
     }
 
+    public boolean takeInstantBreak() {
+        final boolean instant = this.nextInstantBreak;
+        this.nextInstantBreak = false;
+        return instant && this.hasNativeMiningInput();
+    }
+
     public void setBlockBreakingInfo(final BlockBreakingInfo blockBreakingInfo) {
         this.blockBreakingAfterClose = null;
         this.blockBreakingInfo = blockBreakingInfo;
@@ -1174,7 +1183,12 @@ public class ClientPlayerEntity extends PlayerEntity {
     public record DimensionChangeInfo(Long loadingScreenId) {
     }
 
-    public record BlockBreakingInfo(BlockPosition position, Direction direction) {
+    public record BlockBreakingInfo(BlockPosition position, Direction direction, boolean instantBreak) {
+
+        public BlockBreakingInfo(final BlockPosition position, final Direction direction) {
+            this(position, direction, false);
+        }
+
     }
 
     public record AuthInputBlockAction(PlayerActionType action, BlockPosition position, int direction) {

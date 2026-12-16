@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
@@ -15,29 +16,40 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerMiningInput;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class MiningInputPacketTest {
 
-    @Test
-    void validServerboundInputRetainsMiningWithoutClientboundChannelAdvertisement() throws Exception {
+    private static UserConnection survivalConnection() {
         final UserConnection user = mock(UserConnection.class);
         final ProtocolInfo info = mock(ProtocolInfo.class);
         when(user.getProtocolInfo()).thenReturn(info);
@@ -55,6 +67,54 @@ class MiningInputPacketTest {
         final EntityTracker entities = mock(EntityTracker.class);
         when(user.get(EntityTracker.class)).thenReturn(entities);
         when(entities.getClientPlayer()).thenReturn(player);
+        return user;
+    }
+
+    @Test
+    void instantBreakPredictsAirAndChargesTheHeldToolInTheStartFrame() throws Exception {
+        final var user = survivalConnection();
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        final var chunks = mock(ChunkTracker.class);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(user.get(BlockInteractionSoundTracker.class)).thenReturn(mock(BlockInteractionSoundTracker.class));
+        final var inventory = mock(InventoryTracker.class);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        final var hotbar = mock(InventoryContainer.class);
+        when(inventory.getInventoryContainer()).thenReturn(hotbar);
+        final var tag = new CompoundTag();
+        tag.putInt("Damage", 4);
+        final var tool = new BedrockItem(1, (short) 0, (byte) 1, tag);
+        tool.setNetId(42);
+        when(hotbar.getSelectedHotbarItem()).thenReturn(tool);
+        when(hotbar.getSelectedHotbarSlot()).thenReturn((byte) 3);
+        final var rewriter = mock(ItemRewriter.class);
+        when(user.get(ItemRewriter.class)).thenReturn(rewriter);
+        when(rewriter.itemIdentifier(tool)).thenReturn("minecraft:diamond_pickaxe");
+        when(user.get(InventoryRequestTracker.class)).thenReturn(mock(InventoryRequestTracker.class));
+        final var tags = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("bedrockItemTags");
+        tags.setAccessible(true);
+        final var previous = tags.get(BedrockProtocol.MAPPINGS);
+        final var pos = new BlockPosition(0, 66, 4);
+        try {
+            tags.set(BedrockProtocol.MAPPINGS, Map.of("minecraft:diamond_pickaxe", Set.of("minecraft:is_tool")));
+            accept(user, new PlayerMiningInput(false));
+            accept(user, new PlayerMiningInput(true, true));
+            ClientPlayerPackets.queueStartDestroyAction(player, pos, Direction.NORTH, false);
+            ClientPlayerPackets.finishInstantBreak(user, player);
+            ClientPlayerPackets.finishInstantBreak(user, player);
+            assertEquals(List.of(PlayerActionType.StartDestroyBlock, PlayerActionType.ContinueDestroyBlock, PlayerActionType.PredictDestroyBlock),
+                    player.authInputBlockActions().stream().map(ClientPlayerEntity.AuthInputBlockAction::action).toList());
+            assertEquals(List.of(new ItemStackRequestAction.MineBlockAction(3, 5, 42)), player.authInputItemStackRequest().actions());
+            verify(chunks).handleBlockChange(pos, 0, chunks.bedrockAirId());
+        } finally {
+            tags.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
+
+    @Test
+    void validServerboundInputRetainsMiningWithoutClientboundChannelAdvertisement() throws Exception {
+        final var user = survivalConnection();
+        final var player = user.get(EntityTracker.class).getClientPlayer();
         assertFalse(player.hasNativeMiningInput());
 
         // Fabric registers this payload as serverbound; it does not advertise a clientbound receiver.

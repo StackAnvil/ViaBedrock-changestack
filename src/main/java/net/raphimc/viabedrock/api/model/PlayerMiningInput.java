@@ -10,8 +10,8 @@ import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
-/** Whether held attack still admits a block target before Java's mining callbacks. */
-public record PlayerMiningInput(boolean continuing) {
+/** Held target admission and successful one-hit survival breaks. */
+public record PlayerMiningInput(boolean continuing, boolean instantBreak) {
 
     public static final String CHANNEL = "viabedrock:mining_input";
     public static final Type<PlayerMiningInput> TYPE = new Type<>(PlayerMiningInput.class) {
@@ -21,15 +21,21 @@ public record PlayerMiningInput(boolean continuing) {
                     || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                 throw new IllegalArgumentException("Unsupported mining input");
             }
-            return new PlayerMiningInput(buffer.readBoolean());
+            // Keep the original false/true encodings for release and held attack.
+            final int flags = buffer.readUnsignedByte();
+            return new PlayerMiningInput((flags & 1) != 0, (flags & 2) != 0);
         }
 
         @Override
         public void write(final ByteBuf buffer, final PlayerMiningInput value) {
             Types.VAR_INT.writePrimitive(buffer, 1);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
-            buffer.writeBoolean(value.continuing());
+            buffer.writeByte((value.continuing() ? 1 : 0) | (value.instantBreak() ? 2 : 0));
         }
     };
+
+    public PlayerMiningInput(final boolean continuing) {
+        this(continuing, false);
+    }
 
 }

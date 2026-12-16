@@ -275,11 +275,25 @@ public class InventoryContainer extends Container {
         setHeldSlot.send(BedrockProtocol.class);
     }
 
+    @Override
+    public void clearItems() {
+        super.clearItems();
+        this.updateMiningAttributes();
+    }
+
+    private void updateMiningAttributes() {
+        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
+        if (inventory != null && inventory.getInventoryContainer() == this && inventory.getArmorContainer() != null) {
+            inventory.getArmorContainer().updateAttributes(false);
+        }
+    }
+
     public boolean setSelectedHotbarSlot(final int slot) {
         if (slot < 0 || slot >= 9) {
             return false;
         }
         this.selectedHotbarSlot = (byte) slot;
+        this.updateMiningAttributes();
         return true;
     }
 
@@ -297,6 +311,9 @@ public class InventoryContainer extends Container {
     protected void onSlotChanged(
             final int slot, final BedrockItem oldItem, final BedrockItem newItem) {
         super.onSlotChanged(slot, oldItem, newItem);
+        if (slot == this.selectedHotbarSlot) {
+            this.updateMiningAttributes();
+        }
         if (slot == this.selectedHotbarSlot && !oldItem.equals(newItem)
                 && !this.user.get(InventoryRequestTracker.class).isPredictingClick()) {
             final PacketWrapper mobEquipment =
