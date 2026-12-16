@@ -29,6 +29,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
+import net.raphimc.viabedrock.api.resourcepack.definition.TextureDefinitions;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.Comparator;
@@ -46,6 +47,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import javax.imageio.ImageIO;
@@ -99,7 +101,7 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
     private static Content convertVisuals(final ResourcePackStorage storage) {
         final Content result = new InMemoryContent();
         final CustomBlockTextures textures = new CustomBlockTextures(storage);
-        final Map<Content.LazyImage, Map<String, String>> exported = new IdentityHashMap<>();
+        final Map<Content.LazyImage, Map<Sprite, String>> exported = new IdentityHashMap<>();
         result.putJson(CustomBlockProperties.RESOURCE_PATH, CustomBlockProperties.encode(storage.getCustomBlockVisuals().values()));
         result.putJson(CustomBlockCulling.RESOURCE_PATH, CustomBlockCulling.encode(storage.getCustomBlockVisuals()));
         for (CustomBlockVisual visual : storage.getCustomBlockVisuals().values()) {
@@ -115,7 +117,8 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
                 final String method = visual.textureRenderMethods().get(texture.getKey());
                 final String pixels = method.startsWith("alpha_test") ? "alpha_test" : method;
                 final String sprite = exported.computeIfAbsent(image, ignored -> new HashMap<>())
-                        .computeIfAbsent(pixels, ignored -> exportTexture(result, image, method));
+                        .computeIfAbsent(new Sprite(pixels, textures.animation(texture.getValue())),
+                                spriteKey -> exportTexture(result, image, method, spriteKey.animation()));
                 replacements.put("viabedrock:block/custom/slot_" + visual.javaState() + '/' + texture.getKey(), sprite);
             }
             final JsonObject model = JsonParser.parseString(visual.modelJson()).getAsJsonObject();
@@ -159,7 +162,8 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
         return method.equals("opaque") ? 255 : method.startsWith("alpha_test") ? (pixel >>> 24 >= 128 ? 255 : 0) : pixel >>> 24;
     }
 
-    private static String exportTexture(final Content result, final Content.LazyImage texture, final String method) {
+    private static String exportTexture(final Content result, final Content.LazyImage texture, final String method,
+                                        final TextureDefinitions.Flipbook animation) {
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (var output = new MemoryCacheImageOutputStream(bytes)) {
             ImageIO.write(materialTexture(texture, method), "png", output);
@@ -167,14 +171,22 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
             throw new UncheckedIOException(e);
         }
         final byte[] png = bytes.toByteArray();
+        final JsonObject metadata = animation == null ? null : animation.metadata();
         final String hash;
         try {
-            hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(png));
+            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            if (metadata != null) {
+                digest.update(metadata.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            hash = HexFormat.of().formatHex(digest.digest(png));
         } catch (final NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is not available", e);
         }
         final String path = "block/custom/shared/" + hash;
         result.put("assets/viabedrock/textures/" + path + ".png", png);
+        if (metadata != null) {
+            result.putJson("assets/viabedrock/textures/" + path + ".png.mcmeta", metadata);
+        }
         return "viabedrock:" + path;
     }
 
@@ -186,5 +198,7 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
             result.putJson("assets/" + path + ".json", definition);
         });
     }
+
+    private record Sprite(String pixels, TextureDefinitions.Flipbook animation) { }
 
 }

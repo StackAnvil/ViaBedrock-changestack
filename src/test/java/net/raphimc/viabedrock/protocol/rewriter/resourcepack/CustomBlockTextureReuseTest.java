@@ -32,6 +32,67 @@ class CustomBlockTextureReuseTest {
     private static final int[] PIXELS = {0x00123456, 0x7F224466, 0x804080C0, 0xFFABCDEF};
 
     @Test
+    void exportsTheAnimatedCrystalFaceSeparatelyFromTheStaticBaseAndOtherTimings() throws Exception {
+        final CountingContent content = content(PIXELS);
+        final var strip = new BufferedImage(2, 4, BufferedImage.TYPE_INT_ARGB);
+        strip.setRGB(0, 0, 2, 2, PIXELS, 0, 2);
+        strip.setRGB(0, 3, 0x80404040);
+        content.putPngImage("textures/blocks/strip.png", strip);
+        content.putString("textures/flipbook_textures.json", """
+                [{"atlas_tile":"skin","flipbook_texture":"textures/blocks/strip","ticks_per_frame":3,"blend_frames":false,"frames":[1,0,1]},
+                 {"atlas_tile":"alias","flipbook_texture":"textures/blocks/strip","ticks_per_frame":6,"blend_frames":true}]
+                """);
+        content.putString("models/blocks/crystal.geo.json", """
+                {"format_version":"1.12.0","minecraft:geometry":[{"description":{"identifier":"geometry.crystal","texture_width":16,"texture_height":16},
+                  "bones":[{"name":"base","pivot":[0,0,0],"cubes":[{"origin":[-8,0,-8],"size":[16,16,16],"uv":{
+                    "north":{"uv":[0,0],"uv_size":[16,16],"material_instance":"crystal"},"south":{"uv":[0,0],"uv_size":[16,16]}}}]}]}]}
+                """);
+        content.put("textures/blocks/copy.png", content.get("textures/blocks/skin.png"));
+        final ResourcePackStorage storage = storage(content);
+        final CompoundTag definition = components("copy", "opaque");
+        definition.putString("minecraft:geometry", "geometry.crystal");
+        final CompoundTag crystal = new CompoundTag();
+        crystal.putString("texture", "skin");
+        crystal.putString("render_method", "blend");
+        crystal.putByte("face_dimming", (byte) 0);
+        definition.getCompoundTag("minecraft:material_instances").put("crystal", crystal);
+        storage.setCustomBlockVisuals(Map.of(42, CustomBlockModel.compile(storage, "test:crystal", 42, definition),
+                43, CustomBlockModel.compile(storage, "test:alias", 43, components("alias", "blend"))));
+        final Field states = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaBlockStates");
+        states.setAccessible(true);
+        final Object previous = states.get(BedrockProtocol.MAPPINGS);
+        final Content converted;
+        try {
+            states.set(BedrockProtocol.MAPPINGS, HashBiMap.create());
+            converted = ResourcePackRewriter.customBlocksToJava(storage);
+        } finally {
+            states.set(BedrockProtocol.MAPPINGS, previous);
+        }
+        final JsonObject model = converted.getJson("assets/viabedrock/models/block/custom/slot_42.json");
+        final JsonObject textures = model.getAsJsonObject("textures");
+        final var elements = model.getAsJsonArray("elements");
+        assertEquals(2, elements.size());
+        for (final var value : elements) {
+            final var element = value.getAsJsonObject();
+            final var faces = element.getAsJsonObject("faces");
+            if (faces.has("south")) {
+                assertTrue(textures.get(faces.getAsJsonObject("south").get("texture").getAsString().substring(1)).isJsonPrimitive());
+                continue;
+            }
+            assertEquals("up", element.get("shade_direction_override").getAsString());
+            final var reference = textures.getAsJsonObject(faces.getAsJsonObject("north").get("texture").getAsString().substring(1));
+            assertTrue(reference.get("force_translucent").getAsBoolean());
+            final String png = "assets/viabedrock/textures/" + reference.get("sprite").getAsString().substring("viabedrock:".length()) + ".png";
+            assertEquals(4, converted.getImage(png).getImage().getHeight());
+            final var animation = converted.getJson(png + ".mcmeta").getAsJsonObject("animation");
+            assertEquals(3, animation.get("frametime").getAsInt());
+            assertFalse(animation.get("interpolate").getAsBoolean());
+            assertEquals("[1,0,1]", animation.get("frames").toString());
+        }
+        assertEquals(2, converted.getFilesDeep("assets/viabedrock/textures/", ".png.mcmeta").size());
+    }
+
+    @Test
     void compilesRepeatedStatesAndAliasesFromOneImageLookupPerPass() {
         final CountingContent content = content(PIXELS);
         final ResourcePackStorage storage = storage(content);

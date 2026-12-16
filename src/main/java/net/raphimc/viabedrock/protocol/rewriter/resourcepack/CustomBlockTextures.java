@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.definition.TextureDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
@@ -21,6 +22,7 @@ public final class CustomBlockTextures {
     private static final String MISSING_TILE = "textures/blocks/missing_tile";
 
     private final ResourcePackStorage storage;
+    private final Map<String, TextureDefinitions.Flipbook> animations = new HashMap<>();
     private final Map<String, Content.LazyImage> images = new HashMap<>();
     private final Map<Content.LazyImage, Transparency> transparency = new IdentityHashMap<>();
     private Content.LazyImage missingTile;
@@ -31,7 +33,25 @@ public final class CustomBlockTextures {
     }
 
     public Content.LazyImage get(final String texture) {
-        final String path = this.storage.getTextures().terrainTextures().get(texture);
+        final var flipbook = this.storage.getTextures().flipbook(texture);
+        if (flipbook != null) {
+            if (!this.animations.containsKey(texture)) {
+                final var strip = this.image(flipbook.path());
+                final var pixels = strip == null ? null : strip.getImage();
+                this.animations.put(texture, pixels != null && flipbook.fits(pixels.getWidth(), pixels.getHeight()) ? flipbook : null);
+            }
+            if (this.animations.get(texture) != null) {
+                return this.image(flipbook.path());
+            }
+        }
+        return this.image(this.storage.getTextures().terrainTextures().get(texture));
+    }
+
+    public TextureDefinitions.Flipbook animation(final String texture) {
+        return this.animations.get(texture);
+    }
+
+    private Content.LazyImage image(final String path) {
         if (path == null) {
             return null;
         }

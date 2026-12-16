@@ -37,6 +37,7 @@ public class ModelDefinitions {
     private final Map<String, BedrockGeometryModel> entityModels = new HashMap<>();
     private final Set<String> entityTextureMeshes = new HashSet<>();
     private final Map<String, BedrockGeometryModel> blockModels = new HashMap<>();
+    private final Map<String, Map<BlockFace, String>> blockMaterials = new HashMap<>();
     private final Set<String> legacyIdentifiers = new HashSet<>();
 
     public ModelDefinitions(final ResourcePackStorage resourcePackStorage) {
@@ -67,12 +68,54 @@ public class ModelDefinitions {
                         }
                         // Blocks resolve geometry by identifier, including models stored with entities.
                         this.blockModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
+                        final String identifier = bedrockGeometry.getIdentifier();
+                        final var materials = faceMaterials(document, identifier);
+                        if (materials.isEmpty()) {
+                            this.blockMaterials.remove(identifier);
+                        } else {
+                            this.blockMaterials.put(identifier, materials);
+                        }
                     }
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse model definition " + modelPath + " in pack " + pack.key(), e);
                 }
             }
         }
+    }
+
+    public Map<BlockFace, String> blockMaterials(final String identifier) {
+        return this.blockMaterials.getOrDefault(identifier, Map.of());
+    }
+
+    // CubeConverter preserves the original bone name and cube index but drops UV material names.
+    private static Map<BlockFace, String> faceMaterials(final JsonObject document, final String identifier) {
+        if (!(document.get("minecraft:geometry") instanceof JsonArray geometries)) {
+            return Map.of();
+        }
+        final Map<BlockFace, String> materials = new HashMap<>();
+        for (final var value : geometries) {
+            if (!(value instanceof JsonObject model) || !(model.get("description") instanceof JsonObject description)
+                    || !description.has("identifier") || !identifier.equals(description.get("identifier").getAsString())
+                    || !(model.get("bones") instanceof JsonArray bones)) {
+                continue;
+            }
+            for (final var entry : bones) {
+                if (!(entry instanceof JsonObject bone) || !(bone.get("cubes") instanceof JsonArray cubes) || !bone.has("name")) {
+                    continue;
+                }
+                for (int i = 0; i < cubes.size(); i++) {
+                    if (!(cubes.get(i) instanceof JsonObject cube) || !(cube.get("uv") instanceof JsonObject faces)) {
+                        continue;
+                    }
+                    for (final var face : faces.entrySet()) {
+                        if (face.getValue() instanceof JsonObject uv && uv.has("material_instance") && uv.get("material_instance").isJsonPrimitive()) {
+                            materials.put(new BlockFace(bone.get("name").getAsString(), i, face.getKey()), uv.get("material_instance").getAsString());
+                        }
+                    }
+                }
+            }
+        }
+        return Map.copyOf(materials);
     }
 
     public BedrockGeometryModel getEntityModel(final String name) {
@@ -117,5 +160,7 @@ public class ModelDefinitions {
     public Map<String, BedrockGeometryModel> blockModels() {
         return Collections.unmodifiableMap(this.blockModels);
     }
+
+    public record BlockFace(String bone, int cube, String direction) { }
 
 }

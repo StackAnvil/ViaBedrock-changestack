@@ -17,7 +17,9 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -29,6 +31,7 @@ import java.util.logging.Level;
 public class TextureDefinitions {
 
     private final Map<String, List<ItemTextureDefinition>> itemTextures = new HashMap<>();
+    private final Map<String, Flipbook> flipbooks = new HashMap<>();
     private final Map<String, String> terrainTextures = new HashMap<>();
     private final Map<String, List<String>> terrainTextureVariants = new HashMap<>();
     private final Set<String> serverTerrainTextures = new HashSet<>();
@@ -65,6 +68,17 @@ public class TextureDefinitions {
                     }
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse terrain_texture.json in pack " + pack.key(), e);
+                }
+            }
+            if (pack.content().contains("textures/flipbook_textures.json")) {
+                try {
+                    for (final JsonElement entry : JsonParser.parseString(pack.content().getString("textures/flipbook_textures.json")).getAsJsonArray()) {
+                        if (entry instanceof JsonObject tile) {
+                            this.readFlipbook(tile);
+                        }
+                    }
+                } catch (final RuntimeException e) {
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse flipbook textures in pack " + pack.key(), e);
                 }
             }
             if (pack.content().contains("textures/item_texture.json")) {
@@ -105,6 +119,38 @@ public class TextureDefinitions {
 
     public Map<String, List<ItemTextureDefinition>> itemTextures() {
         return Collections.unmodifiableMap(this.itemTextures);
+    }
+
+    private void readFlipbook(final JsonObject tile) {
+        try {
+            // The custom block compiler currently selects the first terrain variant.
+            if (tile.has("atlas_index") && tile.get("atlas_index").getAsInt() != 0
+                    || tile.has("atlas_tile_variant") && tile.get("atlas_tile_variant").getAsInt() != 0) {
+                return;
+            }
+            final String name = tile.get("atlas_tile").getAsString();
+            final String path = tile.get("flipbook_texture").getAsString();
+            final int ticks = tile.has("ticks_per_frame") ? tile.get("ticks_per_frame").getAsInt() : 1;
+            final boolean blend = !tile.has("blend_frames") || tile.get("blend_frames").getAsBoolean();
+            final List<Integer> frames = new ArrayList<>();
+            int count = 0;
+            if (tile.get("frames") instanceof JsonArray indices) {
+                for (final JsonElement index : indices) {
+                    frames.add(index.getAsInt());
+                }
+            } else if (tile.has("frames")) {
+                count = tile.get("frames").getAsInt();
+            }
+            if (!name.isBlank() && !path.isBlank() && ticks > 0 && count >= 0) {
+                this.flipbooks.put(name, new Flipbook(path, ticks, blend, List.copyOf(frames), count));
+            }
+        } catch (final RuntimeException ignored) {
+            // A malformed tile must not suppress the other animations in the pack.
+        }
+    }
+
+    public Flipbook flipbook(final String tile) {
+        return this.flipbooks.get(tile);
     }
 
     public Map<String, String> terrainTextures() {
@@ -148,6 +194,33 @@ public class TextureDefinitions {
     }
 
     public record ItemTextureDefinition(String name, String texturePath) {
+    }
+
+    public record Flipbook(String path, int ticks, boolean blend, List<Integer> frames, int count) {
+
+        public boolean fits(final int width, final int height) {
+            final int available = height / width;
+            return available > 1 && height % width == 0 && this.count <= available
+                    && this.frames.stream().allMatch(index -> index >= 0 && index < available);
+        }
+
+        public JsonObject metadata() {
+            final JsonObject animation = new JsonObject();
+            animation.addProperty("frametime", this.ticks);
+            animation.addProperty("interpolate", this.blend);
+            final JsonArray order = new JsonArray();
+            this.frames.forEach(order::add);
+            for (int i = 0; i < this.count; i++) {
+                order.add(i);
+            }
+            if (!order.isEmpty()) {
+                animation.add("frames", order);
+            }
+            final JsonObject metadata = new JsonObject();
+            metadata.add("animation", animation);
+            return metadata;
+        }
+
     }
 
 }

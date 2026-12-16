@@ -12,6 +12,7 @@ import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
 import net.raphimc.viabedrock.api.model.CustomBlockLighting;
 import net.raphimc.viabedrock.api.util.JsonUtil;
+import net.raphimc.viabedrock.api.resourcepack.definition.ModelDefinitions;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.converter.enums.RotationType;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
@@ -86,7 +87,9 @@ public final class CustomBlockModel {
         final Map<Direction, String> textureIds = new LinkedHashMap<>();
         final Map<String, String> textureBindings = new LinkedHashMap<>();
         final Map<String, String> textureMethods = new LinkedHashMap<>();
-        final Map<Direction, String> directionMethods = new LinkedHashMap<>();
+        final Map<String, String> methods = new LinkedHashMap<>();
+        final Map<String, String> slots = new LinkedHashMap<>();
+        final Map<String, String> sprites = new LinkedHashMap<>();
         final Map<String, CustomBlockLighting> faceLighting = new LinkedHashMap<>();
         final Map<String, Boolean> visibleSprites = new LinkedHashMap<>();
         boolean opaque = true;
@@ -98,6 +101,21 @@ public final class CustomBlockModel {
             if (mappings != null && mappings.get(face) instanceof StringTag mapped) {
                 key = mapped.getValue();
             }
+            slots.put(face, key);
+        }
+        final Map<ModelDefinitions.BlockFace, String> overrides = storage.getModels() == null ? Map.of() : storage.getModels().blockMaterials(geometry);
+        final Map<String, String> namedSlots = new LinkedHashMap<>();
+        for (final String name : overrides.values().stream().distinct().sorted().toList()) {
+            final String key = mappings != null && mappings.get(name) instanceof StringTag alias ? alias.getValue() : name;
+            if (materials.containsKey(key)) {
+                final String slot = "material_" + namedSlots.size();
+                namedSlots.put(name, slot);
+                slots.put(slot, key);
+            }
+        }
+        for (final var slot : slots.entrySet()) {
+            final String face = slot.getKey();
+            final String key = slot.getValue();
             final CompoundTag material = materials.get(key);
             if (material == null || !(material.get("texture") instanceof StringTag texture)) {
                 return null;
@@ -115,9 +133,9 @@ public final class CustomBlockModel {
             final String binding = key.equals("*") ? "all" : key;
             textureBindings.put(binding, texture.getValue());
             textureMethods.put(binding, pixels);
-            textureIds.put(direction, image == null ? vanillaTexture : "viabedrock:block/custom/slot_" + javaState + '/' + binding);
-            visibleSprites.put(textureIds.get(direction), textures.hasVisiblePixels(image, pixels));
-            directionMethods.put(direction, method);
+            sprites.put(face, image == null ? vanillaTexture : "viabedrock:block/custom/slot_" + javaState + '/' + binding);
+            visibleSprites.put(sprites.get(face), textures.hasVisiblePixels(image, pixels));
+            methods.put(face, method);
             final float exponent = material.get("ambient_occlusion") instanceof NumberTag value ? value.asFloat() : 1F;
             if (!Float.isFinite(exponent) || exponent < 0F || exponent > 10F) {
                 return null;
@@ -128,6 +146,9 @@ public final class CustomBlockModel {
             if (pixels.equals("blend") || renderMethod.equals("opaque")) {
                 renderMethod = pixels;
             }
+        }
+        for (final Direction direction : Direction.values()) {
+            textureIds.put(direction, sprites.get(direction.name().toLowerCase(java.util.Locale.ROOT)));
         }
         final boolean legacyFullCube = geometry.equals("minecraft:geometry.full_block_v1") || geometry.equals("geometry.full_block_v1");
         final boolean fullCube = legacyFullCube || geometry.equals("minecraft:geometry.full_block") || geometry.equals("geometry.full_block");
@@ -149,10 +170,23 @@ public final class CustomBlockModel {
             }
         }
         final JsonObject modelTextures = model.getAsJsonObject("textures");
+        if (!namedSlots.isEmpty()) {
+            for (final var value : model.getAsJsonArray("elements")) {
+                final JsonObject element = value.getAsJsonObject();
+                final String bone = element.get("viabedrock_bone").getAsString();
+                final int cube = element.get("viabedrock_cube").getAsInt();
+                for (final var face : element.getAsJsonObject("faces").entrySet()) {
+                    final String slot = namedSlots.get(overrides.get(new ModelDefinitions.BlockFace(bone, cube, face.getKey())));
+                    if (slot != null) {
+                        face.getValue().getAsJsonObject().addProperty("texture", "#" + slot);
+                        modelTextures.addProperty(slot, sprites.get(slot));
+                    }
+                }
+            }
+        }
         for (String key : List.copyOf(modelTextures.keySet())) {
             final String sprite = modelTextures.get(key).getAsString();
-            final Direction direction = Direction.valueOf(key.toUpperCase(java.util.Locale.ROOT));
-            if (pixelMethod(directionMethods.get(direction)).equals("blend")) {
+            if (pixelMethod(methods.get(key.toLowerCase(java.util.Locale.ROOT))).equals("blend")) {
                 final JsonObject reference = new JsonObject();
                 reference.addProperty("sprite", sprite);
                 reference.addProperty("force_translucent", true);
@@ -164,7 +198,7 @@ public final class CustomBlockModel {
         final Transform transformation = new Transform(components.getCompoundTag("minecraft:transformation"));
         CustomBlockCullingCompiler.apply(storage, state, geometryTag, fullCube, model, transformation);
         transformModel(model, transformation);
-        applyFaceMaterials(model, faceLighting, directionMethods);
+        applyFaceMaterials(model, faceLighting, methods);
         omitInvisibleFaces(model, visibleSprites);
         markExtendedBounds(model);
         final boolean occluding = fullCube && opaque && transformation.identity();
@@ -220,14 +254,14 @@ public final class CustomBlockModel {
         model.add("elements", elements);
     }
 
-    private static void addPlaneBackFaces(final JsonObject element, final Map<Direction, String> methods, final Set<String> authoredFaces) {
+    private static void addPlaneBackFaces(final JsonObject element, final Map<String, String> methods, final Set<String> authoredFaces) {
         final double[] from = point(element.getAsJsonArray("from"));
         final double[] to = point(element.getAsJsonArray("to"));
         final JsonObject faces = element.getAsJsonObject("faces");
         for (String name : List.copyOf(faces.keySet())) {
             final Direction direction = Direction.valueOf(name.toUpperCase(java.util.Locale.ROOT));
             final int axis = axis(direction);
-            if (from[axis] != to[axis] || !doubleSided(methods.get(direction))) {
+            if (from[axis] != to[axis] || !doubleSided(methods.get(materialSlot(faces.get(name))))) {
                 continue;
             }
             final String opposite = opposite(direction);
@@ -243,14 +277,14 @@ public final class CustomBlockModel {
      * through transparent pixels of the opposite face. Java draws one side per face, so each such face gains a flat
      * element on its own plane that faces the other way and keeps the face's lighting and culling data.
      */
-    private static List<JsonObject> volumeBackFaces(final JsonObject element, final Map<Direction, String> methods) {
+    private static List<JsonObject> volumeBackFaces(final JsonObject element, final Map<String, String> methods) {
         final double[] from = point(element.getAsJsonArray("from"));
         final double[] to = point(element.getAsJsonArray("to"));
         final List<JsonObject> result = new ArrayList<>();
         for (Map.Entry<String, JsonElement> face : element.getAsJsonObject("faces").entrySet()) {
             final Direction direction = Direction.valueOf(face.getKey().toUpperCase(java.util.Locale.ROOT));
             final int axis = axis(direction);
-            if (from[axis] == to[axis] || !doubleSided(methods.get(direction))) {
+            if (from[axis] == to[axis] || !doubleSided(methods.get(materialSlot(face.getValue())))) {
                 continue;
             }
             final JsonObject back = element.deepCopy();
@@ -350,7 +384,11 @@ public final class CustomBlockModel {
         return method.equals("double_sided") || method.equals("alpha_test") || method.equals("alpha_test_to_opaque");
     }
 
-    private static void applyFaceMaterials(final JsonObject model, final Map<String, CustomBlockLighting> faceLighting, final Map<Direction, String> methods) {
+    private static String materialSlot(final JsonElement face) {
+        return face.getAsJsonObject().get("texture").getAsString().substring(1).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static void applyFaceMaterials(final JsonObject model, final Map<String, CustomBlockLighting> faceLighting, final Map<String, String> methods) {
         final JsonArray elements = new JsonArray();
         for (JsonElement value : model.getAsJsonArray("elements")) {
             final JsonObject element = value.getAsJsonObject();
@@ -358,7 +396,7 @@ public final class CustomBlockModel {
             final JsonObject shadedFaces = new JsonObject();
             final JsonObject unshadedFaces = new JsonObject();
             for (Map.Entry<String, JsonElement> face : element.getAsJsonObject("faces").entrySet()) {
-                final CustomBlockLighting lighting = faceLighting.get(face.getKey());
+                final CustomBlockLighting lighting = faceLighting.get(materialSlot(face.getValue()));
                 face.getValue().getAsJsonObject().add(CustomBlockLighting.KEY, lighting.json());
                 (lighting.faceDimming() ? shadedFaces : unshadedFaces).add(face.getKey(), face.getValue());
             }
