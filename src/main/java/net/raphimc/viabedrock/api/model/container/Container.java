@@ -72,7 +72,8 @@ public abstract class Container {
             "minecraft:wooden_tier", "minecraft:boats");
 
     protected final UserConnection user;
-    protected final byte containerId;
+    private final byte javaContainerId;
+    protected byte containerId;
     protected final ContainerType type;
     protected final TextComponent title;
     protected final BlockPosition position;
@@ -94,6 +95,7 @@ public abstract class Container {
             final int size,
             final String... validBlockTags) {
         this.user = user;
+        this.javaContainerId = containerId;
         this.containerId = containerId;
         this.type = type;
         this.title = title;
@@ -112,6 +114,7 @@ public abstract class Container {
             final BedrockItem[] items,
             final Set<String> validBlockTags) {
         this.user = user;
+        this.javaContainerId = containerId;
         this.containerId = containerId;
         this.type = type;
         this.title = title;
@@ -1645,7 +1648,12 @@ public abstract class Container {
     }
 
     public byte javaContainerId() {
-        return this.containerId();
+        return this.javaContainerId;
+    }
+
+    /** The server can assign a new Bedrock ID without reopening the Java window. */
+    public void rebindBedrockId(final byte containerId) {
+        this.containerId = containerId;
     }
 
     public int size() {

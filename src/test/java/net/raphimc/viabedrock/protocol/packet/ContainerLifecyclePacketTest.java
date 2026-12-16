@@ -127,6 +127,44 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
+    void reopenedChestRoutesUpdatesAndCloseThroughNewBedrockIdWithoutReplacingJavaScreen() throws Exception {
+        try (var f = new Fixture()) {
+            f.tag = CustomBlockTags.CHEST;
+            f.open(-1, "container.chest");
+            final Container menu = f.inventory.getCurrentContainer();
+            assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_OPEN, input -> openAtPosition(input, 9)));
+            f.packets.verifyNoInteractions();
+            assertSame(menu, f.inventory.getContainerServerbound((byte) 8));
+            assertNull(f.inventory.getContainerClientbound((byte) 8, null, null));
+            assertSame(menu, f.inventory.getContainerClientbound((byte) 9, null, null));
+            menu.beginClose();
+            f.packets.verify(() -> PacketFactory.sendBedrockContainerClose(f.user, (byte) 9, ContainerType.NONE));
+        }
+    }
+
+    @Test
+    void serverCloseAfterRebindDismissesTheOriginalJavaWindow() throws Exception {
+        try (var f = new Fixture()) {
+            f.tag = CustomBlockTags.CHEST;
+            f.open(-1, "container.chest");
+            assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_OPEN, input -> openAtPosition(input, 9)));
+            final ByteBuf input = Unpooled.buffer();
+            try {
+                input.writeByte(9);
+                input.writeByte(ContainerType.CONTAINER.getValue());
+                input.writeBoolean(true);
+                final PacketWrapper close = new PacketWrapperImpl(ClientboundBedrockPackets.CONTAINER_CLOSE, input, f.user);
+                f.protocol.translate(close);
+                assertFalse(close.isCancelled());
+                assertEquals(8, close.get(Types.VAR_INT, 0));
+                assertNull(f.inventory.getCurrentContainer());
+            } finally {
+                input.release();
+            }
+        }
+    }
+
+    @Test
     void loadedBlockWithoutStorageActorIgnoresOpenWithoutReply() throws Exception {
         for (final String tag : new String[]{null, CustomBlockTags.FURNACE}) {
             try (var f = new Fixture()) {

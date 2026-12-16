@@ -332,6 +332,8 @@ public final class InventoryPackets {
         // cannot close a later screen, but must still retire native state above.
         if (correlatedClose || !serverInitiated) {
             wrapper.cancel();
+        } else if (container.containerId() != container.javaContainerId()) {
+            wrapper.set(Types.VAR_INT, 0, Byte.toUnsignedInt(container.javaContainerId()));
         }
     }
 
@@ -549,12 +551,17 @@ public final class InventoryPackets {
                     }
                     if (inventoryTracker.isAnyScreenOpen()) {
                         final Container current = inventoryTracker.getCurrentContainer();
-                        if (current != null && current.containerId() == containerId && current.type() == type
-                                && !inventoryTracker.isNonInventoryScreenOpen()) {
-                            // Native rebinds an open menu of the same type to the reopened id and replies with
-                            // nothing. A close here makes InvMenu-style servers reopen the menu in a loop.
-                            wrapper.cancel();
-                            return;
+                        if (current != null && current.type() == type && !inventoryTracker.isNonInventoryScreenOpen()) {
+                            if (current.containerId() == containerId) {
+                                wrapper.cancel();
+                                return;
+                            }
+                            // Reuse only the same backing block or actor. Player inventory has a fixed protocol ID.
+                            if (!(current instanceof InventoryContainer) && openContext.equals(inventoryTracker.currentContainerOpenContext())) {
+                                current.rebindBedrockId(containerId);
+                                wrapper.cancel();
+                                return;
+                            }
                         }
                         ViaBedrock.getPlatform()
                                 .getLogger()
