@@ -113,6 +113,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean sneaking;
     private boolean bedrockSneaking;
     private InteractionHand shieldBlockingHand;
+    private InteractionHand itemUseHand = InteractionHand.MAIN_HAND;
     private boolean sprinting;
     private boolean reportedSprinting;
     private boolean gliding;
@@ -671,13 +672,22 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.horizontalCollision = horizontalCollision;
     }
 
-    public boolean canThrowFromOffhand(final String identifier) {
+    public InteractionHand itemUseHand() {
+        return this.itemUseHand;
+    }
+
+    public void setItemUseHand(final InteractionHand hand) {
+        this.itemUseHand = hand;
+    }
+
+    public boolean canUseFromOffhand(final String identifier) {
         if (this.gameSession == null || !this.gameSession.isOffhandParity() || identifier == null) {
             return false;
         }
-        // Only instant throws without a predicted hotbar debit use this transaction.
+        // These items use the server inventory update without a predicted hotbar debit.
         return switch (identifier) {
-            case "minecraft:ice_ball", "minecraft:snowball", "minecraft:egg", "minecraft:experience_bottle",
+            case "minecraft:potion", "minecraft:milk_bucket", "minecraft:honey_bottle",
+                    "minecraft:ice_ball", "minecraft:snowball", "minecraft:egg", "minecraft:experience_bottle",
                     "minecraft:splash_potion", "minecraft:lingering_potion" -> true;
             default -> false;
         };

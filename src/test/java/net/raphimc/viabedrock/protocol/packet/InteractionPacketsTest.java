@@ -17,6 +17,7 @@ import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.types.inventory.InventoryTransactionPacketType;
 import java.util.ArrayList;
@@ -127,6 +128,45 @@ class InteractionPacketsTest {
         assertNull(transaction.actions());
         assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.OFF_HAND,
                 5, new BedrockItem(43), "minecraft:ender_pearl", false));
+    }
+
+    @Test
+    void cancellingAnOffhandDrinkReleasesTheDrinkWithoutChangingTheNextMainHandUse() {
+        final UserConnection user = mock(UserConnection.class);
+        final GameSessionStorage session = mock(GameSessionStorage.class);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0));
+        final var inventory = mock(InventoryTracker.class);
+        final var hotbar = mock(InventoryContainer.class);
+        final var offhand = mock(OffhandContainer.class);
+        when(inventory.getInventoryContainer()).thenReturn(hotbar);
+        when(inventory.getOffhandContainer()).thenReturn(offhand);
+        final BedrockItem potion = new BedrockItem(42);
+        final BedrockItem main = new BedrockItem(43);
+        when(hotbar.getSelectedHotbarSlot()).thenReturn((byte) 5);
+        when(hotbar.getSelectedHotbarItem()).thenReturn(main);
+        when(offhand.getItem(0)).thenReturn(potion);
+        assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.OFF_HAND,
+                5, potion, "minecraft:potion", true));
+        assertTrue(player.authInputData().isEmpty());
+
+        when(session.isOffhandParity()).thenReturn(true);
+        final var start = InteractionPackets.beginItemUse(player, inventory, InteractionHand.OFF_HAND,
+                5, potion, "minecraft:potion", true);
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.StartUsingItem));
+        assertEquals(HandSlot.Offhand, ((InventoryTransactionData.UseItemTransactionData) start.transactionData()).handSlot());
+        final var release = (InventoryTransactionData.ReleaseItemTransactionData)
+                InteractionPackets.releaseItemUse(player, inventory).transactionData();
+        assertEquals(HandSlot.Offhand, release.handSlot());
+        assertEquals(5, release.hotbarSlot());
+        assertEquals(potion, release.itemInHand());
+
+        InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND, 5, main, "minecraft:potion", true);
+        final var next = (InventoryTransactionData.ReleaseItemTransactionData)
+                InteractionPackets.releaseItemUse(player, inventory).transactionData();
+        assertEquals(HandSlot.Mainhand, next.handSlot());
+        assertEquals(main, next.itemInHand());
     }
 
     @Test

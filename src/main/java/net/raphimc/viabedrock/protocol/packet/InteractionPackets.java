@@ -103,19 +103,7 @@ public final class InteractionPackets {
                 clientPlayer.setShieldBlockingHand(null);
                 return true;
             }
-            final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
-                    0,
-                    null,
-                    null,
-                    ComplexInventoryTransaction_Type.ItemReleaseTransaction,
-                    new InventoryTransactionData.ReleaseItemTransactionData(
-                            ItemReleaseActionType.Release,
-                            inventory.getSelectedHotbarSlot(),
-                            inventory.getSelectedHotbarItem(),
-                            clientPlayer.position(),
-                            HandSlot.Mainhand
-                    )
-            );
+            final BedrockInventoryTransaction transaction = releaseItemUse(clientPlayer, wrapper.user().get(InventoryTracker.class));
             final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
             transactionPacket.write(transactionRewriter.getInventoryTransactionType(), transaction);
             transactionPacket.sendToServer(BedrockProtocol.class);
@@ -142,6 +130,21 @@ public final class InteractionPackets {
         transactionPacket.write(transactionRewriter.getInventoryTransactionType(), transaction);
         transactionPacket.sendToServer(BedrockProtocol.class);
         return true;
+    }
+
+    static BedrockInventoryTransaction releaseItemUse(final ClientPlayerEntity player, final InventoryTracker inventory) {
+        // Java releases the current use without sending the hand again.
+        final InteractionHand hand = player.itemUseHand();
+        player.setItemUseHand(InteractionHand.MAIN_HAND);
+        return new BedrockInventoryTransaction(0, null, null, ComplexInventoryTransaction_Type.ItemReleaseTransaction,
+                new InventoryTransactionData.ReleaseItemTransactionData(ItemReleaseActionType.Release,
+                        inventory.getInventoryContainer().getSelectedHotbarSlot(), itemInHand(inventory, hand), player.position(),
+                        hand == InteractionHand.OFF_HAND ? HandSlot.Offhand : HandSlot.Mainhand));
+    }
+
+    private static BedrockItem itemInHand(final InventoryTracker inventory, final InteractionHand hand) {
+        return hand == InteractionHand.OFF_HAND ? inventory.getOffhandContainer().getItem(0)
+                : inventory.getInventoryContainer().getSelectedHotbarItem();
     }
 
     static BedrockInventoryTransaction dropTransaction(
@@ -308,9 +311,7 @@ public final class InteractionPackets {
                 return;
             }
             final InteractionHand hand = InteractionHand.values()[javaHand];
-            final BedrockItem usedItem = hand == InteractionHand.OFF_HAND
-                    ? inventoryTracker.getOffhandContainer().getItem(0)
-                    : inventoryContainer.getSelectedHotbarItem();
+            final BedrockItem usedItem = itemInHand(inventoryTracker, hand);
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
             final String itemIdentifier = itemRewriter.itemIdentifier(usedItem);
@@ -488,19 +489,21 @@ public final class InteractionPackets {
                 wrapper.cancel();
                 return;
             }
-            if (wrapper.user().get(EntityTracker.class).getClientPlayer().foodUseFeed().complete()) {
+            final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            if (player.foodUseFeed().complete()) {
                 // Java already completed this use locally and started the next one; this completion must not end it.
                 wrapper.cancel();
                 return;
             }
             final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
-            final BedrockItem heldItem = inventory.getInventoryContainer().getSelectedHotbarItem();
+            final BedrockItem heldItem = itemInHand(inventory, player.itemUseHand());
             if (heldItem.isEmpty() || heldItem.identifier() != usedItemId) {
                 // A completion for a previous selected item must not consume its replacement.
                 wrapper.cancel();
                 return;
             }
-            wrapper.write(Types.INT, wrapper.user().get(EntityTracker.class).getClientPlayer().javaId());
+            player.setItemUseHand(InteractionHand.MAIN_HAND);
+            wrapper.write(Types.INT, player.javaId());
             wrapper.write(Types.BYTE, EntityEvent.USE_ITEM_COMPLETE.getValue());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_LINK, null, wrapper -> {
@@ -554,13 +557,15 @@ public final class InteractionPackets {
             return null;
         }
         if ("minecraft:shield".equals(identifier)) {
+            player.setItemUseHand(InteractionHand.MAIN_HAND);
             player.setShieldBlockingHand(hand);
             return null;
         }
-        if (hand == InteractionHand.OFF_HAND && !player.canThrowFromOffhand(identifier)) {
+        if (hand == InteractionHand.OFF_HAND && !player.canUseFromOffhand(identifier)) {
             return null;
         }
         player.setShieldBlockingHand(null);
+        player.setItemUseHand(startUsingItem ? hand : InteractionHand.MAIN_HAND);
         if (startUsingItem) {
             player.addAuthInputData(PlayerAuthInputData.StartUsingItem);
         }
