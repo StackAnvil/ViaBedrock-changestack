@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -32,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class PlayerCrawlingPoseTest {
 
     private static final List<String> FIELDS = List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT,
-            EntityDataFields.NO_GRAVITY, EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.POSE);
+            EntityDataFields.NO_GRAVITY, EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.POSE, EntityDataFields.SLEEPING_POS);
     private final Map<Field, Object> previousMappings = new HashMap<>();
 
     @BeforeAll
@@ -115,6 +116,31 @@ class PlayerCrawlingPoseTest {
             assertEquals(poses[i], value(update(player, low, high), EntityDataFields.POSE));
             assertEquals(0, value(update(player, flags(ActorDataIds.RESERVED_0), flags(ActorDataIds.RESERVED_092)), EntityDataFields.POSE));
         }
+    }
+
+    @Test
+    void localSleepUsesTheBedHeadAndClearsItWhenOnlyTheFlagChanges() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final var player = new ClientPlayerEntity(user, 1, new UUID(0, 1), new PlayerAbilities(1, (byte) 0, (byte) 0));
+        final BlockPosition head = new BlockPosition(0, 165, 2);
+        final EntityData bed = new EntityData(ActorDataIds.BED_POSITION.getValue(), EntityDataTypesBedrock.BLOCK_POSITION, head);
+        assertTrue(update(player, bed).isEmpty());
+
+        player.entityData().put(ActorDataIds.RESERVED_092, flags(ActorDataIds.RESERVED_092, ActorFlags.SLEEPING));
+        final List<EntityData> asleep = new ArrayList<>();
+        player.finishEntityDataUpdate(asleep);
+        assertEquals(head, value(asleep, EntityDataFields.SLEEPING_POS));
+        assertEquals(2, value(asleep, EntityDataFields.POSE));
+        assertEquals(165.5625F, 165.90625F - player.eyeOffset());
+        assertTrue(update(player, bed).isEmpty());
+
+        player.entityData().put(ActorDataIds.RESERVED_092, flags(ActorDataIds.RESERVED_092));
+        final List<EntityData> awake = new ArrayList<>();
+        player.finishEntityDataUpdate(awake);
+        assertNull(value(awake, EntityDataFields.SLEEPING_POS));
+        assertEquals(0, value(awake, EntityDataFields.POSE));
+        assertEquals(165F, 166.62001F - player.eyeOffset(), 0.0001F);
     }
 
     @Test

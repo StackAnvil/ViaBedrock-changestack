@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -39,6 +40,7 @@ import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -47,6 +49,7 @@ public class PlayerEntity extends LivingEntity {
     protected PlayerAbilities abilities;
 
     private boolean crawling;
+    private BlockPosition sleepingPosition;
 
     public PlayerEntity(final UserConnection user, final long runtimeId, final int javaId, final UUID javaUuid, final PlayerAbilities abilities) {
         super(user, abilities.entityUniqueId(), runtimeId, "minecraft:player", javaId, javaUuid, EntityTypes26_4.PLAYER);
@@ -112,7 +115,8 @@ public class PlayerEntity extends LivingEntity {
 
     @Override
     public float eyeOffset() {
-        return 1.62001F;
+        // Sleeping corrections use the Bedrock anchor (29/32) above the Java bed surface (9/16).
+        return this.sleepingPosition != null ? 0.34375F : 1.62001F;
     }
 
     public PlayerAbilities abilities() {
@@ -138,13 +142,21 @@ public class PlayerEntity extends LivingEntity {
         final boolean crawling = flags.contains(ActorFlags.CRAWLING);
         final boolean nativeFlagsKnown = this.entityData.containsKey(ActorDataIds.RESERVED_0)
                 || this.entityData.containsKey(ActorDataIds.RESERVED_092);
-        if (!(this instanceof ClientPlayerEntity) && nativeFlagsKnown || crawling || this.crawling) {
-            // Remote avatars do not derive their pose from Java's shared flags.
-            // Java uses pose 3 for the short crawling body. Its swimming flag still
-            // comes only from native SWIMMING, which controls different physics.
-            final int pose = crawling || flags.contains(ActorFlags.SWIMMING) ? 3
+        // Position and flags can arrive in either order. The zero position is valid while asleep.
+        final boolean sleeping = flags.contains(ActorFlags.SLEEPING);
+        final EntityData bed = this.entityData.get(ActorDataIds.BED_POSITION);
+        final BlockPosition position = sleeping && bed != null && bed.value() instanceof BlockPosition pos ? pos : null;
+        final boolean bedChanged = !Objects.equals(position, this.sleepingPosition);
+        if (bedChanged) {
+            javaEntityData.add(new EntityData(this.getJavaEntityDataIndex(EntityDataFields.SLEEPING_POS),
+                    VersionedTypes.V26_4.entityDataTypes().optionalBlockPositionType, position));
+            this.sleepingPosition = position;
+        }
+        if (!(this instanceof ClientPlayerEntity) && nativeFlagsKnown || crawling || this.crawling || bedChanged) {
+            // Remote avatars do not derive their pose from Java's shared flags. Local players also need
+            // an explicit pose at bed transitions and while crawling without the swimming flag.
+            final int pose = sleeping ? 2 : crawling || flags.contains(ActorFlags.SWIMMING) ? 3
                     : flags.contains(ActorFlags.GLIDING) ? 1
-                    : flags.contains(ActorFlags.SLEEPING) ? 2
                     : flags.contains(ActorFlags.SNEAKING) ? 5 : 0;
             final int index = this.getJavaEntityDataIndex(EntityDataFields.POSE);
             javaEntityData.removeIf(data -> data.id() == index);
