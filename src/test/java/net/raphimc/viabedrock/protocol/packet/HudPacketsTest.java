@@ -13,7 +13,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.data.enums.java.ObjectiveAction;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
@@ -78,12 +78,12 @@ class HudPacketsTest {
         final var title = new CompoundTag();
         title.putString("text", Character.toString(0xE000));
         title.putString("font", "example:objective_image");
-        final var packet = new PacketWrapperImpl(ClientboundPackets26_3.SET_OBJECTIVE, null, null);
+        final var packet = new PacketWrapperImpl(ClientboundPackets26_4.SET_OBJECTIVE, null, null);
         HudPackets.writeObjectivePresentation(packet, "sidebar", action, title, hideNumbers);
         final var buffer = Unpooled.buffer();
         try {
             packet.writeToBuffer(buffer);
-            assertEquals(ClientboundPackets26_3.SET_OBJECTIVE.getId(), Types.VAR_INT.read(buffer));
+            assertEquals(ClientboundPackets26_4.SET_OBJECTIVE.getId(), Types.VAR_INT.read(buffer));
             assertEquals("sidebar", Types.STRING.read(buffer));
             assertEquals((byte) action.ordinal(), Types.BYTE.read(buffer));
             assertEquals(title, Types.TAG.read(buffer));

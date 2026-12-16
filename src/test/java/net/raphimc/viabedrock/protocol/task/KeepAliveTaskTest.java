@@ -12,7 +12,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoop;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -54,7 +54,7 @@ class KeepAliveTaskTest {
         try (var via = mockStatic(Via.class);
              var packets = mockStatic(PacketWrapper.class)) {
             via.when(Via::getManager).thenReturn(manager);
-            packets.when(() -> PacketWrapper.create(ClientboundConfigurationPackets26_3.KEEP_ALIVE, user)).thenReturn(packet);
+            packets.when(() -> PacketWrapper.create(ClientboundConfigurationPackets26_4.KEEP_ALIVE, user)).thenReturn(packet);
             final KeepAliveTask task = new KeepAliveTask();
             task.run();
             pending.remove().run();
@@ -74,7 +74,7 @@ class KeepAliveTaskTest {
             when(user.getProtocolInfo().getServerState()).thenReturn(State.PLAY);
             pending.remove().run();
             verify(packet, times(1)).send(BedrockProtocol.class);
-            packets.verify(() -> PacketWrapper.create(ClientboundConfigurationPackets26_3.KEEP_ALIVE, user), times(1));
+            packets.verify(() -> PacketWrapper.create(ClientboundConfigurationPackets26_4.KEEP_ALIVE, user), times(1));
             packets.verifyNoMoreInteractions();
 
             when(user.getProtocolInfo().protocolVersion()).thenReturn(ProtocolVersion.v1_20);

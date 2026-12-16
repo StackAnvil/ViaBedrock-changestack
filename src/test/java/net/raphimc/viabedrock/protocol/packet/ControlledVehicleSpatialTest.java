@@ -7,14 +7,14 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.gson.JsonParser;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
@@ -114,7 +114,7 @@ final class ControlledVehicleSpatialTest {
     @Test
     void onlyPlainJavaClientsReceiveCorrectionsForServerMovedMounts() throws Exception {
         for (boolean addon : new boolean[]{false, true}) {
-            final var context = new Context(EntityTypes26_3.CAMEL, 0x100000002L);
+            final var context = new Context(EntityTypes26_4.CAMEL, 0x100000002L);
             context.horseFlags(true, true);
             context.vehicle.addPassenger(context.local.uniqueId());
             when(context.local.mountEntityRuntimeId()).thenReturn(context.vehicle.runtimeId());
@@ -143,7 +143,7 @@ final class ControlledVehicleSpatialTest {
                 assertEquals(addon ? 0 : 1, sent.size());
                 if (!addon) {
                     final ByteBuf move = sent.getFirst();
-                    assertEquals(ClientboundPackets26_3.MOVE_VEHICLE.getId(), Types.VAR_INT.readPrimitive(move));
+                    assertEquals(ClientboundPackets26_4.MOVE_VEHICLE.getId(), Types.VAR_INT.readPrimitive(move));
                     assertEquals(RECEIVED.x(), move.readDouble());
                     assertEquals(RECEIVED.y(), move.readDouble());
                     assertEquals(RECEIVED.z(), move.readDouble());
@@ -221,17 +221,17 @@ final class ControlledVehicleSpatialTest {
         }
 
         private Context(final boolean horse, final long runtimeId) {
-            this(horse ? EntityTypes26_3.HORSE : EntityTypes26_3.OAK_BOAT, runtimeId);
+            this(horse ? EntityTypes26_4.HORSE : EntityTypes26_4.OAK_BOAT, runtimeId);
         }
 
-        private Context(final EntityTypes26_3 type, final long runtimeId) {
+        private Context(final EntityTypes26_4 type, final long runtimeId) {
             when(this.local.uniqueId()).thenReturn(1L);
             when(this.local.runtimeId()).thenReturn(101L);
             when(this.local.javaId()).thenReturn(1);
             when(this.remote.uniqueId()).thenReturn(2L);
             when(this.remote.runtimeId()).thenReturn(102L);
             when(this.remote.javaId()).thenReturn(2);
-            this.vehicle = type == EntityTypes26_3.OAK_BOAT
+            this.vehicle = type == EntityTypes26_4.OAK_BOAT
                     ? new BoatEntity(this.user, 21, runtimeId, "minecraft:boat", 301, UUID.randomUUID(), type)
                     : new AbstractHorseEntity(this.user, 21, runtimeId, "minecraft:" + type.name().toLowerCase(Locale.ROOT), 301, UUID.randomUUID(), type);
             this.tracker.addEntity(this.local, false);

@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -70,7 +70,7 @@ class CompletedItemUsePacketTest {
                     assertFalse(input.isReadable());
                     if (completes) {
                         packet.writeToBuffer(output);
-                        assertEquals(ClientboundPackets26_3.ENTITY_EVENT.getId(), Types.VAR_INT.readPrimitive(output));
+                        assertEquals(ClientboundPackets26_4.ENTITY_EVENT.getId(), Types.VAR_INT.readPrimitive(output));
                         assertEquals(player.javaId(), output.readInt());
                         assertEquals(EntityEvent.USE_ITEM_COMPLETE.getValue(), output.readByte());
                         assertFalse(output.isReadable());

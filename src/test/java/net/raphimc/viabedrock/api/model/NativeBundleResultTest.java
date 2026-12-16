@@ -20,7 +20,7 @@ class NativeBundleResultTest {
             NativeBundleResult.TYPE.write(buffer, reply);
             final byte[] bytes = new byte[buffer.readableBytes()];
             buffer.getBytes(0, bytes);
-            assertArrayEquals(new byte[]{1, (byte) 0xB1, 0x11, 1, 1, 7, 3, 2, 12, 1}, bytes);
+            assertArrayEquals(new byte[]{1, (byte) 0xD3, 0x11, 1, 1, 7, 3, 2, 12, 1}, bytes);
             assertEquals(reply, NativeBundleResult.TYPE.read(buffer));
             assertFalse(buffer.isReadable());
             // The optional envelope retains the exact original v1 result encoding.

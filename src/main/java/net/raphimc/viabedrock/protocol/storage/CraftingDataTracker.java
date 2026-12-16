@@ -17,7 +17,7 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.block.CrafterContainer;
@@ -460,7 +460,7 @@ public final class CraftingDataTracker extends StoredObject {
             return;
         }
         final PacketWrapper packet = PacketWrapper.create(
-                ClientboundPackets26_3.PLACE_GHOST_RECIPE, user);
+                ClientboundPackets26_4.PLACE_GHOST_RECIPE, user);
         packet.write(Types.VAR_INT, containerId);
         this.writeRecipeDisplay(packet, display);
         packet.send(BedrockProtocol.class);
@@ -848,7 +848,7 @@ public final class CraftingDataTracker extends StoredObject {
         }
 
         final PacketWrapper packet =
-                PacketWrapper.create(ClientboundPackets26_3.UPDATE_RECIPES, user);
+                PacketWrapper.create(ClientboundPackets26_4.UPDATE_RECIPES, user);
         final Map<String, int[]> propertySets = this.smithingPropertySets(rewriter);
         final int[] reagents = this.brewingReagentIds(rewriter);
         if (reagents.length > 0) {
@@ -871,7 +871,7 @@ public final class CraftingDataTracker extends StoredObject {
     private void sendJavaRecipeBook(final UserConnection user, final ItemRewriter rewriter, final Set<String> toastRecipeIds) {
         final Map<Integer, RecipeDisplay> current = this.prepareJavaRecipeBook(rewriter);
 
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.RECIPE_BOOK_ADD, user);
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.RECIPE_BOOK_ADD, user);
         packet.write(Types.VAR_INT, current.size());
         for (final Map.Entry<Integer, RecipeDisplay> entry : current.entrySet()) {
             final RecipeDisplay display = entry.getValue();
@@ -997,7 +997,7 @@ public final class CraftingDataTracker extends StoredObject {
             packet.write(Types.VAR_INT, slotDisplayId.applyAsInt("minecraft:any_fuel"));
         }
         packet.write(Types.VAR_INT, slotDisplayId.applyAsInt("minecraft:item_stack"));
-        packet.write(VersionedTypes.V26_3.itemTemplate, display.output());
+        packet.write(VersionedTypes.V26_4.itemTemplate, display.output());
         packet.write(Types.VAR_INT, slotDisplayId.applyAsInt("minecraft:item"));
         packet.write(Types.VAR_INT, display.craftingStationId());
         if (cooking) {
@@ -1123,7 +1123,7 @@ public final class CraftingDataTracker extends StoredObject {
             final int outputDisplayId, final Item output) {
         packet.write(Types.HOLDER_SET, HolderSet.of(new int[]{inputId}));
         packet.write(Types.VAR_INT, outputDisplayId);
-        packet.write(VersionedTypes.V26_3.itemTemplate, output);
+        packet.write(VersionedTypes.V26_4.itemTemplate, output);
     }
 
     private record StonecutterEntry(int inputId, Item output) { }

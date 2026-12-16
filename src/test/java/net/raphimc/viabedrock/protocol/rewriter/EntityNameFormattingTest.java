@@ -9,7 +9,7 @@ import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
@@ -20,7 +20,7 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
@@ -73,7 +73,7 @@ class EntityNameFormattingTest {
             final PacketWrapper packet = new PacketWrapperImpl((PacketType) args[0], (ByteBuf) args[1], (UserConnection) args[2]);
             return proxy(PacketWrapper.class, (wrapper, operation, values) -> {
                 if (operation.getName().equals("send")) {
-                    if (packet.getPacketType() == ClientboundPackets26_3.SET_PLAYER_TEAM) {
+                    if (packet.getPacketType() == ClientboundPackets26_4.SET_PLAYER_TEAM) {
                         this.teamPackets.add(packet);
                     }
                     return null;
@@ -84,7 +84,7 @@ class EntityNameFormattingTest {
         managerField.set(null, proxy(ViaManager.class, (instance, method, args) ->
                 method.getName().equals("getProtocolManager") ? protocols : null));
         this.replaceMapping("bedrockEntityDataTypes", Map.of());
-        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_3.PLAYER, FIELDS, EntityTypes26_3.INTERACTION, FIELDS));
+        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_4.PLAYER, FIELDS, EntityTypes26_4.INTERACTION, FIELDS));
     }
 
     @AfterEach
@@ -196,7 +196,7 @@ class EntityNameFormattingTest {
 
     private TextComponent teamPrefix() throws Exception {
         final PacketWrapper team = this.teamPackets.get(this.teamPackets.size() - 1);
-        assertEquals(ClientboundPackets26_3.SET_PLAYER_TEAM, team.getPacketType());
+        assertEquals(ClientboundPackets26_4.SET_PLAYER_TEAM, team.getPacketType());
         return component(team.get(Types.TAG, 1));
     }
 
@@ -222,7 +222,7 @@ class EntityNameFormattingTest {
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get")
                         && args[0] == ResourcePackStorage.class ? packs : null);
         return player ? new PlayerEntity(user, 2, 3, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0))
-                : new Entity(user, 1, 2, "example:actor", 3, UUID.randomUUID(), EntityTypes26_3.INTERACTION);
+                : new Entity(user, 1, 2, "example:actor", 3, UUID.randomUUID(), EntityTypes26_4.INTERACTION);
     }
 
     private static Tag updateName(final Entity actor, final String name) {

@@ -1375,7 +1375,7 @@
     ]
   },
   "format": 2,
-  "protocol": 2225,
+  "protocol": 2259,
   "redirects": {
     "minecraft:appleenchanted": "enchanted_golden_apple",
     "minecraft:carrotonastick": "carrot_on_a_stick",

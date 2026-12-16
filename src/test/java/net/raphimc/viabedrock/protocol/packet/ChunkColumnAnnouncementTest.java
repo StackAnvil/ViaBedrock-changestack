@@ -17,7 +17,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
@@ -187,7 +187,7 @@ final class ChunkColumnAnnouncementTest {
             final List<ChunkColumnState> states = new ArrayList<>();
             for (final byte[] bytes : this.sent) {
                 final ByteBuf payload = Unpooled.wrappedBuffer(bytes);
-                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
                 assertEquals(ChunkColumnState.CHANNEL, Types.STRING.read(payload));
                 states.add(ChunkColumnState.TYPE.read(payload));
             }

@@ -6,7 +6,7 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -27,11 +27,11 @@ import java.util.Map;
 /** Translates Bedrock metadata for one Java mob type with a minimal Java field layout. */
 abstract class MobMetadataFixture {
 
-    private final EntityTypes26_3 type;
+    private final EntityTypes26_4 type;
     private final List<String> fields;
     private final Map<Field, Object> previousMappings = new HashMap<>();
 
-    MobMetadataFixture(final EntityTypes26_3 type, final List<String> fields) {
+    MobMetadataFixture(final EntityTypes26_4 type, final List<String> fields) {
         this.type = type;
         this.fields = fields;
     }
@@ -58,7 +58,7 @@ abstract class MobMetadataFixture {
         return this.actor(nativeType, this.type);
     }
 
-    Entity actor(final String nativeType, final EntityTypes26_3 javaType) {
+    Entity actor(final String nativeType, final EntityTypes26_4 javaType) {
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> {
                     if (method.getName().equals("get")) {

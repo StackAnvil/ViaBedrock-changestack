@@ -49,7 +49,9 @@ public final class DataDrivenScreenUi {
                     final JsonObject root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
                             .getAsJsonObject().getAsJsonObject("minecraft:ui-root");
                     final String identifier = root.getAsJsonObject("description").get("identifier").getAsString();
-                    this.definitions.put(identifier, root.getAsJsonObject("layout").getAsJsonArray("markup"));
+                    final JsonElement layout = root.get("layout");
+                    // 1.26.70 uses an array and namespaced component ids. Older packs wrap the array in markup.
+                    this.definitions.put(identifier, layout.isJsonArray() ? layout.getAsJsonArray() : layout.getAsJsonObject().getAsJsonArray("markup"));
                 } catch (final RuntimeException malformed) {
                     // Native clients skip a definition that fails to parse.
                 }
@@ -230,8 +232,8 @@ public final class DataDrivenScreenUi {
             final JsonArray children = node.has("children") && node.get("children").isJsonArray()
                     ? node.getAsJsonArray("children") : new JsonArray();
             switch (component) {
-                case "Context" -> this.children(children, this.path(attribs.get("data"), context), depth);
-                case "Context.List" -> {
+                case "Context", "minecraft:context" -> this.children(children, this.path(attribs.get("data"), context), depth);
+                case "Context.List", "minecraft:context_list" -> {
                     final String list = this.path(attribs.get("data"), context);
                     final Reference reference = reference(list);
                     final List<?> entries = reference == null ? null
@@ -242,12 +244,12 @@ public final class DataDrivenScreenUi {
                         }
                     }
                 }
-                case "Visibility" -> {
+                case "Visibility", "minecraft:visibility" -> {
                     if (truth(this.value(attribs, "visible", context))) {
                         this.children(children, context, depth);
                     }
                 }
-                case "Form.Text" -> {
+                case "Form.Text", "minecraft:form_text" -> {
                     final String value = this.string(attribs, "text", context);
                     final boolean header = "header".equals(this.value(attribs, "type", context));
                     if (header && this.title.isEmpty() && this.root.isEmpty() && this.elements == this.root) {
@@ -256,18 +258,18 @@ public final class DataDrivenScreenUi {
                         this.add(new Text(value, header, this.raw(attribs, "styleId", context)));
                     }
                 }
-                case "Form.CloseButton" -> this.close = this.binding(attribs, "onClick", context);
-                case "Form.Panel" -> {
+                case "Form.CloseButton", "minecraft:form_close_button" -> this.close = this.binding(attribs, "onClick", context);
+                case "Form.Panel", "minecraft:form_panel" -> {
                     if (this.colorMode.isEmpty()) {
                         this.colorMode = this.raw(attribs, "colorMode", context);
                     }
                     this.children(children, context, depth);
                 }
-                case "Form.ScrollView" -> this.add(new Scroll(this.nested(children, context, depth)));
-                case "Form.HorizontalStack" -> this.add(new Row(this.nested(children, context, depth)));
-                case "Form.Spacing", "Panel.Spacing" -> this.add(new Spacing());
-                case "Form.Divider" -> this.add(new Divider());
-                case "Form.Button" -> {
+                case "Form.ScrollView", "minecraft:form_scroll_view" -> this.add(new Scroll(this.nested(children, context, depth)));
+                case "Form.HorizontalStack", "minecraft:form_horizontal_stack" -> this.add(new Row(this.nested(children, context, depth)));
+                case "Form.Spacing", "minecraft:form_spacing", "Panel.Spacing" -> this.add(new Spacing());
+                case "Form.Divider", "minecraft:form_divider" -> this.add(new Divider());
+                case "Form.Button", "minecraft:form_button" -> {
                     final Reference action = this.reference(attribs, "onClick", context);
                     this.add(new Button(this.string(attribs, "label", context), this.string(attribs, "tooltip", context),
                             action == null ? null : new Binding(action.dataStore(), action.property(), action.path()),
@@ -275,13 +277,13 @@ public final class DataDrivenScreenUi {
                             this.raw(attribs, "imageSrc", context), this.raw(attribs, "imagePackId", context),
                             "horizontal".equals(this.value(attribs, "type", context))));
                 }
-                case "Form.Image" -> this.add(new Image(this.raw(attribs, "src", context), this.raw(attribs, "pack", context),
+                case "Form.Image", "minecraft:form_image" -> this.add(new Image(this.raw(attribs, "src", context), this.raw(attribs, "pack", context),
                         number(this.value(attribs, "width", context), 0), this.string(attribs, "tooltip", context),
                         this.binding(attribs, "onClick", context), truth(this.value(attribs, "clickable", context))));
-                case "Form.Switch" -> this.add(new Toggle(this.string(attribs, "title", context),
+                case "Form.Switch", "minecraft:form_switch" -> this.add(new Toggle(this.string(attribs, "title", context),
                         this.string(attribs, "description", context), this.binding(attribs, "onChange", context),
                         truth(this.value(attribs, "value", context)), truth(this.value(attribs, "disabled", context))));
-                case "Form.Slider" -> {
+                case "Form.Slider", "minecraft:form_slider" -> {
                     // OreUI defaults a missing range to 0..100 and a missing or zero step to 1.
                     final double step = number(this.value(attribs, "step", context), 1);
                     final Object digits = this.value(attribs, "fixedFormatDigits", context);
@@ -291,7 +293,7 @@ public final class DataDrivenScreenUi {
                             step == 0 ? 1 : step, truth(this.value(attribs, "disabled", context)),
                             digits instanceof Number number ? (int) Math.clamp(number.doubleValue(), 0, 100) : -1));
                 }
-                case "Form.Dropdown" -> {
+                case "Form.Dropdown", "minecraft:form_dropdown" -> {
                     final List<Option> options = new ArrayList<>();
                     final List<?> entries = entries(this.value(attribs, "options", context));
                     if (entries != null) {
@@ -306,7 +308,7 @@ public final class DataDrivenScreenUi {
                             this.binding(attribs, "onChange", context), number(this.value(attribs, "value", context), 0),
                             List.copyOf(options), truth(this.value(attribs, "disabled", context))));
                 }
-                case "Form.TextField" -> this.add(new TextField(this.string(attribs, "label", context),
+                case "Form.TextField", "minecraft:form_textfield" -> this.add(new TextField(this.string(attribs, "label", context),
                         this.string(attribs, "description", context), this.binding(attribs, "onChange", context),
                         this.string(attribs, "value", context), truth(this.value(attribs, "disabled", context))));
                 default -> {

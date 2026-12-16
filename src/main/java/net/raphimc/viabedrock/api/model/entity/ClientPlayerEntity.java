@@ -24,7 +24,7 @@ import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -153,7 +153,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void sendStepHeight() {
         // Native 1.26.51 player initialization sets MaxAutoStepComponent to 9/16.
         // This is client simulation state, not a Bedrock network attribute.
-        final PacketWrapper attributes = PacketWrapper.create(ClientboundPackets26_3.UPDATE_ATTRIBUTES, this.user);
+        final PacketWrapper attributes = PacketWrapper.create(ClientboundPackets26_4.UPDATE_ATTRIBUTES, this.user);
         attributes.write(Types.VAR_INT, this.javaId); // entity id
         attributes.write(Types.VAR_INT, 1); // attribute count
         attributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.STEP_HEIGHT)); // attribute id
@@ -164,7 +164,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     /** Java does not derive these attributes from translated Bedrock abilities. */
     public void sendInteractionRanges() {
-        final PacketWrapper attributes = PacketWrapper.create(ClientboundPackets26_3.UPDATE_ATTRIBUTES, this.user);
+        final PacketWrapper attributes = PacketWrapper.create(ClientboundPackets26_4.UPDATE_ATTRIBUTES, this.user);
         attributes.write(Types.VAR_INT, this.javaId); // entity id
         attributes.write(Types.VAR_INT, 2); // attribute count
         attributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.BLOCK_INTERACTION_RANGE));
@@ -215,7 +215,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void sendPlayerPositionPacketToClient(final Set<Relative> relatives) {
-        final PacketWrapper playerPosition = PacketWrapper.create(ClientboundPackets26_3.PLAYER_POSITION, this.user);
+        final PacketWrapper playerPosition = PacketWrapper.create(ClientboundPackets26_4.PLAYER_POSITION, this.user);
         this.writePlayerPositionPacketToClient(playerPosition, relatives, true);
         playerPosition.send(BedrockProtocol.class);
     }
@@ -516,7 +516,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     @Override
     public void setAbilities(final PlayerAbilities abilities) {
-        final PacketWrapper playerAbilities = PacketWrapper.create(ClientboundPackets26_3.PLAYER_ABILITIES, this.user);
+        final PacketWrapper playerAbilities = PacketWrapper.create(ClientboundPackets26_4.PLAYER_ABILITIES, this.user);
         this.setAbilities(abilities, playerAbilities);
         playerAbilities.send(BedrockProtocol.class);
     }
@@ -574,7 +574,7 @@ public class ClientPlayerEntity extends PlayerEntity {
                 || !this.user.get(ChannelStorage.class).hasChannel(FlightMovementContext.CHANNEL)) {
             return;
         }
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
         packet.write(Types.STRING, FlightMovementContext.CHANNEL);
         packet.write(FlightMovementContext.TYPE, new FlightMovementContext(this.javaId, this.gameType.getValue(),
                 this.gameSession.getLevelGameType().getValue(), this.abilities.getFloatValue(AbilitiesIndex.VerticalFlySpeed), this.entityFlags().contains(ActorFlags.USES_LEGACY_FRICTION),
@@ -613,7 +613,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         if (this.user.getProtocolInfo().getServerState() != State.PLAY || channels == null || !channels.hasChannel(LastDeathLocation.CHANNEL)) {
             return;
         }
-        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
         payload.write(Types.STRING, LastDeathLocation.CHANNEL);
         payload.write(LastDeathLocation.TYPE, this.lastDeathLocation);
         payload.send(BedrockProtocol.class);
@@ -796,7 +796,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void scheduleDismountPositionCorrection() {
-        final PacketWrapper playerPosition = PacketWrapper.create(ClientboundPackets26_3.PLAYER_POSITION, this.user);
+        final PacketWrapper playerPosition = PacketWrapper.create(ClientboundPackets26_4.PLAYER_POSITION, this.user);
         this.writePlayerPositionPacketToClient(playerPosition, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
         playerPosition.scheduleSend(BedrockProtocol.class);
     }
@@ -850,7 +850,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
         final ChannelStorage channels = this.user.get(ChannelStorage.class);
         if (channels != null && channels.hasChannel(HoveredActor.INTERACT_TEXT_CHANNEL)) {
-            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
             payload.write(Types.STRING, HoveredActor.INTERACT_TEXT_CHANNEL);
             payload.write(Types.STRING, this.interactText());
             payload.send(BedrockProtocol.class);
@@ -1069,7 +1069,7 @@ public class ClientPlayerEntity extends PlayerEntity {
                 final EntityAttribute health = attribute.name().equals("minecraft:health") ? attribute : this.attributes.get("minecraft:health");
                 final EntityAttribute hunger = attribute.name().equals("minecraft:player.hunger") ? attribute : this.attributes.get("minecraft:player.hunger");
                 final EntityAttribute saturation = attribute.name().equals("minecraft:player.saturation") ? attribute : this.attributes.get("minecraft:player.saturation");
-                final PacketWrapper setHealth = PacketWrapper.create(ClientboundPackets26_3.SET_HEALTH, this.user);
+                final PacketWrapper setHealth = PacketWrapper.create(ClientboundPackets26_4.SET_HEALTH, this.user);
                 setHealth.write(Types.FLOAT, health.computeClampedValue()); // health
                 setHealth.write(Types.VAR_INT, (int) hunger.computeClampedValue()); // food
                 setHealth.write(Types.FLOAT, saturation.computeClampedValue()); // saturation
@@ -1084,7 +1084,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             case "minecraft:player.experience", "minecraft:player.level" -> {
                 final EntityAttribute experience = attribute.name().equals("minecraft:player.experience") ? attribute : this.attributes.get("minecraft:player.experience");
                 final EntityAttribute level = attribute.name().equals("minecraft:player.level") ? attribute : this.attributes.get("minecraft:player.level");
-                final PacketWrapper setExperience = PacketWrapper.create(ClientboundPackets26_3.SET_EXPERIENCE, this.user);
+                final PacketWrapper setExperience = PacketWrapper.create(ClientboundPackets26_4.SET_EXPERIENCE, this.user);
                 setExperience.write(Types.FLOAT, experience.computeClampedValue()); // bar progress
                 setExperience.write(Types.VAR_INT, (int) level.computeClampedValue()); // experience level
                 setExperience.write(Types.VAR_INT, 0); // total experience

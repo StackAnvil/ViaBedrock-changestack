@@ -29,6 +29,10 @@ class StartGameServerConfigurationTest {
             if (presence) {
                 BedrockTypes.STRING.write(buffer, "override");
             }
+            buffer.writeBoolean(presence); // managed chat settings
+            if (presence) {
+                buffer.writeBoolean(true);
+            }
             final String[] telemetry = {"server", "scenario", "world", "owner"};
             for (final String field : telemetry) {
                 BedrockTypes.STRING.write(buffer, field);

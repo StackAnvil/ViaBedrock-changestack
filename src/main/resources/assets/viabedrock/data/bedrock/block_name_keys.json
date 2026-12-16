@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "protocol": 2225,
+  "protocol": 2259,
   "names": {
     "minecraft:acacia_button": "tile.acacia_button.name",
     "minecraft:acacia_door": "tile.acacia_door.name",

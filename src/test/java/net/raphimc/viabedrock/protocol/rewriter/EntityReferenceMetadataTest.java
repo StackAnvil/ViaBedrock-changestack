@@ -16,7 +16,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.debug.DebugHandlerImpl;
 import com.viaversion.viaversion.exception.CancelException;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -31,7 +31,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import io.netty.buffer.Unpooled;
@@ -87,16 +87,16 @@ class EntityReferenceMetadataTest {
         this.replaceMapping("bedrockEntityDataTypes", Map.of());
         this.replaceMapping("bedrockEntities", ImmutableBiMap.of());
         this.replaceMapping("javaEntityDataFields", Map.of(
-                EntityTypes26_3.GUARDIAN, List.of(EntityDataFields.ATTACK_TARGET),
-                EntityTypes26_3.ELDER_GUARDIAN, List.of(EntityDataFields.ATTACK_TARGET),
-                EntityTypes26_3.WITHER, List.of(EntityDataFields.TARGET_A, EntityDataFields.TARGET_B, EntityDataFields.TARGET_C),
-                EntityTypes26_3.WOLF, List.of(EntityDataFields.OWNERUUID),
-                EntityTypes26_3.FISHING_BOBBER, List.of(EntityDataFields.HOOKED_ENTITY)));
+                EntityTypes26_4.GUARDIAN, List.of(EntityDataFields.ATTACK_TARGET),
+                EntityTypes26_4.ELDER_GUARDIAN, List.of(EntityDataFields.ATTACK_TARGET),
+                EntityTypes26_4.WITHER, List.of(EntityDataFields.TARGET_A, EntityDataFields.TARGET_B, EntityDataFields.TARGET_C),
+                EntityTypes26_4.WOLF, List.of(EntityDataFields.OWNERUUID),
+                EntityTypes26_4.FISHING_BOBBER, List.of(EntityDataFields.HOOKED_ENTITY)));
         final AtomicReference<EntityTracker> storage = new AtomicReference<>();
         final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(), new Class<?>[]{ProtocolInfo.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getServerState", "getClientState" -> State.PLAY;
-                    case "protocolVersion" -> ProtocolVersion.v26_3;
+                    case "protocolVersion" -> ProtocolVersion.v26_4;
                     default -> null;
                 });
         final Map<Class<?>, Object> integrations = new HashMap<>();
@@ -144,7 +144,7 @@ class EntityReferenceMetadataTest {
                         public void send(final Class<? extends Protocol> type, final boolean skipCurrentPipeline) {
                             try {
                                 EntityReferenceMetadataTest.this.packetOrder.add(this.getPacketType());
-                                if (this.getPacketType() == ClientboundPackets26_3.ADD_ENTITY) {
+                                if (this.getPacketType() == ClientboundPackets26_4.ADD_ENTITY) {
                                     this.resetReader();
                                     final int id = this.read(Types.VAR_INT);
                                     final UUID uuid = this.read(Types.UUID);
@@ -157,7 +157,7 @@ class EntityReferenceMetadataTest {
                                         this.read(Types.BYTE);
                                     }
                                     EntityReferenceMetadataTest.this.spawns.add(new Spawn(id, uuid, this.read(Types.VAR_INT)));
-                                } else if (this.getPacketType() == ClientboundPackets26_3.CUSTOM_PAYLOAD) {
+                                } else if (this.getPacketType() == ClientboundPackets26_4.CUSTOM_PAYLOAD) {
                                     this.resetReader();
                                     assertEquals(NativeProjectileOwnerMessage.CHANNEL, this.read(Types.STRING));
                                     final var buffer = Unpooled.buffer();
@@ -168,13 +168,13 @@ class EntityReferenceMetadataTest {
                                     } finally {
                                         buffer.release();
                                     }
-                                } else if (this.getPacketType() == ClientboundPackets26_3.SET_ENTITY_LINK) {
+                                } else if (this.getPacketType() == ClientboundPackets26_4.SET_ENTITY_LINK) {
                                     this.resetReader();
                                     EntityReferenceMetadataTest.this.links.add(new Link(this.read(Types.INT), this.read(Types.INT)));
-                                } else if (this.getPacketType() == ClientboundPackets26_3.SET_ENTITY_DATA) {
+                                } else if (this.getPacketType() == ClientboundPackets26_4.SET_ENTITY_DATA) {
                                     this.resetReader();
                                     EntityReferenceMetadataTest.this.sent.add(new MetadataUpdate(this.read(Types.VAR_INT),
-                                            this.read(VersionedTypes.V26_3.entityDataList)));
+                                            this.read(VersionedTypes.V26_4.entityDataList)));
                                 }
                             } catch (final Exception error) {
                                 throw new AssertionError(error);
@@ -209,7 +209,7 @@ class EntityReferenceMetadataTest {
     @Test
     void clearsAndRestoresGuardianTargetsIncludingEldersWithoutTruncatingNativeIds() {
         final Entity target = this.target(-231928233983L, 41);
-        for (final EntityTypes26_3 type : new EntityTypes26_3[]{EntityTypes26_3.GUARDIAN, EntityTypes26_3.ELDER_GUARDIAN}) {
+        for (final EntityTypes26_4 type : new EntityTypes26_4[]{EntityTypes26_4.GUARDIAN, EntityTypes26_4.ELDER_GUARDIAN}) {
             final Entity guardian = this.actor(type);
             assertEquals(target.javaId(), this.value(this.update(guardian, ActorDataIds.TARGET, target.uniqueId()), 0));
             assertEquals(0, this.value(this.update(guardian, ActorDataIds.TARGET, 0), 0));
@@ -220,7 +220,7 @@ class EntityReferenceMetadataTest {
 
     @Test
     void resolvesFishingTargetsWithJavaOffsetAndClearsRemovedTargets() {
-        final Entity hook = this.tracker.addEntity(this.actor(EntityTypes26_3.FISHING_BOBBER), false);
+        final Entity hook = this.tracker.addEntity(this.actor(EntityTypes26_4.FISHING_BOBBER), false);
         final long nativeTarget = -257698037758L;
         assertEquals(0, this.value(this.update(hook, ActorDataIds.TARGET, 0), 0));
         assertEquals(0, this.value(this.update(hook, ActorDataIds.TARGET, nativeTarget), 0));
@@ -241,7 +241,7 @@ class EntityReferenceMetadataTest {
 
     @Test
     void replacesHookedTargetsAndDetachesWhenTheFishingHookIsRemoved() {
-        final Entity hook = this.tracker.addEntity(this.actor(EntityTypes26_3.FISHING_BOBBER), false);
+        final Entity hook = this.tracker.addEntity(this.actor(EntityTypes26_4.FISHING_BOBBER), false);
         final Entity first = this.target(-257698037758L, 41);
         final Entity second = this.target(-257698037757L, 51);
         assertEquals(42, this.value(this.update(hook, ActorDataIds.TARGET, first.uniqueId()), 0));
@@ -257,7 +257,7 @@ class EntityReferenceMetadataTest {
     @Test
     void clearsEveryWitherHeadIndependentlyAndRestoresItsTarget() {
         final Entity target = this.target(-231928233974L, 73);
-        final Entity wither = this.actor(EntityTypes26_3.WITHER);
+        final Entity wither = this.actor(EntityTypes26_4.WITHER);
         final ActorDataIds[] heads = {ActorDataIds.TARGET_A, ActorDataIds.TARGET_B, ActorDataIds.TARGET_C};
         for (int index = 0; index < heads.length; index++) {
             assertEquals(target.javaId(), this.value(this.update(wither, heads[index], target.uniqueId()), index));
@@ -273,7 +273,7 @@ class EntityReferenceMetadataTest {
     void clearsAndRestoresTameableOwnerUuidWhileRetainingNativeIdentity() {
         final Entity first = this.target(-9L, 11);
         final Entity second = this.target(-12L, 12);
-        final Entity wolf = this.actor(EntityTypes26_3.WOLF);
+        final Entity wolf = this.actor(EntityTypes26_4.WOLF);
         assertEquals(first.javaUuid(), this.value(this.update(wolf, ActorDataIds.OWNER, first.uniqueId()), 0));
         assertNull(this.value(this.update(wolf, ActorDataIds.OWNER, -1), 0));
         assertEquals(-1L, (long) wolf.entityData().get(ActorDataIds.OWNER).value());
@@ -282,7 +282,7 @@ class EntityReferenceMetadataTest {
 
     @Test
     void resolvesAfterSpawnAndClearsOnDespawnWithoutErasingTheNativeTarget() {
-        final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_3.GUARDIAN), false);
+        final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_4.GUARDIAN), false);
         final Entity first = this.target(-9, 41);
         assertEquals(first.javaId(), this.value(this.update(guardian, ActorDataIds.TARGET, first.uniqueId()), 0));
         final long pending = -231928233983L;
@@ -307,7 +307,7 @@ class EntityReferenceMetadataTest {
 
     @Test
     void coalescesWitherHeadsAndKeepsReplacedPendingTargetsIndependent() {
-        final Entity wither = this.tracker.addEntity(this.actor(EntityTypes26_3.WITHER), false);
+        final Entity wither = this.tracker.addEntity(this.actor(EntityTypes26_4.WITHER), false);
         final long pending = -231928233974L;
         final ActorDataIds[] heads = {ActorDataIds.TARGET_A, ActorDataIds.TARGET_B, ActorDataIds.TARGET_C};
         for (int index = 0; index < heads.length; index++) {
@@ -339,7 +339,7 @@ class EntityReferenceMetadataTest {
 
     @Test
     void retainsPendingOwnerIdentityAcrossUnloadAndCancelsExplicitClearing() {
-        final Entity wolf = this.tracker.addEntity(this.actor(EntityTypes26_3.WOLF), false);
+        final Entity wolf = this.tracker.addEntity(this.actor(EntityTypes26_4.WOLF), false);
         final Entity previous = this.target(-9, 11);
         assertEquals(previous.javaUuid(), this.value(this.update(wolf, ActorDataIds.OWNER, previous.uniqueId()), 0));
         final long pending = -12L;
@@ -361,7 +361,7 @@ class EntityReferenceMetadataTest {
 
     @Test
     void doesNotResurrectSupersededOrRemovedSourceReferences() {
-        final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_3.GUARDIAN), false);
+        final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_4.GUARDIAN), false);
         assertEquals(0, this.value(this.update(guardian, ActorDataIds.TARGET, -20), 0));
         assertEquals(0, this.value(this.update(guardian, ActorDataIds.TARGET, -21), 0));
         this.tracker.entitySpawned(this.target(-20, 71));
@@ -369,7 +369,7 @@ class EntityReferenceMetadataTest {
         this.tracker.removeEntity(guardian);
         this.tracker.entitySpawned(this.target(-21, 72));
         assertTrue(this.sent.isEmpty());
-        final Entity replacement = this.tracker.addEntity(this.actor(EntityTypes26_3.GUARDIAN), false);
+        final Entity replacement = this.tracker.addEntity(this.actor(EntityTypes26_4.GUARDIAN), false);
         assertEquals(0, this.value(this.update(replacement, ActorDataIds.TARGET, -22), 0));
         final Entity target = this.target(-22, 73);
         this.tracker.entitySpawned(target);
@@ -378,9 +378,9 @@ class EntityReferenceMetadataTest {
 
     @Test
     void releasesPendingReferencesDuringRespawnPreparation() {
-        final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_3.GUARDIAN), false);
-        final Entity wolf = this.tracker.addEntity(new Entity(this.user, 11, 11, EntityTypes26_3.WOLF.identifier(), 6,
-                UUID.randomUUID(), EntityTypes26_3.WOLF), false);
+        final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_4.GUARDIAN), false);
+        final Entity wolf = this.tracker.addEntity(new Entity(this.user, 11, 11, EntityTypes26_4.WOLF.identifier(), 6,
+                UUID.randomUUID(), EntityTypes26_4.WOLF), false);
         final long pending = -231928233983L;
         assertEquals(0, this.value(this.update(guardian, ActorDataIds.TARGET, pending), 0));
         assertNull(this.value(this.update(wolf, ActorDataIds.OWNER, pending), 0));
@@ -391,13 +391,13 @@ class EntityReferenceMetadataTest {
 
     @Test
     void sendsLateReferenceMetadataAfterTheProductionActorSpawnPacket() throws Exception {
-        final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_3.GUARDIAN), false);
+        final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_4.GUARDIAN), false);
         final long targetId = -231928233983L;
         assertEquals(0, this.value(this.update(guardian, ActorDataIds.TARGET, targetId), 0));
-        this.spawnActor(targetId, EntityTypes26_3.END_CRYSTAL, new EntityData[0]);
-        assertEquals(ClientboundPackets26_3.ADD_ENTITY, this.packetOrder.get(0));
+        this.spawnActor(targetId, EntityTypes26_4.END_CRYSTAL, new EntityData[0]);
+        assertEquals(ClientboundPackets26_4.ADD_ENTITY, this.packetOrder.get(0));
         assertTrue(this.packetOrder.subList(1, this.packetOrder.size()).stream()
-                .allMatch(type -> type == ClientboundPackets26_3.SET_ENTITY_DATA));
+                .allMatch(type -> type == ClientboundPackets26_4.SET_ENTITY_DATA));
         final MetadataUpdate resolved = this.sent.get(0);
         assertEquals(guardian.javaId(), resolved.entityId());
         assertEquals(this.tracker.getEntityByUid(targetId).javaId(), this.value(resolved.data(), 0));
@@ -407,15 +407,15 @@ class EntityReferenceMetadataTest {
     void writesKnownOwnerSpawnDataAndPublishesAfterSpawningAcrossProjectileFamilies() throws Exception {
         final Entity target = this.target(-227633266687L, 141);
         this.user.get(ChannelStorage.class).addChannels(List.of(NativeProjectileOwnerMessage.CHANNEL));
-        final EntityTypes26_3[] types = {EntityTypes26_3.SMALL_FIREBALL, EntityTypes26_3.ARROW, EntityTypes26_3.TRIDENT,
-            EntityTypes26_3.FIREWORK_ROCKET, EntityTypes26_3.FISHING_BOBBER, EntityTypes26_3.WIND_CHARGE, EntityTypes26_3.SPLASH_POTION};
-        for (final EntityTypes26_3 type : types) {
+        final EntityTypes26_4[] types = {EntityTypes26_4.SMALL_FIREBALL, EntityTypes26_4.ARROW, EntityTypes26_4.TRIDENT,
+            EntityTypes26_4.FIREWORK_ROCKET, EntityTypes26_4.FISHING_BOBBER, EntityTypes26_4.WIND_CHARGE, EntityTypes26_4.SPLASH_POTION};
+        for (final EntityTypes26_4 type : types) {
             this.packetOrder.clear();
             this.spawnActor(-100L - type.ordinal(), type,
                     new EntityData[]{new EntityData(ActorDataIds.OWNER.getValue(), EntityDataTypesBedrock.LONG, target.uniqueId())});
             final Spawn spawn = this.spawns.remove(0);
             assertEquals(target.javaId(), spawn.owner());
-            assertEquals(ClientboundPackets26_3.ADD_ENTITY, this.packetOrder.get(0));
+            assertEquals(ClientboundPackets26_4.ADD_ENTITY, this.packetOrder.get(0));
             final var owner = (NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0);
             assertEquals(spawn.uuid(), owner.uuid());
             assertEquals(spawn.id(), owner.entityId());
@@ -427,7 +427,7 @@ class EntityReferenceMetadataTest {
     @Test
     void resolvesLateProjectileOwnersAndRestoresTheirNewJavaIdentityAfterUnload() {
         this.user.get(ChannelStorage.class).addChannels(List.of(NativeProjectileOwnerMessage.CHANNEL));
-        final Entity projectile = this.tracker.addEntity(this.actor(EntityTypes26_3.SNOWBALL), false);
+        final Entity projectile = this.tracker.addEntity(this.actor(EntityTypes26_4.SNOWBALL), false);
         final long nativeOwner = -227633266687L;
         assertTrue(this.update(projectile, ActorDataIds.OWNER, nativeOwner).isEmpty());
         assertNull(((NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0)).owner());
@@ -453,7 +453,7 @@ class EntityReferenceMetadataTest {
 
     @Test
     void snapshotsProjectileOwnershipForLateChannelRegistrationAndCancelsClearedBindings() {
-        final Entity projectile = this.tracker.addEntity(this.actor(EntityTypes26_3.ARROW), false);
+        final Entity projectile = this.tracker.addEntity(this.actor(EntityTypes26_4.ARROW), false);
         final Entity first = this.target(-19L, 81);
         final Entity second = this.target(-20L, 82);
         assertTrue(this.update(projectile, ActorDataIds.OWNER, first.uniqueId()).isEmpty());
@@ -476,9 +476,9 @@ class EntityReferenceMetadataTest {
     void ignoresNonProjectileAndMalformedOwnerSpawnFieldsWithoutTruncatingValidIds() {
         final Entity target = this.target(Long.MIN_VALUE, 41);
         final var owner = new EntityData(ActorDataIds.OWNER.getValue(), EntityDataTypesBedrock.LONG, target.uniqueId());
-        final Entity projectile = this.actor(EntityTypes26_3.ARROW);
+        final Entity projectile = this.actor(EntityTypes26_4.ARROW);
         assertEquals(target.javaId(), this.tracker.references().projectileSpawnData(projectile, new EntityData[]{owner}));
-        assertEquals(0, this.tracker.references().projectileSpawnData(this.actor(EntityTypes26_3.WOLF), new EntityData[]{owner}));
+        assertEquals(0, this.tracker.references().projectileSpawnData(this.actor(EntityTypes26_4.WOLF), new EntityData[]{owner}));
         assertEquals(0, this.tracker.references().projectileSpawnData(projectile, new EntityData[0]));
         assertEquals(0, this.tracker.references().projectileSpawnData(projectile,
                 new EntityData[]{new EntityData(ActorDataIds.OWNER.getValue(), EntityDataTypesBedrock.FLOAT, 41F)}));
@@ -491,7 +491,7 @@ class EntityReferenceMetadataTest {
 
     @Test
     void linksLeadsToHoldersThatSpawnLaterAndClearsThemWhileTheHolderIsUnloaded() {
-        final Entity cow = this.tracker.addEntity(this.actor(EntityTypes26_3.COW), false);
+        final Entity cow = this.tracker.addEntity(this.actor(EntityTypes26_4.COW), false);
         final long holderId = -231928233983L;
         assertTrue(this.update(cow, ActorDataIds.LEASH_HOLDER, holderId).isEmpty());
         assertEquals(new Link(cow.javaId(), 0), this.links.remove(0));
@@ -514,7 +514,7 @@ class EntityReferenceMetadataTest {
     @Test
     void clearsLeadsForHolderZeroOrMinusOneAndSkipsUnchangedHolders() {
         final Entity knot = this.target(-7L, 61);
-        final Entity cow = this.tracker.addEntity(this.actor(EntityTypes26_3.COW), false);
+        final Entity cow = this.tracker.addEntity(this.actor(EntityTypes26_4.COW), false);
         this.update(cow, ActorDataIds.LEASH_HOLDER, -1L);
         assertTrue(this.links.isEmpty());
         this.update(cow, ActorDataIds.LEASH_HOLDER, knot.uniqueId());
@@ -530,19 +530,19 @@ class EntityReferenceMetadataTest {
     @Test
     void linksLeadsOnlyForJavaLeashableActors() {
         final Entity holder = this.target(-7L, 61);
-        final Entity boat = this.tracker.addEntity(this.actor(EntityTypes26_3.OAK_BOAT), false);
+        final Entity boat = this.tracker.addEntity(this.actor(EntityTypes26_4.OAK_BOAT), false);
         this.update(boat, ActorDataIds.LEASH_HOLDER, holder.uniqueId());
         assertEquals(List.of(new Link(boat.javaId(), 61)), this.links);
         this.links.clear();
-        this.update(this.tracker.addEntity(new Entity(this.user, 11, 11, EntityTypes26_3.ARMOR_STAND.identifier(), 6,
-                UUID.randomUUID(), EntityTypes26_3.ARMOR_STAND), false), ActorDataIds.LEASH_HOLDER, holder.uniqueId());
+        this.update(this.tracker.addEntity(new Entity(this.user, 11, 11, EntityTypes26_4.ARMOR_STAND.identifier(), 6,
+                UUID.randomUUID(), EntityTypes26_4.ARMOR_STAND), false), ActorDataIds.LEASH_HOLDER, holder.uniqueId());
         assertTrue(this.links.isEmpty());
     }
 
     @Test
     void leashDestroyedEventDropsTheLeadLikeTheNativeHolderSetter() throws Exception {
         final Entity holder = this.target(-7L, 61);
-        final Entity cow = this.tracker.addEntity(this.actor(EntityTypes26_3.COW), false);
+        final Entity cow = this.tracker.addEntity(this.actor(EntityTypes26_4.COW), false);
         final long leashed = 1L << ActorFlags.LEASHED.getValue();
         cow.updateEntityData(new EntityData[]{new EntityData(ActorDataIds.LEASH_HOLDER.getValue(), EntityDataTypesBedrock.LONG, holder.uniqueId())},
                 new ArrayList<>());
@@ -566,9 +566,9 @@ class EntityReferenceMetadataTest {
         assertEquals(1L, (long) cow.entityData().get(ActorDataIds.RESERVED_0).value());
     }
 
-    private void spawnActor(final long uniqueId, final EntityTypes26_3 type, final EntityData[] data) throws Exception {
+    private void spawnActor(final long uniqueId, final EntityTypes26_4 type, final EntityData[] data) throws Exception {
         this.replaceMapping("bedrockToJavaEntities", Map.of(type.identifier(), type));
-        final Field typeId = EntityTypes26_3.class.getDeclaredField("id");
+        final Field typeId = EntityTypes26_4.class.getDeclaredField("id");
         typeId.setAccessible(true);
         final int previousId = typeId.getInt(type);
         typeId.setInt(type, type.ordinal());
@@ -607,13 +607,13 @@ class EntityReferenceMetadataTest {
         return this.value(update.data(), index);
     }
 
-    private Entity actor(final EntityTypes26_3 type) {
+    private Entity actor(final EntityTypes26_4 type) {
         return new Entity(this.user, 10, 10, type.identifier(), 5, UUID.randomUUID(), type);
     }
 
     private Entity target(final long id, final int javaId) {
-        return this.tracker.addEntity(new Entity(this.user, id, javaId, EntityTypes26_3.PLAYER.identifier(), javaId,
-                UUID.randomUUID(), EntityTypes26_3.PLAYER), false);
+        return this.tracker.addEntity(new Entity(this.user, id, javaId, EntityTypes26_4.PLAYER.identifier(), javaId,
+                UUID.randomUUID(), EntityTypes26_4.PLAYER), false);
     }
 
     private List<EntityData> update(final Entity actor, final ActorDataIds field, final long value) {
@@ -627,8 +627,8 @@ class EntityReferenceMetadataTest {
         assertEquals(index, data.get(0).id());
         final var buffer = Unpooled.buffer();
         try {
-            VersionedTypes.V26_3.entityDataList.write(buffer, data);
-            final List<EntityData> decoded = VersionedTypes.V26_3.entityDataList.read(buffer);
+            VersionedTypes.V26_4.entityDataList.write(buffer, data);
+            final List<EntityData> decoded = VersionedTypes.V26_4.entityDataList.read(buffer);
             assertEquals(0, buffer.readableBytes());
             assertEquals(data, decoded);
             return decoded.get(0).value();

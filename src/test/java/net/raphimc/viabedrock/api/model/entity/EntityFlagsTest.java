@@ -5,7 +5,7 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -21,7 +21,7 @@ class EntityFlagsTest {
 
     @Test
     void combinesUnsignedFlagWordsWithoutInventingHigherFlags() {
-        final Entity actor = new Entity(null, 1, 1, "minecraft:test", 1, UUID.randomUUID(), EntityTypes26_3.INTERACTION);
+        final Entity actor = new Entity(null, 1, 1, "minecraft:test", 1, UUID.randomUUID(), EntityTypes26_4.INTERACTION);
         put(actor, ActorDataIds.RESERVED_0, Long.MIN_VALUE);
         assertEquals(Set.of(ActorFlags.EATING), actor.entityFlags());
         put(actor, ActorDataIds.RESERVED_092, Long.MIN_VALUE);
@@ -36,7 +36,7 @@ class EntityFlagsTest {
 
     @Test
     void retainsTheThirdWordIndependentlyAcrossSparseUpdates() {
-        final Entity actor = new Entity(null, 1, 1, "minecraft:test", 1, UUID.randomUUID(), EntityTypes26_3.INTERACTION);
+        final Entity actor = new Entity(null, 1, 1, "minecraft:test", 1, UUID.randomUUID(), EntityTypes26_4.INTERACTION);
         put(actor, ActorDataIds.RESERVED_139, 7L);
         assertEquals(Set.of(ActorFlags.USES_UNIFORM_AIR_DRAG, ActorFlags.NAMEPLATE_DEPTH_TESTED,
                 ActorFlags.NOT_PICKABLE_FROM_INSIDE), actor.entityFlags());

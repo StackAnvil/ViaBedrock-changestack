@@ -6,7 +6,7 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -43,7 +43,7 @@ class PlayerCrawlingPoseTest {
     @BeforeEach
     void installMappings() throws Exception {
         this.replaceMapping("bedrockEntityDataTypes", Map.of());
-        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_3.PLAYER, FIELDS));
+        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_4.PLAYER, FIELDS));
     }
 
     @AfterEach

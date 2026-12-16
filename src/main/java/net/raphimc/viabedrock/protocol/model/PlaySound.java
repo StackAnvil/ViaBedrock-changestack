@@ -13,7 +13,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 /** PlaySound positions are signed fixed-point coordinates in eighths of a block. */
 public record PlaySound(String name, BlockPosition positionEighths, float volume, float pitch,
-                        int loopCount, boolean bypassListenerRange, Long serverHandle, Float playbackPosition) {
+                        int loopCount, boolean bypassListenerRange, Long serverHandle, Float playbackPosition, Float startDelay, Long soundOptions) {
 
     public static final Type<PlaySound> TYPE = new Type<>(PlaySound.class) {
         @Override
@@ -26,7 +26,9 @@ public record PlaySound(String name, BlockPosition positionEighths, float volume
             final boolean bypassRange = buffer.readBoolean();
             final Long handle = buffer.readBoolean() ? buffer.readLongLE() : null;
             final Float playbackPosition = buffer.readBoolean() ? buffer.readFloatLE() : null;
-            return new PlaySound(name, position, volume, pitch, loops, bypassRange, handle, playbackPosition);
+            final Float startDelay = buffer.readBoolean() ? buffer.readFloatLE() : null;
+            final Long soundOptions = buffer.readBoolean() ? buffer.readLongLE() : null;
+            return new PlaySound(name, position, volume, pitch, loops, bypassRange, handle, playbackPosition, startDelay, soundOptions);
         }
 
         @Override
@@ -44,6 +46,14 @@ public record PlaySound(String name, BlockPosition positionEighths, float volume
             buffer.writeBoolean(value.playbackPosition != null);
             if (value.playbackPosition != null) {
                 buffer.writeFloatLE(value.playbackPosition);
+            }
+            buffer.writeBoolean(value.startDelay != null);
+            if (value.startDelay != null) {
+                buffer.writeFloatLE(value.startDelay);
+            }
+            buffer.writeBoolean(value.soundOptions != null);
+            if (value.soundOptions != null) {
+                buffer.writeLongLE(value.soundOptions);
             }
         }
     };

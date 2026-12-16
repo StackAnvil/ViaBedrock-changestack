@@ -21,7 +21,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.platform.providers.Provider;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
@@ -48,7 +48,7 @@ public class EmoteProvider implements Provider {
             return null;
         }
         sendPolicy(user, player);
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, CHANNEL);
         packet.write(Types.VAR_INT, VERSION);
         packet.write(Types.VAR_INT, kind);
@@ -75,7 +75,7 @@ public class EmoteProvider implements Provider {
         } else {
             user.remove(EmoteStorage.class);
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, enabled ? "minecraft:register" : "minecraft:unregister");
         packet.write(Types.REMAINING_BYTES, EmoteAction.CHANNEL.getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
@@ -97,7 +97,7 @@ public class EmoteProvider implements Provider {
             final var listed = players == null ? null : players.getPlayer(player);
             name = listed == null ? "" : listed.value();
         }
-        final var policy = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final var policy = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         policy.write(Types.STRING, EmoteAction.Policy.CHANNEL);
         policy.write(EmoteAction.Policy.TYPE, new EmoteAction.Policy(user.get(GameSessionStorage.class).isEmoteChatMuted(), player, name));
         policy.send(BedrockProtocol.class);

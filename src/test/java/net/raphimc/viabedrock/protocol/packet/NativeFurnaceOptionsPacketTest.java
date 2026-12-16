@@ -12,7 +12,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.NativeFurnaceOptions;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -43,7 +43,7 @@ class NativeFurnaceOptionsPacketTest {
             assertTrue(fixture.sent.isEmpty());
             fixture.channels("minecraft:register");
             assertEquals(List.of(first, other), fixture.nativeUpdates());
-            final var capability = fixture.sent.stream().filter(packet -> packet.getPacketType() == ClientboundPackets26_3.CUSTOM_PAYLOAD
+            final var capability = fixture.sent.stream().filter(packet -> packet.getPacketType() == ClientboundPackets26_4.CUSTOM_PAYLOAD
                     && packet.get(Types.STRING, 0).equals("minecraft:register")
                     && new String(packet.get(Types.REMAINING_BYTES, 0), StandardCharsets.UTF_8).equals(NativeFurnaceOptions.CHANNEL)).count();
             assertEquals(1, capability);
@@ -72,7 +72,7 @@ class NativeFurnaceOptionsPacketTest {
             final var outbound = fixture.sent.stream().filter(packet -> packet.getPacketType() == ServerboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS).toList();
             assertEquals(1, outbound.size());
             assertEquals(change, outbound.getFirst().get(BedrockTypes.FURNACE_OPTIONS, 0));
-            final var javaSettings = fixture.sent.stream().filter(packet -> packet.getPacketType() == ClientboundPackets26_3.RECIPE_BOOK_SETTINGS).findFirst().orElseThrow();
+            final var javaSettings = fixture.sent.stream().filter(packet -> packet.getPacketType() == ClientboundPackets26_4.RECIPE_BOOK_SETTINGS).findFirst().orElseThrow();
             final boolean[] settings = new boolean[8];
             for (int index = 0; index < settings.length; index++) {
                 settings[index] = javaSettings.get(Types.BOOLEAN, index);
@@ -93,7 +93,7 @@ class NativeFurnaceOptionsPacketTest {
         try (var fixture = new Fixture()) {
             fixture.channels.addChannels(List.of(NativeFurnaceOptions.CHANNEL));
             final var initial = new FurnaceOptions(1, 4, true, 2);
-            final var server = new PacketWrapperImpl(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS, null, fixture.user);
+            final var server = new PacketWrapperImpl(ClientboundPackets26_4.RECIPE_BOOK_SETTINGS, null, fixture.user);
             server.write(BedrockTypes.FURNACE_OPTIONS, initial);
             server.resetReader();
             InventoryPackets.handleFurnaceOptions(server);
@@ -108,7 +108,7 @@ class NativeFurnaceOptionsPacketTest {
             assertEquals(List.of(initial, changed), fixture.nativeUpdates());
             assertEquals(changed, client.get(BedrockTypes.FURNACE_OPTIONS, 0));
             final var opaque = new FurnaceOptions(255, -8, true, -4);
-            final var unknown = new PacketWrapperImpl(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS, null, fixture.user);
+            final var unknown = new PacketWrapperImpl(ClientboundPackets26_4.RECIPE_BOOK_SETTINGS, null, fixture.user);
             unknown.write(BedrockTypes.FURNACE_OPTIONS, opaque);
             unknown.resetReader();
             InventoryPackets.handleFurnaceOptions(unknown);
@@ -132,7 +132,7 @@ class NativeFurnaceOptionsPacketTest {
                 Types.STRING.write(buffer, NativeFurnaceOptions.CHANNEL);
                 NativeFurnaceOptions.TYPE.write(buffer, new FurnaceOptions(1, 2, true, 2));
                 buffer.writeByte(0);
-                final var packet = new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, buffer, fixture.user);
+                final var packet = new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, buffer, fixture.user);
                 MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(packet);
                 assertTrue(packet.isCancelled());
                 assertTrue(fixture.sent.isEmpty());
@@ -176,7 +176,7 @@ class NativeFurnaceOptionsPacketTest {
         }
 
         private List<FurnaceOptions> nativeUpdates() {
-            return this.sent.stream().filter(packet -> packet.getPacketType() == ClientboundPackets26_3.CUSTOM_PAYLOAD
+            return this.sent.stream().filter(packet -> packet.getPacketType() == ClientboundPackets26_4.CUSTOM_PAYLOAD
                     && packet.get(Types.STRING, 0).equals(NativeFurnaceOptions.CHANNEL))
                     .map(packet -> packet.get(NativeFurnaceOptions.TYPE, 0)).toList();
         }
@@ -186,7 +186,7 @@ class NativeFurnaceOptionsPacketTest {
             try {
                 Types.STRING.write(buffer, NativeFurnaceOptions.CHANNEL);
                 NativeFurnaceOptions.TYPE.write(buffer, value);
-                final var packet = new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, buffer, this.user);
+                final var packet = new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, buffer, this.user);
                 MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(packet);
                 assertTrue(packet.isCancelled());
             } finally {
@@ -199,7 +199,7 @@ class NativeFurnaceOptionsPacketTest {
             try {
                 Types.STRING.write(buffer, operation);
                 buffer.writeBytes(NativeFurnaceOptions.CHANNEL.getBytes(StandardCharsets.UTF_8));
-                MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, buffer, this.user));
+                MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, buffer, this.user));
             } finally {
                 buffer.release();
             }

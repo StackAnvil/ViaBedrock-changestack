@@ -56,8 +56,8 @@ import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
 import com.viaversion.viaversion.protocols.v1_21_7to1_21_9.packet.ServerboundConfigurationPackets1_21_9;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
@@ -266,7 +266,7 @@ public final class MultiStatePackets {
                     final var state = wrapper.user().get(NativeCookingUiState.class);
                     final boolean accepted = state.handleQuery(query);
                     NativeCookingUiState.sendUpdate(wrapper.user());
-                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    final var result = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                     result.write(Types.STRING, NativeCookingQueryResult.CHANNEL);
                     result.write(NativeCookingQueryResult.TYPE, new NativeCookingQueryResult(query, accepted));
                     result.send(BedrockProtocol.class);
@@ -283,7 +283,7 @@ public final class MultiStatePackets {
                     final var state = wrapper.user().get(NativeCookingUiState.class);
                     final boolean accepted = state.handleSourceAction(action);
                     NativeCookingUiState.sendUpdate(wrapper.user());
-                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    final var result = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                     result.write(Types.STRING, NativeCookingSourceResult.CHANNEL);
                     result.write(NativeCookingSourceResult.TYPE, new NativeCookingSourceResult(action, accepted, state.current(action.source())));
                     result.send(BedrockProtocol.class);
@@ -300,7 +300,7 @@ public final class MultiStatePackets {
                     final var state = wrapper.user().get(NativeCookingUiState.class);
                     final var outcome = state.handleBundleAction(action);
                     NativeCookingUiState.sendUpdate(wrapper.user());
-                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    final var result = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                     result.write(Types.STRING, NativeCookingBundleResult.CHANNEL);
                     result.write(NativeCookingBundleResult.TYPE,
                             NativeCookingBundleResult.reply(action, outcome == null ? null : outcome.successful(), state.current(action.source())));
@@ -319,7 +319,7 @@ public final class MultiStatePackets {
                     final var outcome = state.handleBundleAction(action);
                     state.tick();
                     final var message = state.publication();
-                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    final var result = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                     final var reply = NativeBundleResult.reply(action, message == null ? 0 : message.revision(), outcome == null ? null : outcome.successful());
                     if (wrapper.user().get(ChannelStorage.class).hasChannel(NativeBundleResult.CHANNEL)) {
                         result.write(Types.STRING, NativeBundleResult.CHANNEL);
@@ -343,7 +343,7 @@ public final class MultiStatePackets {
                     final boolean accepted = action.channel().equals(channel) && state.handleAction(action);
                     state.tick();
                     final var message = state.publication();
-                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    final var result = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                     result.write(Types.STRING, NativePlayerInventoryResult.CHANNEL);
                     result.write(NativePlayerInventoryResult.TYPE, new NativePlayerInventoryResult(action.opening(), action.generation(),
                             action.request(), message == null ? 0 : message.revision(), accepted));
@@ -364,7 +364,7 @@ public final class MultiStatePackets {
                         if (user.getProtocolInfo().getClientState() != State.PLAY) {
                             return;
                         }
-                        final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+                        final var result = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
                         result.write(Types.STRING, NativeCookingHoldResult.CHANNEL);
                         result.write(NativeCookingHoldResult.TYPE, reply);
                         result.send(BedrockProtocol.class);
@@ -383,7 +383,7 @@ public final class MultiStatePackets {
                     final var state = wrapper.user().get(NativeCookingUiState.class);
                     final boolean accepted = state.handleAction(action);
                     NativeCookingUiState.sendUpdate(wrapper.user());
-                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    final var result = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                     result.write(Types.STRING, NativeCookingActionResult.CHANNEL);
                     result.write(NativeCookingActionResult.TYPE, new NativeCookingActionResult(action, accepted, state.current(action)));
                     result.send(BedrockProtocol.class);
@@ -480,7 +480,7 @@ public final class MultiStatePackets {
                     final boolean accepted = (ready || action.mode() == NativeContainerAction.Mode.DEACTIVATE)
                             && state.handleAction(action);
                     if (action.mode() == NativeContainerAction.Mode.ACTIVATE) {
-                        final var status = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                        final var status = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                         status.write(Types.STRING, NativeContainerStatus.CHANNEL);
                         status.write(NativeContainerStatus.TYPE,
                                 new NativeContainerStatus(action.menuId(), action.sequence(), accepted));
@@ -724,17 +724,17 @@ public final class MultiStatePackets {
 
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientboundTransition(ClientboundBedrockPackets.DISCONNECT,
-            ClientboundPackets26_3.DISCONNECT, DISCONNECT_HANDLER,
+            ClientboundPackets26_4.DISCONNECT, DISCONNECT_HANDLER,
             ClientboundLoginPackets.LOGIN_DISCONNECT, DISCONNECT_HANDLER,
-            ClientboundConfigurationPackets26_3.DISCONNECT, DISCONNECT_HANDLER
+            ClientboundConfigurationPackets26_4.DISCONNECT, DISCONNECT_HANDLER
         );
         protocol.registerClientboundTransition(ClientboundBedrockPackets.PACKET_VIOLATION_WARNING,
-            ClientboundPackets26_3.DISCONNECT, PACKET_VIOLATION_WARNING_HANDLER,
+            ClientboundPackets26_4.DISCONNECT, PACKET_VIOLATION_WARNING_HANDLER,
             ClientboundLoginPackets.LOGIN_DISCONNECT, PACKET_VIOLATION_WARNING_HANDLER,
-            ClientboundConfigurationPackets26_3.DISCONNECT, PACKET_VIOLATION_WARNING_HANDLER
+            ClientboundConfigurationPackets26_4.DISCONNECT, PACKET_VIOLATION_WARNING_HANDLER
         );
         protocol.registerClientboundTransition(ClientboundBedrockPackets.NETWORK_STACK_LATENCY,
-            ClientboundPackets26_3.PING, NETWORK_STACK_LATENCY_HANDLER,
+            ClientboundPackets26_4.PING, NETWORK_STACK_LATENCY_HANDLER,
             State.LOGIN, (PacketHandler) wrapper -> {
                 NETWORK_STACK_LATENCY_HANDLER.handle(wrapper);
                 if (!wrapper.isCancelled()) {
@@ -747,7 +747,7 @@ public final class MultiStatePackets {
                     }
                 }
             },
-            ClientboundConfigurationPackets26_3.PING, NETWORK_STACK_LATENCY_HANDLER
+            ClientboundConfigurationPackets26_4.PING, NETWORK_STACK_LATENCY_HANDLER
         );
 
         protocol.registerServerbound(ServerboundPackets26_3.PONG, ServerboundBedrockPackets.NETWORK_STACK_LATENCY, PONG_HANDLER);

@@ -22,7 +22,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.NumberTag;
 
@@ -103,7 +103,7 @@ public class BeaconContainer extends Container {
                                     + javaIdSecondary);
 
             final PacketWrapper propertiesPacket2 =
-                    PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_DATA, user);
+                    PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, user);
             propertiesPacket2.write(Types.VAR_INT, (int) containerId);
             propertiesPacket2.write(Types.SHORT, (short) 1); // Property ID (First potion effect )
             // Java's BeaconMenu stores an effect as its registry ID plus one, with 0 for none.
@@ -111,7 +111,7 @@ public class BeaconContainer extends Container {
             propertiesPacket2.scheduleSend(BedrockProtocol.class);
 
             final PacketWrapper propertiesPacket3 =
-                    PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_DATA, user);
+                    PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, user);
             propertiesPacket3.write(Types.VAR_INT, (int) containerId);
             propertiesPacket3.write(Types.SHORT, (short) 2); // Property ID (Second potion effect )
             propertiesPacket3.write(Types.SHORT, (short) (javaIdSecondary + 1)); // Property Value
@@ -130,7 +130,7 @@ public class BeaconContainer extends Container {
         this.powerLevel = nextLevel;
 
         final PacketWrapper propertiesPacket =
-                PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_DATA, this.user);
+                PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, this.user);
         propertiesPacket.write(Types.VAR_INT, (int) this.javaContainerId());
         propertiesPacket.write(Types.SHORT, (short) 0);
         propertiesPacket.write(Types.SHORT, (short) nextLevel);

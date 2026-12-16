@@ -24,7 +24,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.ChunkPosition;
 import com.viaversion.viaversion.api.minecraft.Vector3d;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
@@ -38,7 +38,7 @@ import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectMap;
 import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.objects.Object2IntMap;
 import com.viaversion.viaversion.libs.fastutil.objects.Object2IntOpenHashMap;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.BlockState;
@@ -93,21 +93,21 @@ public class EntityTracker extends StoredObject {
                 change -> InteractionHitboxProxies.send(this.user(), change));
     }
 
-    public Entity addEntity(final long uniqueId, final long runtimeId, final String type, final EntityTypes26_3 javaType) {
+    public Entity addEntity(final long uniqueId, final long runtimeId, final String type, final EntityTypes26_4 javaType) {
         final UUID javaUuid = UUID.randomUUID();
-        if (javaType.isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)) {
+        if (javaType.isOrHasParent(EntityTypes26_4.ABSTRACT_BOAT)) {
             return this.addEntity(new BoatEntity(this.user(), uniqueId, runtimeId, type, this.getNextJavaEntityId(), javaUuid, javaType));
-        } else if (javaType == EntityTypes26_3.FALLING_BLOCK || javaType == EntityTypes26_3.TNT) {
+        } else if (javaType == EntityTypes26_4.FALLING_BLOCK || javaType == EntityTypes26_4.TNT) {
             return this.addEntity(new CenteredBlockEntity(this.user(), uniqueId, runtimeId, type, this.getNextJavaEntityId(), javaUuid, javaType));
-        } else if (javaType.isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE)) {
+        } else if (javaType.isOrHasParent(EntityTypes26_4.ABSTRACT_HORSE)) {
             return this.addEntity(new AbstractHorseEntity(this.user(), uniqueId, runtimeId, type, this.getNextJavaEntityId(), javaUuid, javaType));
-        } else if (javaType == EntityTypes26_3.ARMADILLO) {
+        } else if (javaType == EntityTypes26_4.ARMADILLO) {
             return this.addEntity(new ArmadilloEntity(this.user(), uniqueId, runtimeId, type, this.getNextJavaEntityId(), javaUuid));
-        } else if (javaType.isOrHasParent(EntityTypes26_3.MOB)) {
+        } else if (javaType.isOrHasParent(EntityTypes26_4.MOB)) {
             return this.addEntity(new MobEntity(this.user(), uniqueId, runtimeId, type, this.getNextJavaEntityId(), javaUuid, javaType));
-        } else if (javaType.isOrHasParent(EntityTypes26_3.LIVING_ENTITY)) {
+        } else if (javaType.isOrHasParent(EntityTypes26_4.LIVING_ENTITY)) {
             return this.addEntity(new LivingEntity(this.user(), uniqueId, runtimeId, type, this.getNextJavaEntityId(), javaUuid, javaType));
-        } else if (javaType.isOrHasParent(EntityTypes26_3.ABSTRACT_MINECART)) {
+        } else if (javaType.isOrHasParent(EntityTypes26_4.ABSTRACT_MINECART)) {
             return this.addEntity(new MinecartEntity(this.user(), uniqueId, runtimeId, type, this.getNextJavaEntityId(), javaUuid, javaType));
         } else {
             return this.addEntity(new Entity(this.user(), uniqueId, runtimeId, type, this.getNextJavaEntityId(), javaUuid, javaType));
@@ -127,7 +127,7 @@ public class EntityTracker extends StoredObject {
         if (prevEntity != null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate entity unique ID: " + entity.uniqueId());
             this.removeEntity(prevEntity);
-            final PacketWrapper removeEntities = PacketWrapper.create(ClientboundPackets26_3.REMOVE_ENTITIES, this.user());
+            final PacketWrapper removeEntities = PacketWrapper.create(ClientboundPackets26_4.REMOVE_ENTITIES, this.user());
             removeEntities.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{prevEntity.javaId()}); // entity ids
             removeEntities.send(BedrockProtocol.class);
         }
@@ -307,10 +307,10 @@ public class EntityTracker extends StoredObject {
         final int facing = Integer.parseInt(blockState.properties().get("facing_direction"));
         this.itemFramesByJavaId.put(javaId, new ItemFrame(position, facing));
 
-        final PacketWrapper spawnEntity = PacketWrapper.create(ClientboundPackets26_3.ADD_ENTITY, this.user());
+        final PacketWrapper spawnEntity = PacketWrapper.create(ClientboundPackets26_4.ADD_ENTITY, this.user());
         spawnEntity.write(Types.VAR_INT, javaId); // entity id
         spawnEntity.write(Types.UUID, UUID.randomUUID()); // uuid
-        spawnEntity.write(Types.VAR_INT, blockState.identifier().equals("frame") ? EntityTypes26_3.ITEM_FRAME.getId() : EntityTypes26_3.GLOW_ITEM_FRAME.getId()); // type id
+        spawnEntity.write(Types.VAR_INT, blockState.identifier().equals("frame") ? EntityTypes26_4.ITEM_FRAME.getId() : EntityTypes26_4.GLOW_ITEM_FRAME.getId()); // type id
         spawnEntity.write(Types.DOUBLE, position.x() + 0.5D); // x
         spawnEntity.write(Types.DOUBLE, position.y() + 0.5D); // y
         spawnEntity.write(Types.DOUBLE, position.z() + 0.5D); // z
@@ -333,16 +333,16 @@ public class EntityTracker extends StoredObject {
         final float degrees = tag.get("ItemRotation") instanceof NumberTag rotationTag ? rotationTag.asFloat() : 0F;
         final CompoundTag bedrockItem = tag.getCompoundTag("Item");
         final int rotation = javaItemFrameRotation(degrees, bedrockItem != null && "minecraft:filled_map".equals(bedrockItem.getString("Name", "")));
-        final EntityTypes26_3 frameType = EntityTypes26_3.ITEM_FRAME;
+        final EntityTypes26_4 frameType = EntityTypes26_4.ITEM_FRAME;
         final List<String> fields = BedrockProtocol.MAPPINGS.getJavaEntityDataFields().get(frameType);
         final List<EntityData> data = List.of(
-                new EntityData(fields.indexOf(EntityDataFields.ITEM), VersionedTypes.V26_3.entityDataTypes.itemType,
+                new EntityData(fields.indexOf(EntityDataFields.ITEM), VersionedTypes.V26_4.entityDataTypes.itemType,
                         item == null ? StructuredItem.empty() : item),
-                new EntityData(fields.indexOf(EntityDataFields.ROTATION), VersionedTypes.V26_3.entityDataTypes.varIntType, rotation)
+                new EntityData(fields.indexOf(EntityDataFields.ROTATION), VersionedTypes.V26_4.entityDataTypes.varIntType, rotation)
         );
-        final PacketWrapper metadata = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, this.user());
+        final PacketWrapper metadata = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, this.user());
         metadata.write(Types.VAR_INT, this.itemFrames.getInt(position));
-        metadata.write(VersionedTypes.V26_3.entityDataList, data);
+        metadata.write(VersionedTypes.V26_4.entityDataList, data);
         metadata.send(BedrockProtocol.class);
     }
 
@@ -359,7 +359,7 @@ public class EntityTracker extends StoredObject {
         if (this.itemFrames.containsKey(position)) {
             final int javaId = this.itemFrames.removeInt(position);
             this.itemFramesByJavaId.remove(javaId);
-            final PacketWrapper removeEntities = PacketWrapper.create(ClientboundPackets26_3.REMOVE_ENTITIES, this.user());
+            final PacketWrapper removeEntities = PacketWrapper.create(ClientboundPackets26_4.REMOVE_ENTITIES, this.user());
             removeEntities.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{javaId}); // entity ids
             removeEntities.send(BedrockProtocol.class);
         }
@@ -426,7 +426,7 @@ public class EntityTracker extends StoredObject {
             return;
         }
         if (!this.nativeAttackAdvertised) {
-            final PacketWrapper register = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+            final PacketWrapper register = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
             register.write(Types.STRING, "minecraft:register");
             register.write(Types.REMAINING_BYTES, NativeActorAttack.CHANNEL.getBytes(StandardCharsets.UTF_8));
             register.send(BedrockProtocol.class);
@@ -453,7 +453,7 @@ public class EntityTracker extends StoredObject {
     }
 
     private void sendNativePickingMessage(final NativeActorPickingMessage message) {
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, NativeActorPickingMessage.CHANNEL);
         packet.write(NativeActorPickingMessage.TYPE, message);
         packet.send(BedrockProtocol.class);
@@ -530,7 +530,7 @@ public class EntityTracker extends StoredObject {
         if (!authored.isEmpty() || !this.nativePickingAvailable()) {
             return NativeActorHitboxes.picking(authored);
         }
-        if (entity.javaType() == EntityTypes26_3.ENDER_DRAGON) {
+        if (entity.javaType() == EntityTypes26_4.ENDER_DRAGON) {
             // The client picks the dragon by the body parts that it moves itself, never by its 13 by 4 physical box.
             return List.of();
         }
@@ -629,8 +629,8 @@ public class EntityTracker extends StoredObject {
     }
 
     /** The Java client creates eight ender dragon parts with the ids directly after the dragon. */
-    static int javaPartCount(final EntityTypes26_3 javaType) {
-        return javaType == EntityTypes26_3.ENDER_DRAGON ? 8 : 0;
+    static int javaPartCount(final EntityTypes26_4 javaType) {
+        return javaType == EntityTypes26_4.ENDER_DRAGON ? 8 : 0;
     }
 
     public int getNextJavaEntityId() {

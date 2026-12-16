@@ -6,7 +6,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
@@ -39,7 +39,7 @@ class MotionPredictionPacketTest {
                         method.getName().equals("get") && args[0] == EntityTracker.class ? trackers[0] : null);
         final EntityTracker tracker = trackers[0] = new EntityTracker(user);
         final Entity entity = tracker.addEntity(new Entity(user, 21, 0x100000002L, "minecraft:player", 301,
-                UUID.randomUUID(), EntityTypes26_3.PLAYER), false);
+                UUID.randomUUID(), EntityTypes26_4.PLAYER), false);
         final Position3f position = new Position3f(1F, 65F, 3F);
         entity.setPosition(position);
         entity.setOnGround(!onGround);

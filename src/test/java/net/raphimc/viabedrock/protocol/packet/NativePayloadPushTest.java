@@ -11,8 +11,8 @@ import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.channel.Channel;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.http.ConvertedResourcePackCache;
@@ -33,12 +33,12 @@ class NativePayloadPushTest {
 
     @Test
     void usesPlayIdOnceFinishConfigurationWasSentEvenBeforeJavaAcknowledgesIt() throws Exception {
-        assertEquals(List.of(ClientboundPackets26_3.RESOURCE_PACK_PUSH), push(State.PLAY, State.CONFIGURATION));
+        assertEquals(List.of(ClientboundPackets26_4.RESOURCE_PACK_PUSH), push(State.PLAY, State.CONFIGURATION));
     }
 
     @Test
     void usesConfigurationIdWhileConfigurationContinues() throws Exception {
-        assertEquals(List.of(ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH), push(State.CONFIGURATION, State.CONFIGURATION));
+        assertEquals(List.of(ClientboundConfigurationPackets26_4.RESOURCE_PACK_PUSH), push(State.CONFIGURATION, State.CONFIGURATION));
     }
 
     /** Returns the packet types written immediately. A deferred write could follow a later FINISH_CONFIGURATION. */

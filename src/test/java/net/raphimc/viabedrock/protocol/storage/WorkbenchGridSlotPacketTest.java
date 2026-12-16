@@ -17,7 +17,7 @@ import com.viaversion.viaversion.api.type.OptionalType;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
@@ -76,10 +76,10 @@ class WorkbenchGridSlotPacketTest {
             assertEquals(61, table.getItem(40).netId());
             assertEquals(2, f.sent.size());
             for (final PacketWrapper packet : f.sent) {
-                assertSame(ClientboundPackets26_3.CONTAINER_SET_CONTENT, packet.getPacketType());
+                assertSame(ClientboundPackets26_4.CONTAINER_SET_CONTENT, packet.getPacketType());
                 assertEquals(124, packet.get(Types.VAR_INT, 0));
             }
-            final Item[] java = f.sent.getLast().get(VersionedTypes.V26_3.itemArray, 0);
+            final Item[] java = f.sent.getLast().get(VersionedTypes.V26_4.itemArray, 0);
             assertEquals(46, java.length);
             assertEquals(0, java[5].amount());
             assertEquals(PLANKS, java[9].identifier());

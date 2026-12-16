@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBuf;
 import java.util.Map;
@@ -39,9 +39,9 @@ class DoorSoundPacketsTest {
         final var legacy = ArgumentCaptor.forClass(PacketHandler.class);
         final var named = ArgumentCaptor.forClass(PacketHandler.class);
         verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.LEVEL_EVENT),
-                eq(ClientboundPackets26_3.LEVEL_EVENT), legacy.capture());
+                eq(ClientboundPackets26_4.LEVEL_EVENT), legacy.capture());
         verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.LEVEL_SOUND_EVENT),
-                eq(ClientboundPackets26_3.SOUND), named.capture());
+                eq(ClientboundPackets26_4.SOUND), named.capture());
         final var mappings = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("bedrockToJavaLevelEvents");
         mappings.setAccessible(true);
         final var previous = mappings.get(BedrockProtocol.MAPPINGS);
@@ -73,7 +73,7 @@ class DoorSoundPacketsTest {
                     final var otherPlayerSound = legacyPacket(otherBuffer, user);
                     legacy.getValue().handle(otherPlayerSound);
                     assertFalse(otherPlayerSound.isCancelled());
-                    assertEquals(ClientboundPackets26_3.SOUND, otherPlayerSound.getPacketType());
+                    assertEquals(ClientboundPackets26_4.SOUND, otherPlayerSound.getPacketType());
                     assertEquals(42, otherPlayerSound.get(Types.SOUND_EVENT, 0).id());
                 } finally {
                     legacyBuffer.release();

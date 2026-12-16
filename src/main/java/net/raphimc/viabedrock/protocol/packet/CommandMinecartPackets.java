@@ -6,7 +6,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
@@ -36,7 +36,7 @@ public final class CommandMinecartPackets {
             final String command = wrapper.read(Types.STRING); // command
             final boolean trackOutput = wrapper.read(Types.BOOLEAN); // track output
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByJid(javaId);
-            if (entity == null || !entity.javaType().is(EntityTypes26_3.COMMAND_BLOCK_MINECART)) {
+            if (entity == null || !entity.javaType().is(EntityTypes26_4.COMMAND_BLOCK_MINECART)) {
                 wrapper.cancel();
                 return;
             }
@@ -48,7 +48,7 @@ public final class CommandMinecartPackets {
     /** Sends a client add-on's complete minecart edit, including the settings that Java's packet lacks. */
     public static void handleNativeEdit(final UserConnection user, final CommandMinecartEdit edit) {
         final Entity entity = user.get(EntityTracker.class).getEntityByJid(edit.javaEntityId());
-        if (entity == null || !entity.javaType().is(EntityTypes26_3.COMMAND_BLOCK_MINECART)) {
+        if (entity == null || !entity.javaType().is(EntityTypes26_4.COMMAND_BLOCK_MINECART)) {
             return;
         }
         final PacketWrapper update = PacketWrapper.create(ServerboundBedrockPackets.COMMAND_BLOCK_UPDATE, user);

@@ -5,7 +5,7 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -21,7 +21,7 @@ class EntityRiderSeatTest {
 
     @Test
     void retainsOptionalNativeVectorAndRejectsInvalidCoordinates() {
-        final Entity entity = new Entity(null, 1, 1, "minecraft:pig", 1, UUID.randomUUID(), EntityTypes26_3.PIG);
+        final Entity entity = new Entity(null, 1, 1, "minecraft:pig", 1, UUID.randomUUID(), EntityTypes26_4.PIG);
         assertTrue(entity.riderSeatPosition().isEmpty());
         for (Position3f position : new Position3f[]{Position3f.ZERO, new Position3f(2F, -3F, 4F)}) {
             entity.entityData().put(ActorDataIds.RESERVED_056,

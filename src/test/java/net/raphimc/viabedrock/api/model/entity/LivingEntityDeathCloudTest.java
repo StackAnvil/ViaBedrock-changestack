@@ -5,7 +5,7 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,7 +15,7 @@ class LivingEntityDeathCloudTest {
 
     @Test
     void deathCloudIsDueOnceWhenTheTwentyTickDeathAnimationEnds() {
-        final var entity = new LivingEntity(null, 1, 2, "minecraft:pig", 3, null, EntityTypes26_3.PIG);
+        final var entity = new LivingEntity(null, 1, 2, "minecraft:pig", 3, null, EntityTypes26_4.PIG);
         assertFalse(entity.tickDeathCloud());
         entity.startDeath();
         for (int tick = 1; tick < LivingEntity.DEATH_CLOUD_TICKS; tick++) {
@@ -27,7 +27,7 @@ class LivingEntityDeathCloudTest {
 
     @Test
     void respawningBeforeTheAnimationEndsCancelsTheCloud() {
-        final var entity = new LivingEntity(null, 1, 2, "minecraft:player", 3, null, EntityTypes26_3.PLAYER);
+        final var entity = new LivingEntity(null, 1, 2, "minecraft:player", 3, null, EntityTypes26_4.PLAYER);
         entity.startDeath();
         entity.tickDeathCloud();
         entity.setHealth(20F);

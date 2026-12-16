@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
@@ -121,7 +121,7 @@ public final class CameraEffectsStorage extends StoredObject {
         final var view = new CameraAimAssistView(this.aimAssist.definitions(), this.aimAssist.active(), this.controlScheme,
                 this.aimAssist.actorPriorities(), this.position.aimAssistContext());
         this.aimAssistBridge.publish(view, entities.getEntities(), entities.getClientPlayer(), force, message -> {
-            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
             packet.write(Types.STRING, CameraAimAssistMessage.CHANNEL);
             packet.write(CameraAimAssistMessage.TYPE, message);
             packet.send(BedrockProtocol.class);
@@ -265,7 +265,7 @@ public final class CameraEffectsStorage extends StoredObject {
             return;
         }
         final PacketWrapper packet =
-                PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+                PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, CameraShakeState.CHANNEL);
         packet.write(
                 CameraShakeState.TYPE,
@@ -280,7 +280,7 @@ public final class CameraEffectsStorage extends StoredObject {
     private void sendFade() {
         if (this.canSend(CameraFadeState.CHANNEL)) {
             final PacketWrapper packet =
-                    PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+                    PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
             packet.write(Types.STRING, CameraFadeState.CHANNEL);
             packet.write(CameraFadeState.TYPE, this.fade.snapshot(this.elapsed(this.nanoTime.getAsLong())));
             packet.send(BedrockProtocol.class);
@@ -292,7 +292,7 @@ public final class CameraEffectsStorage extends StoredObject {
             return;
         }
         final PacketWrapper packet =
-                PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+                PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, CameraFovState.CHANNEL);
         packet.write(
                 CameraFovState.TYPE,
@@ -308,7 +308,7 @@ public final class CameraEffectsStorage extends StoredObject {
         if (!this.canSend(CameraTrackingState.CHANNEL)) {
             return;
         }
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, CameraTrackingState.CHANNEL);
         packet.write(CameraTrackingState.TYPE, this.position.tracking());
         packet.send(BedrockProtocol.class);
@@ -322,7 +322,7 @@ public final class CameraEffectsStorage extends StoredObject {
         if (entities == null || entities.getClientPlayer() == null) {
             return;
         }
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, CameraFollowState.CHANNEL);
         packet.write(CameraFollowState.TYPE, this.position.follow(entities.getClientPlayer().eyeOffset()));
         packet.send(BedrockProtocol.class);
@@ -332,7 +332,7 @@ public final class CameraEffectsStorage extends StoredObject {
         if (!this.canSend(CameraSplineState.CHANNEL)) {
             return;
         }
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, CameraSplineState.CHANNEL);
         packet.write(CameraSplineState.TYPE, new CameraSplineState(this.splineSequence, this.position.tracking().epoch(),
                 program == null ? 0 : elapsed(this.splineUpdatedAt, this.nanoTime.getAsLong()), live, program));
@@ -347,7 +347,7 @@ public final class CameraEffectsStorage extends StoredObject {
         if (state.mode() == CameraPositionState.Mode.BOOM && !this.canSend(CameraFollowState.CHANNEL)) {
             return;
         }
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, CameraPositionState.CHANNEL);
         packet.write(CameraPositionState.TYPE, new CameraPositionState(state.sequence(), elapsed(this.positionUpdatedAt, this.nanoTime.getAsLong()),
                 live, state.mode(), state.position(), state.pitch(), state.yaw(), state.duration(), state.ease(), state.playerEffects(), state.playerAudio()));

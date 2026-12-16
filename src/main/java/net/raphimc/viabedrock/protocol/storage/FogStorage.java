@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.api.resourcepack.definition.BiomeDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.FogDefinitions;
@@ -109,7 +109,7 @@ public final class FogStorage extends StoredObject {
         if (!this.joined || this.user().getProtocolInfo().getServerState() != State.PLAY || !this.user().get(ChannelStorage.class).hasChannel(FogState.CHANNEL)) {
             return;
         }
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, FogState.CHANNEL);
         packet.write(FogState.TYPE, this.snapshot(this.user().get(ResourcePackStorage.class)));
         packet.send(BedrockProtocol.class);

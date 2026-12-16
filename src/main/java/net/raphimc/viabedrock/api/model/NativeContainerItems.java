@@ -44,7 +44,7 @@ public record NativeContainerItems(int menuId, long sequence, int containerSlots
             }
             final List<Entry> entries = new ArrayList<>(count);
             for (int index = 0; index < count; index++) {
-                entries.add(new Entry(Types.VAR_INT.readPrimitive(buffer), VersionedTypes.V26_3.item.read(buffer)));
+                entries.add(new Entry(Types.VAR_INT.readPrimitive(buffer), VersionedTypes.V26_4.item.read(buffer)));
             }
             if (buffer.isReadable()) {
                 throw new IllegalArgumentException("Trailing native container items");
@@ -122,7 +122,7 @@ public record NativeContainerItems(int menuId, long sequence, int containerSlots
 
     private static void writeEntry(final ByteBuf buffer, final Entry entry) {
         Types.VAR_INT.writePrimitive(buffer, entry.slot);
-        VersionedTypes.V26_3.item.write(buffer, entry.item == null ? StructuredItem.empty() : entry.item);
+        VersionedTypes.V26_4.item.write(buffer, entry.item == null ? StructuredItem.empty() : entry.item);
     }
 
     /** A null item is written as an empty Java item. */

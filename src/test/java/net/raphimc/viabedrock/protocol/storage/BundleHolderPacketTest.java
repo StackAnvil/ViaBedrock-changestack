@@ -18,7 +18,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.Container;
@@ -74,7 +74,7 @@ class BundleHolderPacketTest {
         assertFalse(packet.isCancelled());
         assertEquals(5, packet.get(Types.VAR_INT, 0));
         assertEquals((short) 2, packet.get(Types.SHORT, 0));
-        assertEquals(864, packet.get(VersionedTypes.V26_3.item, 0).identifier());
+        assertEquals(864, packet.get(VersionedTypes.V26_4.item, 0).identifier());
         assertSame(f.screen, inner.javaHoldingContainer());
         assertEquals(1, inner.serverRevision());
         assertEquals(41, inner.getItem(3).netId());
@@ -114,7 +114,7 @@ class BundleHolderPacketTest {
         f.inventory.getInventoryContainer().setItem(0, item(306, 5, 21));
         final PacketWrapper packet = f.content(inner, new BedrockItem[]{item(306, 2, 40)});
         assertFalse(packet.isCancelled());
-        final var contents = packet.get(VersionedTypes.V26_3.itemArray, 0);
+        final var contents = packet.get(VersionedTypes.V26_4.itemArray, 0);
         assertEquals(5, packet.get(Types.VAR_INT, 0));
         assertEquals(45, contents.length);
         assertEquals(864, contents[2].identifier());
@@ -137,7 +137,7 @@ class BundleHolderPacketTest {
         assertEquals(5, inner.getItem(1).netId());
         final ByteBuf empty = Unpooled.buffer();
         try {
-            final PacketWrapper refresh = new PacketWrapperImpl(ClientboundPackets26_3.CONTAINER_SET_CONTENT, empty, f.user);
+            final PacketWrapper refresh = new PacketWrapperImpl(ClientboundPackets26_4.CONTAINER_SET_CONTENT, empty, f.user);
             PacketFactory.writeJavaContainerSetContent(refresh, inner);
             assertTrue(refresh.isCancelled());
         } finally {
@@ -207,8 +207,8 @@ class BundleHolderPacketTest {
         f.inventory.getHudContainer().setItem(0, bundle(0));
         final PacketWrapper packet = f.slot(inner, 1, item(306, 2, 40));
         assertFalse(packet.isCancelled());
-        assertSame(ClientboundPackets26_3.SET_CURSOR_ITEM, packet.getPacketType());
-        assertEquals(864, packet.get(VersionedTypes.V26_3.item, 0).identifier());
+        assertSame(ClientboundPackets26_4.SET_CURSOR_ITEM, packet.getPacketType());
+        assertEquals(864, packet.get(VersionedTypes.V26_4.item, 0).identifier());
         assertSame(f.inventory.getHudContainer(), inner.javaHoldingContainer());
         assertEquals(name(1), inner.requestSlotInfo(1, 40).container());
     }
@@ -223,13 +223,13 @@ class BundleHolderPacketTest {
         f.inventory.getHudContainer().setItem(0, bundle(0));
         final PacketWrapper packet = f.content(inner, new BedrockItem[]{item(306, 2, 40)});
         assertFalse(packet.isCancelled());
-        assertSame(ClientboundPackets26_3.SET_CURSOR_ITEM, packet.getPacketType());
-        assertEquals(864, packet.get(VersionedTypes.V26_3.item, 0).identifier());
+        assertSame(ClientboundPackets26_4.SET_CURSOR_ITEM, packet.getPacketType());
+        assertEquals(864, packet.get(VersionedTypes.V26_4.item, 0).identifier());
         assertEquals(1, inner.serverRevision());
         assertEquals(40, inner.getItem(0).netId());
         assertEquals(name(1), inner.getFullContainerName(0));
         assertFalse(packet.is(Types.VAR_INT, 0));
-        assertFalse(packet.is(VersionedTypes.V26_3.itemArray, 0));
+        assertFalse(packet.is(VersionedTypes.V26_4.itemArray, 0));
     }
 
     @Test
@@ -238,13 +238,13 @@ class BundleHolderPacketTest {
         f.inventory.setCurrentContainer(f.screen);
         final BundleContainer inner = f.register(1);
         f.inventory.getHudContainer().setItem(28, bundle(1));
-        final PacketWrapper packet = new PacketWrapperImpl(ClientboundPackets26_3.CONTAINER_SET_CONTENT, null, f.user);
+        final PacketWrapper packet = new PacketWrapperImpl(ClientboundPackets26_4.CONTAINER_SET_CONTENT, null, f.user);
         PacketFactory.writeJavaContainerSetContent(packet, inner);
         assertFalse(packet.isCancelled());
-        assertSame(ClientboundPackets26_3.CONTAINER_SET_CONTENT, packet.getPacketType());
+        assertSame(ClientboundPackets26_4.CONTAINER_SET_CONTENT, packet.getPacketType());
         assertEquals(0, packet.get(Types.VAR_INT, 0));
-        assertEquals(864, packet.get(VersionedTypes.V26_3.itemArray, 0)[1].identifier());
-        assertEquals(0, packet.get(VersionedTypes.V26_3.item, 0).amount());
+        assertEquals(864, packet.get(VersionedTypes.V26_4.itemArray, 0)[1].identifier());
+        assertEquals(0, packet.get(VersionedTypes.V26_4.item, 0).amount());
     }
 
     @Test
@@ -264,16 +264,16 @@ class BundleHolderPacketTest {
             contents[28] = item(306, 3, 40);
             final PacketWrapper snapshot = f.content(f.inventory.getHudContainer(), contents);
             assertEquals(1, sent.size());
-            assertSame(ClientboundPackets26_3.SET_CURSOR_ITEM, sent.getFirst().getPacketType());
-            assertEquals(864, sent.getFirst().get(VersionedTypes.V26_3.item, 0).identifier());
-            assertSame(ClientboundPackets26_3.CONTAINER_SET_CONTENT, snapshot.getPacketType());
+            assertSame(ClientboundPackets26_4.SET_CURSOR_ITEM, sent.getFirst().getPacketType());
+            assertEquals(864, sent.getFirst().get(VersionedTypes.V26_4.item, 0).identifier());
+            assertSame(ClientboundPackets26_4.CONTAINER_SET_CONTENT, snapshot.getPacketType());
             assertEquals(0, snapshot.get(Types.VAR_INT, 0));
-            assertEquals(306, snapshot.get(VersionedTypes.V26_3.itemArray, 0)[1].identifier());
-            assertEquals(3, snapshot.get(VersionedTypes.V26_3.itemArray, 0)[1].amount());
+            assertEquals(306, snapshot.get(VersionedTypes.V26_4.itemArray, 0)[1].identifier());
+            assertEquals(3, snapshot.get(VersionedTypes.V26_4.itemArray, 0)[1].amount());
             assertEquals(1, f.inventory.getHudContainer().serverRevision());
             f.content(f.inventory.getHudContainer(), BedrockItem.emptyArray(57));
             assertEquals(2, sent.size());
-            assertEquals(0, sent.getLast().get(VersionedTypes.V26_3.item, 0).amount());
+            assertEquals(0, sent.getLast().get(VersionedTypes.V26_4.item, 0).amount());
             f.inventory.setCurrentContainerClosed(false);
             f.content(f.inventory.getHudContainer(), BedrockItem.emptyArray(57));
             assertEquals(2, sent.size());
@@ -295,10 +295,10 @@ class BundleHolderPacketTest {
             });
             PacketFactory.sendJavaContainerSetContent(f.user, f.inventory.getHudContainer());
             assertEquals(2, sent.size());
-            assertSame(ClientboundPackets26_3.CONTAINER_SET_CONTENT, sent.getFirst().getPacketType());
+            assertSame(ClientboundPackets26_4.CONTAINER_SET_CONTENT, sent.getFirst().getPacketType());
             assertEquals(0, sent.getFirst().get(Types.VAR_INT, 0));
-            assertSame(ClientboundPackets26_3.SET_CURSOR_ITEM, sent.getLast().getPacketType());
-            assertEquals(864, sent.getLast().get(VersionedTypes.V26_3.item, 0).identifier());
+            assertSame(ClientboundPackets26_4.SET_CURSOR_ITEM, sent.getLast().getPacketType());
+            assertEquals(864, sent.getLast().get(VersionedTypes.V26_4.item, 0).identifier());
         }
     }
 

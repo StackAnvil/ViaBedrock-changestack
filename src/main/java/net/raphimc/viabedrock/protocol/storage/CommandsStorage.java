@@ -37,7 +37,7 @@ import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.Pair;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.lenni0451.mcstructs_bedrock.text.utils.TranslatorOptions;
@@ -63,7 +63,7 @@ public class CommandsStorage extends StoredObject {
     private static final byte FLAG_EXECUTABLE = 1 << 2;
     private static final byte FLAG_REDIRECT = 1 << 3;
     private static final byte FLAG_CUSTOM_SUGGESTIONS = 1 << 4;
-    private static final String ASK_SERVER_SUGGESTION_TYPE = "minecraft:ask_server";
+    private static final int ASK_SERVER_SUGGESTION_TYPE = 0;
 
     public static final int RESULT_ALLOW_SEND = -1;
     public static final int RESULT_NO_OP = 0;
@@ -92,7 +92,7 @@ public class CommandsStorage extends StoredObject {
     }
 
     public void updateCommandTree() {
-        final PacketWrapper commands = PacketWrapper.create(ClientboundPackets26_3.COMMANDS, this.user());
+        final PacketWrapper commands = PacketWrapper.create(ClientboundPackets26_4.COMMANDS, this.user());
         this.writeCommandTree(commands);
         commands.send(BedrockProtocol.class);
     }
@@ -153,7 +153,7 @@ public class CommandsStorage extends StoredObject {
                     mapping.writer().accept(wrapper, argumentCommandNode.getType()); // argument data
                 }
                 if (serverSuggestionNodes.contains(node)) {
-                    wrapper.write(Types.STRING, ASK_SERVER_SUGGESTION_TYPE); // custom suggestions type
+                    wrapper.write(Types.VAR_INT, ASK_SERVER_SUGGESTION_TYPE); // custom suggestions type
                 }
             }
         }

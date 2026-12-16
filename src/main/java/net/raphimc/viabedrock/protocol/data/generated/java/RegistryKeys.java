@@ -4,6 +4,7 @@ package net.raphimc.viabedrock.protocol.data.generated.java;
 public class RegistryKeys {
 
     public static final String BANNER_PATTERN = "minecraft:banner_pattern";
+    public static final String BLOCK_SOUND_SET = "minecraft:block_sound_set";
     public static final String BLOCK_TRANSFORMER = "minecraft:block_transformer";
     public static final String CAT_SOUND_VARIANT = "minecraft:cat_sound_variant";
     public static final String CAT_VARIANT = "minecraft:cat_variant";
@@ -16,6 +17,7 @@ public class RegistryKeys {
     public static final String DECORATED_POT_PATTERN = "minecraft:decorated_pot_pattern";
     public static final String DIALOG = "minecraft:dialog";
     public static final String DIMENSION_TYPE = "minecraft:dimension_type";
+    public static final String DISPENSE_BEHAVIOR = "minecraft:dispense_behavior";
     public static final String ENCHANTMENT = "minecraft:enchantment";
     public static final String FROG_VARIANT = "minecraft:frog_variant";
     public static final String INSTRUMENT = "minecraft:instrument";

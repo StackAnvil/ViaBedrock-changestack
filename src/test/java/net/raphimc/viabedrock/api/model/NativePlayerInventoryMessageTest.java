@@ -68,7 +68,7 @@ class NativePlayerInventoryMessageTest {
             final var oversized = Unpooled.buffer();
             try {
                 Types.VAR_INT.writePrimitive(oversized, 1);
-                Types.VAR_INT.writePrimitive(oversized, 2225);
+                Types.VAR_INT.writePrimitive(oversized, 2259);
                 Types.VAR_INT.writePrimitive(oversized, NativePlayerInventoryMessage.MAX_STATE_BYTES + 1);
                 assertThrows(IllegalArgumentException.class, () -> NativePlayerInventoryMessage.TYPE.read(oversized));
             } finally {

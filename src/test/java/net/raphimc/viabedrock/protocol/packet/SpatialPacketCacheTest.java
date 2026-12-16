@@ -8,12 +8,12 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
@@ -63,7 +63,7 @@ final class SpatialPacketCacheTest {
     void remoteSparsePacketsUseReceivedCoordinatesAndAnglesInsteadOfLiveActorWrites() throws Exception {
         final var context = new Context();
         final Entity actor = new Entity(context.user, 21, RUNTIME_ID, "minecraft:player", 301,
-                UUID.randomUUID(), EntityTypes26_3.PLAYER);
+                UUID.randomUUID(), EntityTypes26_4.PLAYER);
         when(context.tracker.getEntityByRid(RUNTIME_ID)).thenReturn(actor);
         actor.setPosition(new Position3f(1, 2, 3));
         actor.setRotation(new Position3f(4, 5, 6));
@@ -77,7 +77,7 @@ final class SpatialPacketCacheTest {
             assertEquals(NETWORK_ROTATION, actor.rotation());
             final ByteBuf output = Unpooled.wrappedBuffer(translated.bytes());
             try {
-                assertEquals(ClientboundPackets26_3.ENTITY_POSITION_SYNC.getId(), Types.VAR_INT.read(output));
+                assertEquals(ClientboundPackets26_4.ENTITY_POSITION_SYNC.getId(), Types.VAR_INT.read(output));
                 assertEquals(actor.javaId(), Types.VAR_INT.read(output));
                 assertEquals(1, Types.VAR_INT.read(output));
                 assertEquals(1, Types.VAR_INT.read(output));
@@ -85,8 +85,10 @@ final class SpatialPacketCacheTest {
                 assertEquals(expected.y(), Types.DOUBLE.read(output));
                 assertEquals(expected.z(), Types.DOUBLE.read(output));
                 assertEquals(3, Types.VAR_INT.read(output));
+                assertFalse(Types.BOOLEAN.read(output));
                 assertEquals(NETWORK_ROTATION.y(), Types.FLOAT.read(output));
                 assertEquals(NETWORK_ROTATION.x(), Types.FLOAT.read(output));
+                assertEquals(NETWORK_ROTATION.z(), Types.FLOAT.read(output));
                 assertTrue(Types.BOOLEAN.read(output));
                 assertEquals(0, output.readableBytes());
             } finally {
@@ -99,7 +101,7 @@ final class SpatialPacketCacheTest {
     void firstSparseUpdateUsesPackedSpawnAnglesWithoutChangingTheSpawnRotation() throws Exception {
         final var context = new Context();
         final Entity actor = new Entity(context.user, 21, RUNTIME_ID, "minecraft:player", 301,
-                UUID.randomUUID(), EntityTypes26_3.PLAYER);
+                UUID.randomUUID(), EntityTypes26_4.PLAYER);
         when(context.tracker.getEntityByRid(RUNTIME_ID)).thenReturn(actor);
         actor.setPosition(NETWORK_POSITION);
         final var spawnRotation = new Position3f(170.25F, -181.125F, 540.5F);
@@ -167,7 +169,7 @@ final class SpatialPacketCacheTest {
                 final var row = value.getAsJsonObject();
                 final var context = new Context();
                 final Entity actor = new Entity(context.user, 21, RUNTIME_ID, "minecraft:player", 301,
-                        UUID.randomUUID(), EntityTypes26_3.PLAYER);
+                        UUID.randomUUID(), EntityTypes26_4.PLAYER);
                 when(context.tracker.getEntityByRid(RUNTIME_ID)).thenReturn(actor);
                 actor.setPosition(vector(row.getAsJsonArray("spawnPosition")));
                 final var spawnRotation = vector(row.getAsJsonArray("spawnRotation"));

@@ -9,7 +9,7 @@ import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.ItemUsePrediction;
 import net.raphimc.viabedrock.api.model.PlayerBlockUse;
@@ -141,7 +141,7 @@ public final class PlayerInputStorage extends StoredObject {
         if (!this.joined || !this.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
             return;
         }
-        final PacketWrapper register = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final PacketWrapper register = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         register.write(Types.STRING, "minecraft:register");
         final String vehicleChannel = this.user().get(ChannelStorage.class).hasChannel(VehiclePredictionContext.CHANNEL)
                 ? "\0" + VehiclePrediction.CHANNEL : "";
@@ -150,7 +150,7 @@ public final class PlayerInputStorage extends StoredObject {
                 ? "\0" + PlayerMiningInput.CHANNEL : "";
         register.write(Types.REMAINING_BYTES, (PlayerInput.CHANNEL + "\0" + PlayerPrediction.CHANNEL + "\0" + PlayerBlockUse.CHANNEL + "\0" + HoveredActor.CHANNEL + "\0" + BlockUsePrediction.CHANNEL + "\0" + BlockUsePrediction.AIR_CHANNEL + "\0" + ItemUsePrediction.CHANNEL + vehicleChannel + miningChannel).getBytes(StandardCharsets.UTF_8));
         register.send(BedrockProtocol.class);
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, PlayerInputPermissions.CHANNEL);
         packet.write(PlayerInputPermissions.TYPE, this.permissions);
         packet.send(BedrockProtocol.class);

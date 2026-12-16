@@ -14,7 +14,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -71,16 +71,16 @@ class ThrowablePredictionPacketTest {
             }).when(request).sendToServer(BedrockProtocol.class);
             // A Java cooldown can emit the request without locally consuming its held stack.
             final var displayedCount = new AtomicInteger(count);
-            final var update = spy(new PacketWrapperImpl(ClientboundPackets26_3.CONTAINER_SET_SLOT, null, user));
+            final var update = spy(new PacketWrapperImpl(ClientboundPackets26_4.CONTAINER_SET_SLOT, null, user));
             doAnswer(invocation -> {
                 final var output = Unpooled.buffer();
                 try {
                     update.writeToBuffer(output);
-                    assertEquals(ClientboundPackets26_3.CONTAINER_SET_SLOT.getId(), Types.VAR_INT.read(output));
+                    assertEquals(ClientboundPackets26_4.CONTAINER_SET_SLOT.getId(), Types.VAR_INT.read(output));
                     assertEquals(0, Types.VAR_INT.read(output));
                     assertEquals(0, Types.VAR_INT.read(output));
                     assertEquals(36, Types.SHORT.read(output).intValue());
-                    displayedCount.set(VersionedTypes.V26_3.item.read(output).amount());
+                    displayedCount.set(VersionedTypes.V26_4.item.read(output).amount());
                     assertEquals(0, output.readableBytes());
                 } finally {
                     output.release();
@@ -88,7 +88,7 @@ class ThrowablePredictionPacketTest {
                 return null;
             }).when(update).send(BedrockProtocol.class);
             try (var packets = mockStatic(PacketWrapper.class)) {
-                packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_SLOT, user)).thenReturn(update);
+                packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_SLOT, user)).thenReturn(update);
                 InteractionPackets.writeItemUse(request, new InventoryTransactionPacketType(() -> null, null),
                         transaction, inventory);
             }

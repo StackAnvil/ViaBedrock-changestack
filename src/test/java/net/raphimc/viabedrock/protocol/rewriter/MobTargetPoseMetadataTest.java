@@ -5,7 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MobTargetPoseMetadataTest extends MobMetadataFixture {
 
     MobTargetPoseMetadataTest() {
-        super(EntityTypes26_3.SKELETON, List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY,
+        super(EntityTypes26_4.SKELETON, List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY,
                 EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.MOB_FLAGS));
     }
 
@@ -37,11 +37,11 @@ class MobTargetPoseMetadataTest extends MobMetadataFixture {
 
     @Test
     void limitsThePoseToMobsWhoseNativeControllerReadsTheTarget() {
-        assertTrue(EntityMetadataRewriter.showsTargetPose(this.actor("minecraft:stray", EntityTypes26_3.STRAY)));
-        assertTrue(EntityMetadataRewriter.showsTargetPose(this.actor("minecraft:husk", EntityTypes26_3.HUSK)));
-        assertTrue(EntityMetadataRewriter.showsTargetPose(this.actor("minecraft:zombie_pigman", EntityTypes26_3.ZOMBIFIED_PIGLIN)));
-        assertFalse(EntityMetadataRewriter.showsTargetPose(this.actor("minecraft:drowned", EntityTypes26_3.DROWNED)));
-        assertFalse(EntityMetadataRewriter.showsTargetPose(this.actor("minecraft:creeper", EntityTypes26_3.CREEPER)));
+        assertTrue(EntityMetadataRewriter.showsTargetPose(this.actor("minecraft:stray", EntityTypes26_4.STRAY)));
+        assertTrue(EntityMetadataRewriter.showsTargetPose(this.actor("minecraft:husk", EntityTypes26_4.HUSK)));
+        assertTrue(EntityMetadataRewriter.showsTargetPose(this.actor("minecraft:zombie_pigman", EntityTypes26_4.ZOMBIFIED_PIGLIN)));
+        assertFalse(EntityMetadataRewriter.showsTargetPose(this.actor("minecraft:drowned", EntityTypes26_4.DROWNED)));
+        assertFalse(EntityMetadataRewriter.showsTargetPose(this.actor("minecraft:creeper", EntityTypes26_4.CREEPER)));
     }
 
     private static EntityData target(final long id) {

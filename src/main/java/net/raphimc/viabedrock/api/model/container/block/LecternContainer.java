@@ -27,7 +27,7 @@ import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 
 public final class LecternContainer extends Container {
 
@@ -103,10 +103,10 @@ public final class LecternContainer extends Container {
     }
 
     public void sendInitialState() {
-        final PacketWrapper content = PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_CONTENT, this.user);
+        final PacketWrapper content = PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_CONTENT, this.user);
         PacketFactory.writeJavaContainerSetContent(content, this);
         content.scheduleSend(BedrockProtocol.class);
-        final PacketWrapper pageData = PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_DATA, this.user);
+        final PacketWrapper pageData = PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, this.user);
         pageData.write(Types.VAR_INT, Byte.toUnsignedInt(this.javaContainerId()));
         pageData.write(Types.SHORT, (short) 0);
         pageData.write(Types.SHORT, (short) this.page);

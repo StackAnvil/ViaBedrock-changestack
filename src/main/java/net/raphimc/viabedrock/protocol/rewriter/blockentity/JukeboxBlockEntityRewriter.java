@@ -31,8 +31,12 @@ import java.util.Map;
 
 public class JukeboxBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
 
-    private static final int EMPTY_BLOCK_STATE = BedrockProtocol.MAPPINGS.getJavaBlockStates().get(new BlockState("jukebox", Map.of("has_record", "false")));
-    private static final int OCCUPIED_BLOCK_STATE = BedrockProtocol.MAPPINGS.getJavaBlockStates().get(new BlockState("jukebox", Map.of("has_record", "true")));
+    private static final BlockState EMPTY = new BlockState("jukebox", Map.of("has_record", "false", "playlist_mode", "false"));
+    private static final BlockState OCCUPIED = EMPTY.withProperty("has_record", "true");
+
+    static BlockState jukeboxState(final boolean occupied) {
+        return occupied ? OCCUPIED : EMPTY;
+    }
 
     @Override
     public BlockEntity toJava(final UserConnection user, final BedrockBlockEntity bedrockBlockEntity) {
@@ -43,7 +47,7 @@ public class JukeboxBlockEntityRewriter implements BlockEntityRewriter.Rewriter 
 
         final boolean hasRecord = javaTag.get("RecordItem") instanceof CompoundTag;
         final BlockEntity javaBlockEntity = new BlockEntityImpl(bedrockBlockEntity.packedXZ(), bedrockBlockEntity.y(), -1, javaTag);
-        return new BlockEntityWithBlockState(javaBlockEntity, hasRecord ? OCCUPIED_BLOCK_STATE : EMPTY_BLOCK_STATE);
+        return new BlockEntityWithBlockState(javaBlockEntity, BedrockProtocol.MAPPINGS.getJavaBlockStates().get(jukeboxState(hasRecord)));
     }
 
 }

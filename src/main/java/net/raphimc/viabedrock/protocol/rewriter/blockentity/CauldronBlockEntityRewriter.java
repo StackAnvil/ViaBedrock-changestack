@@ -14,7 +14,7 @@ import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.CauldronLiquidMessage;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -40,7 +40,7 @@ public class CauldronBlockEntityRewriter implements BlockEntityRewriter.Rewriter
         final ChannelStorage channels = user.get(ChannelStorage.class);
         if (channels != null && channels.hasChannel(CauldronLiquidMessage.CHANNEL)
                 && user.getProtocolInfo().getServerState() == State.PLAY) {
-            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
             packet.write(Types.STRING, CauldronLiquidMessage.CHANNEL);
             final GameSessionStorage gameSession = user.get(GameSessionStorage.class);
             final BaseGameVersion version = gameSession == null ? null : gameSession.getBedrockBaseGameVersion();

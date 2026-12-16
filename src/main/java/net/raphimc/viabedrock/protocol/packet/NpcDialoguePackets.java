@@ -26,7 +26,7 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.impl.MultiActionDialog;
 import com.viaversion.viaversion.libs.mcstructs.dialog.impl.NoticeDialog;
 import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
 import com.viaversion.viaversion.libs.mcstructs.text.events.click.ClickEvent;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTextUtils;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -63,7 +63,7 @@ public final class NpcDialoguePackets {
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(
                 ClientboundBedrockPackets.NPC_DIALOGUE,
-                ClientboundPackets26_3.SHOW_DIALOG,
+                ClientboundPackets26_4.SHOW_DIALOG,
                 wrapper -> {
                     final long uniqueId = wrapper.read(BedrockTypes.LONG_LE);
                     final NpcDialogueActionType action =
@@ -187,7 +187,7 @@ public final class NpcDialoguePackets {
                                     texts.translate(dialogue), variant, appearance);
                             resolver.resolveDialogue(nativeInputs);
                         }
-                        wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+                        wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
                         wrapper.write(
                                 Types.STRING,
                                 editor
@@ -402,19 +402,19 @@ public final class NpcDialoguePackets {
     }
 
     public static void closeScreen(final UserConnection user, final String identifier) {
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CLEAR_DIALOG, user);
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CLEAR_DIALOG, user);
         writeClose(packet, identifier);
         packet.send(BedrockProtocol.class);
     }
 
     private static void writeClose(final PacketWrapper packet, final String identifier) {
         if (nativeDialogue(packet.user())) {
-            packet.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+            packet.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
             packet.write(Types.STRING, NativeNpcDialogueMessage.CHANNEL);
             packet.write(
                     NativeNpcDialogueMessage.TYPE, new NativeNpcDialogueMessage(nativeContext(packet.user()), identifier, null));
         } else {
-            packet.setPacketType(ClientboundPackets26_3.CLEAR_DIALOG);
+            packet.setPacketType(ClientboundPackets26_4.CLEAR_DIALOG);
         }
     }
 

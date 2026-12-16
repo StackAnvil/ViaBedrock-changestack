@@ -7,7 +7,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Vector3d;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
@@ -17,7 +17,7 @@ import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.BoatEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -129,7 +129,7 @@ class InteractionHitboxProxiesTest {
         final var field = EntityTracker.class.getDeclaredField("pickingHitboxes");
         field.setAccessible(true);
         field.set(tracker, proxies);
-        final var actor = tracker.addEntity(7, 42, null, EntityTypes26_3.INTERACTION);
+        final var actor = tracker.addEntity(7, 42, null, EntityTypes26_4.INTERACTION);
         actor.setPosition(new Position3f(10F, 20F, 30F));
         proxies.spawn(actor.uniqueId(), actor.position(), List.of(box(new Position3f(3F, 1F, -2F), new Position3f(1F, 2F, 1F))));
         final var alias = ((InteractionHitboxProxies.Spawn) changes.getFirst()).proxy();
@@ -150,7 +150,7 @@ class InteractionHitboxProxiesTest {
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
         final var tracker = new EntityTracker(user);
         final var boat = tracker.addEntity(new BoatEntity(user, 7, 42, "minecraft:boat",
-                tracker.getNextJavaEntityId(), UUID.randomUUID(), EntityTypes26_3.OAK_BOAT), false);
+                tracker.getNextJavaEntityId(), UUID.randomUUID(), EntityTypes26_4.OAK_BOAT), false);
         boat.setPosition(new Position3f(-497.5F, 64.375F, -113.5F));
         final var relative = new Vector3d(0D, .5625D, -.125D);
         assertEquals(new Position3f(-497.5F, 64.5625F, -113.625F), tracker.interactionClickPosition(boat.javaId(), relative));
@@ -188,7 +188,7 @@ class InteractionHitboxProxiesTest {
         final Object previousTypes = typesField.get(BedrockProtocol.MAPPINGS);
         try {
             typesField.set(BedrockProtocol.MAPPINGS, Map.of());
-            final var actor = tracker.addEntity(7, 42, null, EntityTypes26_3.INTERACTION);
+            final var actor = tracker.addEntity(7, 42, null, EntityTypes26_4.INTERACTION);
             actor.setPosition(Position3f.ZERO);
             final CompoundTag box = new CompoundTag();
             box.putFloat("MinX", -.5F);
@@ -264,14 +264,14 @@ class InteractionHitboxProxiesTest {
         channels.addChannels(List.of(NativeActorPickingMessage.CHANNEL));
         assertEquals(true, available.invoke(tracker));
         final var registrations = new AtomicInteger();
-        final PacketWrapper registration = new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, user) {
+        final PacketWrapper registration = new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, user) {
             @Override
             public void send(final Class<? extends Protocol> protocol, final boolean skipCurrentPipeline) {
                 registrations.incrementAndGet();
             }
         };
         try (var wrappers = mockStatic(PacketWrapper.class)) {
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(registration);
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(registration);
             tracker.sendNativePickingSnapshots();
             assertEquals(1, registrations.get());
             assertEquals("minecraft:register", registration.get(Types.STRING, 0));
@@ -279,7 +279,7 @@ class InteractionHitboxProxiesTest {
             tracker.sendNativePickingSnapshots();
             assertEquals(1, registrations.get());
         }
-        final var boat = new BoatEntity(null, 7, 42, "minecraft:boat", 9, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        final var boat = new BoatEntity(null, 7, 42, "minecraft:boat", 9, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
         assertTrue(tracker.resolvedPickingHitboxes(boat).isEmpty());
         boat.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 1.4F));
         boat.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, .455F));
@@ -345,7 +345,7 @@ class InteractionHitboxProxiesTest {
         joined.setBoolean(tracker, true);
 
         // BDS 1.26.66.1 syncs the 0.6 by 1.8 default size for a knot on a fence at (15, 101, 20).
-        final var knot = new Entity(null, 6, 6, NativeActorHitboxes.LEASH_KNOT, 10, UUID.randomUUID(), EntityTypes26_3.LEASH_KNOT);
+        final var knot = new Entity(null, 6, 6, NativeActorHitboxes.LEASH_KNOT, 10, UUID.randomUUID(), EntityTypes26_4.LEASH_KNOT);
         knot.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, .6F));
         knot.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 1.8F));
         final var knotBoxes = tracker.resolvedPickingHitboxes(knot);
@@ -358,7 +358,7 @@ class InteractionHitboxProxiesTest {
         assertEquals(101F - padding, base.y(), 1E-4F);
         assertEquals(101.5F + padding, base.y() + knotBox.dimensions().y(), 1E-4F);
 
-        final var dragon = new Entity(null, 75, 75, "minecraft:ender_dragon", 11, UUID.randomUUID(), EntityTypes26_3.ENDER_DRAGON);
+        final var dragon = new Entity(null, 75, 75, "minecraft:ender_dragon", 11, UUID.randomUUID(), EntityTypes26_4.ENDER_DRAGON);
         dragon.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 13F));
         dragon.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 4F));
         assertTrue(tracker.resolvedPickingHitboxes(dragon).isEmpty());
@@ -385,7 +385,7 @@ class InteractionHitboxProxiesTest {
             flag.setBoolean(tracker, true);
         }
         final var boat = tracker.addEntity(new BoatEntity(user, 7, 42, "minecraft:boat",
-                tracker.getNextJavaEntityId(), UUID.randomUUID(), EntityTypes26_3.OAK_BOAT), false);
+                tracker.getNextJavaEntityId(), UUID.randomUUID(), EntityTypes26_4.OAK_BOAT), false);
         final UUID lifetime = UUID.randomUUID();
         final var publishedField = EntityTracker.class.getDeclaredField("publishedPicking");
         publishedField.setAccessible(true);

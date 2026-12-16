@@ -14,7 +14,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
@@ -344,7 +344,7 @@ class ContainerLifecyclePacketTest {
                 this.protocol.translate(packet);
                 assertFalse(packet.isCancelled());
                 packet.writeToBuffer(output);
-                assertEquals(ClientboundPackets26_3.OPEN_SCREEN.getId(), Types.VAR_INT.read(output));
+                assertEquals(ClientboundPackets26_4.OPEN_SCREEN.getId(), Types.VAR_INT.read(output));
                 assertEquals(8, Types.VAR_INT.read(output));
                 assertEquals(BedrockProtocol.MAPPINGS.getBedrockToJavaContainers().get(screenType),
                         Types.VAR_INT.read(output));

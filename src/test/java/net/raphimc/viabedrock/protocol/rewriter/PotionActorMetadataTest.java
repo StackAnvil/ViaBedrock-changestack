@@ -3,7 +3,7 @@ package net.raphimc.viabedrock.protocol.rewriter;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Particle;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
@@ -38,7 +38,7 @@ class PotionActorMetadataTest {
 
     @Test
     void restoresProjectileDamageAndLingeringAppearanceThroughTheOrdinaryItemPath() {
-        final Entity entity = new Entity(USER, 1, 1, "minecraft:splash_potion", 1, null, EntityTypes26_3.SPLASH_POTION);
+        final Entity entity = new Entity(USER, 1, 1, "minecraft:splash_potion", 1, null, EntityTypes26_4.SPLASH_POTION);
         final Item result = new StructuredItem(1, 1);
         final List<CompoundTag> snapshots = new ArrayList<>();
         final Function<CompoundTag, Item> convert = stack -> {
@@ -66,8 +66,8 @@ class PotionActorMetadataTest {
         fields.setAccessible(true);
         final Object previous = fields.get(BedrockProtocol.MAPPINGS);
         try {
-            fields.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_3.SULFUR_CUBE, List.of(EntityDataFields.SIZE)));
-            final Entity entity = new Entity(USER, 1, 1, "minecraft:sulfur_cube", 1, null, EntityTypes26_3.SULFUR_CUBE);
+            fields.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.SULFUR_CUBE, List.of(EntityDataFields.SIZE)));
+            final Entity entity = new Entity(USER, 1, 1, "minecraft:sulfur_cube", 1, null, EntityTypes26_4.SULFUR_CUBE);
             for (final int size : new int[]{1, 2}) {
                 final List<EntityData> output = new ArrayList<>();
                 EntityMetadataRewriter.rewrite(USER, entity, ActorDataIds.VARIANT,
@@ -89,7 +89,7 @@ class PotionActorMetadataTest {
         try {
             mappings.set(BedrockProtocol.MAPPINGS, Map.of(ParticleType.MobSpell,
                     new BedrockMappingData.JavaParticle(template, 0, 0, 0, 0, 0)));
-            final Entity cloud = new Entity(USER, 1, 1, "minecraft:area_effect_cloud", 1, null, EntityTypes26_3.AREA_EFFECT_CLOUD);
+            final Entity cloud = new Entity(USER, 1, 1, "minecraft:area_effect_cloud", 1, null, EntityTypes26_4.AREA_EFFECT_CLOUD);
             assertNull(EntityMetadataRewriter.cloudParticle(cloud));
             cloud.entityData().put(ActorDataIds.DATA_PARTICLE, new EntityData(61, EntityDataTypesBedrock.INT, ParticleType.MobSpell.getValue()));
             for (final int color : new int[]{0x123456, 0xABCDEF, 0}) {
@@ -114,7 +114,7 @@ class PotionActorMetadataTest {
             mappings.set(BedrockProtocol.MAPPINGS, Map.of(ParticleType.Terrain,
                     new BedrockMappingData.JavaParticle(new Particle(1), 0, 0, 0, 0, 0)));
             // Minehut's Geyser lobby sends area effect clouds with the Terrain particle and no block.
-            final Entity cloud = new Entity(USER, 1, 1, "minecraft:area_effect_cloud", 1, null, EntityTypes26_3.AREA_EFFECT_CLOUD);
+            final Entity cloud = new Entity(USER, 1, 1, "minecraft:area_effect_cloud", 1, null, EntityTypes26_4.AREA_EFFECT_CLOUD);
             cloud.entityData().put(ActorDataIds.DATA_PARTICLE, new EntityData(63, EntityDataTypesBedrock.INT, ParticleType.Terrain.getValue()));
             assertNull(EntityMetadataRewriter.cloudParticle(cloud));
         } finally {

@@ -9,7 +9,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
 import net.raphimc.viabedrock.api.model.NativeCookingBundleAction;
 import net.raphimc.viabedrock.api.model.NativeCookingBundleResult;
@@ -39,16 +39,16 @@ class NativeBundleResultPacketTest {
             final var command = new NativeCookingBundleAction(source, "inventory_items", 0, NativeBundleAction.Kind.SECONDARY, 2, 3, 1);
             when(state.handleBundleAction(command)).thenReturn(new NativeBundleActionSession.Outcome(true, current ? 0 : 1));
             when(state.current(source)).thenReturn(current);
-            final var request = new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, user);
+            final var request = new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, user);
             request.write(Types.STRING, NativeCookingBundleAction.CHANNEL);
             request.write(NativeCookingBundleAction.TYPE, command);
             request.resetReader();
-            final var reply = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, user));
+            final var reply = spy(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, user));
             doNothing().when(reply).send(BedrockProtocol.class);
             try (var factory = mockStatic(PacketWrapper.class);
                  var cooking = mockStatic(NativeCookingUiState.class)) {
                 cooking.when(() -> NativeCookingUiState.bundlesEnabled(user)).thenReturn(true);
-                factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(reply);
+                factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(reply);
                 MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(request);
                 assertTrue(request.isCancelled());
                 verify(state).handleBundleAction(command);
@@ -78,14 +78,14 @@ class NativeBundleResultPacketTest {
                 final var command = new NativeBundleAction(0, 7, 3, 11, 2, "inventory_items", 0,
                         selection ? NativeBundleAction.Kind.SECONDARY : NativeBundleAction.Kind.PRIMARY, 2, selection ? 3 : -1);
                 when(state.handleBundleAction(command)).thenReturn(success == null ? null : new NativeBundleActionSession.Outcome(success, 0));
-                final var request = new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, user);
+                final var request = new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, user);
                 request.write(Types.STRING, command.channel());
                 request.write(selection ? NativeBundleAction.SELECTION_TYPE : NativeBundleAction.TYPE, command);
                 request.resetReader();
-                final var reply = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, user));
+                final var reply = spy(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, user));
                 doNothing().when(reply).send(BedrockProtocol.class);
                 try (var factory = mockStatic(PacketWrapper.class)) {
-                    factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(reply);
+                    factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(reply);
                     MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(request);
                     assertTrue(request.isCancelled());
                     verify(reply).send(BedrockProtocol.class);

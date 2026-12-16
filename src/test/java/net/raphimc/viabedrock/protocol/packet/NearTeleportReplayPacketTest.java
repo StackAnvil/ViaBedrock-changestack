@@ -16,7 +16,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
@@ -85,7 +85,7 @@ class NearTeleportReplayPacketTest {
             final Fixture fixture = new Fixture(true);
             final Position3f target = CURRENT.add(0F, 0F, distance);
             final var output = fixture.receive(PositionMode.Teleport, target, 0, 9, true);
-            assertEquals(ClientboundPackets26_3.PLAYER_POSITION.getId(), Types.VAR_INT.readPrimitive(output));
+            assertEquals(ClientboundPackets26_4.PLAYER_POSITION.getId(), Types.VAR_INT.readPrimitive(output));
             final int teleportId = Types.VAR_INT.readPrimitive(output);
             assertTrue(teleportId > 0);
             assertEquals(1, this.sent.size());
@@ -128,7 +128,7 @@ class NearTeleportReplayPacketTest {
             final Fixture fixture = new Fixture(c.negotiated);
             final Position3f target = CURRENT.add(0F, 0F, c.distance);
             final var output = fixture.receive(c.mode, target, c.riding, c.tick, true);
-            assertEquals(ClientboundPackets26_3.PLAYER_POSITION.getId(), Types.VAR_INT.readPrimitive(output), c.toString());
+            assertEquals(ClientboundPackets26_4.PLAYER_POSITION.getId(), Types.VAR_INT.readPrimitive(output), c.toString());
             assertTrue(this.sent.isEmpty(), c.toString());
             assertEquals(target, fixture.player.position(), c.toString());
             output.release();

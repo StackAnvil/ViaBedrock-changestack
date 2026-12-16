@@ -32,12 +32,12 @@ import com.viaversion.viaversion.api.minecraft.Particle;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -95,7 +95,7 @@ public final class EntityMetadataRewriter {
                 }
                 final String name = entityData.value();
                 final Tag javaName = name.isEmpty() ? null : TextUtil.stringToNbt(name, user);
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME), VersionedTypes.V26_3.entityDataTypes().optionalComponentType, javaName));
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME), VersionedTypes.V26_4.entityDataTypes().optionalComponentType, javaName));
                 updateNameVisibility(entity, javaEntityData);
             }
             case NAMETAG_ALWAYS_SHOW -> {
@@ -109,50 +109,50 @@ public final class EntityMetadataRewriter {
                 updateSharedFlags(entity, javaEntityData);
                 updatePotionItem(user, entity, javaEntityData);
 
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.LIVING_ENTITY)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.LIVING_ENTITY)) {
                     javaEntityData.add(livingUseMetadata(entity));
                 }
 
                 // Java wardens play their own heartbeat unless silent; the translation plays the server's heartbeat data instead.
-                final boolean javaSilent = bedrockFlags.contains(ActorFlags.SILENT) || entity.javaType() == EntityTypes26_3.WARDEN;
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SILENT), VersionedTypes.V26_3.entityDataTypes().booleanType, javaSilent));
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.NO_GRAVITY), VersionedTypes.V26_3.entityDataTypes().booleanType, !bedrockFlags.contains(ActorFlags.HAS_GRAVITY)));
+                final boolean javaSilent = bedrockFlags.contains(ActorFlags.SILENT) || entity.javaType() == EntityTypes26_4.WARDEN;
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SILENT), VersionedTypes.V26_4.entityDataTypes().booleanType, javaSilent));
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.NO_GRAVITY), VersionedTypes.V26_4.entityDataTypes().booleanType, !bedrockFlags.contains(ActorFlags.HAS_GRAVITY)));
 
-                if (entity.javaType().is(EntityTypes26_3.END_CRYSTAL)) {
+                if (entity.javaType().is(EntityTypes26_4.END_CRYSTAL)) {
                     final boolean showBottom = bedrockFlags.contains(ActorFlags.SHOW_BOTTOM);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SHOW_BOTTOM), VersionedTypes.V26_3.entityDataTypes().booleanType, showBottom));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SHOW_BOTTOM), VersionedTypes.V26_4.entityDataTypes().booleanType, showBottom));
                 }
 
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_ARROW)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_ARROW)) {
                     byte arrowBitMask = 0;
                     if (bedrockFlags.contains(ActorFlags.CRITICAL)) {
                         arrowBitMask |= 0x01;
                     }
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, arrowBitMask));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_4.entityDataTypes().byteType, arrowBitMask));
                 }
 
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.MOB)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.MOB)) {
                     updateMobFlags(entity, javaEntityData);
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.GHAST)) {
+                if (entity.javaType().is(EntityTypes26_4.GHAST)) {
                     final boolean attacking = bedrockFlags.contains(ActorFlags.CHARGED);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_CHARGING), VersionedTypes.V26_3.entityDataTypes().booleanType, attacking));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_CHARGING), VersionedTypes.V26_4.entityDataTypes().booleanType, attacking));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.SNOW_GOLEM)) {
+                if (entity.javaType().is(EntityTypes26_4.SNOW_GOLEM)) {
                     final byte hasPumpkin = (byte) (bedrockFlags.contains(ActorFlags.SHEARED) ? 0 : 0x10);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PUMPKIN), VersionedTypes.V26_3.entityDataTypes().byteType, hasPumpkin));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PUMPKIN), VersionedTypes.V26_4.entityDataTypes().byteType, hasPumpkin));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.ALLAY)) {
+                if (entity.javaType().is(EntityTypes26_4.ALLAY)) {
                     final boolean dancing = bedrockFlags.contains(ActorFlags.DANCING);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.DANCING), VersionedTypes.V26_3.entityDataTypes().booleanType, dancing));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.DANCING), VersionedTypes.V26_4.entityDataTypes().booleanType, dancing));
                 }
 
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_AGEABLE)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_AGEABLE)) {
                     final boolean isBaby = bedrockFlags.contains(ActorFlags.BABY);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_3.entityDataTypes().booleanType, isBaby));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_4.entityDataTypes().booleanType, isBaby));
 
                     if (hasBedrockBabyRenderCompensation(entity)) {
                         final EntityData scaleData = entity.entityData().get(ActorDataIds.RESERVED_038);
@@ -162,34 +162,34 @@ public final class EntityMetadataRewriter {
                     }
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.AXOLOTL)) {
+                if (entity.javaType().is(EntityTypes26_4.AXOLOTL)) {
                     final boolean playingDead = bedrockFlags.contains(ActorFlags.PLAYING_DEAD);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PLAYING_DEAD), VersionedTypes.V26_3.entityDataTypes().booleanType, playingDead));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PLAYING_DEAD), VersionedTypes.V26_4.entityDataTypes().booleanType, playingDead));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.BEE)) {
+                if (entity.javaType().is(EntityTypes26_4.BEE)) {
                     final byte beeBitMask = beeFlags(bedrockFlags, entity.hasNectar());
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, beeBitMask));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_4.entityDataTypes().byteType, beeBitMask));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.FOX)) {
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, foxFlags(bedrockFlags)));
+                if (entity.javaType().is(EntityTypes26_4.FOX)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_4.entityDataTypes().byteType, foxFlags(bedrockFlags)));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.PANDA)) {
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, pandaFlags(bedrockFlags)));
+                if (entity.javaType().is(EntityTypes26_4.PANDA)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_4.entityDataTypes().byteType, pandaFlags(bedrockFlags)));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.OCELOT)) {
+                if (entity.javaType().is(EntityTypes26_4.OCELOT)) {
                     final boolean isTrusting = bedrockFlags.contains(ActorFlags.TRUSTING);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TRUSTING), VersionedTypes.V26_3.entityDataTypes().booleanType, isTrusting));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TRUSTING), VersionedTypes.V26_4.entityDataTypes().booleanType, isTrusting));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.SHEEP)) {
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WOOL), VersionedTypes.V26_3.entityDataTypes().byteType, sheepWool(entity)));
+                if (entity.javaType().is(EntityTypes26_4.SHEEP)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WOOL), VersionedTypes.V26_4.entityDataTypes().byteType, sheepWool(entity)));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.SNIFFER)) {
+                if (entity.javaType().is(EntityTypes26_4.SNIFFER)) {
                     int sniffingState = 0;
                     if (bedrockFlags.contains(ActorFlags.IDLING)) {
                         sniffingState = 0;
@@ -209,32 +209,32 @@ public final class EntityMetadataRewriter {
                         sniffingState = 0;
                     }
 
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.STATE), VersionedTypes.V26_3.entityDataTypes().snifferState, sniffingState));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.STATE), VersionedTypes.V26_4.entityDataTypes().snifferState, sniffingState));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.STRIDER)) {
+                if (entity.javaType().is(EntityTypes26_4.STRIDER)) {
                     final boolean shaking = bedrockFlags.contains(ActorFlags.SHAKING);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SUFFOCATING), VersionedTypes.V26_3.entityDataTypes().booleanType, shaking));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SUFFOCATING), VersionedTypes.V26_4.entityDataTypes().booleanType, shaking));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.TURTLE)) { //TODO: Test
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HAS_EGG), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.IS_PREGNANT)));
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LAYING_EGG), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.LAYING_EGG)));
+                if (entity.javaType().is(EntityTypes26_4.TURTLE)) { //TODO: Test
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HAS_EGG), VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.IS_PREGNANT)));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LAYING_EGG), VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.LAYING_EGG)));
                 }
 
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_CHESTED_HORSE)) {
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CHEST), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.CHESTED)));
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_CHESTED_HORSE)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CHEST), VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.CHESTED)));
                 }
 
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE)) {
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, horseFlags(bedrockFlags)));
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_HORSE)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_4.entityDataTypes().byteType, horseFlags(bedrockFlags)));
                 }
 
                 if (isSaddleable(entity.javaType())) {
                     updateSaddle(user, entity, bedrockFlags.contains(ActorFlags.SADDLED));
                 }
 
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.TAMABLE_ANIMAL)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.TAMABLE_ANIMAL)) {
                     byte tamableBitMask = 0;
                     if (bedrockFlags.contains(ActorFlags.SITTING)) {
                         tamableBitMask |= 0x01;
@@ -243,81 +243,81 @@ public final class EntityMetadataRewriter {
                         tamableBitMask |= 0x04;
                     }
 
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, tamableBitMask));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_4.entityDataTypes().byteType, tamableBitMask));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.CAT)) {
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_LYING), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.RESTING)));
+                if (entity.javaType().is(EntityTypes26_4.CAT)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_LYING), VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.RESTING)));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.BLAZE)) {
+                if (entity.javaType().is(EntityTypes26_4.BLAZE)) {
                     final byte onFire = (byte) (bedrockFlags.contains(ActorFlags.CHARGED) ? 0x01 : 0);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, onFire));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_4.entityDataTypes().byteType, onFire));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.BOGGED)) {
+                if (entity.javaType().is(EntityTypes26_4.BOGGED)) {
                     final boolean isSheared = bedrockFlags.contains(ActorFlags.SHEARED);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SHEARED), VersionedTypes.V26_3.entityDataTypes().booleanType, isSheared));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SHEARED), VersionedTypes.V26_4.entityDataTypes().booleanType, isSheared));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.CREEPER)) {
+                if (entity.javaType().is(EntityTypes26_4.CREEPER)) {
                     final boolean charged = bedrockFlags.contains(ActorFlags.CHARGED);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_POWERED), VersionedTypes.V26_3.entityDataTypes().booleanType, charged));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_POWERED), VersionedTypes.V26_4.entityDataTypes().booleanType, charged));
 
                     // Native creepers swell while IGNITED is set and shrink once it clears, between 0 and 30 ticks.
                     // Java's SWELL_DIR drives the same client-side swell. IS_IGNITED would latch the direction at +1.
                     final boolean ignited = bedrockFlags.contains(ActorFlags.IGNITED);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SWELL_DIR), VersionedTypes.V26_3.entityDataTypes().varIntType, ignited ? 1 : -1));
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_IGNITED), VersionedTypes.V26_3.entityDataTypes().booleanType, false));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SWELL_DIR), VersionedTypes.V26_4.entityDataTypes().varIntType, ignited ? 1 : -1));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_IGNITED), VersionedTypes.V26_4.entityDataTypes().booleanType, false));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.SPIDER)) {
+                if (entity.javaType().is(EntityTypes26_4.SPIDER)) {
                     final boolean climbing = bedrockFlags.contains(ActorFlags.WALLCLIMBING);
                     final byte mask = (byte) (climbing ? 1 : 0);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_3.entityDataTypes().byteType, mask));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_4.entityDataTypes().byteType, mask));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.ZOGLIN)) {
+                if (entity.javaType().is(EntityTypes26_4.ZOGLIN)) {
                     final boolean isBaby = bedrockFlags.contains(ActorFlags.BABY);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_3.entityDataTypes().booleanType, isBaby));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_4.entityDataTypes().booleanType, isBaby));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.ZOMBIE)) {
+                if (entity.javaType().is(EntityTypes26_4.ZOMBIE)) {
                     final boolean isBaby = bedrockFlags.contains(ActorFlags.BABY);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_3.entityDataTypes().booleanType, isBaby));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_4.entityDataTypes().booleanType, isBaby));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.PIGLIN)) {
+                if (entity.javaType().is(EntityTypes26_4.PIGLIN)) {
                     final boolean isBaby = bedrockFlags.contains(ActorFlags.BABY);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_3.entityDataTypes().booleanType, isBaby));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_4.entityDataTypes().booleanType, isBaby));
 
                     final boolean isDancing = bedrockFlags.contains(ActorFlags.DANCING);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_DANCING), VersionedTypes.V26_3.entityDataTypes().booleanType, isDancing));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_DANCING), VersionedTypes.V26_4.entityDataTypes().booleanType, isDancing));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.PILLAGER) || entity.javaType().is(EntityTypes26_3.PIGLIN)) {
+                if (entity.javaType().is(EntityTypes26_4.PILLAGER) || entity.javaType().is(EntityTypes26_4.PIGLIN)) {
                     // The native pillager controller reads is_charging (CHARGING) for the crossbow charge pose.
                     final boolean charging = bedrockFlags.contains(ActorFlags.CHARGING);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_CHARGING_CROSSBOW), VersionedTypes.V26_3.entityDataTypes().booleanType, charging));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_CHARGING_CROSSBOW), VersionedTypes.V26_4.entityDataTypes().booleanType, charging));
                 }
 
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.SPELLCASTER_ILLAGER)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.SPELLCASTER_ILLAGER)) {
                     javaEntityData.add(spellCasting(entity));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.POLAR_BEAR)) {
+                if (entity.javaType().is(EntityTypes26_4.POLAR_BEAR)) {
                     // Java animates the polar bear's stand, which query.standing_scale reads, from its STANDING data.
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.STANDING), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.STANDING)));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.STANDING), VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.STANDING)));
                 }
 
-                if (entity.javaType().is(EntityTypes26_3.WOLF)) {
+                if (entity.javaType().is(EntityTypes26_4.WOLF)) {
                     // The native wolf animations read is_interested (INTERESTED) for the begging head tilt.
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.INTERESTED), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.INTERESTED)));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.INTERESTED), VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.INTERESTED)));
                 }
 
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_RAIDER)) { //TODO: Test
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_RAIDER)) { //TODO: Test
                     final boolean isCelebrating = bedrockFlags.contains(ActorFlags.CELEBRATING);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_CELEBRATING), VersionedTypes.V26_3.entityDataTypes().booleanType, isCelebrating));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_CELEBRATING), VersionedTypes.V26_4.entityDataTypes().booleanType, isCelebrating));
                 }
 
             }
@@ -328,7 +328,7 @@ public final class EntityMetadataRewriter {
                     case CUSHION -> {
                         final int color = cushionColor(variant);
                         if (color >= 0) {
-                            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COLOR), VersionedTypes.V26_3.entityDataTypes().dyeColorType, color));
+                            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COLOR), VersionedTypes.V26_4.entityDataTypes().dyeColorType, color));
                         } else {
                             ViaBedrock.getPlatform().getLogger().warning("Unknown cushion variant " + variant + " for entity " + entity.type());
                         }
@@ -349,16 +349,16 @@ public final class EntityMetadataRewriter {
                                 yield 4;
                             }
                         };
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT), VersionedTypes.V26_3.entityDataTypes().wolfVariantType, javaVariant));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT), VersionedTypes.V26_4.entityDataTypes().wolfVariantType, javaVariant));
                     }
                     case HORSE -> {
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE_VARIANT), VersionedTypes.V26_3.entityDataTypes().varIntType, variant));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE_VARIANT), VersionedTypes.V26_4.entityDataTypes().varIntType, variant));
                     }
                     case LLAMA, TRADER_LLAMA -> {
                         // Both editions use the same four coat indices. Invalid metadata uses the default coat.
                         final int coat = variant >= 0 && variant < 4 ? variant : 0;
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT),
-                                VersionedTypes.V26_3.entityDataTypes().varIntType, coat));
+                                VersionedTypes.V26_4.entityDataTypes().varIntType, coat));
                     }
                     case FROG -> {
                         final int javaVariant = switch (variant) {
@@ -370,7 +370,7 @@ public final class EntityMetadataRewriter {
                                 yield 1;
                             }
                         };
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT), VersionedTypes.V26_3.entityDataTypes().frogVariantType, javaVariant));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT), VersionedTypes.V26_4.entityDataTypes().frogVariantType, javaVariant));
                     }
                     case TROPICAL_FISH -> {
                         addTropicalFishVariant(entity, javaEntityData);
@@ -379,7 +379,7 @@ public final class EntityMetadataRewriter {
                     } // For some reason bedrock sends the puffed state here as well as in the PUFFED_STATE Actor ID so we ignore this one
                     case SHULKER -> {
                         final byte color = (byte) (variant >= 0 && variant < 16 ? 15 - variant : 16);
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COLOR), VersionedTypes.V26_3.entityDataTypes().byteType, color));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COLOR), VersionedTypes.V26_4.entityDataTypes().byteType, color));
                     }
                     case AXOLOTL -> {
                         final int javaVariant = switch (variant) {
@@ -393,14 +393,14 @@ public final class EntityMetadataRewriter {
                                 yield 2;
                             }
                         };
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT), VersionedTypes.V26_3.entityDataTypes().varIntType, javaVariant));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT), VersionedTypes.V26_4.entityDataTypes().varIntType, javaVariant));
                     }
                     case CAT -> {
                         if (variant >= 0 && variant < BEDROCK_CAT_VARIANTS.size()) {
                             final String identifier = BEDROCK_CAT_VARIANTS.get(variant);
                             final int javaVariant = registryIndex(BedrockProtocol.MAPPINGS.getJavaRegistries().getCompoundTag(RegistryKeys.CAT_VARIANT), identifier);
                             if (javaVariant >= 0) {
-                                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT), VersionedTypes.V26_3.entityDataTypes().catVariantType, javaVariant));
+                                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT), VersionedTypes.V26_4.entityDataTypes().catVariantType, javaVariant));
                             }
                         } else {
                             ViaBedrock.getPlatform().getLogger().warning("Unknown cat variant " + variant + " for entity " + entity.type());
@@ -415,22 +415,22 @@ public final class EntityMetadataRewriter {
                                 yield 0;
                             }
                         };
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE), VersionedTypes.V26_3.entityDataTypes().varIntType, javaVariant));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE), VersionedTypes.V26_4.entityDataTypes().varIntType, javaVariant));
                     }
                     case SLIME, MAGMA_CUBE, SULFUR_CUBE -> {
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SIZE), VersionedTypes.V26_3.entityDataTypes().varIntType, variant));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SIZE), VersionedTypes.V26_4.entityDataTypes().varIntType, variant));
                     }
                     case RABBIT -> { // TODO: Test when I can
                         final int javaVariant = variant;
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE), VersionedTypes.V26_3.entityDataTypes().varIntType, javaVariant));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE), VersionedTypes.V26_4.entityDataTypes().varIntType, javaVariant));
                     }
                     case FOX -> {
                         // controller.render.fox.v2 indexes [red, arctic] by query.variant; Java's fox types are red 0 and snow 1.
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE), VersionedTypes.V26_3.entityDataTypes().varIntType, variant == 1 ? 1 : 0));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE), VersionedTypes.V26_4.entityDataTypes().varIntType, variant == 1 ? 1 : 0));
                     }
                     case PARROT -> { // TODO: Test when I can
                         final int javaVariant = variant;
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT), VersionedTypes.V26_3.entityDataTypes().varIntType, javaVariant));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT), VersionedTypes.V26_4.entityDataTypes().varIntType, javaVariant));
                     }
                     case FALLING_BLOCK -> {
                         // The block state travels in the spawn data; Java has no metadata for it.
@@ -450,10 +450,10 @@ public final class EntityMetadataRewriter {
                 switch (entity.javaType()) {
                     case TROPICAL_FISH -> addTropicalFishVariant(entity, javaEntityData);
                     case WOLF, CAT -> {
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COLLAR_COLOR), VersionedTypes.V26_3.entityDataTypes().varIntType, javaColorIndex));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COLLAR_COLOR), VersionedTypes.V26_4.entityDataTypes().varIntType, javaColorIndex));
                     }
                     case SHEEP -> {
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WOOL), VersionedTypes.V26_3.entityDataTypes().byteType, sheepWool(entity)));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WOOL), VersionedTypes.V26_4.entityDataTypes().byteType, sheepWool(entity)));
                     }
                     default -> {
                         if (javaColorIndex != 0) { // For some reason bedrock seems to send color index 0 for many entities that don't have colors
@@ -463,52 +463,52 @@ public final class EntityMetadataRewriter {
                 }
             }
             case MARK_VARIANT, COLOR_2_INDEX -> {
-                if (entity.javaType().is(EntityTypes26_3.TROPICAL_FISH)) {
+                if (entity.javaType().is(EntityTypes26_4.TROPICAL_FISH)) {
                     addTropicalFishVariant(entity, javaEntityData);
                 }
             }
             case HURT, HURT_DIR -> {
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.VEHICLE)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.VEHICLE)) {
                     final String field = id == ActorDataIds.HURT ? EntityDataFields.HURT : EntityDataFields.HURTDIR;
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(field),
-                            VersionedTypes.V26_3.entityDataTypes().varIntType, readNumber(entityData).intValue()));
+                            VersionedTypes.V26_4.entityDataTypes().varIntType, readNumber(entityData).intValue()));
                 }
             }
             case STRUCTURAL_INTEGRITY -> {
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.VEHICLE)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.VEHICLE)) {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.DAMAGE),
-                            VersionedTypes.V26_3.entityDataTypes().floatType, vehicleDamage(readNumber(entityData).intValue())));
+                            VersionedTypes.V26_4.entityDataTypes().floatType, vehicleDamage(readNumber(entityData).intValue())));
                 }
             }
             case ROW_TIME_LEFT, ROW_TIME_RIGHT -> {
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_BOAT)) {
                     final String field = id == ActorDataIds.ROW_TIME_LEFT ? EntityDataFields.PADDLE_LEFT : EntityDataFields.PADDLE_RIGHT;
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(field),
-                            VersionedTypes.V26_3.entityDataTypes().booleanType, boatPaddleTurning(entity, id)));
+                            VersionedTypes.V26_4.entityDataTypes().booleanType, boatPaddleTurning(entity, id)));
                 }
             }
             case DISPLAY_TILE_RUNTIME_ID, CUSTOM_DISPLAY -> {
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_MINECART)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_MINECART)) {
                     final int blockState = minecartDisplayBlockState(entity, user.get(BlockStateRewriter.class)::javaId);
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_DISPLAY_BLOCK),
-                            VersionedTypes.V26_3.entityDataTypes().optionalBlockStateType, blockState));
-                } else if (id == ActorDataIds.DISPLAY_TILE_RUNTIME_ID && entity.javaType().is(EntityTypes26_3.FIREWORK_ROCKET)) {
+                            VersionedTypes.V26_4.entityDataTypes().optionalBlockStateType, blockState));
+                } else if (id == ActorDataIds.DISPLAY_TILE_RUNTIME_ID && entity.javaType().is(EntityTypes26_4.FIREWORK_ROCKET)) {
                     final Item rocket = fireworkDisplayItem(entityData, user.get(ItemRewriter.class)::javaItemStack);
                     if (rocket != null) {
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FIREWORKS_ITEM),
-                                VersionedTypes.V26_3.entityDataTypes().itemType, rocket));
+                                VersionedTypes.V26_4.entityDataTypes().itemType, rocket));
                     }
                 }
             }
             case DISPLAY_OFFSET -> {
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_MINECART)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_MINECART)) {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.DISPLAY_OFFSET),
-                            VersionedTypes.V26_3.entityDataTypes().varIntType, readNumber(entityData).intValue()));
+                            VersionedTypes.V26_4.entityDataTypes().varIntType, readNumber(entityData).intValue()));
                 }
             }
             case OWNER -> {
                 final long ownerId = readNumber(entityData).longValue();
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.TAMABLE_ANIMAL)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.TAMABLE_ANIMAL)) {
                     javaEntityData.add(entityTracker.references().update(entity, EntityReferenceTracker.Kind.OWNER, ownerId));
                 } else if (EntityReferenceTracker.isProjectile(entity.javaType())) {
                     entityTracker.references().updateProjectileOwner(user, entity, ownerId);
@@ -519,18 +519,18 @@ public final class EntityMetadataRewriter {
             case LEASH_HOLDER -> entityTracker.references().updateLeashHolder(user, entity, readNumber(entityData).longValue());
             case FUSE_TIME -> {
                 final int fuseTime = readNumber(entityData).intValue();
-                if (entity.javaType().is(EntityTypes26_3.TNT)) {
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FUSE), VersionedTypes.V26_3.entityDataTypes().varIntType, fuseTime));
+                if (entity.javaType().is(EntityTypes26_4.TNT)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FUSE), VersionedTypes.V26_4.entityDataTypes().varIntType, fuseTime));
                 } else {
                     //ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received FUSE_TIME for non-TNT entity " + entity.type());
                 }
             }
             case AIR_SUPPLY -> { // Air supply is stored as a short in Bedrock, but an int in Java (Bedrock also has a max air supply value we ignore for now)
                 final int airSupply = readNumber(entityData).intValue();
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.AIR_SUPPLY), VersionedTypes.V26_3.entityDataTypes().varIntType, airSupply));
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.AIR_SUPPLY), VersionedTypes.V26_4.entityDataTypes().varIntType, airSupply));
             }
             case POSE_INDEX -> {
-                if (!entity.javaType().is(EntityTypes26_3.ARMOR_STAND)) {
+                if (!entity.javaType().is(EntityTypes26_4.ARMOR_STAND)) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received POSE_INDEX for non-ARMOR_STAND entity " + entity.type());
                     break;
                 }
@@ -664,17 +664,17 @@ public final class EntityMetadataRewriter {
                     }
                 }
 
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HEAD_POSE), VersionedTypes.V26_3.entityDataTypes().rotationsType, headPose));
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BODY_POSE), VersionedTypes.V26_3.entityDataTypes().rotationsType, bodyPose));
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LEFT_ARM_POSE), VersionedTypes.V26_3.entityDataTypes().rotationsType, leftArmPose));
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.RIGHT_ARM_POSE), VersionedTypes.V26_3.entityDataTypes().rotationsType, rightArmPose));
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LEFT_LEG_POSE), VersionedTypes.V26_3.entityDataTypes().rotationsType, leftLegPose));
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.RIGHT_LEG_POSE), VersionedTypes.V26_3.entityDataTypes().rotationsType, rightLegPose));
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HEAD_POSE), VersionedTypes.V26_4.entityDataTypes().rotationsType, headPose));
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BODY_POSE), VersionedTypes.V26_4.entityDataTypes().rotationsType, bodyPose));
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LEFT_ARM_POSE), VersionedTypes.V26_4.entityDataTypes().rotationsType, leftArmPose));
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.RIGHT_ARM_POSE), VersionedTypes.V26_4.entityDataTypes().rotationsType, rightArmPose));
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LEFT_LEG_POSE), VersionedTypes.V26_4.entityDataTypes().rotationsType, leftLegPose));
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.RIGHT_LEG_POSE), VersionedTypes.V26_4.entityDataTypes().rotationsType, rightLegPose));
             }
             case PUFFED_STATE -> {
                 final int javaPuffedState = readNumber(entityData).intValue();
-                if (entity.javaType().is(EntityTypes26_3.PUFFERFISH)) {
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PUFF_STATE), VersionedTypes.V26_3.entityDataTypes().varIntType, javaPuffedState));
+                if (entity.javaType().is(EntityTypes26_4.PUFFERFISH)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PUFF_STATE), VersionedTypes.V26_4.entityDataTypes().varIntType, javaPuffedState));
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received PUFFED_STATE for non-PUFFERFISH entity " + entity.type());
                 }
@@ -684,69 +684,69 @@ public final class EntityMetadataRewriter {
 
                 // Java freezing strength is from 0-140 whereas Bedrock is from 0.0-1.0
                 final int javaStrength = Math.round(freezingStrength * 140f);
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TICKS_FROZEN), VersionedTypes.V26_3.entityDataTypes().varIntType, javaStrength));
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TICKS_FROZEN), VersionedTypes.V26_4.entityDataTypes().varIntType, javaStrength));
             }
             case GOAT_HORN_COUNT -> {
-                if (entity.javaType().is(EntityTypes26_3.GOAT)) {
+                if (entity.javaType().is(EntityTypes26_4.GOAT)) {
                     // In bedrock the goat always loses its right horn first, whereas in java its random
                     final int hornCount = readNumber(entityData).intValue();
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HAS_LEFT_HORN), VersionedTypes.V26_3.entityDataTypes().booleanType, hornCount != 0));
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HAS_RIGHT_HORN), VersionedTypes.V26_3.entityDataTypes().booleanType, hornCount == 2));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HAS_LEFT_HORN), VersionedTypes.V26_4.entityDataTypes().booleanType, hornCount != 0));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HAS_RIGHT_HORN), VersionedTypes.V26_4.entityDataTypes().booleanType, hornCount == 2));
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received GOAT_HORN_COUNT for non-GOAT entity " + entity.type());
                 }
             }
             case EATING_COUNTER -> {
                 final int eatingCounter = readNumber(entityData).intValue();
-                if (entity.javaType().is(EntityTypes26_3.PANDA)) {
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.EAT_COUNTER), VersionedTypes.V26_3.entityDataTypes().varIntType, eatingCounter));
+                if (entity.javaType().is(EntityTypes26_4.PANDA)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.EAT_COUNTER), VersionedTypes.V26_4.entityDataTypes().varIntType, eatingCounter));
                 } else if (eatingCounter != 0) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received EATING_COUNTER for non-PANDA entity " + entity.type() + " with non-zero value " + eatingCounter);
                 }
             }
             case ATTACH_FACE -> {
-                if (entity.javaType().is(EntityTypes26_3.SHULKER)) {
+                if (entity.javaType().is(EntityTypes26_4.SHULKER)) {
                     final int javaAttachFace = readNumber(entityData).intValue();
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.ATTACH_FACE), VersionedTypes.V26_3.entityDataTypes().directionType, javaAttachFace));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.ATTACH_FACE), VersionedTypes.V26_4.entityDataTypes().directionType, javaAttachFace));
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received ATTACH_FACE for non-SHULKER entity " + entity.type());
                 }
             }
             case PEEK_ID -> {
-                if (entity.javaType().is(EntityTypes26_3.SHULKER)) {
+                if (entity.javaType().is(EntityTypes26_4.SHULKER)) {
                     final byte peek = readNumber(entityData).byteValue();
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PEEK), VersionedTypes.V26_3.entityDataTypes().byteType, peek));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PEEK), VersionedTypes.V26_4.entityDataTypes().byteType, peek));
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received PEEK_ID for non-SHULKER entity " + entity.type());
                 }
             }
             case ATTACHED, ATTACH_POS -> { // Not needed in java
-                if (!entity.javaType().is(EntityTypes26_3.SHULKER)) {
+                if (!entity.javaType().is(EntityTypes26_4.SHULKER)) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received ATTACH for non-SHULKER entity " + entity.type());
                 }
             }
             case DATA_RADIUS -> {
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.AREA_EFFECT_CLOUD)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.AREA_EFFECT_CLOUD)) {
                     final float radius = readNumber(entityData).floatValue();
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.RADIUS), VersionedTypes.V26_3.entityDataTypes().floatType, radius));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.RADIUS), VersionedTypes.V26_4.entityDataTypes().floatType, radius));
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received DATA_RADIUS for non-AREA_EFFECT_CLOUD entity " + entity.type());
                 }
             }
             case DATA_WAITING -> {
-                if (entity.javaType().is(EntityTypes26_3.AREA_EFFECT_CLOUD)) {
+                if (entity.javaType().is(EntityTypes26_4.AREA_EFFECT_CLOUD)) {
                     final boolean isWaiting = readNumber(entityData).intValue() != 0;
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WAITING), VersionedTypes.V26_3.entityDataTypes().booleanType, isWaiting));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WAITING), VersionedTypes.V26_4.entityDataTypes().booleanType, isWaiting));
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received DATA_WAITING for non-AREA_EFFECT_CLOUD entity " + entity.type());
                 }
             }
             case DATA_PARTICLE, EFFECT_COLOR -> {
-                if (entity.javaType().is(EntityTypes26_3.AREA_EFFECT_CLOUD)) {
+                if (entity.javaType().is(EntityTypes26_4.AREA_EFFECT_CLOUD)) {
                     final Particle particle = cloudParticle(entity);
                     if (particle != null) {
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PARTICLE),
-                                VersionedTypes.V26_3.entityDataTypes().particleType, particle));
+                                VersionedTypes.V26_4.entityDataTypes().particleType, particle));
                     }
                 } else if (id == ActorDataIds.DATA_PARTICLE) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received DATA_PARTICLE for non-AREA_EFFECT_CLOUD entity " + entity.type());
@@ -754,23 +754,23 @@ public final class EntityMetadataRewriter {
             }
             case AUX_VALUE_DATA -> updatePotionItem(user, entity, javaEntityData);
             case VALUE -> {
-                if (entity.javaType().is(EntityTypes26_3.EXPERIENCE_ORB)) {
+                if (entity.javaType().is(EntityTypes26_4.EXPERIENCE_ORB)) {
                     final int exp = readNumber(entityData).intValue();
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VALUE), VersionedTypes.V26_3.entityDataTypes().varIntType, exp));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VALUE), VersionedTypes.V26_4.entityDataTypes().varIntType, exp));
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received VALUE for non-EXPERIENCE_ORB entity " + entity.type());
                 }
             }
             case INV -> {
-                if (entity.javaType().is(EntityTypes26_3.WITHER)) {
+                if (entity.javaType().is(EntityTypes26_4.WITHER)) {
                     final int invulnerabilityTicks = readNumber(entityData).intValue();
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.INV), VersionedTypes.V26_3.entityDataTypes().varIntType, invulnerabilityTicks));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.INV), VersionedTypes.V26_4.entityDataTypes().varIntType, invulnerabilityTicks));
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received INV for non-WITHER entity " + entity.type());
                 }
             }
             case TARGET_A, TARGET_B, TARGET_C -> {
-                if (entity.javaType().is(EntityTypes26_3.WITHER)) {
+                if (entity.javaType().is(EntityTypes26_4.WITHER)) {
                     final EntityReferenceTracker.Kind kind = switch (id) {
                         case TARGET_A -> EntityReferenceTracker.Kind.WITHER_TARGET_A;
                         case TARGET_B -> EntityReferenceTracker.Kind.WITHER_TARGET_B;
@@ -784,9 +784,9 @@ public final class EntityMetadataRewriter {
             }
             case TARGET -> {
                 final long targetId = readNumber(entityData).longValue();
-                if (entity.javaType().isOrHasParent(EntityTypes26_3.GUARDIAN)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.GUARDIAN)) {
                     javaEntityData.add(entityTracker.references().update(entity, EntityReferenceTracker.Kind.GUARDIAN_TARGET, targetId));
-                } else if (entity.javaType().is(EntityTypes26_3.FISHING_BOBBER)) {
+                } else if (entity.javaType().is(EntityTypes26_4.FISHING_BOBBER)) {
                     javaEntityData.add(entityTracker.references().update(entity, EntityReferenceTracker.Kind.FISHING_TARGET, targetId));
                 } else if (showsTargetPose(entity)) {
                     updateMobFlags(entity, javaEntityData);
@@ -795,12 +795,12 @@ public final class EntityMetadataRewriter {
                 }
             }
             case BLOCK_TARGET -> {
-                if (entity.javaType().is(EntityTypes26_3.END_CRYSTAL)) {
+                if (entity.javaType().is(EntityTypes26_4.END_CRYSTAL)) {
                     if (entityData.getValue() instanceof BlockPosition blockPosition) {
                         // Bedrock uses the zero position to clear a crystal beam target.
                         final BlockPosition target = blockPosition.x() == 0 && blockPosition.y() == 0 && blockPosition.z() == 0
                                 ? null : blockPosition;
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BEAM_TARGET), VersionedTypes.V26_3.entityDataTypes().optionalBlockPositionType, target));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BEAM_TARGET), VersionedTypes.V26_4.entityDataTypes().optionalBlockPositionType, target));
                     }
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received BLOCK_TARGET for non-END_CRYSTAL entity " + entity.type());
@@ -814,25 +814,25 @@ public final class EntityMetadataRewriter {
             }
             case RESERVED_053, RESERVED_054 -> { // Native collision-box base width and height
                 updateInteractionDimensions(entity, id == ActorDataIds.RESERVED_053, id == ActorDataIds.RESERVED_054, javaEntityData);
-                if (entity.javaType().is(EntityTypes26_3.ARMOR_STAND) && entity.type().equals("minecraft:armor_stand")
+                if (entity.javaType().is(EntityTypes26_4.ARMOR_STAND) && entity.type().equals("minecraft:armor_stand")
                         && entity.entityData().containsKey(ActorDataIds.RESERVED_053) && entity.entityData().containsKey(ActorDataIds.RESERVED_054)) {
                     updateArmorStandFlags(entity, javaEntityData);
                 }
             }
             case COMMAND_NAME -> {
-                if (entity.javaType().is(EntityTypes26_3.COMMAND_BLOCK_MINECART)) {
+                if (entity.javaType().is(EntityTypes26_4.COMMAND_BLOCK_MINECART)) {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COMMAND_NAME),
-                            VersionedTypes.V26_3.entityDataTypes().stringType, entityData.value()));
+                            VersionedTypes.V26_4.entityDataTypes().stringType, entityData.value()));
                 }
             }
             case LAST_COMMAND_OUTPUT -> {
-                if (entity.javaType().is(EntityTypes26_3.COMMAND_BLOCK_MINECART)) {
+                if (entity.javaType().is(EntityTypes26_4.COMMAND_BLOCK_MINECART)) {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LAST_OUTPUT),
-                            VersionedTypes.V26_3.entityDataTypes().componentType, commandOutput(user, entityData.value())));
+                            VersionedTypes.V26_4.entityDataTypes().componentType, commandOutput(user, entityData.value())));
                 }
             }
             case DATA_SPELL_CASTING_COLOR -> {
-                if (!entity.javaType().isOrHasParent(EntityTypes26_3.SPELLCASTER_ILLAGER)) {
+                if (!entity.javaType().isOrHasParent(EntityTypes26_4.SPELLCASTER_ILLAGER)) {
                     return false;
                 }
                 javaEntityData.add(spellCasting(entity));
@@ -875,19 +875,19 @@ public final class EntityMetadataRewriter {
 
                 switch (booleanProperty.identifier()) {
                     case "minecraft:can_move" -> {
-                        if (entity.javaType().is(EntityTypes26_3.HAPPY_GHAST)) {
-                            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.STAYS_STILL), VersionedTypes.V26_3.entityDataTypes().booleanType, !value));
+                        if (entity.javaType().is(EntityTypes26_4.HAPPY_GHAST)) {
+                            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.STAYS_STILL), VersionedTypes.V26_4.entityDataTypes().booleanType, !value));
                         } else {
                             ViaBedrock.getPlatform().getLogger().warning("Received can_move property for non-HAPPY_GHAST entity " + entity.type());
                         }
                     }
                     case "minecraft:has_nectar" -> {
-                        if (entity.javaType().is(EntityTypes26_3.BEE)) {
+                        if (entity.javaType().is(EntityTypes26_4.BEE)) {
                             entity.setHasNectar(value);
                             final byte bitmask = beeFlags(entity.entityFlags(), value);
                             final int flagsIndex = entity.getJavaEntityDataIndex(EntityDataFields.FLAGS);
                             javaEntityData.removeIf(data -> data.id() == flagsIndex);
-                            javaEntityData.add(new EntityData(flagsIndex, VersionedTypes.V26_3.entityDataTypes().byteType, bitmask));
+                            javaEntityData.add(new EntityData(flagsIndex, VersionedTypes.V26_4.entityDataTypes().byteType, bitmask));
                         } else {
                             ViaBedrock.getPlatform().getLogger().warning("Received has_nectar property for non-BEE entity " + entity.type());
                         }
@@ -918,9 +918,9 @@ public final class EntityMetadataRewriter {
                             }
                         };
                         final EntityDataType variantType = switch (entity.javaType()) {
-                            case CHICKEN -> VersionedTypes.V26_3.entityDataTypes().chickenVariantType;
-                            case COW -> VersionedTypes.V26_3.entityDataTypes().cowVariantType;
-                            case PIG -> VersionedTypes.V26_3.entityDataTypes().pigVariantType;
+                            case CHICKEN -> VersionedTypes.V26_4.entityDataTypes().chickenVariantType;
+                            case COW -> VersionedTypes.V26_4.entityDataTypes().cowVariantType;
+                            case PIG -> VersionedTypes.V26_4.entityDataTypes().pigVariantType;
                             default -> null;
                         };
 
@@ -950,11 +950,11 @@ public final class EntityMetadataRewriter {
                             }
                         };
                         final EntityDataType variantType = switch (entity.javaType()) {
-                            case CHICKEN -> VersionedTypes.V26_3.entityDataTypes().chickenSoundVariant;
-                            case COW -> VersionedTypes.V26_3.entityDataTypes().cowSoundVariant;
-                            case PIG -> VersionedTypes.V26_3.entityDataTypes().pigSoundVariant;
-                            case WOLF -> VersionedTypes.V26_3.entityDataTypes().wolfSoundVariantType;
-                            case CAT -> VersionedTypes.V26_3.entityDataTypes().catSoundVariant;
+                            case CHICKEN -> VersionedTypes.V26_4.entityDataTypes().chickenSoundVariant;
+                            case COW -> VersionedTypes.V26_4.entityDataTypes().cowSoundVariant;
+                            case PIG -> VersionedTypes.V26_4.entityDataTypes().pigSoundVariant;
+                            case WOLF -> VersionedTypes.V26_4.entityDataTypes().wolfSoundVariantType;
+                            case CAT -> VersionedTypes.V26_4.entityDataTypes().catSoundVariant;
                             default -> null;
                         };
 
@@ -975,7 +975,7 @@ public final class EntityMetadataRewriter {
                         }
                     }
                     case "minecraft:chest_interaction" -> {
-                        if (entity.javaType().is(EntityTypes26_3.COPPER_GOLEM)) {
+                        if (entity.javaType().is(EntityTypes26_4.COPPER_GOLEM)) {
                             final int state = switch (value) {
                                 case "none" -> 0; // IDLE
                                 case "take" -> 1; // GETTING_ITEM
@@ -986,7 +986,7 @@ public final class EntityMetadataRewriter {
                             };
 
                             if (state != -1) {
-                                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COPPER_GOLEM_STATE), VersionedTypes.V26_3.entityDataTypes().copperGolemState, state));
+                                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COPPER_GOLEM_STATE), VersionedTypes.V26_4.entityDataTypes().copperGolemState, state));
                             } else {
                                 ViaBedrock.getPlatform().getLogger().warning("Received unknown chest_interaction state " + value + " for COPPER_GOLEM entity " + entity.type());
                             }
@@ -995,7 +995,7 @@ public final class EntityMetadataRewriter {
                         }
                     }
                     case "minecraft:oxidation_level" -> {
-                        if (entity.javaType().is(EntityTypes26_3.COPPER_GOLEM)) {
+                        if (entity.javaType().is(EntityTypes26_4.COPPER_GOLEM)) {
                             final int state = switch (value) {
                                 case "unoxidized" -> 0; // UNAFFECTED
                                 case "exposed" -> 1; // EXPOSED
@@ -1005,7 +1005,7 @@ public final class EntityMetadataRewriter {
                             };
 
                             if (state != -1) {
-                                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WEATHER_STATE), VersionedTypes.V26_3.entityDataTypes().weatheringCopperState, state));
+                                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.WEATHER_STATE), VersionedTypes.V26_4.entityDataTypes().weatheringCopperState, state));
                             } else {
                                 ViaBedrock.getPlatform().getLogger().warning("Received unknown oxidation_level state " + value + " for COPPER_GOLEM entity " + entity.type());
                             }
@@ -1055,7 +1055,7 @@ public final class EntityMetadataRewriter {
         final int index = entity.getJavaEntityDataIndex(EntityDataFields.VILLAGER_DATA);
         // A single update can carry more than one component of the Java value.
         javaEntityData.removeIf(data -> data.id() == index);
-        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().villagerDataType,
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().villagerDataType,
                 new VillagerData(climate, profession, level)));
     }
 
@@ -1089,7 +1089,7 @@ public final class EntityMetadataRewriter {
         }
         final int index = entity.getJavaEntityDataIndex(EntityDataFields.CLIENT_FLAGS);
         javaEntityData.removeIf(data -> data.id() == index);
-        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().byteType, flags));
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().byteType, flags));
     }
 
     private static boolean isZeroBaseDimension(final Entity entity, final ActorDataIds id) {
@@ -1098,7 +1098,7 @@ public final class EntityMetadataRewriter {
     }
 
     private static void updateInteractionDimensions(final Entity entity, final boolean width, final boolean height, final List<EntityData> javaEntityData) {
-        if (!entity.javaType().is(EntityTypes26_3.INTERACTION)) {
+        if (!entity.javaType().is(EntityTypes26_4.INTERACTION)) {
             return;
         }
         final var dimensions = entity.boundingBoxDimensions();
@@ -1113,7 +1113,7 @@ public final class EntityMetadataRewriter {
     private static void updateInteractionDimension(final Entity entity, final String field, final float value, final List<EntityData> javaEntityData) {
         final int index = entity.getJavaEntityDataIndex(field);
         javaEntityData.removeIf(data -> data.id() == index);
-        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().floatType, value));
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().floatType, value));
     }
 
     private static void updateNameVisibility(final Entity entity, final List<EntityData> javaEntityData) {
@@ -1121,12 +1121,12 @@ public final class EntityMetadataRewriter {
         final EntityData alwaysShow = entity.entityData().get(ActorDataIds.NAMETAG_ALWAYS_SHOW);
         // Players have a profile/team name even without custom NAME metadata.
         // Other Java actors fall back to their translated type label when NAME is empty.
-        final boolean hasName = entity.javaType().is(EntityTypes26_3.PLAYER)
+        final boolean hasName = entity.javaType().is(EntityTypes26_4.PLAYER)
                 || name != null && !((String) name.value()).isEmpty();
         final boolean visible = hasName && alwaysShow != null && readNumber(alwaysShow).intValue() != 0;
         final int index = entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME_VISIBLE);
         javaEntityData.removeIf(data -> data.id() == index);
-        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().booleanType, visible));
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().booleanType, visible));
     }
 
     private static void updateMobFlags(final Entity entity, final List<EntityData> javaEntityData) {
@@ -1139,7 +1139,7 @@ public final class EntityMetadataRewriter {
         }
         final int index = entity.getJavaEntityDataIndex(EntityDataFields.MOB_FLAGS);
         javaEntityData.removeIf(data -> data.id() == index);
-        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().byteType, mobBitMask));
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().byteType, mobBitMask));
     }
 
     /**
@@ -1148,14 +1148,14 @@ public final class EntityMetadataRewriter {
      * Native drowned do not use that controller.
      */
     static boolean showsTargetPose(final Entity entity) {
-        return entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_SKELETON)
-                || entity.javaType().isOrHasParent(EntityTypes26_3.ZOMBIE) && !entity.javaType().is(EntityTypes26_3.DROWNED);
+        return entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_SKELETON)
+                || entity.javaType().isOrHasParent(EntityTypes26_4.ZOMBIE) && !entity.javaType().is(EntityTypes26_4.DROWNED);
     }
 
     private static void updateSharedFlags(final Entity entity, final List<EntityData> javaEntityData) {
         final int index = entity.getJavaEntityDataIndex(EntityDataFields.SHARED_FLAGS);
         javaEntityData.removeIf(data -> data.id() == index);
-        javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().byteType, sharedFlags(entity)));
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().byteType, sharedFlags(entity)));
     }
 
     static byte sharedFlags(final Entity entity) {
@@ -1190,11 +1190,11 @@ public final class EntityMetadataRewriter {
     static boolean shouldTranslateName(final Entity entity) {
         // Bedrock uses NAME for an item's label, a projectile's source item, and
         // experience orbs. Java treats these as visible custom entity names.
-        return !entity.javaType().is(EntityTypes26_3.ITEM)
-                && !entity.javaType().isOrHasParent(EntityTypes26_3.PROJECTILE)
-                && !entity.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_FIREBALL)
-                && !entity.javaType().is(EntityTypes26_3.EYE_OF_ENDER)
-                && !entity.javaType().is(EntityTypes26_3.EXPERIENCE_ORB);
+        return !entity.javaType().is(EntityTypes26_4.ITEM)
+                && !entity.javaType().isOrHasParent(EntityTypes26_4.PROJECTILE)
+                && !entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_FIREBALL)
+                && !entity.javaType().is(EntityTypes26_4.EYE_OF_ENDER)
+                && !entity.javaType().is(EntityTypes26_4.EXPERIENCE_ORB);
     }
 
     static int cushionColor(final int bedrockVariant) {
@@ -1245,7 +1245,7 @@ public final class EntityMetadataRewriter {
     private static EntityData spellCasting(final Entity entity) {
         final EntityData color = entity.entityData().get(ActorDataIds.DATA_SPELL_CASTING_COLOR);
         final byte spell = entity.entityFlags().contains(ActorFlags.CASTING) ? javaSpell(color == null ? 0 : readNumber(color).intValue()) : 0;
-        return new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SPELL_CASTING), VersionedTypes.V26_3.entityDataTypes().byteType, spell);
+        return new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SPELL_CASTING), VersionedTypes.V26_4.entityDataTypes().byteType, spell);
     }
 
     /**
@@ -1322,7 +1322,7 @@ public final class EntityMetadataRewriter {
             mainhandShield = entity.isMainhandShield();
         }
         return new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LIVING_ENTITY_FLAGS),
-                VersionedTypes.V26_3.entityDataTypes().byteType, livingUseFlags(entity.entityFlags(), offhandShield, mainhandShield));
+                VersionedTypes.V26_4.entityDataTypes().byteType, livingUseFlags(entity.entityFlags(), offhandShield, mainhandShield));
     }
 
     static byte sheepWool(final Entity entity) {
@@ -1335,7 +1335,7 @@ public final class EntityMetadataRewriter {
         final int variant = tropicalFishVariant(entity);
         if (variant >= 0) {
             javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE_VARIANT),
-                    VersionedTypes.V26_3.entityDataTypes().varIntType, variant));
+                    VersionedTypes.V26_4.entityDataTypes().varIntType, variant));
         }
     }
 
@@ -1381,13 +1381,13 @@ public final class EntityMetadataRewriter {
     }
 
     private static void updateScale(final Entity entity, final float scale, final List<EntityData> javaEntityData) {
-        if (!entity.javaType().isOrHasParent(EntityTypes26_3.LIVING_ENTITY) || scale == 0f) {
+        if (!entity.javaType().isOrHasParent(EntityTypes26_4.LIVING_ENTITY) || scale == 0f) {
             return;
         }
 
-        if (entity.javaType().is(EntityTypes26_3.SALMON)) {
+        if (entity.javaType().is(EntityTypes26_4.SALMON)) {
             final int type = salmonType(scale);
-            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE), VersionedTypes.V26_3.entityDataTypes().varIntType, type));
+            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE), VersionedTypes.V26_4.entityDataTypes().varIntType, type));
         }
 
         final LivingEntity livingEntity = (LivingEntity) entity;
@@ -1396,7 +1396,7 @@ public final class EntityMetadataRewriter {
 
     static float javaScale(final Entity entity, final float bedrockScale) {
         // Java salmon sizes and baby models are already represented by their entity data.
-        if (entity.javaType().is(EntityTypes26_3.SALMON) && (bedrockScale == 0.5f || bedrockScale == 1f || bedrockScale == 1.5f)) {
+        if (entity.javaType().is(EntityTypes26_4.SALMON) && (bedrockScale == 0.5f || bedrockScale == 1f || bedrockScale == 1.5f)) {
             return 1f;
         }
         if (hasBedrockBabyRenderCompensation(entity) && entity.entityFlags().contains(ActorFlags.BABY)) {
@@ -1451,10 +1451,10 @@ public final class EntityMetadataRewriter {
     }
 
     /** Java mounts that keep their saddle in the SADDLE equipment slot. Llamas wear carpets instead. */
-    static boolean isSaddleable(final EntityTypes26_3 type) {
-        return type.isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE) && !type.isOrHasParent(EntityTypes26_3.LLAMA)
-                || type.is(EntityTypes26_3.PIG) || type.is(EntityTypes26_3.STRIDER)
-                || type.is(EntityTypes26_3.NAUTILUS) || type.is(EntityTypes26_3.ZOMBIE_NAUTILUS);
+    static boolean isSaddleable(final EntityTypes26_4 type) {
+        return type.isOrHasParent(EntityTypes26_4.ABSTRACT_HORSE) && !type.isOrHasParent(EntityTypes26_4.LLAMA)
+                || type.is(EntityTypes26_4.PIG) || type.is(EntityTypes26_4.STRIDER)
+                || type.is(EntityTypes26_4.NAUTILUS) || type.is(EntityTypes26_4.ZOMBIE_NAUTILUS);
     }
 
     /**
@@ -1466,10 +1466,10 @@ public final class EntityMetadataRewriter {
             return;
         }
         entity.setJavaSaddled(saddled);
-        final PacketWrapper equipment = PacketWrapper.create(ClientboundPackets26_3.SET_EQUIPMENT, user);
+        final PacketWrapper equipment = PacketWrapper.create(ClientboundPackets26_4.SET_EQUIPMENT, user);
         equipment.write(Types.VAR_INT, entity.javaId()); // entity id
         equipment.write(Types.BYTE, (byte) EquipmentSlot.SADDLE.ordinal()); // slot
-        equipment.write(VersionedTypes.V26_3.item, saddled
+        equipment.write(VersionedTypes.V26_4.item, saddled
                 ? new StructuredItem(BedrockProtocol.MAPPINGS.getJavaItems().get("minecraft:saddle"), 1) : StructuredItem.empty()); // item
         equipment.scheduleSend(BedrockProtocol.class);
     }
@@ -1503,7 +1503,7 @@ public final class EntityMetadataRewriter {
     }
 
     private static void updatePotionItem(final UserConnection user, final Entity entity, final List<EntityData> javaEntityData) {
-        if (!entity.javaType().is(EntityTypes26_3.SPLASH_POTION) && !entity.javaType().is(EntityTypes26_3.LINGERING_POTION)) {
+        if (!entity.javaType().is(EntityTypes26_4.SPLASH_POTION) && !entity.javaType().is(EntityTypes26_4.LINGERING_POTION)) {
             return;
         }
         final ItemRewriter items = user.get(ItemRewriter.class);
@@ -1511,7 +1511,7 @@ public final class EntityMetadataRewriter {
             return;
         }
         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.ITEM_STACK),
-                VersionedTypes.V26_3.entityDataTypes().itemType, potionDisplayItem(entity, items::javaItemStack)));
+                VersionedTypes.V26_4.entityDataTypes().itemType, potionDisplayItem(entity, items::javaItemStack)));
     }
 
     static Item potionDisplayItem(final Entity entity, final Function<CompoundTag, Item> convert) {

@@ -29,8 +29,8 @@ import com.viaversion.viaversion.exception.CancelException;
 import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 
 import io.netty.buffer.ByteBuf;
@@ -62,7 +62,7 @@ import java.util.logging.Level;
 public class BedrockProtocol
         extends StatelessTransitionProtocol<
                 ClientboundBedrockPackets,
-                ClientboundPackets26_3,
+                ClientboundPackets26_4,
                 ServerboundBedrockPackets,
                 ServerboundPackets26_3> {
 
@@ -98,7 +98,7 @@ public class BedrockProtocol
     public BedrockProtocol() {
         super(
                 ClientboundBedrockPackets.class,
-                ClientboundPackets26_3.class,
+                ClientboundPackets26_4.class,
                 ServerboundBedrockPackets.class,
                 ServerboundPackets26_3.class);
     }
@@ -306,7 +306,7 @@ public class BedrockProtocol
          * }*/
         super.transform(direction, state, wrapper);
         /*if (direction == Direction.CLIENTBOUND) {
-         *     System.out.println("POST: direction = " + direction + ", state = " + state + ", packet=" + ClientboundPackets26_3.values()[wrapper.getId()] + ", wrapper = " + wrapper);
+         *     System.out.println("POST: direction = " + direction + ", state = " + state + ", packet=" + ClientboundPackets26_4.values()[wrapper.getId()] + ", wrapper = " + wrapper);
          * } else {
          *     System.out.println("POST: direction = " + direction + ", state = " + state + ", packet=" + ServerboundBedrockPackets.getPacket(wrapper.getId()) + ", wrapper = " + wrapper);
          * }*/
@@ -323,8 +323,8 @@ public class BedrockProtocol
         final PacketType disconnectPacketType =
             switch (user.getProtocolInfo().getServerState()) {
                 case LOGIN -> ClientboundLoginPackets.LOGIN_DISCONNECT;
-                case CONFIGURATION -> ClientboundConfigurationPackets26_3.DISCONNECT;
-                case PLAY -> ClientboundPackets26_3.DISCONNECT;
+                case CONFIGURATION -> ClientboundConfigurationPackets26_4.DISCONNECT;
+                case PLAY -> ClientboundPackets26_4.DISCONNECT;
                 default ->
                             throw new IllegalStateException(
                                     "Unexpected state: " + user.getProtocolInfo().getServerState());

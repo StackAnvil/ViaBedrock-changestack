@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -83,7 +83,7 @@ class ServerItemUseTransactionTest {
                     final PacketWrapper stop = mock(PacketWrapper.class);
                     try (var packets = mockStatic(PacketWrapper.class);
                          var contents = mockStatic(PacketFactory.class)) {
-                        packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(stop);
+                        packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(stop);
                         doAnswer(invocation -> {
                             assertEquals(7, inventory.getInventoryContainer().getSelectedHotbarItem().amount());
                             return null;

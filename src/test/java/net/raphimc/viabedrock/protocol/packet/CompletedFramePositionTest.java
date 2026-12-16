@@ -9,14 +9,14 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.platform.providers.ViaProviders;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
@@ -259,7 +259,7 @@ class CompletedFramePositionTest {
             assertEquals(1, fixture.predictions.clientFrame(1));
             fixture.player.setDimensionChangeInfo(null);
             final Entity boat = fixture.tracker.addEntity(new Entity(fixture.user, 2, 3,
-                    "minecraft:boat", 2, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT), false);
+                    "minecraft:boat", 2, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT), false);
             boat.setPosition(new Position3f(2F, 64F, 4F));
             boat.addPassenger(fixture.player.uniqueId());
             fixture.player.setMountEntityRuntimeId(boat.runtimeId());
@@ -487,7 +487,7 @@ class CompletedFramePositionTest {
     @Test
     void customMountReportsTheRotatedRiderAnchorInsteadOfWalkingOffTheSeat() throws Exception {
         try (Fixture fixture = new Fixture()) {
-            final Entity vehicle = new Entity(fixture.user, 2, 3, "lab:seat", 2, UUID.randomUUID(), EntityTypes26_3.PIG);
+            final Entity vehicle = new Entity(fixture.user, 2, 3, "lab:seat", 2, UUID.randomUUID(), EntityTypes26_4.PIG);
             fixture.tracker.addEntity(vehicle, false);
             vehicle.setPosition(new Position3f(4F, 100F, 8F));
             vehicle.setRotation(new Position3f(0F, 90F, 0F));
@@ -537,7 +537,7 @@ class CompletedFramePositionTest {
     @Test
     void completedVehicleMotionUsesVelocityInsteadOfDisplacementAndRetainsOnePlayerClock() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity boat = fixture.mount(EntityTypes26_4.OAK_BOAT);
             fixture.tick();
             final Position3f current = new Position3f(7F, 63F, -9F);
             final Position3f motion = new Position3f(-0.125F, 0.25F, 0.375F);
@@ -571,7 +571,7 @@ class CompletedFramePositionTest {
                 return false;
             });
             final Entity boat = new BoatEntity(fixture.user, 2, 3, "minecraft:boat", 2,
-                    UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+                    UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
             fixture.tracker.applyEntityLink(new EntityLink(boat.uniqueId(), fixture.player.uniqueId(),
                     ActorLinkType.Riding, false, false, 0F));
             fixture.tracker.addEntity(boat, false);
@@ -588,7 +588,7 @@ class CompletedFramePositionTest {
     @Test
     void foreignVehicleIdentityCannotReplaceFreshPendingPhysics() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity boat = fixture.mount(EntityTypes26_4.OAK_BOAT);
             final var context = fixture.vehicles.context();
             final var id = context.vehicle();
             final Position3f motion = new Position3f(-0.125F, 0.25F, 0.375F);
@@ -615,7 +615,7 @@ class CompletedFramePositionTest {
     @Test
     void vehiclePhysicsPairsSharedFramesAndValidatesVehicleCoordinatesIndependentlyOfTheRider() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity boat = fixture.mount(EntityTypes26_4.OAK_BOAT);
             final var context = fixture.vehicles.context();
             final Position3f motion = new Position3f(-0.125F, 0.25F, 0.375F);
             fixture.tick();
@@ -640,7 +640,7 @@ class CompletedFramePositionTest {
 
     @Test
     void preservesAuthoritativeVehicleVelocityIncludingZeroResets() throws Exception {
-        for (final EntityTypes26_3 type : new EntityTypes26_3[]{EntityTypes26_3.OAK_BOAT, EntityTypes26_3.HORSE}) {
+        for (final EntityTypes26_4 type : new EntityTypes26_4[]{EntityTypes26_4.OAK_BOAT, EntityTypes26_4.HORSE}) {
             try (Fixture fixture = new Fixture(true, true, true)) {
                 final Entity vehicle = fixture.mount(type);
                 fixture.tick();
@@ -648,15 +648,15 @@ class CompletedFramePositionTest {
                     fixture.corrections.clear();
                     final Position3f position = vehicle.position().add(1F, 0F, 0F);
                     final PacketWrapper corrected = fixture.correct(position, 1, velocity);
-                    assertEquals(ClientboundPackets26_3.MOVE_VEHICLE, corrected.getPacketType());
+                    assertEquals(ClientboundPackets26_4.MOVE_VEHICLE, corrected.getPacketType());
                     assertEquals(position, vehicle.position());
                     final var motions = fixture.corrections.stream()
-                            .filter(packet -> packet.getPacketType() == ClientboundPackets26_3.SET_ENTITY_MOTION).toList();
+                            .filter(packet -> packet.getPacketType() == ClientboundPackets26_4.SET_ENTITY_MOTION).toList();
                     assertEquals(1, motions.size());
                     final var bytes = Unpooled.buffer();
                     try {
                         motions.getFirst().writeToBuffer(bytes);
-                        assertEquals(ClientboundPackets26_3.SET_ENTITY_MOTION.getId(), Types.VAR_INT.readPrimitive(bytes));
+                        assertEquals(ClientboundPackets26_4.SET_ENTITY_MOTION.getId(), Types.VAR_INT.readPrimitive(bytes));
                         assertEquals(vehicle.javaId(), Types.VAR_INT.readPrimitive(bytes));
                         final var actual = Types.LOW_PRECISION_VECTOR.read(bytes);
                         assertEquals(velocity.x(), actual.x(), 0.001);
@@ -673,7 +673,7 @@ class CompletedFramePositionTest {
 
     @Test
     void negotiatedVehicleCorrectionQueuesExactKinematicsWithoutSnappingOrReplacingControl() throws Exception {
-        for (var type : List.of(EntityTypes26_3.OAK_BOAT, EntityTypes26_3.HORSE)) {
+        for (var type : List.of(EntityTypes26_4.OAK_BOAT, EntityTypes26_4.HORSE)) {
             try (Fixture fixture = new Fixture(true, true, true)) {
                 final Entity vehicle = fixture.mount(type);
                 fixture.channels.addChannels(List.of(PlayerCorrection.CHANNEL));
@@ -687,7 +687,7 @@ class CompletedFramePositionTest {
                 vehicle.setOnGround(true);
                 fixture.corrections.clear();
                 final var packet = fixture.correct(before.add(1F, 2F, -3F), 1, motion, rotation, 0.75F);
-                assertEquals(ClientboundPackets26_3.MOVE_VEHICLE, packet.getPacketType());
+                assertEquals(ClientboundPackets26_4.MOVE_VEHICLE, packet.getPacketType());
                 assertEquals(before, vehicle.position());
                 assertTrue(vehicle.isOnGround());
                 assertEquals(context, fixture.vehicles.context());
@@ -704,14 +704,14 @@ class CompletedFramePositionTest {
                 assertEquals(1, correction.timing().inputTick());
                 assertEquals(0, correction.timing().inputFrame());
                 assertEquals(vehicle.eyeOffset(), correction.originOffset());
-                assertEquals(type == EntityTypes26_3.OAK_BOAT ? 90F : 0F, correction.yawOffset());
+                assertEquals(type == EntityTypes26_4.OAK_BOAT ? 90F : 0F, correction.yawOffset());
             }
         }
     }
 
     @Test
     void expiredVehicleCorrectionCannotChangePositionGroundMotionOrMountIdentity() throws Exception {
-        for (var type : List.of(EntityTypes26_3.OAK_BOAT, EntityTypes26_3.HORSE)) {
+        for (var type : List.of(EntityTypes26_4.OAK_BOAT, EntityTypes26_4.HORSE)) {
             try (Fixture fixture = new Fixture(true, true, true)) {
                 fixture.predictions.configureHistory(2);
                 final Entity vehicle = fixture.mount(type);
@@ -735,7 +735,7 @@ class CompletedFramePositionTest {
     @Test
     void tinyAuthorityCorrectionInvalidatesMountEpochWithoutResettingEitherWatermarkOrPlayerHistory() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity boat = fixture.mount(EntityTypes26_4.OAK_BOAT);
             final Position3f motion = new Position3f(-0.125F, 0.25F, 0.375F);
             final var before = fixture.vehicles.context();
             fixture.accept(prediction(1, fixture.player.javaPosition()));
@@ -763,7 +763,7 @@ class CompletedFramePositionTest {
     @Test
     void mountAndModeTransitionsRejectOldEpochsAndSecondaryRiders() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity boat = fixture.mount(EntityTypes26_4.OAK_BOAT);
             final var old = fixture.vehicles.context();
             final Position3f motion = new Position3f(-0.125F, 0.25F, 0.375F);
             fixture.player.setMountEntityRuntimeId(-1);
@@ -796,7 +796,7 @@ class CompletedFramePositionTest {
     @Test
     void chunkLossAndReloadRequireFreshMountEpoch() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity boat = fixture.mount(EntityTypes26_3.HORSE);
+            final Entity boat = fixture.mount(EntityTypes26_4.HORSE);
             final var before = fixture.vehicles.context();
             final Position3f motion = new Position3f(-0.125F, 0.25F, 0.375F);
             fixture.accept(prediction(1, fixture.player.javaPosition()));
@@ -819,7 +819,7 @@ class CompletedFramePositionTest {
     @Test
     void playerV7WithoutVehicleCapabilityPreservesOrdinaryVehicleFallback() throws Exception {
         try (Fixture fixture = new Fixture()) {
-            final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity boat = fixture.mount(EntityTypes26_4.OAK_BOAT);
             fixture.tick();
             fixture.vehicleMove(new Position3f(7F, 63F, -9F));
             fixture.accept(prediction(1, fixture.player.javaPosition()));
@@ -832,7 +832,7 @@ class CompletedFramePositionTest {
     @Test
     void deathAndRevivalBetweenAdmissionAndEmissionCannotReusePendingMountPhysics() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity boat = fixture.mount(EntityTypes26_4.OAK_BOAT);
             final var before = fixture.vehicles.context();
             final Position3f motion = new Position3f(-0.125F, 0.25F, 0.375F);
             fixture.accept(prediction(1, fixture.player.javaPosition()));
@@ -851,10 +851,10 @@ class CompletedFramePositionTest {
     @Test
     void replacementWithReusedNumericIdsRequiresTheNewTrackedActorLifetime() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity original = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity original = fixture.mount(EntityTypes26_4.OAK_BOAT);
             final var before = fixture.vehicles.context();
             fixture.tracker.removeEntity(original);
-            final Entity replacement = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity replacement = fixture.mount(EntityTypes26_4.OAK_BOAT);
             final var after = fixture.vehicles.context();
             assertEquals(before.vehicle().uniqueId(), after.vehicle().uniqueId());
             assertEquals(before.vehicle().runtimeId(), after.vehicle().runtimeId());
@@ -872,7 +872,7 @@ class CompletedFramePositionTest {
     @Test
     void malformedTrailingPayloadCannotEraseValidPendingFrameAndExhaustedFrameClockCannotRebind() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity boat = fixture.mount(EntityTypes26_4.OAK_BOAT);
             final Position3f motion = new Position3f(-0.125F, 0.25F, 0.375F);
             final var frame = new VehiclePrediction(Long.MAX_VALUE, fixture.vehicles.context(), boat.javaPosition(), motion);
             fixture.accept(prediction(Long.MAX_VALUE, fixture.player.javaPosition()));
@@ -891,7 +891,7 @@ class CompletedFramePositionTest {
     void capabilityLossClearsPendingPhysicsAndConnectionReplacementRejectsPriorLifetime() throws Exception {
         final VehiclePrediction prior;
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity boat = fixture.mount(EntityTypes26_4.OAK_BOAT);
             final Position3f motion = new Position3f(-0.125F, 0.25F, 0.375F);
             prior = new VehiclePrediction(1, fixture.vehicles.context(), boat.javaPosition(), motion);
             fixture.accept(prediction(1, fixture.player.javaPosition()));
@@ -901,7 +901,7 @@ class CompletedFramePositionTest {
             assertNotEquals(motion, fixture.tick().velocity());
         }
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity boat = fixture.mount(EntityTypes26_3.OAK_BOAT);
+            final Entity boat = fixture.mount(EntityTypes26_4.OAK_BOAT);
             fixture.accept(prediction(1, fixture.player.javaPosition()));
             fixture.acceptVehicle(prior);
             assertNotEquals(prior.motion(), fixture.tick().velocity());
@@ -914,7 +914,7 @@ class CompletedFramePositionTest {
     @Test
     void horsePredictionRequiresBothNativeCapabilityFlagsAndPlayState() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true)) {
-            final Entity horse = fixture.mount(EntityTypes26_3.HORSE);
+            final Entity horse = fixture.mount(EntityTypes26_4.HORSE);
             assertTrue(fixture.vehicles.context().vehicle() != null);
             for (var flags : List.of(EnumSet.noneOf(ActorFlags.class), EnumSet.of(ActorFlags.TAMED), EnumSet.of(ActorFlags.SADDLED))) {
                 doReturn(flags).when(horse).entityFlags();
@@ -939,7 +939,7 @@ class CompletedFramePositionTest {
     @Test
     void joinedPlayCapabilityReregistrationRepublishesTheSameContextWithoutRenewingEpoch() throws Exception {
         try (Fixture fixture = new Fixture(true, true, true, false)) {
-            fixture.mount(EntityTypes26_3.OAK_BOAT);
+            fixture.mount(EntityTypes26_4.OAK_BOAT);
             fixture.vehicles.sendSnapshot();
             assertFalse(fixture.vehicles.enabled());
             assertNull(fixture.vehicles.context().vehicle());
@@ -1145,12 +1145,12 @@ class CompletedFramePositionTest {
             }
         }
 
-        private Entity mount(final EntityTypes26_3 type) {
-            final Entity created = type.isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE)
+        private Entity mount(final EntityTypes26_4 type) {
+            final Entity created = type.isOrHasParent(EntityTypes26_4.ABSTRACT_HORSE)
                     ? new AbstractHorseEntity(this.user, 2, 3, "minecraft:horse", 2, UUID.randomUUID(), type)
                     : new BoatEntity(this.user, 2, 3, "minecraft:boat", 2, UUID.randomUUID(), type);
             final Entity vehicle;
-            if (type.isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE)) {
+            if (type.isOrHasParent(EntityTypes26_4.ABSTRACT_HORSE)) {
                 vehicle = spy(created);
                 doReturn(EnumSet.of(ActorFlags.TAMED, ActorFlags.SADDLED)).when(vehicle).entityFlags();
             } else {

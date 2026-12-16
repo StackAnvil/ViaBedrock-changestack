@@ -36,7 +36,7 @@ public record NativeCookingMessage(int context, int menuId, long sequence, long 
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int HEADER_RESERVE = 64;
     public static final int MAX_RECIPE_ITEMS = 4096;
-    public static final Type<NativeCookingMessage> TYPE = codec(() -> VersionedTypes.V26_3.item);
+    public static final Type<NativeCookingMessage> TYPE = codec(() -> VersionedTypes.V26_4.item);
 
     static Type<NativeCookingMessage> codec(final Supplier<Type<Item>> itemType) {
         return new Type<>(NativeCookingMessage.class) {

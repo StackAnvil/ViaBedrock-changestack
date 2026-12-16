@@ -28,7 +28,7 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.input.NumberRangeInput;
 import com.viaversion.viaversion.libs.mcstructs.dialog.input.SingleOptionInput;
 import com.viaversion.viaversion.libs.mcstructs.dialog.input.TextInput;
 import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -301,7 +301,7 @@ public final class DataDrivenUiPackets {
         if (screen.nativeFrontend()) {
             sendNative(user, new DataDrivenScreenMessage(screen.sequence(), screen.acknowledged(), null));
         } else {
-            PacketWrapper.create(ClientboundPackets26_3.CLEAR_DIALOG, user).send(BedrockProtocol.class);
+            PacketWrapper.create(ClientboundPackets26_4.CLEAR_DIALOG, user).send(BedrockProtocol.class);
         }
         sendClosed(user, screen.formId(), reason);
     }
@@ -340,14 +340,14 @@ public final class DataDrivenUiPackets {
             return;
         }
         final Dialog dialog = dialog(user, screen.responseIdentifier(), form, resources.getTexts().get("gui.close"));
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.SHOW_DIALOG, user);
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.SHOW_DIALOG, user);
         packet.write(Types.TRUSTED_COMPOUND_TAG_HOLDER, Holder.of((CompoundTag) DialogSerializer.V1_21_6.getDirectCodec()
                 .serialize(NbtConverter_v1_21_5.INSTANCE, dialog).get()));
         packet.send(BedrockProtocol.class);
     }
 
     private static void sendNative(final UserConnection user, final DataDrivenScreenMessage message) {
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, DataDrivenScreenMessage.CHANNEL);
         packet.write(DataDrivenScreenMessage.TYPE, message);
         packet.send(BedrockProtocol.class);

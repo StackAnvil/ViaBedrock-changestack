@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeSkinFragment;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -92,7 +92,7 @@ public final class NativeSkinStorage extends StoredObject {
 
     public void flush() {
         this.flush(update -> NativeSkinFragment.split(update.player(), update.localPlayer(), update.data(), fragment -> {
-            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
             packet.write(Types.STRING, NativeSkinFragment.CHANNEL);
             packet.write(NativeSkinFragment.TYPE, fragment);
             packet.send(BedrockProtocol.class);

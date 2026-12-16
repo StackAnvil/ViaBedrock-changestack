@@ -9,7 +9,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -36,7 +36,7 @@ class ItemCooldownPacketTest {
             new TestProtocol().translate(packet);
             packet.writeToBuffer(output);
 
-            assertEquals(ClientboundPackets26_3.COOLDOWN.getId(), Types.VAR_INT.read(output));
+            assertEquals(ClientboundPackets26_4.COOLDOWN.getId(), Types.VAR_INT.read(output));
             assertEquals(new ItemCooldown(category, 2.75F).javaComponent().cooldownGroup(), Types.STRING.read(output));
             assertEquals(Math.max(0, ticks), Types.VAR_INT.read(output));
             assertEquals(0, input.readableBytes());

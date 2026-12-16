@@ -24,15 +24,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class VanillaBlockStatesTest {
 
     @Test
-    void omittedNetworkDefinitionsKeepLifeboatAirAndTerrainIdsAlignedWithNative() throws Exception {
+    void omittedNetworkDefinitionsUseTheProtocol2259Palette() throws Exception {
         final var canonical = canonical();
         final var selected = VanillaBlockStates.forServer(canonical, new BlockProperties[0], conditionalRegistrations());
         final var runtime = new RuntimeBlockPalette(selected, false);
-        assertEquals(22543, selected.size());
-        assertEquals("minecraft:air", runtime.state(17713).namespacedIdentifier());
+        assertEquals(22591, selected.size());
+        assertEquals("minecraft:air", runtime.state(17761).namespacedIdentifier());
         assertEquals("minecraft:stone", runtime.state(3219).namespacedIdentifier());
         assertEquals(-1, runtime.identifier(BlockState.fromString("minecraft:red_shrub")));
-        assertEquals(23960, canonical.size());
+        assertEquals(25047, canonical.size());
     }
 
     @Test
@@ -50,11 +50,11 @@ class VanillaBlockStatesTest {
         final var selected = VanillaBlockStates.forServer(canonical, definitions, conditionalRegistrations());
         final var sequential = new RuntimeBlockPalette(selected, false);
         assertEquals(canonical, selected);
-        assertEquals("minecraft:air", sequential.state(18894).namespacedIdentifier());
-        assertEquals("minecraft:stone", sequential.state(3317).namespacedIdentifier());
+        assertEquals("minecraft:air", sequential.state(19888).namespacedIdentifier());
+        assertEquals("minecraft:stone", sequential.state(3524).namespacedIdentifier());
         final var hashed = new RuntimeBlockPalette(selected, true);
         final var filteredHashed = new RuntimeBlockPalette(VanillaBlockStates.forServer(canonical, new BlockProperties[0], conditionalRegistrations()), true);
-        final var air = sequential.state(18894);
+        final var air = sequential.state(19888);
         assertEquals(hashed.registeredIdentifier(air), filteredHashed.registeredIdentifier(air));
         assertSame(air, filteredHashed.state(filteredHashed.registeredIdentifier(air)));
     }
@@ -64,7 +64,7 @@ class VanillaBlockStatesTest {
         final var selected = VanillaBlockStates.forServer(canonical(), new BlockProperties[]{
             new BlockProperties("minecraft:red_shrub", new CompoundTag())
         }, conditionalRegistrations());
-        assertEquals("minecraft:air", new RuntimeBlockPalette(selected, false).state(17713).namespacedIdentifier());
+        assertEquals("minecraft:air", new RuntimeBlockPalette(selected, false).state(17761).namespacedIdentifier());
     }
 
     private static Set<String> conditionalRegistrations() throws Exception {

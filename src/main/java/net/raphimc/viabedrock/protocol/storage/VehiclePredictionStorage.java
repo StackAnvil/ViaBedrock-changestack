@@ -7,11 +7,11 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
@@ -83,7 +83,7 @@ public final class VehiclePredictionStorage extends StoredObject {
                     this.vehicle.javaId(), this.vehicle.javaUuid(), snapshot.lifetime(), this.vehicle.runtimeId(), this.vehicle.uniqueId()));
         }
         if (this.enabled() && !this.context.equals(this.published)) {
-            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
             packet.write(Types.STRING, VehiclePredictionContext.CHANNEL);
             packet.write(VehiclePredictionContext.TYPE, this.context);
             packet.send(BedrockProtocol.class);
@@ -106,7 +106,7 @@ public final class VehiclePredictionStorage extends StoredObject {
         final Entity candidate = tracker.getEntityByRid(player.mountEntityRuntimeId());
         if (candidate == null || candidate.position() == null || tracker.getEntityByUid(candidate.uniqueId()) != candidate || candidate.mountEntityRuntimeId() != -1
                 || candidate.passengers().isEmpty() || candidate.passengers().getFirst() != player.uniqueId()
-                || !(candidate.javaType().isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)
+                || !(candidate.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_BOAT)
                 || candidate instanceof AbstractHorseEntity horse && horse.isClientPredicted())) {
             return null;
         }

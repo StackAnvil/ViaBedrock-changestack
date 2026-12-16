@@ -23,7 +23,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.LocatorBarWaypoint;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -165,7 +165,7 @@ public final class PlayerWaypointTracker extends StoredObject {
 
         @Override
         public void waypoint(final int operation, final UUID uuid, final BlockPosition position) {
-            final PacketWrapper waypoint = PacketWrapper.create(ClientboundPackets26_3.TRACKED_WAYPOINT, this.user);
+            final PacketWrapper waypoint = PacketWrapper.create(ClientboundPackets26_4.TRACKED_WAYPOINT, this.user);
             writeWaypoint(waypoint, operation, uuid, position);
             waypoint.send(BedrockProtocol.class);
         }
@@ -176,7 +176,7 @@ public final class PlayerWaypointTracker extends StoredObject {
                     || !this.user.get(ChannelStorage.class).hasChannel(LocatorBarSnapshot.CHANNEL)) {
                 return;
             }
-            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
             packet.write(Types.STRING, LocatorBarSnapshot.CHANNEL);
             packet.write(LocatorBarSnapshot.TYPE, snapshot);
             packet.send(BedrockProtocol.class);

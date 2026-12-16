@@ -9,7 +9,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
@@ -41,7 +41,7 @@ class SwimSoundPacketsTest {
         final var protocol = mock(BedrockProtocol.class);
         WorldEffectPackets.register(protocol);
         final var handler = ArgumentCaptor.forClass(PacketHandler.class);
-        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.LEVEL_SOUND_EVENT), eq(ClientboundPackets26_3.SOUND), handler.capture());
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.LEVEL_SOUND_EVENT), eq(ClientboundPackets26_4.SOUND), handler.capture());
         final var user = mock(UserConnection.class);
         when(user.get(BlockInteractionSoundTracker.class)).thenReturn(new BlockInteractionSoundTracker());
         when(user.get(EntityTracker.class)).thenReturn(mock(EntityTracker.class));

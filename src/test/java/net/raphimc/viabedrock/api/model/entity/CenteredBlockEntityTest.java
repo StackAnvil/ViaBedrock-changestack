@@ -10,7 +10,7 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import org.junit.jupiter.api.Test;
@@ -24,10 +24,10 @@ class CenteredBlockEntityTest {
     void fallingBlocksAndPrimedTntStandOnTheBlockBelowThem() {
         final EntityTracker tracker = new EntityTracker(mock(UserConnection.class));
         // BDS 1.26.66.1 sends TNT summoned at feet y -60 at y -59.51, and Hive's hiding disguise at block y 65 at 65.5.
-        final Entity tnt = tracker.addEntity(1, 1, "minecraft:tnt", EntityTypes26_3.TNT);
+        final Entity tnt = tracker.addEntity(1, 1, "minecraft:tnt", EntityTypes26_4.TNT);
         tnt.setPosition(new Position3f(-2.5F, -59.51F, .5F));
         assertEquals(-60F, tnt.javaPosition().y(), 1E-4F);
-        final Entity disguise = tracker.addEntity(2, 2, "minecraft:falling_block", EntityTypes26_3.FALLING_BLOCK);
+        final Entity disguise = tracker.addEntity(2, 2, "minecraft:falling_block", EntityTypes26_4.FALLING_BLOCK);
         disguise.setPosition(new Position3f(44.5F, 65.5F, -41.5F));
         assertEquals(65.01F, disguise.javaPosition().y(), 1E-4F);
 
@@ -38,7 +38,7 @@ class CenteredBlockEntityTest {
     @Test
     void otherActorsKeepTheirBedrockPosition() {
         final EntityTracker tracker = new EntityTracker(mock(UserConnection.class));
-        final Entity cow = tracker.addEntity(3, 3, "minecraft:cow", EntityTypes26_3.COW);
+        final Entity cow = tracker.addEntity(3, 3, "minecraft:cow", EntityTypes26_4.COW);
         cow.setPosition(new Position3f(6.49F, -60F, 34.49F));
         assertEquals(new Position3f(6.49F, -60F, 34.49F), cow.javaPosition());
     }

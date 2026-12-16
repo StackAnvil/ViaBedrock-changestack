@@ -20,7 +20,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.MapDecorationsMessage;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.util.map.JavaMapPaletteUtil;
@@ -41,7 +41,7 @@ public final class MapPackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
-        protocol.registerClientbound(ClientboundBedrockPackets.MAP_ITEM_DATA, ClientboundPackets26_3.MAP_ITEM_DATA, wrapper -> {
+        protocol.registerClientbound(ClientboundBedrockPackets.MAP_ITEM_DATA, ClientboundPackets26_4.MAP_ITEM_DATA, wrapper -> {
             final long bedrockId = wrapper.read(BedrockTypes.VAR_LONG);
             final byte dimension = wrapper.read(Types.BYTE); // dimension
             final boolean locked = wrapper.read(Types.BOOLEAN);
@@ -131,7 +131,7 @@ public final class MapPackets {
             final MapTracker maps = wrapper.user().get(MapTracker.class);
             final MapTracker.MapData mapData = maps.updateData(bedrockId, dimension, locked, origin, scale, creationMapIds);
             if (nativeIcons && hasDecorations) {
-                final PacketWrapper icons = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                final PacketWrapper icons = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                 icons.write(Types.STRING, MapDecorationsMessage.CHANNEL);
                 icons.write(MapDecorationsMessage.TYPE, new MapDecorationsMessage(maps.javaId(bedrockId), nativeDecorations));
                 icons.send(BedrockProtocol.class);

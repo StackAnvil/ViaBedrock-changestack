@@ -26,7 +26,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonObject;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.Pair;
 import java.util.ArrayList;
 import java.util.List;
@@ -123,7 +123,7 @@ public final class HudPackets {
         final var rows = sidebar == null ? List.<ScoreboardUi.Row>of() : sidebar.sidebarRows();
         final var scene = sidebar == null || rows.size() > ServerFormUi.MAX_BUTTONS ? null : new ScoreboardUi(tracker.sidebarTitle(), rows)
                 .resolve(user.get(ResourcePackStorage.class).getJsonUiProgram());
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, NativeHudInputs.CHANNEL);
         packet.write(NativeHudInputs.TYPE, scene == null ? NativeHudInputs.clear(context, NativeHudInputs.Kind.SCOREBOARD)
                 : new NativeHudInputs(context, NativeHudInputs.Kind.SCOREBOARD, NativeHudInputs.scoreboard(tracker.sidebarTitle(), rows).toString(),
@@ -152,7 +152,7 @@ public final class HudPackets {
         if (bossBars != null && !bossBars.retainRoot(scene) && onlyChanged) {
             return;
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, NativeHudInputs.CHANNEL);
         packet.write(NativeHudInputs.TYPE, root == null ? NativeHudInputs.clear(context, NativeHudInputs.Kind.ROOT)
                 : new NativeHudInputs(context, NativeHudInputs.Kind.ROOT, inputs.toString(), true, NativeHudMessage.ANIMATION_LIFETIME));
@@ -248,7 +248,7 @@ public final class HudPackets {
                 tints.add(new NativeBossBarTints.Bar(entity.javaUuid(), nativeBossBarTint(bar.color())));
             }
         }
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, NativeBossBarTints.CHANNEL);
         packet.write(NativeBossBarTints.TYPE, new NativeBossBarTints(tints));
         packet.send(BedrockProtocol.class);
@@ -273,7 +273,7 @@ public final class HudPackets {
 
     private static void sendJavaBossEvent(final UserConnection user, final Entity entity, final BossEventOperationType operation,
                                           final NativeHudBossBars.Bar bar) {
-        final PacketWrapper bossEvent = PacketWrapper.create(ClientboundPackets26_3.BOSS_EVENT, user);
+        final PacketWrapper bossEvent = PacketWrapper.create(ClientboundPackets26_4.BOSS_EVENT, user);
         bossEvent.write(Types.UUID, entity.javaUuid()); // uuid
         bossEvent.write(Types.VAR_INT, operation.ordinal()); // operation
         switch (operation) {
@@ -336,7 +336,7 @@ public final class HudPackets {
                 .resolve(resources.getJsonUiProgram()).scene().isEmpty()) {
             return;
         }
-        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         payload.write(Types.STRING, NativeHudInputs.CHANNEL);
         payload.write(NativeHudInputs.TYPE, new NativeHudInputs(context, NativeHudInputs.Kind.TOAST, inputs.toString(), !step.update(), step.ticks()));
         payload.send(BedrockProtocol.class);
@@ -345,7 +345,7 @@ public final class HudPackets {
             final Position3f position = player.position();
             final PacketWrapper packet = PacketWrapper.create(ClientboundBedrockPackets.PLAY_SOUND, user);
             packet.write(PlaySound.TYPE, new PlaySound(sound, new BlockPosition((int) (position.x() * 8),
-                    (int) (position.y() * 8), (int) (position.z() * 8)), 1F, 1F, 0, true, null, null));
+                    (int) (position.y() * 8), (int) (position.z() * 8)), 1F, 1F, 0, true, null, null, null, null));
             packet.send(BedrockProtocol.class, false);
         }
     }
@@ -424,7 +424,7 @@ public final class HudPackets {
 
             uuidsToRemoveSafe.addAll(uuidsToRemove); // TODO: This might be a little jank
             if (!uuidsToRemoveSafe.isEmpty()) {
-                final PacketWrapper infoRemovePacket = PacketWrapper.create(ClientboundPackets26_3.PLAYER_INFO_REMOVE, wrapper.user());
+                final PacketWrapper infoRemovePacket = PacketWrapper.create(ClientboundPackets26_4.PLAYER_INFO_REMOVE, wrapper.user());
                 infoRemovePacket.write(Types.UUID_ARRAY, uuidsToRemoveSafe.toArray(new UUID[0])); // uuids
                 infoRemovePacket.send(BedrockProtocol.class);
 
@@ -447,7 +447,7 @@ public final class HudPackets {
             }
 
             if (!profiles.isEmpty()) {
-                final PacketWrapper infoAddPacket = PacketWrapper.create(ClientboundPackets26_3.PLAYER_INFO_UPDATE, wrapper.user());
+                final PacketWrapper infoAddPacket = PacketWrapper.create(ClientboundPackets26_4.PLAYER_INFO_UPDATE, wrapper.user());
                 infoAddPacket.write(Types.PROFILE_ACTIONS_ENUM1_21_4, BitSets.create(8, PlayerInfoUpdateAction.ADD_PLAYER, PlayerInfoUpdateAction.UPDATE_GAME_MODE, PlayerInfoUpdateAction.UPDATE_LISTED, PlayerInfoUpdateAction.UPDATE_DISPLAY_NAME)); // actions
                 infoAddPacket.write(Types.VAR_INT, profiles.size()); // length
                 for (GameProfile profile : profiles) {
@@ -510,7 +510,7 @@ public final class HudPackets {
                         sendNativeRoot(wrapper.user(), true);
                     }
                     if (hud != null) {
-                        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                         payload.write(Types.STRING, NativeHudInputs.CHANNEL);
                         payload.write(NativeHudInputs.TYPE, hud);
                         payload.send(BedrockProtocol.class);
@@ -523,23 +523,23 @@ public final class HudPackets {
 
                 switch (type) {
                     case Clear, Reset -> {
-                        wrapper.setPacketType(ClientboundPackets26_3.CLEAR_TITLES);
+                        wrapper.setPacketType(ClientboundPackets26_4.CLEAR_TITLES);
                         wrapper.write(Types.BOOLEAN, type == SetTitlePacket_TitleType.Reset); // reset
                     }
                     case Title, TitleTextObject -> {
-                        wrapper.setPacketType(ClientboundPackets26_3.SET_TITLE_TEXT);
+                        wrapper.setPacketType(ClientboundPackets26_4.SET_TITLE_TEXT);
                         wrapper.write(Types.TAG, TextUtil.stringToNbt(text)); // text
                     }
                     case Subtitle, SubtitleTextObject -> {
-                        wrapper.setPacketType(ClientboundPackets26_3.SET_SUBTITLE_TEXT);
+                        wrapper.setPacketType(ClientboundPackets26_4.SET_SUBTITLE_TEXT);
                         wrapper.write(Types.TAG, TextUtil.stringToNbt(text)); // text
                     }
                     case Actionbar, ActionbarTextObject -> {
-                        wrapper.setPacketType(ClientboundPackets26_3.SET_ACTION_BAR_TEXT);
+                        wrapper.setPacketType(ClientboundPackets26_4.SET_ACTION_BAR_TEXT);
                         wrapper.write(Types.TAG, TextUtil.stringToNbt(text)); // text
                     }
                     case Times -> {
-                        wrapper.setPacketType(ClientboundPackets26_3.SET_TITLES_ANIMATION);
+                        wrapper.setPacketType(ClientboundPackets26_4.SET_TITLES_ANIMATION);
                         wrapper.write(Types.INT, fadeInTicks); // fade in ticks
                         wrapper.write(Types.INT, stayTicks); // stay ticks
                         wrapper.write(Types.INT, fadeOutTicks); // fade out ticks
@@ -551,7 +551,7 @@ public final class HudPackets {
                 wrapper.cancel();
             }
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.SET_DISPLAY_OBJECTIVE, ClientboundPackets26_3.SET_DISPLAY_OBJECTIVE, wrapper -> {
+        protocol.registerClientbound(ClientboundBedrockPackets.SET_DISPLAY_OBJECTIVE, ClientboundPackets26_4.SET_DISPLAY_OBJECTIVE, wrapper -> {
             final ScoreboardTracker scoreboardTracker = wrapper.user().get(ScoreboardTracker.class);
 
             final String displaySlot = wrapper.read(BedrockTypes.STRING); // display slot
@@ -592,7 +592,7 @@ public final class HudPackets {
             final Tag title = displaySlot.equals("sidebar")
                     ? resourcePacks.getScoreboardUi().titleComponent(displayName, translatedTitle)
                     : TextUtil.stringToNbt(translatedTitle);
-            final PacketWrapper scoreboardObjective = PacketWrapper.create(ClientboundPackets26_3.SET_OBJECTIVE, wrapper.user());
+            final PacketWrapper scoreboardObjective = PacketWrapper.create(ClientboundPackets26_4.SET_OBJECTIVE, wrapper.user());
             final boolean hideNumbers = displaySlot.equals("sidebar") && !resourcePacks.getScoreboardUi().showsNumbers();
             scoreboardTracker.getObjective(objectiveName).setNumbersShown(wrapper.user(), !hideNumbers);
             writeObjectivePresentation(scoreboardObjective, objectiveName,
@@ -712,7 +712,7 @@ public final class HudPackets {
             }
             sidebarChanged(wrapper.user());
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_OBJECTIVE, ClientboundPackets26_3.SET_OBJECTIVE, new PacketHandlers() {
+        protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_OBJECTIVE, ClientboundPackets26_4.SET_OBJECTIVE, new PacketHandlers() {
             @Override
             protected void register() {
                 map(BedrockTypes.STRING, Types.STRING); // objective name

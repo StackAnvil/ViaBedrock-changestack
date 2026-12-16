@@ -24,6 +24,7 @@ class DataDrivenScreenUiTest {
         values.apply(new DataStoreAction.Change("minecraft", "custom_form_data_7", 1, Map.of(
                 "title", "Settings",
                 "style_id", "modalForm",
+                "top_close_button_visible", true,
                 "closeButton", Map.of("visible", false, "onClick", 0D),
                 "layout", List.of(
                         Map.of("visible", true, "slider_visible", true, "label", "Volume", "value", 3D,

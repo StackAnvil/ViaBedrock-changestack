@@ -5,7 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class CreeperSwellMetadataTest extends MobMetadataFixture {
 
     CreeperSwellMetadataTest() {
-        super(EntityTypes26_3.CREEPER, List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY,
+        super(EntityTypes26_4.CREEPER, List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY,
                 EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.MOB_FLAGS, EntityDataFields.SWELL_DIR,
                 EntityDataFields.IS_POWERED, EntityDataFields.IS_IGNITED));
     }

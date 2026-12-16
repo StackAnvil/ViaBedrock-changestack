@@ -8,7 +8,7 @@ package net.raphimc.viabedrock.protocol.provider;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import java.util.UUID;
 import java.util.List;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -50,7 +50,7 @@ class EmoteProviderTest {
                 when(session.isEmoteChatMuted()).thenReturn(muted);
                 for (final int flags : new int[]{0, 1, 128, 255}) {
                     final var packet = mock(PacketWrapper.class);
-                    packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(packet);
+                    packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(packet);
                     provider.play(user, player, emote, 20, flags);
                     verify(packet).write(Types.UUID, player);
                     verify(packet).write(Types.UUID, emote);
@@ -145,7 +145,7 @@ class EmoteProviderTest {
         when(user.get(PlayerListStorage.class)).thenReturn(players);
         try (var packets = mockStatic(PacketWrapper.class)) {
             final var packet = mock(PacketWrapper.class);
-            packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(packet);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(packet);
             channels.addChannels(List.of(EmoteProvider.CHANNEL, EmoteAction.Policy.CHANNEL));
             EmoteProvider.refreshActionCapability(user);
             verify(packet).write(Types.STRING, "minecraft:register");

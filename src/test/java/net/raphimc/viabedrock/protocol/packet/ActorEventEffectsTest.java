@@ -5,7 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
@@ -21,15 +21,15 @@ class ActorEventEffectsTest {
     @Test
     void fleeingSquidsUseTheirOwnInkAndSquirtSound() {
         assertEquals(new EntityPackets.SquidInk("minecraft:squid_ink", "squid.ink_squirt", 20),
-                EntityPackets.squidInk(EntityTypes26_3.SQUID, false));
+                EntityPackets.squidInk(EntityTypes26_4.SQUID, false));
         assertEquals(new EntityPackets.SquidInk("minecraft:glow_squid_ink", "glow_squid.ink_squirt", 13),
-                EntityPackets.squidInk(EntityTypes26_3.GLOW_SQUID, true));
+                EntityPackets.squidInk(EntityTypes26_4.GLOW_SQUID, true));
     }
 
     @Test
     void fleeingEventIsIgnoredForOtherActors() {
         // Only the native Squid and GlowSquid classes override the fleeing event.
-        assertNull(EntityPackets.squidInk(EntityTypes26_3.COD, false));
+        assertNull(EntityPackets.squidInk(EntityTypes26_4.COD, false));
     }
 
     @Test

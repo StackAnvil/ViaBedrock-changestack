@@ -18,7 +18,7 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
@@ -35,10 +35,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class AbstractHorseEntity extends MobEntity {
 
-    private static final Set<EntityTypes26_3> HORSE_FLAG_TYPES = EnumSet.of(EntityTypes26_3.HORSE, EntityTypes26_3.DONKEY,
-            EntityTypes26_3.MULE, EntityTypes26_3.SKELETON_HORSE, EntityTypes26_3.ZOMBIE_HORSE);
+    private static final Set<EntityTypes26_4> HORSE_FLAG_TYPES = EnumSet.of(EntityTypes26_4.HORSE, EntityTypes26_4.DONKEY,
+            EntityTypes26_4.MULE, EntityTypes26_4.SKELETON_HORSE, EntityTypes26_4.ZOMBIE_HORSE);
 
-    public AbstractHorseEntity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_3 javaType) {
+    public AbstractHorseEntity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_4 javaType) {
         super(user, uniqueId, runtimeId, type, javaId, javaUuid, javaType);
     }
 

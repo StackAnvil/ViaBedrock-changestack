@@ -8,7 +8,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.model.PlaySound;
@@ -25,13 +25,13 @@ class PlaySoundPacketsTest {
             new BlockPosition(-33, 567, -18),
             new BlockPosition(Integer.MIN_VALUE, -1, Integer.MAX_VALUE)
         }) {
-            final PlaySound sound = new PlaySound("", position, 0.5F, 1.3F, -1, false, null, null);
-            final var wrapper = new PacketWrapperImpl(ClientboundPackets26_3.SOUND, null, null);
+            final PlaySound sound = new PlaySound("", position, 0.5F, 1.3F, -1, false, null, null, null, null);
+            final var wrapper = new PacketWrapperImpl(ClientboundPackets26_4.SOUND, null, null);
             WorldEffectPackets.writePlaySound(wrapper, sound, 42, 3, 17);
             final ByteBuf buffer = Unpooled.buffer();
             try {
                 wrapper.writeToBuffer(buffer);
-                assertEquals(ClientboundPackets26_3.SOUND.getId(), Types.VAR_INT.readPrimitive(buffer));
+                assertEquals(ClientboundPackets26_4.SOUND.getId(), Types.VAR_INT.readPrimitive(buffer));
                 assertEquals(42, Types.SOUND_EVENT.read(buffer).id());
                 assertEquals(3, Types.VAR_INT.readPrimitive(buffer));
                 assertEquals(position.x(), buffer.readInt());
@@ -68,8 +68,10 @@ class PlaySoundPacketsTest {
                         if (offset != null) {
                             buffer.writeFloatLE(offset);
                         }
+                        buffer.writeBoolean(true).writeFloatLE(0.25F);
+                        buffer.writeBoolean(true).writeLongLE(7L);
                         buffer.writeInt(0x12345678);
-                        final PlaySound expected = new PlaySound("", position, 0.5F, 1, loops, true, handle, offset);
+                        final PlaySound expected = new PlaySound("", position, 0.5F, 1, loops, true, handle, offset, 0.25F, 7L);
                         assertEquals(expected, PlaySound.TYPE.read(buffer));
                         assertEquals(0x12345678, buffer.readInt());
                         assertEquals(0, buffer.readableBytes());

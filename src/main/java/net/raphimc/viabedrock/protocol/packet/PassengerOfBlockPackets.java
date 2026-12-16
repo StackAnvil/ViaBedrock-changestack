@@ -18,7 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -42,7 +42,7 @@ public final class PassengerOfBlockPackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
-        protocol.registerClientbound(ClientboundBedrockPackets.SET_PASSENGER_OF_BLOCK, ClientboundPackets26_3.ENTITY_POSITION_SYNC, wrapper -> {
+        protocol.registerClientbound(ClientboundBedrockPackets.SET_PASSENGER_OF_BLOCK, ClientboundPackets26_4.ENTITY_POSITION_SYNC, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final long passengerUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // passenger
             final PassengerOfBlocks seat = wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS); // passenger of block data
@@ -55,7 +55,7 @@ public final class PassengerOfBlockPackets {
             seat(entity, seat);
 
             if (entity == entityTracker.getClientPlayer()) {
-                wrapper.setPacketType(ClientboundPackets26_3.PLAYER_POSITION);
+                wrapper.setPacketType(ClientboundPackets26_4.PLAYER_POSITION);
                 entityTracker.getClientPlayer().writePlayerPositionPacketToClient(wrapper, Relative.NONE, true);
                 return;
             }
@@ -69,8 +69,10 @@ public final class PassengerOfBlockPackets {
             wrapper.write(Types.DOUBLE, (double) position.y()); // y
             wrapper.write(Types.DOUBLE, (double) position.z()); // z
             wrapper.write(Types.VAR_INT, INTERPOLATION_STEP_TICKS);
+            wrapper.write(Types.BOOLEAN, false); // start immediately
             wrapper.write(Types.FLOAT, entity.javaRotation().y()); // yaw
             wrapper.write(Types.FLOAT, entity.javaRotation().x()); // pitch
+            wrapper.write(Types.FLOAT, entity.javaRotation().z()); // head yaw
             wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
             PacketFactory.sendJavaRotateHead(wrapper.user(), entity);
             PacketFactory.sendJavaEntityMotion(wrapper.user(), entity, Position3f.ZERO);

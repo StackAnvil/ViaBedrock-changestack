@@ -7,12 +7,12 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.common.collect.HashBiMap;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -41,7 +41,7 @@ class MobEffectPacketTest {
             assertTrue(fixture.receive(3, 38).isCancelled());
             assertSame(speed, fixture.entity.effects().get("minecraft:speed"));
             final var removed = fixture.receive(3, 1);
-            assertEquals(ClientboundPackets26_3.REMOVE_MOB_EFFECT, removed.getPacketType());
+            assertEquals(ClientboundPackets26_4.REMOVE_MOB_EFFECT, removed.getPacketType());
             assertEquals(3, removed.get(Types.VAR_INT, 0));
             assertEquals(1, removed.get(Types.VAR_INT, 1));
             assertTrue(fixture.entity.effects().isEmpty());
@@ -61,7 +61,7 @@ class MobEffectPacketTest {
     private static final class Fixture implements AutoCloseable {
         private final Map<Field, Object> original = new LinkedHashMap<>();
         private final UserConnection user = mock(UserConnection.class);
-        private final LivingEntity entity = new LivingEntity(this.user, 1, 2, "minecraft:player", 3, null, EntityTypes26_3.PLAYER);
+        private final LivingEntity entity = new LivingEntity(this.user, 1, 2, "minecraft:player", 3, null, EntityTypes26_4.PLAYER);
         private final PacketHandler handler;
 
         private Fixture() throws Exception {
@@ -75,7 +75,7 @@ class MobEffectPacketTest {
             EntityPackets.register(protocol);
             final var handler = ArgumentCaptor.forClass(PacketHandler.class);
             verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.MOB_EFFECT),
-                    eq(ClientboundPackets26_3.UPDATE_MOB_EFFECT), handler.capture());
+                    eq(ClientboundPackets26_4.UPDATE_MOB_EFFECT), handler.capture());
             this.handler = handler.getValue();
         }
 

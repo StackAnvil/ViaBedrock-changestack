@@ -13,7 +13,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
@@ -37,12 +37,12 @@ class ClientPlayerTeleportTest {
         waiting.setAccessible(true);
         // The chunk boundary guard has requested a local correction.
         waiting.setBoolean(player, true);
-        final PacketWrapper prediction = new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_POSITION, null, null);
+        final PacketWrapper prediction = new PacketWrapperImpl(ClientboundPackets26_4.PLAYER_POSITION, null, null);
         player.writePlayerPositionPacketToClient(prediction, Relative.ROTATION, true);
         final int oldCorrection = prediction.get(Types.VAR_INT, 0);
 
         // An authoritative teleport replaces that correction before its acknowledgement arrives.
-        final PacketWrapper teleport = new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_POSITION, null, null);
+        final PacketWrapper teleport = new PacketWrapperImpl(ClientboundPackets26_4.PLAYER_POSITION, null, null);
         player.writePlayerPositionPacketToClient(teleport, Relative.NONE, false);
         final int currentTeleport = teleport.get(Types.VAR_INT, 0);
         player.confirmTeleport(oldCorrection);
@@ -68,7 +68,7 @@ class ClientPlayerTeleportTest {
         final var waiting = ClientPlayerEntity.class.getDeclaredField("waitingForPositionSync");
         waiting.setAccessible(true);
         waiting.setBoolean(player, true);
-        final PacketWrapper correction = new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_POSITION, null, null);
+        final PacketWrapper correction = new PacketWrapperImpl(ClientboundPackets26_4.PLAYER_POSITION, null, null);
         player.writePlayerPositionPacketToClient(correction, Relative.ROTATION, true);
         final int id = correction.get(Types.VAR_INT, 0);
         assertTrue(id < 0);
@@ -93,11 +93,11 @@ class ClientPlayerTeleportTest {
         final var admitted = ClientPlayerEntity.class.getDeclaredField("serverSideTeleportConfirmed");
         waiting.setAccessible(true);
         admitted.setAccessible(true);
-        final PacketWrapper teleport = new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_POSITION, null, null);
+        final PacketWrapper teleport = new PacketWrapperImpl(ClientboundPackets26_4.PLAYER_POSITION, null, null);
         player.writePlayerPositionPacketToClient(teleport, Relative.NONE, false);
         final int serverId = teleport.get(Types.VAR_INT, 0);
         waiting.setBoolean(player, true);
-        final PacketWrapper correction = new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_POSITION, null, null);
+        final PacketWrapper correction = new PacketWrapperImpl(ClientboundPackets26_4.PLAYER_POSITION, null, null);
         player.writePlayerPositionPacketToClient(correction, Relative.ROTATION, true);
         final int correctionId = correction.get(Types.VAR_INT, 0);
         player.confirmTeleport(serverId);
@@ -121,11 +121,11 @@ class ClientPlayerTeleportTest {
         player.setPosition(new Position3f(3F, 64F, 5F));
         final var admitted = ClientPlayerEntity.class.getDeclaredField("serverSideTeleportConfirmed");
         admitted.setAccessible(true);
-        final PacketWrapper teleport = new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_POSITION, null, null);
+        final PacketWrapper teleport = new PacketWrapperImpl(ClientboundPackets26_4.PLAYER_POSITION, null, null);
         player.writePlayerPositionPacketToClient(teleport, Relative.NONE, false);
         player.confirmTeleport(teleport.get(Types.VAR_INT, 0));
         assertTrue(admitted.getBoolean(player));
-        final PacketWrapper correction = new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_POSITION, null, null);
+        final PacketWrapper correction = new PacketWrapperImpl(ClientboundPackets26_4.PLAYER_POSITION, null, null);
         player.writePlayerPositionPacketToClient(correction, Relative.ROTATION, true);
         assertFalse(admitted.getBoolean(player));
         player.confirmTeleport(correction.get(Types.VAR_INT, 0));

@@ -21,13 +21,13 @@ import static org.mockito.Mockito.when;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -66,7 +66,7 @@ final class ActorOwnedContainerCloseTest {
             assertSame(menu, fixture.inventory.getPendingCloseContainer());
             assertEquals(2, fixture.sent.size());
             final var javaClose = fixture.sent.stream()
-                    .filter(packet -> packet.getPacketType() == ClientboundPackets26_3.CONTAINER_CLOSE).findFirst().orElseThrow();
+                    .filter(packet -> packet.getPacketType() == ClientboundPackets26_4.CONTAINER_CLOSE).findFirst().orElseThrow();
             assertEquals(200, javaClose.get(Types.VAR_INT, 0));
             final var bedrockClose = fixture.sent.stream()
                     .filter(packet -> packet.getPacketType() == ServerboundBedrockPackets.CONTAINER_CLOSE).findFirst().orElseThrow();
@@ -151,7 +151,7 @@ final class ActorOwnedContainerCloseTest {
 
         private void actor(final long uniqueId, final long runtimeId, final int javaId) {
             this.entities.addEntity(new Entity(this.user, uniqueId, runtimeId, "minecraft:armor_stand", javaId,
-                    UUID.randomUUID(), EntityTypes26_3.ARMOR_STAND), false);
+                    UUID.randomUUID(), EntityTypes26_4.ARMOR_STAND), false);
         }
 
         private ChestContainer open(final int id, final long actor) {

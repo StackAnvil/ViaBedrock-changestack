@@ -13,13 +13,13 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -262,7 +262,7 @@ class ClientPlayerPacketsTest {
     @Test
     void vehicleMovementUsesVehicleDeltaAndResetsOnDismount() {
         final ClientPlayerEntity player = player();
-        final Entity boat = new Entity(null, 12, 13, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        final Entity boat = new Entity(null, 12, 13, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
         boat.setPosition(new Position3f(3F, 64F, 5F));
         player.setMountEntityRuntimeId(boat.runtimeId());
 
@@ -363,7 +363,7 @@ class ClientPlayerPacketsTest {
         final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
                 new PlayerAbilities(1, (byte) 0, (byte) 0));
         player.setPosition(new Position3f(3F, 64F, 5F));
-        final PacketWrapper packet = new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_POSITION,
+        final PacketWrapper packet = new PacketWrapperImpl(ClientboundPackets26_4.PLAYER_POSITION,
                 Unpooled.buffer(), user);
 
         player.writePlayerPositionPacketToClient(packet, Relative.ROTATION, true,

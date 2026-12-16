@@ -24,7 +24,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
@@ -119,6 +119,11 @@ public final class InteractionPackets {
             final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
             transactionPacket.write(transactionRewriter.getInventoryTransactionType(), transaction);
             transactionPacket.sendToServer(BedrockProtocol.class);
+            return true;
+        }
+
+        if (action == PlayerActionAction.CANCEL_USE_ITEM) {
+            // Bedrock has no transaction for this, and a release would fire bows and tridents
             return true;
         }
 
@@ -300,7 +305,7 @@ public final class InteractionPackets {
                     && "minecraft:written_book".equals(itemIdentifier)) {
                 wrapper.cancel();
                 // Bedrock opens signed books locally; Java waits for its server to open the reading screen.
-                final PacketWrapper openBook = PacketWrapper.create(ClientboundPackets26_3.OPEN_BOOK, wrapper.user());
+                final PacketWrapper openBook = PacketWrapper.create(ClientboundPackets26_4.OPEN_BOOK, wrapper.user());
                 openBook.write(Types.VAR_INT, javaHand);
                 openBook.send(BedrockProtocol.class);
                 return;
@@ -449,7 +454,7 @@ public final class InteractionPackets {
                     if (release.actionType() == ItemReleaseActionType.Use
                             && wrapper.user().get(ChannelStorage.class).hasChannel(ITEM_USE_STOP_CHANNEL)) {
                         // Native applies the server callback to the current local use, without local food feedback.
-                        final PacketWrapper stop = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                        final PacketWrapper stop = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                         stop.write(Types.STRING, ITEM_USE_STOP_CHANNEL);
                         stop.send(BedrockProtocol.class);
                     }
@@ -459,7 +464,7 @@ public final class InteractionPackets {
                 }
             }
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.COMPLETED_USING_ITEM, ClientboundPackets26_3.ENTITY_EVENT, wrapper -> {
+        protocol.registerClientbound(ClientboundBedrockPackets.COMPLETED_USING_ITEM, ClientboundPackets26_4.ENTITY_EVENT, wrapper -> {
             final short usedItemId = wrapper.read(BedrockTypes.SHORT_LE);
             final int useMethod = wrapper.read(BedrockTypes.INT_LE);
             // The matching native handler accepts only use methods 0 through 16.
@@ -512,11 +517,11 @@ public final class InteractionPackets {
         remainder.setAmount(debit.toItem().amount());
         inventory.setItem(debit.slot(), remainder.isEmpty() ? BedrockItem.empty() : remainder);
         // Java can send use while cooldown suppresses its local debit. Publish the core-owned prediction.
-        final PacketWrapper quantity = PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_SLOT, wrapper.user());
+        final PacketWrapper quantity = PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_SLOT, wrapper.user());
         quantity.write(Types.VAR_INT, (int) inventory.javaContainerId());
         quantity.write(Types.VAR_INT, 0);
         quantity.write(Types.SHORT, (short) inventory.javaSlot(debit.slot()));
-        quantity.write(VersionedTypes.V26_3.item, inventory.getJavaItem(debit.slot()));
+        quantity.write(VersionedTypes.V26_4.item, inventory.getJavaItem(debit.slot()));
         quantity.send(BedrockProtocol.class);
     }
 
@@ -590,7 +595,7 @@ public final class InteractionPackets {
 
     static void sendPassengerUpdates(final PacketWrapper source, final EntityTracker entityTracker) {
         for (Entity vehicle : entityTracker.drainPassengerUpdates()) {
-            final PacketWrapper passengersPacket = PacketWrapper.create(ClientboundPackets26_3.SET_PASSENGERS,
+            final PacketWrapper passengersPacket = PacketWrapper.create(ClientboundPackets26_4.SET_PASSENGERS,
                     source.user());
             writeJavaPassengers(passengersPacket, entityTracker, vehicle);
             passengersPacket.send(BedrockProtocol.class);

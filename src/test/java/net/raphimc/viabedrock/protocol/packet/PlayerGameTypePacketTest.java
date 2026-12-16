@@ -18,7 +18,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.UnpooledByteBufAllocator;
@@ -67,7 +67,7 @@ final class PlayerGameTypePacketTest {
         for (final var mode : new GameType[]{GameType.Creative, GameType.Default, GameType.Spectator, GameType.Undefined}) {
             final var packet = fixture.updatePlayer(20, mode);
             assertFalse(packet.isCancelled());
-            assertEquals(ClientboundPackets26_3.PLAYER_INFO_UPDATE, packet.getPacketType());
+            assertEquals(ClientboundPackets26_4.PLAYER_INFO_UPDATE, packet.getPacketType());
             assertEquals(remote, packet.get(Types.UUID, 0));
             assertEquals(mode == GameType.Creative ? GameMode.CREATIVE.ordinal()
                     : mode == GameType.Spectator ? GameMode.SPECTATOR.ordinal() : GameMode.SURVIVAL.ordinal(),
@@ -158,8 +158,8 @@ final class PlayerGameTypePacketTest {
         final var event = Unpooled.wrappedBuffer(fixture.sent.get(0));
         final var payload = Unpooled.wrappedBuffer(fixture.sent.get(1));
         try {
-            assertEquals(ClientboundPackets26_3.GAME_EVENT.getId(), Types.VAR_INT.readPrimitive(event));
-            assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+            assertEquals(ClientboundPackets26_4.GAME_EVENT.getId(), Types.VAR_INT.readPrimitive(event));
+            assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
             assertEquals(PlayerModeMessage.CHANNEL, Types.STRING.read(payload));
             final var message = PlayerModeMessage.TYPE.read(payload);
             assertTrue(message.change());
@@ -326,7 +326,7 @@ final class PlayerGameTypePacketTest {
             for (final byte[] bytes : this.sent) {
                 final var input = Unpooled.wrappedBuffer(bytes);
                 try {
-                    if (Types.VAR_INT.read(input) != ClientboundPackets26_3.PLAYER_INFO_UPDATE.getId()) {
+                    if (Types.VAR_INT.read(input) != ClientboundPackets26_4.PLAYER_INFO_UPDATE.getId()) {
                         continue;
                     }
                     final var actions = Types.PROFILE_ACTIONS_ENUM1_21_4.read(input);
@@ -356,7 +356,7 @@ final class PlayerGameTypePacketTest {
                 final var input = Unpooled.wrappedBuffer(bytes);
                 try {
                     final int id = Types.VAR_INT.read(input);
-                    if (id == ClientboundPackets26_3.PLAYER_INFO_UPDATE.getId()) {
+                    if (id == ClientboundPackets26_4.PLAYER_INFO_UPDATE.getId()) {
                         final var actions = Types.PROFILE_ACTIONS_ENUM1_21_4.read(input);
                         assertEquals(1, actions.cardinality());
                         assertTrue(actions.get(2)); // UPDATE_GAME_MODE
@@ -367,7 +367,7 @@ final class PlayerGameTypePacketTest {
                         }
                         profiles.add(modes);
                     } else {
-                        assertEquals(ClientboundPackets26_3.GAME_EVENT.getId(), id);
+                        assertEquals(ClientboundPackets26_4.GAME_EVENT.getId(), id);
                         assertEquals(3, Types.UNSIGNED_BYTE.read(input).intValue()); // CHANGE_GAME_MODE
                         assertEquals((float) this.local.javaGameMode().ordinal(), Types.FLOAT.read(input));
                         events++;

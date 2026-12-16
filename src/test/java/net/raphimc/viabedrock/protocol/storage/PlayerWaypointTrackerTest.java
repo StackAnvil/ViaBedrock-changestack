@@ -13,7 +13,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
@@ -84,13 +84,13 @@ class PlayerWaypointTrackerTest {
     }
 
     private static void assertWaypoint(final UUID uuid, final BlockPosition position, final int operation, final int type) throws Exception {
-        final PacketWrapper wrapper = new PacketWrapperImpl(ClientboundPackets26_3.TRACKED_WAYPOINT, null, null);
+        final PacketWrapper wrapper = new PacketWrapperImpl(ClientboundPackets26_4.TRACKED_WAYPOINT, null, null);
         PlayerWaypointTracker.writeWaypoint(wrapper, operation, uuid, position);
 
         final ByteBuf buffer = Unpooled.buffer();
         try {
             wrapper.writeToBuffer(buffer);
-            assertEquals(ClientboundPackets26_3.TRACKED_WAYPOINT.getId(), Types.VAR_INT.read(buffer));
+            assertEquals(ClientboundPackets26_4.TRACKED_WAYPOINT.getId(), Types.VAR_INT.read(buffer));
             assertEquals(operation, Types.VAR_INT.read(buffer));
             assertTrue(Types.BOOLEAN.read(buffer));
             assertEquals(uuid, Types.UUID.read(buffer));

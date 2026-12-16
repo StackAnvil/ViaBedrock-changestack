@@ -6,7 +6,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -14,7 +14,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -71,13 +71,13 @@ class PlayerSpawnPositionPacketTest {
         final var fields = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
         fields.setAccessible(true);
         final Object oldFields = fields.get(BedrockProtocol.MAPPINGS);
-        final var entityId = EntityTypes26_3.class.getDeclaredField("id");
+        final var entityId = EntityTypes26_4.class.getDeclaredField("id");
         entityId.setAccessible(true);
-        final int oldEntityId = entityId.getInt(EntityTypes26_3.PLAYER);
+        final int oldEntityId = entityId.getInt(EntityTypes26_4.PLAYER);
         final List<PacketWrapper> sent = new ArrayList<>();
         try (var factory = mockStatic(PacketWrapper.class)) {
-            entityId.setInt(EntityTypes26_3.PLAYER, 42);
-            fields.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_3.PLAYER, List.of(EntityDataFields.PLAYER_MODE_CUSTOMISATION)));
+            entityId.setInt(EntityTypes26_4.PLAYER, 42);
+            fields.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.PLAYER, List.of(EntityDataFields.PLAYER_MODE_CUSTOMISATION)));
             factory.when(() -> PacketWrapper.create(any(PacketType.class), eq(user))).thenAnswer(call -> packet(call.getArgument(0), null, user, sent));
             final var protocol = new TestProtocol();
             final var feet = new Position3f(1F, 64F, 3F);
@@ -112,9 +112,9 @@ class PlayerSpawnPositionPacketTest {
                 final var initialOrigin = player.position();
                 assertEquals(Position3f.ZERO, player.lastReceivedPosition());
                 assertEquals(Position3f.ZERO, player.lastReceivedRotation());
-                final var emitted = sent.stream().filter(p -> p.getPacketType() == ClientboundPackets26_3.ADD_ENTITY).findFirst().orElseThrow();
+                final var emitted = sent.stream().filter(p -> p.getPacketType() == ClientboundPackets26_4.ADD_ENTITY).findFirst().orElseThrow();
                 emitted.writeToBuffer(output);
-                assertEquals(ClientboundPackets26_3.ADD_ENTITY.getId(), Types.VAR_INT.readPrimitive(output));
+                assertEquals(ClientboundPackets26_4.ADD_ENTITY.getId(), Types.VAR_INT.readPrimitive(output));
                 assertEquals(player.javaId(), Types.VAR_INT.readPrimitive(output));
                 assertEquals(player.javaUuid(), Types.UUID.read(output));
                 Types.VAR_INT.readPrimitive(output); // entity type comes from the installed test mapping
@@ -140,7 +140,7 @@ class PlayerSpawnPositionPacketTest {
                 assertEquals(initialOrigin, player.position());
                 assertEquals(feet, player.javaPosition());
                 move.writeToBuffer(output);
-                assertEquals(ClientboundPackets26_3.ENTITY_POSITION_SYNC.getId(), Types.VAR_INT.readPrimitive(output));
+                assertEquals(ClientboundPackets26_4.ENTITY_POSITION_SYNC.getId(), Types.VAR_INT.readPrimitive(output));
                 assertEquals(player.javaId(), Types.VAR_INT.readPrimitive(output));
                 assertEquals(1, Types.VAR_INT.readPrimitive(output)); // stepped interpolation
                 assertEquals(1, Types.VAR_INT.readPrimitive(output)); // one position
@@ -148,6 +148,8 @@ class PlayerSpawnPositionPacketTest {
                 assertEquals(64D, Types.DOUBLE.read(output), .00001D);
                 assertEquals(3D, Types.DOUBLE.read(output));
                 assertEquals(3, Types.VAR_INT.readPrimitive(output)); // interpolation steps
+                assertFalse(Types.BOOLEAN.read(output));
+                assertEquals(0F, Types.FLOAT.read(output));
                 assertEquals(0F, Types.FLOAT.read(output));
                 assertEquals(0F, Types.FLOAT.read(output));
                 assertTrue(Types.BOOLEAN.read(output));
@@ -179,7 +181,7 @@ class PlayerSpawnPositionPacketTest {
                 assertEquals(new Position3f(0F, 64F, 4F), player.javaPosition());
                 output.clear();
                 delta.writeToBuffer(output);
-                assertEquals(ClientboundPackets26_3.ENTITY_POSITION_SYNC.getId(), Types.VAR_INT.readPrimitive(output));
+                assertEquals(ClientboundPackets26_4.ENTITY_POSITION_SYNC.getId(), Types.VAR_INT.readPrimitive(output));
                 assertEquals(player.javaId(), Types.VAR_INT.readPrimitive(output));
                 assertEquals(1, Types.VAR_INT.readPrimitive(output));
                 assertEquals(1, Types.VAR_INT.readPrimitive(output));
@@ -187,6 +189,8 @@ class PlayerSpawnPositionPacketTest {
                 assertEquals(64D, Types.DOUBLE.read(output), .00001D);
                 assertEquals(4D, Types.DOUBLE.read(output));
                 assertEquals(3, Types.VAR_INT.readPrimitive(output));
+                assertFalse(Types.BOOLEAN.read(output));
+                assertEquals(0F, Types.FLOAT.read(output));
                 assertEquals(0F, Types.FLOAT.read(output));
                 assertEquals(0F, Types.FLOAT.read(output));
                 assertTrue(Types.BOOLEAN.read(output));
@@ -197,7 +201,7 @@ class PlayerSpawnPositionPacketTest {
             }
         } finally {
             fields.set(BedrockProtocol.MAPPINGS, oldFields);
-            entityId.setInt(EntityTypes26_3.PLAYER, oldEntityId);
+            entityId.setInt(EntityTypes26_4.PLAYER, oldEntityId);
         }
     }
 

@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Quaternion;
 import com.viaversion.viaversion.api.minecraft.Vector3d;
 import com.viaversion.viaversion.api.minecraft.Vector3f;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
@@ -22,7 +22,7 @@ import com.viaversion.viaversion.libs.mcstructs.text.Style;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.TextFormatting;
 import com.viaversion.viaversion.libs.mcstructs.text.components.StringComponent;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.PrimitiveShape;
 import net.raphimc.viabedrock.api.model.PrimitiveShapeGeometry;
 import net.raphimc.viabedrock.api.model.PrimitiveShapesMessage;
@@ -144,7 +144,7 @@ public class PrimitiveShapeTracker extends StoredObject {
         }
         final ChannelStorage channels = this.user().get(ChannelStorage.class);
         if (channels != null && channels.hasChannel(PrimitiveShapesMessage.CHANNEL)) {
-            final PacketWrapper message = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+            final PacketWrapper message = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
             message.write(Types.STRING, PrimitiveShapesMessage.CHANNEL);
             message.write(PrimitiveShapesMessage.TYPE, new PrimitiveShapesMessage(this.clearLines, this.removedLines.toLongArray(), this.shownLines));
             message.send(BedrockProtocol.class);
@@ -213,10 +213,10 @@ public class PrimitiveShapeTracker extends StoredObject {
         if (shown.javaId == -1) {
             shown.javaId = entityTracker.getNextJavaEntityId();
             shown.position = position;
-            final PacketWrapper addEntity = PacketWrapper.create(ClientboundPackets26_3.ADD_ENTITY, this.user());
+            final PacketWrapper addEntity = PacketWrapper.create(ClientboundPackets26_4.ADD_ENTITY, this.user());
             addEntity.write(Types.VAR_INT, shown.javaId); // entity id
             addEntity.write(Types.UUID, UUID.randomUUID()); // uuid
-            addEntity.write(Types.VAR_INT, EntityTypes26_3.TEXT_DISPLAY.getId()); // type id
+            addEntity.write(Types.VAR_INT, EntityTypes26_4.TEXT_DISPLAY.getId()); // type id
             addEntity.write(Types.DOUBLE, (double) position.x()); // x
             addEntity.write(Types.DOUBLE, (double) position.y()); // y
             addEntity.write(Types.DOUBLE, (double) position.z()); // z
@@ -235,7 +235,7 @@ public class PrimitiveShapeTracker extends StoredObject {
         }
         if (!position.equals(shown.position)) {
             shown.position = position;
-            final PacketWrapper positionSync = PacketWrapper.create(ClientboundPackets26_3.ENTITY_POSITION_SYNC, this.user());
+            final PacketWrapper positionSync = PacketWrapper.create(ClientboundPackets26_4.ENTITY_POSITION_SYNC, this.user());
             positionSync.write(Types.VAR_INT, shown.javaId); // entity id
             positionSync.write(Types.VAR_INT, 1); // Stepped
             positionSync.write(Types.VAR_INT, 1); // 1 step
@@ -243,8 +243,10 @@ public class PrimitiveShapeTracker extends StoredObject {
             positionSync.write(Types.DOUBLE, (double) position.y()); // y
             positionSync.write(Types.DOUBLE, (double) position.z()); // z
             positionSync.write(Types.VAR_INT, 1); // interpolation step ticks
+            positionSync.write(Types.BOOLEAN, false); // start immediately
             positionSync.write(Types.FLOAT, 0F); // yaw
             positionSync.write(Types.FLOAT, 0F); // pitch
+            positionSync.write(Types.FLOAT, 0F); // head yaw
             positionSync.write(Types.BOOLEAN, false); // on ground
             positionSync.send(BedrockProtocol.class);
         }
@@ -262,10 +264,10 @@ public class PrimitiveShapeTracker extends StoredObject {
 
     private void sendData(final ShownText shown) {
         final ClientSettingsStorage settings = this.user().get(ClientSettingsStorage.class);
-        final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, this.user());
+        final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, this.user());
         setEntityData.write(Types.VAR_INT, shown.javaId); // entity id
-        setEntityData.write(VersionedTypes.V26_3.entityDataList, javaEntityData(shown.shape, settings == null ? 0 : settings.viewDistance(),
-                BedrockProtocol.MAPPINGS.getJavaEntityDataFields().get(EntityTypes26_3.TEXT_DISPLAY)));
+        setEntityData.write(VersionedTypes.V26_4.entityDataList, javaEntityData(shown.shape, settings == null ? 0 : settings.viewDistance(),
+                BedrockProtocol.MAPPINGS.getJavaEntityDataFields().get(EntityTypes26_4.TEXT_DISPLAY)));
         setEntityData.send(BedrockProtocol.class);
     }
 
@@ -278,7 +280,7 @@ public class PrimitiveShapeTracker extends StoredObject {
      * arrives in degrees and turns the text right-handed around each axis, applied as yaw, pitch, then roll.
      */
     static List<EntityData> javaEntityData(final PrimitiveShape shape, final int viewDistanceChunks, final List<String> display) {
-        final var types = VersionedTypes.V26_3.entityDataTypes;
+        final var types = VersionedTypes.V26_4.entityDataTypes;
         final PrimitiveShape.Text text = shape.text();
         final float scale = shape.scale() == null ? 1F : shape.scale();
         final int color = shape.color() == null ? 0xFFFFFFFF : shape.color();
@@ -339,7 +341,7 @@ public class PrimitiveShapeTracker extends StoredObject {
         if (shown.javaId == -1) {
             return;
         }
-        final PacketWrapper removeEntities = PacketWrapper.create(ClientboundPackets26_3.REMOVE_ENTITIES, this.user());
+        final PacketWrapper removeEntities = PacketWrapper.create(ClientboundPackets26_4.REMOVE_ENTITIES, this.user());
         removeEntities.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{shown.javaId}); // entity ids
         removeEntities.send(BedrockProtocol.class);
         shown.javaId = -1;

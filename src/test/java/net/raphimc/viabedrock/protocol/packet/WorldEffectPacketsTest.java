@@ -13,7 +13,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.Test;
@@ -35,14 +35,14 @@ class WorldEffectPacketsTest {
 
     @Test
     void writesPositionedJukeboxEventForJavaPlayback() throws Exception {
-        final var wrapper = new PacketWrapperImpl(ClientboundPackets26_3.LEVEL_EVENT, null, null);
+        final var wrapper = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_EVENT, null, null);
         final BlockPosition position = new BlockPosition(10, 64, -5);
         WorldEffectPackets.writeJukeboxEvent(wrapper, position, 1010, 7);
 
         final ByteBuf buffer = Unpooled.buffer();
         try {
             wrapper.writeToBuffer(buffer);
-            assertEquals(ClientboundPackets26_3.LEVEL_EVENT.getId(), Types.VAR_INT.read(buffer));
+            assertEquals(ClientboundPackets26_4.LEVEL_EVENT.getId(), Types.VAR_INT.read(buffer));
             assertEquals(1010, Types.INT.read(buffer));
             assertEquals(position, Types.BLOCK_POSITION1_14.read(buffer));
             assertEquals(7, Types.INT.read(buffer));

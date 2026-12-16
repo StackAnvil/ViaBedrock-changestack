@@ -18,7 +18,7 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -43,7 +43,7 @@ public final class ArmadilloEntity extends MobEntity {
     private boolean pendingPeek;
 
     public ArmadilloEntity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid) {
-        super(user, uniqueId, runtimeId, type, javaId, javaUuid, EntityTypes26_3.ARMADILLO);
+        super(user, uniqueId, runtimeId, type, javaId, javaUuid, EntityTypes26_4.ARMADILLO);
     }
 
     public void translateState(final String state, final List<EntityData> javaEntityData) {
@@ -87,7 +87,7 @@ public final class ArmadilloEntity extends MobEntity {
     }
 
     private EntityData stateData() {
-        return new EntityData(this.getJavaEntityDataIndex(EntityDataFields.ARMADILLO_STATE), VersionedTypes.V26_3.entityDataTypes().armadilloState, this.javaState);
+        return new EntityData(this.getJavaEntityDataIndex(EntityDataFields.ARMADILLO_STATE), VersionedTypes.V26_4.entityDataTypes().armadilloState, this.javaState);
     }
 
 }

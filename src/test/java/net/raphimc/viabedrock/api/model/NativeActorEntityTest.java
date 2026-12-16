@@ -5,7 +5,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -25,7 +25,7 @@ class NativeActorEntityTest {
 
     @Test
     void integerQueriesRetainOnlyTypedValuesAndSnapshotSparseMetadata() {
-        final Entity actor = new Entity(null, 1, 2, "minecraft:villager_v2", 3, UUID.randomUUID(), EntityTypes26_3.VILLAGER);
+        final Entity actor = new Entity(null, 1, 2, "minecraft:villager_v2", 3, UUID.randomUUID(), EntityTypes26_4.VILLAGER);
         assertEquals(Map.of("skin_id", 0F, "trade_tier", 0F, "max_trade_tier", 0F, "structural_integrity", 0F), tradeQueries(actor.nativeActorSnapshot().integerMetadata()));
         actor.entityData().put(ActorDataIds.SKIN_ID, new EntityData(104, EntityDataTypesBedrock.INT, 16777217));
         actor.entityData().put(ActorDataIds.TRADE_TIER, new EntityData(101, EntityDataTypesBedrock.INT, -1));
@@ -45,7 +45,7 @@ class NativeActorEntityTest {
 
     @Test
     void targetQueryMetadataRetainsOnlyTypedLongValuesAcrossSparseUpdates() {
-        final Entity actor = new Entity(null, 1, 2, "minecraft:zombie", 3, UUID.randomUUID(), EntityTypes26_3.ZOMBIE);
+        final Entity actor = new Entity(null, 1, 2, "minecraft:zombie", 3, UUID.randomUUID(), EntityTypes26_4.ZOMBIE);
         assertEquals(0L, actor.nativeActorSnapshot().targetId());
         for (long target : new long[]{0, 1, -1, Long.MIN_VALUE, Long.MAX_VALUE}) {
             actor.entityData().put(ActorDataIds.TARGET, new EntityData(6, EntityDataTypesBedrock.LONG, target));
@@ -62,7 +62,7 @@ class NativeActorEntityTest {
 
     @Test
     void retainsPhysicalDimensionsSeparatelyFromScaleAndSparseActorInputs() {
-        final Entity actor = new Entity(null, 1, 2, "minecraft:npc", 3, UUID.randomUUID(), EntityTypes26_3.INTERACTION);
+        final Entity actor = new Entity(null, 1, 2, "minecraft:npc", 3, UUID.randomUUID(), EntityTypes26_4.INTERACTION);
         assertNull(actor.nativeActorBounds().width());
         assertNull(actor.nativeActorBounds().height());
         actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, .6F));
@@ -78,12 +78,12 @@ class NativeActorEntityTest {
         assertEquals(6F, NativeActorBoundsMessage.scaledDimension(after.height(), actor.nativeActorSnapshot().scale()));
         actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.INT, 1));
         assertNull(actor.nativeActorBounds().width());
-        assertNotEquals(before.lifetime(), new Entity(null, 1, 2, "minecraft:npc", 3, actor.javaUuid(), EntityTypes26_3.INTERACTION).nativeActorBounds().lifetime());
+        assertNotEquals(before.lifetime(), new Entity(null, 1, 2, "minecraft:npc", 3, actor.javaUuid(), EntityTypes26_4.INTERACTION).nativeActorBounds().lifetime());
     }
 
     @Test
     void negativeScaleCollapsesBoundsWithoutDiscardingMetadata() {
-        final Entity actor = new Entity(null, 1, 2, "minecraft:boat", 3, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        final Entity actor = new Entity(null, 1, 2, "minecraft:boat", 3, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
         actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 1.4F));
         actor.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, .455F));
         for (float scale : new float[]{-.5F, -2F, -Float.MAX_VALUE, -0F}) {
@@ -106,7 +106,7 @@ class NativeActorEntityTest {
     @Test
     void snapshotsSparseRetainedInputsAndKeepsTheActorLifetimeStable() {
         final UUID uuid = UUID.randomUUID();
-        final Entity actor = new Entity(null, 1, 2, "minecraft:pig", 3, uuid, EntityTypes26_3.PIG);
+        final Entity actor = new Entity(null, 1, 2, "minecraft:pig", 3, uuid, EntityTypes26_4.PIG);
         actor.retainEntityProperties(Map.of("fixture:mode", "a", "fixture:enabled", true));
         actor.entityData().put(ActorDataIds.RESERVED_0, new EntityData(ActorDataIds.RESERVED_0.getValue(), EntityDataTypesBedrock.LONG,
                 Long.MIN_VALUE | (1L << ActorFlags.CHARGING.getValue())));
@@ -125,7 +125,7 @@ class NativeActorEntityTest {
         assertEquals(17, after.variant());
         assertEquals(0x89123456, after.spellColor());
         assertTrue(after.flags().contains(ActorFlags.CHARGING));
-        final Entity replacement = new Entity(null, 1, 2, "minecraft:pig", 3, uuid, EntityTypes26_3.PIG);
+        final Entity replacement = new Entity(null, 1, 2, "minecraft:pig", 3, uuid, EntityTypes26_4.PIG);
         assertNotEquals(before.lifetime(), replacement.nativeActorSnapshot().lifetime());
         actor.entityData().put(ActorDataIds.DATA_SPELL_CASTING_COLOR,
                 new EntityData(ActorDataIds.DATA_SPELL_CASTING_COLOR.getValue(), EntityDataTypesBedrock.FLOAT, 42F));
@@ -142,7 +142,7 @@ class NativeActorEntityTest {
 
     @Test
     void snapshotsCarryOnlyTheShortLongAndFloatDataThatNativeQueriesRead() {
-        final Entity wither = new Entity(null, 1, 2, "minecraft:wither", 3, UUID.randomUUID(), EntityTypes26_3.WITHER);
+        final Entity wither = new Entity(null, 1, 2, "minecraft:wither", 3, UUID.randomUUID(), EntityTypes26_4.WITHER);
         wither.entityData().put(ActorDataIds.AERIAL_ATTACK, new EntityData(52, EntityDataTypesBedrock.SHORT, (short) 1));
         wither.entityData().put(ActorDataIds.OWNER, new EntityData(5, EntityDataTypesBedrock.LONG, -1L));
         wither.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, .6F));
@@ -153,7 +153,7 @@ class NativeActorEntityTest {
 
     @Test
     void snapshotsCarryTheSeatRotationLockAndCameraRadiusThatTheNativeCameraReads() {
-        final Entity rider = new Entity(null, 1, 2, "minecraft:zombie", 3, UUID.randomUUID(), EntityTypes26_3.ZOMBIE);
+        final Entity rider = new Entity(null, 1, 2, "minecraft:zombie", 3, UUID.randomUUID(), EntityTypes26_4.ZOMBIE);
         rider.entityData().put(ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION, new EntityData(57, EntityDataTypesBedrock.BYTE, (byte) 1));
         rider.entityData().put(ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION_DEGREES, new EntityData(58, EntityDataTypesBedrock.FLOAT, 90F));
         rider.entityData().put(ActorDataIds.SEAT_ROTATION_OFFSET_DEGREES, new EntityData(60, EntityDataTypesBedrock.FLOAT, -30F));
@@ -170,7 +170,7 @@ class NativeActorEntityTest {
 
     @Test
     void snapshotsCarryTheBoatRowTimesThatTheNativePaddlesRead() {
-        final Entity boat = new Entity(null, 1, 2, "minecraft:boat", 3, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        final Entity boat = new Entity(null, 1, 2, "minecraft:boat", 3, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
         boat.entityData().put(ActorDataIds.ROW_TIME_LEFT, new EntityData(13, EntityDataTypesBedrock.FLOAT, 1.25F));
         boat.entityData().put(ActorDataIds.ROW_TIME_RIGHT, new EntityData(14, EntityDataTypesBedrock.FLOAT, .5F));
         assertEquals(Map.of(ActorDataIds.ROW_TIME_LEFT, 1.25F, ActorDataIds.ROW_TIME_RIGHT, .5F),

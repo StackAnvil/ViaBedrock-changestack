@@ -388,7 +388,7 @@ class JsonUiProgramTest {
         final var imported = ui;
         for (final var program : List.of(ui, imported)) {
             assertEquals("#ff5454", program.textComponent("§cRed").getAsJsonObject().get("color").getAsString());
-            assertEquals("#c5c5c5", program.textComponent("§7Grey").getAsJsonObject().get("color").getAsString());
+            assertEquals("#aaaaaa", program.textComponent("§7Grey").getAsJsonObject().get("color").getAsString());
             assertEquals("#00ff00", program.textComponent("§9Blue").getAsJsonObject().get("color").getAsString());
             assertEquals("#55ff55", program.textComponent("§aFallback").getAsJsonObject().get("color").getAsString());
         }

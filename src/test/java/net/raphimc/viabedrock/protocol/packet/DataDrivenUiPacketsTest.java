@@ -13,7 +13,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
@@ -208,6 +208,7 @@ class DataDrivenUiPacketsTest {
             when(this.user.getProtocolInfo()).thenReturn(info);
             final Map<String, Object> form = new LinkedHashMap<>();
             form.put("title", "Settings");
+            form.put("top_close_button_visible", true);
             form.put("closeButton", new LinkedHashMap<>(Map.of("visible", false, "onClick", 0D)));
             final List<Object> layout = new ArrayList<>();
             layout.add(new LinkedHashMap<>(Map.of("visible", true, "slider_visible", true, "label", "Volume", "value", 3D,
@@ -266,8 +267,8 @@ class DataDrivenUiPacketsTest {
                         return null;
                     }).when(packet).sendToServer(BedrockProtocol.class);
                     doAnswer(send -> {
-                        this.clientbound.add(((ClientboundPackets26_3) type).name());
-                        if (type == ClientboundPackets26_3.CUSTOM_PAYLOAD) {
+                        this.clientbound.add(((ClientboundPackets26_4) type).name());
+                        if (type == ClientboundPackets26_4.CUSTOM_PAYLOAD) {
                             final var buffer = Unpooled.buffer();
                             try {
                                 packet.writeToBuffer(buffer);

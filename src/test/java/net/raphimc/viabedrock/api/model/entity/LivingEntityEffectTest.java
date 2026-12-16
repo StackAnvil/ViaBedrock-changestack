@@ -6,10 +6,10 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.google.common.collect.HashBiMap;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.EntityEffect;
 import org.junit.jupiter.api.Test;
@@ -31,12 +31,12 @@ class LivingEntityEffectTest {
         try {
             effects.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of("minecraft:speed", 1)));
             translation.set(BedrockProtocol.MAPPINGS, Map.of("minecraft:speed", "minecraft:speed"));
-            final var entity = new LivingEntity(null, 1, 2, "minecraft:player", 3, null, EntityTypes26_3.PLAYER);
+            final var entity = new LivingEntity(null, 1, 2, "minecraft:player", 3, null, EntityTypes26_4.PLAYER);
             for (final boolean particles : new boolean[]{false, true}) {
                 for (final boolean ambient : new boolean[]{false, true}) {
                     for (final boolean added : new boolean[]{false, true}) {
                         final var effect = new EntityEffect("minecraft:speed", 2, -1, particles, ambient);
-                        final var packet = new PacketWrapperImpl(ClientboundPackets26_3.UPDATE_MOB_EFFECT, null, null);
+                        final var packet = new PacketWrapperImpl(ClientboundPackets26_4.UPDATE_MOB_EFFECT, null, null);
                         entity.updateEffect(effect, packet, added);
                         // Only an added effect fades in (BLEND, 8); updates and replayed snapshots apply at once.
                         assertEquals((byte) (4 | (particles ? 2 : 0) | (ambient ? 1 : 0) | (added ? 8 : 0)), packet.get(Types.BYTE, 0));

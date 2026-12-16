@@ -13,7 +13,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
@@ -48,8 +48,8 @@ class ClientPlayerInteractionRangeTest {
         try (var packets = mockStatic(PacketWrapper.class)) {
             attributes.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of(
                     "minecraft:block_interaction_range", 10, "minecraft:entity_interaction_range", 11)));
-            packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.UPDATE_ATTRIBUTES, user)).thenAnswer(invocation ->
-                    new PacketWrapperImpl(ClientboundPackets26_3.UPDATE_ATTRIBUTES, null, user) {
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.UPDATE_ATTRIBUTES, user)).thenAnswer(invocation ->
+                    new PacketWrapperImpl(ClientboundPackets26_4.UPDATE_ATTRIBUTES, null, user) {
                         @Override
                         public void send(final Class<? extends Protocol> protocol, final boolean skipCurrentPipeline) {
                             sent.add(this);

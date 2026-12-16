@@ -7,13 +7,13 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -57,7 +57,7 @@ class PlayerSpatialResetTest {
                     final var player = new PlayerEntity(user, 101, 7, UUID.randomUUID(), new PlayerAbilities(21, (byte) 0, (byte) 0));
                     tracker.addEntity(player, false);
                     when(tracker.getEntityByUid(player.uniqueId())).thenReturn(player);
-                    final var vehicle = new Entity(user, 22, 102, "minecraft:boat", 8, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+                    final var vehicle = new Entity(user, 22, 102, "minecraft:boat", 8, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
                     if (vehiclePresent) {
                         tracker.addEntity(vehicle, false);
                     }
@@ -74,7 +74,7 @@ class PlayerSpatialResetTest {
                                 final var bytes = Unpooled.buffer();
                                 try {
                                     packet.writeToBuffer(bytes);
-                                    assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(bytes));
+                                    assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(bytes));
                                     final String channel = Types.STRING.read(bytes);
                                     if (channel.equals(ActorSpatialCommand.CHANNEL)) {
                                         registry.apply(ActorSpatialCommand.TYPE.read(bytes), null);

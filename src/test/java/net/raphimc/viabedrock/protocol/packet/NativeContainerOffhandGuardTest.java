@@ -12,7 +12,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import java.util.Map;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
@@ -60,7 +60,7 @@ final class NativeContainerOffhandGuardTest {
         try (var packets = mockStatic(PacketWrapper.class)) {
             final var response = mock(PacketWrapper.class);
             packets.when(() -> PacketWrapper.create(
-                    ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(response);
+                    ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(response);
             final var activate = new NativeContainerAction(6, 1, 0, NativeContainerAction.Mode.ACTIVATE, -1);
             send(user, activate);
             verify(state).handleAction(deactivate);

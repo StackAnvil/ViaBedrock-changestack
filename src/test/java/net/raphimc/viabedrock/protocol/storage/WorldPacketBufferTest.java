@@ -20,7 +20,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.exception.CancelException;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
@@ -142,12 +142,12 @@ class WorldPacketBufferTest {
                 wrapper.cancel();
                 throw new CancelException();
             }
-            wrapper.setPacketType(ClientboundPackets26_3.PLAYER_INFO_UPDATE);
+            wrapper.setPacketType(ClientboundPackets26_4.PLAYER_INFO_UPDATE);
             wrapper.write(Types.INT, value + 1);
         });
         final Protocol<?, ?, ?, ?> downstream = protocol(false, (state, wrapper) -> {
             assertEquals(State.PLAY, state);
-            assertSame(ClientboundPackets26_3.PLAYER_INFO_UPDATE, wrapper.getPacketType());
+            assertSame(ClientboundPackets26_4.PLAYER_INFO_UPDATE, wrapper.getPacketType());
             wrapper.write(Types.INT, wrapper.read(Types.INT) + 100);
         });
         final ProtocolPipeline pipeline = (ProtocolPipeline) Proxy.newProxyInstance(ProtocolPipeline.class.getClassLoader(), new Class<?>[]{ProtocolPipeline.class}, (proxy, method, arguments) -> {
@@ -171,7 +171,7 @@ class WorldPacketBufferTest {
             if (method.getName().equals("sendRawPacket") && arguments.length == 1) {
                 final ByteBuf output = (ByteBuf) arguments[0];
                 try {
-                    assertEquals(ClientboundPackets26_3.PLAYER_INFO_UPDATE.getId(), Types.VAR_INT.readPrimitive(output));
+                    assertEquals(ClientboundPackets26_4.PLAYER_INFO_UPDATE.getId(), Types.VAR_INT.readPrimitive(output));
                     sent.add(output.readInt());
                     assertFalse(output.isReadable());
                 } finally {

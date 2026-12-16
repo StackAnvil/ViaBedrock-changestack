@@ -13,7 +13,7 @@ import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v1_21_7to1_21_9.packet.ServerboundConfigurationPackets1_21_9;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.http.ConvertedResourcePackCache;
@@ -72,12 +72,12 @@ class JavaResourcePackLifecycleTest {
             send.setAccessible(true);
             send.invoke(null, user, pack, token, replaceStack);
         }
-        assertEquals(replaceStack ? List.of(ClientboundConfigurationPackets26_3.RESOURCE_PACK_POP,
-                ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH) : List.of(ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH), sent);
+        assertEquals(replaceStack ? List.of(ClientboundConfigurationPackets26_4.RESOURCE_PACK_POP,
+                ClientboundConfigurationPackets26_4.RESOURCE_PACK_PUSH) : List.of(ClientboundConfigurationPackets26_4.RESOURCE_PACK_PUSH), sent);
         if (replaceStack) {
-            assertNull(wrappers.get(ClientboundConfigurationPackets26_3.RESOURCE_PACK_POP).get(Types.OPTIONAL_UUID, 0));
+            assertNull(wrappers.get(ClientboundConfigurationPackets26_4.RESOURCE_PACK_POP).get(Types.OPTIONAL_UUID, 0));
         }
-        final PacketWrapper request = wrappers.get(ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH);
+        final PacketWrapper request = wrappers.get(ClientboundConfigurationPackets26_4.RESOURCE_PACK_PUSH);
         assertEquals(id, request.get(Types.UUID, 0));
         assertEquals("http://localhost/packs?token=" + token, request.get(Types.STRING, 0));
         assertEquals("exact-zip-hash", request.get(Types.STRING, 1));

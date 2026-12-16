@@ -14,7 +14,7 @@ import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.NativeCookingControl;
 import net.raphimc.viabedrock.api.model.NativeCookingQuery;
@@ -91,8 +91,8 @@ class NativeCookingUiStateTest {
         try (var world = mockStatic(WorldPackets.class);
              var packets = mockStatic(PacketFactory.class);
              var factory = mockStatic(PacketWrapper.class)) {
-            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, f.user)).thenAnswer(_ -> {
-                final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, f.user));
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, f.user)).thenAnswer(_ -> {
+                final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, f.user));
                 doNothing().when(packet).send(BedrockProtocol.class);
                 outbound.add(packet);
                 return packet;
@@ -576,8 +576,8 @@ class NativeCookingUiStateTest {
         try (var world = mockStatic(WorldPackets.class);
              var packets = mockStatic(PacketFactory.class);
              var factory = mockStatic(PacketWrapper.class)) {
-            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, f.user)).thenAnswer(_ -> {
-                final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, f.user));
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, f.user)).thenAnswer(_ -> {
+                final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, f.user));
                 doNothing().when(packet).send(BedrockProtocol.class);
                 outbound.add(packet);
                 return packet;
@@ -652,8 +652,8 @@ class NativeCookingUiStateTest {
         try (var world = mockStatic(WorldPackets.class);
              var packets = mockStatic(PacketFactory.class);
              var factory = mockStatic(PacketWrapper.class)) {
-            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, f.user)).thenAnswer(_ -> {
-                final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, f.user));
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, f.user)).thenAnswer(_ -> {
+                final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, f.user));
                 doNothing().when(packet).send(BedrockProtocol.class);
                 outbound.add(packet);
                 return packet;
@@ -719,7 +719,7 @@ class NativeCookingUiStateTest {
                 factory.verifyNoInteractions();
                 when(f.user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(true);
                 final var packet = mock(PacketWrapper.class);
-                factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, f.user)).thenReturn(packet);
+                factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, f.user)).thenReturn(packet);
                 f.state.refreshActionCapability();
                 verify(packet).write(Types.STRING, "minecraft:register");
                 f.user.get(ChannelStorage.class).removeChannels(List.of(missing));
@@ -762,7 +762,7 @@ class NativeCookingUiStateTest {
                 NativeCookingUiState.sendUpdate(f.user);
                 return null;
             });
-            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, f.user)).thenAnswer(_ -> {
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, f.user)).thenAnswer(_ -> {
                 final var packet = mock(PacketWrapper.class);
                 outbound.add(packet);
                 return packet;
@@ -1093,7 +1093,7 @@ class NativeCookingUiStateTest {
         when(content.user()).thenReturn(f.user);
         final var publication = mock(PacketWrapper.class);
         try (var factory = mockStatic(PacketWrapper.class)) {
-            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, f.user)).thenReturn(publication);
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, f.user)).thenReturn(publication);
             NativeCookingUiState.after(content);
             final var order = inOrder(content, publication);
             order.verify(content).send(BedrockProtocol.class);
@@ -1106,7 +1106,7 @@ class NativeCookingUiStateTest {
             channels.addChannels(List.of(NativeCookingProgress.CHANNEL));
             f.station.markServerUpdate();
             NativeCookingUiState.sendUpdate(f.user);
-            factory.verify(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, f.user), times(1));
+            factory.verify(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, f.user), times(1));
         }
     }
 

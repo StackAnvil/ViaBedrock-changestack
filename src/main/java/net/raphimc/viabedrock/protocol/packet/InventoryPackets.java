@@ -71,7 +71,7 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializ
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.components.StringComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.components.TranslationComponent;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
@@ -173,7 +173,7 @@ public final class InventoryPackets {
                 || channels == null || !channels.hasChannel(Container.INCREMENTAL_DRAG_CHANNEL)) {
             return;
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, "minecraft:register");
         packet.write(Types.REMAINING_BYTES, Container.INCREMENTAL_DRAG_CHANNEL.getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
@@ -211,7 +211,7 @@ public final class InventoryPackets {
                 final var update = wrapper.user().get(NativeContainerUiState.class).updateData(
                         Byte.toUnsignedInt(container.javaContainerId()), ContainerUi.Kind.BREWING_STAND, nativeContainerData(container));
                 if (update != null) {
-                    final var data = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    final var data = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                     data.write(Types.STRING, NativeContainerData.CHANNEL);
                     data.write(NativeContainerData.TYPE, update);
                     data.send(BedrockProtocol.class);
@@ -389,7 +389,7 @@ public final class InventoryPackets {
         final var scene = (form instanceof ActionForm || nativeCustom) && resourcePackStorage.isLoadedOnJavaClient()
                 ? resourcePackStorage.getServerFormUi().resolve(formData) : null;
         if (scene != null && context != 0 && formInputs.getBytes(StandardCharsets.UTF_8).length <= NativeFormMessage.MAX_PAYLOAD_BYTES) {
-            wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+            wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
             wrapper.write(Types.STRING, NativeFormMessage.CHANNEL);
             wrapper.write(NativeFormMessage.TYPE, new NativeFormMessage(context, id, formInputs));
             if (form instanceof ActionForm) {
@@ -453,7 +453,7 @@ public final class InventoryPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.STONECUTTER_SET_RECIPE, null,
                 InventoryPackets::handleStonecutterSelection);
         protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_START_ITEM_COOLDOWN,
-                ClientboundPackets26_3.COOLDOWN, wrapper -> {
+                ClientboundPackets26_4.COOLDOWN, wrapper -> {
                     wrapper.write(Types.STRING, ItemCooldown.javaGroup(wrapper.read(BedrockTypes.STRING)));
                     wrapper.write(Types.VAR_INT, Math.max(0, wrapper.read(BedrockTypes.VAR_INT)));
                 });
@@ -491,7 +491,7 @@ public final class InventoryPackets {
         });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_OPEN,
-                ClientboundPackets26_3.OPEN_SCREEN,
+                ClientboundPackets26_4.OPEN_SCREEN,
                 wrapper -> {
                     final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
                     final BlockStateRewriter blockStateRewriter =
@@ -758,7 +758,7 @@ public final class InventoryPackets {
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_CLOSE,
-                ClientboundPackets26_3.CONTAINER_CLOSE,
+                ClientboundPackets26_4.CONTAINER_CLOSE,
                 new PacketHandlers() {
                     @Override
                     protected void register() {
@@ -767,10 +767,10 @@ public final class InventoryPackets {
                     }
                 });
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_EQUIP,
-                ClientboundPackets26_3.MOUNT_SCREEN_OPEN, InventoryPackets::handleUpdateEquip);
+                ClientboundPackets26_4.MOUNT_SCREEN_OPEN, InventoryPackets::handleUpdateEquip);
         protocol.registerClientbound(
                 ClientboundBedrockPackets.INVENTORY_CONTENT,
-                ClientboundPackets26_3.CONTAINER_SET_CONTENT,
+                ClientboundPackets26_4.CONTAINER_SET_CONTENT,
                 wrapper -> {
                     final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
                     final int containerId =
@@ -821,7 +821,7 @@ public final class InventoryPackets {
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.INVENTORY_SLOT,
-                ClientboundPackets26_3.CONTAINER_SET_SLOT,
+                ClientboundPackets26_4.CONTAINER_SET_SLOT,
                 wrapper -> {
                     final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
                     final int containerId =
@@ -847,14 +847,14 @@ public final class InventoryPackets {
                                 .handleAuthoritativeSlot(container, slot);
                         if (wrapper.user().get(InventoryRequestTracker.class)
                                 .handleLegacyOffhandUpdate(container)) {
-                            wrapper.setPacketType(ClientboundPackets26_3.CONTAINER_SET_CONTENT);
+                            wrapper.setPacketType(ClientboundPackets26_4.CONTAINER_SET_CONTENT);
                             PacketFactory.writeJavaContainerSetContent(
                                     wrapper, inventoryTracker.getInventoryContainer());
                             return;
                         }
                         if (wrapper.user().get(InventoryRequestTracker.class)
                                 .handleLegacyCursorPlacementUpdate(container)) {
-                            wrapper.setPacketType(ClientboundPackets26_3.CONTAINER_SET_CONTENT);
+                            wrapper.setPacketType(ClientboundPackets26_4.CONTAINER_SET_CONTENT);
                             PacketFactory.writeJavaContainerSetContent(
                                     wrapper, inventoryTracker.getInventoryContainer());
                             return;
@@ -879,7 +879,7 @@ public final class InventoryPackets {
                                 && bundle.javaHoldingContainer() == inventoryTracker.getHudContainer()
                                 && bundle.javaSlot(slot) == 0;
                         if ((container.type() == ContainerType.HUD && slot == 0) || bundleOnCursor) { // cursor item
-                            wrapper.setPacketType(ClientboundPackets26_3.SET_CURSOR_ITEM);
+                            wrapper.setPacketType(ClientboundPackets26_4.SET_CURSOR_ITEM);
                         } else {
                             PacketFactory.sendNativeContainerItems(wrapper.user(), container);
                             if (container.javaSlot(slot) < 0) {
@@ -893,7 +893,7 @@ public final class InventoryPackets {
                             wrapper.write(Types.SHORT, (short) container.javaSlot(slot)); // slot
                         }
                         wrapper.write(
-                                VersionedTypes.V26_3.item, container.getJavaItem(slot)); // item
+                                VersionedTypes.V26_4.item, container.getJavaItem(slot)); // item
                         NativeCookingUiState.after(wrapper);
                     } else {
                         wrapper.cancel();
@@ -901,13 +901,13 @@ public final class InventoryPackets {
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.MODAL_FORM_REQUEST,
-                ClientboundPackets26_3.SHOW_DIALOG,
+                ClientboundPackets26_4.SHOW_DIALOG,
                 InventoryPackets::handleModalFormRequest);
-        protocol.registerClientbound(ClientboundBedrockPackets.SERVER_SETTINGS_RESPONSE, ClientboundPackets26_3.CUSTOM_PAYLOAD,
+        protocol.registerClientbound(ClientboundBedrockPackets.SERVER_SETTINGS_RESPONSE, ClientboundPackets26_4.CUSTOM_PAYLOAD,
                 InventoryPackets::handleServerSettingsResponse);
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CLOSE_FORM,
-                ClientboundPackets26_3.CLEAR_DIALOG,
+                ClientboundPackets26_4.CLEAR_DIALOG,
                 wrapper -> {
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
@@ -917,7 +917,7 @@ public final class InventoryPackets {
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.PLAYER_HOTBAR,
-                ClientboundPackets26_3.SET_HELD_SLOT,
+                ClientboundPackets26_4.SET_HELD_SLOT,
                 wrapper -> {
                     final InventoryContainer inventoryContainer =
                             wrapper.user().get(InventoryTracker.class).getInventoryContainer();
@@ -960,11 +960,11 @@ public final class InventoryPackets {
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS,
-                ClientboundPackets26_3.RECIPE_BOOK_SETTINGS,
+                ClientboundPackets26_4.RECIPE_BOOK_SETTINGS,
                 InventoryPackets::handleFurnaceOptions);
         protocol.registerClientbound(
                 ClientboundBedrockPackets.SET_PLAYER_INVENTORY_OPTIONS,
-                ClientboundPackets26_3.RECIPE_BOOK_SETTINGS,
+                ClientboundPackets26_4.RECIPE_BOOK_SETTINGS,
                 InventoryPackets::handleInventoryOptions);
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CRAFTING_DATA,
@@ -1018,7 +1018,7 @@ public final class InventoryPackets {
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_SET_DATA,
-                ClientboundPackets26_3.CONTAINER_SET_DATA,
+                ClientboundPackets26_4.CONTAINER_SET_DATA,
                 InventoryPackets::handleContainerData);
         protocol.registerClientbound(
                 ClientboundBedrockPackets.PLAYER_ENCHANT_OPTIONS,
@@ -1062,7 +1062,7 @@ public final class InventoryPackets {
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.PLAYER_ARMOR_DAMAGE,
-                ClientboundPackets26_3.SET_EQUIPMENT,
+                ClientboundPackets26_4.SET_EQUIPMENT,
                 wrapper -> {
                     if (!wrapper.user()
                             .get(GameSessionStorage.class)
@@ -1125,7 +1125,7 @@ public final class InventoryPackets {
                                         (equipmentSlot.ordinal()
                                                 | (i < (size - 1) ? Byte.MIN_VALUE : 0))); // slot
                         wrapper.write(
-                                VersionedTypes.V26_3.item,
+                                VersionedTypes.V26_4.item,
                                 wrapper.user().get(ItemRewriter.class).javaItem(item)); // item
                     }
                 });
@@ -1398,7 +1398,7 @@ public final class InventoryPackets {
                         inventoryTracker.setCurrentFormTextLimits(List.of());
                         wrapper.cancel();
                         final Dialog dialog = createFormDialog(wrapper.user(), formId, form, null);
-                        final PacketWrapper fallback = PacketWrapper.create(ClientboundPackets26_3.SHOW_DIALOG, wrapper.user());
+                        final PacketWrapper fallback = PacketWrapper.create(ClientboundPackets26_4.SHOW_DIALOG, wrapper.user());
                         fallback.write(Types.TRUSTED_COMPOUND_TAG_HOLDER, Holder.of((CompoundTag) DialogSerializer.V1_21_6
                                 .getDirectCodec().serialize(NbtConverter_v1_21_5.INSTANCE, dialog).get()));
                         fallback.send(BedrockProtocol.class);
@@ -1744,7 +1744,7 @@ public final class InventoryPackets {
         }
         wrapper.send(BedrockProtocol.class);
         wrapper.cancel();
-        final PacketWrapper presentation = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+        final PacketWrapper presentation = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
         presentation.write(Types.STRING, workstations ? NativeContainerMessage.WORKSTATIONS_CHANNEL : families ? NativeContainerMessage.FAMILIES_CHANNEL
                 : nativeActions ? NativeContainerMessage.CURRENT_CHANNEL : NativeContainerMessage.CHANNEL);
         presentation.write(workstations ? NativeContainerMessage.WORKSTATIONS_TYPE : families ? NativeContainerMessage.FAMILIES_TYPE
@@ -2142,7 +2142,7 @@ public final class InventoryPackets {
     static void handleCreativeSlotPacket(final PacketWrapper wrapper) {
         wrapper.cancel();
         final int javaSlot = wrapper.read(Types.SHORT);
-        final Item javaItem = wrapper.read(VersionedTypes.V26_3.lengthPrefixedItem);
+        final Item javaItem = wrapper.read(VersionedTypes.V26_4.lengthPrefixedItem);
 
         final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
         final InventoryRequestTracker requests = wrapper.user().get(InventoryRequestTracker.class);
@@ -2539,7 +2539,7 @@ public final class InventoryPackets {
         }
         if (payload.getBoolean("fallback", false)) {
             final Dialog dialog = createFormDialog(wrapper.user(), "server_settings/" + formId, form, null);
-            final PacketWrapper show = PacketWrapper.create(ClientboundPackets26_3.SHOW_DIALOG, wrapper.user());
+            final PacketWrapper show = PacketWrapper.create(ClientboundPackets26_4.SHOW_DIALOG, wrapper.user());
             show.write(Types.TRUSTED_COMPOUND_TAG_HOLDER, Holder.of((CompoundTag) DialogSerializer.V1_21_6
                     .getDirectCodec().serialize(NbtConverter_v1_21_5.INSTANCE, dialog).get()));
             show.send(BedrockProtocol.class);

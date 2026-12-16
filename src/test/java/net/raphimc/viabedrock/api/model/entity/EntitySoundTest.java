@@ -7,7 +7,7 @@ package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
@@ -59,7 +59,7 @@ class EntitySoundTest {
                     for (final Position3f position : new Position3f[]{new Position3f(-0.125F, 0F, 0.25F),
                         new Position3f(12.5F, -7.25F, 9F), new Position3f(-100F, 250F, 21F)}) {
                         sent.clear();
-                        final Entity actor = new Entity(null, id, 1, "minecraft:fishing_hook", 2, UUID.randomUUID(), EntityTypes26_3.FISHING_BOBBER);
+                        final Entity actor = new Entity(null, id, 1, "minecraft:fishing_hook", 2, UUID.randomUUID(), EntityTypes26_4.FISHING_BOBBER);
                         actor.position = position;
                         actor.entityData().put(ActorDataIds.RESERVED_0, new EntityData(0, EntityDataTypesBedrock.LONG, flags));
                         actor.playSound("splash");

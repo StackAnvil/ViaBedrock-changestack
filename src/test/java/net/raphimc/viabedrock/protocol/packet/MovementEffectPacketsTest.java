@@ -11,7 +11,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.MovementEffect;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
@@ -87,7 +87,7 @@ class MovementEffectPacketsTest {
                         assertEquals(!supported, packet.isCancelled());
                         if (supported) {
                             packet.writeToBuffer(output);
-                            assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(output));
+                            assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(output));
                             assertEquals(MovementEffect.CHANNEL, Types.STRING.read(output));
                             assertEquals(effect, MovementEffect.TYPE.read(output));
                             assertFalse(output.isReadable());

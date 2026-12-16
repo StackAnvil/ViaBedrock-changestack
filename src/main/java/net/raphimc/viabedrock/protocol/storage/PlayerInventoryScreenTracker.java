@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
@@ -100,7 +100,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
     }
 
     private void advertise(final String channel, final boolean enabled) {
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, enabled ? "minecraft:register" : "minecraft:unregister");
         packet.write(Types.REMAINING_BYTES, channel.getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
@@ -258,7 +258,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
     }
 
     private void sendClose(final long opening) {
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, PlayerInventoryScreenClose.CHANNEL);
         packet.write(PlayerInventoryScreenClose.TYPE, new PlayerInventoryScreenClose(opening));
         packet.send(BedrockProtocol.class);
@@ -338,7 +338,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
             return;
         }
         this.readyOpening = this.latestOpening;
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, PlayerInventoryScreenReady.CHANNEL);
         packet.write(PlayerInventoryScreenReady.TYPE, new PlayerInventoryScreenReady(this.latestOpening));
         packet.send(BedrockProtocol.class);

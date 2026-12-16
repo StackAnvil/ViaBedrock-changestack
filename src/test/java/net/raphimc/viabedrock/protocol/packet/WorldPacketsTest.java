@@ -15,7 +15,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -96,13 +96,13 @@ class WorldPacketsTest {
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
-        final PacketWrapper wrapper = new PacketWrapperImpl(ClientboundPackets26_3.SET_TIME, null, user);
+        final PacketWrapper wrapper = new PacketWrapperImpl(ClientboundPackets26_4.SET_TIME, null, user);
         WorldPackets.writeLegacyTime(wrapper, WorldPackets.javaGameTime(100L, 20), 48_001L, true);
 
         final ByteBuf buffer = Unpooled.buffer();
         try {
             wrapper.writeToBuffer(buffer);
-            assertEquals(ClientboundPackets26_3.SET_TIME.getId(), Types.VAR_INT.read(buffer));
+            assertEquals(ClientboundPackets26_4.SET_TIME.getId(), Types.VAR_INT.read(buffer));
             assertEquals(120L, Types.LONG.read(buffer));
             assertEquals(1, Types.VAR_INT.read(buffer));
             assertEquals(0, Types.VAR_INT.read(buffer));
@@ -117,7 +117,7 @@ class WorldPacketsTest {
 
     @Test
     void writesMultipleClockUpdatesWithTheirOwnRates() throws Exception {
-        final PacketWrapper wrapper = new PacketWrapperImpl(ClientboundPackets26_3.SET_TIME, null, null);
+        final PacketWrapper wrapper = new PacketWrapperImpl(ClientboundPackets26_4.SET_TIME, null, null);
         WorldPackets.writeJavaTime(wrapper, 120L, List.of(
                 new WorldPackets.JavaClockUpdate(0, 18_000L, false),
                 new WorldPackets.JavaClockUpdate(1, 6_000L, true)));
@@ -125,7 +125,7 @@ class WorldPacketsTest {
         final ByteBuf buffer = Unpooled.buffer();
         try {
             wrapper.writeToBuffer(buffer);
-            assertEquals(ClientboundPackets26_3.SET_TIME.getId(), Types.VAR_INT.read(buffer));
+            assertEquals(ClientboundPackets26_4.SET_TIME.getId(), Types.VAR_INT.read(buffer));
             assertEquals(120L, Types.LONG.read(buffer));
             assertEquals(2, Types.VAR_INT.read(buffer));
             assertEquals(0, Types.VAR_INT.read(buffer));

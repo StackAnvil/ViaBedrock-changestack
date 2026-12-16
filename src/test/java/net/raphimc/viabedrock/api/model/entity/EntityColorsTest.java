@@ -5,7 +5,7 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import java.util.UUID;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -18,7 +18,7 @@ class EntityColorsTest {
 
     @Test
     void capturesTypedNativeColorBytesWithoutReusingIntegersOrStaleValues() {
-        final var entity = new Entity(null, 1, 2, "minecraft:cat", 3, UUID.randomUUID(), EntityTypes26_3.CAT);
+        final var entity = new Entity(null, 1, 2, "minecraft:cat", 3, UUID.randomUUID(), EntityTypes26_4.CAT);
         assertEquals(new NativeActorMessage.Colors(0, 0), entity.nativeColors());
         for (final int primary : new int[]{0, 15, 128, 255}) {
             entity.entityData().put(ActorDataIds.COLOR_INDEX, new EntityData(3, EntityDataTypesBedrock.BYTE, (byte) primary));

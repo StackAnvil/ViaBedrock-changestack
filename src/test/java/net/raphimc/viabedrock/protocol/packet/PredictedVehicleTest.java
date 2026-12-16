@@ -9,7 +9,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
 import net.raphimc.viabedrock.api.model.entity.BoatEntity;
@@ -36,15 +36,15 @@ class PredictedVehicleTest {
     private static final long VEHICLE_RUNTIME_ID = 13;
     private static final long PLAYER_UNIQUE_ID = 1;
     private static final long DRIVER_UNIQUE_ID = 2;
-    private static final Set<EntityTypes26_3> HORSE_FLAG_TYPES = Set.of(EntityTypes26_3.HORSE, EntityTypes26_3.DONKEY,
-            EntityTypes26_3.MULE, EntityTypes26_3.SKELETON_HORSE, EntityTypes26_3.ZOMBIE_HORSE);
-    private static final List<EntityTypes26_3> JAVA_HORSE_TYPES = List.of(EntityTypes26_3.HORSE, EntityTypes26_3.DONKEY,
-            EntityTypes26_3.MULE, EntityTypes26_3.SKELETON_HORSE, EntityTypes26_3.ZOMBIE_HORSE, EntityTypes26_3.CAMEL,
-            EntityTypes26_3.CAMEL_HUSK, EntityTypes26_3.LLAMA, EntityTypes26_3.TRADER_LLAMA);
+    private static final Set<EntityTypes26_4> HORSE_FLAG_TYPES = Set.of(EntityTypes26_4.HORSE, EntityTypes26_4.DONKEY,
+            EntityTypes26_4.MULE, EntityTypes26_4.SKELETON_HORSE, EntityTypes26_4.ZOMBIE_HORSE);
+    private static final List<EntityTypes26_4> JAVA_HORSE_TYPES = List.of(EntityTypes26_4.HORSE, EntityTypes26_4.DONKEY,
+            EntityTypes26_4.MULE, EntityTypes26_4.SKELETON_HORSE, EntityTypes26_4.ZOMBIE_HORSE, EntityTypes26_4.CAMEL,
+            EntityTypes26_4.CAMEL_HUSK, EntityTypes26_4.LLAMA, EntityTypes26_4.TRADER_LLAMA);
 
     @Test
     void onlyTamedSaddledHorseFlagMountsAreClientPredicted() {
-        for (final EntityTypes26_3 type : JAVA_HORSE_TYPES) {
+        for (final EntityTypes26_4 type : JAVA_HORSE_TYPES) {
             for (final boolean tamed : new boolean[]{false, true}) {
                 for (final boolean saddled : new boolean[]{false, true}) {
                     final Entity mount = new AbstractHorseEntity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:test", 14, UUID.randomUUID(), type);
@@ -60,14 +60,14 @@ class PredictedVehicleTest {
 
     @Test
     void boatsAreClientPredictedWithoutMountFlags() {
-        final Entity boat = new BoatEntity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        final Entity boat = new BoatEntity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
         boat.addPassenger(PLAYER_UNIQUE_ID);
         assertEquals(boat, predictedVehicle(boat));
     }
 
     @Test
     void onlyTheControllingSeatPredictsTheBoat() {
-        final Entity boat = new BoatEntity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        final Entity boat = new BoatEntity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
         boat.addPassenger(DRIVER_UNIQUE_ID);
         boat.addPassenger(PLAYER_UNIQUE_ID);
         assertNull(predictedVehicle(boat));
@@ -77,19 +77,19 @@ class PredictedVehicleTest {
 
     @Test
     void javaSteeredServerMovedMountsReceiveVehicleCorrections() {
-        final Entity pig = new Entity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:pig", 14, UUID.randomUUID(), EntityTypes26_3.PIG);
+        final Entity pig = new Entity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:pig", 14, UUID.randomUUID(), EntityTypes26_4.PIG);
         pig.addPassenger(PLAYER_UNIQUE_ID);
         assertTrue(isServerMovedVehicle(pig, pig));
 
-        final Entity boat = new BoatEntity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        final Entity boat = new BoatEntity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
         boat.addPassenger(PLAYER_UNIQUE_ID);
         assertFalse(isServerMovedVehicle(boat, boat), "predicted boats keep the rider's movement");
 
-        final Entity otherPig = new Entity(null, 15, 16, "minecraft:pig", 17, UUID.randomUUID(), EntityTypes26_3.PIG);
+        final Entity otherPig = new Entity(null, 15, 16, "minecraft:pig", 17, UUID.randomUUID(), EntityTypes26_4.PIG);
         otherPig.addPassenger(PLAYER_UNIQUE_ID);
         assertFalse(isServerMovedVehicle(pig, otherPig), "only the rider's own vehicle is corrected");
 
-        final Entity sharedPig = new Entity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:pig", 14, UUID.randomUUID(), EntityTypes26_3.PIG);
+        final Entity sharedPig = new Entity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:pig", 14, UUID.randomUUID(), EntityTypes26_4.PIG);
         sharedPig.addPassenger(DRIVER_UNIQUE_ID);
         sharedPig.addPassenger(PLAYER_UNIQUE_ID);
         assertFalse(isServerMovedVehicle(sharedPig, sharedPig), "Java does not steer from a rear seat");

@@ -10,7 +10,7 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import org.junit.jupiter.api.Test;
@@ -24,10 +24,10 @@ class MinecartEntityTest {
     void minecartsStandOnTheFloorBelowTheirBedrockPosition() {
         final EntityTracker tracker = new EntityTracker(mock(UserConnection.class));
         // BDS 1.26.66.1 sends a minecart and a chest minecart summoned at feet y 101 at y 101.35.
-        final Entity minecart = tracker.addEntity(1, 1, "minecraft:minecart", EntityTypes26_3.MINECART);
+        final Entity minecart = tracker.addEntity(1, 1, "minecraft:minecart", EntityTypes26_4.MINECART);
         minecart.setPosition(new Position3f(23.5F, 101.35F, 22.5F));
         assertEquals(101F, minecart.javaPosition().y(), 1E-4F);
-        final Entity chest = tracker.addEntity(2, 2, "minecraft:chest_minecart", EntityTypes26_3.CHEST_MINECART);
+        final Entity chest = tracker.addEntity(2, 2, "minecraft:chest_minecart", EntityTypes26_4.CHEST_MINECART);
         chest.setPosition(new Position3f(24.5F, 101.35F, 22.5F));
         assertEquals(101F, chest.javaPosition().y(), 1E-4F);
 

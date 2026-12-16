@@ -5,7 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import org.junit.jupiter.api.Test;
 
@@ -26,13 +26,13 @@ class HorseMountStateTest {
 
     @Test
     void saddlesGoToMountsThatJavaSaddlesButNotToLlamas() {
-        assertTrue(EntityMetadataRewriter.isSaddleable(EntityTypes26_3.HORSE));
-        assertTrue(EntityMetadataRewriter.isSaddleable(EntityTypes26_3.CAMEL));
-        assertTrue(EntityMetadataRewriter.isSaddleable(EntityTypes26_3.PIG));
-        assertTrue(EntityMetadataRewriter.isSaddleable(EntityTypes26_3.STRIDER));
-        assertFalse(EntityMetadataRewriter.isSaddleable(EntityTypes26_3.LLAMA));
-        assertFalse(EntityMetadataRewriter.isSaddleable(EntityTypes26_3.TRADER_LLAMA));
-        assertFalse(EntityMetadataRewriter.isSaddleable(EntityTypes26_3.COW));
+        assertTrue(EntityMetadataRewriter.isSaddleable(EntityTypes26_4.HORSE));
+        assertTrue(EntityMetadataRewriter.isSaddleable(EntityTypes26_4.CAMEL));
+        assertTrue(EntityMetadataRewriter.isSaddleable(EntityTypes26_4.PIG));
+        assertTrue(EntityMetadataRewriter.isSaddleable(EntityTypes26_4.STRIDER));
+        assertFalse(EntityMetadataRewriter.isSaddleable(EntityTypes26_4.LLAMA));
+        assertFalse(EntityMetadataRewriter.isSaddleable(EntityTypes26_4.TRADER_LLAMA));
+        assertFalse(EntityMetadataRewriter.isSaddleable(EntityTypes26_4.COW));
     }
 
 }

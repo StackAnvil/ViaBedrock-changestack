@@ -29,7 +29,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.api.type.types.chunk.ChunkType26_1;
+import com.viaversion.viaversion.api.type.types.chunk.ChunkType26_4;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectImmutablePair;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
 import com.viaversion.viaversion.libs.fastutil.ints.IntSet;
@@ -37,7 +37,7 @@ import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectMap;
 import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.longs.LongOpenHashSet;
 import com.viaversion.viaversion.libs.fastutil.longs.LongSet;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.CompactArrayUtil;
 import com.viaversion.viaversion.util.MathUtil;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -149,7 +149,7 @@ public class ChunkTracker extends StoredObject {
         this.minY = dimensionTag.getNumberTag("min_y").asInt();
         this.worldHeight = dimensionTag.getNumberTag("height").asInt();
         this.skyLight = dimensionTag.getNumberTag("has_skylight") != null && dimensionTag.getNumberTag("has_skylight").asByte() != 0;
-        this.chunkType = new ChunkType26_1(this.worldHeight >> 4, MathUtil.ceilLog2(BedrockProtocol.MAPPINGS.getJavaBlockStates().size()), MathUtil.ceilLog2(biomeRegistry.size()));
+        this.chunkType = new ChunkType26_4(this.worldHeight >> 4, MathUtil.ceilLog2(BedrockProtocol.MAPPINGS.getJavaBlockStates().size()), MathUtil.ceilLog2(biomeRegistry.size()));
 
         final ChunkTracker oldChunkTracker = user.get(ChunkTracker.class);
         this.radius = oldChunkTracker != null ? oldChunkTracker.radius : user.get(ClientSettingsStorage.class).viewDistance();
@@ -187,7 +187,7 @@ public class ChunkTracker extends StoredObject {
         if (!this.isInRenderDistance(chunkX, chunkZ)) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received chunk outside of render distance, but within load distance: " + chunkX + ", " + chunkZ);
             final EntityTracker entityTracker = this.user().get(EntityTracker.class);
-            final PacketWrapper setChunkCacheCenter = PacketWrapper.create(ClientboundPackets26_3.SET_CHUNK_CACHE_CENTER, this.user());
+            final PacketWrapper setChunkCacheCenter = PacketWrapper.create(ClientboundPackets26_4.SET_CHUNK_CACHE_CENTER, this.user());
             setChunkCacheCenter.write(Types.VAR_INT, (int) Math.floor(entityTracker.getClientPlayer().position().x()) >> 4); // chunk x
             setChunkCacheCenter.write(Types.VAR_INT, (int) Math.floor(entityTracker.getClientPlayer().position().z()) >> 4); // chunk z
             setChunkCacheCenter.send(BedrockProtocol.class);
@@ -231,7 +231,7 @@ public class ChunkTracker extends StoredObject {
 
         this.sendNativeBlocks(new NativeBlockIdentifiers.Forget(this.dimension.ordinal(), chunkPos.chunkX(), chunkPos.chunkZ()));
         announceColumn(this.user(), chunkPos.chunkX(), chunkPos.chunkZ(), false);
-        final PacketWrapper unloadChunk = PacketWrapper.create(ClientboundPackets26_3.FORGET_LEVEL_CHUNK, this.user());
+        final PacketWrapper unloadChunk = PacketWrapper.create(ClientboundPackets26_4.FORGET_LEVEL_CHUNK, this.user());
         unloadChunk.write(Types.CHUNK_POSITION, chunkPos); // chunk position
         unloadChunk.send(BedrockProtocol.class);
         this.refreshNeighboringConnectedBorders(chunkPos.chunkX(), chunkPos.chunkZ());
@@ -247,7 +247,7 @@ public class ChunkTracker extends StoredObject {
         if (channels == null || !channels.hasChannel(ChunkColumnState.CHANNEL) || user.getProtocolInfo().getServerState() != State.PLAY) {
             return;
         }
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, ChunkColumnState.CHANNEL);
         packet.write(ChunkColumnState.TYPE, new ChunkColumnState(chunkX, chunkZ, loaded));
         packet.send(BedrockProtocol.class);
@@ -734,7 +734,7 @@ public class ChunkTracker extends StoredObject {
             this.chunkLight.put(key, updated[i]);
             final LightPacketData data = buildDiffLightPacketData(updated[i], cached[i]);
             final ChunkPosition chunk = new ChunkPosition(key);
-            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.LIGHT_UPDATE, this.user());
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.LIGHT_UPDATE, this.user());
             packet.write(Types.VAR_INT, chunk.chunkX());
             packet.write(Types.VAR_INT, chunk.chunkZ());
             this.writeLightData(packet, data);
@@ -814,7 +814,7 @@ public class ChunkTracker extends StoredObject {
         if (!names.isEmpty()) {
             this.sendNativeBlocks(new NativeBlockIdentifiers.Dictionary(this.dimension.ordinal(), names));
         }
-        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         payload.write(Types.STRING, NativeBlockIdentifiers.CHANNEL);
         payload.write(NativeBlockIdentifiers.TYPE, message);
         payload.send(BedrockProtocol.class);
@@ -889,7 +889,7 @@ public class ChunkTracker extends StoredObject {
         final Chunk remappedChunk = this.remapChunk(chunk);
         final ChunkLight light = this.computeChunkLight(chunkX, chunkZ);
 
-        final PacketWrapper levelChunkWithLight = PacketWrapper.create(ClientboundPackets26_3.LEVEL_CHUNK_WITH_LIGHT, this.user());
+        final PacketWrapper levelChunkWithLight = PacketWrapper.create(ClientboundPackets26_4.LEVEL_CHUNK_WITH_LIGHT, this.user());
         levelChunkWithLight.write(this.chunkType, remappedChunk); // chunk
         this.writeLightData(levelChunkWithLight, buildFullLightPacketData(light));
         levelChunkWithLight.send(BedrockProtocol.class);
@@ -936,7 +936,7 @@ public class ChunkTracker extends StoredObject {
             if (!isUpperDoor(upper) || !upper.namespacedIdentifier().equals(lower.namespacedIdentifier())) {
                 continue;
             }
-            final PacketWrapper update = PacketWrapper.create(ClientboundPackets26_3.BLOCK_UPDATE, this.user());
+            final PacketWrapper update = PacketWrapper.create(ClientboundPackets26_4.BLOCK_UPDATE, this.user());
             update.write(Types.BLOCK_POSITION1_14, upperPosition);
             update.write(Types.VAR_INT, this.getJavaBlockState(upperPosition));
             update.send(BedrockProtocol.class);
@@ -977,7 +977,7 @@ public class ChunkTracker extends StoredObject {
                 || !this.isConnectedBlock(position)) {
             return;
         }
-        final PacketWrapper update = PacketWrapper.create(ClientboundPackets26_3.BLOCK_UPDATE, this.user());
+        final PacketWrapper update = PacketWrapper.create(ClientboundPackets26_4.BLOCK_UPDATE, this.user());
         update.write(Types.BLOCK_POSITION1_14, position);
         update.write(Types.VAR_INT, this.getJavaBlockState(position));
         update.send(BedrockProtocol.class);
@@ -1196,7 +1196,7 @@ public class ChunkTracker extends StoredObject {
                     return;
                 }
 
-                final PacketWrapper lightUpdate = PacketWrapper.create(ClientboundPackets26_3.LIGHT_UPDATE, this.user());
+                final PacketWrapper lightUpdate = PacketWrapper.create(ClientboundPackets26_4.LIGHT_UPDATE, this.user());
                 lightUpdate.write(Types.VAR_INT, position.chunkX());
                 lightUpdate.write(Types.VAR_INT, position.chunkZ());
                 this.writeLightData(lightUpdate, lightData);

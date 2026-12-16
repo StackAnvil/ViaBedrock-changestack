@@ -36,7 +36,7 @@ class PlaySoundTest {
             new BlockPosition(-200, 688, -400),
             new BlockPosition(-200, 560, -272)
         }) {
-            assertFalse(new PlaySound("", position, 1, 1, 0, false, null, null).passesListenerRange(-25, 70, -50));
+            assertFalse(new PlaySound("", position, 1, 1, 0, false, null, null, null, null).passesListenerRange(-25, 70, -50));
         }
     }
 
@@ -60,7 +60,7 @@ class PlaySoundTest {
     }
 
     private static PlaySound sound(final int x, final int y, final int z, final float volume, final boolean bypass) {
-        return new PlaySound("", new BlockPosition(x, y, z), volume, 1, 0, bypass, null, null);
+        return new PlaySound("", new BlockPosition(x, y, z), volume, 1, 0, bypass, null, null, null, null);
     }
 
 }

@@ -6,7 +6,7 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -44,7 +44,7 @@ class EntityBodyVisibilityTest {
     @BeforeEach
     void installMetadataMappings() throws Exception {
         this.replaceMapping("bedrockEntityDataTypes", Map.of());
-        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_3.INTERACTION, FIELDS, EntityTypes26_3.ARMOR_STAND, FIELDS, EntityTypes26_3.PLAYER, FIELDS));
+        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_4.INTERACTION, FIELDS, EntityTypes26_4.ARMOR_STAND, FIELDS, EntityTypes26_4.PLAYER, FIELDS));
     }
 
     @AfterEach
@@ -56,7 +56,7 @@ class EntityBodyVisibilityTest {
 
     @Test
     void hidesZeroScaleArmorStandBodyWithoutSuppressingItsAlwaysVisibleName() {
-        final Entity actor = actor(EntityTypes26_3.ARMOR_STAND);
+        final Entity actor = actor(EntityTypes26_4.ARMOR_STAND);
         final List<EntityData> result = update(actor, flags(0), scale(0),
                 new EntityData(ActorDataIds.NAME.getValue(), EntityDataTypesBedrock.STRING, "First line\nSecond line"),
                 new EntityData(ActorDataIds.NAMETAG_ALWAYS_SHOW.getValue(), EntityDataTypesBedrock.BYTE, (byte) 1));
@@ -68,7 +68,7 @@ class EntityBodyVisibilityTest {
 
     @Test
     void refreshesSparseScaleChangesAndRetainsUnrelatedNativeFlags() {
-        final Entity actor = actor(EntityTypes26_3.INTERACTION);
+        final Entity actor = actor(EntityTypes26_4.INTERACTION);
         final long sprint = 1L << ActorFlags.SPRINTING.getValue();
         assertEquals((byte) 8, sharedFlags(update(actor, flags(sprint))));
         assertEquals((byte) 40, sharedFlags(update(actor, scale(0))));
@@ -80,7 +80,7 @@ class EntityBodyVisibilityTest {
 
     @Test
     void preservesRealInvisibilityWhenScaleBecomesPositive() {
-        final Entity actor = actor(EntityTypes26_3.INTERACTION);
+        final Entity actor = actor(EntityTypes26_4.INTERACTION);
         final long invisible = 1L << ActorFlags.INVISIBLE.getValue();
         assertEquals((byte) 32, sharedFlags(update(actor, flags(invisible), scale(0))));
         assertEquals((byte) 32, sharedFlags(update(actor, scale(1))));
@@ -90,7 +90,7 @@ class EntityBodyVisibilityTest {
     @Test
     void usesFinalVisibilityForBothMetadataOrdersAndEmitsOneSharedFlagsValue() {
         for (final boolean flagsFirst : new boolean[]{true, false}) {
-            final Entity actor = actor(EntityTypes26_3.INTERACTION);
+            final Entity actor = actor(EntityTypes26_4.INTERACTION);
             update(actor, scale(0));
             final EntityData flag = flags(1L << ActorFlags.SNEAKING.getValue());
             final List<EntityData> result = flagsFirst ? update(actor, flag, scale(3)) : update(actor, scale(3), flag);
@@ -101,7 +101,7 @@ class EntityBodyVisibilityTest {
 
     @Test
     void leavesNonzeroAndNegativeScaleVisibilityUnchanged() {
-        final Entity actor = actor(EntityTypes26_3.INTERACTION);
+        final Entity actor = actor(EntityTypes26_4.INTERACTION);
         for (final float scale : new float[]{1, 0.5F, -2}) {
             assertEquals((byte) 0, sharedFlags(update(actor, scale(scale))));
         }
@@ -110,7 +110,7 @@ class EntityBodyVisibilityTest {
     @Test
     void keepsBlankNamesHiddenForBothMetadataOrders() {
         for (final boolean nameFirst : new boolean[]{true, false}) {
-            final Entity actor = actor(EntityTypes26_3.ARMOR_STAND);
+            final Entity actor = actor(EntityTypes26_4.ARMOR_STAND);
             final List<EntityData> result = nameFirst ? update(actor, name(""), alwaysShow(true))
                     : update(actor, alwaysShow(true), name(""));
             assertNull(value(result, EntityDataFields.CUSTOM_NAME));
@@ -127,7 +127,7 @@ class EntityBodyVisibilityTest {
 
     @Test
     void recomputesVisibilityForSparseNameAndAlwaysShowUpdates() {
-        final Entity actor = actor(EntityTypes26_3.ARMOR_STAND);
+        final Entity actor = actor(EntityTypes26_4.ARMOR_STAND);
         assertEquals(false, value(update(actor, alwaysShow(true)), EntityDataFields.CUSTOM_NAME_VISIBLE));
         assertEquals(true, value(update(actor, name("Label")), EntityDataFields.CUSTOM_NAME_VISIBLE));
         final List<EntityData> cleared = update(actor, name(""));
@@ -142,7 +142,7 @@ class EntityBodyVisibilityTest {
 
     @Test
     void preservesPlayerProfileNameVisibilityWithoutCustomMetadata() {
-        final Entity player = actor(EntityTypes26_3.PLAYER);
+        final Entity player = actor(EntityTypes26_4.PLAYER);
         assertEquals(true, value(update(player, alwaysShow(true)), EntityDataFields.CUSTOM_NAME_VISIBLE));
         final List<EntityData> cleared = update(player, name(""));
         assertNull(value(cleared, EntityDataFields.CUSTOM_NAME));
@@ -167,7 +167,7 @@ class EntityBodyVisibilityTest {
 
     @Test
     void retainsIndependentSparseBoundingBoxDimensionsAndPublishesInteractionMetadata() {
-        final Entity actor = actor(EntityTypes26_3.INTERACTION);
+        final Entity actor = actor(EntityTypes26_4.INTERACTION);
         final List<EntityData> initial = update(actor, dimension(ActorDataIds.RESERVED_053, 0F), dimension(ActorDataIds.RESERVED_054, 2F));
         final var before = actor.boundingBoxDimensions();
         assertEquals(0.005F, before.width().orElseThrow());
@@ -185,7 +185,7 @@ class EntityBodyVisibilityTest {
     @Test
     void recomputesScaledBoundsOncePerFieldRegardlessOfMetadataOrder() {
         for (boolean scaleFirst : new boolean[]{false, true}) {
-            final Entity actor = actor(EntityTypes26_3.INTERACTION);
+            final Entity actor = actor(EntityTypes26_4.INTERACTION);
             final EntityData[] metadata = scaleFirst
                     ? new EntityData[]{scale(1.75F), dimension(ActorDataIds.RESERVED_053, 0.6F), dimension(ActorDataIds.RESERVED_054, 2F)}
                     : new EntityData[]{dimension(ActorDataIds.RESERVED_053, 0.6F), dimension(ActorDataIds.RESERVED_054, 2F), scale(1.75F)};
@@ -202,7 +202,7 @@ class EntityBodyVisibilityTest {
 
     @Test
     void keepsMissingAndInvalidDimensionsDistinctFromZeroAndPreservesOtherEntityTypes() {
-        final Entity actor = actor(EntityTypes26_3.PLAYER);
+        final Entity actor = actor(EntityTypes26_4.PLAYER);
         assertTrue(actor.boundingBoxDimensions().height().isEmpty());
         final List<EntityData> result = update(actor, dimension(ActorDataIds.RESERVED_054, 0F));
         assertEquals(0.005F, actor.boundingBoxDimensions().height().orElseThrow());
@@ -217,7 +217,7 @@ class EntityBodyVisibilityTest {
         return new EntityData(id.getValue(), EntityDataTypesBedrock.FLOAT, value);
     }
 
-    private static Entity actor(final EntityTypes26_3 type) {
+    private static Entity actor(final EntityTypes26_4 type) {
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, arguments) -> {
                     if (method.getName().equals("get")) {

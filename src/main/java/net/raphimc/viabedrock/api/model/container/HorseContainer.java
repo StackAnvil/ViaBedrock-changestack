@@ -23,7 +23,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.mcstructs.text.components.TranslationComponent;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -128,7 +128,7 @@ public final class HorseContainer extends Container {
     }
 
     public void writeJavaOpen(final PacketWrapper wrapper) {
-        wrapper.setPacketType(ClientboundPackets26_3.MOUNT_SCREEN_OPEN);
+        wrapper.setPacketType(ClientboundPackets26_4.MOUNT_SCREEN_OPEN);
         wrapper.write(Types.VAR_INT, Byte.toUnsignedInt(this.containerId));
         wrapper.write(Types.VAR_INT, this.storageColumns);
         wrapper.write(Types.INT, this.javaEntityId);

@@ -14,7 +14,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
@@ -222,7 +222,7 @@ class InteractionPacketsTest {
     void throwableUsePreservesNativeConsumptionWhenSwitchingHotbarSlots() throws ClassNotFoundException {
         Class.forName(StructuredDataKey.class.getName());
         try (var packets = mockStatic(PacketWrapper.class)) {
-            packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_SLOT, (UserConnection) null))
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_SLOT, (UserConnection) null))
                     .thenReturn(mock(PacketWrapper.class));
             final ClientPlayerEntity player = player();
             final InventoryTracker inventory = new InventoryTracker(user());

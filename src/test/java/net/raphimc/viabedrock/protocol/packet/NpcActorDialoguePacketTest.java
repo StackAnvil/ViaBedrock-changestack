@@ -7,7 +7,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.ProtocolPipeline;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -119,7 +119,7 @@ class NpcActorDialoguePacketTest {
             this.storages.put(InventoryTracker.class, new InventoryTracker(this.user));
             this.storages.put(ResourcePackStorage.class, new ResourcePackStorage(List.of()));
             this.actor = entities.addEntity(new Entity(this.user, -287762808818L, 1067, "minecraft:npc", 300,
-                    UUID.randomUUID(), EntityTypes26_3.MANNEQUIN), false);
+                    UUID.randomUUID(), EntityTypes26_4.MANNEQUIN), false);
             NpcDialoguePackets.register(this);
         }
 

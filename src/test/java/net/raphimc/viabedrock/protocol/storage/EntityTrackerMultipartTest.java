@@ -7,7 +7,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import net.raphimc.viabedrock.api.model.entity.MobEntity;
 import org.junit.jupiter.api.Test;
 
@@ -26,9 +26,9 @@ class EntityTrackerMultipartTest {
         final var tracker = new EntityTracker(user);
         when(user.get(EntityTracker.class)).thenReturn(tracker);
         final var dragon = tracker.addEntity(new MobEntity(user, 10, 2, "minecraft:ender_dragon",
-                tracker.getNextJavaEntityId(), UUID.randomUUID(), EntityTypes26_3.ENDER_DRAGON));
+                tracker.getNextJavaEntityId(), UUID.randomUUID(), EntityTypes26_4.ENDER_DRAGON));
         final var pig = tracker.addEntity(new MobEntity(user, 11, 3, "minecraft:pig",
-                tracker.getNextJavaEntityId(), UUID.randomUUID(), EntityTypes26_3.PIG));
+                tracker.getNextJavaEntityId(), UUID.randomUUID(), EntityTypes26_4.PIG));
 
         assertEquals(dragon.javaId() + 9, pig.javaId());
         for (int part = 1; part <= 8; part++) {

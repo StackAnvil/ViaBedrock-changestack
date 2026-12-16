@@ -7,11 +7,11 @@ package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
@@ -51,10 +51,10 @@ class ArmadilloEntityTest {
         final PacketWrapper packet = mock(PacketWrapper.class);
         final ArmadilloEntity armadillo = new ArmadilloEntity(user, 1, 1, "minecraft:armadillo", 2, UUID.randomUUID());
         final List<EntityData> data = new ArrayList<>();
-        fields.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_3.ARMADILLO, List.of(EntityDataFields.ARMADILLO_STATE)));
+        fields.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.ARMADILLO, List.of(EntityDataFields.ARMADILLO_STATE)));
         try (var packets = mockStatic(PacketWrapper.class);
              var events = mockStatic(PacketFactory.class)) {
-            packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, user)).thenReturn(packet);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, user)).thenReturn(packet);
             armadillo.translateState("unrolled", data);
             assertEquals(Integer.valueOf(0), data.removeFirst().getValue());
             armadillo.translateState("rolled_up", data);
@@ -64,10 +64,10 @@ class ArmadilloEntityTest {
             }
             verifyNoInteractions(packet);
             armadillo.tick();
-            verify(packet).write(eq(VersionedTypes.V26_3.entityDataList), argThat(metadata ->
+            verify(packet).write(eq(VersionedTypes.V26_4.entityDataList), argThat(metadata ->
                     metadata != null && metadata.size() == 1
                             && metadata.getFirst().id() == 0
-                            && metadata.getFirst().dataType() == VersionedTypes.V26_3.entityDataTypes().armadilloState
+                            && metadata.getFirst().dataType() == VersionedTypes.V26_4.entityDataTypes().armadilloState
                             && Integer.valueOf(2).equals(metadata.getFirst().getValue())));
             armadillo.translateState("rolled_up_peeking", data);
             armadillo.tick();

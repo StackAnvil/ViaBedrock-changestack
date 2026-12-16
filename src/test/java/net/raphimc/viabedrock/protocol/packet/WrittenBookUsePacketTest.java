@@ -11,7 +11,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.google.common.collect.HashBiMap;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -59,13 +59,13 @@ class WrittenBookUsePacketTest {
         stores.put(ItemRewriter.class, items);
         final var sent = new AtomicInteger();
         try (var wrappers = mockStatic(PacketWrapper.class)) {
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.OPEN_BOOK, user)).thenAnswer(call -> {
-                final var open = spy(new PacketWrapperImpl(ClientboundPackets26_3.OPEN_BOOK, null, user));
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.OPEN_BOOK, user)).thenAnswer(call -> {
+                final var open = spy(new PacketWrapperImpl(ClientboundPackets26_4.OPEN_BOOK, null, user));
                 doAnswer(send -> {
                     final var output = Unpooled.buffer();
                     try {
                         open.writeToBuffer(output);
-                        assertEquals(ClientboundPackets26_3.OPEN_BOOK.getId(), Types.VAR_INT.readPrimitive(output));
+                        assertEquals(ClientboundPackets26_4.OPEN_BOOK.getId(), Types.VAR_INT.readPrimitive(output));
                         assertEquals(0, Types.VAR_INT.readPrimitive(output));
                         assertFalse(output.isReadable());
                         sent.incrementAndGet();

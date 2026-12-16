@@ -10,7 +10,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
@@ -42,9 +42,9 @@ class EntityTrackerTest {
     void removesDespawnedPassengersFromVehicles() {
         final UserConnection user = user();
         final EntityTracker tracker = new EntityTracker(user);
-        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
-        final Entity removed = tracker.addEntity(11, 101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
-        final Entity remaining = tracker.addEntity(12, 102, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity removed = tracker.addEntity(11, 101, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity remaining = tracker.addEntity(12, 102, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
         vehicle.addPassenger(removed.uniqueId());
         vehicle.addPassenger(remaining.uniqueId());
 
@@ -57,8 +57,8 @@ class EntityTrackerTest {
     @Test
     void unlinkRemovesStaleUniqueIdWithoutLivePassenger() {
         final EntityTracker tracker = new EntityTracker(user());
-        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
-        final Entity remaining = tracker.addEntity(12, 102, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity remaining = tracker.addEntity(12, 102, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
         vehicle.addPassenger(11);
         vehicle.addPassenger(remaining.uniqueId());
 
@@ -72,8 +72,8 @@ class EntityTrackerTest {
     @Test
     void prunesUnknownPassengersBeforeEncodingPassengers() {
         final EntityTracker tracker = new EntityTracker(user());
-        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
-        final Entity passenger = tracker.addEntity(11, 101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity passenger = tracker.addEntity(11, 101, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
         vehicle.addPassenger(99);
         vehicle.addPassenger(passenger.uniqueId());
 
@@ -87,7 +87,7 @@ class EntityTrackerTest {
         final EntityTracker tracker = new EntityTracker(user);
         final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
         tracker.addEntity(player, false);
-        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
         vehicle.setPosition(new Position3f(12F, 64F, 8F));
         player.setPosition(new Position3f(0F, 65.62001F, 0F));
         player.setMountEntityRuntimeId(vehicle.runtimeId());
@@ -107,7 +107,7 @@ class EntityTrackerTest {
         final EntityTracker tracker = new EntityTracker(user);
         final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
         tracker.addEntity(player, false);
-        final Entity ghast = tracker.addEntity(10, 100, "minecraft:happy_ghast", EntityTypes26_3.HAPPY_GHAST);
+        final Entity ghast = tracker.addEntity(10, 100, "minecraft:happy_ghast", EntityTypes26_4.HAPPY_GHAST);
         ghast.setPosition(new Position3f(60.5F, 101F, 44.5F));
         player.setMountEntityRuntimeId(ghast.runtimeId());
         ghast.addPassenger(player.uniqueId());
@@ -122,9 +122,9 @@ class EntityTrackerTest {
     @Test
     void nonPlayerRidersRetainTheirArrivalOrder() {
         final EntityTracker tracker = new EntityTracker(user());
-        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
-        tracker.addEntity(11, 101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
-        tracker.addEntity(12, 102, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
+        tracker.addEntity(11, 101, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        tracker.addEntity(12, 102, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
 
         tracker.applyEntityLink(link(10, 11, ActorLinkType.Passenger));
         tracker.applyEntityLink(link(10, 12, ActorLinkType.Riding));
@@ -136,10 +136,10 @@ class EntityTrackerTest {
     @Test
     void linksReceivedWithSpawnSurviveUntilBothEntitiesExist() {
         final EntityTracker tracker = new EntityTracker(user());
-        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
 
         tracker.applyEntityLink(link(10, 11, ActorLinkType.Riding));
-        final Entity passenger = tracker.addEntity(11, 101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity passenger = tracker.addEntity(11, 101, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
 
         assertEquals(vehicle.runtimeId(), passenger.mountEntityRuntimeId());
         assertEquals(List.of(11L), vehicle.passengers());
@@ -151,9 +151,9 @@ class EntityTrackerTest {
     @Test
     void movingRemotePassengerClearsPreviousVehicleAndDespawnedMount() {
         final EntityTracker tracker = new EntityTracker(user());
-        final Entity first = tracker.addEntity(10, 100, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
-        final Entity second = tracker.addEntity(20, 200, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
-        final Entity passenger = tracker.addEntity(11, 101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity first = tracker.addEntity(10, 100, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity second = tracker.addEntity(20, 200, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity passenger = tracker.addEntity(11, 101, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
         tracker.applyEntityLink(link(10, 11, ActorLinkType.Riding));
         tracker.applyEntityLink(link(20, 11, ActorLinkType.Riding));
         tracker.applyEntityLink(link(10, 11, ActorLinkType.None));
@@ -176,8 +176,8 @@ class EntityTrackerTest {
             }
         };
         tracker.addEntity(player, false);
-        final Entity first = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
-        final Entity second = tracker.addEntity(20, 200, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
+        final Entity first = tracker.addEntity(10, 100, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
+        final Entity second = tracker.addEntity(20, 200, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
         second.setPosition(new Position3f(12F, 64F, 8F));
         final Position3f position = new Position3f(3F, 75F, 4F);
         player.setPosition(position);
@@ -222,7 +222,7 @@ class EntityTrackerTest {
             }
         };
         tracker.addEntity(player, false);
-        final Entity boat = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
+        final Entity boat = tracker.addEntity(10, 100, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
         boat.setPosition(new Position3f(50.5F, 101.375F, 53.5F));
         tracker.applyEntityLink(link(boat.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
 
@@ -256,10 +256,10 @@ class EntityTrackerTest {
             }
         };
         tracker.addEntity(player, false);
-        final Entity boat = tracker.addEntity(10, 100, "minecraft:boat", EntityTypes26_3.OAK_BOAT);
+        final Entity boat = tracker.addEntity(10, 100, "minecraft:boat", EntityTypes26_4.OAK_BOAT);
         boat.setPosition(new Position3f(60.5F, 101.375F, 87.5F));
         boat.setRotation(new Position3f(0F, 90F, 0F));
-        final Entity villager = tracker.addEntity(11, 101, EntityTypes26_3.VILLAGER.identifier(), EntityTypes26_3.VILLAGER);
+        final Entity villager = tracker.addEntity(11, 101, EntityTypes26_4.VILLAGER.identifier(), EntityTypes26_4.VILLAGER);
         tracker.applyEntityLink(link(boat.uniqueId(), villager.uniqueId(), ActorLinkType.Riding));
         tracker.applyEntityLink(link(boat.uniqueId(), player.uniqueId(), ActorLinkType.Passenger));
 
@@ -299,7 +299,7 @@ class EntityTrackerTest {
             }
         };
         tracker.addEntity(player, false);
-        final Entity horse = tracker.addEntity(10, 100, EntityTypes26_3.HORSE.identifier(), EntityTypes26_3.HORSE);
+        final Entity horse = tracker.addEntity(10, 100, EntityTypes26_4.HORSE.identifier(), EntityTypes26_4.HORSE);
         horse.setPosition(new Position3f(50.5F, 101F, 53.5F));
         tracker.applyEntityLink(link(horse.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
         final Position3f eye = new Position3f(50.3F, 102.62001F, 52.5F);
@@ -326,7 +326,7 @@ class EntityTrackerTest {
     void repeatedRiderLinkPreservesExistingSeatOwnership() {
         final UserConnection user = user();
         final EntityTracker tracker = new EntityTracker(user);
-        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
         final Entity first = actor(tracker, user, 11, false);
         final Entity second = actor(tracker, user, 12, true);
         vehicle.addPassenger(first.uniqueId());
@@ -345,13 +345,13 @@ class EntityTrackerTest {
     @Test
     void unknownRoleCannotCreateOrReplacePendingMembership() {
         final EntityTracker tracker = new EntityTracker(user());
-        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
         tracker.applyEntityLink(link(10, 11, ActorLinkType.Riding));
         tracker.applyEntityLink(link(10, 11, null));
         tracker.applyEntityLink(link(10, 12, null));
 
-        final Entity rider = tracker.addEntity(11, 101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
-        final Entity unrelated = tracker.addEntity(12, 102, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity rider = tracker.addEntity(11, 101, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity unrelated = tracker.addEntity(12, 102, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
         tracker.drainPassengerUpdates();
         tracker.applyEntityLink(link(10, 12, null));
 
@@ -370,8 +370,8 @@ class EntityTrackerTest {
         for (final String line : cases.subList(1, cases.size())) {
             final String[] sample = line.split("\t");
             final EntityTracker tracker = new EntityTracker(user());
-            final Entity vehicle = tracker.addEntity(101, 1001, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
-            final Entity passenger = tracker.addEntity(202, 2002, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+            final Entity vehicle = tracker.addEntity(101, 1001, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
+            final Entity passenger = tracker.addEntity(202, 2002, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
             final boolean member = Integer.parseInt(sample[0]) != 0;
             if (member) {
                 vehicle.addPassenger(passenger.uniqueId());
@@ -397,7 +397,7 @@ class EntityTrackerTest {
     void playerPrecedesNonPlayerWithoutReplacingAnExistingPlayer() {
         final UserConnection user = user();
         final EntityTracker tracker = new EntityTracker(user);
-        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.OAK_BOAT.identifier(), EntityTypes26_3.OAK_BOAT);
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
         actor(tracker, user, 11, false);
         actor(tracker, user, 12, true);
         actor(tracker, user, 13, true);
@@ -414,7 +414,7 @@ class EntityTrackerTest {
     void selfMountCannotBecomePendingOrResolvedMembership() {
         final EntityTracker tracker = new EntityTracker(user());
         tracker.applyEntityLink(link(10, 10, ActorLinkType.Riding));
-        final Entity actor = tracker.addEntity(10, 100, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+        final Entity actor = tracker.addEntity(10, 100, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
         tracker.applyEntityLink(link(10, 10, ActorLinkType.Passenger));
 
         assertEquals(List.of(), actor.passengers());
@@ -433,7 +433,7 @@ class EntityTrackerTest {
             for (final ActorLinkType role : List.of(ActorLinkType.Riding, ActorLinkType.Passenger)) {
                 final UserConnection user = user();
                 final EntityTracker tracker = new EntityTracker(user);
-                final Entity vehicle = tracker.addEntity(101, 1101, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+                final Entity vehicle = tracker.addEntity(101, 1101, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
                 final Entity passenger = actor(tracker, user, 202, Integer.parseInt(sample[0]) != 0);
                 final List<Long> expected = new ArrayList<>();
                 for (int i = 0; i < Integer.parseInt(sample[3]); i++) {
@@ -460,7 +460,7 @@ class EntityTrackerTest {
     private static Entity actor(final EntityTracker tracker, final UserConnection user, final long id, final boolean player) {
         return player ? tracker.addEntity(new PlayerEntity(user, id + 1000, tracker.getNextJavaEntityId(), UUID.randomUUID(),
                 new PlayerAbilities(id, (byte) 0, (byte) 0)), false)
-                : tracker.addEntity(id, id + 1000, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
+                : tracker.addEntity(id, id + 1000, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
     }
 
     private static EntityLink link(final long vehicle, final long passenger, final ActorLinkType type) {

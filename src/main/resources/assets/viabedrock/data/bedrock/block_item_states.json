@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "protocol": 2225,
+  "protocol": 2259,
   "defaults": {
     "minecraft:amethyst_cluster": "minecraft:amethyst_cluster[minecraft:block_face=up]",
     "minecraft:big_dripleaf": "minecraft:big_dripleaf[big_dripleaf_head=1,big_dripleaf_tilt=none,minecraft:cardinal_direction=south]",

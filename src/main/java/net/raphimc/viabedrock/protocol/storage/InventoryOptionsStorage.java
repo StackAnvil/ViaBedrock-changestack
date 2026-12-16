@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.protocol.packet.State;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.NativeFurnaceOptions;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.FurnaceLayout;
@@ -78,7 +78,7 @@ public final class InventoryOptionsStorage implements StorableObject {
         if (user.getProtocolInfo().getClientState() != State.PLAY) {
             return;
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS, user);
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.RECIPE_BOOK_SETTINGS, user);
         this.writeJavaSettings(packet);
         packet.send(BedrockProtocol.class);
     }
@@ -105,7 +105,7 @@ public final class InventoryOptionsStorage implements StorableObject {
         if (user.getProtocolInfo().getClientState() != State.PLAY) {
             return;
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, registered ? "minecraft:register" : "minecraft:unregister");
         packet.write(Types.REMAINING_BYTES, NativeFurnaceOptions.CHANNEL.getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
@@ -120,7 +120,7 @@ public final class InventoryOptionsStorage implements StorableObject {
         if (!canSend(user)) {
             return;
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, NativeFurnaceOptions.CHANNEL);
         packet.write(NativeFurnaceOptions.TYPE, value);
         packet.send(BedrockProtocol.class);

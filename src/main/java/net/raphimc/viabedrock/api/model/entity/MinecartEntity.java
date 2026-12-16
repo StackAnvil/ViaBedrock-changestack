@@ -10,7 +10,7 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 
 import java.util.UUID;
 
@@ -18,7 +18,7 @@ import java.util.UUID;
 public final class MinecartEntity extends Entity {
 
     public MinecartEntity(final UserConnection user, final long uniqueId, final long runtimeId, final String type,
-                          final int javaId, final UUID javaUuid, final EntityTypes26_3 javaType) {
+                          final int javaId, final UUID javaUuid, final EntityTypes26_4 javaType) {
         super(user, uniqueId, runtimeId, type, javaId, javaUuid, javaType);
     }
 

@@ -13,7 +13,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.GsonUtil;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -250,7 +250,7 @@ public final class NativePlayerRecipeState extends StoredObject {
                     || !JavaItems.same(message.craftingPreview(), this.publication.craftingPreview())
                     || generation != this.publication.generation() || program != this.publishedProgram
                     || uiContext != this.publication.context() || bundleChanged) {
-                final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+                final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
                 packet.write(Types.STRING, NativePlayerInventoryMessage.CHANNEL);
                 packet.write(NativePlayerInventoryMessage.TYPE, message);
                 packet.send(BedrockProtocol.class);
@@ -281,7 +281,7 @@ public final class NativePlayerRecipeState extends StoredObject {
             this.actionsAdvertised = false;
             return;
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, available ? "minecraft:register" : "minecraft:unregister");
         packet.write(Types.REMAINING_BYTES, (NativePlayerInventoryAction.CHANNEL + "\0" + NativePlayerInventoryAction.AUTO_DESTROY_CHANNEL
                 + "\0" + NativeBundleAction.CHANNEL + "\0" + NativeBundleAction.SELECTION_CHANNEL).getBytes(StandardCharsets.UTF_8));

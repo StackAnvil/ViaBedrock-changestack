@@ -11,7 +11,7 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
@@ -40,7 +40,7 @@ public final class TradePackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
-        protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_TRADE, ClientboundPackets26_3.OPEN_SCREEN, wrapper -> {
+        protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_TRADE, ClientboundPackets26_4.OPEN_SCREEN, wrapper -> {
             final Update update = Update.read(wrapper);
             final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
             final EntityTracker entities = wrapper.user().get(EntityTracker.class);
@@ -108,7 +108,7 @@ public final class TradePackets {
     }
 
     public static void sendOffers(final UserConnection user, final MerchantContainer merchant) {
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.MERCHANT_OFFERS, user);
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.MERCHANT_OFFERS, user);
         packet.write(Types.VAR_INT, Byte.toUnsignedInt(merchant.javaContainerId()));
         packet.write(Types.VAR_INT, merchant.offers().size());
         for (final TradeOffer offer : merchant.offers()) {
@@ -125,11 +125,11 @@ public final class TradePackets {
                            final Function<BedrockItem, Item> convert) {
         final BedrockItem baseCost = offer.first().item().copy();
         baseCost.setAmount(offer.first().baseCount());
-        packet.write(VersionedTypes.V26_3.itemCost, convert.apply(baseCost));
-        packet.write(VersionedTypes.V26_3.item, convert.apply(offer.result()));
+        packet.write(VersionedTypes.V26_4.itemCost, convert.apply(baseCost));
+        packet.write(VersionedTypes.V26_4.item, convert.apply(offer.result()));
         // Java supports a price modifier only for the first cost. Keep the native
         // resolved amount for a discounted second ingredient.
-        packet.write(VersionedTypes.V26_3.optionalItemCost,
+        packet.write(VersionedTypes.V26_4.optionalItemCost,
                 offer.second() == null ? null : convert.apply(offer.second().item()));
         packet.write(Types.BOOLEAN, !offer.available(tier));
         packet.write(Types.INT, offer.uses());

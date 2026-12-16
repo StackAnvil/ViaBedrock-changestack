@@ -83,7 +83,7 @@ class ContainerContentPacketTest {
             tracker.setCurrentContainer(mount);
             final PacketWrapper packet = new PacketWrapperImpl(0, Unpooled.buffer(), user);
             PacketFactory.writeJavaContainerSetContent(packet, mount);
-            final Item[] contents = packet.get(VersionedTypes.V26_3.itemArray, 0);
+            final Item[] contents = packet.get(VersionedTypes.V26_4.itemArray, 0);
             assertEquals(javaSize + 36, contents.length);
             assertSame(lastCargo, contents[javaSize - 1]);
             for (int cell = 0; cell < 36; cell++) {

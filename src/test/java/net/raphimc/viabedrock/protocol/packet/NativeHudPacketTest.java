@@ -14,7 +14,7 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -69,7 +69,7 @@ final class NativeHudPacketTest {
         tracker.setSidebar("active", "Title");
         final var packet = mock(PacketWrapper.class);
         try (var wrappers = mockStatic(PacketWrapper.class)) {
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(packet);
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(packet);
             HudPackets.sendNativeScoreboard(user);
             wrappers.verifyNoInteractions();
             channels.addChannels(List.of(NativeHudInputs.CHANNEL));
@@ -115,8 +115,8 @@ final class NativeHudPacketTest {
         try (var via = mockStatic(ViaBedrock.class);
              var wrappers = mockStatic(PacketWrapper.class)) {
             via.when(ViaBedrock::getPlatform).thenReturn(platform);
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenAnswer(call -> {
-                final var payload = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, user));
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenAnswer(call -> {
+                final var payload = spy(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, user));
                 doAnswer(send -> {
                     final var buffer = Unpooled.buffer();
                     try {
@@ -138,7 +138,7 @@ final class NativeHudPacketTest {
                 step.run();
                 final var packet = translate(protocol, user, SetTitlePacket_TitleType.ActionbarTextObject, object.toString());
                 assertFalse(packet.isCancelled());
-                assertEquals(ClientboundPackets26_3.SET_ACTION_BAR_TEXT, packet.getPacketType());
+                assertEquals(ClientboundPackets26_4.SET_ACTION_BAR_TEXT, packet.getPacketType());
                 assertTrue(sent.isEmpty());
             }
             assertTrue(resources.confirmUiContext(new NativeUiContext.Confirmation(4, token)));
@@ -146,7 +146,7 @@ final class NativeHudPacketTest {
             assertEquals(1, sent.size());
             final var buffer = Unpooled.wrappedBuffer(sent.getFirst());
             try {
-                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(buffer));
+                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(buffer));
                 assertEquals(NativeHudInputs.CHANNEL, Types.STRING.read(buffer));
                 final var inputs = NativeHudInputs.TYPE.read(buffer);
                 assertEquals(4, inputs.context());
@@ -191,8 +191,8 @@ final class NativeHudPacketTest {
         try (var via = mockStatic(ViaBedrock.class);
              var wrappers = mockStatic(PacketWrapper.class)) {
             via.when(ViaBedrock::getPlatform).thenReturn(platform);
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenAnswer(call -> {
-                final var payload = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, user));
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenAnswer(call -> {
+                final var payload = spy(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, user));
                 doAnswer(send -> {
                     final var buffer = Unpooled.buffer();
                     try {
@@ -217,6 +217,7 @@ final class NativeHudPacketTest {
                 BedrockTypes.STRING.write(input, message);
                 Types.BOOLEAN.write(input, false);
                 BedrockTypes.STRING_ARRAY.write(input, new String[0]);
+                BedrockTypes.OPTIONAL_STRING.write(input, null); // raw message
                 BedrockTypes.OPTIONAL_STRING.write(input, null);
                 final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.COMMAND_OUTPUT, input, user);
                 final var mapping = new ChatProtocol().mapping(packet);
@@ -225,7 +226,7 @@ final class NativeHudPacketTest {
                 assertFalse(input.isReadable());
                 // Java chat keeps the line for its chat screen; the native chat panel draws it on the HUD.
                 assertFalse(packet.isCancelled());
-                assertEquals(ClientboundPackets26_3.SYSTEM_CHAT, packet.getPacketType());
+                assertEquals(ClientboundPackets26_4.SYSTEM_CHAT, packet.getPacketType());
             } finally {
                 input.release();
             }
@@ -261,8 +262,8 @@ final class NativeHudPacketTest {
         final var sent = new ArrayList<Map.Entry<NativeHudInputs.Kind, NativeHudMessage>>();
         final var protocol = new TestProtocol();
         try (var wrappers = mockStatic(PacketWrapper.class)) {
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenAnswer(call -> {
-                final var payload = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, user));
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenAnswer(call -> {
+                final var payload = spy(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, user));
                 doAnswer(send -> {
                     final var buffer = Unpooled.buffer();
                     try {

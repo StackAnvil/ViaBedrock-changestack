@@ -39,7 +39,7 @@ final class BlockUsePredictionTest {
             assertEquals(value, BlockUsePrediction.AIR_TYPE.read(buffer));
             assertFalse(buffer.isReadable());
             buffer.clear();
-            buffer.writeBytes(new byte[] {2, (byte) 0xB1, 17, 7, 2, 0, 0, 0, 63, 0, 0, 32, 63, 0, 0, (byte) 128, 63});
+            buffer.writeBytes(new byte[] {2, (byte) 0xD3, 17, 7, 2, 0, 0, 0, 63, 0, 0, 32, 63, 0, 0, (byte) 128, 63});
             final var legacy = BlockUsePrediction.TYPE.read(buffer);
             assertEquals(7, legacy.sequence());
             assertEquals(BlockUsePrediction.Result.PLACED, legacy.result());

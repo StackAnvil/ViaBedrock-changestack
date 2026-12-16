@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
@@ -34,7 +34,7 @@ class ContainerDataPacketTest {
         InventoryPackets.register(protocol);
         final var handler = ArgumentCaptor.forClass(PacketHandler.class);
         verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.CONTAINER_SET_DATA),
-                eq(ClientboundPackets26_3.CONTAINER_SET_DATA), handler.capture());
+                eq(ClientboundPackets26_4.CONTAINER_SET_DATA), handler.capture());
         final var fixture = new Fixture();
         final int[] values = {Integer.MIN_VALUE, Integer.MAX_VALUE, Short.MAX_VALUE + 1, 0};
         final short[] javaProperties = {2, 0, 1, 3};
@@ -106,7 +106,7 @@ class ContainerDataPacketTest {
                 bytes.writeByte(containerId);
                 BedrockTypes.VAR_INT.writePrimitive(bytes, property);
                 BedrockTypes.VAR_INT.writePrimitive(bytes, value);
-                final var packet = new PacketWrapperImpl(ClientboundPackets26_3.CONTAINER_SET_DATA, bytes, this.user);
+                final var packet = new PacketWrapperImpl(ClientboundPackets26_4.CONTAINER_SET_DATA, bytes, this.user);
                 handler.handle(packet);
                 assertFalse(bytes.isReadable());
                 return packet;

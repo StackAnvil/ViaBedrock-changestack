@@ -7,13 +7,13 @@ package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorStates;
@@ -54,7 +54,7 @@ class NativeActorPublicationTest {
         when(user.get(ChannelStorage.class)).thenReturn(channels);
         when(tracker.nativeActorsJoined()).thenReturn(true);
         channels.addChannels(Set.of(NativeActorMessage.CURRENT_CHANNEL, NativeActorBoundsMessage.CHANNEL, ActorSpatialCommand.CHANNEL));
-        final var actor = new BoatEntity(user, 170, 91, "minecraft:boat", 7, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        final var actor = new BoatEntity(user, 170, 91, "minecraft:boat", 7, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
         when(tracker.getEntityByUid(actor.uniqueId())).thenReturn(actor);
         actor.setPosition(new Position3f(.5F, 70.375F, .5F));
         actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 1.4F));
@@ -67,7 +67,7 @@ class NativeActorPublicationTest {
                     final var bytes = Unpooled.buffer();
                     try {
                         packet.writeToBuffer(bytes);
-                        assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(bytes));
+                        assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(bytes));
                         final String channel = Types.STRING.read(bytes);
                         if (channel.equals(ActorSpatialCommand.CHANNEL)) {
                             registry.apply(ActorSpatialCommand.TYPE.read(bytes), null);
@@ -108,7 +108,7 @@ class NativeActorPublicationTest {
         when(user.get(ChannelStorage.class)).thenReturn(channels);
         when(user.has(EntityTracker.class)).thenReturn(true);
         when(tracker.nativeActorsJoined()).thenReturn(true);
-        final var actor = new Entity(user, -170, 91, "minecraft:player", 1, UUID.randomUUID(), EntityTypes26_3.PLAYER);
+        final var actor = new Entity(user, -170, 91, "minecraft:player", 1, UUID.randomUUID(), EntityTypes26_4.PLAYER);
         when(tracker.getEntityByUid(actor.uniqueId())).thenReturn(actor);
         doAnswer(_ -> {
             actor.sendNativeActorSnapshot(true);
@@ -124,7 +124,7 @@ class NativeActorPublicationTest {
                     final var bytes = Unpooled.buffer();
                     try {
                         packet.writeToBuffer(bytes);
-                        assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(bytes));
+                        assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(bytes));
                         final String channel = Types.STRING.read(bytes);
                         if (channel.equals(NativeActorBoundsMessage.CHANNEL)) {
                             bounds.add(NativeActorBoundsMessage.TYPE.read(bytes));

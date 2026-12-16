@@ -11,7 +11,7 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.model.NativeCookingControl;
@@ -138,7 +138,7 @@ public final class NativeCookingUiState extends StoredObject {
         if (available == this.sourcesAdvertised) {
             return;
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, available ? "minecraft:register" : "minecraft:unregister");
         packet.write(Types.REMAINING_BYTES, NativeCookingSourceAction.CHANNEL.getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
@@ -158,7 +158,7 @@ public final class NativeCookingUiState extends StoredObject {
         if (available == this.bundlesAdvertised) {
             return;
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, available ? "minecraft:register" : "minecraft:unregister");
         packet.write(Types.REMAINING_BYTES, NativeCookingBundleAction.CHANNEL.getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
@@ -177,7 +177,7 @@ public final class NativeCookingUiState extends StoredObject {
         if (available == this.holdsAdvertised) {
             return;
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, available ? "minecraft:register" : "minecraft:unregister");
         packet.write(Types.REMAINING_BYTES, NativeCookingHoldAction.CHANNEL.getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
@@ -193,7 +193,7 @@ public final class NativeCookingUiState extends StoredObject {
         if (available == this.queriesAdvertised) {
             return;
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, available ? "minecraft:register" : "minecraft:unregister");
         packet.write(Types.REMAINING_BYTES, NativeCookingQuery.CHANNEL.getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
@@ -217,7 +217,7 @@ public final class NativeCookingUiState extends StoredObject {
         if (available == this.actionsAdvertised) {
             return;
         }
-        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, available ? "minecraft:register" : "minecraft:unregister");
         packet.write(Types.REMAINING_BYTES, NativeCookingAction.CHANNEL.getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
@@ -280,7 +280,7 @@ public final class NativeCookingUiState extends StoredObject {
             if (publication == null) {
                 return;
             }
-            final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+            final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
             if (publication.message != null) {
                 packet.write(Types.STRING, NativeCookingMessage.CHANNEL);
                 packet.write(NativeCookingMessage.TYPE, publication.message);

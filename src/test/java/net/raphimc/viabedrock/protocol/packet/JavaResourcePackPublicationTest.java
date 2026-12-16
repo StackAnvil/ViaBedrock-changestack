@@ -16,7 +16,7 @@ import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v1_21_7to1_21_9.packet.ServerboundConfigurationPackets1_21_9;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoop;
@@ -69,8 +69,8 @@ class JavaResourcePackPublicationTest {
             pushNativePayload(this.user, payload);
         });
         // Java receives all three packs before its first download finishes, so it applies them in one reload.
-        assertEquals(List.of(ClientboundConfigurationPackets26_3.RESOURCE_PACK_POP, ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH,
-                ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH, ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH), this.sent);
+        assertEquals(List.of(ClientboundConfigurationPackets26_4.RESOURCE_PACK_POP, ClientboundConfigurationPackets26_4.RESOURCE_PACK_PUSH,
+                ClientboundConfigurationPackets26_4.RESOURCE_PACK_PUSH, ClientboundConfigurationPackets26_4.RESOURCE_PACK_PUSH), this.sent);
         assertEquals(List.of(this.base.id(), supplement.id(), payload.id()), this.pushed);
         assertFalse(this.user.has(JavaResourcePackBatch.class));
 
@@ -149,7 +149,7 @@ class JavaResourcePackPublicationTest {
 
     private Object record(final PacketType type, final PacketWrapper wrapper) throws Exception {
         this.sent.add(type);
-        if (type == ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH) {
+        if (type == ClientboundConfigurationPackets26_4.RESOURCE_PACK_PUSH) {
             this.pushed.add(wrapper.get(Types.UUID, 0));
         }
         return null;

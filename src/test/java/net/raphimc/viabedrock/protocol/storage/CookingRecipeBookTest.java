@@ -157,7 +157,7 @@ class CookingRecipeBookTest {
         assertEquals(319, packet.passthrough(Types.VAR_INT));
         assertEquals(92, packet.passthrough(Types.VAR_INT)); // any fuel, no payload
         assertEquals(94, packet.passthrough(Types.VAR_INT));
-        assertSame(output, packet.passthrough(VersionedTypes.V26_3.itemTemplate));
+        assertSame(output, packet.passthrough(VersionedTypes.V26_4.itemTemplate));
         assertEquals(93, packet.passthrough(Types.VAR_INT));
         assertEquals(321, packet.passthrough(Types.VAR_INT));
         assertEquals(0, packet.passthrough(Types.VAR_INT)); // no timing in Bedrock CraftingData
@@ -171,7 +171,7 @@ class CookingRecipeBookTest {
             assertEquals(319, Types.VAR_INT.readPrimitive(buffer));
             assertEquals(92, Types.VAR_INT.readPrimitive(buffer));
             assertEquals(94, Types.VAR_INT.readPrimitive(buffer));
-            final var decoded = VersionedTypes.V26_3.itemTemplate.read(buffer);
+            final var decoded = VersionedTypes.V26_4.itemTemplate.read(buffer);
             assertEquals(output.identifier(), decoded.identifier());
             assertEquals(output.amount(), decoded.amount());
             assertEquals(93, Types.VAR_INT.readPrimitive(buffer));

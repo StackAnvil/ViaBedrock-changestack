@@ -12,7 +12,7 @@ import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -38,7 +38,7 @@ class FurnaceOptionsPacketTest {
         final var inbound = ArgumentCaptor.forClass(PacketHandler.class);
         final var outbound = ArgumentCaptor.forClass(PacketHandler.class);
         verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS),
-                eq(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS), inbound.capture());
+                eq(ClientboundPackets26_4.RECIPE_BOOK_SETTINGS), inbound.capture());
         verify(protocol).registerServerbound(eq(ServerboundPackets26_3.RECIPE_BOOK_CHANGE_SETTINGS),
                 eq(ServerboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS), outbound.capture());
         assertEquals(351, ServerboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS.getId());
@@ -143,7 +143,7 @@ class FurnaceOptionsPacketTest {
         }
 
         private PacketWrapper nativePacket(final FurnaceOptions options) {
-            final var packet = new PacketWrapperImpl(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS, null, this.user);
+            final var packet = new PacketWrapperImpl(ClientboundPackets26_4.RECIPE_BOOK_SETTINGS, null, this.user);
             packet.write(BedrockTypes.FURNACE_OPTIONS, options);
             packet.resetReader();
             return packet;

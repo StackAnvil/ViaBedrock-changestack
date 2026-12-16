@@ -26,7 +26,7 @@ public record NativeBundleTooltipItems(int identity, int slots, Map<Integer, Pre
 
     public static final String TAG = "preview_items";
     public static final int MAX_BYTES = 1 << 20;
-    public static final Type<NativeBundleTooltipItems> TYPE = codec(() -> VersionedTypes.V26_3.item);
+    public static final Type<NativeBundleTooltipItems> TYPE = codec(() -> VersionedTypes.V26_4.item);
 
     public NativeBundleTooltipItems {
         entries = Map.copyOf(entries);

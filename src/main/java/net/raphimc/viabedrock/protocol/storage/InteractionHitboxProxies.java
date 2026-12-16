@@ -7,12 +7,12 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Vector3d;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -96,10 +96,10 @@ public final class InteractionHitboxProxies {
     public static void send(final UserConnection user, final Change change) {
         switch (change) {
             case Spawn(var proxy) -> {
-                final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.ADD_ENTITY, user);
+                final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.ADD_ENTITY, user);
                 packet.write(Types.VAR_INT, proxy.javaId());
                 packet.write(Types.UUID, proxy.uuid());
-                packet.write(Types.VAR_INT, EntityTypes26_3.INTERACTION.getId());
+                packet.write(Types.VAR_INT, EntityTypes26_4.INTERACTION.getId());
                 packet.write(Types.DOUBLE, (double) proxy.position().x());
                 packet.write(Types.DOUBLE, (double) proxy.position().y());
                 packet.write(Types.DOUBLE, (double) proxy.position().z());
@@ -113,7 +113,7 @@ public final class InteractionHitboxProxies {
             }
             case Update(var before, var proxy) -> {
                 if (!before.position().equals(proxy.position())) {
-                    final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.ENTITY_POSITION_SYNC, user);
+                    final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.ENTITY_POSITION_SYNC, user);
                     packet.write(Types.VAR_INT, proxy.javaId());
                     packet.write(Types.VAR_INT, 1);
                     packet.write(Types.VAR_INT, 1);
@@ -121,8 +121,10 @@ public final class InteractionHitboxProxies {
                     packet.write(Types.DOUBLE, (double) proxy.position().y());
                     packet.write(Types.DOUBLE, (double) proxy.position().z());
                     packet.write(Types.VAR_INT, 3);
+                    packet.write(Types.BOOLEAN, false); // start immediately
                     packet.write(Types.FLOAT, 0F);
                     packet.write(Types.FLOAT, 0F);
+                    packet.write(Types.FLOAT, 0F); // head yaw
                     packet.write(Types.BOOLEAN, false);
                     packet.send(BedrockProtocol.class);
                 }
@@ -131,7 +133,7 @@ public final class InteractionHitboxProxies {
                 }
             }
             case Remove(var proxies) -> {
-                final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.REMOVE_ENTITIES, user);
+                final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.REMOVE_ENTITIES, user);
                 packet.write(Types.VAR_INT_ARRAY_PRIMITIVE, proxies.stream().mapToInt(Proxy::javaId).toArray());
                 packet.send(BedrockProtocol.class);
             }
@@ -139,11 +141,11 @@ public final class InteractionHitboxProxies {
     }
 
     private static void sendDimensions(final UserConnection user, final Proxy proxy) {
-        final var fields = BedrockProtocol.MAPPINGS.getJavaEntityDataFields().get(EntityTypes26_3.INTERACTION);
-        final var types = VersionedTypes.V26_3.entityDataTypes();
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, user);
+        final var fields = BedrockProtocol.MAPPINGS.getJavaEntityDataFields().get(EntityTypes26_4.INTERACTION);
+        final var types = VersionedTypes.V26_4.entityDataTypes();
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, user);
         packet.write(Types.VAR_INT, proxy.javaId());
-        packet.write(VersionedTypes.V26_3.entityDataList, List.of(
+        packet.write(VersionedTypes.V26_4.entityDataList, List.of(
                 new EntityData(fields.indexOf(EntityDataFields.WIDTH), types.floatType, proxy.box().interactionWidth()),
                 new EntityData(fields.indexOf(EntityDataFields.HEIGHT), types.floatType, proxy.box().dimensions().y()),
                 new EntityData(fields.indexOf(EntityDataFields.RESPONSE), types.booleanType, true)));

@@ -145,11 +145,11 @@ class BundleItemRewriterTest {
         final Item rejected = fixture.translateItem(bundle(0));
         assertEquals(864, rejected.identifier());
         assertEquals(1, rejected.amount());
-        assertNull(rejected.dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents));
+        assertNull(rejected.dataContainer().get(VersionedTypes.V26_4.structuredDataKeys().bundleContents));
         assertEquals(0, one.getItem(0).tag().getInt("bundle_id"));
         one.setItem(0, item(306, 4, 40));
         final Item[] nested = fixture.translate(bundle(0))[0].dataContainer()
-                .get(VersionedTypes.V26_3.structuredDataKeys().bundleContents);
+                .get(VersionedTypes.V26_4.structuredDataKeys().bundleContents);
         assertEquals(1, nested.length);
         assertEquals(306, nested[0].identifier());
         assertEquals(4, nested[0].amount());
@@ -165,10 +165,10 @@ class BundleItemRewriterTest {
         fixture.registry.get(new FullContainerName(ContainerEnumName.DynamicContainer, 0)).setItem(1, bundle(15));
         final Item[] root = fixture.translate(bundle(0));
         assertEquals(2, root.length);
-        assertEquals(306, root[0].dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents)[0].identifier());
+        assertEquals(306, root[0].dataContainer().get(VersionedTypes.V26_4.structuredDataKeys().bundleContents)[0].identifier());
         Item item = root[1];
         for (int depth = 1; depth < 16; depth++) {
-            item = item.dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents)[0];
+            item = item.dataContainer().get(VersionedTypes.V26_4.structuredDataKeys().bundleContents)[0];
         }
         assertEquals(306, item.identifier());
         assertEquals(4, item.amount());
@@ -186,9 +186,9 @@ class BundleItemRewriterTest {
         }
         Item boundary = fixture.convert(bundle(70));
         for (int depth = 0; depth < 16; depth++) {
-            boundary = boundary.dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents)[0];
+            boundary = boundary.dataContainer().get(VersionedTypes.V26_4.structuredDataKeys().bundleContents)[0];
         }
-        assertEquals(0, boundary.dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents).length);
+        assertEquals(0, boundary.dataContainer().get(VersionedTypes.V26_4.structuredDataKeys().bundleContents).length);
         fixture.registry.get(new FullContainerName(ContainerEnumName.DynamicContainer, 86)).setItem(0, bundle(87));
         fixture.register(87);
         assertNull(fixture.translate(bundle(70)));
@@ -264,7 +264,7 @@ class BundleItemRewriterTest {
         }
 
         private Item[] translate(final BedrockItem source) throws ReflectiveOperationException {
-            return this.translateItem(source).dataContainer().get(VersionedTypes.V26_3.structuredDataKeys().bundleContents);
+            return this.translateItem(source).dataContainer().get(VersionedTypes.V26_4.structuredDataKeys().bundleContents);
         }
 
         private Item translateItem(final BedrockItem source) throws ReflectiveOperationException {

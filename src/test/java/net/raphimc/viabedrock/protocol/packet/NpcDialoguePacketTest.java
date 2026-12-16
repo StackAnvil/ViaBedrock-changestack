@@ -11,7 +11,7 @@ import static org.mockito.Mockito.*;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.ProtocolPipeline;
 import com.viaversion.viaversion.api.protocol.packet.Direction;
@@ -20,7 +20,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -187,7 +187,7 @@ class NpcDialoguePacketTest {
                                 "minecraft:npc",
                                 300,
                                 UUID.randomUUID(),
-                                EntityTypes26_3.MANNEQUIN),
+                                EntityTypes26_4.MANNEQUIN),
                         false);
         npc.entityData()
                 .put(
@@ -214,7 +214,7 @@ class NpcDialoguePacketTest {
                     new PacketWrapperImpl(ClientboundBedrockPackets.NPC_DIALOGUE, input, user);
             protocol.translate(packet);
             if (nativeClient) {
-                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD, packet.getPacketType());
+                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
                 assertEquals(
                         editor
                                 ? NativeNpcDialogueMessage.EDITOR_CHANNEL
@@ -233,7 +233,7 @@ class NpcDialoguePacketTest {
                         editor ? "Actor editor" : "Core NPC probe",
                         document.getAsJsonObject("conversation").get("title").getAsString());
             } else {
-                assertEquals(ClientboundPackets26_3.SHOW_DIALOG, packet.getPacketType());
+                assertEquals(ClientboundPackets26_4.SHOW_DIALOG, packet.getPacketType());
                 assertNotNull(packet.get(Types.TRUSTED_COMPOUND_TAG_HOLDER, 0));
             }
             assertEquals(npc.uniqueId(), storage.current().uniqueId());
@@ -291,12 +291,12 @@ class NpcDialoguePacketTest {
                     new PacketWrapperImpl(ClientboundBedrockPackets.NPC_DIALOGUE, closing, user);
             protocol.translate(packet);
             if (nativeClient) {
-                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD, packet.getPacketType());
+                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
                 assertEquals(
                         new NativeNpcDialogueMessage(6, identifier, null),
                         packet.get(NativeNpcDialogueMessage.TYPE, 0));
             } else {
-                assertEquals(ClientboundPackets26_3.CLEAR_DIALOG, packet.getPacketType());
+                assertEquals(ClientboundPackets26_4.CLEAR_DIALOG, packet.getPacketType());
             }
             assertNull(storage.current());
             assertFalse(user.get(InventoryTracker.class).isAnyScreenOpen());

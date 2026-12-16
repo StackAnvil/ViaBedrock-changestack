@@ -21,7 +21,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -41,7 +41,7 @@ import java.util.UUID;
 public final class PlayPackets {
 
     public static void register(final BedrockProtocol protocol) {
-        protocol.registerClientbound(ClientboundBedrockPackets.SET_DIFFICULTY, ClientboundPackets26_3.CHANGE_DIFFICULTY, new PacketHandlers() {
+        protocol.registerClientbound(ClientboundBedrockPackets.SET_DIFFICULTY, ClientboundPackets26_4.CHANGE_DIFFICULTY, new PacketHandlers() {
             @Override
             public void register() {
                 map(BedrockTypes.UNSIGNED_VAR_INT, Types.VAR_INT); // difficulty
@@ -60,7 +60,7 @@ public final class PlayPackets {
                 blobCache.addBlob(hash, blob);
             }
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.TRANSFER, ClientboundPackets26_3.TRANSFER, new PacketHandlers() {
+        protocol.registerClientbound(ClientboundBedrockPackets.TRANSFER, ClientboundPackets26_4.TRANSFER, new PacketHandlers() {
             @Override
             protected void register() {
                 map(BedrockTypes.STRING, Types.STRING); // address
@@ -81,7 +81,32 @@ public final class PlayPackets {
                         wrapper.read(BedrockTypes.STRING); // scenarioId
                         wrapper.read(BedrockTypes.STRING); // serverId
                     }
+
+                    if (wrapper.read(Types.BOOLEAN)) { // Transfer Player UI Options
+                        if (wrapper.read(Types.BOOLEAN)) {
+                            wrapper.read(BedrockTypes.STRING); // Title Text
+                        }
+                        if (wrapper.read(Types.BOOLEAN)) {
+                            wrapper.read(BedrockTypes.STRING); // Body Text
+                        }
+                        if (wrapper.read(Types.BOOLEAN)) {
+                            wrapper.read(Types.BOOLEAN); // Title Visible
+                        }
+                        if (wrapper.read(Types.BOOLEAN)) {
+                            wrapper.read(Types.BOOLEAN); // Body Visible
+                        }
+                        if (wrapper.read(Types.BOOLEAN)) {
+                            wrapper.read(BedrockTypes.STRING); // Cancel Button Text
+                        }
+                        if (wrapper.read(Types.BOOLEAN)) {
+                            wrapper.read(Types.BOOLEAN); // Cancel Button Visible
+                        }
+                        if (wrapper.read(Types.BOOLEAN)) {
+                            wrapper.read(BedrockTypes.FLOAT_LE); // Cancel Button Delay Seconds
+                        }
+                    }
                 });
+                create(Types.VAR_INT, 0); // properties
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.GAME_RULES_CHANGED, null, wrapper -> {
@@ -123,7 +148,7 @@ public final class PlayPackets {
         protocol.registerServerbound(ServerboundPackets26_3.CUSTOM_PAYLOAD, null, MultiStatePackets.CUSTOM_PAYLOAD_HANDLER);
         protocol.registerServerbound(ServerboundPackets26_3.PING_REQUEST, null, wrapper -> {
             wrapper.cancel();
-            final PacketWrapper pongResponse = wrapper.create(ClientboundPackets26_3.PONG_RESPONSE);
+            final PacketWrapper pongResponse = wrapper.create(ClientboundPackets26_4.PONG_RESPONSE);
             pongResponse.write(Types.LONG, wrapper.read(Types.LONG)); // time
             pongResponse.send(BedrockProtocol.class);
         });
@@ -131,7 +156,7 @@ public final class PlayPackets {
 
     static void sendJavaGameRuleValues(final UserConnection user) {
         final Map<String, String> values = user.get(GameRulesStorage.class).getJavaGameRuleValues();
-        final PacketWrapper response = PacketWrapper.create(ClientboundPackets26_3.GAME_RULE_VALUES, user);
+        final PacketWrapper response = PacketWrapper.create(ClientboundPackets26_4.GAME_RULE_VALUES, user);
         writeJavaGameRuleValues(response, values);
         response.send(BedrockProtocol.class);
     }

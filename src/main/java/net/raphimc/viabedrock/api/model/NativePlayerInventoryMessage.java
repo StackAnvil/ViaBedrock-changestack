@@ -38,7 +38,7 @@ public final class NativePlayerInventoryMessage {
     public static final String CHANNEL = "viabedrock:native_player_inventory_inputs_v1";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     public static final int MAX_STATE_BYTES = 8 << 20;
-    public static final Type<NativePlayerInventoryMessage> TYPE = codec(() -> VersionedTypes.V26_3.item);
+    public static final Type<NativePlayerInventoryMessage> TYPE = codec(() -> VersionedTypes.V26_4.item);
 
     private final int context;
     private final int menuId;

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "protocol": 2225,
+  "protocol": 2259,
   "properties": {
     "active": [
       "0",
@@ -135,6 +135,10 @@
       "61",
       "62",
       "63"
+    ],
+    "bottom": [
+      "0",
+      "1"
     ],
     "brewing_stand_slot_a_bit": [
       "0",
@@ -474,6 +478,10 @@
       "0",
       "1"
     ],
+    "locked": [
+      "0",
+      "1"
+    ],
     "minecraft:block_face": [
       "down",
       "up",
@@ -488,6 +496,10 @@
       "north",
       "east"
     ],
+    "minecraft:connection_down": [
+      "0",
+      "1"
+    ],
     "minecraft:connection_east": [
       "0",
       "1"
@@ -497,6 +509,10 @@
       "1"
     ],
     "minecraft:connection_south": [
+      "0",
+      "1"
+    ],
+    "minecraft:connection_up": [
       "0",
       "1"
     ],
@@ -711,6 +727,16 @@
       "8",
       "9"
     ],
+    "redstone_east": [
+      "none",
+      "side",
+      "up"
+    ],
+    "redstone_north": [
+      "none",
+      "side",
+      "up"
+    ],
     "redstone_signal": [
       "0",
       "1",
@@ -728,6 +754,16 @@
       "13",
       "14",
       "15"
+    ],
+    "redstone_south": [
+      "none",
+      "side",
+      "up"
+    ],
+    "redstone_west": [
+      "none",
+      "side",
+      "up"
     ],
     "rehydration_level": [
       "0",
@@ -945,34 +981,6 @@
       "1",
       "2",
       "3"
-    ],
-    "redstone_north": [
-      "none",
-      "side",
-      "up"
-    ],
-    "redstone_east": [
-      "none",
-      "side",
-      "up"
-    ],
-    "redstone_south": [
-      "none",
-      "side",
-      "up"
-    ],
-    "redstone_west": [
-      "none",
-      "side",
-      "up"
-    ],
-    "minecraft:connection_up": [
-      "0",
-      "1"
-    ],
-    "minecraft:connection_down": [
-      "0",
-      "1"
     ]
   },
   "referenceProtocol": 2193

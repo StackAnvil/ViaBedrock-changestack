@@ -29,7 +29,7 @@ import com.viaversion.viaversion.exception.CancelException;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.libs.gson.JsonNull;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeDeathText;
@@ -79,12 +79,12 @@ public final class PacketFactory {
         final String projected = showReason ? message.asUnformattedString() : "";
         if (channels != null && channels.hasChannel(NativeDeathText.CHANNEL) && NativeActorMessage.hasStateChannel(channels::hasChannel)
                 && NativeDeathText.canEncode(source, projected)) {
-            final PacketWrapper nativeText = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+            final PacketWrapper nativeText = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
             nativeText.write(Types.STRING, NativeDeathText.CHANNEL);
             nativeText.write(NativeDeathText.TYPE, new NativeDeathText(player.nativeActorSnapshot().lifetime(), showReason ? source : "", projected));
             nativeText.send(BedrockProtocol.class);
         }
-        final PacketWrapper death = PacketWrapper.create(ClientboundPackets26_3.PLAYER_COMBAT_KILL, user);
+        final PacketWrapper death = PacketWrapper.create(ClientboundPackets26_4.PLAYER_COMBAT_KILL, user);
         death.write(Types.VAR_INT, player.javaId()); // entity id
         death.write(Types.TAG, showReason ? TextUtil.textComponentToNbt(message) : TextUtil.stringToNbt("")); // message
         death.send(BedrockProtocol.class);
@@ -108,7 +108,7 @@ public final class PacketFactory {
             final BlockPosition position,
             final int stage) {
         final PacketWrapper blockDestruction =
-                PacketWrapper.create(ClientboundPackets26_3.BLOCK_DESTRUCTION, user);
+                PacketWrapper.create(ClientboundPackets26_4.BLOCK_DESTRUCTION, user);
         blockDestruction.write(Types.VAR_INT, id); // id
         blockDestruction.write(Types.BLOCK_POSITION1_14, position); // position
         blockDestruction.write(Types.BYTE, (byte) stage); // destroy stage
@@ -117,7 +117,7 @@ public final class PacketFactory {
 
     public static void sendJavaSystemChat(final UserConnection user, final Tag message) {
         final PacketWrapper systemChat =
-                PacketWrapper.create(ClientboundPackets26_3.SYSTEM_CHAT, user);
+                PacketWrapper.create(ClientboundPackets26_4.SYSTEM_CHAT, user);
         systemChat.write(Types.TAG, message); // message
         systemChat.write(Types.BOOLEAN, false); // overlay
         systemChat.send(BedrockProtocol.class);
@@ -128,7 +128,7 @@ public final class PacketFactory {
             final BlockPosition position,
             final BlockEntity blockEntity) {
         final PacketWrapper blockEntityData =
-                PacketWrapper.create(ClientboundPackets26_3.BLOCK_ENTITY_DATA, user);
+                PacketWrapper.create(ClientboundPackets26_4.BLOCK_ENTITY_DATA, user);
         blockEntityData.write(Types.BLOCK_POSITION1_14, position); // position
         blockEntityData.write(Types.VAR_INT, blockEntity.typeId()); // type
         blockEntityData.write(Types.COMPOUND_TAG, blockEntity.tag()); // block entity tag
@@ -140,7 +140,7 @@ public final class PacketFactory {
             final CustomChatCompletionsAction action,
             final String[] entries) {
         final PacketWrapper customChatCompletions =
-                PacketWrapper.create(ClientboundPackets26_3.CUSTOM_CHAT_COMPLETIONS, user);
+                PacketWrapper.create(ClientboundPackets26_4.CUSTOM_CHAT_COMPLETIONS, user);
         customChatCompletions.write(Types.VAR_INT, action.ordinal()); // action
         customChatCompletions.write(Types.STRING_ARRAY, entries); // entries
         customChatCompletions.send(BedrockProtocol.class);
@@ -152,7 +152,7 @@ public final class PacketFactory {
             final short property,
             final short value) {
         final PacketWrapper packet =
-                PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_DATA, user);
+                PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, user);
         packet.write(Types.VAR_INT, Byte.toUnsignedInt(container.javaContainerId()));
         packet.write(Types.SHORT, property);
         packet.write(Types.SHORT, value);
@@ -162,7 +162,7 @@ public final class PacketFactory {
     public static void sendJavaContainerSetContent(
             final UserConnection user, final Container container) {
         final PacketWrapper containerSetContent =
-                PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_CONTENT, user);
+                PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_CONTENT, user);
         writeJavaContainerSetContent(containerSetContent, container);
         if (!containerSetContent.isCancelled()) {
             containerSetContent.send(BedrockProtocol.class);
@@ -178,8 +178,8 @@ public final class PacketFactory {
             return;
         }
         // Menu zero's carried item does not update the cursor of an open external Java menu.
-        final PacketWrapper cursor = PacketWrapper.create(ClientboundPackets26_3.SET_CURSOR_ITEM, user);
-        cursor.write(VersionedTypes.V26_3.item, tracker.getHudContainer().getJavaItem(0));
+        final PacketWrapper cursor = PacketWrapper.create(ClientboundPackets26_4.SET_CURSOR_ITEM, user);
+        cursor.write(VersionedTypes.V26_4.item, tracker.getHudContainer().getJavaItem(0));
         cursor.send(BedrockProtocol.class);
     }
 
@@ -202,7 +202,7 @@ public final class PacketFactory {
             return;
         }
         for (final NativeContainerItems message : messages) {
-            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
             payload.write(Types.STRING, NativeContainerItems.CHANNEL);
             payload.write(NativeContainerItems.TYPE, message);
             payload.send(BedrockProtocol.class);
@@ -231,7 +231,7 @@ public final class PacketFactory {
     public static void sendJavaGameEvent(
             final UserConnection user, final GameEventType event, final float value) {
         final PacketWrapper gameEvent =
-                PacketWrapper.create(ClientboundPackets26_3.GAME_EVENT, user);
+                PacketWrapper.create(ClientboundPackets26_4.GAME_EVENT, user);
         gameEvent.write(Types.UNSIGNED_BYTE, (short) event.ordinal()); // event id
         gameEvent.write(Types.FLOAT, value); // value
         gameEvent.send(BedrockProtocol.class);
@@ -240,7 +240,7 @@ public final class PacketFactory {
     public static void sendJavaEntityEvent(
             final UserConnection user, final Entity entity, final EntityEvent event) {
         final PacketWrapper entityEvent =
-                PacketWrapper.create(ClientboundPackets26_3.ENTITY_EVENT, user);
+                PacketWrapper.create(ClientboundPackets26_4.ENTITY_EVENT, user);
         entityEvent.write(Types.INT, entity.javaId()); // entity id
         entityEvent.write(Types.BYTE, event.getValue()); // event
         entityEvent.send(BedrockProtocol.class);
@@ -248,21 +248,21 @@ public final class PacketFactory {
 
     public static void sendJavaContainerClose(final UserConnection user, final int containerId) {
         final PacketWrapper containerClose =
-                PacketWrapper.create(ClientboundPackets26_3.CONTAINER_CLOSE, user);
+                PacketWrapper.create(ClientboundPackets26_4.CONTAINER_CLOSE, user);
         containerClose.write(Types.VAR_INT, containerId); // container id
         containerClose.send(BedrockProtocol.class);
     }
 
     public static void sendJavaRotateHead(final UserConnection user, final Entity entity) {
         final PacketWrapper rotateHead =
-                PacketWrapper.create(ClientboundPackets26_3.ROTATE_HEAD, user);
+                PacketWrapper.create(ClientboundPackets26_4.ROTATE_HEAD, user);
         rotateHead.write(Types.VAR_INT, entity.javaId()); // entity id
         rotateHead.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().z())); // head yaw
         rotateHead.send(BedrockProtocol.class);
     }
 
     public static void sendJavaEntityMotion(final UserConnection user, final Entity entity, final Position3f motion) {
-        final PacketWrapper entityMotion = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_MOTION, user);
+        final PacketWrapper entityMotion = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_MOTION, user);
         entityMotion.write(Types.VAR_INT, entity.javaId()); // entity id
         entityMotion.write(Types.LOW_PRECISION_VECTOR, new Vector3d(motion.x(), motion.y(), motion.z())); // velocity
         entityMotion.send(BedrockProtocol.class);
@@ -270,7 +270,7 @@ public final class PacketFactory {
 
     public static void sendJavaBlockChangedAck(final UserConnection user, final int sequence) {
         final PacketWrapper blockChangedAck =
-                PacketWrapper.create(ClientboundPackets26_3.BLOCK_CHANGED_ACK, user);
+                PacketWrapper.create(ClientboundPackets26_4.BLOCK_CHANGED_ACK, user);
         blockChangedAck.write(Types.VAR_INT, sequence); // sequence number
         blockChangedAck.send(BedrockProtocol.class);
     }
@@ -278,7 +278,7 @@ public final class PacketFactory {
     public static void sendJavaBlockUpdate(
             final UserConnection user, final BlockPosition position, final int blockState) {
         final PacketWrapper blockUpdate =
-                PacketWrapper.create(ClientboundPackets26_3.BLOCK_UPDATE, user);
+                PacketWrapper.create(ClientboundPackets26_4.BLOCK_UPDATE, user);
         blockUpdate.write(Types.BLOCK_POSITION1_14, position); // position
         blockUpdate.write(Types.VAR_INT, blockState); // block state
         blockUpdate.send(BedrockProtocol.class);
@@ -289,7 +289,7 @@ public final class PacketFactory {
             final Position3f position,
             final BedrockMappingData.JavaParticle particle) {
         final PacketWrapper levelParticles =
-                PacketWrapper.create(ClientboundPackets26_3.LEVEL_PARTICLES, user);
+                PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user);
         writeJavaLevelParticles(levelParticles, position, particle);
         levelParticles.send(BedrockProtocol.class);
     }
@@ -356,8 +356,8 @@ public final class PacketFactory {
         final InventoryTracker tracker = wrapper.user().get(InventoryTracker.class);
         if (container instanceof BundleContainer bundle
                 && javaContainer == tracker.getHudContainer() && bundle.javaSlot(0) == 0) {
-            wrapper.setPacketType(ClientboundPackets26_3.SET_CURSOR_ITEM);
-            wrapper.write(VersionedTypes.V26_3.item, tracker.getHudContainer().getJavaItem(0));
+            wrapper.setPacketType(ClientboundPackets26_4.SET_CURSOR_ITEM);
+            wrapper.write(VersionedTypes.V26_4.item, tracker.getHudContainer().getJavaItem(0));
             return;
         }
         sendNativeContainerItems(wrapper.user(), javaContainer);
@@ -372,16 +372,16 @@ public final class PacketFactory {
             items = Arrays.copyOf(items, containerSlots + 36);
             System.arraycopy(playerItems, 9, items, containerSlots, 36);
         }
-        wrapper.write(VersionedTypes.V26_3.itemArray, items); // items
+        wrapper.write(VersionedTypes.V26_4.itemArray, items); // items
         wrapper.write(
-                VersionedTypes.V26_3.item, tracker.getHudContainer().getJavaItem(0)); // cursor item
+                VersionedTypes.V26_4.item, tracker.getHudContainer().getJavaItem(0)); // cursor item
     }
 
     public static void writeJavaLevelParticles(
             final PacketWrapper wrapper,
             final Position3f position,
             final BedrockMappingData.JavaParticle particle) {
-        wrapper.write(VersionedTypes.V26_3.particle, particle.particle().copy()); // particle data
+        wrapper.write(VersionedTypes.V26_4.particle, particle.particle().copy()); // particle data
         wrapper.write(Types.BOOLEAN, false); // override limiter
         wrapper.write(Types.BOOLEAN, false); // always show
         wrapper.write(Types.DOUBLE, (double) position.x()); // x

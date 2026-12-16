@@ -303,7 +303,7 @@ public final class ItemDataRewriter {
         }
 
         if (identifier.equals("minecraft:crossbow")) {
-            javaItem.dataContainer().set(VersionedTypes.V26_3.structuredDataKeys().chargedProjectiles,
+            javaItem.dataContainer().set(VersionedTypes.V26_4.structuredDataKeys().chargedProjectiles,
                     chargedProjectiles(bedrockTag, user.get(ItemRewriter.class)::javaItemStack));
         }
 

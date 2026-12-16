@@ -7,12 +7,12 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.NativeProjectileOwnerMessage;
@@ -68,14 +68,14 @@ public final class EntityReferenceTracker {
         sendLeashLink(user, new LeashLink(source, this.bind(source, Kind.LEASH_HOLDER, targetId)));
     }
 
-    public static boolean isLeashable(final EntityTypes26_3 type) {
+    public static boolean isLeashable(final EntityTypes26_4 type) {
         // Java implements Leashable only on mobs and boats.
-        return type.isOrHasParent(EntityTypes26_3.MOB) || type.isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT);
+        return type.isOrHasParent(EntityTypes26_4.MOB) || type.isOrHasParent(EntityTypes26_4.ABSTRACT_BOAT);
     }
 
-    public static boolean isProjectile(final EntityTypes26_3 type) {
+    public static boolean isProjectile(final EntityTypes26_4 type) {
         // ViaVersion groups fireballs separately from its projectile metadata family.
-        return type.isOrHasParent(EntityTypes26_3.PROJECTILE) || type.isOrHasParent(EntityTypes26_3.ABSTRACT_FIREBALL);
+        return type.isOrHasParent(EntityTypes26_4.PROJECTILE) || type.isOrHasParent(EntityTypes26_4.ABSTRACT_FIREBALL);
     }
 
     public int projectileSpawnData(final Entity source, final EntityData[] data) {
@@ -156,9 +156,9 @@ public final class EntityReferenceTracker {
 
     public static void sendUpdates(final UserConnection user, final Updates updates) {
         updates.metadata.forEach((entity, data) -> {
-            final PacketWrapper metadata = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, user);
+            final PacketWrapper metadata = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, user);
             metadata.write(Types.VAR_INT, entity.javaId());
-            metadata.write(VersionedTypes.V26_3.entityDataList, data);
+            metadata.write(VersionedTypes.V26_4.entityDataList, data);
             metadata.send(BedrockProtocol.class);
         });
         updates.owners.forEach(message -> sendProjectileMessage(user, message));
@@ -183,7 +183,7 @@ public final class EntityReferenceTracker {
     }
 
     private static void sendLeashLink(final UserConnection user, final LeashLink link) {
-        final PacketWrapper entityLink = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_LINK, user);
+        final PacketWrapper entityLink = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_LINK, user);
         entityLink.write(Types.INT, link.source.javaId()); // source id
         entityLink.write(Types.INT, link.holder == null ? 0 : link.holder.javaId()); // holder id
         entityLink.send(BedrockProtocol.class);
@@ -193,7 +193,7 @@ public final class EntityReferenceTracker {
         final ChannelStorage channels = user.get(ChannelStorage.class);
         if (channels != null && channels.hasChannel(NativeProjectileOwnerMessage.CHANNEL)
                 && user.getProtocolInfo().getServerState() == State.PLAY) {
-            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
             payload.write(Types.STRING, NativeProjectileOwnerMessage.CHANNEL);
             payload.write(NativeProjectileOwnerMessage.TYPE, message);
             payload.send(BedrockProtocol.class);
@@ -210,9 +210,9 @@ public final class EntityReferenceTracker {
 
     private static EntityData metadata(final Entity source, final Kind kind, final Entity target) {
         return kind.uuid
-                ? new EntityData(source.getJavaEntityDataIndex(kind.field), VersionedTypes.V26_3.entityDataTypes().optionalUUIDType,
+                ? new EntityData(source.getJavaEntityDataIndex(kind.field), VersionedTypes.V26_4.entityDataTypes().optionalUUIDType,
                 target == null ? null : target.javaUuid())
-                : new EntityData(source.getJavaEntityDataIndex(kind.field), VersionedTypes.V26_3.entityDataTypes().varIntType,
+                : new EntityData(source.getJavaEntityDataIndex(kind.field), VersionedTypes.V26_4.entityDataTypes().varIntType,
                 target == null ? 0 : target.javaId() + (kind == Kind.FISHING_TARGET ? 1 : 0));
     }
 

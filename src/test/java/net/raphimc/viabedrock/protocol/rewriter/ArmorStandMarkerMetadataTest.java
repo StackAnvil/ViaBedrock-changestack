@@ -6,7 +6,7 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -44,7 +44,7 @@ class ArmorStandMarkerMetadataTest {
     @BeforeEach
     void installMappings() throws Exception {
         this.replaceMapping("bedrockEntityDataTypes", Map.of());
-        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_3.ARMOR_STAND, FIELDS));
+        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_4.ARMOR_STAND, FIELDS));
     }
 
     @AfterEach
@@ -134,7 +134,7 @@ class ArmorStandMarkerMetadataTest {
                     }
                     throw new AssertionError("Unexpected connection operation: " + method.getName());
                 });
-        return new Entity(user, 1, 2, nativeType, 3, null, EntityTypes26_3.ARMOR_STAND);
+        return new Entity(user, 1, 2, nativeType, 3, null, EntityTypes26_4.ARMOR_STAND);
     }
 
     private static List<EntityData> update(final Entity actor, final EntityData... data) {

@@ -16,7 +16,7 @@ import com.viaversion.viaversion.libs.gson.JsonParseException;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.libs.gson.stream.JsonReader;
 import com.viaversion.viaversion.libs.gson.stream.JsonToken;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.NativeSkinAssembler;
 import net.raphimc.viabedrock.api.model.NativeSkinChange;
 import net.raphimc.viabedrock.api.model.NativeSkinFragment;
@@ -57,7 +57,7 @@ public final class SkinChangeStorage extends StoredObject {
             packet.write(BedrockTypes.STRING, ""); // localized old skin name
             packet.sendToServer(BedrockProtocol.class);
         }, result -> {
-            final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+            final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
             packet.write(Types.STRING, NativeSkinChange.Result.CHANNEL);
             packet.write(NativeSkinChange.Result.TYPE, result);
             packet.send(BedrockProtocol.class);
@@ -83,7 +83,7 @@ public final class SkinChangeStorage extends StoredObject {
                 user.remove(SkinChangeStorage.class);
             }
             if (user.getProtocolInfo().getClientState() == State.PLAY) {
-                final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+                final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
                 packet.write(Types.STRING, enabled ? "minecraft:register" : "minecraft:unregister");
                 packet.write(Types.REMAINING_BYTES, NativeSkinChange.CHANNEL.getBytes(StandardCharsets.UTF_8));
                 packet.send(BedrockProtocol.class);

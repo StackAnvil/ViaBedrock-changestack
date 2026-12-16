@@ -14,7 +14,7 @@ import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.AttributeModifierOperation;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.AttributeOperands;
@@ -60,7 +60,7 @@ class ClientPlayerMovementAttributeTest {
         this.attributesField.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of("minecraft:movement_speed", 0, "minecraft:step_height", 1)));
         final ProtocolManager protocols = proxy(ProtocolManager.class, (ignored, method, arguments) -> {
             if (method.getName().equals("createPacketWrapper")) {
-                return new PacketWrapperImpl(ClientboundPackets26_3.UPDATE_ATTRIBUTES, null, null) {
+                return new PacketWrapperImpl(ClientboundPackets26_4.UPDATE_ATTRIBUTES, null, null) {
                     @Override
                     public void send(final Class<? extends Protocol> protocol, final boolean skipCurrentPipeline) {
                         ClientPlayerMovementAttributeTest.this.sent.add(this);

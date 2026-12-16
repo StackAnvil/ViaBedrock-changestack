@@ -7,12 +7,12 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -58,7 +58,7 @@ class TickedMotionPacketTest {
         final var player = new ClientPlayerEntity(user, 2, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
         player.setPosition(Position3f.ZERO);
         tracker.addEntity(player, false);
-        final var remote = tracker.addEntity(new Entity(user, 3, 4, "minecraft:pig", 32, UUID.randomUUID(), EntityTypes26_3.PIG), false);
+        final var remote = tracker.addEntity(new Entity(user, 3, 4, "minecraft:pig", 32, UUID.randomUUID(), EntityTypes26_4.PIG), false);
         final var motion = new Position3f(1.2345679F, -.12345679F, Float.MIN_VALUE);
         for (boolean negotiated : new boolean[]{false, true}) {
             if (negotiated) {
@@ -74,7 +74,7 @@ class TickedMotionPacketTest {
                         final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.SET_ENTITY_MOTION, input, user);
                         new TestProtocol().translate(packet);
                         if (negotiated && actor == player && tick != 0) {
-                            assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD, packet.getPacketType());
+                            assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
                             assertEquals(ActorMotionCommand.CHANNEL, packet.get(Types.STRING, 0));
                             final var command = packet.get(ActorMotionCommand.TYPE, 0);
                             assertEquals(tick, command.timing().serverTick());
@@ -84,7 +84,7 @@ class TickedMotionPacketTest {
                             assertEquals(player.nativeActorSnapshot().lifetime(), command.lifetime());
                             assertFalse(command.vehicle());
                         } else {
-                            assertEquals(ClientboundPackets26_3.SET_ENTITY_MOTION, packet.getPacketType());
+                            assertEquals(ClientboundPackets26_4.SET_ENTITY_MOTION, packet.getPacketType());
                             assertEquals(actor.javaId(), packet.get(Types.VAR_INT, 0));
                         }
                         assertFalse(input.isReadable());
@@ -112,7 +112,7 @@ class TickedMotionPacketTest {
         when(user.get(VehiclePredictionStorage.class)).thenReturn(vehicles);
         when(user.get(ChannelStorage.class)).thenReturn(channels);
         when(tracker.getClientPlayer()).thenReturn(player);
-        final var boat = new BoatEntity(user, 3, 4, "minecraft:boat", 32, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        final var boat = new BoatEntity(user, 3, 4, "minecraft:boat", 32, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
         when(tracker.getEntityByRid(boat.runtimeId())).thenReturn(boat);
         when(tracker.isLocallyControlledVehicle(boat)).thenReturn(true);
         final UUID lifetime = boat.nativeActorSnapshot().lifetime();
@@ -129,10 +129,10 @@ class TickedMotionPacketTest {
                 final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.SET_ENTITY_MOTION, input, user);
                 new TestProtocol().translate(packet);
                 if (changed == 0) {
-                    assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD, packet.getPacketType());
+                    assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
                     assertEquals(7, packet.get(ActorMotionCommand.TYPE, 0).vehicleEpoch());
                 } else {
-                    assertEquals(ClientboundPackets26_3.SET_ENTITY_MOTION, packet.getPacketType());
+                    assertEquals(ClientboundPackets26_4.SET_ENTITY_MOTION, packet.getPacketType());
                 }
                 assertFalse(input.isReadable());
             } finally {

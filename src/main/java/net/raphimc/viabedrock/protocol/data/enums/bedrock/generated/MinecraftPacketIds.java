@@ -158,8 +158,6 @@ public enum MinecraftPacketIds {
     ItemRegistryPacket(162),
     ClientBoundDebugRendererPacket(164),
     SyncActorProperty(165),
-    AddVolumeEntityPacket(166),
-    RemoveVolumeEntityPacket(167),
     SimulationTypePacket(168),
     NpcDialoguePacket(169),
     EduUriResourcePacket(170),
@@ -249,6 +247,13 @@ public enum MinecraftPacketIds {
     ServerboundStonecutterSetRecipePacket(354),
     ClientboundStonecutterSetRecipePacket(355),
     SetPassengerOfBlockPacket(357),
+    Chat(361),
+    ClientboundOnlineMusicPlaybackResponse(363),
+    ServerboundRequestOnlineMusicPlayback(362),
+    PlayerToggleArmorVisibilityRequestPacket(364),
+    ClientboundMusicPlaybackFailure(365),
+    VirtualContainerOpen(366),
+    VirtualContainerClose(367),
     ;
 
     private static final Int2ObjectMap<MinecraftPacketIds> BY_VALUE = new Int2ObjectOpenHashMap<>();

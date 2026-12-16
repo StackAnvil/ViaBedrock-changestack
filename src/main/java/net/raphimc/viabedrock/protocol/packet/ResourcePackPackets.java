@@ -23,8 +23,8 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v1_21_7to1_21_9.packet.ServerboundConfigurationPackets1_21_9;
 import com.viaversion.viaversion.api.protocol.packet.State;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.NativeResourcePayloadPack;
@@ -158,7 +158,7 @@ public final class ResourcePackPackets {
             final var baseGameVersion = BaseGameVersion.parse(wrapper.read(BedrockTypes.STRING)); // base game version
             final Experiment[] experiments = wrapper.read(BedrockTypes.EXPERIMENT_ARRAY); // experiments
             wrapper.read(Types.BOOLEAN); // experiments previously toggled
-            wrapper.read(Types.BOOLEAN); // include editor packs
+            wrapper.read(Types.BYTE); // editor pack types
             for (Experiment experiment : experiments) {
                 if (experiment.enabled()) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "This server uses an experimental resource pack: " + experiment.name());
@@ -479,7 +479,7 @@ public final class ResourcePackPackets {
             sendJavaResourcePack(user, packs.supplement().pack(), packs.supplement().token(), false);
         }
         if (packs.nativePayload() != null) {
-            final PacketWrapper resourcePack = PacketWrapper.create(ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH, user);
+            final PacketWrapper resourcePack = PacketWrapper.create(ClientboundConfigurationPackets26_4.RESOURCE_PACK_PUSH, user);
             writeNativePayloadPush(resourcePack, packs.nativePayload().pack(), packs.nativePayload().token());
             resourcePack.scheduleSend(BedrockProtocol.class);
         }
@@ -505,7 +505,7 @@ public final class ResourcePackPackets {
      * registered its own, and the registration also tells the client that this server sends the payload pack.
      */
     static void announceNativePayload(final UserConnection user) {
-        final PacketWrapper register = PacketWrapper.create(ClientboundConfigurationPackets26_3.CUSTOM_PAYLOAD, user);
+        final PacketWrapper register = PacketWrapper.create(ClientboundConfigurationPackets26_4.CUSTOM_PAYLOAD, user);
         register.write(Types.STRING, "minecraft:register");
         register.write(Types.REMAINING_BYTES, NativeResourcePayloadPack.CHANNEL.getBytes(StandardCharsets.UTF_8));
         register.send(BedrockProtocol.class);
@@ -558,7 +558,7 @@ public final class ResourcePackPackets {
         // Java decodes play IDs as soon as it receives FINISH_CONFIGURATION, before it acknowledges the switch.
         // Follow the state of the clientbound stream and write now, so no state change can come in between.
         final PacketWrapper resourcePack = PacketWrapper.create(user.getProtocolInfo().getServerState() == State.PLAY
-                ? ClientboundPackets26_3.RESOURCE_PACK_PUSH : ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH, user);
+                ? ClientboundPackets26_4.RESOURCE_PACK_PUSH : ClientboundConfigurationPackets26_4.RESOURCE_PACK_PUSH, user);
         writeNativePayloadPush(resourcePack, pack, httpToken);
         resourcePack.send(BedrockProtocol.class);
     }
@@ -579,11 +579,11 @@ public final class ResourcePackPackets {
                                             final boolean replaceStack) {
         if (replaceStack) {
             // A destination base replaces every pack from the previous server, including its block supplement.
-            final PacketWrapper remove = PacketWrapper.create(ClientboundConfigurationPackets26_3.RESOURCE_PACK_POP, user);
+            final PacketWrapper remove = PacketWrapper.create(ClientboundConfigurationPackets26_4.RESOURCE_PACK_POP, user);
             remove.write(Types.OPTIONAL_UUID, null);
             remove.scheduleSend(BedrockProtocol.class);
         }
-        final PacketWrapper resourcePack = PacketWrapper.create(ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH, user);
+        final PacketWrapper resourcePack = PacketWrapper.create(ClientboundConfigurationPackets26_4.RESOURCE_PACK_PUSH, user);
         resourcePack.write(Types.UUID, pack.id()); // id
         resourcePack.write(Types.STRING, ViaBedrock.getResourcePackServer().getUrl() + "?token=" + httpToken); // url
         resourcePack.write(Types.STRING, pack.sha1()); // hash of the exact ZIP served by the HTTP server

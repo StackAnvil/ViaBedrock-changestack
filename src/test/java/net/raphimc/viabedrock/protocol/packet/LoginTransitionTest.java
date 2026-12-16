@@ -108,7 +108,7 @@ class LoginTransitionTest {
 
     @Test
     void resourcePacksBeforeAcknowledgementDoNotSendAnotherLoginSuccess() throws Exception {
-        for (final ProtocolVersion version : List.of(ProtocolVersion.v1_20_2, ProtocolVersion.v26_3)) {
+        for (final ProtocolVersion version : List.of(ProtocolVersion.v1_20_2, ProtocolVersion.v26_4)) {
             this.sent.clear();
             this.protocol.resourcePacks = 0;
             final Connection connection = new Connection(version);
@@ -128,7 +128,7 @@ class LoginTransitionTest {
 
     @Test
     void omittedLoginSuccessStillSynthesizesExactlyOneBeforeResourcePacks() throws Exception {
-        final Connection connection = new Connection(ProtocolVersion.v26_3);
+        final Connection connection = new Connection(ProtocolVersion.v26_4);
         this.receive(connection, ClientboundBedrockPackets.RESOURCE_PACKS_INFO, null);
         assertSame(State.CONFIGURATION, connection.serverState);
         assertSame(State.LOGIN, connection.clientState);

@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -123,7 +123,7 @@ class HotbarSelectionPacketTest {
                 assertFalse(input.isReadable());
                 if (accepted) {
                     packet.writeToBuffer(output);
-                    assertEquals(ClientboundPackets26_3.SET_HELD_SLOT.getId(), Types.VAR_INT.readPrimitive(output));
+                    assertEquals(ClientboundPackets26_4.SET_HELD_SLOT.getId(), Types.VAR_INT.readPrimitive(output));
                     assertEquals(slot, Types.VAR_INT.readPrimitive(output));
                     assertFalse(output.isReadable());
                 }

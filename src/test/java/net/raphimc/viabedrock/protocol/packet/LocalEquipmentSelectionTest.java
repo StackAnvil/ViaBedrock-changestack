@@ -13,7 +13,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.mapping.PacketMapping;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.Map;
@@ -56,7 +56,7 @@ final class LocalEquipmentSelectionTest {
 
         assertFalse(packet.isCancelled());
         assertEquals(0, fixture.inventory.getSelectedHotbarSlot());
-        assertEquals(ClientboundPackets26_3.SET_HELD_SLOT, packet.getPacketType());
+        assertEquals(ClientboundPackets26_4.SET_HELD_SLOT, packet.getPacketType());
         assertEquals(0, packet.get(Types.VAR_INT, 0));
     }
 
@@ -76,7 +76,7 @@ final class LocalEquipmentSelectionTest {
         final var packet = fixture.receive(2, 0, 0, 0);
 
         assertFalse(packet.isCancelled());
-        assertEquals(ClientboundPackets26_3.SET_EQUIPMENT, packet.getPacketType());
+        assertEquals(ClientboundPackets26_4.SET_EQUIPMENT, packet.getPacketType());
         assertEquals(20, packet.get(Types.VAR_INT, 0));
         assertEquals(1, fixture.inventory.getSelectedHotbarSlot());
     }

@@ -32,7 +32,7 @@ class StonecutterRecipePacketTest {
         // ViaBackwards reads typed fields before the packet reaches the wire.
         assertArrayEquals(new int[]{319}, packet.passthrough(Types.HOLDER_SET).ids());
         assertEquals(4, packet.passthrough(Types.VAR_INT));
-        assertSame(output, packet.passthrough(VersionedTypes.V26_3.itemTemplate));
+        assertSame(output, packet.passthrough(VersionedTypes.V26_4.itemTemplate));
 
         final var buffer = Unpooled.buffer();
         try {
@@ -41,7 +41,7 @@ class StonecutterRecipePacketTest {
             assertEquals(2, Types.VAR_INT.readPrimitive(buffer)); // one explicit holder id
             assertEquals(319, Types.VAR_INT.readPrimitive(buffer));
             assertEquals(4, Types.VAR_INT.readPrimitive(buffer));
-            final var decodedOutput = VersionedTypes.V26_3.itemTemplate.read(buffer);
+            final var decodedOutput = VersionedTypes.V26_4.itemTemplate.read(buffer);
             assertEquals(output.identifier(), decodedOutput.identifier());
             assertEquals(output.amount(), decodedOutput.amount());
             assertEquals(0, buffer.readableBytes());

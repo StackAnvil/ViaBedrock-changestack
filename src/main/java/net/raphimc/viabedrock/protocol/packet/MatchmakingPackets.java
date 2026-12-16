@@ -20,7 +20,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudToastUi;
@@ -139,7 +139,7 @@ public final class MatchmakingPackets {
         if (inputs.resolve(user.get(ResourcePackStorage.class).getJsonUiProgram()).scene().isEmpty()) {
             return;
         }
-        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         payload.write(Types.STRING, NativeHudInputs.CHANNEL);
         payload.write(NativeHudInputs.TYPE, inputs);
         payload.send(BedrockProtocol.class);

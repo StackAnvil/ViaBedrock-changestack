@@ -24,7 +24,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -63,7 +63,7 @@ public class CrafterContainer extends Container {
             final boolean disabled = disabledSlots[i];
 
             final PacketWrapper setData =
-                    PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_DATA, user);
+                    PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, user);
             setData.write(Types.VAR_INT, (int) this.javaContainerId());
             setData.write(Types.SHORT, i);
             setData.write(Types.SHORT, (short) (disabled ? 1 : 0));
@@ -116,11 +116,11 @@ public class CrafterContainer extends Container {
             return;
         }
         this.preview = result.copy();
-        final PacketWrapper setSlot = PacketWrapper.create(ClientboundPackets26_3.CONTAINER_SET_SLOT, this.user);
+        final PacketWrapper setSlot = PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_SLOT, this.user);
         setSlot.write(Types.VAR_INT, (int) this.javaContainerId());
         setSlot.write(Types.VAR_INT, 0);
         setSlot.write(Types.SHORT, (short) JAVA_RESULT_SLOT);
-        setSlot.write(VersionedTypes.V26_3.item, this.user.get(ItemRewriter.class).javaItem(result));
+        setSlot.write(VersionedTypes.V26_4.item, this.user.get(ItemRewriter.class).javaItem(result));
         setSlot.scheduleSend(BedrockProtocol.class);
     }
 

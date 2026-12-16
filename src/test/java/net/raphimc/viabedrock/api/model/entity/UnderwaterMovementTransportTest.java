@@ -15,7 +15,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.UnderwaterMovementAttribute;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
@@ -43,7 +43,7 @@ class UnderwaterMovementTransportTest {
         try {
             final ProtocolManager protocols = proxy(ProtocolManager.class, (ignored, method, arguments) -> {
                 if (method.getName().equals("createPacketWrapper")) {
-                    return new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, null) {
+                    return new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, null) {
                         @Override
                         public void send(final Class<? extends Protocol> protocol, final boolean skipCurrentPipeline) {
                             sent.add(this);
@@ -116,11 +116,11 @@ class UnderwaterMovementTransportTest {
     }
 
     private static void update(final LivingEntity entity, final EntityAttribute attribute) {
-        entity.updateAttributes(new EntityAttribute[]{attribute}, new PacketWrapperImpl(ClientboundPackets26_3.UPDATE_ATTRIBUTES, null, null));
+        entity.updateAttributes(new EntityAttribute[]{attribute}, new PacketWrapperImpl(ClientboundPackets26_4.UPDATE_ATTRIBUTES, null, null));
     }
 
     private static void assertSnapshot(final PacketWrapper packet, final int entityId, final float speed) throws Exception {
-        assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD, packet.getPacketType());
+        assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
         assertEquals(UnderwaterMovementAttribute.CHANNEL, packet.get(Types.STRING, 0));
         assertEquals(new UnderwaterMovementAttribute(entityId, speed), packet.get(UnderwaterMovementAttribute.TYPE, 0));
     }

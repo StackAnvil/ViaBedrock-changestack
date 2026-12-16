@@ -7,7 +7,7 @@ package net.raphimc.viabedrock.api.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -26,7 +26,7 @@ class NativeActorHitboxesTest {
         final CompoundTag box = box(-.5F, 0F, -.5F, .5F, 2F, .5F);
         final CompoundTag tag = root(box);
         final CompoundTag before = tag.copy();
-        final Entity actor = new Entity(null, 1, 4, null, 1, null, EntityTypes26_3.INTERACTION);
+        final Entity actor = new Entity(null, 1, 4, null, 1, null, EntityTypes26_4.INTERACTION);
         actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 0F));
         actor.entityData().put(ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 0F));
         actor.entityData().put(ActorDataIds.RESERVED_038, new EntityData(38, EntityDataTypesBedrock.FLOAT, 3F));

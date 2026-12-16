@@ -13,7 +13,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.FlightMovementContext;
@@ -79,7 +79,7 @@ class FlightMovementSnapshotTest {
             abilities.abilityLayers().put(SerializedAbilitiesData_SerializedAbilitiesLayer.Base,
                     new PlayerAbilities.AbilitiesLayer(EnumSet.of(AbilitiesIndex.VerticalFlySpeed, AbilitiesIndex.FlySpeed),
                             EnumSet.noneOf(AbilitiesIndex.class), 0.1F, 0.0125F, 2F));
-            player.setAbilities(abilities, PacketWrapper.create(ClientboundPackets26_3.PLAYER_ABILITIES, fixture.user));
+            player.setAbilities(abilities, PacketWrapper.create(ClientboundPackets26_4.PLAYER_ABILITIES, fixture.user));
             assertEquals(2F, fixture.last().verticalSpeed());
             assertEquals(6, fixture.last().gameType());
 
@@ -90,7 +90,7 @@ class FlightMovementSnapshotTest {
             final int before = fixture.snapshots.size();
             player.updateAttributes(new EntityAttribute[]{new EntityAttribute("minecraft:friction_modifier", 2F, -10F, 10F),
                 new EntityAttribute("minecraft:air_drag_modifier", 0.5F, -10F, 10F)},
-                    PacketWrapper.create(ClientboundPackets26_3.UPDATE_ATTRIBUTES, fixture.user));
+                    PacketWrapper.create(ClientboundPackets26_4.UPDATE_ATTRIBUTES, fixture.user));
             assertEquals(before + 1, fixture.snapshots.size());
             assertEquals(2F, fixture.last().frictionModifier());
             assertEquals(0.5F, fixture.last().dragModifier());
@@ -163,7 +163,7 @@ class FlightMovementSnapshotTest {
                 final ByteBuf packet = Unpooled.buffer();
                 try {
                     wrapper.writeToBuffer(packet);
-                    assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(packet));
+                    assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(packet));
                     assertEquals(FlightMovementContext.CHANNEL, Types.STRING.read(packet));
                     this.snapshots.add(FlightMovementContext.TYPE.read(packet));
                     assertFalse(packet.isReadable());

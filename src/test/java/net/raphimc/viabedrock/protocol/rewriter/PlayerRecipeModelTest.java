@@ -766,7 +766,7 @@ class PlayerRecipeModelTest {
     private static byte[] previewBytes(final Item item) {
         final var buffer = Unpooled.buffer();
         try {
-            VersionedTypes.V26_3.item.write(buffer, item);
+            VersionedTypes.V26_4.item.write(buffer, item);
             return ByteBufUtil.getBytes(buffer);
         } finally {
             buffer.release();

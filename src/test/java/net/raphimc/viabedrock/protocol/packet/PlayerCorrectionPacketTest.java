@@ -16,7 +16,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
@@ -199,13 +199,13 @@ class PlayerCorrectionPacketTest {
                             }
                             assertFalse(packet.isCancelled());
                             packet.writeToBuffer(output);
-                            assertEquals(ClientboundPackets26_3.PLAYER_POSITION.getId(), Types.VAR_INT.readPrimitive(output));
+                            assertEquals(ClientboundPackets26_4.PLAYER_POSITION.getId(), Types.VAR_INT.readPrimitive(output));
                             final int teleportId = Types.VAR_INT.readPrimitive(output);
                             assertTrue(teleportId < 0);
                             assertEquals(negotiated ? 1 : 0, this.sent.size());
                             if (negotiated) {
                                 final PacketWrapper state = this.sent.getFirst();
-                                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD, state.getPacketType());
+                                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, state.getPacketType());
                                 assertEquals(PlayerCorrection.CHANNEL, state.get(Types.STRING, 0));
                                 final var correction = state.get(PlayerCorrection.TYPE, 0);
                                 assertEquals(player.javaId(), correction.entityId());

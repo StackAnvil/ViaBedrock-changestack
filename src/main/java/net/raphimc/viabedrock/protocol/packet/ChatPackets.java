@@ -26,7 +26,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.lenni0451.mcstructs_bedrock.text.components.RootBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
@@ -93,7 +93,7 @@ public final class ChatPackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
-        protocol.registerClientbound(ClientboundBedrockPackets.TEXT, ClientboundPackets26_3.SYSTEM_CHAT, new PacketHandlers() {
+        protocol.registerClientbound(ClientboundBedrockPackets.TEXT, ClientboundPackets26_4.SYSTEM_CHAT, new PacketHandlers() {
             @Override
             public void register() {
                 handler(wrapper -> {
@@ -152,6 +152,7 @@ public final class ChatPackets {
                             case translate, popup, jukeboxPopup -> {
                                 String message = originalMessage = wrapper.read(BedrockTypes.STRING); // message
                                 final String[] parameters = wrapper.read(BedrockTypes.STRING_ARRAY); // parameters
+                                wrapper.read(Types.BOOLEAN); // is queue
                                 if (localize) {
                                     message = BedrockTranslator.translate(message, translator, parameters);
                                 }
@@ -170,7 +171,7 @@ public final class ChatPackets {
                 read(BedrockTypes.OPTIONAL_STRING); // filtered message
             }
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.COMMAND_OUTPUT, ClientboundPackets26_3.SYSTEM_CHAT, wrapper -> {
+        protocol.registerClientbound(ClientboundBedrockPackets.COMMAND_OUTPUT, ClientboundPackets26_4.SYSTEM_CHAT, wrapper -> {
             final CommandOriginData originData = wrapper.read(BedrockTypes.COMMAND_ORIGIN_DATA); // origin
             final String rawType = wrapper.read(BedrockTypes.STRING); // type
             final CommandOutputType type = CommandOutputType.getByName(rawType); // type
@@ -191,6 +192,7 @@ public final class ChatPackets {
                 final String messageId = wrapper.read(BedrockTypes.STRING); // message id
                 final boolean successful = wrapper.read(Types.BOOLEAN); // is successful
                 final String[] parameters = wrapper.read(BedrockTypes.STRING_ARRAY); // parameters
+                wrapper.read(BedrockTypes.OPTIONAL_STRING); // raw message
 
                 message.append(successful ? "§r" : "§c");
                 message.append(BedrockTranslator.translate(messageId, translator, parameters));
@@ -207,7 +209,7 @@ public final class ChatPackets {
                 final CommandData[] commands = wrapper.read(BedrockTypes.COMMAND_DATA_ARRAY); // commands
                 wrapper.user().put(new CommandsStorage(wrapper.user(), commands));
                 wrapper.cancel(); // Will be sent when the java player is ready
-            }, ClientboundPackets26_3.COMMANDS, (PacketHandler) wrapper -> {
+            }, ClientboundPackets26_4.COMMANDS, (PacketHandler) wrapper -> {
                 final CommandData[] commands = wrapper.read(BedrockTypes.COMMAND_DATA_ARRAY); // commands
                 final CommandsStorage commandsStorage = new CommandsStorage(wrapper.user(), commands);
                 wrapper.user().put(commandsStorage);
@@ -299,7 +301,7 @@ public final class ChatPackets {
 
             final Suggestions suggestions = commandsStorage.complete(command);
 
-            final PacketWrapper tabComplete = PacketWrapper.create(ClientboundPackets26_3.COMMAND_SUGGESTIONS, wrapper.user());
+            final PacketWrapper tabComplete = PacketWrapper.create(ClientboundPackets26_4.COMMAND_SUGGESTIONS, wrapper.user());
             tabComplete.write(Types.VAR_INT, id); // transaction id
             tabComplete.write(Types.VAR_INT, suggestions.getRange().getStart()); // start index
             tabComplete.write(Types.VAR_INT, suggestions.getRange().getLength()); // length
@@ -321,7 +323,7 @@ public final class ChatPackets {
 
     /** A chat line from the client side, which the native client lists in the same chat panel as server lines. */
     public static void sendSystemChat(final UserConnection user, final String text) {
-        final PacketWrapper chat = PacketWrapper.create(ClientboundPackets26_3.SYSTEM_CHAT, user);
+        final PacketWrapper chat = PacketWrapper.create(ClientboundPackets26_4.SYSTEM_CHAT, user);
         writeChat(chat, text, false);
         if (!chat.isCancelled()) {
             chat.send(BedrockProtocol.class);
@@ -338,7 +340,7 @@ public final class ChatPackets {
         }
         final var presentation = wrapper.user().get(NativeHudChatState.class).update(text, resources.getJsonUiProgram(), context);
         if (presentation.notification() != null) {
-            final PacketWrapper notification = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+            final PacketWrapper notification = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
             notification.write(Types.STRING, NativeHudInputs.CHANNEL);
             notification.write(NativeHudInputs.TYPE, presentation.notification());
             notification.send(BedrockProtocol.class);

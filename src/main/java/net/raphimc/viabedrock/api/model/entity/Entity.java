@@ -20,14 +20,14 @@ package net.raphimc.viabedrock.api.model.entity;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.Holder;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
@@ -102,7 +102,7 @@ public class Entity {
     protected final String type;
     protected final int javaId;
     protected final UUID javaUuid;
-    protected final EntityTypes26_3 javaType;
+    protected final EntityTypes26_4 javaType;
 
     /**
      * x, y, z
@@ -143,7 +143,7 @@ public class Entity {
     private boolean mainhandShield;
     private Boolean javaSaddled;
 
-    public Entity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_3 javaType) {
+    public Entity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_4 javaType) {
         this.user = user;
         this.uniqueId = uniqueId;
         this.runtimeId = runtimeId;
@@ -376,7 +376,7 @@ public class Entity {
         if (javaSound == null) {
             return;
         }
-        final PacketWrapper soundPacket = PacketWrapper.create(ClientboundPackets26_3.SOUND, this.user);
+        final PacketWrapper soundPacket = PacketWrapper.create(ClientboundPackets26_4.SOUND, this.user);
         soundPacket.write(Types.SOUND_EVENT, Holder.of(javaSound.id())); // sound id
         soundPacket.write(Types.VAR_INT, javaSound.category().ordinal()); // category
         soundPacket.write(Types.INT, (int) (this.position.x() * 8F)); // x
@@ -397,7 +397,7 @@ public class Entity {
         }
         if (this.hasBossBar) {
             this.hasBossBar = false;
-            final PacketWrapper bossEvent = PacketWrapper.create(ClientboundPackets26_3.BOSS_EVENT, this.user);
+            final PacketWrapper bossEvent = PacketWrapper.create(ClientboundPackets26_4.BOSS_EVENT, this.user);
             bossEvent.write(Types.UUID, this.javaUuid()); // uuid
             bossEvent.write(Types.VAR_INT, BossEventOperationType.REMOVE.ordinal()); // operation
             bossEvent.send(BedrockProtocol.class);
@@ -416,9 +416,9 @@ public class Entity {
     }
 
     protected final void sendEntityData(final List<EntityData> javaEntityData) {
-        final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, this.user);
+        final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, this.user);
         setEntityData.write(Types.VAR_INT, this.javaId); // entity id
-        setEntityData.write(VersionedTypes.V26_3.entityDataList, javaEntityData); // entity data
+        setEntityData.write(VersionedTypes.V26_4.entityDataList, javaEntityData); // entity data
         setEntityData.send(BedrockProtocol.class);
     }
 
@@ -506,7 +506,7 @@ public class Entity {
             return;
         }
         for (final MovementEffect effect : this.movementEffects.values()) {
-            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
             packet.write(Types.STRING, MovementEffect.CHANNEL);
             packet.write(MovementEffect.TYPE, effect);
             packet.send(BedrockProtocol.class);
@@ -537,7 +537,7 @@ public class Entity {
         return this.javaUuid;
     }
 
-    public EntityTypes26_3 javaType() {
+    public EntityTypes26_4 javaType() {
         return this.javaType;
     }
 
@@ -830,7 +830,7 @@ public class Entity {
         if (this.user.get(ChannelStorage.class).hasChannel(NativeActorBoundsMessage.CHANNEL)) {
             final var bounds = this.nativeActorBounds();
             if (force || !bounds.equals(this.publishedNativeBounds)) {
-                final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+                final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
                 payload.write(Types.STRING, NativeActorBoundsMessage.CHANNEL);
                 payload.write(NativeActorBoundsMessage.TYPE, bounds);
                 payload.send(BedrockProtocol.class);
@@ -848,7 +848,7 @@ public class Entity {
         }
         final var command = this.nativeSpatialCommand();
         if (force || !command.equals(this.publishedSpatialCommand)) {
-            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
             payload.write(Types.STRING, ActorSpatialCommand.CHANNEL);
             payload.write(ActorSpatialCommand.TYPE, command);
             payload.send(BedrockProtocol.class);
@@ -878,7 +878,7 @@ public class Entity {
                 position ? this.javaRotation().x() : MathUtil.byte2Float(MathUtil.float2Byte(this.rotation.x())), this.isOnGround());
         final var movement = new RemotePlayerMovement(this.javaId(), this.javaUuid(),
                 this.nativeLifetime, mode, riding, sourcePosition, sourceRotation, this.eyeOffset(), flags, duration, this.isOnGround(), target);
-        final var payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        final var payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
         payload.write(Types.STRING, RemotePlayerMovement.CHANNEL);
         payload.write(RemotePlayerMovement.TYPE, movement);
         payload.send(BedrockProtocol.class);
@@ -976,7 +976,7 @@ public class Entity {
     }
 
     private void sendNativeActorMessage(final NativeActorMessage message) {
-        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
         final String channel = this.nativeActorChannel();
         payload.write(Types.STRING, channel);
         payload.write(NativeActorMessage.type(channel), message);

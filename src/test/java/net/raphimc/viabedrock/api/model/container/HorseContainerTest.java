@@ -16,7 +16,7 @@ import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -59,7 +59,7 @@ class HorseContainerTest {
 
         final PacketWrapper open = new PacketWrapperImpl(0, Unpooled.buffer(), user);
         horse.writeJavaOpen(open);
-        assertEquals(ClientboundPackets26_3.MOUNT_SCREEN_OPEN, open.getPacketType());
+        assertEquals(ClientboundPackets26_4.MOUNT_SCREEN_OPEN, open.getPacketType());
         assertEquals(8, open.get(Types.VAR_INT, 0));
         assertEquals(0, open.get(Types.VAR_INT, 1));
         assertEquals(47, open.get(Types.INT, 0));

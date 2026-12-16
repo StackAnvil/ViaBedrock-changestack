@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import java.util.Objects;
 import java.util.UUID;
 import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
@@ -53,7 +53,7 @@ public final class PlayerModeStorage implements StorableObject {
         }
         final PlayerPredictionStorage predictions = user.get(PlayerPredictionStorage.class);
         final PlayerModeTiming timing = change && predictions != null ? predictions.timing(tick) : null;
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, PlayerModeMessage.CHANNEL);
         packet.write(PlayerModeMessage.TYPE, new PlayerModeMessage(player.javaId(), player.javaUuid(), lifetime, this.sequence++, state, change, timing));
         packet.send(BedrockProtocol.class);
@@ -102,7 +102,7 @@ public final class PlayerModeStorage implements StorableObject {
             return;
         }
         final var player = tracker.getClientPlayer();
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, PlayerUpdateTiming.CHANNEL);
         packet.write(PlayerUpdateTiming.TYPE, new PlayerUpdateTiming(player.javaId(), player.javaUuid(), player.nativeActorSnapshot().lifetime(), timing));
         packet.send(BedrockProtocol.class);

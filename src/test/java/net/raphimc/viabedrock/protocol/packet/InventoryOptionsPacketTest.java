@@ -12,7 +12,7 @@ import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -42,7 +42,7 @@ class InventoryOptionsPacketTest {
         InventoryPackets.register(protocol);
         final var handler = ArgumentCaptor.forClass(PacketHandler.class);
         verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.SET_PLAYER_INVENTORY_OPTIONS),
-                eq(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS), handler.capture());
+                eq(ClientboundPackets26_4.RECIPE_BOOK_SETTINGS), handler.capture());
         final var f = new Fixture();
         f.preferences.apply(new FurnaceOptions(1, 4, false, 2));
         final var original = new InventoryOptions(5, 3, true, 3, 1);
@@ -76,9 +76,9 @@ class InventoryOptionsPacketTest {
         f.preferences.apply(new FurnaceOptions(1, 4, false, 2));
         final var packets = new ArrayList<PacketWrapper>();
         try (var factory = mockStatic(PacketWrapper.class)) {
-            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS, f.user))
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.RECIPE_BOOK_SETTINGS, f.user))
                     .thenAnswer(_ -> {
-                        final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS, null, f.user));
+                        final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_4.RECIPE_BOOK_SETTINGS, null, f.user));
                         doNothing().when(packet).send(BedrockProtocol.class);
                         packets.add(packet);
                         return packet;
@@ -144,7 +144,7 @@ class InventoryOptionsPacketTest {
                 final var preferences = new InventoryOptionsStorage();
                 preferences.applyInventory(new InventoryOptions(0, 0, false, previous, previous), crafting);
                 preferences.applyInventory(raw, crafting);
-                final var packet = new PacketWrapperImpl(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS, null, null);
+                final var packet = new PacketWrapperImpl(ClientboundPackets26_4.RECIPE_BOOK_SETTINGS, null, null);
                 preferences.writeJavaSettings(packet);
                 final var bindings = row.getAsJsonArray("bindings");
                 assertEquals(bindings.get(1).getAsBoolean() || bindings.get(2).getAsBoolean(), packet.get(Types.BOOLEAN, 0), input::toString);
@@ -192,7 +192,7 @@ class InventoryOptionsPacketTest {
         }
 
         PacketWrapper nativePacket(final InventoryOptions value) {
-            final var packet = new PacketWrapperImpl(ClientboundPackets26_3.RECIPE_BOOK_SETTINGS, null, this.user);
+            final var packet = new PacketWrapperImpl(ClientboundPackets26_4.RECIPE_BOOK_SETTINGS, null, this.user);
             packet.write(BedrockTypes.INVENTORY_OPTIONS, value);
             packet.resetReader();
             return packet;

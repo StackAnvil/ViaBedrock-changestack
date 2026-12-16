@@ -10,7 +10,7 @@ import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -41,7 +41,7 @@ public final class BellBlockEntityRewriter {
         if (javaState == null || !javaState.identifier().equals("bell")) {
             return;
         }
-        final PacketWrapper event = PacketWrapper.create(ClientboundPackets26_3.BLOCK_EVENT, user);
+        final PacketWrapper event = PacketWrapper.create(ClientboundPackets26_4.BLOCK_EVENT, user);
         event.write(Types.BLOCK_POSITION1_14, bell.position());
         event.write(Types.UNSIGNED_BYTE, (short) JAVA_RING_EVENT);
         event.write(Types.UNSIGNED_BYTE, (short) direction.verticalId());

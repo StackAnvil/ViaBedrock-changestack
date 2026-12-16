@@ -18,7 +18,7 @@ import com.viaversion.viaversion.api.protocol.packet.mapping.PacketMapping;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
@@ -58,7 +58,7 @@ final class LocalUpdateTimingPacketTest {
         final var fixture = new Fixture();
         // Native 1.26.60.5 with 75 ms latency: a Levitation effect of tick 517 arrived after input 522, and input 522
         // already held the rise of inputs 519 to 522. Its timing must reach the client before the Java effect update.
-        assertEquals(ClientboundPackets26_3.UPDATE_MOB_EFFECT, fixture.mobEffect(fixture.local.runtimeId(), 101).getPacketType());
+        assertEquals(ClientboundPackets26_4.UPDATE_MOB_EFFECT, fixture.mobEffect(fixture.local.runtimeId(), 101).getPacketType());
         assertEquals(1, fixture.sent.size());
         fixture.assertTimingPlacedBeforeFrame(22);
     }
@@ -70,7 +70,7 @@ final class LocalUpdateTimingPacketTest {
         fixture.sent.clear();
         final PacketWrapper java = fixture.updateAttributes(fixture.local.runtimeId(), 101);
         assertFalse(java.isCancelled());
-        assertEquals(ClientboundPackets26_3.UPDATE_ATTRIBUTES, java.getPacketType());
+        assertEquals(ClientboundPackets26_4.UPDATE_ATTRIBUTES, java.getPacketType());
         assertEquals(1, fixture.sent.size());
         fixture.assertTimingPlacedBeforeFrame(22);
     }
@@ -161,7 +161,7 @@ final class LocalUpdateTimingPacketTest {
         private void assertTimingPlacedBeforeFrame(final long frame) {
             final var payload = Unpooled.wrappedBuffer(this.sent.getFirst());
             try {
-                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
                 assertEquals(PlayerUpdateTiming.CHANNEL, Types.STRING.read(payload));
                 final var timing = PlayerUpdateTiming.TYPE.read(payload);
                 assertEquals(this.local.javaId(), timing.entityId());

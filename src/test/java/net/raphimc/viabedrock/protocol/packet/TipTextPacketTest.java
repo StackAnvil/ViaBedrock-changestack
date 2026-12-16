@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.mapping.PacketMapping;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -43,14 +43,14 @@ final class TipTextPacketTest {
 
         final var system = translate(user, TextPacketType.systemMessage, "Welcome");
         assertFalse(system.isCancelled());
-        assertEquals(ClientboundPackets26_3.SYSTEM_CHAT, system.getPacketType());
+        assertEquals(ClientboundPackets26_4.SYSTEM_CHAT, system.getPacketType());
     }
 
     @Test
     void tipsStayOnTheActionBarWhenNoPackHidesThem() throws Exception {
         final var packet = translate(user(new JsonUiProgram(NATIVE_HUD, List.of())), TextPacketType.tip, "Sneak to dismount");
         assertFalse(packet.isCancelled());
-        assertEquals(ClientboundPackets26_3.SYSTEM_CHAT, packet.getPacketType());
+        assertEquals(ClientboundPackets26_4.SYSTEM_CHAT, packet.getPacketType());
     }
 
     private static UserConnection user(final JsonUiProgram program) {

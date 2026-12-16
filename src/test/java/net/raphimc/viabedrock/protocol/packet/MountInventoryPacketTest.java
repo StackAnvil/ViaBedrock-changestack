@@ -13,7 +13,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -48,7 +48,7 @@ class MountInventoryPacketTest {
         try {
             final PacketWrapper packet = fixture.translate(ClientboundBedrockPackets.UPDATE_EQUIP, input);
             packet.writeToBuffer(output);
-            assertEquals(ClientboundPackets26_3.MOUNT_SCREEN_OPEN.getId(), Types.VAR_INT.read(output));
+            assertEquals(ClientboundPackets26_4.MOUNT_SCREEN_OPEN.getId(), Types.VAR_INT.read(output));
             assertEquals(8, Types.VAR_INT.read(output));
             assertEquals(5, Types.VAR_INT.read(output));
             assertEquals(47, Types.INT.read(output));

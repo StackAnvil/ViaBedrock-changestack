@@ -5,7 +5,7 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +20,7 @@ class NativeVehicleLerpTest {
 
     @Test
     void glidesTeleportedVehicleLikeNativeWhenTurnRestartsTheApproach() {
-        final Entity pig = new Entity(null, 4, 4, "minecraft:pig", 1, UUID.randomUUID(), EntityTypes26_3.PIG);
+        final Entity pig = new Entity(null, 4, 4, "minecraft:pig", 1, UUID.randomUUID(), EntityTypes26_4.PIG);
         pig.setPosition(new Position3f(60.5F, 101F, 44.5F));
         final NativeVehicleLerp lerp = new NativeVehicleLerp();
         assertEquals(60.5F, lerp.tick(pig).x());

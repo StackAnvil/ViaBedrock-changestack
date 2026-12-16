@@ -7,13 +7,13 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -130,7 +130,7 @@ class RemotePlayerMovementPacketTest {
                 final var input = Unpooled.buffer();
                 try {
                     fixture.playerMove(input, 0, 0);
-                    assertEquals(ClientboundPackets26_3.ENTITY_POSITION_SYNC, fixture.translate(ClientboundBedrockPackets.MOVE_PLAYER, input).getPacketType());
+                    assertEquals(ClientboundPackets26_4.ENTITY_POSITION_SYNC, fixture.translate(ClientboundBedrockPackets.MOVE_PLAYER, input).getPacketType());
                     assertTrue(fixture.receipts.isEmpty());
                 } finally {
                     input.release();
@@ -147,21 +147,25 @@ class RemotePlayerMovementPacketTest {
             packet.writeToBuffer(bytes);
             final int type = Types.VAR_INT.readPrimitive(bytes);
             assertEquals(7, Types.VAR_INT.readPrimitive(bytes));
-            if (type == ClientboundPackets26_3.MOVE_ENTITY_ROT.getId()) {
+            if (type == ClientboundPackets26_4.MOVE_ENTITY_ROT.getId()) {
                 final boolean ground = bytes.readBoolean();
                 final var target = new RemotePlayerMovement.JavaTarget(false, 0, 0, 0,
                         MathUtil.byte2Float(bytes.readByte()), MathUtil.byte2Float(bytes.readByte()), ground);
                 assertFalse(bytes.isReadable());
                 return target;
             }
-            assertEquals(ClientboundPackets26_3.ENTITY_POSITION_SYNC.getId(), type);
+            assertEquals(ClientboundPackets26_4.ENTITY_POSITION_SYNC.getId(), type);
             assertEquals(1, Types.VAR_INT.readPrimitive(bytes));
             assertEquals(1, Types.VAR_INT.readPrimitive(bytes));
             final double x = bytes.readDouble();
             final double y = bytes.readDouble();
             final double z = bytes.readDouble();
             assertEquals(3, Types.VAR_INT.readPrimitive(bytes));
-            final var target = new RemotePlayerMovement.JavaTarget(true, x, y, z, bytes.readFloat(), bytes.readFloat(), bytes.readBoolean());
+            assertFalse(bytes.readBoolean());
+            final float yaw = bytes.readFloat();
+            final float pitch = bytes.readFloat();
+            bytes.readFloat(); // head yaw
+            final var target = new RemotePlayerMovement.JavaTarget(true, x, y, z, yaw, pitch, bytes.readBoolean());
             assertFalse(bytes.isReadable());
             return target;
         } finally {
@@ -189,7 +193,7 @@ class RemotePlayerMovementPacketTest {
             this.player = new PlayerEntity(this.user, 101, 7, new UUID(1, 2), new PlayerAbilities(21, (byte) 0, (byte) 0));
             this.tracker.addEntity(this.player, false);
             when(this.tracker.getEntityByUid(this.player.uniqueId())).thenReturn(this.player);
-            this.boat = new Entity(this.user, 22, 102, "minecraft:boat", 8, new UUID(3, 4), EntityTypes26_3.OAK_BOAT);
+            this.boat = new Entity(this.user, 22, 102, "minecraft:boat", 8, new UUID(3, 4), EntityTypes26_4.OAK_BOAT);
             this.tracker.addEntity(this.boat, false);
             this.player.setPosition(Position3f.ZERO);
             this.player.setRotation(Position3f.ZERO);
@@ -203,7 +207,7 @@ class RemotePlayerMovementPacketTest {
                     final var bytes = Unpooled.buffer();
                     try {
                         packet.writeToBuffer(bytes);
-                        assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(bytes));
+                        assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(bytes));
                         if (Types.STRING.read(bytes).equals(RemotePlayerMovement.CHANNEL)) {
                             this.receipts.add(RemotePlayerMovement.TYPE.read(bytes));
                         }

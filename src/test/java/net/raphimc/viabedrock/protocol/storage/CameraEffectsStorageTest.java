@@ -9,7 +9,7 @@ import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
 import net.raphimc.viabedrock.api.model.CameraAimAssistMessage;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -58,7 +58,7 @@ class CameraEffectsStorageTest {
         final var output = mock(PacketWrapper.class);
         final var nativeOutput = mock(PacketWrapper.class);
         try (var wrappers = mockStatic(PacketWrapper.class)) {
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(output);
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(output);
             wrappers.when(() -> PacketWrapper.create(ServerboundBedrockPackets.CLIENT_CAMERA_AIM_ASSIST, user)).thenReturn(nativeOutput);
             storage.markJoined();
             storage.tickAimAssist();
@@ -113,7 +113,7 @@ class CameraEffectsStorageTest {
                 new CameraInstruction.Spline(77, 255, List.of(), List.of(), List.of(), first.name(), true), null, null);
         final var packet = mock(PacketWrapper.class);
         try (var wrappers = mockStatic(PacketWrapper.class)) {
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(packet);
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(packet);
             storage.setSplines(new CameraSplineRegistry(List.of(first, replacement)));
             storage.apply(instruction);
             storage.setSplines(new CameraSplineRegistry(List.of(replacement)));
@@ -164,7 +164,7 @@ class CameraEffectsStorageTest {
                 List.of(new CameraInstruction.Rotation(new CameraInstruction.Vec3(30, 90, 10), 0, "linear")), "", false);
         final var instruction = new CameraInstruction(null, true, null, null, false, null, spline, null, false);
         try (var wrappers = mockStatic(PacketWrapper.class)) {
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(packet);
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(packet);
             storage.apply(instruction);
             verifyNoInteractions(packet);
             channels.addChannels(List.of(CameraSplineState.CHANNEL));
@@ -203,7 +203,7 @@ class CameraEffectsStorageTest {
         storage.markJoined();
         final var packet = mock(PacketWrapper.class);
         try (var wrappers = mockStatic(PacketWrapper.class)) {
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(packet);
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(packet);
             storage.apply(new CameraInstruction(new CameraInstruction.SetCamera(0, null, null, null, null, null, null, null, false),
                     null, null, null, null, null, null, null, null));
             verifyNoInteractions(packet);
@@ -233,7 +233,7 @@ class CameraEffectsStorageTest {
         storage.markJoined();
         final var packet = mock(PacketWrapper.class);
         try (var wrappers = mockStatic(PacketWrapper.class)) {
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenReturn(packet);
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(packet);
             final var fov = new CameraInstruction.FieldOfView(30, 0, "linear", false);
             storage.apply(new CameraInstruction(null, null, null, null, null, fov, null, null, null));
             storage.apply(new CameraInstruction(null, true, null, new CameraInstruction.Target(null, 9), false, fov, null, null, false));

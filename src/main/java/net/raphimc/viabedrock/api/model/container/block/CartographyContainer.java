@@ -21,7 +21,7 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializ
 import com.viaversion.viaversion.libs.mcstructs.converter.impl.v1_21_5.NbtConverter_v1_21_5;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.core.Identifier;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.CartographyState;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
@@ -167,7 +167,7 @@ public final class CartographyContainer extends InputContainer {
         final String operation = this.selection == null ? "empty" : this.selection.operation().name().toLowerCase(java.util.Locale.ROOT);
         final CartographyState state = new CartographyState(this.javaContainerId(), this.editAcknowledgements, operation, this.renameText);
         if (!state.equals(this.sentState)) {
-            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
             packet.write(Types.STRING, CartographyState.CHANNEL);
             packet.write(CartographyState.TYPE, state);
             packet.send(BedrockProtocol.class);
@@ -200,7 +200,7 @@ public final class CartographyContainer extends InputContainer {
         final var update = this.user.get(NativeContainerUiState.class).updateData(
                 Byte.toUnsignedInt(this.javaContainerId()), ContainerUi.Kind.CARTOGRAPHY, List.of(this.nativeMode()));
         if (update != null) {
-            final PacketWrapper data = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            final PacketWrapper data = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
             data.write(Types.STRING, NativeContainerData.CHANNEL);
             data.write(NativeContainerData.TYPE, update);
             data.send(BedrockProtocol.class);
@@ -357,7 +357,7 @@ public final class CartographyContainer extends InputContainer {
     public void closeNameDialog() {
         if (this.nameResponseId != null) {
             this.nameResponseId = null;
-            PacketWrapper.create(ClientboundPackets26_3.CLEAR_DIALOG, this.user).send(BedrockProtocol.class);
+            PacketWrapper.create(ClientboundPackets26_4.CLEAR_DIALOG, this.user).send(BedrockProtocol.class);
         }
     }
 
@@ -375,7 +375,7 @@ public final class CartographyContainer extends InputContainer {
         final CompoundTag payload = new CompoundTag();
         payload.putBoolean("save", true);
         dialog.getActions().add(new ActionButton(TextUtil.stringToTextComponent("Save name"), 150, new CustomAllAction(id, payload)));
-        final PacketWrapper show = PacketWrapper.create(ClientboundPackets26_3.SHOW_DIALOG, this.user);
+        final PacketWrapper show = PacketWrapper.create(ClientboundPackets26_4.SHOW_DIALOG, this.user);
         show.write(Types.TRUSTED_COMPOUND_TAG_HOLDER, Holder.of((CompoundTag) DialogSerializer.V1_21_6.getDirectCodec().serialize(NbtConverter_v1_21_5.INSTANCE, dialog).get()));
         show.send(BedrockProtocol.class);
     }

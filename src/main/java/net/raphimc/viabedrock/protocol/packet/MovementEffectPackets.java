@@ -6,7 +6,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.MovementEffect;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -39,7 +39,7 @@ public final class MovementEffectPackets {
                     localPlayer ? predictions.inputTick() : 0, localPlayer ? predictions.inputFrame() : -1, predictions.oldestInputTick());
             entity.setMovementEffect(effect);
             if (wrapper.user().get(ChannelStorage.class).hasChannel(MovementEffect.CHANNEL)) {
-                wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+                wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
                 wrapper.write(Types.STRING, MovementEffect.CHANNEL);
                 wrapper.write(MovementEffect.TYPE, effect);
             } else {

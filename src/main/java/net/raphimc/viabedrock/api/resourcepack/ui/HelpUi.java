@@ -54,6 +54,7 @@ final class HelpUi {
             this.encyclopedia = encyclopedia;
             this.selected = selected;
             this.globals = Map.of(
+                    "#close_button_visible", new JsonPrimitive(true),
                     "#keyboard_being_used", new JsonPrimitive(true), "#gamepad_being_used", new JsonPrimitive(false),
                     "#touch_being_used", new JsonPrimitive(false), "#help_selected_index", new JsonPrimitive(selected),
                     "$toggle_binding_type", new JsonPrimitive("global"),

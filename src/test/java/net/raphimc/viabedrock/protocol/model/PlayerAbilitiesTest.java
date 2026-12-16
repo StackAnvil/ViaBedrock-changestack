@@ -12,7 +12,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -103,7 +103,7 @@ class PlayerAbilitiesTest {
                 new Layer(1, flags | bit(AbilitiesIndex.FlySpeed) | bit(AbilitiesIndex.WalkSpeed), flags, 0x3DCCCCCD, 0, 0x3DCCCCCD),
                 new Layer(4, bit(AbilitiesIndex.Instabuild) | bit(AbilitiesIndex.Flying) | bit(AbilitiesIndex.FlySpeed), 0, 0, 0, 0),
                 new Layer(5, bit(AbilitiesIndex.MayFly) | bit(AbilitiesIndex.Invulnerable), 0, 0, 0, 0)));
-        final var packet = new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_ABILITIES, null, user);
+        final var packet = new PacketWrapperImpl(ClientboundPackets26_4.PLAYER_ABILITIES, null, user);
         try (var transport = mockStatic(PacketFactory.class)) {
             player.setAbilities(abilities, packet);
         }

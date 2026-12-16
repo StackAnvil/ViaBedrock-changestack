@@ -93,7 +93,7 @@ class InventoryPacketsTest {
         for (int index = 0; index < slots.length; index++) {
             final PacketWrapper packet = new PacketWrapperImpl(0, Unpooled.buffer(), fixture.user);
             packet.write(Types.SHORT, (short) slots[index]);
-            packet.write(VersionedTypes.V26_3.lengthPrefixedItem,
+            packet.write(VersionedTypes.V26_4.lengthPrefixedItem,
                     new StructuredItem(1, quantities[index], new StructuredDataContainer()));
             packet.resetReader();
             InventoryPackets.handleCreativeSlotPacket(packet);
@@ -477,7 +477,7 @@ class InventoryPacketsTest {
                     final var input = Unpooled.buffer();
                     try {
                         input.writeShort(-1);
-                        VersionedTypes.V26_3.lengthPrefixedItem.write(input, javaItem);
+                        VersionedTypes.V26_4.lengthPrefixedItem.write(input, javaItem);
                         final PacketWrapper drop = new PacketWrapperImpl(0, input, fixture.user);
                         InventoryPackets.handleCreativeSlotPacket(drop);
                         assertTrue(drop.isCancelled());

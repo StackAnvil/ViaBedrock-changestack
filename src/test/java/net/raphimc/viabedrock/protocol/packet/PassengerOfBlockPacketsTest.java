@@ -19,12 +19,12 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
@@ -59,7 +59,7 @@ final class PassengerOfBlockPacketsTest {
     @Test
     void seatedActorMovesToTheBlockCornerPlusOffsetAndFacesTheSeat() throws Exception {
         final var context = new Context();
-        final Entity actor = new Entity(context.user, UNIQUE_ID, 3, "minecraft:pig", 41, UUID.randomUUID(), EntityTypes26_3.PIG);
+        final Entity actor = new Entity(context.user, UNIQUE_ID, 3, "minecraft:pig", 41, UUID.randomUUID(), EntityTypes26_4.PIG);
         actor.setPosition(new Position3f(1, 2, 3));
         actor.setRotation(new Position3f(-20F, 10F, 30F));
         when(context.tracker.getEntityByUid(UNIQUE_ID)).thenReturn(actor);
@@ -67,7 +67,7 @@ final class PassengerOfBlockPacketsTest {
         try (var packets = mockStatic(PacketFactory.class)) {
             final ByteBuf output = context.translate(SEAT);
             try {
-                assertEquals(ClientboundPackets26_3.ENTITY_POSITION_SYNC.getId(), Types.VAR_INT.read(output));
+                assertEquals(ClientboundPackets26_4.ENTITY_POSITION_SYNC.getId(), Types.VAR_INT.read(output));
                 assertEquals(41, Types.VAR_INT.read(output));
                 assertEquals(1, Types.VAR_INT.read(output));
                 assertEquals(1, Types.VAR_INT.read(output));
@@ -75,8 +75,12 @@ final class PassengerOfBlockPacketsTest {
                 assertEquals(64.25D, Types.DOUBLE.read(output));
                 assertEquals(-2.5D, Types.DOUBLE.read(output));
                 assertEquals(3, Types.VAR_INT.read(output));
+                assertFalse(output.readBoolean());
                 assertEquals(270F, Types.FLOAT.read(output));
                 assertEquals(-20F, Types.FLOAT.read(output));
+                assertEquals(270F, Types.FLOAT.read(output));
+                assertFalse(output.readBoolean());
+                assertFalse(output.isReadable());
             } finally {
                 output.release();
             }
@@ -89,7 +93,7 @@ final class PassengerOfBlockPacketsTest {
     @Test
     void leavingTheSeatKeepsTheActorInPlace() throws Exception {
         final var context = new Context();
-        final Entity actor = new Entity(context.user, UNIQUE_ID, 3, "minecraft:pig", 41, UUID.randomUUID(), EntityTypes26_3.PIG);
+        final Entity actor = new Entity(context.user, UNIQUE_ID, 3, "minecraft:pig", 41, UUID.randomUUID(), EntityTypes26_4.PIG);
         actor.setPosition(new Position3f(10.5F, 64.25F, -2.5F));
         when(context.tracker.getEntityByUid(UNIQUE_ID)).thenReturn(actor);
 
@@ -110,7 +114,7 @@ final class PassengerOfBlockPacketsTest {
 
         final ByteBuf output = context.translate(SEAT);
         try {
-            assertEquals(ClientboundPackets26_3.PLAYER_POSITION.getId(), Types.VAR_INT.read(output));
+            assertEquals(ClientboundPackets26_4.PLAYER_POSITION.getId(), Types.VAR_INT.read(output));
         } finally {
             output.release();
         }

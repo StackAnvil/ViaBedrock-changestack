@@ -37,7 +37,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
@@ -139,11 +139,11 @@ class NativeContainerOpeningPacketTest {
                 NativeContainerUiState.class, new NativeContainerUiState(), ResourcePackStorage.class, resources);
         when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
         final var sent = new ArrayList<byte[]>();
-        final var open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+        final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
         open.write(Types.VAR_INT, 7);
         try (var factory = mockStatic(PacketWrapper.class)) {
-            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user))
-                    .thenAnswer(call -> outbound(ClientboundPackets26_3.CUSTOM_PAYLOAD, user, sent));
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user))
+                    .thenAnswer(call -> outbound(ClientboundPackets26_4.CUSTOM_PAYLOAD, user, sent));
             InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("", false));
             assertFalse(open.isCancelled());
             assertTrue(sent.isEmpty());
@@ -194,15 +194,15 @@ class NativeContainerOpeningPacketTest {
         when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
         final var sent = new ArrayList<byte[]>();
         try (var factory = mockStatic(PacketWrapper.class)) {
-            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user))
-                    .thenAnswer(call -> outbound(ClientboundPackets26_3.CUSTOM_PAYLOAD, user, sent));
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user))
+                    .thenAnswer(call -> outbound(ClientboundPackets26_4.CUSTOM_PAYLOAD, user, sent));
             for (final var kind : ContainerUi.Kind.values()) {
                 if (kind.logical()) {
                     // A logical container also needs native actions and its item channel; see its own test.
                     continue;
                 }
                 channels.addChannels(List.of(NativeContainerMessage.CHANNEL));
-                final var old = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+                final var old = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
                 old.write(Types.VAR_INT, 7);
                 if (!kind.legacy()) {
                     InventoryPackets.sendNativeContainerPresentation(old, kind, new ContainerUi.Title("", false));
@@ -210,7 +210,7 @@ class NativeContainerOpeningPacketTest {
                     assertTrue(sent.isEmpty());
                 }
                 channels.addChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL));
-                final var open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+                final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
                 open.write(Types.VAR_INT, 7);
                 InventoryPackets.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("", false));
                 if (kind.minimumFormat() > 3) {
@@ -223,7 +223,7 @@ class NativeContainerOpeningPacketTest {
                 assertEquals(2, sent.size());
                 final var payload = Unpooled.wrappedBuffer(sent.get(1));
                 try {
-                    assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                    assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
                     assertEquals(NativeContainerMessage.FAMILIES_CHANNEL, Types.STRING.read(payload));
                     assertEquals(kind, NativeContainerMessage.FAMILIES_TYPE.read(payload).kind());
                     assertFalse(payload.isReadable());
@@ -257,16 +257,16 @@ class NativeContainerOpeningPacketTest {
         when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
         final var sent = new ArrayList<byte[]>();
         try (var factory = mockStatic(PacketWrapper.class)) {
-            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user))
-                    .thenAnswer(call -> outbound(ClientboundPackets26_3.CUSTOM_PAYLOAD, user, sent));
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user))
+                    .thenAnswer(call -> outbound(ClientboundPackets26_4.CUSTOM_PAYLOAD, user, sent));
             channels.addChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL, NativeContainerMessage.WORKSTATIONS_CHANNEL));
-            final var unsupported = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+            final var unsupported = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
             unsupported.write(Types.VAR_INT, 7);
             InventoryPackets.sendNativeContainerPresentation(unsupported, ContainerUi.Kind.BREWING_STAND, new ContainerUi.Title("", false));
             assertFalse(unsupported.isCancelled());
             assertTrue(sent.isEmpty());
             channels.addChannels(List.of(net.raphimc.viabedrock.api.model.NativeContainerData.CHANNEL));
-            final var open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+            final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
             open.write(Types.VAR_INT, 7);
             InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.BREWING_STAND, new ContainerUi.Title("", false));
             assertTrue(open.isCancelled());
@@ -282,7 +282,7 @@ class NativeContainerOpeningPacketTest {
                     input.writeByte(7);
                     BedrockTypes.VAR_INT.writePrimitive(input, 1);
                     BedrockTypes.VAR_INT.writePrimitive(input, Integer.MAX_VALUE);
-                    final var packet = new PacketWrapperImpl(ClientboundPackets26_3.CONTAINER_SET_DATA, input, user);
+                    final var packet = new PacketWrapperImpl(ClientboundPackets26_4.CONTAINER_SET_DATA, input, user);
                     InventoryPackets.handleContainerData(packet);
                     assertFalse(packet.isCancelled());
                     assertEquals(3, sent.size());
@@ -319,11 +319,11 @@ class NativeContainerOpeningPacketTest {
         when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
         final List<byte[]> sent = new ArrayList<>();
         try (var factory = mockStatic(PacketWrapper.class)) {
-            factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenAnswer(call -> outbound(
-                    ClientboundPackets26_3.CUSTOM_PAYLOAD, user, sent));
+            factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenAnswer(call -> outbound(
+                    ClientboundPackets26_4.CUSTOM_PAYLOAD, user, sent));
             for (final String family : List.of("minecraft:generic_9x3", "minecraft:generic_9x6")) {
                 final int menuType = BedrockProtocol.MAPPINGS.getJavaMenuId(family);
-                final PacketWrapper open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+                final PacketWrapper open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
                 open.write(Types.VAR_INT, 7);
                 open.write(Types.VAR_INT, menuType);
                 open.write(Types.TAG, new StringTag("Actual display title"));
@@ -336,13 +336,13 @@ class NativeContainerOpeningPacketTest {
             final var open = Unpooled.wrappedBuffer(sent.get(index * 2));
             final var payload = Unpooled.wrappedBuffer(sent.get(index * 2 + 1));
             try {
-                assertEquals(ClientboundPackets26_3.OPEN_SCREEN.getId(), Types.VAR_INT.readPrimitive(open));
+                assertEquals(ClientboundPackets26_4.OPEN_SCREEN.getId(), Types.VAR_INT.readPrimitive(open));
                 assertEquals(7, Types.VAR_INT.readPrimitive(open));
                 assertEquals(BedrockProtocol.MAPPINGS.getJavaMenuId(index == 0 ? "minecraft:generic_9x3" : "minecraft:generic_9x6"),
                         Types.VAR_INT.readPrimitive(open));
                 assertEquals("Actual display title", ((StringTag) Types.TAG.read(open)).getValue());
                 assertFalse(open.isReadable());
-                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
                 final boolean families = user.get(ChannelStorage.class).hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
                 assertEquals(families ? NativeContainerMessage.FAMILIES_CHANNEL : NativeContainerMessage.CHANNEL, Types.STRING.read(payload));
                 final var message = (families ? NativeContainerMessage.FAMILIES_TYPE : NativeContainerMessage.TYPE).read(payload);
@@ -369,7 +369,7 @@ class NativeContainerOpeningPacketTest {
         storage.put(ResourcePackStorage.class, packs);
         when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
         final var sent = new ArrayList<byte[]>();
-        final var open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+        final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
         InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false));
         channels.addChannels(List.of(NativeContainerMessage.CHANNEL));
         open.write(Types.VAR_INT, 7);
@@ -395,13 +395,13 @@ class NativeContainerOpeningPacketTest {
             final var kind = InventoryPackets.nativeContainerKind(type, null, menu.size());
             assertNotNull(kind);
             final List<byte[]> sent = new ArrayList<>();
-            final var open = outbound(ClientboundPackets26_3.OPEN_SCREEN, user, sent);
+            final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
             open.write(Types.VAR_INT, 7);
             open.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaMenuId(type == ContainerType.HOPPER ? "minecraft:hopper" : "minecraft:generic_3x3"));
             open.write(Types.TAG, new StringTag("Storage"));
             try (var factory = mockStatic(PacketWrapper.class)) {
-                factory.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user)).thenAnswer(call -> outbound(
-                        ClientboundPackets26_3.CUSTOM_PAYLOAD, user, sent));
+                factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenAnswer(call -> outbound(
+                        ClientboundPackets26_4.CUSTOM_PAYLOAD, user, sent));
                 InventoryPackets.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("Storage", false));
                 assertFalse(open.isCancelled());
                 assertTrue(sent.isEmpty());
@@ -412,7 +412,7 @@ class NativeContainerOpeningPacketTest {
             assertEquals(2, sent.size());
             final var payload = Unpooled.wrappedBuffer(sent.get(1));
             try {
-                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
                 assertEquals(NativeContainerMessage.FAMILIES_CHANNEL, Types.STRING.read(payload));
                 final var message = NativeContainerMessage.FAMILIES_TYPE.read(payload);
                 assertEquals(kind, message.kind());
@@ -666,7 +666,7 @@ class NativeContainerOpeningPacketTest {
         }
     }
 
-    private static PacketWrapper outbound(final ClientboundPackets26_3 type, final UserConnection user, final List<byte[]> sent) throws Exception {
+    private static PacketWrapper outbound(final ClientboundPackets26_4 type, final UserConnection user, final List<byte[]> sent) throws Exception {
         final PacketWrapper wrapper = spy(new PacketWrapperImpl(type, null, user));
         doAnswer(call -> {
             final var buffer = Unpooled.buffer();
@@ -720,8 +720,8 @@ class NativeContainerOpeningPacketTest {
             final var platform = mock(ViaBedrockPlatform.class);
             when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
             this.via.when(ViaBedrock::getPlatform).thenReturn(platform);
-            this.wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user))
-                    .thenAnswer(call -> outbound(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user, this.sent));
+            this.wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user))
+                    .thenAnswer(call -> outbound(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user, this.sent));
         }
 
         private Entity actor(final Object name, final EntityDataTypesBedrock type) {
@@ -765,7 +765,7 @@ class NativeContainerOpeningPacketTest {
                 assertEquals(packets, this.sent.size());
                 final var open = Unpooled.wrappedBuffer(this.sent.getFirst());
                 try {
-                    assertEquals(ClientboundPackets26_3.OPEN_SCREEN.getId(), Types.VAR_INT.readPrimitive(open));
+                    assertEquals(ClientboundPackets26_4.OPEN_SCREEN.getId(), Types.VAR_INT.readPrimitive(open));
                     assertEquals(8, Types.VAR_INT.readPrimitive(open));
                     assertEquals(BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:generic_9x"
                             + this.inventory.getCurrentContainer().javaSize() / 9), Types.VAR_INT.readPrimitive(open));
@@ -782,7 +782,7 @@ class NativeContainerOpeningPacketTest {
         private NativeContainerMessage message() {
             final var payload = Unpooled.wrappedBuffer(this.sent.get(1));
             try {
-                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
                 final boolean families = this.user.get(ChannelStorage.class).hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
                 assertEquals(families ? NativeContainerMessage.FAMILIES_CHANNEL : NativeContainerMessage.CHANNEL, Types.STRING.read(payload));
                 final var message = (families ? NativeContainerMessage.FAMILIES_TYPE : NativeContainerMessage.TYPE).read(payload);
@@ -796,7 +796,7 @@ class NativeContainerOpeningPacketTest {
         private NativeContainerItems items(final int index) {
             final var payload = Unpooled.wrappedBuffer(this.sent.get(index));
             try {
-                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
                 assertEquals(NativeContainerItems.CHANNEL, Types.STRING.read(payload));
                 final var items = NativeContainerItems.TYPE.read(payload);
                 assertFalse(payload.isReadable());

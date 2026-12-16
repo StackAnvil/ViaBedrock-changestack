@@ -14,7 +14,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.mapping.PacketMapping;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.lang.reflect.Field;
@@ -216,14 +216,14 @@ final class DeathMessagePacketsTest {
             when(texts.lookup()).thenReturn(Function.identity());
             this.packets.when(() -> PacketWrapper.create(any(PacketType.class), any(UserConnection.class)))
                     .thenAnswer(call -> mock(PacketWrapper.class));
-            this.packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user))
+            this.packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user))
                     .thenAnswer(call -> {
-                        final var output = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, this.user));
+                        final var output = spy(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, this.user));
                         doAnswer(send -> {
                             final var buffer = Unpooled.buffer();
                             try {
                                 output.writeToBuffer(buffer);
-                                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(buffer));
+                                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(buffer));
                                 assertEquals(NativeDeathText.CHANNEL, Types.STRING.read(buffer));
                                 this.nativeTexts.add(NativeDeathText.TYPE.read(buffer));
                                 assertFalse(buffer.isReadable());
@@ -235,14 +235,14 @@ final class DeathMessagePacketsTest {
                         }).when(output).send(BedrockProtocol.class);
                         return output;
                     });
-            this.packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.PLAYER_COMBAT_KILL, this.user))
+            this.packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.PLAYER_COMBAT_KILL, this.user))
                     .thenAnswer(call -> {
-                        final var output = spy(new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_COMBAT_KILL, null, this.user));
+                        final var output = spy(new PacketWrapperImpl(ClientboundPackets26_4.PLAYER_COMBAT_KILL, null, this.user));
                         doAnswer(send -> {
                             final var buffer = Unpooled.buffer();
                             try {
                                 output.writeToBuffer(buffer);
-                                assertEquals(ClientboundPackets26_3.PLAYER_COMBAT_KILL.getId(), Types.VAR_INT.readPrimitive(buffer));
+                                assertEquals(ClientboundPackets26_4.PLAYER_COMBAT_KILL.getId(), Types.VAR_INT.readPrimitive(buffer));
                                 assertEquals(7, Types.VAR_INT.readPrimitive(buffer));
                                 final Tag reason = Types.TAG.read(buffer);
                                 this.emitted.add("java");

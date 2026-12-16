@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.raphimc.viabedrock.api.model.NativeSkinChange;
 import net.raphimc.viabedrock.api.model.NativeSkinFragment;
@@ -167,7 +167,7 @@ class SkinChangeStorageTest {
         try (Fixture fixture = new Fixture();
              var packets = mockStatic(PacketWrapper.class)) {
             final PacketWrapper packet = mock(PacketWrapper.class);
-            packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, fixture.user)).thenReturn(packet);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, fixture.user)).thenReturn(packet);
             when(fixture.user.get(SkinChangeStorage.class)).thenReturn(null);
             when(fixture.user.has(SkinChangeStorage.class)).thenReturn(false);
             when(fixture.user.getProtocolInfo().getClientState()).thenReturn(State.CONFIGURATION);
