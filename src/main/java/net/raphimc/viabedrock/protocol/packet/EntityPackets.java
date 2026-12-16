@@ -665,7 +665,7 @@ public final class EntityPackets {
                     // The native client spawns five Food particles for every FEED event, whatever the use-item flag says.
                     final BedrockItem bedrockItem = new BedrockItem(data >> 16, (short) data, (byte) 1);
                     final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:item"));
-                    particle.add(VersionedTypes.V26_4.item, wrapper.user().get(ItemRewriter.class).javaItem(bedrockItem)); // item
+                    particle.add(VersionedTypes.V26_4.itemTemplate, wrapper.user().get(ItemRewriter.class).javaItem(bedrockItem)); // item
                     final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
                     final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
                     PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x(), position.y() + height * 0.85F, position.z()),

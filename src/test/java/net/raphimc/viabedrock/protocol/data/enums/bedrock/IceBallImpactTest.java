@@ -1,0 +1,30 @@
+package net.raphimc.viabedrock.protocol.data.enums.bedrock;
+
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+class IceBallImpactTest {
+
+    @Test
+    void eachCapturedIceBallSpawnProducesOneItemFragment() throws Exception {
+        // BDS 1.26.71.1 sends six ParticleGenericSpawn events with data 105 per hit.
+        final ParticleType type = ParticleType.getByValue(105);
+        assertNotNull(type);
+        try (var input = new InputStreamReader(IceBallImpactTest.class.getResourceAsStream(
+                "/assets/viabedrock/data/custom/level_event_particle_mappings.json"), StandardCharsets.UTF_8)) {
+            final var mapping = JsonParser.parseReader(input).getAsJsonObject().getAsJsonObject(type.name());
+            assertEquals("minecraft:item", mapping.get("particle").getAsString());
+            assertEquals(1, mapping.get("count").getAsInt());
+            final var argument = mapping.getAsJsonArray("arguments").get(0).getAsJsonObject();
+            assertEquals("item_stack", argument.get("type").getAsString());
+            assertEquals("minecraft:ice_ball", argument.get("value").getAsString());
+        }
+    }
+
+}

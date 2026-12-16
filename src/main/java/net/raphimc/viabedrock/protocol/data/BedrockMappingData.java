@@ -1981,7 +1981,7 @@ public class BedrockMappingData extends MappingDataBase {
                             throw new IllegalStateException("Unknown java item: " + identifier);
                         }
                         particle.add(
-                                VersionedTypes.V26_4.item,
+                                VersionedTypes.V26_4.itemTemplate,
                                 new StructuredItem(
                                         this.javaItems.get(identifier),
                                         1,
