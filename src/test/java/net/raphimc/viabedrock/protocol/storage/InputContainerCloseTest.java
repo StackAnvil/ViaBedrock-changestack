@@ -163,6 +163,36 @@ class InputContainerCloseTest {
         }
     }
 
+    @Test
+    void closingThePlayerInventoryReturnsTheHeldCursorStackBeforeClosing() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = mock(UserConnection.class);
+        when(user.get(any())).thenAnswer(call -> storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+        try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
+            final InventoryTracker inventory = new InventoryTracker(user);
+            final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+            storage.put(InventoryTracker.class, inventory);
+            storage.put(InventoryRequestTracker.class, requests);
+            when(((ItemRewriter) user.get(ItemRewriter.class)).maxStackSize(any())).thenReturn(64);
+            inventory.setCurrentContainer(inventory.getInventoryContainer());
+            final BedrockItem emeralds = new BedrockItem(388, (short) 0, (byte) 4);
+            emeralds.setNetId(9);
+            inventory.getHudContainer().setItem(0, emeralds);
+
+            // Native 1.26.60.5 puts a stack picked up in the creative inventory back when the screen closes.
+            requests.setPredictingClick(true);
+            inventory.closeTemporaryPlayerInventory();
+            final ArgumentCaptor<ItemStackRequestInfo[]> sent = ArgumentCaptor.forClass(ItemStackRequestInfo[].class);
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), sent.capture()));
+            final ItemStackRequestAction.PlaceAction place = (ItemStackRequestAction.PlaceAction) sent.getValue()[0].actions().getFirst();
+            assertEquals(4, place.count());
+            assertEquals(ContainerEnumName.CursorContainer, place.source().container().name());
+            assertEquals(ContainerEnumName.CombinedHotbarAndInventoryContainer, place.destination().container().name());
+            assertEquals(emeralds, inventory.getInventoryContainer().getItem(0));
+            packets.verify(() -> PacketFactory.sendBedrockContainerClose(user, (byte) 0, ContainerType.NONE), times(1));
+        }
+    }
+
     enum Workstation {
         SMITHING(user -> new SmithingContainer(user, (byte) 5, null, null), 51, ContainerEnumName.SmithingTableInputContainer),
         GRINDSTONE(user -> new GrindstoneContainer(user, (byte) 5, null, null), 16, ContainerEnumName.GrindstoneInputContainer),

@@ -319,9 +319,7 @@ public class InventoryTracker extends StoredObject {
         if (!(this.currentContainer instanceof InventoryContainer)) {
             throw new IllegalStateException("A temporary player inventory is not open");
         }
-        this.markPendingClose(this.currentContainer);
-        PacketFactory.sendBedrockContainerClose(
-                this.user(), this.pendingCloseContainer.containerId(), ContainerType.NONE);
+        this.currentContainer.beginClose();
     }
 
     /** A server form replaces the inventory screen before its close acknowledgement arrives. */
