@@ -449,16 +449,7 @@ public final class ClientPlayerPackets {
 
                         clientPlayer.setHealth(clientPlayer.attributes().get("minecraft:health").maxValue());
                         clientPlayer.sendPlayerActionPacketToServer(PlayerActionType.Respawn, -1);
-                        wrapper.write(Types.VAR_INT, chunkTracker.getDimension().ordinal()); // dimension id
-                        wrapper.write(Types.STRING, chunkTracker.getDimension().getKey()); // dimension name
-                        wrapper.write(Types.VAR_INT, clientPlayer.javaGameMode().ordinal()); // game mode
-                        wrapper.write(Types.OPTIONAL_VAR_INT, null); // previous game mode
-                        wrapper.write(Types.BOOLEAN, false); // is debug
-                        wrapper.write(Types.BOOLEAN, gameSession.isFlatGenerator()); // is flat
-                        wrapper.write(Types.OPTIONAL_GLOBAL_POSITION, clientPlayer.lastDeathLocation()); // last death position
-                        wrapper.write(Types.VAR_INT, 0); // portal cooldown
-                        wrapper.write(Types.VAR_INT, 64); // sea level
-                        wrapper.write(Types.BYTE, (byte) (RespawnKeepFlag.ATTRIBUTE_MODIFIERS.getBit() | RespawnKeepFlag.ENTITY_DATA.getBit())); // keep data mask
+                        WorldPackets.writeRespawn(wrapper, chunkTracker.getDimension(), clientPlayer, gameSession.isFlatGenerator());
                         wrapper.send(BedrockProtocol.class);
                         clientPlayer.sendStepHeight();
                         inventoryTracker.getArmorContainer().sendAttributes();

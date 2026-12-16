@@ -125,6 +125,19 @@ public final class WorldPackets {
         }
     };
 
+    static void writeRespawn(final PacketWrapper wrapper, final Dimension dimension, final ClientPlayerEntity clientPlayer,
+                             final boolean flat) {
+        wrapper.write(Types.VAR_INT, dimension.ordinal()); // dimension id
+        wrapper.write(Types.STRING, dimension.getKey()); // dimension name
+        wrapper.write(Types.VAR_INT, clientPlayer.javaGameMode().ordinal()); // game mode
+        wrapper.write(Types.OPTIONAL_VAR_INT, null); // previous game mode
+        wrapper.write(Types.BOOLEAN, flat); // is flat
+        wrapper.write(Types.OPTIONAL_GLOBAL_POSITION, clientPlayer.lastDeathLocation()); // last death position
+        wrapper.write(Types.VAR_INT, 0); // portal cooldown
+        wrapper.write(Types.VAR_INT, 64); // sea level
+        wrapper.write(Types.BYTE, (byte) (RespawnKeepFlag.ATTRIBUTE_MODIFIERS.getBit() | RespawnKeepFlag.ENTITY_DATA.getBit())); // keep data mask
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.SET_SPAWN_POSITION, ClientboundPackets26_4.SET_DEFAULT_SPAWN_POSITION, wrapper -> {
             final int rawType = wrapper.read(BedrockTypes.VAR_INT); // type
@@ -195,16 +208,7 @@ public final class WorldPackets {
                 inventoryTracker.closeCurrentForm();
             }
 
-            wrapper.write(Types.VAR_INT, dimension.ordinal()); // dimension id
-            wrapper.write(Types.STRING, dimension.getKey()); // dimension name
-            wrapper.write(Types.VAR_INT, clientPlayer.javaGameMode().ordinal()); // game mode
-            wrapper.write(Types.OPTIONAL_VAR_INT, null); // previous game mode
-            wrapper.write(Types.BOOLEAN, false); // is debug
-            wrapper.write(Types.BOOLEAN, gameSession.isFlatGenerator()); // is flat
-            wrapper.write(Types.OPTIONAL_GLOBAL_POSITION, clientPlayer.lastDeathLocation()); // last death position
-            wrapper.write(Types.VAR_INT, 0); // portal cooldown
-            wrapper.write(Types.VAR_INT, 64); // sea level
-            wrapper.write(Types.BYTE, (byte) (RespawnKeepFlag.ATTRIBUTE_MODIFIERS.getBit() | RespawnKeepFlag.ENTITY_DATA.getBit())); // keep data mask
+            writeRespawn(wrapper, dimension, clientPlayer, gameSession.isFlatGenerator());
             wrapper.send(BedrockProtocol.class);
             wrapper.cancel();
             newEntityTracker.markNativeActorsJoined();

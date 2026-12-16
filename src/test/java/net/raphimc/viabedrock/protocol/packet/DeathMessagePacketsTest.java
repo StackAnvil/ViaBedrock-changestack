@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.GlobalBlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -87,6 +88,17 @@ final class DeathMessagePacketsTest {
             assertEquals(List.of("", "Controlled death reason", ""), fixture.messages);
             fixture.showReason(false);
             assertEquals(3, fixture.messages.size(), "An unchanged rule must not replace the screen");
+        }
+    }
+
+    @Test
+    void respawnKeepsTheLastDeathPositionAlignedAfterTheFlatFlag() throws Exception {
+        try (var fixture = new Fixture()) {
+            final var death = new GlobalBlockPosition("minecraft:the_nether", 23, 64, -4);
+            when(fixture.player.lastDeathLocation()).thenReturn(death);
+            fixture.death();
+            fixture.respawn();
+            assertEquals(List.of(death), fixture.respawnLocations);
         }
     }
 
@@ -173,6 +185,7 @@ final class DeathMessagePacketsTest {
         private final UUID lifetime = UUID.fromString("42424242-1111-2222-3333-121212121212");
         private final List<NativeDeathText> nativeTexts = new ArrayList<>();
         private final List<String> emitted = new ArrayList<>();
+        private final List<GlobalBlockPosition> respawnLocations = new ArrayList<>();
         private final List<String> messages = new ArrayList<>();
         private final MockedStatic<PacketWrapper> packets = mockStatic(PacketWrapper.class);
         private final TestProtocol protocol = new TestProtocol();
@@ -322,7 +335,28 @@ final class DeathMessagePacketsTest {
             try {
                 encode.accept(input);
                 final var packet = spy(new PacketWrapperImpl(type, input, this.user));
-                doNothing().when(packet).send(BedrockProtocol.class);
+                doAnswer(send -> {
+                    if (packet.getPacketType() == ClientboundPackets26_4.RESPAWN) {
+                        final var wire = Unpooled.buffer();
+                        try {
+                            packet.writeToBuffer(wire);
+                            Types.VAR_INT.readPrimitive(wire); // packet id
+                            Types.VAR_INT.readPrimitive(wire); // dimension
+                            Types.STRING.read(wire);
+                            Types.VAR_INT.readPrimitive(wire); // game mode
+                            Types.OPTIONAL_VAR_INT.read(wire);
+                            wire.readBoolean(); // flat
+                            this.respawnLocations.add(Types.OPTIONAL_GLOBAL_POSITION.read(wire));
+                            Types.VAR_INT.readPrimitive(wire); // portal cooldown
+                            assertEquals(64, Types.VAR_INT.readPrimitive(wire));
+                            wire.readByte(); // keep data
+                            assertFalse(wire.isReadable());
+                        } finally {
+                            wire.release();
+                        }
+                    }
+                    return null;
+                }).when(packet).send(BedrockProtocol.class);
                 final var mapping = this.protocol.mapping(packet);
                 mapping.applyType(packet);
                 mapping.handler().handle(packet);
