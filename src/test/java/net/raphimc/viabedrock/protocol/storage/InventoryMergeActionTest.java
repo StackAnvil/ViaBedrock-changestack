@@ -17,6 +17,7 @@ import net.raphimc.viabedrock.api.chunk.blockstate.BlockRegistryNames;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -54,6 +55,24 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class InventoryMergeActionTest {
+
+    @Test
+    void brewingQuickMoveSendsBottlesFuelAndReagentsToTheirBedrockSlots() throws Exception {
+        for (final var entry : Map.of("minecraft:potion", 1, "minecraft:blaze_powder", 4, "minecraft:nether_wart", 0).entrySet()) {
+            final var fixture = new Fixture(false, false, 64);
+            final var stand = new BrewingStandContainer(fixture.user, (byte) 1, null, null);
+            fixture.inventory.setCurrentContainerClosed(false);
+            fixture.inventory.setCurrentContainer(stand);
+            final var source = fixture.item((short) 0, 1, 11);
+            fixture.inventory.getInventoryContainer().setItem(0, source);
+            doReturn(entry.getKey()).when(fixture.items).itemIdentifier(source);
+
+            final var request = fixture.click(stand, 32, 0, ContainerInput.QUICK_MOVE);
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, request.actions().getFirst());
+            assertEquals(entry.getValue().intValue(), place.destination().slot(), entry.getKey());
+            assertEquals(source.identifier(), stand.getItem(entry.getValue()).identifier());
+        }
+    }
 
     @Test
     void takesTheWholeFurnaceResultWhenItFitsOnTheCursor() throws Exception {

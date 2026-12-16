@@ -1202,7 +1202,16 @@ public abstract class Container {
                 yield List.of(new QuickMoveRange(this, 0, 1, false),
                         new QuickMoveRange(this, 1, 2, false));
             }
-            case BREWING_STAND -> List.of(new QuickMoveRange(this, 3, 4, false));
+            case BREWING_STAND -> {
+                final BedrockItem item = source.container().getItem(source.bedrockSlot());
+                final String identifier = this.user.get(ItemRewriter.class).itemIdentifier(item);
+                yield switch (identifier) {
+                    case "minecraft:potion", "minecraft:splash_potion", "minecraft:lingering_potion" ->
+                        List.of(new QuickMoveRange(this, 0, 3, false));
+                    case "minecraft:blaze_powder" -> List.of(new QuickMoveRange(this, 4, 5, false));
+                    case null, default -> List.of(new QuickMoveRange(this, 3, 4, false));
+                };
+            }
             case BEACON -> List.of(new QuickMoveRange(this, 0, 1, false));
             case ANVIL -> List.of(new QuickMoveRange(this, 0, 2, false));
             case ENCHANTMENT -> List.of(new QuickMoveRange(this, 0, 2, false));
