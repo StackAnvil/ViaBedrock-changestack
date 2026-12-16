@@ -104,7 +104,9 @@ final class ConnectedBlockShapes {
     }
 
     private static BlockState plantBody(final BlockState state) {
-        if (state == null) return null;
+        if (state == null) {
+            return null;
+        }
         return switch (state.identifier()) {
             case "kelp", "kelp_plant" -> KELP_PLANT;
             case "twisting_vines", "twisting_vines_plant" -> TWISTING_VINES_PLANT;
