@@ -37,6 +37,8 @@ class EntityFlagsTest {
     @Test
     void retainsTheThirdWordIndependentlyAcrossSparseUpdates() {
         final Entity actor = new Entity(null, 1, 1, "minecraft:test", 1, UUID.randomUUID(), EntityTypes26_4.INTERACTION);
+        put(actor, ActorDataIds.RESERVED_139, 24L);
+        assertEquals(Set.of(ActorFlags.USING_OFFHAND_ITEM, ActorFlags.HIDE_ARMOR), actor.entityFlags());
         put(actor, ActorDataIds.RESERVED_139, 7L);
         assertEquals(Set.of(ActorFlags.USES_UNIFORM_AIR_DRAG, ActorFlags.NAMEPLATE_DEPTH_TESTED,
                 ActorFlags.NOT_PICKABLE_FROM_INSIDE), actor.entityFlags());

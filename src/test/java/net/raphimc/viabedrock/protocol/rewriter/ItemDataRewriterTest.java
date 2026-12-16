@@ -116,14 +116,14 @@ class ItemDataRewriterTest {
     }
 
     @Test
-    void translatesTrialPotionVariantsFromNativeAuxiliaryValuesForEveryContainerAndArrow() throws Exception {
+    void translatesTrialAndFreezingPotionVariantsFromNativeAuxiliaryValuesForEveryContainerAndArrow() throws Exception {
         try (var input = new InputStreamReader(ItemDataRewriterTest.class.getResourceAsStream(
                 "/assets/viabedrock/data/custom/item_mappings.json"), StandardCharsets.UTF_8)) {
             final var mappings = JsonParser.parseReader(input).getAsJsonObject();
             for (final String item : new String[]{"minecraft:potion", "minecraft:splash_potion",
                 "minecraft:lingering_potion", "minecraft:arrow"}) {
                 final var metas = mappings.getAsJsonObject(item).getAsJsonObject("meta");
-                for (int nativePotion = 43; nativePotion <= 46; nativePotion++) {
+                for (int nativePotion = 43; nativePotion <= 48; nativePotion++) {
                     final int auxiliary = nativePotion + (item.equals("minecraft:arrow") ? 1 : 0);
                     final var override = SNBT.deserializeCompoundTag(metas.getAsJsonObject(Integer.toString(auxiliary))
                             .get("java_tag").getAsString());

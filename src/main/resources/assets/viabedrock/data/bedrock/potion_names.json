@@ -188,6 +188,16 @@
       "description": "",
       "effect": "infested",
       "minimumVersion": "1.21.0"
+    },
+    {
+      "description": "",
+      "effect": "freezing",
+      "minimumVersion": "1.26.70"
+    },
+    {
+      "description": "",
+      "effect": "freezing",
+      "minimumVersion": "1.26.70"
     }
   ],
   "referenceProtocol": 2193

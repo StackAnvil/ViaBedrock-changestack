@@ -28,6 +28,7 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamVisibility;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
@@ -95,6 +96,19 @@ class EntityNameFormattingTest {
         for (var entry : this.oldMappings.entrySet()) {
             entry.getKey().set(BedrockProtocol.MAPPINGS, entry.getValue());
         }
+    }
+
+    @Test
+    void preservesIndependentByteFieldsAcrossSparseNameUpdates() {
+        final Entity actor = actor(false, null);
+        actor.updateEntityData(new EntityData[]{
+            new EntityData(141, EntityDataTypesBedrock.BYTE, (byte) 1),
+            new EntityData(142, EntityDataTypesBedrock.BYTE, (byte) 2)
+        }, new ArrayList<>());
+        updateName(actor, "Frost");
+        actor.updateEntityData(new EntityData[]{new EntityData(141, EntityDataTypesBedrock.BYTE, (byte) 0)}, new ArrayList<>());
+        assertEquals((byte) 0, actor.entityData().get(ActorDataIds.UNKNOWN_141).getValue());
+        assertEquals((byte) 2, actor.entityData().get(ActorDataIds.UNKNOWN_142).getValue());
     }
 
     @Test
