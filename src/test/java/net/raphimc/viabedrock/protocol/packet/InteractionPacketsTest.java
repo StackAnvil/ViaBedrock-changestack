@@ -34,6 +34,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.model.ItemFoodProperties;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -65,7 +66,7 @@ class InteractionPacketsTest {
         item.setAmount(4);
         item.setNetId(27);
         final var refused = InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND,
-                0, item, "minecraft:ender_pearl", false, new ItemUsePrediction(7, false));
+                0, item, "minecraft:ender_pearl", false, ItemFoodProperties.NONE, new ItemUsePrediction(7, false));
         assertEquals(0, refused.legacyRequestId());
         assertNull(refused.actions());
         assertNull(refused.legacySlots());
@@ -82,7 +83,7 @@ class InteractionPacketsTest {
         }
 
         final var accepted = InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND,
-                0, item, "minecraft:ender_pearl", false, new ItemUsePrediction(8, true));
+                0, item, "minecraft:ender_pearl", false, ItemFoodProperties.NONE, new ItemUsePrediction(8, true));
         assertEquals(-4, accepted.legacyRequestId());
         assertEquals(4, accepted.actions().getFirst().fromItem().amount());
         assertEquals(3, accepted.actions().getFirst().toItem().amount());
@@ -128,6 +129,31 @@ class InteractionPacketsTest {
         assertNull(transaction.actions());
         assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.OFF_HAND,
                 5, new BedrockItem(43), "minecraft:ender_pearl", false));
+    }
+
+    @Test
+    void offhandFoodRequiresParityAndDoesNotDebitTheSelectedHotbarSlot() {
+        final UserConnection user = mock(UserConnection.class);
+        final GameSessionStorage session = mock(GameSessionStorage.class);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0));
+        final InventoryTracker inventory = new InventoryTracker(user);
+        final BedrockItem cookies = new BedrockItem(42);
+        cookies.setAmount(6);
+        final var food = new ItemFoodProperties(true, false, false, 2, 0.1F, "eat");
+        assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.OFF_HAND,
+                5, cookies, "minecraft:cookie", true, food, null));
+        assertTrue(player.authInputData().isEmpty());
+
+        when(session.isOffhandParity()).thenReturn(true);
+        final var transaction = InteractionPackets.beginItemUse(player, inventory, InteractionHand.OFF_HAND,
+                5, cookies, "minecraft:cookie", true, food, null);
+        final var use = (InventoryTransactionData.UseItemTransactionData) transaction.transactionData();
+        assertEquals(HandSlot.Offhand, use.handSlot());
+        assertEquals(cookies, use.itemInHand());
+        assertNull(transaction.actions());
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.StartUsingItem));
     }
 
     @Test

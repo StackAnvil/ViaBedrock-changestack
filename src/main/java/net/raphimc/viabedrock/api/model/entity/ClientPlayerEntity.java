@@ -680,7 +680,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.itemUseHand = hand;
     }
 
-    public boolean canUseFromOffhand(final String identifier) {
+    public boolean canUseFromOffhand(final String identifier, final boolean food) {
         if (this.gameSession == null || !this.gameSession.isOffhandParity() || identifier == null) {
             return false;
         }
@@ -689,7 +689,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             case "minecraft:potion", "minecraft:milk_bucket", "minecraft:honey_bottle",
                     "minecraft:ice_ball", "minecraft:snowball", "minecraft:egg", "minecraft:experience_bottle",
                     "minecraft:splash_potion", "minecraft:lingering_potion" -> true;
-            default -> false;
+            default -> food;
         };
     }
 

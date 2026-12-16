@@ -359,7 +359,7 @@ public final class InteractionPackets {
                     }
                     final BedrockInventoryTransaction restartTransaction = beginItemUse(clientPlayer,
                             user.get(InventoryTracker.class), hand, inventoryContainer.getSelectedHotbarSlot(), current,
-                            itemIdentifier, true, prediction);
+                            itemIdentifier, true, food, prediction);
                     if (restartTransaction == null) {
                         return;
                     }
@@ -375,7 +375,7 @@ public final class InteractionPackets {
             final BedrockInventoryTransaction transaction = beginItemUse(clientPlayer,
                     wrapper.user().get(InventoryTracker.class), hand,
                     inventoryContainer.getSelectedHotbarSlot(), usedItem, itemIdentifier,
-                    startUsingItem, prediction);
+                    startUsingItem, food, prediction);
             if (transaction == null) {
                 wrapper.cancel();
                 if (hand == InteractionHand.OFF_HAND && !"minecraft:shield".equals(itemIdentifier)) {
@@ -547,12 +547,13 @@ public final class InteractionPackets {
     static BedrockInventoryTransaction beginItemUse(final ClientPlayerEntity player,
             final InventoryTracker inventory, final InteractionHand hand, final int hotbarSlot, final BedrockItem item,
             final String identifier, final boolean startUsingItem) {
-        return beginItemUse(player, inventory, hand, hotbarSlot, item, identifier, startUsingItem, null);
+        return beginItemUse(player, inventory, hand, hotbarSlot, item, identifier, startUsingItem, ItemFoodProperties.NONE, null);
     }
 
     static BedrockInventoryTransaction beginItemUse(final ClientPlayerEntity player,
             final InventoryTracker inventory, final InteractionHand hand, final int hotbarSlot, final BedrockItem item,
-            final String identifier, final boolean startUsingItem, final ItemUsePrediction prediction) {
+            final String identifier, final boolean startUsingItem, final ItemFoodProperties food,
+            final ItemUsePrediction prediction) {
         if (item.isEmpty()) {
             return null;
         }
@@ -561,7 +562,7 @@ public final class InteractionPackets {
             player.setShieldBlockingHand(hand);
             return null;
         }
-        if (hand == InteractionHand.OFF_HAND && !player.canUseFromOffhand(identifier)) {
+        if (hand == InteractionHand.OFF_HAND && !player.canUseFromOffhand(identifier, food.food())) {
             return null;
         }
         player.setShieldBlockingHand(null);
