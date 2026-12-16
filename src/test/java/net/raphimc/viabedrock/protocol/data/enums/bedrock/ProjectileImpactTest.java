@@ -1,6 +1,5 @@
 package net.raphimc.viabedrock.protocol.data.enums.bedrock;
 
-import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
@@ -16,17 +15,15 @@ class ProjectileImpactTest {
     @Test
     void iceBallImpactScattersOneItemFragmentPerSpawn() throws Exception {
         // BDS 1.26.71.1 sends six ParticleGenericSpawn events with data 105 per hit.
-        final JsonObject fragment = assertFragment(105, "minecraft:ice_ball");
-        // Zero speed leaves all six fragments on top of each other at the impact point.
-        assertTrue(fragment.has("speed") && fragment.get("speed").getAsFloat() > 0F);
+        assertMovingFragment(105, "minecraft:ice_ball");
     }
 
     @Test
-    void eachSnowballPoofInAnEightPacketImpactProducesOneSnowballFragment() throws Exception {
-        assertFragment(15, "minecraft:snowball");
+    void snowballImpactScattersOneItemFragmentPerSpawn() throws Exception {
+        assertMovingFragment(15, "minecraft:snowball");
     }
 
-    private static JsonObject assertFragment(final int id, final String item) throws Exception {
+    private static void assertMovingFragment(final int id, final String item) throws Exception {
         final ParticleType type = ParticleType.getByValue(id);
         assertNotNull(type);
         try (var input = new InputStreamReader(ProjectileImpactTest.class.getResourceAsStream(
@@ -37,7 +34,8 @@ class ProjectileImpactTest {
             final var argument = mapping.getAsJsonArray("arguments").get(0).getAsJsonObject();
             assertEquals("item_stack", argument.get("type").getAsString());
             assertEquals(item, argument.get("value").getAsString());
-            return mapping;
+            // Zero speed stacks all fragments on top of each other at the impact point.
+            assertTrue(mapping.has("speed") && mapping.get("speed").getAsFloat() > 0F);
         }
     }
 
