@@ -11,10 +11,13 @@ import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
+import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -22,9 +25,12 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.io.InputStreamReader;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -32,28 +38,42 @@ import static org.mockito.Mockito.*;
 class MobEffectPacketTest {
 
     @Test
-    void unmappedRemovalPreservesTheActiveEffectUntilItsOwnRemoval() throws Exception {
-        try (var fixture = new Fixture()) {
+    void unsupportedEffectsLeaveSpeedActiveUntilItsOwnRemoval() throws Exception {
+        try (var fixture = new Fixture();
+             var via = mockStatic(ViaBedrock.class)) {
+            final var platform = mock(ViaBedrockPlatform.class);
+            via.when(ViaBedrock::getPlatform).thenReturn(platform);
+            when(platform.getLogger()).thenReturn(mock(Logger.class));
+            fixture.mapping("bedrockEffects", HashBiMap.create(Map.of("minecraft:speed", 1, "test:unmapped", 2, "test:missing", 3)));
+            fixture.mapping("bedrockToJavaEffects", Map.of("minecraft:speed", "minecraft:speed", "test:missing", "test:absent"));
             final var added = fixture.receive(1, 1);
             assertFalse(added.isCancelled());
             final var speed = fixture.entity.effects().get("minecraft:speed");
             assertNotNull(speed);
-            assertTrue(fixture.receive(3, 38).isCancelled());
-            assertSame(speed, fixture.entity.effects().get("minecraft:speed"));
+            for (final int id : new int[]{99, 2, 3}) {
+                for (final int event : new int[]{1, 2, 3}) {
+                    assertTrue(fixture.receive(event, id).isCancelled());
+                    assertEquals(1, fixture.entity.effects().size());
+                    assertSame(speed, fixture.entity.effects().get("minecraft:speed"));
+                }
+            }
             final var removed = fixture.receive(3, 1);
             assertEquals(ClientboundPackets26_4.REMOVE_MOB_EFFECT, removed.getPacketType());
             assertEquals(3, removed.get(Types.VAR_INT, 0));
-            assertEquals(1, removed.get(Types.VAR_INT, 1));
+            assertEquals(0, removed.get(Types.VAR_INT, 1));
             assertTrue(fixture.entity.effects().isEmpty());
         }
     }
 
     @Test
-    void unmappedAdditionsAndUpdatesStillRejectUnsupportedEffects() throws Exception {
+    void bdsTrialEffectsAndFreezingReachTheirJavaRegistryEntries() throws Exception {
         try (var fixture = new Fixture()) {
-            for (final int event : new int[]{1, 2}) {
-                assertThrows(IllegalStateException.class, () -> fixture.receive(event, 38));
-                assertTrue(fixture.entity.effects().isEmpty());
+            // BDS 1.26.71.1 /effect commands, in Bedrock wire order starting at 32.
+            final String[] names = {"wind_charged", "weaving", "oozing", "infested", "raid_omen", "breath_of_the_nautilus", "freezing"};
+            for (int i = 0; i < names.length; i++) {
+                final var packet = fixture.receive(1, 32 + i);
+                assertFalse(packet.isCancelled());
+                assertEquals("minecraft:" + names[i], BedrockProtocol.MAPPINGS.getJavaEffects().inverse().get(packet.get(Types.VAR_INT, 1)));
             }
         }
     }
@@ -65,9 +85,13 @@ class MobEffectPacketTest {
         private final PacketHandler handler;
 
         private Fixture() throws Exception {
-            this.mapping("bedrockEffects", HashBiMap.create(Map.of("minecraft:speed", 1)));
-            this.mapping("javaEffects", HashBiMap.create(Map.of("minecraft:speed", 1)));
-            this.mapping("bedrockToJavaEffects", Map.of("minecraft:speed", "minecraft:speed"));
+            this.mapping("bedrockEffects", registry("bedrock", 1));
+            this.mapping("javaEffects", registry("java", 0));
+            final Map<String, String> translations = new LinkedHashMap<>();
+            try (var reader = resource("custom/effect_mappings.json")) {
+                JsonParser.parseReader(reader).getAsJsonObject().entrySet().forEach(entry -> translations.put(entry.getKey(), entry.getValue().getAsString()));
+            }
+            this.mapping("bedrockToJavaEffects", translations);
             final var tracker = mock(EntityTracker.class);
             when(this.user.get(EntityTracker.class)).thenReturn(tracker);
             when(tracker.getEntityByRid(2)).thenReturn(this.entity);
@@ -79,10 +103,26 @@ class MobEffectPacketTest {
             this.handler = handler.getValue();
         }
 
+        private static InputStreamReader resource(final String name) {
+            return new InputStreamReader(Fixture.class.getResourceAsStream("/assets/viabedrock/data/" + name), StandardCharsets.UTF_8);
+        }
+
+        private static HashBiMap<String, Integer> registry(final String edition, final int firstId) throws Exception {
+            final HashBiMap<String, Integer> effects = HashBiMap.create();
+            try (var reader = resource(edition + "/effects.json")) {
+                for (final var effect : JsonParser.parseReader(reader).getAsJsonArray()) {
+                    effects.put(effect.getAsString(), firstId + effects.size());
+                }
+            }
+            return effects;
+        }
+
         private void mapping(final String name, final Object value) throws ReflectiveOperationException {
             final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(name);
             field.setAccessible(true);
-            this.original.put(field, field.get(BedrockProtocol.MAPPINGS));
+            if (!this.original.containsKey(field)) {
+                this.original.put(field, field.get(BedrockProtocol.MAPPINGS));
+            }
             field.set(BedrockProtocol.MAPPINGS, value);
         }
 

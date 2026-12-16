@@ -834,13 +834,13 @@ public final class EntityPackets {
                 return;
             }
             final String bedrockIdentifier = BedrockProtocol.MAPPINGS.getBedrockEffects().inverse().get(effectId);
-            if (bedrockIdentifier == null) {
-                // An unmapped effect cannot exist in the translated entity's retained state.
-                if (event == MobEffectPacketPayload_Event.Remove) {
-                    wrapper.cancel();
-                    return;
+            final String javaIdentifier = bedrockIdentifier == null ? null : BedrockProtocol.MAPPINGS.getBedrockToJavaEffects().get(bedrockIdentifier);
+            if (javaIdentifier == null || !BedrockProtocol.MAPPINGS.getJavaEffects().containsKey(javaIdentifier)) {
+                if (event == MobEffectPacketPayload_Event.Add || event == MobEffectPacketPayload_Event.Update) {
+                    ViaBedrock.getPlatform().getLogger().warning("Ignoring unsupported Bedrock effect " + effectId + (bedrockIdentifier == null ? "" : " (" + bedrockIdentifier + ")"));
                 }
-                throw new IllegalStateException("Unknown bedrock effect: " + effectId);
+                wrapper.cancel();
+                return;
             }
             final EntityEffect effect = new EntityEffect(bedrockIdentifier, amplifier, duration, showParticles, ambient);
             if (event != MobEffectPacketPayload_Event.Invalid) {
