@@ -104,6 +104,11 @@ public final class EntityMetadataRewriter {
                 }
                 updateNameVisibility(entity, javaEntityData);
             }
+            case RESERVED_139 -> {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.LIVING_ENTITY)) {
+                    javaEntityData.add(livingUseMetadata(entity));
+                }
+            }
             case RESERVED_0, RESERVED_092 -> { // Entity flags mask
                 final Set<ActorFlags> bedrockFlags = entity.entityFlags();
                 updateSharedFlags(entity, javaEntityData);
@@ -282,7 +287,12 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_4.entityDataTypes().booleanType, isBaby));
                 }
 
-                if (entity.javaType().is(EntityTypes26_4.ZOMBIE)) {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.ZOMBIE)) {
+                    // Bedrock signals the shake without a destination. Java renders both conversions with the same shake.
+                    final boolean converting = bedrockFlags.contains(ActorFlags.SHAKING) && bedrockFlags.contains(ActorFlags.IS_TRANSFORMING);
+                    final String conversion = entity.javaType().is(EntityTypes26_4.ZOMBIE)
+                            ? EntityDataFields.FROSTBITE_CONVERSION : EntityDataFields.DROWNED_CONVERSION;
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(conversion), VersionedTypes.V26_4.entityDataTypes().booleanType, converting));
                     final boolean isBaby = bedrockFlags.contains(ActorFlags.BABY);
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_4.entityDataTypes().booleanType, isBaby));
                 }
@@ -1302,7 +1312,8 @@ public final class EntityMetadataRewriter {
         if (!flags.contains(ActorFlags.USINGITEM) && !blocking) {
             return 0;
         }
-        return (byte) (1 | (blocking && offhandShield ? 2 : 0));
+        final boolean offhand = blocking ? offhandShield : flags.contains(ActorFlags.USING_OFFHAND_ITEM);
+        return (byte) (offhand ? 3 : 1);
     }
 
     public static EntityData livingUseMetadata(final Entity entity) {

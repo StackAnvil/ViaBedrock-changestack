@@ -208,6 +208,63 @@ class EntityMetadataRewriterTest {
     }
 
     @Test
+    void babyFrostbiteStartsAndStopsShakingWithoutLosingItsAge() throws Exception {
+        Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
+        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
+        field.setAccessible(true);
+        final Object previous = field.get(BedrockProtocol.MAPPINGS);
+        final List<String> fields = List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.LIVING_ENTITY_FLAGS,
+                EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY, EntityDataFields.MOB_FLAGS, EntityDataFields.BABY,
+                EntityDataFields.DROWNED_CONVERSION, EntityDataFields.FROSTBITE_CONVERSION);
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        try {
+            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.FROSTBITE, fields));
+            final Entity mob = new Entity(user, 1, 1, "minecraft:frostbite", 1, null, EntityTypes26_4.FROSTBITE);
+            for (final boolean converting : new boolean[]{false, true, false}) {
+                long flags = 1L << ActorFlags.BABY.getValue();
+                if (converting) {
+                    flags |= (1L << ActorFlags.IS_TRANSFORMING.getValue()) | (1L << ActorFlags.SHAKING.getValue());
+                }
+                final var mask = new EntityData(0, EntityDataTypesBedrock.LONG, flags);
+                mob.entityData().put(ActorDataIds.RESERVED_0, mask);
+                final List<EntityData> translated = new ArrayList<>();
+                EntityMetadataRewriter.rewrite(user, mob, ActorDataIds.RESERVED_0, mask, translated);
+                assertTrue(translated.stream().anyMatch(data -> data.id() == fields.indexOf(EntityDataFields.BABY) && (boolean) data.value()));
+                assertTrue(translated.stream().anyMatch(data -> data.id() == fields.indexOf(EntityDataFields.DROWNED_CONVERSION)
+                        && (boolean) data.value() == converting));
+            }
+        } finally {
+            field.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
+
+    @Test
+    void sparseThirdFlagWordChangesActiveHandWithoutStartingItemUse() throws Exception {
+        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
+        field.setAccessible(true);
+        final Object previous = field.get(BedrockProtocol.MAPPINGS);
+        try {
+            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.PLAYER, List.of(EntityDataFields.LIVING_ENTITY_FLAGS)));
+            final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                    new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+            final Entity player = new Entity(user, 1, 1, "minecraft:player", 1, null, EntityTypes26_4.PLAYER);
+            for (final int expected : new int[]{0, 3, 1}) {
+                player.entityData().put(ActorDataIds.RESERVED_0, new EntityData(0, EntityDataTypesBedrock.LONG,
+                        expected == 0 ? 0L : 1L << ActorFlags.USINGITEM.getValue()));
+                final var mask = new EntityData(139, EntityDataTypesBedrock.LONG, expected == 1 ? 0L : 8L);
+                player.entityData().put(ActorDataIds.RESERVED_139, mask);
+                final List<EntityData> translated = new ArrayList<>();
+                EntityMetadataRewriter.rewrite(user, player, ActorDataIds.RESERVED_139, mask, translated);
+                assertEquals(1, translated.size());
+                assertEquals((byte) expected, (byte) translated.getFirst().value());
+            }
+        } finally {
+            field.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
+
+    @Test
     void mapsBlockingAndItemUseToJavaActiveHandFlags() {
         assertEquals((byte) 0, EntityMetadataRewriter.livingUseFlags(Set.of(), true, false));
         assertEquals((byte) 1, EntityMetadataRewriter.livingUseFlags(Set.of(ActorFlags.USINGITEM), true, false));
