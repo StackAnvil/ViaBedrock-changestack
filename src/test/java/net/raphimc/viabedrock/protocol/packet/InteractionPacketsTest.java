@@ -239,7 +239,7 @@ class InteractionPacketsTest {
         final BedrockItem block = item.copy();
         block.setBlockRuntimeId(123);
         assertEquals(-8, InteractionPackets.blockPlacementPrediction(inventory, player.javaGameMode(),
-                BlockUsePrediction.Result.PLACED, 2, block).requestId());
+                BlockUsePrediction.Result.PLACED, HandSlot.Mainhand, 2, block).requestId());
         assertEquals(-4, new InventoryTracker(user()).nextLegacyRequestId());
         assertFalse(requests.hasPending());
         assertEquals(3, item.amount());
