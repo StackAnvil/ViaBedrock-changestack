@@ -33,6 +33,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.api.model.BlockUsePrediction;
@@ -51,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 class InteractionPacketsTest {
 
@@ -100,6 +102,31 @@ class InteractionPacketsTest {
         assertTrue(InteractionPackets.isFlightRocket("minecraft:firework_rocket", true));
         assertFalse(InteractionPackets.isFlightRocket("minecraft:firework_rocket", false));
         assertFalse(InteractionPackets.isFlightRocket("minecraft:firework_star", true));
+    }
+
+    @Test
+    void offhandThrowsRequireParityAndLeaveTheSelectedHotbarSlotAlone() {
+        final UserConnection user = mock(UserConnection.class);
+        final GameSessionStorage session = mock(GameSessionStorage.class);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0));
+        final InventoryTracker inventory = new InventoryTracker(user);
+        final BedrockItem ice = new BedrockItem(42);
+        ice.setAmount(3);
+        assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.OFF_HAND,
+                5, ice, "minecraft:ice_ball", false));
+
+        when(session.isOffhandParity()).thenReturn(true);
+        final var transaction = InteractionPackets.beginItemUse(player, inventory, InteractionHand.OFF_HAND,
+                5, ice, "minecraft:ice_ball", false);
+        final var use = (InventoryTransactionData.UseItemTransactionData) transaction.transactionData();
+        assertEquals(HandSlot.Offhand, use.handSlot());
+        assertEquals(5, use.hotbarSlot());
+        assertEquals(ice, use.itemInHand());
+        assertNull(transaction.actions());
+        assertNull(InteractionPackets.beginItemUse(player, inventory, InteractionHand.OFF_HAND,
+                5, new BedrockItem(43), "minecraft:ender_pearl", false));
     }
 
     @Test

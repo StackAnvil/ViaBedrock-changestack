@@ -336,7 +336,11 @@ public final class JoinPackets {
                 }
 
                 final List<String> enabledFeatures = new ArrayList<>();
+                gameSession.setOffhandParity(false);
                 for (Experiment experiment : experiments) {
+                    if ("offhand_parity".equals(experiment.name())) {
+                        gameSession.setOffhandParity(experiment.enabled());
+                    }
                     if (experiment.enabled()) {
                         if (BedrockProtocol.MAPPINGS.getBedrockToJavaExperimentalFeatures().containsKey(experiment.name())) {
                             enabledFeatures.add(BedrockProtocol.MAPPINGS.getBedrockToJavaExperimentalFeatures().get(experiment.name()));

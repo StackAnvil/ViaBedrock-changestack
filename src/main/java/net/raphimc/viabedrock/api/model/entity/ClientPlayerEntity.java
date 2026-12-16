@@ -671,6 +671,18 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.horizontalCollision = horizontalCollision;
     }
 
+    public boolean canThrowFromOffhand(final String identifier) {
+        if (this.gameSession == null || !this.gameSession.isOffhandParity() || identifier == null) {
+            return false;
+        }
+        // Only instant throws without a predicted hotbar debit use this transaction.
+        return switch (identifier) {
+            case "minecraft:ice_ball", "minecraft:snowball", "minecraft:egg", "minecraft:experience_bottle",
+                    "minecraft:splash_potion", "minecraft:lingering_potion" -> true;
+            default -> false;
+        };
+    }
+
     public boolean isSneaking() {
         return this.sneaking;
     }

@@ -541,7 +541,7 @@ public final class InteractionPackets {
             player.setShieldBlockingHand(hand);
             return null;
         }
-        if (hand == InteractionHand.OFF_HAND) {
+        if (hand == InteractionHand.OFF_HAND && !player.canThrowFromOffhand(identifier)) {
             return null;
         }
         player.setShieldBlockingHand(null);
@@ -574,7 +574,8 @@ public final class InteractionPackets {
                 new InventoryTransactionData.UseItemTransactionData(
                         ItemUseActionType.Use,
                         ItemUseTriggerType.Unknown,
-                        new BlockPosition(0, 0, 0), 255, hotbarSlot, HandSlot.Mainhand, heldItem,
+                        new BlockPosition(0, 0, 0), 255, hotbarSlot,
+                        hand == InteractionHand.OFF_HAND ? HandSlot.Offhand : HandSlot.Mainhand, heldItem,
                         player.position(), Position3f.ZERO, 0,
                         ItemUsePredictedResult.Failure,
                         ItemUseClientCooldownState.Off));

@@ -55,6 +55,7 @@ public class GameSessionStorage extends StoredObject {
     private ChatRestrictionLevel chatRestrictionLevel;
     private boolean emoteChatMuted;
     private boolean commandsEnabled;
+    private boolean offhandParity;
     private boolean inventoryServerAuthoritative;
     private boolean itemRegistryReceived;
     private boolean blockBreakingServerAuthoritative;
@@ -205,6 +206,14 @@ public class GameSessionStorage extends StoredObject {
 
     public void setCommandsEnabled(final boolean commandsEnabled) {
         this.commandsEnabled = commandsEnabled;
+    }
+
+    public boolean isOffhandParity() {
+        return this.offhandParity;
+    }
+
+    public void setOffhandParity(final boolean offhandParity) {
+        this.offhandParity = offhandParity;
     }
 
     public boolean isItemRegistryReceived() {
