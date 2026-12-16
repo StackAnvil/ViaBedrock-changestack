@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class LightEngineTest {
 
     @Test
-    void fullHeightAirRegionsReuseUniformOutputsWithinThreeWorkingBuffers() {
+    void fullHeightAirRegionsReuseWorkingBuffersAndUniformOutputs() {
         final var threadBean = ManagementFactory.getThreadMXBean();
         assumeTrue(threadBean instanceof ThreadMXBean);
         final var allocations = (ThreadMXBean) threadBean;
@@ -54,11 +54,29 @@ class LightEngineTest {
             final long before = allocations.getThreadAllocatedBytes(thread);
             final ChunkLight light = LightEngine.computeCenterLight(region, 24, true, emission, opacity);
             final long allocated = allocations.getThreadAllocatedBytes(thread) - before;
-            assertTrue(allocated <= 3L * 48 * 48 * 384 + 256_000, () -> "Allocated " + allocated + " bytes");
+            final long budget = run == 0 ? 3L * 48 * 48 * 384 + 256_000 : 256_000;
+            assertTrue(allocated <= budget, () -> "Allocated " + allocated + " bytes");
             for (int section = 0; section < light.skyLightLength(); section++) {
                 assertSame(ChunkLight.FULL, light.skyLight(section));
                 assertNull(light.blockLight(section));
             }
+        }
+    }
+
+    @Test
+    void darkRegionsDoNotInheritSkyOrEmittedLightFromPreviousCalculations() {
+        final int[][][] region = new int[9][1][];
+        final byte[] emission = {0, 15, 0};
+        final byte[] opacity = {0, 0, 15};
+        for (int pass = 0; pass < 4; pass++) {
+            region[4][0] = new int[]{1};
+            final ChunkLight bright = LightEngine.computeCenterLight(region, 1, true, emission, opacity);
+            region[4][0] = new int[]{2};
+            final ChunkLight dark = LightEngine.computeCenterLight(region, 1, true, emission, opacity);
+            assertNull(dark.skyLight(1));
+            assertNull(dark.blockLight(1));
+            assertSame(ChunkLight.FULL, bright.skyLight(1));
+            assertSame(ChunkLight.FULL, bright.blockLight(1));
         }
     }
 

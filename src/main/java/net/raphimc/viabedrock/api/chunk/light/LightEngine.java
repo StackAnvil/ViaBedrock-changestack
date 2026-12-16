@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.api.chunk.light;
 
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.concurrent.ArrayBlockingQueue;
 
 /**
  * Computes Minecraft style sky and block light for a chunk using the block data of the chunk and
@@ -39,6 +40,10 @@ public final class LightEngine {
     private static final int MAX_HEIGHT = 1 << 12;
     private static final int[][] DIRECTIONS = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
     private static final int DOWN = 2; // Index of the {0, -1, 0} direction in DIRECTIONS
+
+    // Two light workers and the connection thread can compute independent regions at once.
+    // Bound retention to three ordinary Overworld regions, even with many proxy connections.
+    private static final ArrayBlockingQueue<RegionBuffers> BUFFERS = new ArrayBlockingQueue<>(3);
 
     private LightEngine() {
     }
@@ -206,15 +211,16 @@ public final class LightEngine {
 
         final int height = sectionCount << 4;
         // Block index scheme: (y * REGION_SIZE + z) * REGION_SIZE + x
-        final byte[] opacity = new byte[REGION_SIZE * REGION_SIZE * height];
-        final byte[] blockLightData = new byte[opacity.length];
+        final RegionBuffers buffers = RegionBuffers.acquire(REGION_SIZE_SQUARED * height, skyLight);
+        final byte[] opacity = buffers.opacity;
+        final byte[] blockLightData = buffers.block;
         Arrays.fill(opacity, (byte) 15); // Unloaded chunks are treated as fully opaque
         fillRegion(regionStates, opacity, blockLightData, emissionTable, opacityTable, height);
         if (secondaryWater != null) {
             applySecondaryWater(opacity, secondaryWater);
         }
 
-        final byte[] skyLightData = skyLight ? new byte[opacity.length] : null;
+        final byte[] skyLightData = buffers.sky;
 
         final IntQueue queue = new IntQueue();
         if (skyLightData != null) {
@@ -243,6 +249,7 @@ public final class LightEngine {
                 light.setBlockLight(sectionIndex + 1, extractSection(blockLightData, baseX, baseZ, sectionIndex, height));
             }
         }
+        buffers.release();
         return results;
     }
 
@@ -558,6 +565,27 @@ public final class LightEngine {
             this.tail = 0;
         }
 
+    }
+
+    private record RegionBuffers(byte[] opacity, byte[] block, byte[] sky) {
+
+        private static RegionBuffers acquire(final int size, final boolean skyLight) {
+            final RegionBuffers buffers = BUFFERS.poll();
+            if (buffers != null && buffers.opacity.length == size && (buffers.sky != null) == skyLight) {
+                Arrays.fill(buffers.block, (byte) 0);
+                if (skyLight) {
+                    Arrays.fill(buffers.sky, (byte) 0);
+                }
+                return buffers;
+            }
+            return new RegionBuffers(new byte[size], new byte[size], skyLight ? new byte[size] : null);
+        }
+
+        private void release() {
+            if (this.opacity.length <= REGION_SIZE_SQUARED * 384) {
+                BUFFERS.offer(this);
+            }
+        }
     }
 
 }
