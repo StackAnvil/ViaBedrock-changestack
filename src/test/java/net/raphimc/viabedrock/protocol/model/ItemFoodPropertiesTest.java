@@ -106,9 +106,10 @@ class ItemFoodPropertiesTest {
             assertEquals(new FoodProperties1_21_2(4, 2.4F, true), FoodProperties1_21_2.TYPE.read(wire));
             assertFalse(wire.isReadable());
             assertEquals(new FoodProperties1_21_2(4, 2.4F, false), ordinary.javaComponent());
-            Consumable1_21_2.TYPE26_3.write(wire, component.javaConsumable(32));
-            final var consumable = Consumable1_21_2.TYPE26_3.read(wire);
+            Consumable1_21_2.TYPE26_4.write(wire, component.javaConsumable(32));
+            final var consumable = Consumable1_21_2.TYPE26_4.read(wire);
             assertEquals(1.6F, consumable.consumeSeconds());
+            assertEquals("minecraft:entity.generic.eat", consumable.sound().value().identifier());
             assertEquals(1, consumable.animationType());
             assertTrue(consumable.hasConsumeParticles());
             assertEquals(0, consumable.consumeEffects().length);

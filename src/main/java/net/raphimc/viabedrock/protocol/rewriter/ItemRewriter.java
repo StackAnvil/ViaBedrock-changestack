@@ -472,7 +472,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         if (food.food()) {
             javaItem.dataContainer().set(StructuredDataKey.FOOD1_21_2, food.javaComponent());
             if (this.componentItems.contains(identifier)) {
-                javaItem.dataContainer().set(StructuredDataKey.CONSUMABLE26_3, food.javaConsumable(animation.useDurationTicks()));
+                javaItem.dataContainer().set(StructuredDataKey.CONSUMABLE26_4, food.javaConsumable(animation.useDurationTicks()));
             }
         }
 
