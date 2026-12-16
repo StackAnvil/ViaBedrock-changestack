@@ -27,7 +27,7 @@ public record PlaySound(String name, BlockPosition positionEighths, float volume
             final Long handle = buffer.readBoolean() ? buffer.readLongLE() : null;
             final Float playbackPosition = buffer.readBoolean() ? buffer.readFloatLE() : null;
             final Float startDelay = buffer.readBoolean() ? buffer.readFloatLE() : null;
-            final Long soundOptions = buffer.readBoolean() ? buffer.readLongLE() : null;
+            final Long soundOptions = buffer.readBoolean() ? BedrockTypes.UNSIGNED_VAR_LONG.readPrimitive(buffer) : null;
             return new PlaySound(name, position, volume, pitch, loops, bypassRange, handle, playbackPosition, startDelay, soundOptions);
         }
 
@@ -53,7 +53,7 @@ public record PlaySound(String name, BlockPosition positionEighths, float volume
             }
             buffer.writeBoolean(value.soundOptions != null);
             if (value.soundOptions != null) {
-                buffer.writeLongLE(value.soundOptions);
+                BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(buffer, value.soundOptions);
             }
         }
     };

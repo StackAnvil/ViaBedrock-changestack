@@ -69,14 +69,17 @@ class PlaySoundPacketsTest {
                             buffer.writeFloatLE(offset);
                         }
                         buffer.writeBoolean(true).writeFloatLE(0.25F);
-                        buffer.writeBoolean(true).writeLongLE(7L);
+                        // Attached actor runtime ID 300 as an unsigned VarLong.
+                        buffer.writeBoolean(true).writeByte(0xAC).writeByte(0x02);
                         buffer.writeInt(0x12345678);
-                        final PlaySound expected = new PlaySound("", position, 0.5F, 1, loops, true, handle, offset, 0.25F, 7L);
+                        final PlaySound expected = new PlaySound("", position, 0.5F, 1, loops, true, handle, offset, 0.25F, 300L);
+                        final int length = buffer.writerIndex() - Integer.BYTES;
                         assertEquals(expected, PlaySound.TYPE.read(buffer));
                         assertEquals(0x12345678, buffer.readInt());
                         assertEquals(0, buffer.readableBytes());
 
                         PlaySound.TYPE.write(buffer, expected);
+                        assertEquals(buffer.slice(0, length), buffer);
                         assertEquals(expected, PlaySound.TYPE.read(buffer));
                         assertEquals(0, buffer.readableBytes());
                     } finally {
