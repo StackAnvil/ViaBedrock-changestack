@@ -240,15 +240,25 @@ class EntityMetadataRewriterTest {
     }
 
     @Test
-    void sparseThirdFlagWordChangesActiveHandWithoutStartingItemUse() throws Exception {
+    void combinedAndSparseFlagWordsPublishOnlyTheFinalActiveHand() throws Exception {
         final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
         field.setAccessible(true);
         final Object previous = field.get(BedrockProtocol.MAPPINGS);
         try {
-            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.PLAYER, List.of(EntityDataFields.LIVING_ENTITY_FLAGS)));
+            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.PLAYER, List.of(EntityDataFields.LIVING_ENTITY_FLAGS,
+                    EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY)));
             final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                     new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
             final Entity player = new Entity(user, 1, 1, "minecraft:player", 1, null, EntityTypes26_4.PLAYER);
+            final var using = new EntityData(0, EntityDataTypesBedrock.LONG, 1L << ActorFlags.USINGITEM.getValue());
+            final var offhand = new EntityData(139, EntityDataTypesBedrock.LONG, 8L);
+            final List<EntityData> combined = new ArrayList<>();
+            player.entityData().put(ActorDataIds.RESERVED_0, using);
+            EntityMetadataRewriter.rewrite(user, player, ActorDataIds.RESERVED_0, using, combined);
+            player.entityData().put(ActorDataIds.RESERVED_139, offhand);
+            EntityMetadataRewriter.rewrite(user, player, ActorDataIds.RESERVED_139, offhand, combined);
+            assertEquals(List.of((byte) 3), combined.stream().filter(data -> data.id() == 0).map(EntityData::value).toList());
+
             for (final int expected : new int[]{0, 3, 1}) {
                 player.entityData().put(ActorDataIds.RESERVED_0, new EntityData(0, EntityDataTypesBedrock.LONG,
                         expected == 0 ? 0L : 1L << ActorFlags.USINGITEM.getValue()));

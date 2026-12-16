@@ -105,18 +105,14 @@ public final class EntityMetadataRewriter {
                 updateNameVisibility(entity, javaEntityData);
             }
             case RESERVED_139 -> {
-                if (entity.javaType().isOrHasParent(EntityTypes26_4.LIVING_ENTITY)) {
-                    javaEntityData.add(livingUseMetadata(entity));
-                }
+                updateLivingUse(entity, javaEntityData);
             }
             case RESERVED_0, RESERVED_092 -> { // Entity flags mask
                 final Set<ActorFlags> bedrockFlags = entity.entityFlags();
                 updateSharedFlags(entity, javaEntityData);
                 updatePotionItem(user, entity, javaEntityData);
 
-                if (entity.javaType().isOrHasParent(EntityTypes26_4.LIVING_ENTITY)) {
-                    javaEntityData.add(livingUseMetadata(entity));
-                }
+                updateLivingUse(entity, javaEntityData);
 
                 // Java wardens play their own heartbeat unless silent; the translation plays the server's heartbeat data instead.
                 final boolean javaSilent = bedrockFlags.contains(ActorFlags.SILENT) || entity.javaType() == EntityTypes26_4.WARDEN;
@@ -1314,6 +1310,15 @@ public final class EntityMetadataRewriter {
         }
         final boolean offhand = blocking ? offhandShield : flags.contains(ActorFlags.USING_OFFHAND_ITEM);
         return (byte) (offhand ? 3 : 1);
+    }
+
+    private static void updateLivingUse(final Entity entity, final List<EntityData> javaEntityData) {
+        if (entity.javaType().isOrHasParent(EntityTypes26_4.LIVING_ENTITY)) {
+            // USINGITEM and USING_OFFHAND_ITEM arrive in separate flag words in the same update.
+            final EntityData use = livingUseMetadata(entity);
+            javaEntityData.removeIf(data -> data.id() == use.id());
+            javaEntityData.add(use);
+        }
     }
 
     public static EntityData livingUseMetadata(final Entity entity) {
