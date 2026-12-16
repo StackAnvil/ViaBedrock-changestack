@@ -11,6 +11,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConnectedBlockShapesTest {
 
@@ -129,6 +130,30 @@ class ConnectedBlockShapesTest {
         this.blocks.clear();
         this.blocks.put(new BlockPosition(0, 64, 1), BlockState.fromString("minecraft:oak_stairs[facing=east,half=bottom]"));
         assertEquals("inner_right", this.shape(stair).properties().get("shape"));
+    }
+
+    @Test
+    void vinesKeepOnlyTheGrowingTipAndRecoverItsAgeWhenCut() {
+        final BlockPosition above = new BlockPosition(0, 65, 0);
+        final BlockPosition below = new BlockPosition(0, 63, 0);
+        final BlockState twisting = BlockState.fromString("minecraft:twisting_vines[age=19]");
+        final BlockState weeping = BlockState.fromString("minecraft:weeping_vines[age=7]");
+        assertTrue(ConnectedBlockShapes.isConnected(twisting));
+        assertTrue(ConnectedBlockShapes.isConnected(weeping));
+
+        this.blocks.put(above, weeping);
+        this.blocks.put(below, twisting);
+        assertEquals(twisting, this.shape(twisting));
+        assertEquals(weeping, this.shape(weeping));
+
+        this.blocks.put(above, twisting.withProperty("age", "0"));
+        this.blocks.put(below, weeping.withProperty("age", "25"));
+        assertEquals(BlockState.fromString("minecraft:twisting_vines_plant"), this.shape(twisting));
+        assertEquals(BlockState.fromString("minecraft:weeping_vines_plant"), this.shape(weeping));
+
+        this.blocks.clear();
+        assertEquals(twisting, this.shape(twisting));
+        assertEquals(weeping, this.shape(weeping));
     }
 
     @Test

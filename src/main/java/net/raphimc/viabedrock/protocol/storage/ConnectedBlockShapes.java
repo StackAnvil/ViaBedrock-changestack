@@ -23,12 +23,14 @@ import java.util.function.Predicate;
 final class ConnectedBlockShapes {
 
     private static final BlockState KELP_PLANT = new BlockState("kelp_plant", Map.of());
+    private static final BlockState TWISTING_VINES_PLANT = new BlockState("twisting_vines_plant", Map.of());
+    private static final BlockState WEEPING_VINES_PLANT = new BlockState("weeping_vines_plant", Map.of());
 
     private ConnectedBlockShapes() {
     }
 
     static boolean isConnected(final BlockState state) {
-        return isFence(state) || isStairs(state) || isKelp(state);
+        return isFence(state) || isStairs(state) || plantBody(state) != null;
     }
 
     /** Visits relevant positions as {@code y << 8 | z << 4 | x}, using the palette's own coordinate order. */
@@ -66,11 +68,12 @@ final class ConnectedBlockShapes {
                     "south", Boolean.toString(connectsFence(state, stateAt(position, Direction.SOUTH, blockAt), Direction.SOUTH, fullBlock)),
                     "west", Boolean.toString(connectsFence(state, stateAt(position, Direction.WEST, blockAt), Direction.WEST, fullBlock))));
         }
-        if (isKelp(state)) {
-            // Bedrock stores every kelp block as one block type. Java draws the top sprig only at the
-            // column's upper end and the stalk texture beneath another kelp block.
-            final BlockState above = blockAt.apply(new BlockPosition(position.x(), position.y() + 1, position.z()));
-            return isKelp(above) ? KELP_PLANT : state;
+        final BlockState body = plantBody(state);
+        if (body != null) {
+            // Only the growing end keeps the mapped head and its age. Weeping vines grow downward.
+            final int step = body == WEEPING_VINES_PLANT ? -1 : 1;
+            final BlockState next = blockAt.apply(new BlockPosition(position.x(), position.y() + step, position.z()));
+            return plantBody(next) == body ? body : state;
         }
         if (!isStairs(state)) {
             return state;
@@ -100,8 +103,14 @@ final class ConnectedBlockShapes {
         return state != null && state.identifier().endsWith("_fence");
     }
 
-    static boolean isKelp(final BlockState state) {
-        return state != null && (state.identifier().equals("kelp") || state.identifier().equals("kelp_plant"));
+    private static BlockState plantBody(final BlockState state) {
+        if (state == null) return null;
+        return switch (state.identifier()) {
+            case "kelp", "kelp_plant" -> KELP_PLANT;
+            case "twisting_vines", "twisting_vines_plant" -> TWISTING_VINES_PLANT;
+            case "weeping_vines", "weeping_vines_plant" -> WEEPING_VINES_PLANT;
+            default -> null;
+        };
     }
 
     static boolean isStairs(final BlockState state) {
