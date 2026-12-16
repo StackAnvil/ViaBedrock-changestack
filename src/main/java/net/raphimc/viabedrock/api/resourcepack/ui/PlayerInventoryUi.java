@@ -77,7 +77,7 @@ public final class PlayerInventoryUi {
         if (this.workbench != null && this.workbench != menu.state.workbench) {
             throw new IllegalArgumentException("Player inventory program belongs to another family");
         }
-        final var resolved = this.program.resolve(host(menu.state.workbench), new Controller(menu, windows)
+        final var resolved = this.program.resolve(host(menu.state.workbench), new Controller(menu, windows, this.program)
                 .retain(this.retained)
                 .bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION)));
         if (resolved.root() == null || !resolved.missingTemplates().isEmpty()) {
@@ -109,7 +109,15 @@ public final class PlayerInventoryUi {
 
     public record State(boolean workbench, boolean creative, int inventoryLayout, int craftingLayout, int leftTab, int rightTab, boolean filtering,
                         String query, String tabLabel, String craftingLabel, List<Integer> categoryCounts, List<Cell> cells,
-                        String selectedCollection, int selectedIndex) {
+                        String selectedCollection, int selectedIndex, Boolean armorHidden) {
+        public State(final boolean workbench, final boolean creative, final int inventoryLayout, final int craftingLayout,
+                     final int leftTab, final int rightTab, final boolean filtering, final String query, final String tabLabel,
+                     final String craftingLabel, final List<Integer> categoryCounts, final List<Cell> cells,
+                     final String selectedCollection, final int selectedIndex) {
+            this(workbench, creative, inventoryLayout, craftingLayout, leftTab, rightTab, filtering, query, tabLabel,
+                    craftingLabel, categoryCounts, cells, selectedCollection, selectedIndex, null);
+        }
+
         public State {
             if (inventoryLayout < 0 || inventoryLayout > 4 || craftingLayout < 0 || craftingLayout > 4 || leftTab < 0 || leftTab > 6 || rightTab < 0 || rightTab > 2
                     || selectedIndex < DRAWN_SELECTION || categoryCounts.size() != 4 || categoryCounts.stream().anyMatch(count -> count < 0)) {
@@ -157,7 +165,7 @@ public final class PlayerInventoryUi {
         private final State state;
         private final Map<String, UiBindings.Window> windows;
 
-        private Controller(final MenuView menu, final Map<String, UiBindings.Window> windows) {
+        private Controller(final MenuView menu, final Map<String, UiBindings.Window> windows, final JsonUiProgram program) {
             super(menu.state.workbench ? 10 : 9, menu.slots, menu.cursor, new ContainerUi.Title("", false), true);
             this.state = menu.state;
             this.windows = windows == null ? null : Map.copyOf(windows);
@@ -199,6 +207,10 @@ public final class PlayerInventoryUi {
             this.globals.put("#tab_label_text", new JsonPrimitive(this.state.tabLabel));
             this.globals.put("#crafting_label_text", new JsonPrimitive(this.state.craftingLabel));
             this.globals.put("#text_box_item_name", new JsonPrimitive(this.state.query));
+            this.globals.put("#allow_hide_armor", new JsonPrimitive(!this.state.workbench && this.state.armorHidden != null));
+            this.globals.put("#hide_armor", new JsonPrimitive(Boolean.TRUE.equals(this.state.armorHidden)));
+            this.globals.put("#armor_visible_hover_text", new JsonPrimitive(program.translate("craftingScreen.armorVisible")));
+            this.globals.put("#armor_hidden_hover_text", new JsonPrimitive(program.translate("craftingScreen.armorHidden")));
             this.globals.put("#filtering_enabled", new JsonPrimitive(this.state.filtering));
             this.globals.put("#is_creative_mode", new JsonPrimitive(this.state.creative));
             this.globals.put("#is_survival_layout", new JsonPrimitive(this.state.effectiveLayout() == 1));

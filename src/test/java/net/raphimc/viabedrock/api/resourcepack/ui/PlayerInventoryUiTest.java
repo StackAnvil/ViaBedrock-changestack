@@ -30,6 +30,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class PlayerInventoryUiTest {
 
     @Test
+    void armorEyeFollowsTheWorldRuleAndServerSelectionAcrossUpdates() {
+        final var ui = PlayerInventoryUi.forContext(new ResourcePackStorage(List.of()).getJsonUiProgram(), false);
+        final var slots = IntStream.range(0, 46).mapToObj(slot -> new ContainerUi.Slot(slot,
+                Map.<String, JsonElement>of("#inventory_stack_count", new JsonPrimitive(0)))).toList();
+        for (final Boolean hidden : new Boolean[]{null, false, true, null}) {
+            final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, true, "", "Recipes", "Crafting",
+                    List.of(0, 0, 0, 0), List.of(), "", -1, hidden);
+            final var view = new PlayerInventoryUi.MenuView(0, state, slots, Map.of());
+            final var controls = nodes(ui.resolve(view).getAsJsonObject("root"));
+            final var eye = controls.stream().filter(node -> "toggle.hideArmor".equals(JsonUiProgram.string(node, "toggle_name"))).findFirst();
+            if (hidden == null) {
+                assertTrue(eye.isEmpty());
+            } else {
+                assertEquals(hidden, eye.orElseThrow().get("toggle_state").getAsBoolean());
+            }
+        }
+    }
+
+    @Test
     void contextualPlayerAndWorkbenchKeepFirstCountUntilReopened() {
         for (final boolean table : new boolean[]{false, true}) {
             final String host = table ? "crafting_screen" : "inventory_screen";

@@ -88,7 +88,7 @@ public record NativePlayerInventoryAction(int menuId, long opening, long generat
     }
 
     public enum Kind {
-        PREFERENCES, SEARCH, PRIMARY, SECONDARY, BULK, AUTO_DESTROY
+        PREFERENCES, SEARCH, PRIMARY, SECONDARY, BULK, AUTO_DESTROY, TOGGLE_ARMOR
     }
 
 }

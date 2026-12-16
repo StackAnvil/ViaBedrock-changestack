@@ -94,6 +94,7 @@ public enum ServerboundBedrockPackets implements ServerboundPacketType {
     REQUEST_NETWORK_SETTINGS(MinecraftPacketIds.RequestNetworkSettings.getValue()),
     GAME_TEST_REQUEST(MinecraftPacketIds.GameTestRequestPacket.getValue()),
     REFRESH_ENTITLEMENTS(MinecraftPacketIds.RefreshEntitlementsPacket.getValue()),
+    TOGGLE_ARMOR_VISIBILITY_REQUEST(MinecraftPacketIds.PlayerToggleArmorVisibilityRequestPacket.getValue()),
     TOGGLE_CRAFTER_SLOT_REQUEST(MinecraftPacketIds.PlayerToggleCrafterSlotRequestPacket.getValue()),
     SET_PLAYER_INVENTORY_OPTIONS(MinecraftPacketIds.SetPlayerInventoryOptions.getValue()),
     SET_PLAYER_FURNACE_OPTIONS(MinecraftPacketIds.SetPlayerFurnaceOptions.getValue()),

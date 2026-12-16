@@ -33,7 +33,7 @@ class NativePlayerInventoryMessageTest {
 
     private static NativePlayerInventoryMessage message() {
         final var state = new PlayerInventoryUi.State(false, false, 2, 0, 5, 2, true, "oak", "Recipes", "Crafting",
-                List.of(1, 0, 0, 0), List.of(), "", -1);
+                List.of(1, 0, 0, 0), List.of(), "", -1, true);
         return new NativePlayerInventoryMessage(1, 0, 1L << 40, 0, 1L << 48,
                 GsonUtil.getGson().toJson(state), Map.of());
     }
@@ -47,6 +47,7 @@ class NativePlayerInventoryMessageTest {
             final byte[] encoded = new byte[wire.readableBytes()];
             wire.getBytes(0, encoded);
             final var decoded = NativePlayerInventoryMessage.TYPE.read(wire);
+            assertEquals(Boolean.TRUE, decoded.state().armorHidden());
             assertEquals(value, decoded);
             assertFalse(wire.isReadable());
             assertTrue(encoded.length < value.snapshot().length());

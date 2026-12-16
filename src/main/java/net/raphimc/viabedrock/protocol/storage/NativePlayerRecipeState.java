@@ -45,6 +45,7 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.NativeSort;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
@@ -76,6 +77,7 @@ public final class NativePlayerRecipeState extends StoredObject {
     private byte[] query = new byte[0];
     private CreativeCatalog catalog;
     private InventoryOptions preferences;
+    private Boolean armorHidden;
     private Inputs inputs;
     private NativePlayerInventoryMessage publication;
     private NativeBundleInputSession bundleInputs;
@@ -188,6 +190,13 @@ public final class NativePlayerRecipeState extends StoredObject {
         final var rules = this.user().get(GameRulesStorage.class);
         final var player = this.user().get(EntityTracker.class).getClientPlayer();
         final var session = this.user().get(GameSessionStorage.class);
+        // A missing value means the eye control is unavailable. A visibility change does not invalidate recipes.
+        final Boolean hidden = !this.context.workbench() && rules != null && Boolean.TRUE.equals(rules.getGameRule("invisibleArmor"))
+                ? player.entityFlags().contains(ActorFlags.HIDE_ARMOR) : null;
+        if (!Objects.equals(hidden, this.armorHidden)) {
+            this.armorHidden = hidden;
+            this.presentationDirty = true;
+        }
         final var inputs = new Inputs(this.context.sources(true), this.context.recipeTags(this.user().get(CraftingDataTracker.class)),
                 this.user().get(CraftingDataTracker.class).catalogRevision(),
                 this.user().get(EntityTracker.class).getClientPlayer().abilities().getBooleanValue(AbilitiesIndex.Instabuild),
@@ -318,6 +327,15 @@ public final class NativePlayerRecipeState extends StoredObject {
             return false;
         }
         this.lastRequest = action.request();
+        if (action.kind() == NativePlayerInventoryAction.Kind.TOGGLE_ARMOR) {
+            if (this.armorHidden == null || !this.armorHidden.equals(message.state().armorHidden())) {
+                return false;
+            }
+            final var packet = PacketWrapper.create(ServerboundBedrockPackets.TOGGLE_ARMOR_VISIBILITY_REQUEST, this.user());
+            packet.write(Types.BOOLEAN, !this.armorHidden);
+            packet.sendToServer(BedrockProtocol.class);
+            return true;
+        }
         if (action.kind() == NativePlayerInventoryAction.Kind.PREFERENCES) {
             final var options = this.user().get(InventoryOptionsStorage.class);
             options.applyInventory(action.options(), this.context.workbench());
@@ -713,7 +731,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         final var state = new PlayerInventoryUi.State(this.context.workbench(), creative,
                 this.preferences.inventoryLayout(), this.preferences.craftingLayout(),
                 tab, this.preferences.rightTab(), filtering, NbtUtf8.decode(this.model.query()),
-                key.isEmpty() ? "" : resources.getTexts().translate(key), resources.getTexts().translate(label), counts, cells, "", -1);
+                key.isEmpty() ? "" : resources.getTexts().translate(key), resources.getTexts().translate(label), counts, cells, "", -1, this.armorHidden);
         final Map<Integer, Item> crafting = new HashMap<>();
         if (!creative && generation != 0 && this.craftingPreview != null) {
             this.craftingPreview.slots().forEach((slot, item) -> {

@@ -298,6 +298,9 @@ public final class NativePlayerInventoryMessage {
 
     private static PlayerInventoryUi.State decode(final String snapshot) {
         final JsonObject value = JsonParser.parseString(snapshot).getAsJsonObject();
+        if (value.has("armorHidden") && !value.get("armorHidden").isJsonNull()) {
+            fields(value, Set.of("armorHidden"), Set.of(), Set.of());
+        }
         fields(value, Set.of("workbench", "creative", "filtering"), Set.of("inventoryLayout", "craftingLayout", "leftTab", "rightTab", "selectedIndex"),
                 Set.of("query", "tabLabel", "craftingLabel", "selectedCollection"));
         if (!value.has("categoryCounts") || !value.get("categoryCounts").isJsonArray()
