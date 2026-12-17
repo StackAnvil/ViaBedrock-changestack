@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
 import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import com.viaversion.viaversion.api.minecraft.item.data.DyedColor;
 import com.viaversion.viaversion.api.minecraft.item.data.Enchantments;
+import com.viaversion.viaversion.protocols.v26_3to26_4.data.MaxDamage26_4;
 import com.viaversion.viaversion.api.minecraft.item.data.EnumTypes;
 import com.viaversion.viaversion.api.minecraft.item.data.FilterableComponent;
 import com.viaversion.viaversion.api.minecraft.item.data.FilterableString;
@@ -74,6 +75,18 @@ public final class ItemDataRewriter {
     private static final Set<String> DYED_LEATHER_ARMOR_ITEMS = Set.of(
             "minecraft:leather_helmet", "minecraft:leather_chestplate",
             "minecraft:leather_leggings", "minecraft:leather_boots");
+
+    static int javaDamage(final Item javaItem, final int bedrockDamage) {
+        final var components = javaItem.dataContainer();
+        final Integer customMax = components.get(StructuredDataKey.MAX_DAMAGE);
+        final int maxDamage = customMax != null ? customMax : MaxDamage26_4.maxDamage(javaItem.identifier());
+        int damage = Math.max(0, bedrockDamage);
+        // Java 26.4 rejects breakable item templates with no durability left.
+        if (maxDamage > 0 && !components.hasValue(StructuredDataKey.UNBREAKABLE1_21_5)) {
+            damage = Math.min(damage, maxDamage - 1);
+        }
+        return damage;
+    }
 
     static void applyJavaOverride(final CompoundTag override, final StructuredDataContainer data, final CompoundTag registries) {
         final PotionContents potionContents = potionContents(override);
@@ -352,7 +365,7 @@ public final class ItemDataRewriter {
             }
 
             if (bedrockTag.get("Damage") instanceof NumberTag durability) {
-                javaItem.dataContainer().set(StructuredDataKey.DAMAGE, durability.asInt());
+                javaItem.dataContainer().set(StructuredDataKey.DAMAGE, javaDamage(javaItem, durability.asInt()));
             }
 
             if (bedrockTag.get("ench") instanceof ListTag<?> enchantments) {

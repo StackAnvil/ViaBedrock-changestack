@@ -71,6 +71,7 @@ import static net.raphimc.viabedrock.protocol.storage.EntityTracker.removeEntity
 
 public class Entity {
 
+    private static final BigInteger UNSIGNED_LONG_MASK = BigInteger.ONE.shiftLeft(Long.SIZE).subtract(BigInteger.ONE);
     private static final java.util.Set<ActorDataIds> NATIVE_NUMERIC_DATA = java.util.EnumSet.of(ActorDataIds.AERIAL_ATTACK,
             ActorDataIds.OWNER, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS,
             ActorDataIds.LAYING_AMOUNT, ActorDataIds.LAYING_AMOUNT_PREVIOUS, ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION,
@@ -92,8 +93,6 @@ public class Entity {
     /** The strider factory (REA: 0x142bfe450) adds MakesLavaStepSoundComponent. */
     private static final String LAVA_STEP_ACTOR = "minecraft:strider";
     private static final Set<String> AMETHYST_CHIME_BLOCKS = Set.of("minecraft:amethyst_block", "minecraft:budding_amethyst");
-
-    private static final BigInteger UNSIGNED_LONG_MASK = BigInteger.ONE.shiftLeft(Long.SIZE).subtract(BigInteger.ONE);
 
     protected final UserConnection user;
     protected final long uniqueId;

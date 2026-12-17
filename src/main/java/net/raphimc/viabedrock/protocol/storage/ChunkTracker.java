@@ -1429,6 +1429,18 @@ public class ChunkTracker extends StoredObject {
         return !this.dirtyChunks.isEmpty();
     }
 
+    static DataPalette copyBiomes(final DataPalette source) {
+        final DataPalette biomes = new DataPaletteImpl(ChunkSection.SIZE);
+        if (source != null) {
+            if (source.size() == 1) {
+                biomes.addId(source.idByIndex(0));
+            } else {
+                transferPaletteData(source, biomes);
+            }
+        }
+        return biomes;
+    }
+
     static OptionalLong takeLightUpdate(final LongSet dirty, final LongSet pending, final LongPredicate loaded) {
         final var iterator = dirty.iterator();
         while (iterator.hasNext()) {
@@ -1489,7 +1501,7 @@ public class ChunkTracker extends StoredObject {
                 if (layer0.size() == 1) {
                     remappedBlockPalette.addId(layer0.idByIndex(0));
                 } else {
-                    this.transferPaletteData(layer0, remappedBlockPalette);
+                    transferPaletteData(layer0, remappedBlockPalette);
                 }
 
                 final String[] paletteIndexBlockStateTags = new String[layer0.size()];
@@ -1603,30 +1615,10 @@ public class ChunkTracker extends StoredObject {
             }
 
             final DataPalette biomePalette = bedrockSection.palette(PaletteType.BIOMES);
-            final DataPalette remappedBiomePalette = new DataPaletteImpl(ChunkSection.BIOME_SIZE);
+            final DataPalette remappedBiomePalette = copyBiomes(biomePalette);
             remappedSection.addPalette(PaletteType.BIOMES, remappedBiomePalette);
 
             if (biomePalette != null) {
-                if (biomePalette.size() == 1) {
-                    remappedBiomePalette.addId(biomePalette.idByIndex(0));
-                } else {
-                    for (int x = 0; x < 4; x++) {
-                        for (int z = 0; z < 4; z++) {
-                            for (int y = 0; y < 4; y++) {
-                                final BiomeAggregator subBiomes = new BiomeAggregator(4);
-                                for (int subX = 0; subX < 4; subX++) {
-                                    for (int subZ = 0; subZ < 4; subZ++) {
-                                        for (int subY = 0; subY < 4; subY++) {
-                                            subBiomes.record(biomePalette.idAt((x << 2) + subX, (y << 2) + subY, (z << 2) + subZ));
-                                        }
-                                    }
-                                }
-                                remappedBiomePalette.setIdAt(x, y, z, subBiomes.getMaxBiome());
-                            }
-                        }
-                    }
-                }
-
                 remappedBiomePalette.replaceIds(bedrockBiome -> {
                     final String bedrockBiomeName = BedrockProtocol.MAPPINGS.getBedrockBiomes().inverse().get(bedrockBiome);
                     if (bedrockBiomeName != null) {
@@ -1720,7 +1712,7 @@ public class ChunkTracker extends StoredObject {
         for (DataPalette palette : palettes) {
             if (palette instanceof BedrockBlockArray) {
                 final BedrockDataPalette newPalette = new BedrockDataPalette();
-                this.transferPaletteData(palette, newPalette);
+                transferPaletteData(palette, newPalette);
                 newPalette.replaceIds(legacyBlockState -> {
                     final int bedrockBlockState = blockStateRewriter.bedrockId(legacyBlockState);
                     if (bedrockBlockState != -1) {
@@ -1741,7 +1733,7 @@ public class ChunkTracker extends StoredObject {
      * @param source The source palette
      * @param target The target palette
      */
-    private void transferPaletteData(final DataPalette source, final DataPalette target) {
+    private static void transferPaletteData(final DataPalette source, final DataPalette target) {
         for (int x = 0; x < 16; x++) {
             for (int y = 0; y < 16; y++) {
                 for (int z = 0; z < 16; z++) {
@@ -1812,55 +1804,6 @@ public class ChunkTracker extends StoredObject {
     }
 
     private record LightPacketData(BitSet skyLightMask, BitSet blockLightMask, BitSet emptySkyLightMask, BitSet emptyBlockLightMask, List<byte[]> skyLightArrays, List<byte[]> blockLightArrays) {
-    }
-
-    private static final class BiomeAggregator {
-
-        private int[] biome;
-        private int[] count;
-        private int size;
-
-        private BiomeAggregator(final int capacity) {
-            this.biome = new int[capacity];
-            this.count = new int[capacity];
-        }
-
-        private void record(final int biome) {
-            for (int i = 0; i < this.size; i++) {
-                if (this.biome[i] == biome) {
-                    this.count[i]++;
-                    return;
-                }
-            }
-            this.init(biome);
-        }
-
-        private int getMaxBiome() {
-            int maxBiome = Integer.MIN_VALUE;
-            int maxCount = Integer.MIN_VALUE;
-            for (int i = 0; i < this.size; i++) {
-                if (this.count[i] > maxCount) {
-                    maxCount = this.count[i];
-                    maxBiome = this.biome[i];
-                }
-            }
-            return maxBiome;
-        }
-
-        private void init(final int biome) {
-            if (this.size == this.biome.length) {
-                final int[] newBiome = new int[this.size == 0 ? 2 : this.size * 2];
-                final int[] newCount = new int[this.size == 0 ? 2 : this.size * 2];
-                System.arraycopy(this.biome, 0, newBiome, 0, this.size);
-                System.arraycopy(this.count, 0, newCount, 0, this.size);
-                this.biome = newBiome;
-                this.count = newCount;
-            }
-            this.biome[this.size] = biome;
-            this.count[this.size] = 1;
-            this.size++;
-        }
-
     }
 
     public record Statistics(int queuedRequests, int pendingRequests, int loadedChunks) {

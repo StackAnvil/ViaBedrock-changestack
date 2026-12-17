@@ -26,6 +26,18 @@ class MobTargetPoseMetadataTest extends MobMetadataFixture {
     }
 
     @Test
+    void keepsTheBowDrawnWhenTheTargetClearsDuringCharging() {
+        final Entity skeleton = this.actor("minecraft:skeleton");
+        this.update(skeleton, target(42L));
+        final List<EntityData> draw = this.update(skeleton, flags(ActorFlags.CHARGING));
+        assertEquals((byte) 1, this.value(draw, EntityDataFields.LIVING_ENTITY_FLAGS));
+        assertEquals((byte) 4, this.value(this.update(skeleton, target(0L)), EntityDataFields.MOB_FLAGS));
+        final List<EntityData> release = this.update(skeleton, flags());
+        assertEquals((byte) 0, this.value(release, EntityDataFields.LIVING_ENTITY_FLAGS));
+        assertEquals((byte) 0, this.value(release, EntityDataFields.MOB_FLAGS));
+    }
+
+    @Test
     void raisesTheBowWhileTheSkeletonHasTargetsAndKeepsNoAi() {
         final Entity skeleton = this.actor("minecraft:skeleton");
         assertEquals((byte) 0x01, this.value(this.update(skeleton, flags(ActorFlags.NOAI)), EntityDataFields.MOB_FLAGS));

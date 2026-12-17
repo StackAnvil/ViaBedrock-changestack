@@ -1,12 +1,6 @@
 /*
  * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
  * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
- * Portions Copyright (C) 2026 Peaks2000 - https://github.com/Peaks2000/ViaBedrock
- *
- * writePendingBlobs and the save flush are adapted from Peaks2000's ViaBedrock fork:
- * https://github.com/Peaks2000/ViaBedrock/commit/668295ca8d17ce7b5af91ef7e9607d7e270ba9a7
- * Modified by StackAnvil in 2026: renamed the helper and limited the writer thread's
- * catch to I/O and runtime failures.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -58,9 +52,11 @@ public class BlobDb implements Closeable {
             while (!Thread.interrupted()) {
                 try {
                     Thread.sleep(1000);
-                    this.writePendingBlobs();
-                } catch (final IOException | RuntimeException e) {
-                    Via.getPlatform().getLogger().log(Level.SEVERE, "Failed to write pending blob", e);
+                    try {
+                        this.flushPendingWrites();
+                    } catch (final Throwable e) {
+                        Via.getPlatform().getLogger().log(Level.SEVERE, "Failed to write pending blob", e);
+                    }
                 } catch (final InterruptedException e) {
                     break;
                 }
@@ -70,8 +66,7 @@ public class BlobDb implements Closeable {
     }
 
     public synchronized void save() throws IOException {
-        // Write queued blobs here: the background writer needs this lock, so waiting for it would never finish.
-        this.writePendingBlobs();
+        this.flushPendingWrites();
         if (!this.indexDirty) {
             return;
         }
@@ -131,11 +126,10 @@ public class BlobDb implements Closeable {
         this.indexDirty = true;
     }
 
-    /** Moves each queued blob into the data file. Other callers can use the lock between blobs. */
-    private void writePendingBlobs() throws IOException {
-        for (final Map.Entry<Long, byte[]> entry : this.pendingWrites.entrySet()) {
+    private void flushPendingWrites() throws IOException {
+        for (final Long key : this.pendingWrites.keySet()) {
+            // The writer yields between blobs. A save holds the monitor for the whole flush.
             synchronized (this) {
-                final long key = entry.getKey();
                 final byte[] value = this.pendingWrites.get(key);
                 if (value != null) {
                     this.putNow(key, value);

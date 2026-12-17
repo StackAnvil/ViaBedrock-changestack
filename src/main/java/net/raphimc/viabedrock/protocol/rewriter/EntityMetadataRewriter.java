@@ -1140,7 +1140,7 @@ public final class EntityMetadataRewriter {
         if (entity.entityFlags().contains(ActorFlags.NOAI)) {
             mobBitMask |= 0x01;
         }
-        if (showsTargetPose(entity) && entity.nativeTargetId() != 0) {
+        if (skeletonAiming(entity) || (showsTargetPose(entity) && entity.nativeTargetId() != 0)) {
             mobBitMask |= 0x04; // Aggressive
         }
         final int index = entity.getJavaEntityDataIndex(EntityDataFields.MOB_FLAGS);
@@ -1298,14 +1298,20 @@ public final class EntityMetadataRewriter {
         return javaFlags;
     }
 
+    private static boolean skeletonAiming(final Entity entity) {
+        final Set<ActorFlags> flags = entity.entityFlags();
+        return entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_SKELETON)
+                && (flags.contains(ActorFlags.USINGITEM) || flags.contains(ActorFlags.CHARGING) || flags.contains(ActorFlags.FACING_TARGET_TO_RANGE_ATTACK));
+    }
+
     /**
      * Java's using-item flag also slows its own player, so BLOCKING only counts with a shield in hand. The server sets
      * BLOCKING and TRANSITION_BLOCKING whenever a player starts sneaking. Native moves at sneaking speed without a
      * shield, while a Java using-item tick would apply the held item's use slowdown and draw a server correction.
      */
-    static byte livingUseFlags(final Set<ActorFlags> flags, final boolean offhandShield, final boolean mainhandShield) {
+    static byte livingUseFlags(final Set<ActorFlags> flags, final boolean skeleton, final boolean offhandShield, final boolean mainhandShield) {
         final boolean blocking = flags.contains(ActorFlags.BLOCKING) && (offhandShield || mainhandShield);
-        if (!flags.contains(ActorFlags.USINGITEM) && !blocking) {
+        if (!flags.contains(ActorFlags.USINGITEM) && !(skeleton && flags.contains(ActorFlags.CHARGING)) && !blocking) {
             return 0;
         }
         final boolean offhand = blocking ? offhandShield : flags.contains(ActorFlags.USING_OFFHAND_ITEM);
@@ -1338,7 +1344,8 @@ public final class EntityMetadataRewriter {
             mainhandShield = entity.isMainhandShield();
         }
         return new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LIVING_ENTITY_FLAGS),
-                VersionedTypes.V26_4.entityDataTypes().byteType, livingUseFlags(entity.entityFlags(), offhandShield, mainhandShield));
+                VersionedTypes.V26_4.entityDataTypes().byteType, livingUseFlags(entity.entityFlags(),
+                        entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_SKELETON), offhandShield, mainhandShield));
     }
 
     static byte sheepWool(final Entity entity) {
