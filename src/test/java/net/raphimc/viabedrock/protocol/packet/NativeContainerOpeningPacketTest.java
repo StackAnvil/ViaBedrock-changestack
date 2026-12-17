@@ -632,6 +632,25 @@ class NativeContainerOpeningPacketTest {
     }
 
     @Test
+    void coordinateOnlyChestOpensSixRowsOnlyForAnAdjacentPartner() throws Exception {
+        for (final int offset : List.of(-1, 1, 0, 2)) {
+            try (var fixture = new OpeningFixture()) {
+                final var tag = new CompoundTag();
+                tag.putString("id", "Chest");
+                tag.putInt("pairx", OpeningFixture.POSITION.x() + offset);
+                tag.putInt("pairz", OpeningFixture.POSITION.z());
+                when(fixture.user.get(ChunkTracker.class).getBlockEntity(OpeningFixture.POSITION))
+                        .thenReturn(new BedrockBlockEntity(OpeningFixture.POSITION, tag));
+                fixture.open(-1);
+                final boolean paired = Math.abs(offset) == 1;
+                assertEquals(paired ? 54 : 27, fixture.inventory.getCurrentContainer().size());
+                assertEquals(paired ? ContainerUi.Kind.CHEST_6_ROWS : ContainerUi.Kind.CHEST_3_ROWS,
+                        fixture.message().kind());
+            }
+        }
+    }
+
+    @Test
     void pairedChestUsesLargeDefaultTitleAndPreservesCustomNames() throws Exception {
         for (final boolean named : List.of(false, true)) {
             try (var fixture = new OpeningFixture()) {

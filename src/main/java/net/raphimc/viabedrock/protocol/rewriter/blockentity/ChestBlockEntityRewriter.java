@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.rewriter.blockentity;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.BlockEntityWithBlockState;
@@ -46,17 +47,13 @@ public final class ChestBlockEntityRewriter extends LootableContainerBlockEntity
         if (state == null || !state.properties().containsKey("type") || !state.properties().containsKey("facing")) {
             return state;
         }
-        final CompoundTag tag = blockEntity.tag();
-        if (!(tag.get("pairx") instanceof IntTag pairX) || !(tag.get("pairz") instanceof IntTag pairZ)) {
+        final BlockPosition partner = pairedPosition(blockEntity);
+        if (partner == null) {
             return state;
         }
 
-        final long dx = (long) pairX.asInt() - blockEntity.position().x();
-        final long dz = (long) pairZ.asInt() - blockEntity.position().z();
-        if (Math.abs(dx) + Math.abs(dz) != 1) {
-            return state;
-        }
-
+        final int dx = partner.x() - blockEntity.position().x();
+        final int dz = partner.z() - blockEntity.position().z();
         final boolean left = switch (state.properties().get("facing")) {
             case "north" -> dx == 1;
             case "east" -> dz == 1;
@@ -72,6 +69,18 @@ public final class ChestBlockEntityRewriter extends LootableContainerBlockEntity
             default -> false;
         };
         return left ? state.withProperty("type", "left") : right ? state.withProperty("type", "right") : state;
+    }
+
+    public static BlockPosition pairedPosition(final BedrockBlockEntity blockEntity) {
+        final CompoundTag tag = blockEntity.tag();
+        if (!(tag.get("pairx") instanceof IntTag pairX) || !(tag.get("pairz") instanceof IntTag pairZ)) {
+            return null;
+        }
+
+        final BlockPosition position = blockEntity.position();
+        final long dx = (long) pairX.asInt() - position.x();
+        final long dz = (long) pairZ.asInt() - position.z();
+        return Math.abs(dx) + Math.abs(dz) == 1 ? new BlockPosition(pairX.asInt(), position.y(), pairZ.asInt()) : null;
     }
 
 }

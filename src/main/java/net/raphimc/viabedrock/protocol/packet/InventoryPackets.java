@@ -126,6 +126,7 @@ import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.blockentity.ChestBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
@@ -582,7 +583,8 @@ public final class InventoryPackets {
                     if (blockEntity != null
                             && blockEntity.tag() != null
                             && "Chest".equals(blockEntity.tag().getString("id"))
-                            && blockEntity.tag().contains("pairlead")) {
+                            && (blockEntity.tag().contains("pairlead")
+                                    || ChestBlockEntityRewriter.pairedPosition(blockEntity) != null)) {
                         size = 54;
                     }
                     final int actorSize = screenType == ContainerType.CONTAINER ? actorContainerSize(containerEntity) : -1;
