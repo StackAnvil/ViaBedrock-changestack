@@ -562,7 +562,7 @@ public final class InventoryPackets {
                             GameTypeRewriter.isCreativeMode(player.gameType(), wrapper.user().get(GameSessionStorage.class).getLevelGameType()),
                             Boolean.TRUE.equals(rules.getGameRule("recipesUnlock")), Boolean.TRUE.equals(rules.getGameRule("showRecipeMessages")));
                     tracker.updateUnlockedRecipes(type, ids);
-                    if (!toastIds.isEmpty() && ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.CHANNEL) != 0) {
+                    if (!toastIds.isEmpty() && ResourcePackStorage.nativeUiContext(wrapper.user(), HudPackets.hudChannel(wrapper.user(), NativeHudInputs.Kind.TOAST)) != 0) {
                         // A native UI frontend shows the native recipe toast instead of Java's.
                         final List<String> items = tracker.recipeToastItems(ids);
                         if (!items.isEmpty()) {

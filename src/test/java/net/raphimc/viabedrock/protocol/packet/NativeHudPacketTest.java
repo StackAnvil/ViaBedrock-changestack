@@ -163,10 +163,24 @@ final class NativeHudPacketTest {
             } finally {
                 buffer.release();
             }
+            channels.removeChannels(List.of(NativeHudInputs.CHANNEL));
+            channels.addChannels(List.of(NativeHudInputs.Kind.ACTIONBAR.channel()));
+            final var title = translate(protocol, user, SetTitlePacket_TitleType.Title, "Java title");
+            assertFalse(title.isCancelled());
+            assertEquals(ClientboundPackets26_4.SET_TITLE_TEXT, title.getPacketType());
             translate(protocol, user, SetTitlePacket_TitleType.Clear, "");
             assertEquals(1, sent.size());
             assertTrue(translate(protocol, user, SetTitlePacket_TitleType.Actionbar, "").isCancelled());
             assertEquals(1, sent.size());
+            assertTrue(translate(protocol, user, SetTitlePacket_TitleType.Actionbar, "Native").isCancelled());
+            final var split = Unpooled.wrappedBuffer(sent.get(1));
+            try {
+                assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(split));
+                assertEquals(NativeHudInputs.Kind.ACTIONBAR.channel(), Types.STRING.read(split));
+                assertEquals(NativeHudInputs.Kind.ACTIONBAR, NativeHudInputs.TYPE.read(split).kind());
+            } finally {
+                split.release();
+            }
         }
     }
 

@@ -334,14 +334,14 @@ public final class ChatPackets {
         wrapper.write(Types.TAG, TextUtil.stringToNbt(text));
         wrapper.write(Types.BOOLEAN, overlay);
         final ResourcePackStorage resources = wrapper.user().get(ResourcePackStorage.class);
-        final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.CHANNEL);
+        final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), HudPackets.hudChannel(wrapper.user(), NativeHudInputs.Kind.CHAT));
         if (overlay || context == 0) {
             return;
         }
         final var presentation = wrapper.user().get(NativeHudChatState.class).update(text, resources.getJsonUiProgram(), context);
         if (presentation.notification() != null) {
             final PacketWrapper notification = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
-            notification.write(Types.STRING, NativeHudInputs.CHANNEL);
+            notification.write(Types.STRING, HudPackets.hudChannel(wrapper.user(), NativeHudInputs.Kind.CHAT));
             notification.write(NativeHudInputs.TYPE, presentation.notification());
             notification.send(BedrockProtocol.class);
         }

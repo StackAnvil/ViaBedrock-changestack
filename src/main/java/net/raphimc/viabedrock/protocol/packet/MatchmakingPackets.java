@@ -55,7 +55,7 @@ public final class MatchmakingPackets {
             final String destination = wrapper.read(BedrockTypes.STRING); // destination name
             final Options options = wrapper.read(Types.BOOLEAN) // optional options
                     ? new Options(wrapper.read(BedrockTypes.STRING), wrapper.read(Types.BOOLEAN)) : null;
-            if (ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.CHANNEL) == 0) {
+            if (ResourcePackStorage.nativeUiContext(wrapper.user(), HudPackets.hudChannel(wrapper.user(), NativeHudInputs.Kind.MATCHMAKING)) == 0) {
                 return;
             }
             final TextDefinitions texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
@@ -128,7 +128,7 @@ public final class MatchmakingPackets {
     }
 
     private static void presentPopup(final UserConnection user, final HudToastUi.Phase phase, final boolean restart) {
-        final int context = ResourcePackStorage.nativeUiContext(user, NativeHudInputs.CHANNEL);
+        final int context = ResourcePackStorage.nativeUiContext(user, HudPackets.hudChannel(user, NativeHudInputs.Kind.MATCHMAKING));
         if (context == 0) {
             return;
         }
@@ -140,7 +140,7 @@ public final class MatchmakingPackets {
             return;
         }
         final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
-        payload.write(Types.STRING, NativeHudInputs.CHANNEL);
+        payload.write(Types.STRING, HudPackets.hudChannel(user, NativeHudInputs.Kind.MATCHMAKING));
         payload.write(NativeHudInputs.TYPE, inputs);
         payload.send(BedrockProtocol.class);
     }

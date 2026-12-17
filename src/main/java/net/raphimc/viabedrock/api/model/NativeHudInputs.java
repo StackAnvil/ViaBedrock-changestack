@@ -29,6 +29,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * The inputs of one native HUD scene for a frontend that confirmed the backend's UI program. The frontend resolves them
@@ -259,7 +260,12 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
     }
 
     public enum Kind {
-        ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR, TOAST, MATCHMAKING
+        ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR, TOAST, MATCHMAKING;
+
+        /** Selective frontends register only the scenes they can replace. */
+        public String channel() {
+            return CHANNEL + "/" + this.name().toLowerCase(Locale.ROOT);
+        }
     }
 
 }
