@@ -1187,6 +1187,9 @@ public abstract class Container {
         if (source.container() != inventory
                 && source.container() != inventoryTracker.getArmorContainer()
                 && source.container() != inventoryTracker.getOffhandContainer()) {
+            if (NativeStorageContainers.supported(this) || this.isFurnace()) {
+                return List.of(new QuickMoveRange(inventory, 0, inventory.size(), false));
+            }
             return List.of(
                     new QuickMoveRange(inventory, 0, 9, true),
                     new QuickMoveRange(inventory, 9, inventory.size(), true));

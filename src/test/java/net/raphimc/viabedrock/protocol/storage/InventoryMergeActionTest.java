@@ -47,6 +47,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.GZIPInputStream;
@@ -707,6 +708,41 @@ final class InventoryMergeActionTest {
         assertEquals(3, fixture.inventory.getOffhandContainer().getItem(0).amount());
         assertEquals(2, inventory.getItem(9).amount());
         assertTrue(inventory.getItem(0).isEmpty());
+    }
+
+    @Test
+    void furnaceQuickMoveReturnsInputToTheLeftmostHotbarSlot() throws Exception {
+        final var fixture = new Fixture(false, false, 64);
+        final var furnace = new FurnaceContainer(fixture.user, (byte) 1, null, null);
+        fixture.inventory.setCurrentContainerClosed(false);
+        fixture.inventory.setCurrentContainer(furnace);
+        furnace.setItem(0, fixture.item((short) 0, 23, 11));
+
+        final var request = fixture.click(furnace, 0, 0, ContainerInput.QUICK_MOVE);
+        assertNotNull(request);
+        final var placement = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, request.actions().getFirst());
+        assertEquals(0, placement.destination().slot());
+        assertEquals(23, fixture.inventory.getInventoryContainer().getItem(0).amount());
+    }
+
+    @Test
+    void chestQuickMoveTopsUpStacksThenFillsTheFirstFreeSlotFromTheLeft() throws Exception {
+        for (final int first : List.of(0, 9)) {
+            final var fixture = new Fixture(false, false, 64);
+            final var inventory = fixture.inventory.getInventoryContainer();
+            for (int slot = 0; slot < first; slot++) {
+                inventory.setItem(slot, fixture.equipment("minecraft:arrow", 64, 20 + slot));
+            }
+            inventory.setItem(first, fixture.equipment("minecraft:arrow", 23, 11));
+            inventory.setItem(first + 1, fixture.equipment("minecraft:apple", 15, 12));
+            fixture.menu.setItem(0, fixture.equipment("minecraft:arrow", 55, 13));
+
+            final var request = fixture.click(0, 0, ContainerInput.QUICK_MOVE);
+            assertNotNull(request);
+            assertEquals(64, inventory.getItem(first).amount());
+            assertEquals(14, inventory.getItem(first + 2).amount());
+            assertTrue(fixture.menu.getItem(0).isEmpty());
+        }
     }
 
     @Test
