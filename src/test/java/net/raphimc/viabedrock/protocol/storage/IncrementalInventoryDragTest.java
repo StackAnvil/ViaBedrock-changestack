@@ -9,6 +9,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.block.AnvilContainer;
@@ -615,7 +616,7 @@ class IncrementalInventoryDragTest {
         }
 
         private Fixture(final Function<UserConnection, Container> menu) {
-            when(this.user.get(any())).thenAnswer(call -> this.storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+            ConnectionFixtures.mockMissingStorage(this.user, this.storage);
             final var api = mock(ViaBedrockPlatform.class);
             when(api.getLogger()).thenReturn(Logger.getAnonymousLogger());
             this.platform.when(ViaBedrock::getPlatform).thenReturn(api);

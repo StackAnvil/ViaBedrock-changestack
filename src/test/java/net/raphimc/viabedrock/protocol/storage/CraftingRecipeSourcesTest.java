@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
@@ -95,9 +96,7 @@ class CraftingRecipeSourcesTest {
         Mockito.when(user.get(CraftingDataTracker.class)).thenReturn(Mockito.mock(CraftingDataTracker.class));
         final var items = Mockito.mock(ItemRewriter.class, Mockito.CALLS_REAL_METHODS);
         Mockito.doReturn(user).when(items).user();
-        final var registry = ItemRewriter.class.getDeclaredField("registry");
-        registry.setAccessible(true);
-        registry.set(items, new ItemRegistry(new ItemEntry[]{new ItemEntry("test:ordinary", 1, false, ItemVersion.Legacy, null)}));
+        ItemFixtures.installRegistry(items, new ItemRegistry(new ItemEntry[]{new ItemEntry("test:ordinary", 1, false, ItemVersion.Legacy, null)}));
         return new Context(user, tracker, items);
     }
 

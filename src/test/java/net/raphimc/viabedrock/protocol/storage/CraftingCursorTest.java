@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.PacketFixtures;
 import net.raphimc.viabedrock.api.model.container.Container;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -46,12 +47,7 @@ class CraftingCursorTest {
         final Fixture fixture = new Fixture(table);
         final List<ItemStackRequestInfo> sent = new ArrayList<>();
         try (var packets = mockStatic(PacketFactory.class)) {
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(fixture.user), any()))
-                    .thenAnswer(call -> {
-                        final var request = ((ItemStackRequestInfo[]) call.getArgument(1))[0];
-                        sent.add(request);
-                        return null;
-                    });
+            PacketFixtures.onInventoryRequest(packets, fixture.user, batch -> sent.add(batch[0]));
             assertTrue(fixture.output.handleClick(0, (short) 0, (byte) 0, ContainerInput.PICKUP));
             assertEquals(4, fixture.cursor().amount());
             assertEquals(1, fixture.ingredient().amount());
@@ -112,11 +108,7 @@ class CraftingCursorTest {
         final var fixture = Fixture.honey(table);
         try (var packets = mockStatic(PacketFactory.class)) {
             final var sent = new ArrayList<ItemStackRequestInfo>();
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(fixture.user), any()))
-                    .thenAnswer(call -> {
-                        sent.addAll(Arrays.asList((ItemStackRequestInfo[]) call.getArgument(1)));
-                        return null;
-                    });
+            PacketFixtures.onInventoryRequest(packets, fixture.user, batch -> sent.addAll(Arrays.asList(batch)));
             assertTrue(fixture.output.handleClick(0, (short) 0, (byte) 1, ContainerInput.PICKUP));
             final var request = sent.getFirst();
             final var tail = request.actions().subList(request.actions().size() - 4, request.actions().size());
@@ -147,11 +139,7 @@ class CraftingCursorTest {
         fixture.inventory.getInventoryContainer().setItem(0, item(2, 4, 23));
         try (var packets = mockStatic(PacketFactory.class)) {
             final var sent = new ArrayList<ItemStackRequestInfo>();
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(fixture.user), any()))
-                    .thenAnswer(call -> {
-                        sent.addAll(Arrays.asList((ItemStackRequestInfo[]) call.getArgument(1)));
-                        return null;
-                    });
+            PacketFixtures.onInventoryRequest(packets, fixture.user, batch -> sent.addAll(Arrays.asList(batch)));
             assertTrue(fixture.output.handleClick(0, (short) 0, (byte) 0, ContainerInput.QUICK_MOVE));
             assertEquals(2, sent.size());
             packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(fixture.user), any()), times(1));
@@ -180,11 +168,7 @@ class CraftingCursorTest {
         final var fixture = Fixture.honey(table);
         try (var packets = mockStatic(PacketFactory.class)) {
             final var sent = new ArrayList<ItemStackRequestInfo>();
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(fixture.user), any()))
-                    .thenAnswer(call -> {
-                        sent.addAll(Arrays.asList((ItemStackRequestInfo[]) call.getArgument(1)));
-                        return null;
-                    });
+            PacketFixtures.onInventoryRequest(packets, fixture.user, batch -> sent.addAll(Arrays.asList(batch)));
             assertTrue(fixture.output.handleClick(0, (short) 0, (byte) 0, ContainerInput.QUICK_MOVE));
             assertEquals(1, sent.size());
             final var actions = sent.getFirst().actions();
@@ -210,11 +194,7 @@ class CraftingCursorTest {
         fixture.inventory.getHudContainer().setItem(0, held);
         try (var packets = mockStatic(PacketFactory.class)) {
             final var sent = new ArrayList<ItemStackRequestInfo>();
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(fixture.user), any()))
-                    .thenAnswer(call -> {
-                        sent.addAll(Arrays.asList((ItemStackRequestInfo[]) call.getArgument(1)));
-                        return null;
-                    });
+            PacketFixtures.onInventoryRequest(packets, fixture.user, batch -> sent.addAll(Arrays.asList(batch)));
             assertTrue(fixture.output.handleClick(0, (short) 0, (byte) 0, ContainerInput.QUICK_MOVE));
             assertEquals(1, sent.size());
             final var actions = sent.getFirst().actions();
@@ -242,11 +222,7 @@ class CraftingCursorTest {
         fixture.inventory.getInventoryContainer().setItem(0, item(4, 63, 80));
         try (var packets = mockStatic(PacketFactory.class)) {
             final var sent = new ArrayList<ItemStackRequestInfo>();
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(fixture.user), any()))
-                    .thenAnswer(call -> {
-                        sent.addAll(Arrays.asList((ItemStackRequestInfo[]) call.getArgument(1)));
-                        return null;
-                    });
+            PacketFixtures.onInventoryRequest(packets, fixture.user, batch -> sent.addAll(Arrays.asList(batch)));
             assertTrue(fixture.output.handleClick(0, (short) 0, (byte) 0, ContainerInput.PICKUP));
             final var actions = sent.getFirst().actions();
             assertEquals(1, assertInstanceOf(ItemStackRequestAction.PlaceAction.class, actions.get(actions.size() - 2)).count());

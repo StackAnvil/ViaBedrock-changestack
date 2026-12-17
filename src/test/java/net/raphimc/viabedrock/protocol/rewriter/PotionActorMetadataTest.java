@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
@@ -62,11 +63,8 @@ class PotionActorMetadataTest {
 
     @Test
     void mapsSulfurCubeVariantsToTheSharedCubeSizeField() throws Exception {
-        final var fields = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        fields.setAccessible(true);
-        final Object previous = fields.get(BedrockProtocol.MAPPINGS);
-        try {
-            fields.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.SULFUR_CUBE, List.of(EntityDataFields.SIZE)));
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.SULFUR_CUBE, List.of(EntityDataFields.SIZE)));
             final Entity entity = new Entity(USER, 1, 1, "minecraft:sulfur_cube", 1, null, EntityTypes26_4.SULFUR_CUBE);
             for (final int size : new int[]{1, 2}) {
                 final List<EntityData> output = new ArrayList<>();
@@ -75,8 +73,6 @@ class PotionActorMetadataTest {
                 assertEquals(size, output.getFirst().getValue());
                 assertEquals(0, output.getFirst().id());
             }
-        } finally {
-            fields.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 

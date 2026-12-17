@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Vector3d;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import net.raphimc.viabedrock.PacketFixtures;
 import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
@@ -43,7 +44,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mockStatic;
 
 class InteractionHitboxProxiesTest {
 
@@ -270,8 +270,7 @@ class InteractionHitboxProxiesTest {
                 registrations.incrementAndGet();
             }
         };
-        try (var wrappers = mockStatic(PacketWrapper.class)) {
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(registration);
+        try (var wrappers = PacketFixtures.customPayload(user, registration)) {
             tracker.sendNativePickingSnapshots();
             assertEquals(1, registrations.get());
             assertEquals("minecraft:register", registration.get(Types.STRING, 0));

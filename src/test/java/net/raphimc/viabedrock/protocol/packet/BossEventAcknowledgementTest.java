@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -74,7 +75,7 @@ final class BossEventAcknowledgementTest {
                     EntityTracker.class, tracker,
                     NativeHudBossBars.class, new NativeHudBossBars(),
                     ChannelStorage.class, new ChannelStorage());
-            when(this.user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, storage);
             when(this.user.has(any())).thenAnswer(call -> storage.containsKey(call.getArgument(0)));
             final var info = mock(ProtocolInfo.class);
             when(info.getClientState()).thenReturn(State.PLAY);

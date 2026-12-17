@@ -5,7 +5,6 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
-import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -19,6 +18,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
@@ -36,7 +36,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,14 +48,10 @@ class NearTeleportReplayPacketTest {
 
     private static final Position3f CURRENT = new Position3f(0.5F, 65.62F, 0F);
     private final List<PacketWrapper> sent = new ArrayList<>();
-    private Field managerField;
-    private Object previousManager;
+    private ViaManagerOverride viaManager;
 
     @BeforeEach
     void captureSentPackets() throws Exception {
-        this.managerField = Via.class.getDeclaredField("manager");
-        this.managerField.setAccessible(true);
-        this.previousManager = this.managerField.get(null);
         final ProtocolManager protocols = (ProtocolManager) Proxy.newProxyInstance(ProtocolManager.class.getClassLoader(),
                 new Class<?>[]{ProtocolManager.class}, (proxy, method, args) -> new PacketWrapperImpl((PacketType) args[0], null, (UserConnection) args[2]) {
                     @Override
@@ -64,7 +59,7 @@ class NearTeleportReplayPacketTest {
                         NearTeleportReplayPacketTest.this.sent.add(this);
                     }
                 });
-        this.managerField.set(null, Proxy.newProxyInstance(ViaManager.class.getClassLoader(), new Class<?>[]{ViaManager.class},
+        this.viaManager = new ViaManagerOverride((ViaManager) Proxy.newProxyInstance(ViaManager.class.getClassLoader(), new Class<?>[]{ViaManager.class},
                 (proxy, method, args) -> {
                     if (method.getName().equals("getProtocolManager")) {
                         return protocols;
@@ -75,7 +70,9 @@ class NearTeleportReplayPacketTest {
 
     @AfterEach
     void restoreManager() throws Exception {
-        this.managerField.set(null, this.previousManager);
+        if (this.viaManager != null) {
+            this.viaManager.close();
+        }
     }
 
     @Test

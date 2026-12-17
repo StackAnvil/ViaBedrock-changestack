@@ -18,6 +18,7 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializ
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
 import net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -178,7 +179,7 @@ class ModalFormTransitionTest {
     void serverFormReplacesContainerAndRetainsFormThroughCloseAcknowledgement() throws Exception {
         final var user = mock(UserConnection.class);
         final var storage = new HashMap<Class<?>, Object>();
-        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        ConnectionFixtures.bindStorage(user, storage);
         final var inventory = new InventoryTracker(user);
         storage.put(InventoryTracker.class, inventory);
         final var chest = new ChestContainer(user, (byte) 6, null, null, 27);

@@ -8,9 +8,9 @@ package net.raphimc.viabedrock.protocol.rewriter;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
-import com.viaversion.viaversion.api.data.FullMappings;
-import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import net.raphimc.viabedrock.ComponentFixtures;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
@@ -198,9 +198,7 @@ class PreparedPlayerRecipeTest {
         data.put("components", components);
         entries.add(new ItemEntry("test:plank_a", BASE + PLANK_A, true, ItemVersion.DataDriven, data));
         entries.add(new ItemEntry("test:plank_b", BASE + PLANK_B, true, ItemVersion.DataDriven, data.copy()));
-        final var registry = ItemRewriter.class.getDeclaredField("registry");
-        registry.setAccessible(true);
-        registry.set(items, new ItemRegistry(entries.toArray(ItemEntry[]::new)));
+        ItemFixtures.installRegistry(items, new ItemRegistry(entries.toArray(ItemEntry[]::new)));
 
         final var user = items.user();
         final var tracker = new CraftingDataTracker(user);
@@ -266,10 +264,7 @@ class PreparedPlayerRecipeTest {
     }
 
     private static StructuredItem javaItem() throws ReflectiveOperationException {
-        final var data = new StructuredDataContainer();
-        final var lookup = StructuredDataContainer.class.getDeclaredField("lookup");
-        lookup.setAccessible(true);
-        lookup.set(data, mock(FullMappings.class));
+        final var data = ComponentFixtures.components();
         return new StructuredItem(1, 1, data);
     }
 

@@ -6,7 +6,6 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.common.collect.HashBiMap;
-import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
@@ -23,6 +22,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.channel.Channel;
+import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import com.viaversion.viaversion.api.platform.providers.ViaProviders;
 import net.raphimc.viabedrock.protocol.model.SkinData;
@@ -284,14 +284,8 @@ final class PlayerGameTypePacketTest {
                         case "getProviders" -> this.providers;
                         default -> protocolManager;
                     });
-            final var managerField = Via.class.getDeclaredField("manager");
-            managerField.setAccessible(true);
-            final Object previousManager = managerField.get(null);
-            try {
-                managerField.set(null, manager);
+            try (var ignored = new ViaManagerOverride(manager)) {
                 mapping.handler().handle(packet);
-            } finally {
-                managerField.set(null, previousManager);
             }
             assertFalse(input.isReadable());
             return packet;

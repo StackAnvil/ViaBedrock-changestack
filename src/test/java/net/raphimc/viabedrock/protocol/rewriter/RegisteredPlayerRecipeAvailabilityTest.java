@@ -11,6 +11,7 @@ import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
@@ -91,9 +92,7 @@ class RegisteredPlayerRecipeAvailabilityTest {
                 new ItemEntry("test:ordinary_1", IDENTIFIER_BASE + 1, false, ItemVersion.Legacy, null),
                 new ItemEntry("test:late", IDENTIFIER_BASE + 2, true, ItemVersion.DataDriven, data)
             });
-            final var field = ItemRewriter.class.getDeclaredField("registry");
-            field.setAccessible(true);
-            field.set(context.items(), registry);
+            ItemFixtures.installRegistry(context.items(), registry);
             tracker.updateCraftingDataList(List.of(original), false);
             assertEquals(1, tracker.playerRecipeAvailability(item(1), BedrockItem.empty(), context.owner(), false, true));
             tracker.updateCraftingDataList(List.of(recipe(RecipeType.SHAPED, 2, 2, 1, ingredients)), true);

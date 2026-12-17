@@ -5,6 +5,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.ConnectionFixtures;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
 
 import com.viaversion.nbt.tag.CompoundTag;
@@ -210,9 +212,7 @@ final class CreativeInventoryActionTest {
         private BedrockItem selected;
 
         private Fixture() throws Exception {
-            final var field = ItemRewriter.class.getDeclaredField("registry");
-            field.setAccessible(true);
-            field.set(this.items, this.registry);
+            ItemFixtures.installRegistry(this.items, this.registry);
             doReturn(this.user).when(this.items).user();
             doReturn(this.catalog).when(this.items).creativeCatalog();
             final var blocks = mock(BlockStateRewriter.class);
@@ -221,7 +221,7 @@ final class CreativeInventoryActionTest {
             final Map<Class<?>, Object> stores = Map.of(InventoryTracker.class, this.inventory,
                     InventoryRequestTracker.class, this.requests, EntityTracker.class, this.entities,
                     GameSessionStorage.class, this.game, ItemRewriter.class, this.items, BlockStateRewriter.class, blocks);
-            when(this.user.get(any())).thenAnswer(call -> stores.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, stores);
             when(this.entities.getClientPlayer()).thenReturn(this.player);
             when(this.player.gameType()).thenReturn(GameType.Creative);
             when(this.player.javaGameMode()).thenReturn(GameMode.CREATIVE);

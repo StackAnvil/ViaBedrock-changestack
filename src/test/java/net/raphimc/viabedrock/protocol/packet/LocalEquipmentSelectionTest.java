@@ -17,6 +17,7 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.Map;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -35,7 +36,6 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyByte;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyShort;
@@ -102,7 +102,7 @@ final class LocalEquipmentSelectionTest {
             when(items.newItemType()).thenReturn(new NetworkItemStackDescriptorType(0, false, context));
             final Map<Class<?>, Object> storage = Map.of(
                     EntityTracker.class, entities, InventoryTracker.class, inventoryTracker, ItemRewriter.class, items);
-            when(this.user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, storage);
             final var info = mock(ProtocolInfo.class);
             when(info.getClientState()).thenReturn(State.PLAY);
             when(this.user.getProtocolInfo()).thenReturn(info);

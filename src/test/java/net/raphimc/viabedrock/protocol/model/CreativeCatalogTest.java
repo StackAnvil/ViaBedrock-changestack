@@ -1,18 +1,15 @@
 package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import net.raphimc.viabedrock.ComponentFixtures;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CreativeItemCategory;
-import com.viaversion.viaversion.api.data.FullMappings;
-import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionEffect;
-import java.lang.reflect.Field;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -392,12 +389,7 @@ class CreativeCatalogTest {
     }
 
     private static Item javaItem(final int identifier) throws ReflectiveOperationException {
-        final StructuredDataContainer data = new StructuredDataContainer();
-        final FullMappings mappings = (FullMappings) Proxy.newProxyInstance(FullMappings.class.getClassLoader(),
-                new Class<?>[]{FullMappings.class}, (proxy, method, args) -> 0);
-        final Field lookup = StructuredDataContainer.class.getDeclaredField("lookup");
-        lookup.setAccessible(true);
-        lookup.set(data, mappings);
+        final var data = ComponentFixtures.components();
         return new StructuredItem(identifier, 1, data);
     }
 

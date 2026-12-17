@@ -10,7 +10,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.libs.gson.JsonParser;
-import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.raphimc.viabedrock.PacketFixtures;
 import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -71,8 +71,7 @@ class FogStorageTest {
         when(resources.getBiomes()).thenReturn(mock(BiomeDefinitions.class));
         final var storage = new FogStorage(user);
         final var output = mock(PacketWrapper.class);
-        try (var packets = mockStatic(PacketWrapper.class)) {
-            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(output);
+        try (var packets = PacketFixtures.customPayload(user, output)) {
             storage.sendSnapshot();
             storage.markJoined();
             storage.sendSnapshot();

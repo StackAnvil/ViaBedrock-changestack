@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
@@ -49,7 +50,7 @@ class InputContainerCloseTest {
     void forcedCloseDuringDeferredDragCloseStillClosesTheMenu() {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = mock(UserConnection.class);
-        when(user.get(any())).thenAnswer(call -> storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+        ConnectionFixtures.mockMissingStorage(user, storage);
         try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class);
              MockedStatic<ViaBedrock> platform = mockStatic(ViaBedrock.class)) {
             final ViaBedrockPlatform api = mock(ViaBedrockPlatform.class);
@@ -92,7 +93,7 @@ class InputContainerCloseTest {
     void closingCraftingTableReturnsGridItemsBeforeClosing() {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = mock(UserConnection.class);
-        when(user.get(any())).thenAnswer(call -> storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+        ConnectionFixtures.mockMissingStorage(user, storage);
         try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
             final InventoryTracker inventory = new InventoryTracker(user);
             final InventoryRequestTracker requests = new InventoryRequestTracker(user);
@@ -133,7 +134,7 @@ class InputContainerCloseTest {
     void closingChestReturnsTheHeldCursorStackBeforeClosing() {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = mock(UserConnection.class);
-        when(user.get(any())).thenAnswer(call -> storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+        ConnectionFixtures.mockMissingStorage(user, storage);
         try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
             final InventoryTracker inventory = new InventoryTracker(user);
             final InventoryRequestTracker requests = new InventoryRequestTracker(user);
@@ -167,7 +168,7 @@ class InputContainerCloseTest {
     void closingThePlayerInventoryReturnsTheHeldCursorStackBeforeClosing() {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = mock(UserConnection.class);
-        when(user.get(any())).thenAnswer(call -> storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+        ConnectionFixtures.mockMissingStorage(user, storage);
         try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
             final InventoryTracker inventory = new InventoryTracker(user);
             final InventoryRequestTracker requests = new InventoryRequestTracker(user);
@@ -215,7 +216,7 @@ class InputContainerCloseTest {
     void closingWorkstationReturnsItsInputBeforeClosing(final Workstation workstation) {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = mock(UserConnection.class);
-        when(user.get(any())).thenAnswer(call -> storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+        ConnectionFixtures.mockMissingStorage(user, storage);
         try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
             final InventoryTracker inventory = new InventoryTracker(user);
             final InventoryRequestTracker requests = new InventoryRequestTracker(user);

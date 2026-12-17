@@ -9,6 +9,7 @@ import com.viaversion.nbt.tag.*;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
 import net.raphimc.viabedrock.api.model.container.RecipeIngredientMatcher;
@@ -32,7 +33,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.GZIPInputStream;
 
@@ -234,11 +234,7 @@ class ResolvedRecipeIngredientTest {
         }
         final var registry = Mockito.spy(new ItemRegistry(entries));
         Mockito.doReturn(null).when(registry).associatedBlock(Mockito.any());
-        for (final var value : Map.of("registry", registry).entrySet()) {
-            final var field = ItemRewriter.class.getDeclaredField(value.getKey());
-            field.setAccessible(true);
-            field.set(result, value.getValue());
-        }
+        ItemFixtures.installRegistry(result, registry);
         return result;
     }
 

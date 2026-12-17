@@ -17,6 +17,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
@@ -68,16 +69,14 @@ class PlayerSpawnPositionPacketTest {
                 buffer.writeZero(8);
             }
         });
-        final var fields = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        fields.setAccessible(true);
-        final Object oldFields = fields.get(BedrockProtocol.MAPPINGS);
         final var entityId = EntityTypes26_4.class.getDeclaredField("id");
         entityId.setAccessible(true);
         final int oldEntityId = entityId.getInt(EntityTypes26_4.PLAYER);
         final List<PacketWrapper> sent = new ArrayList<>();
-        try (var factory = mockStatic(PacketWrapper.class)) {
+        try (var mappings = new MappingOverrides();
+             var factory = mockStatic(PacketWrapper.class)) {
             entityId.setInt(EntityTypes26_4.PLAYER, 42);
-            fields.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.PLAYER, List.of(EntityDataFields.PLAYER_MODE_CUSTOMISATION)));
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.PLAYER, List.of(EntityDataFields.PLAYER_MODE_CUSTOMISATION)));
             factory.when(() -> PacketWrapper.create(any(PacketType.class), eq(user))).thenAnswer(call -> packet(call.getArgument(0), null, user, sent));
             final var protocol = new TestProtocol();
             final var feet = new Position3f(1F, 64F, 3F);
@@ -200,7 +199,6 @@ class PlayerSpawnPositionPacketTest {
                 output.release();
             }
         } finally {
-            fields.set(BedrockProtocol.MAPPINGS, oldFields);
             entityId.setInt(EntityTypes26_4.PLAYER, oldEntityId);
         }
     }

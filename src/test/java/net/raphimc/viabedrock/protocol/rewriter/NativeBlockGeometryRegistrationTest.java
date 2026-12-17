@@ -9,6 +9,7 @@ import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.util.BlockStateHasher;
@@ -16,13 +17,10 @@ import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.definition.BlockDefinitions;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.BlockProperties;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Logger;
@@ -33,7 +31,6 @@ class NativeBlockGeometryRegistrationTest {
 
     @Test
     void retainsBoundsWhenVisualsAreUnavailableAndLeavesRecognizedClassesUnknown() throws Exception {
-        final var saved = new LinkedHashMap<Field, Object>();
         final var air = BlockState.fromString("minecraft:air");
         final var update = BlockState.fromString("minecraft:info_update");
         final var stone = nativeState("minecraft:stone");
@@ -52,13 +49,9 @@ class NativeBlockGeometryRegistrationTest {
                 "bedrockToJavaBlockStates", Map.of(BedrockBlockState.AIR, air, BedrockBlockState.INFO_UPDATE, update, lower, update, upper, update, doubled, update, stone, update, lectern, update, poppy, update, fence, update),
                 "bedrockCustomBlockTags", Map.of(), "bedrockLegacyBlocks", HashBiMap.<String, Integer>create(),
                 "bedrockLegacyBlockStates", new Int2ObjectOpenHashMap<BedrockBlockState>());
-        try (var via = mockStatic(ViaBedrock.class)) {
-            for (final var entry : values.entrySet()) {
-                final Field field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(entry.getKey());
-                field.setAccessible(true);
-                saved.put(field, field.get(BedrockProtocol.MAPPINGS));
-                field.set(BedrockProtocol.MAPPINGS, entry.getValue());
-            }
+        try (var via = mockStatic(ViaBedrock.class);
+             var overrides = new MappingOverrides()) {
+            overrides.setAll(values);
             final var platform = mock(ViaBedrockPlatform.class);
             when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
             via.when(ViaBedrock::getPlatform).thenReturn(platform);
@@ -93,10 +86,6 @@ class NativeBlockGeometryRegistrationTest {
                 } else {
                     verify(storage, never()).setCustomBlockVisuals(anyMap());
                 }
-            }
-        } finally {
-            for (final var entry : saved.entrySet()) {
-                entry.getKey().set(BedrockProtocol.MAPPINGS, entry.getValue());
             }
         }
     }

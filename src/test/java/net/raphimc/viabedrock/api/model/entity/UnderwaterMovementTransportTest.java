@@ -5,7 +5,6 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
-import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -16,6 +15,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.api.model.UnderwaterMovementAttribute;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
@@ -36,28 +36,25 @@ class UnderwaterMovementTransportTest {
 
     @Test
     void retainsBeforeSpawnAndSendsClampedUpdatesOnlyAfterChannelRegistration() throws Exception {
-        final var manager = Via.class.getDeclaredField("manager");
-        manager.setAccessible(true);
-        final Object previousManager = manager.get(null);
         final List<PacketWrapper> sent = new ArrayList<>();
-        try {
-            final ProtocolManager protocols = proxy(ProtocolManager.class, (ignored, method, arguments) -> {
-                if (method.getName().equals("createPacketWrapper")) {
-                    return new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, null) {
-                        @Override
-                        public void send(final Class<? extends Protocol> protocol, final boolean skipCurrentPipeline) {
-                            sent.add(this);
-                        }
-                    };
-                }
-                throw new AssertionError(method.getName());
-            });
-            manager.set(null, proxy(ViaManager.class, (ignored, method, arguments) -> {
-                if (method.getName().equals("getProtocolManager")) {
-                    return protocols;
-                }
-                throw new AssertionError(method.getName());
-            }));
+        final ProtocolManager protocols = proxy(ProtocolManager.class, (ignored, method, arguments) -> {
+            if (method.getName().equals("createPacketWrapper")) {
+                return new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, null) {
+                    @Override
+                    public void send(final Class<? extends Protocol> protocol, final boolean skipCurrentPipeline) {
+                        sent.add(this);
+                    }
+                };
+            }
+            throw new AssertionError(method.getName());
+        });
+        final ViaManager manager = proxy(ViaManager.class, (ignored, method, arguments) -> {
+            if (method.getName().equals("getProtocolManager")) {
+                return protocols;
+            }
+            throw new AssertionError(method.getName());
+        });
+        try (var override = new ViaManagerOverride(manager)) {
             for (final boolean registerBeforeJoin : new boolean[]{false, true}) {
                 sent.clear();
                 final AtomicReference<State> state = new AtomicReference<>(State.CONFIGURATION);
@@ -110,8 +107,6 @@ class UnderwaterMovementTransportTest {
                 assertSnapshot(sent.removeFirst(), player.javaId(), 0F);
                 assertTrue(sent.isEmpty());
             }
-        } finally {
-            manager.set(null, previousManager);
         }
     }
 

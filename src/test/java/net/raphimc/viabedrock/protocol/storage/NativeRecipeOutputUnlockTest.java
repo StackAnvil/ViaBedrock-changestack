@@ -9,6 +9,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
@@ -112,11 +113,7 @@ class NativeRecipeOutputUnlockTest {
         final var items = Mockito.mock(ItemRewriter.class, Mockito.withSettings().defaultAnswer(Mockito.CALLS_REAL_METHODS).stubOnly());
         final var blocks = Mockito.mock(BlockStateRewriter.class, Mockito.withSettings().stubOnly());
         final var rules = Mockito.mock(GameRulesStorage.class, Mockito.withSettings().stubOnly());
-        for (final var fieldValue : Map.of("registry", registry, "items", registry.ids()).entrySet()) {
-            final var field = ItemRewriter.class.getDeclaredField(fieldValue.getKey());
-            field.setAccessible(true);
-            field.set(items, fieldValue.getValue());
-        }
+        ItemFixtures.installRegistryWithIds(items, registry);
         Mockito.doReturn(user).when(items).user();
         Mockito.when(user.get(ItemRewriter.class)).thenReturn(items);
         Mockito.when(user.get(BlockStateRewriter.class)).thenReturn(blocks);

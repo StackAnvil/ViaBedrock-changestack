@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTestPrograms;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
@@ -731,7 +732,7 @@ class NativeBundleActionSessionTest {
         }
 
         private Fixture(final int viewableSlots) {
-            when(this.user.get(any())).thenAnswer(call -> this.storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+            ConnectionFixtures.mockMissingStorage(this.user, this.storage);
             final var platform = mock(ViaBedrockPlatform.class);
             when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
             this.viaBedrock.when(ViaBedrock::getPlatform).thenReturn(platform);

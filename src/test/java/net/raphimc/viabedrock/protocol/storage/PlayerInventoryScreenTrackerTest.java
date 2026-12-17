@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenClose;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenReady;
@@ -368,7 +369,7 @@ class PlayerInventoryScreenTrackerTest {
         private long now = System.nanoTime();
 
         private Fixture() throws Exception {
-            when(this.user.get(any())).thenAnswer(call -> this.storage.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, this.storage);
             when(this.user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
             final var channels = new ChannelStorage();
             channels.addChannels(List.of(PlayerInventoryScreenClose.CHANNEL));

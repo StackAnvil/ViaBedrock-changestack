@@ -9,6 +9,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import java.util.HashMap;
 import java.util.Map;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend;
@@ -26,7 +27,7 @@ final class NativeContainerActionBackendTest {
     void waitsForCurrentItemsAndNeverBlocksLegacyOrReusedMenus() {
         final var user = mock(UserConnection.class);
         final Map<Class<?>, Object> stores = new HashMap<>();
-        when(user.get(any())).thenAnswer(call -> stores.get(call.getArgument(0)));
+        ConnectionFixtures.bindStorage(user, stores);
         final var tracker = new InventoryTracker(user);
         final var requests = new InventoryRequestTracker(user);
         final var state = new NativeContainerUiState();

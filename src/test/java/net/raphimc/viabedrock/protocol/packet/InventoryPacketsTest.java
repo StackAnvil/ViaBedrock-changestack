@@ -27,6 +27,8 @@ import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ItemFixtures;
+import net.raphimc.viabedrock.PacketFixtures;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.player.ArmorContainer;
@@ -210,9 +212,7 @@ class InventoryPacketsTest {
         final var items = mock(ItemRewriter.class, CALLS_REAL_METHODS);
         doReturn(user).when(items).user();
         when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
-        final var field = ItemRewriter.class.getDeclaredField("registry");
-        field.setAccessible(true);
-        field.set(items, registry);
+        ItemFixtures.installRegistry(items, registry);
         final var data = Unpooled.buffer();
         try {
             BedrockTypes.VAR_INT.write(data, 30001);
@@ -475,10 +475,7 @@ class InventoryPacketsTest {
                 fixture.requests.setPredictingClick(false);
                 final List<ItemStackRequestInfo> sent = new ArrayList<>();
                 try (var packets = mockStatic(PacketFactory.class)) {
-                    packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(fixture.user), any())).thenAnswer(call -> {
-                        sent.addAll(List.of(call.getArgument(1, ItemStackRequestInfo[].class)));
-                        return null;
-                    });
+                    PacketFixtures.onInventoryRequest(packets, fixture.user, batch -> sent.addAll(List.of(batch)));
                     final var input = Unpooled.buffer();
                     try {
                         input.writeShort(-1);

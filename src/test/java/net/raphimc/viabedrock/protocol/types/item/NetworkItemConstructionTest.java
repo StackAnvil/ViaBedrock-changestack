@@ -9,6 +9,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.type.Type;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
@@ -22,7 +23,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Arrays;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -147,13 +147,7 @@ class NetworkItemConstructionTest {
         when(blocks.blockItemState(eq("test:block"), anyShort())).thenReturn(state());
         when(blocks.blockItemNumericId(0)).thenReturn(2);
         when(blocks.blockItemRecipeDescriptor(anyInt())).thenReturn(new BlockItemDescriptor(1, (short) 0));
-        for (final var value : Map.of(
-                "registry", registry,
-                "items", registry.ids()).entrySet()) {
-            final var field = ItemRewriter.class.getDeclaredField(value.getKey());
-            field.setAccessible(true);
-            field.set(items, value.getValue());
-        }
+        ItemFixtures.installRegistryWithIds(items, registry);
         doReturn(user).when(items).user();
         when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
         return new Fixture(items, blocks);

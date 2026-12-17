@@ -9,7 +9,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -20,10 +20,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,7 +32,7 @@ class PlayerCrawlingPoseTest {
 
     private static final List<String> FIELDS = List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT,
             EntityDataFields.NO_GRAVITY, EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.POSE, EntityDataFields.SLEEPING_POS);
-    private final Map<Field, Object> previousMappings = new HashMap<>();
+    private final MappingOverrides mappings = new MappingOverrides();
 
     @BeforeAll
     static void initializeTypes() throws Exception {
@@ -43,15 +41,13 @@ class PlayerCrawlingPoseTest {
 
     @BeforeEach
     void installMappings() throws Exception {
-        this.replaceMapping("bedrockEntityDataTypes", Map.of());
-        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_4.PLAYER, FIELDS));
+        this.mappings.set("bedrockEntityDataTypes", Map.of());
+        this.mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.PLAYER, FIELDS));
     }
 
     @AfterEach
     void restoreMappings() throws Exception {
-        for (final var entry : this.previousMappings.entrySet()) {
-            entry.getKey().set(BedrockProtocol.MAPPINGS, entry.getValue());
-        }
+        this.mappings.close();
     }
 
     @Test
@@ -189,13 +185,6 @@ class PlayerCrawlingPoseTest {
 
     private static Object value(final List<EntityData> data, final String field) {
         return data.stream().filter(entry -> entry.id() == FIELDS.indexOf(field)).findFirst().orElseThrow().value();
-    }
-
-    private void replaceMapping(final String name, final Object replacement) throws Exception {
-        final Field field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        this.previousMappings.put(field, field.get(BedrockProtocol.MAPPINGS));
-        field.set(BedrockProtocol.MAPPINGS, replacement);
     }
 
 }

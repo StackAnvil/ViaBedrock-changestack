@@ -18,6 +18,7 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
@@ -340,7 +341,7 @@ class ContainerLifecyclePacketTest {
         private final List<byte[]> deferred = new ArrayList<>();
 
         private Fixture() {
-            when(this.user.get(any())).thenAnswer(call -> this.storage.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, this.storage);
             this.storage.put(InventoryTracker.class, this.inventory);
             this.storage.put(ChannelStorage.class, new ChannelStorage());
             this.storage.put(InventoryRequestTracker.class, new InventoryRequestTracker(this.user));

@@ -19,9 +19,9 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
@@ -71,13 +71,7 @@ class CraftingDataTrackerTest {
         final var blocks = Mockito.mock(BlockStateRewriter.class);
         final String identifier = "minecraft:stripped_oak_wood";
         final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry(identifier, itemId, false, ItemVersion.Legacy, null)});
-        for (final var fieldValue : Map.of(
-                "registry", registry,
-                "items", registry.ids()).entrySet()) {
-            final var field = ItemRewriter.class.getDeclaredField(fieldValue.getKey());
-            field.setAccessible(true);
-            field.set(rewriter, fieldValue.getValue());
-        }
+        ItemFixtures.installRegistryWithIds(rewriter, registry);
         final var defaultBlock = blockState(identifier, "y");
         final var variantBlock = blockState(identifier, "x");
         Mockito.when(blocks.blockState(123)).thenReturn(defaultBlock);
@@ -371,11 +365,7 @@ class CraftingDataTrackerTest {
         // BDS 1.26.60 sends stonecutter_cobblestone_from_stone with the input name "minecraft:stone:0".
         final var rewriter = Mockito.mock(ItemRewriter.class, Mockito.CALLS_REAL_METHODS);
         final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry("minecraft:stone", 1, false, ItemVersion.Legacy, null)});
-        for (final var fieldValue : Map.of("registry", registry, "items", registry.ids()).entrySet()) {
-            final var field = ItemRewriter.class.getDeclaredField(fieldValue.getKey());
-            field.setAccessible(true);
-            field.set(rewriter, fieldValue.getValue());
-        }
+        ItemFixtures.installRegistryWithIds(rewriter, registry);
         Mockito.doAnswer(call -> new StructuredItem(100 + ((BedrockItem) call.getArgument(0)).identifier(), 1,
                 new StructuredDataContainer())).when(rewriter).javaItem(Mockito.any(BedrockItem.class));
 

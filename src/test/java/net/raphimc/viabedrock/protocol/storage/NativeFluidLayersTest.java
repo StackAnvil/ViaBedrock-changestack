@@ -12,6 +12,7 @@ import com.viaversion.viaversion.api.minecraft.chunks.Chunk;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.libs.fastutil.ints.IntOpenHashSet;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
 import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
@@ -20,7 +21,6 @@ import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeBlockSection;
 import net.raphimc.viabedrock.api.model.NativeBlockView;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import org.junit.jupiter.api.Test;
@@ -73,12 +73,12 @@ final class NativeFluidLayersTest {
             javaStates.put(BlockState.fromString("minecraft:water[level=" + depth + "]"), depth + 1);
             javaStates.put(BlockState.fromString("minecraft:lava[level=" + depth + "]"), depth + 17);
         }
-        final var previous = replaceMappings(Map.of(
-                "javaBlockStates", javaStates,
-                "javaFluidBlockStates", new IntOpenHashSet(IntStream.rangeClosed(1, 32).toArray()),
-                "javaHeightMapBlockStates", Map.of("motion_blocking", new IntOpenHashSet()),
-                "javaBiomes", HashBiMap.create(Map.of("the_void", 0))));
-        try {
+        try (var overrides = new MappingOverrides()) {
+            overrides.setAll(Map.of(
+                    "javaBlockStates", javaStates,
+                    "javaFluidBlockStates", new IntOpenHashSet(IntStream.rangeClosed(1, 32).toArray()),
+                    "javaHeightMapBlockStates", Map.of("motion_blocking", new IntOpenHashSet()),
+                    "javaBiomes", HashBiMap.create(Map.of("the_void", 0))));
             final int air = -128;
             final var nativeStates = new HashMap<Integer, BlockState>();
             final var javaIds = new HashMap<Integer, Integer>();
@@ -129,20 +129,7 @@ final class NativeFluidLayersTest {
             javaIds.put(99, 33);
             assertEquals(-1, blocks.fluidJavaId(99));
             assertEquals(-1, blocks.fluidJavaId(Integer.MIN_VALUE));
-        } finally {
-            replaceMappings(previous);
         }
-    }
-
-    private static Map<String, Object> replaceMappings(final Map<String, ?> values) throws Exception {
-        final Map<String, Object> previous = new HashMap<>();
-        for (final var entry : values.entrySet()) {
-            final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(entry.getKey());
-            field.setAccessible(true);
-            previous.put(entry.getKey(), field.get(BedrockProtocol.MAPPINGS));
-            field.set(BedrockProtocol.MAPPINGS, entry.getValue());
-        }
-        return previous;
     }
 
 }

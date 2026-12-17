@@ -12,6 +12,7 @@ import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
@@ -264,9 +265,7 @@ class PlayerRecipeAvailabilityTest {
         final var items = mock(ItemRewriter.class, CALLS_REAL_METHODS);
         doReturn(user).when(items).user();
         when(user.get(ItemRewriter.class)).thenReturn(items);
-        final var field = ItemRewriter.class.getDeclaredField("registry");
-        field.setAccessible(true);
-        field.set(items, new ItemRegistry(entries));
+        ItemFixtures.installRegistry(items, new ItemRegistry(entries));
         final Container owner = workbench ? new CraftingTableContainer(user, (byte) 5, null, null) : inventory.getInventoryContainer();
         inventory.setCurrentContainer(owner);
         return new Context(inventory, items, owner);

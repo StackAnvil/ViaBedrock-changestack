@@ -5,9 +5,9 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
+import net.raphimc.viabedrock.ComponentFixtures;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 
-import com.viaversion.viaversion.api.data.FullMappings;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -481,13 +480,7 @@ class ModelResourceAssetsTest {
     }
 
     private static StructuredDataContainer components() throws ReflectiveOperationException {
-        final StructuredDataContainer data = new StructuredDataContainer();
-        final var lookup = StructuredDataContainer.class.getDeclaredField("lookup");
-        lookup.setAccessible(true);
-        final var mappings = Proxy.newProxyInstance(
-                FullMappings.class.getClassLoader(),
-                new Class<?>[]{FullMappings.class}, (proxy, method, arguments) -> 0);
-        lookup.set(data, mappings);
+        final var data = ComponentFixtures.components();
         return data;
     }
 

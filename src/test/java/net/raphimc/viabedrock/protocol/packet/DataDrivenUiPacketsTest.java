@@ -22,6 +22,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.DataDrivenScreenMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -201,7 +202,7 @@ class DataDrivenUiPacketsTest {
                     InventoryTracker.class, inventory,
                     ResourcePackStorage.class, new ResourcePackStorage(List.of()),
                     ChannelStorage.class, new ChannelStorage()));
-            when(this.user.get(any())).thenAnswer(call -> storages.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, storages);
             when(this.user.has(any())).thenAnswer(call -> storages.containsKey(call.getArgument(0)));
             final var info = mock(ProtocolInfo.class);
             when(info.getClientState()).thenReturn(State.PLAY);

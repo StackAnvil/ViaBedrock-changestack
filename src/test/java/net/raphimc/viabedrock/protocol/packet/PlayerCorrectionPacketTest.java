@@ -5,7 +5,6 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
-import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
@@ -18,6 +17,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
@@ -40,7 +40,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Proxy;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -50,14 +49,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class PlayerCorrectionPacketTest {
 
     private final List<PacketWrapper> sent = new ArrayList<>();
-    private Field managerField;
-    private Object previousManager;
+    private ViaManagerOverride viaManager;
 
     @BeforeEach
     void captureSentPackets() throws Exception {
-        this.managerField = Via.class.getDeclaredField("manager");
-        this.managerField.setAccessible(true);
-        this.previousManager = this.managerField.get(null);
         final ProtocolManager protocols = (ProtocolManager) Proxy.newProxyInstance(ProtocolManager.class.getClassLoader(),
                 new Class<?>[]{ProtocolManager.class}, (proxy, method, args) -> {
                     if (!method.getName().equals("createPacketWrapper")) {
@@ -70,7 +65,7 @@ class PlayerCorrectionPacketTest {
                         }
                     };
                 });
-        this.managerField.set(null, Proxy.newProxyInstance(ViaManager.class.getClassLoader(), new Class<?>[]{ViaManager.class},
+        this.viaManager = new ViaManagerOverride((ViaManager) Proxy.newProxyInstance(ViaManager.class.getClassLoader(), new Class<?>[]{ViaManager.class},
                 (proxy, method, args) -> {
                     if (method.getName().equals("getProtocolManager")) {
                         return protocols;
@@ -81,7 +76,9 @@ class PlayerCorrectionPacketTest {
 
     @AfterEach
     void restoreManager() throws Exception {
-        this.managerField.set(null, this.previousManager);
+        if (this.viaManager != null) {
+            this.viaManager.close();
+        }
     }
 
     @ParameterizedTest

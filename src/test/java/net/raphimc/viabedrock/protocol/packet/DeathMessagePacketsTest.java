@@ -26,6 +26,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeDeathText;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -203,7 +204,7 @@ final class DeathMessagePacketsTest {
                     GameSessionStorage.class, this.session, GameRulesStorage.class, this.rules,
                     ResourcePackStorage.class, resources, ChannelStorage.class, this.channels,
                     ChunkTracker.class, chunks, InventoryTracker.class, mock(InventoryTracker.class, RETURNS_DEEP_STUBS));
-            when(this.user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, storage);
             when(entities.getClientPlayer()).thenReturn(this.player);
             when(entities.getEntityByRid(42L)).thenReturn(this.player);
             when(this.player.javaId()).thenReturn(7);

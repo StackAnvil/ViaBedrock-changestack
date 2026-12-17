@@ -11,6 +11,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import java.util.Map;
 import java.util.List;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.block.HopperContainer;
 import net.raphimc.viabedrock.api.model.container.block.Generic3x3Container;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
@@ -308,7 +309,7 @@ final class NativeContainerLegacyActionsTest {
             when(resources.getJsonUiProgram()).thenReturn(program);
             final Map<Class<?>, Object> stores = Map.of(InventoryTracker.class, this.tracker,
                     GameSessionStorage.class, this.game, NativeContainerUiState.class, this.state, ResourcePackStorage.class, resources);
-            when(this.user.get(any())).thenAnswer(call -> stores.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, stores);
             when(this.tracker.getCurrentContainer()).thenReturn(this.menu);
             when(this.tracker.getInventoryContainer()).thenReturn(this.inventory);
             when(this.tracker.getHudContainer()).thenReturn(new HudContainer(this.user));

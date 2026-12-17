@@ -8,8 +8,8 @@ package net.raphimc.viabedrock.protocol.rewriter;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.entity.Entity;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
@@ -17,10 +17,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -29,7 +27,7 @@ abstract class MobMetadataFixture {
 
     private final EntityTypes26_4 type;
     private final List<String> fields;
-    private final Map<Field, Object> previousMappings = new HashMap<>();
+    private final MappingOverrides mappings = new MappingOverrides();
 
     MobMetadataFixture(final EntityTypes26_4 type, final List<String> fields) {
         this.type = type;
@@ -43,15 +41,13 @@ abstract class MobMetadataFixture {
 
     @BeforeEach
     void installMappings() throws Exception {
-        this.replaceMapping("bedrockEntityDataTypes", Map.of());
-        this.replaceMapping("javaEntityDataFields", Map.of(this.type, this.fields));
+        this.mappings.set("bedrockEntityDataTypes", Map.of());
+        this.mappings.set("javaEntityDataFields", Map.of(this.type, this.fields));
     }
 
     @AfterEach
     void restoreMappings() throws Exception {
-        for (final var entry : this.previousMappings.entrySet()) {
-            entry.getKey().set(BedrockProtocol.MAPPINGS, entry.getValue());
-        }
+        this.mappings.close();
     }
 
     Entity actor(final String nativeType) {
@@ -86,13 +82,6 @@ abstract class MobMetadataFixture {
             mask |= 1L << flag.getValue();
         }
         return new EntityData(ActorDataIds.RESERVED_0.getValue(), EntityDataTypesBedrock.LONG, mask);
-    }
-
-    private void replaceMapping(final String name, final Object value) throws Exception {
-        final Field field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        this.previousMappings.put(field, field.get(BedrockProtocol.MAPPINGS));
-        field.set(BedrockProtocol.MAPPINGS, value);
     }
 
 }

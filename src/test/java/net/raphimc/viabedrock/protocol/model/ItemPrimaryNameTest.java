@@ -10,6 +10,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
@@ -123,9 +124,7 @@ class ItemPrimaryNameTest {
 
     static void configure(final ItemRewriter items, final UserConnection user, final ItemRegistry registry,
                           final Map<String, String> translations) throws Exception {
-        final var field = ItemRewriter.class.getDeclaredField("registry");
-        field.setAccessible(true);
-        field.set(items, registry);
+        ItemFixtures.installRegistry(items, registry);
         final var content = mock(Content.class);
         when(content.contains("texts/en_US.lang")).thenReturn(true);
         when(content.getLang("texts/en_US.lang")).thenReturn(translations);

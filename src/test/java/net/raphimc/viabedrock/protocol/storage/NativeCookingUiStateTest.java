@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.PacketFixtures;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTestPrograms;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -286,12 +287,11 @@ class NativeCookingUiStateTest {
         final var sent = new ArrayList<ItemStackRequestInfo>();
         try (var world = mockStatic(WorldPackets.class);
              var packets = mockStatic(PacketFactory.class)) {
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
-                for (final var request : (ItemStackRequestInfo[]) call.getArgument(1)) {
+            PacketFixtures.onInventoryRequest(packets, f.user, batch -> {
+                for (final var request : batch) {
                     requests.getRequest(request.requestId()).capturePrediction(f.inventory);
                     sent.add(request);
                 }
-                return null;
             });
             f.state.handleHoldAction(start, results::add);
             f.state.handleHoldAction(complete, results::add);
@@ -323,12 +323,11 @@ class NativeCookingUiStateTest {
         requests.setPredictingClick(false);
         try (var world = mockStatic(WorldPackets.class);
              var packets = mockStatic(PacketFactory.class)) {
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
-                for (final var request : (ItemStackRequestInfo[]) call.getArgument(1)) {
+            PacketFixtures.onInventoryRequest(packets, f.user, batch -> {
+                for (final var request : batch) {
                     requests.getRequest(request.requestId()).capturePrediction(f.inventory);
                     sent.add(request);
                 }
-                return null;
             });
             assertTrue(f.station.handleClick(0, (short) 0, (byte) 0,
                     ContainerInput.PICKUP));
@@ -383,12 +382,11 @@ class NativeCookingUiStateTest {
             final var platform = mock(ViaBedrockPlatform.class);
             when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
             via.when(ViaBedrock::getPlatform).thenReturn(platform);
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
-                for (final var request : (ItemStackRequestInfo[]) call.getArgument(1)) {
+            PacketFixtures.onInventoryRequest(packets, f.user, batch -> {
+                for (final var request : batch) {
                     requests.getRequest(request.requestId()).capturePrediction(f.inventory);
                     sent.add(request);
                 }
-                return null;
             });
             f.state.handleHoldAction(start, results::add);
             f.state.handleHoldAction(complete, results::add);
@@ -414,12 +412,11 @@ class NativeCookingUiStateTest {
         final var sent = new ArrayList<ItemStackRequestInfo>();
         try (var world = mockStatic(WorldPackets.class);
              var packets = mockStatic(PacketFactory.class)) {
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
-                for (final var request : (ItemStackRequestInfo[]) call.getArgument(1)) {
+            PacketFixtures.onInventoryRequest(packets, f.user, batch -> {
+                for (final var request : batch) {
                     requests.getRequest(request.requestId()).capturePrediction(f.inventory);
                     sent.add(request);
                 }
-                return null;
             });
             f.state.handleHoldAction(start, results::add);
             f.state.handleHoldAction(complete, results::add);
@@ -478,12 +475,11 @@ class NativeCookingUiStateTest {
                 final var platform = mock(ViaBedrockPlatform.class);
                 when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
                 via.when(ViaBedrock::getPlatform).thenReturn(platform);
-                packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
-                    for (final var request : (ItemStackRequestInfo[]) call.getArgument(1)) {
+                PacketFixtures.onInventoryRequest(packets, f.user, batch -> {
+                    for (final var request : batch) {
                         requests.getRequest(request.requestId()).capturePrediction(f.inventory);
                         sent.add(request);
                     }
-                    return null;
                 });
                 f.state.handleHoldAction(start, results::add);
                 assertEquals(List.of(new NativeCookingHoldResult(start, true)), results);
@@ -753,11 +749,7 @@ class NativeCookingUiStateTest {
         final var outbound = new ArrayList<PacketWrapper>();
         try (var packets = mockStatic(PacketFactory.class);
              var factory = mockStatic(PacketWrapper.class)) {
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any()))
-                    .thenAnswer(call -> {
-                        sent.add(call.getArgument(1));
-                        return null;
-                    });
+            PacketFixtures.onInventoryRequest(packets, f.user, sent::add);
             packets.when(() -> PacketFactory.sendJavaContainerSetContent(eq(f.user), any())).thenAnswer(_ -> {
                 NativeCookingUiState.sendUpdate(f.user);
                 return null;
@@ -836,11 +828,7 @@ class NativeCookingUiStateTest {
                     final int recipe = message.view().book().visibleRecipes().iterator().next();
                     final var sent = new ArrayList<ItemStackRequestInfo[]>();
                     try (var packets = mockStatic(PacketFactory.class)) {
-                        packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any()))
-                                .thenAnswer(call -> {
-                                    sent.add(call.getArgument(1));
-                                    return null;
-                                });
+                        PacketFixtures.onInventoryRequest(packets, f.user, sent::add);
                         assertTrue(f.state.handleAction(contextAction(message, recipe, controllerMode, 1, 1)));
                         assertNull(f.state.update());
                         assertTrue(sent.isEmpty());
@@ -1092,8 +1080,7 @@ class NativeCookingUiStateTest {
         final var content = mock(PacketWrapper.class);
         when(content.user()).thenReturn(f.user);
         final var publication = mock(PacketWrapper.class);
-        try (var factory = mockStatic(PacketWrapper.class)) {
-            factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, f.user)).thenReturn(publication);
+        try (var factory = PacketFixtures.customPayload(f.user, publication)) {
             NativeCookingUiState.after(content);
             final var order = inOrder(content, publication);
             order.verify(content).send(BedrockProtocol.class);

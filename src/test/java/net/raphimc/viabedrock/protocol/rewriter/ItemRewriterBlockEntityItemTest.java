@@ -12,6 +12,7 @@ package net.raphimc.viabedrock.protocol.rewriter;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
@@ -74,9 +75,7 @@ class ItemRewriterBlockEntityItemTest {
     private static ItemRewriter items() throws Exception {
         final var user = mock(UserConnection.class);
         final var items = mock(ItemRewriter.class, CALLS_REAL_METHODS);
-        final var field = ItemRewriter.class.getDeclaredField("registry");
-        field.setAccessible(true);
-        field.set(items, new ItemRegistry(new ItemEntry[0]));
+        ItemFixtures.installRegistry(items, new ItemRegistry(new ItemEntry[0]));
         doReturn(user).when(items).user();
         when(user.get(BlockStateRewriter.class)).thenReturn(mock(BlockStateRewriter.class));
         return items;

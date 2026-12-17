@@ -14,9 +14,9 @@ import io.netty.buffer.Unpooled;
 import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.BlockProperties;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -202,20 +202,14 @@ class NativeBlockFrictionTest {
                 "bedrockToJavaBlockStates", mappings,
                 "bedrockCustomBlockTags", Map.of(), "bedrockLegacyBlocks", HashBiMap.create(),
                 "bedrockLegacyBlockStates", new Int2ObjectOpenHashMap<>(), "dataDrivenBedrockBlocks", Set.of("minecraft:red_shrub"));
-        final Map<String, Object> previous = new HashMap<>();
         final var platform = ViaBedrock.class.getDeclaredField("platform");
         platform.setAccessible(true);
         final Object oldPlatform = platform.get(null);
-        try {
+        try (var overrides = new MappingOverrides()) {
             final var supplied = mock(ViaBedrockPlatform.class);
             when(supplied.getLogger()).thenReturn(Logger.getAnonymousLogger());
             platform.set(null, supplied);
-            for (final var entry : replacements.entrySet()) {
-                final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(entry.getKey());
-                field.setAccessible(true);
-                previous.put(entry.getKey(), field.get(BedrockProtocol.MAPPINGS));
-                field.set(BedrockProtocol.MAPPINGS, entry.getValue());
-            }
+            overrides.setAll(replacements);
             final var resources = new ResourcePackStorage(List.of());
             if (loaded) {
                 resources.setLoadedOnJavaClient();
@@ -224,11 +218,6 @@ class NativeBlockFrictionTest {
             assertTrue(resources.getCustomBlockVisuals().isEmpty());
             return blocks;
         } finally {
-            for (final var entry : previous.entrySet()) {
-                final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(entry.getKey());
-                field.setAccessible(true);
-                field.set(BedrockProtocol.MAPPINGS, entry.getValue());
-            }
             platform.set(null, oldPlatform);
         }
     }

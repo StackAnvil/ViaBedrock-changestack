@@ -8,8 +8,6 @@ package net.raphimc.viabedrock.protocol.rewriter;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.util.GsonUtil;
-import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
-import com.viaversion.viaversion.api.data.FullMappings;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
@@ -18,6 +16,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBufUtil;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.ComponentFixtures;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
@@ -756,10 +755,7 @@ class PlayerRecipeModelTest {
     }
 
     private static StructuredItem javaItem() throws ReflectiveOperationException {
-        final var data = new StructuredDataContainer();
-        final var lookup = StructuredDataContainer.class.getDeclaredField("lookup");
-        lookup.setAccessible(true);
-        lookup.set(data, mock(FullMappings.class));
+        final var data = ComponentFixtures.components();
         return new StructuredItem(1, 1, data);
     }
 

@@ -17,12 +17,12 @@ import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.properties.EntityProperty;
 import net.raphimc.viabedrock.api.model.entity.properties.EntityPropertyList;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -48,13 +48,9 @@ class EntityMetadataRewriterTest {
 
     @Test
     void sparseVillagerUpdatesComposeOneMetadataValue() throws Exception {
-        final var mappings = BedrockProtocol.MAPPINGS;
-        final var fields = mappings.getClass().getDeclaredField("javaEntityDataFields");
-        fields.setAccessible(true);
-        final Object previousFields = fields.get(mappings);
         final List<String> metadata = List.of(EntityDataFields.VILLAGER_DATA);
-        try {
-            fields.set(mappings, Map.of(EntityTypes26_4.VILLAGER, metadata, EntityTypes26_4.ZOMBIE_VILLAGER, metadata));
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.VILLAGER, metadata, EntityTypes26_4.ZOMBIE_VILLAGER, metadata));
             for (final var type : List.of(EntityTypes26_4.VILLAGER, EntityTypes26_4.ZOMBIE_VILLAGER)) {
                 final var villager = new Entity(null, 1, 1, type == EntityTypes26_4.VILLAGER ? "minecraft:villager_v2" : "minecraft:zombie_villager_v2", 1, null, type);
                 final List<EntityData> translated = new ArrayList<>();
@@ -68,8 +64,6 @@ class EntityMetadataRewriterTest {
                 assertEquals(VersionedTypes.V26_4.entityDataTypes().villagerDataType, translated.getFirst().dataType());
                 assertEquals(new VillagerData(0, 5, 5), translated.getFirst().getValue());
             }
-        } finally {
-            fields.set(mappings, previousFields);
         }
     }
 
@@ -81,14 +75,11 @@ class EntityMetadataRewriterTest {
 
     @Test
     void preservesLlamaCoatsOnJavaRenderingAndDefaultsInvalidVariants() throws Exception {
-        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        field.setAccessible(true);
-        final Object previous = field.get(BedrockProtocol.MAPPINGS);
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
         final List<String> fields = List.of(EntityDataFields.STRENGTH, EntityDataFields.VARIANT);
-        try {
-            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.LLAMA, fields, EntityTypes26_4.TRADER_LLAMA, fields));
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.LLAMA, fields, EntityTypes26_4.TRADER_LLAMA, fields));
             for (final EntityTypes26_4 type : List.of(EntityTypes26_4.LLAMA, EntityTypes26_4.TRADER_LLAMA)) {
                 final Entity llama = new Entity(user, 1, 1, type.identifier(), 1, null, type);
                 for (final int variant : new int[]{0, 1, 2, 3, -1, 4}) {
@@ -101,20 +92,15 @@ class EntityMetadataRewriterTest {
                     assertEquals(Integer.valueOf(variant >= 0 && variant < 4 ? variant : 0), translated.getFirst().getValue());
                 }
             }
-        } finally {
-            field.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 
     @Test
     void crystalBeamCanBeSetClearedAndRetargetedWithoutPointingAtTheOrigin() throws Exception {
-        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        field.setAccessible(true);
-        final Object previous = field.get(BedrockProtocol.MAPPINGS);
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
-        try {
-            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.END_CRYSTAL, List.of(EntityDataFields.BEAM_TARGET)));
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.END_CRYSTAL, List.of(EntityDataFields.BEAM_TARGET)));
             final Entity crystal = new Entity(user, 1, 1, "minecraft:ender_crystal", 1, null, EntityTypes26_4.END_CRYSTAL);
             final List<EntityData> invalid = new ArrayList<>();
             assertFalse(EntityMetadataRewriter.rewrite(user, crystal, ActorDataIds.BLOCK_TARGET,
@@ -131,8 +117,6 @@ class EntityMetadataRewriterTest {
                 assertEquals(VersionedTypes.V26_4.entityDataTypes().optionalBlockPositionType, translated.getFirst().dataType());
                 assertEquals(target.equals(origin) ? null : target, translated.getFirst().getValue());
             }
-        } finally {
-            field.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 
@@ -223,16 +207,13 @@ class EntityMetadataRewriterTest {
     @Test
     void babyFrostbiteStartsAndStopsShakingWithoutLosingItsAge() throws Exception {
         Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
-        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        field.setAccessible(true);
-        final Object previous = field.get(BedrockProtocol.MAPPINGS);
         final List<String> fields = List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.LIVING_ENTITY_FLAGS,
                 EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY, EntityDataFields.MOB_FLAGS, EntityDataFields.BABY,
                 EntityDataFields.DROWNED_CONVERSION, EntityDataFields.FROSTBITE_CONVERSION);
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
-        try {
-            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.FROSTBITE, fields));
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.FROSTBITE, fields));
             final Entity mob = new Entity(user, 1, 1, "minecraft:frostbite", 1, null, EntityTypes26_4.FROSTBITE);
             for (final boolean converting : new boolean[]{false, true, false}) {
                 long flags = 1L << ActorFlags.BABY.getValue();
@@ -247,18 +228,13 @@ class EntityMetadataRewriterTest {
                 assertTrue(translated.stream().anyMatch(data -> data.id() == fields.indexOf(EntityDataFields.DROWNED_CONVERSION)
                         && (boolean) data.value() == converting));
             }
-        } finally {
-            field.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 
     @Test
     void combinedAndSparseFlagWordsPublishOnlyTheFinalActiveHand() throws Exception {
-        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        field.setAccessible(true);
-        final Object previous = field.get(BedrockProtocol.MAPPINGS);
-        try {
-            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.PLAYER, List.of(EntityDataFields.LIVING_ENTITY_FLAGS,
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.PLAYER, List.of(EntityDataFields.LIVING_ENTITY_FLAGS,
                     EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY)));
             final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                     new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
@@ -282,8 +258,6 @@ class EntityMetadataRewriterTest {
                 assertEquals(1, translated.size());
                 assertEquals((byte) expected, (byte) translated.getFirst().value());
             }
-        } finally {
-            field.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 
@@ -300,9 +274,6 @@ class EntityMetadataRewriterTest {
     @Test
     void translatesSnowGolemPumpkinAcrossShearingAndSparseFlagUpdates() throws Exception {
         Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
-        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        field.setAccessible(true);
-        final Object previous = field.get(BedrockProtocol.MAPPINGS);
         final List<String> fields = List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.LIVING_ENTITY_FLAGS,
                 EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY, EntityDataFields.MOB_FLAGS, EntityDataFields.PUMPKIN);
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
@@ -312,8 +283,8 @@ class EntityMetadataRewriterTest {
                     }
                     throw new AssertionError("Unexpected connection operation: " + method.getName());
                 });
-        try {
-            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.SNOW_GOLEM, fields));
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.SNOW_GOLEM, fields));
             final Entity golem = new Entity(user, 1, 1, "minecraft:snow_golem", 1, null, EntityTypes26_4.SNOW_GOLEM);
             for (final boolean sheared : new boolean[]{false, true, false}) {
                 final List<EntityData> translated = new ArrayList<>();
@@ -332,8 +303,6 @@ class EntityMetadataRewriterTest {
                 assertEquals(pumpkin, translated.stream()
                         .filter(data -> data.id() == pumpkin.id()).findFirst().orElseThrow());
             }
-        } finally {
-            field.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 
@@ -359,17 +328,14 @@ class EntityMetadataRewriterTest {
 
     @Test
     void combinesBeeFlagsOnceAndPreservesNectarAcrossSparseUpdates() throws Exception {
-        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        field.setAccessible(true);
-        final Object previous = field.get(BedrockProtocol.MAPPINGS);
         final List<String> fields = List.of(EntityDataFields.FLAGS, EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT,
                 EntityDataFields.NO_GRAVITY, EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.MOB_FLAGS, EntityDataFields.BABY);
         final var tracker = new EntityPropertyTracker(null);
         tracker.addEntity("minecraft:bee", new EntityPropertyList(List.of(new EntityProperty.BooleanProperty("minecraft:has_nectar"))));
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get") && args[0] == EntityPropertyTracker.class ? tracker : null);
-        try {
-            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.BEE, fields));
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.BEE, fields));
             final Entity bee = new Entity(user, 1, 1, "minecraft:bee", 1, null, EntityTypes26_4.BEE);
             final List<EntityData> translated = new ArrayList<>();
             final var angry = new EntityData(0, EntityDataTypesBedrock.LONG, 1L << ActorFlags.ANGRY.getValue());
@@ -386,8 +352,6 @@ class EntityMetadataRewriterTest {
             EntityMetadataRewriter.rewrite(user, bee, ActorDataIds.RESERVED_0, calm, translated);
             EntityMetadataRewriter.rewrite(user, bee, ActorDataIds.RESERVED_092, new EntityData(92, EntityDataTypesBedrock.LONG, 0L), translated);
             assertEquals(List.of((byte) 0x08), translated.stream().filter(data -> data.id() == 0).map(EntityData::value).toList());
-        } finally {
-            field.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 
@@ -484,12 +448,9 @@ class EntityMetadataRewriterTest {
 
     @Test
     void hitVehiclesWobbleWithNativeHurtDirectionAndLostIntegrity() throws Exception {
-        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        field.setAccessible(true);
-        final Object previous = field.get(BedrockProtocol.MAPPINGS);
         final List<String> fields = List.of(EntityDataFields.HURT, EntityDataFields.HURTDIR, EntityDataFields.DAMAGE);
-        try {
-            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.MINECART, fields, EntityTypes26_4.OAK_BOAT, fields,
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.MINECART, fields, EntityTypes26_4.OAK_BOAT, fields,
                     EntityTypes26_4.ARMOR_STAND, fields));
             final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                     new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
@@ -519,19 +480,14 @@ class EntityMetadataRewriterTest {
             EntityMetadataRewriter.rewrite(user, armorStand, ActorDataIds.HURT,
                     new EntityData(ActorDataIds.HURT.getValue(), EntityDataTypesBedrock.INT, 10), translated);
             assertTrue(translated.isEmpty());
-        } finally {
-            field.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 
     @Test
     void reversesNativeShulkerDyesAndKeepsTheUndyedVariant() throws Exception {
         Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
-        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        field.setAccessible(true);
-        final Object previous = field.get(BedrockProtocol.MAPPINGS);
-        try {
-            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.SHULKER, List.of(EntityDataFields.COLOR)));
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.SHULKER, List.of(EntityDataFields.COLOR)));
             final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                     new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
             final Entity shulker = new Entity(user, 1, 1, "minecraft:shulker", 1, null, EntityTypes26_4.SHULKER);
@@ -543,19 +499,14 @@ class EntityMetadataRewriterTest {
                 assertEquals((byte) (nativeColor == 16 ? 16 : 15 - nativeColor), (byte) translated.getFirst().value());
                 assertEquals(VersionedTypes.V26_4.entityDataTypes().byteType, translated.getFirst().dataType());
             }
-        } finally {
-            field.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 
     @Test
     void arcticFoxesUseTheJavaSnowType() throws Exception {
         Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
-        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        field.setAccessible(true);
-        final Object previous = field.get(BedrockProtocol.MAPPINGS);
-        try {
-            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.FOX, List.of(EntityDataFields.TYPE)));
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.FOX, List.of(EntityDataFields.TYPE)));
             final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                     new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
             final Entity fox = new Entity(user, 1, 1, "minecraft:fox", 1, null, EntityTypes26_4.FOX);
@@ -567,8 +518,6 @@ class EntityMetadataRewriterTest {
                 assertEquals(variant[1], (int) translated.getFirst().value());
                 assertEquals(VersionedTypes.V26_4.entityDataTypes().varIntType, translated.getFirst().dataType());
             }
-        } finally {
-            field.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 

@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.NativeContainerActionSession;
@@ -238,7 +239,7 @@ final class NativeContainerResponseTest {
             stores.put(GameSessionStorage.class, game);
             stores.put(ItemRewriter.class, items);
             stores.put(CraftingDataTracker.class, mock(CraftingDataTracker.class));
-            when(this.user.get(any())).thenAnswer(call -> stores.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, stores);
             when(game.isInventoryServerAuthoritative()).thenReturn(true);
             when(items.maxStackSize(any())).thenReturn(64);
             this.inventory.setCurrentContainer(this.menu);

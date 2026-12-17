@@ -6,7 +6,6 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.common.collect.HashBiMap;
-import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -23,6 +22,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.channel.Channel;
+import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
@@ -233,14 +233,8 @@ final class LocalUpdateTimingPacketTest {
                             new PacketWrapperImpl((PacketType) args[0], (ByteBuf) args[1], (UserConnection) args[2]));
             final ViaManager manager = (ViaManager) Proxy.newProxyInstance(ViaManager.class.getClassLoader(),
                     new Class<?>[]{ViaManager.class}, (proxy, method, args) -> protocolManager);
-            final var managerField = Via.class.getDeclaredField("manager");
-            managerField.setAccessible(true);
-            final Object previousManager = managerField.get(null);
-            try {
-                managerField.set(null, manager);
+            try (var ignored = new ViaManagerOverride(manager)) {
                 mapping.handler().handle(packet);
-            } finally {
-                managerField.set(null, previousManager);
             }
             assertFalse(input.isReadable());
             return packet;

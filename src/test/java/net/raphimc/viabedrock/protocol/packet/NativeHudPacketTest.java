@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
+import net.raphimc.viabedrock.ConnectionFixtures;
+import net.raphimc.viabedrock.PacketFixtures;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
@@ -68,8 +70,7 @@ final class NativeHudPacketTest {
         tracker.addObjective("active", objective);
         tracker.setSidebar("active", "Title");
         final var packet = mock(PacketWrapper.class);
-        try (var wrappers = mockStatic(PacketWrapper.class)) {
-            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(packet);
+        try (var wrappers = PacketFixtures.customPayload(user, packet)) {
             HudPackets.sendNativeScoreboard(user);
             wrappers.verifyNoInteractions();
             channels.addChannels(List.of(NativeHudInputs.CHANNEL));
@@ -100,7 +101,7 @@ final class NativeHudPacketTest {
         storage.put(NativeHudTitleState.class, new NativeHudTitleState());
         storage.put(NativeHudActionbarState.class, new NativeHudActionbarState());
         final var user = mock(UserConnection.class);
-        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        ConnectionFixtures.bindStorage(user, storage);
         final var sent = new ArrayList<byte[]>();
         final var protocol = new TestProtocol();
         final String caption = UUID.randomUUID().toString();
@@ -184,7 +185,7 @@ final class NativeHudPacketTest {
         storage.put(ChannelStorage.class, channels);
         storage.put(NativeHudChatState.class, new NativeHudChatState());
         final var user = mock(UserConnection.class);
-        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        ConnectionFixtures.bindStorage(user, storage);
         final var sent = new ArrayList<NativeHudInputs>();
         final var platform = mock(ViaBedrockPlatform.class);
         when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
@@ -258,7 +259,7 @@ final class NativeHudPacketTest {
         storage.put(NativeHudBossBars.class, new NativeHudBossBars());
         final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
         when(user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
-        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        ConnectionFixtures.bindStorage(user, storage);
         final var sent = new ArrayList<Map.Entry<NativeHudInputs.Kind, NativeHudMessage>>();
         final var protocol = new TestProtocol();
         try (var wrappers = mockStatic(PacketWrapper.class)) {

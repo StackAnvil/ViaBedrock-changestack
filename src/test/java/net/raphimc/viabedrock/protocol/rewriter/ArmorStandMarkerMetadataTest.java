@@ -8,8 +8,8 @@ package net.raphimc.viabedrock.protocol.rewriter;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.entity.Entity;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -19,10 +19,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -34,7 +32,7 @@ class ArmorStandMarkerMetadataTest {
             EntityDataFields.BODY_POSE, EntityDataFields.LEFT_ARM_POSE, EntityDataFields.RIGHT_ARM_POSE,
             EntityDataFields.LEFT_LEG_POSE, EntityDataFields.RIGHT_LEG_POSE, EntityDataFields.SHARED_FLAGS,
             EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY, EntityDataFields.LIVING_ENTITY_FLAGS);
-    private final Map<Field, Object> previousMappings = new HashMap<>();
+    private final MappingOverrides mappings = new MappingOverrides();
 
     @BeforeAll
     static void initializeTypes() throws Exception {
@@ -43,15 +41,13 @@ class ArmorStandMarkerMetadataTest {
 
     @BeforeEach
     void installMappings() throws Exception {
-        this.replaceMapping("bedrockEntityDataTypes", Map.of());
-        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_4.ARMOR_STAND, FIELDS));
+        this.mappings.set("bedrockEntityDataTypes", Map.of());
+        this.mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.ARMOR_STAND, FIELDS));
     }
 
     @AfterEach
     void restoreMappings() throws Exception {
-        for (final var entry : this.previousMappings.entrySet()) {
-            entry.getKey().set(BedrockProtocol.MAPPINGS, entry.getValue());
-        }
+        this.mappings.close();
     }
 
     @Test
@@ -165,13 +161,6 @@ class ArmorStandMarkerMetadataTest {
 
     private static Object value(final List<EntityData> data, final String field) {
         return data.stream().filter(entry -> entry.id() == FIELDS.indexOf(field)).findFirst().orElseThrow().value();
-    }
-
-    private void replaceMapping(final String name, final Object value) throws Exception {
-        final Field field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        this.previousMappings.put(field, field.get(BedrockProtocol.MAPPINGS));
-        field.set(BedrockProtocol.MAPPINGS, value);
     }
 
 }

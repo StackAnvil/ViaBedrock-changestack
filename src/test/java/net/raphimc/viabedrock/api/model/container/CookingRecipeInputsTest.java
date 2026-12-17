@@ -10,6 +10,7 @@ import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
@@ -227,11 +228,7 @@ class CookingRecipeInputsTest {
         final var context = spy(registry);
         doAnswer(call -> properties.getOrDefault(((NativeItemDefinitions.Definition<?>)
                 call.getArgument(0)).identifier(), ItemCookingProperties.NONE).blockIdentifier()).when(context).associatedBlock(any());
-        for (final var fieldValue : Map.of("registry", context, "items", registry.ids()).entrySet()) {
-            final var field = ItemRewriter.class.getDeclaredField(fieldValue.getKey());
-            field.setAccessible(true);
-            field.set(items, fieldValue.getValue());
-        }
+        ItemFixtures.installRegistryWithIds(items, context);
         doReturn(user).when(items).user();
         when(user.get(ItemRewriter.class)).thenReturn(items);
         when(user.get(BlockStateRewriter.class)).thenReturn(blocks);

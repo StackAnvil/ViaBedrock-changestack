@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
@@ -284,7 +285,7 @@ class InventoryTransferBatchTest {
         private final FurnaceContainer furnace;
 
         private Fixture() {
-            when(this.user.get(any())).thenAnswer(call -> this.storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+            ConnectionFixtures.mockMissingStorage(this.user, this.storage);
             final var platform = mock(ViaBedrockPlatform.class);
             when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
             this.viaBedrock.when(ViaBedrock::getPlatform).thenReturn(platform);

@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,7 @@ class PendingContainerCloseTest {
     void dimensionChangeDuringPendingCloseClearsTheContainerWithoutAnotherClose() {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = mock(UserConnection.class);
-        when(user.get(any())).thenAnswer(call -> storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+        ConnectionFixtures.mockMissingStorage(user, storage);
         try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
             final InventoryTracker inventory = new InventoryTracker(user);
             final ChestContainer chest = new ChestContainer(user, (byte) 3, null, new BlockPosition(0, 64, 0), 27);

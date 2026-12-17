@@ -8,28 +8,22 @@ package net.raphimc.viabedrock.protocol.rewriter;
 import com.google.common.collect.ImmutableBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
-import com.viaversion.viaversion.api.data.FullMappings;
-import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.ComponentFixtures;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.lang.reflect.Field;
-import java.lang.reflect.Proxy;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ShieldItemDataTest {
 
-    private final Map<Field, Object> previousMappings = new LinkedHashMap<>();
+    private final MappingOverrides mappings = new MappingOverrides();
 
     @BeforeEach
     void installRegistry() throws Exception {
@@ -39,16 +33,14 @@ class ShieldItemDataTest {
         patterns.put("minecraft:base", new CompoundTag());
         final CompoundTag registries = new CompoundTag();
         registries.put("minecraft:banner_pattern", patterns);
-        this.mapping("javaRegistries", registries);
-        this.mapping("bedrockToJavaBannerPatterns", ImmutableBiMap.of(
+        this.mappings.set("javaRegistries", registries);
+        this.mappings.set("bedrockToJavaBannerPatterns", ImmutableBiMap.of(
                 "bs", "minecraft:stripe_bottom", "ts", "minecraft:stripe_top"));
     }
 
     @AfterEach
     void restoreRegistry() throws Exception {
-        for (final var entry : this.previousMappings.entrySet()) {
-            entry.getKey().set(BedrockProtocol.MAPPINGS, entry.getValue());
-        }
+        this.mappings.close();
     }
 
     @Test
@@ -108,20 +100,8 @@ class ShieldItemDataTest {
         }
     }
 
-    private void mapping(final String name, final Object value) throws Exception {
-        final Field field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        this.previousMappings.put(field, field.get(BedrockProtocol.MAPPINGS));
-        field.set(BedrockProtocol.MAPPINGS, value);
-    }
-
     private static Item convert(final String identifier, final CompoundTag tag) throws Exception {
-        final StructuredDataContainer data = new StructuredDataContainer();
-        final FullMappings mappings = (FullMappings) Proxy.newProxyInstance(FullMappings.class.getClassLoader(),
-                new Class<?>[]{FullMappings.class}, (proxy, method, arguments) -> 0);
-        final Field lookup = StructuredDataContainer.class.getDeclaredField("lookup");
-        lookup.setAccessible(true);
-        lookup.set(data, mappings);
+        final var data = ComponentFixtures.components();
         final Item result = new StructuredItem(1, 1, data);
         ItemDataRewriter.handleItem(null, identifier, new BedrockItem(358, (short) 0, (byte) 1, tag), tag, result);
         return result;

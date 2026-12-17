@@ -12,8 +12,8 @@ import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.util.PacketFactory;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import org.junit.jupiter.api.BeforeAll;
@@ -44,16 +44,14 @@ class ArmadilloEntityTest {
 
     @Test
     void publishesScaredStateAfterRollingAndPeeksOncePerTransition() throws Exception {
-        final var fields = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
-        fields.setAccessible(true);
-        final Object previous = fields.get(BedrockProtocol.MAPPINGS);
         final UserConnection user = mock(UserConnection.class);
         final PacketWrapper packet = mock(PacketWrapper.class);
         final ArmadilloEntity armadillo = new ArmadilloEntity(user, 1, 1, "minecraft:armadillo", 2, UUID.randomUUID());
         final List<EntityData> data = new ArrayList<>();
-        fields.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.ARMADILLO, List.of(EntityDataFields.ARMADILLO_STATE)));
-        try (var packets = mockStatic(PacketWrapper.class);
+        try (var mappings = new MappingOverrides();
+             var packets = mockStatic(PacketWrapper.class);
              var events = mockStatic(PacketFactory.class)) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.ARMADILLO, List.of(EntityDataFields.ARMADILLO_STATE)));
             packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, user)).thenReturn(packet);
             armadillo.translateState("unrolled", data);
             assertEquals(Integer.valueOf(0), data.removeFirst().getValue());
@@ -77,8 +75,6 @@ class ArmadilloEntityTest {
             events.verify(() -> PacketFactory.sendJavaEntityEvent(user, armadillo, EntityEvent.ARMADILLO_PEEK), times(1));
             armadillo.translateState("rolled_up_unrolling", data);
             assertEquals(Integer.valueOf(3), data.removeFirst().getValue());
-        } finally {
-            fields.set(BedrockProtocol.MAPPINGS, previous);
         }
     }
 

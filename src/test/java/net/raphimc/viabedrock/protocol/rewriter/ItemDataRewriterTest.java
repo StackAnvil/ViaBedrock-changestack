@@ -3,7 +3,6 @@ package net.raphimc.viabedrock.protocol.rewriter;
 import com.viaversion.nbt.stringified.SNBT;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
-import com.viaversion.viaversion.api.data.FullMappings;
 import com.viaversion.viaversion.api.minecraft.data.StructuredData;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
@@ -17,11 +16,11 @@ import com.viaversion.viaversion.api.minecraft.item.data.PotionEffect;
 import com.viaversion.viaversion.api.minecraft.item.data.WritableBook;
 import com.viaversion.viaversion.api.minecraft.item.data.WrittenBook;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.ComponentFixtures;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
-import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Function;
 
@@ -138,12 +137,7 @@ class ItemDataRewriterTest {
 
     @Test
     void nativeOminousBottleLevelsReachTheirJavaComponentWithoutNbtOverrides() throws Exception {
-        final var data = new StructuredDataContainer();
-        final var mappings = (FullMappings) Proxy.newProxyInstance(FullMappings.class.getClassLoader(),
-                new Class<?>[]{FullMappings.class}, (proxy, method, arguments) -> 0);
-        final var lookup = StructuredDataContainer.class.getDeclaredField("lookup");
-        lookup.setAccessible(true);
-        lookup.set(data, mappings);
+        final var data = ComponentFixtures.components();
         final Item javaItem = new StructuredItem(1, 1, data);
         for (short amplifier = 0; amplifier <= 4; amplifier++) {
             final BedrockItem nativeItem = new BedrockItem(500, amplifier, (byte) 1, null);

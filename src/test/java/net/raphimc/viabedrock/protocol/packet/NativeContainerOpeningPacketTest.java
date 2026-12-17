@@ -12,6 +12,7 @@ import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
@@ -154,7 +155,7 @@ class NativeContainerOpeningPacketTest {
         when(resources.isLoadedOnJavaClient()).thenReturn(false);
         final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels,
                 NativeContainerUiState.class, new NativeContainerUiState(), ResourcePackStorage.class, resources);
-        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        ConnectionFixtures.bindStorage(user, storage);
         final var sent = new ArrayList<byte[]>();
         final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
         open.write(Types.VAR_INT, 7);
@@ -208,7 +209,7 @@ class NativeContainerOpeningPacketTest {
         resources.confirmUiContext(new NativeUiContext.Confirmation(1, "d".repeat(64)));
         final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels,
                 NativeContainerUiState.class, new NativeContainerUiState(), ResourcePackStorage.class, resources);
-        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        ConnectionFixtures.bindStorage(user, storage);
         final var sent = new ArrayList<byte[]>();
         try (var factory = mockStatic(PacketWrapper.class)) {
             factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user))
@@ -271,7 +272,7 @@ class NativeContainerOpeningPacketTest {
         resources.confirmUiContext(new NativeUiContext.Confirmation(1, "d".repeat(64)));
         final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels, InventoryTracker.class, tracker,
                 NativeContainerUiState.class, state, ResourcePackStorage.class, resources);
-        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        ConnectionFixtures.bindStorage(user, storage);
         final var sent = new ArrayList<byte[]>();
         try (var factory = mockStatic(PacketWrapper.class)) {
             factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user))
@@ -333,7 +334,7 @@ class NativeContainerOpeningPacketTest {
         channels.addChannels(List.of(NativeContainerMessage.CHANNEL));
         final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels, NativeContainerUiState.class,
                 new NativeContainerUiState(), ResourcePackStorage.class, packs);
-        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        ConnectionFixtures.bindStorage(user, storage);
         final List<byte[]> sent = new ArrayList<>();
         try (var factory = mockStatic(PacketWrapper.class)) {
             factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenAnswer(call -> outbound(
@@ -384,7 +385,7 @@ class NativeContainerOpeningPacketTest {
         storage.put(ChannelStorage.class, channels);
         storage.put(NativeContainerUiState.class, new NativeContainerUiState());
         storage.put(ResourcePackStorage.class, packs);
-        when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+        ConnectionFixtures.bindStorage(user, storage);
         final var sent = new ArrayList<byte[]>();
         final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
         InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false));
@@ -407,7 +408,7 @@ class NativeContainerOpeningPacketTest {
                     : new Generic3x3Container(user, (byte) 7, type, null, null);
             final Map<Class<?>, Object> storage = Map.of(ChannelStorage.class, channels, NativeContainerUiState.class, state,
                     ResourcePackStorage.class, packs, InventoryTracker.class, tracker, GameSessionStorage.class, mock(GameSessionStorage.class));
-            when(user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(user, storage);
             when(tracker.getCurrentContainer()).thenReturn(menu);
             final var kind = InventoryPackets.nativeContainerKind(type, null, menu.size());
             assertNotNull(kind);
@@ -755,7 +756,7 @@ class NativeContainerOpeningPacketTest {
         private final MockedStatic<PacketWrapper> wrappers = mockStatic(PacketWrapper.class);
 
         private OpeningFixture() {
-            when(this.user.get(any())).thenAnswer(call -> this.storage.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, this.storage);
             final var channels = new ChannelStorage();
             channels.addChannels(List.of(NativeContainerMessage.CHANNEL));
             this.storage.put(ChannelStorage.class, channels);

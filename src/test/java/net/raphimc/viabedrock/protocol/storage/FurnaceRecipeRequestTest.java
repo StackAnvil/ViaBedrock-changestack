@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.PacketFixtures;
 import net.raphimc.viabedrock.api.model.NativeItemStacking;
 import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;
 import net.raphimc.viabedrock.api.model.container.block.BlastFurnaceContainer;
@@ -123,11 +124,7 @@ class FurnaceRecipeRequestTest {
             f.requests.setPredictingClick(false);
             final var sent = new ArrayList<ItemStackRequestInfo[]>();
             try (var packets = mockStatic(PacketFactory.class)) {
-                packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any()))
-                        .thenAnswer(call -> {
-                            sent.add(call.getArgument(1));
-                            return null;
-                        });
+                PacketFixtures.onInventoryRequest(packets, f.user, sent::add);
                 assertTrue(station.handleNativeRecipeSelection(station.recipeCatalog(), recipe, true));
                 assertEquals(1, sent.size());
                 final var codec = new ArrayType<>(new ItemStackRequestType(
@@ -167,11 +164,7 @@ class FurnaceRecipeRequestTest {
         f.requests.setPredictingClick(false);
         final var sent = new ArrayList<ItemStackRequestInfo[]>();
         try (var packets = mockStatic(PacketFactory.class)) {
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any()))
-                    .thenAnswer(call -> {
-                        sent.add(call.getArgument(1));
-                        return null;
-                    });
+            PacketFixtures.onInventoryRequest(packets, f.user, sent::add);
             assertTrue(station.handleNativeRecipeSelection(station.recipeCatalog(), recipe, false));
             assertEquals(1, sent.size());
             final var codec = new ArrayType<>(new ItemStackRequestType(
@@ -208,11 +201,7 @@ class FurnaceRecipeRequestTest {
             f.requests.setPredictingClick(false);
             final var sent = new ArrayList<ItemStackRequestInfo[]>();
             try (var packets = mockStatic(PacketFactory.class)) {
-                packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any()))
-                        .thenAnswer(call -> {
-                            sent.add(call.getArgument(1));
-                            return null;
-                        });
+                PacketFixtures.onInventoryRequest(packets, f.user, sent::add);
                 assertTrue(station.handleNativeRecipeSelection(station.recipeCatalog(), recipe, false));
                 assertEquals(17, station.getItem(0).amount());
                 assertTrue(station.getItem(1).isEmpty());
@@ -249,11 +238,7 @@ class FurnaceRecipeRequestTest {
         f.requests.setPredictingClick(false);
         final var sent = new ArrayList<ItemStackRequestInfo[]>();
         try (var packets = mockStatic(PacketFactory.class)) {
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any()))
-                    .thenAnswer(call -> {
-                        sent.add(call.getArgument(1));
-                        return null;
-                    });
+            PacketFixtures.onInventoryRequest(packets, f.user, sent::add);
             assertTrue(station.handleNativeRecipeSelection(station.recipeCatalog(), recipe, false));
             acknowledge(f, sent.getLast());
             player.getItem(9).setAmount(60);
@@ -288,10 +273,7 @@ class FurnaceRecipeRequestTest {
         f.requests.setPredictingClick(false);
         final var sent = new ArrayList<ItemStackRequestInfo[]>();
         try (var packets = mockStatic(PacketFactory.class)) {
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
-                sent.add(call.getArgument(1));
-                return null;
-            });
+            PacketFixtures.onInventoryRequest(packets, f.user, sent::add);
             assertTrue(station.handleNativeRecipeSelection(station.recipeCatalog(), recipe, false));
             assertEquals(5, station.getItem(0).amount());
             assertFalse(f.requests.hasPending());
@@ -417,10 +399,7 @@ class FurnaceRecipeRequestTest {
         f.requests.setPredictingClick(false);
         final var sent = new ArrayList<ItemStackRequestInfo[]>();
         try (var packets = mockStatic(PacketFactory.class)) {
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any())).thenAnswer(call -> {
-                sent.add(call.getArgument(1));
-                return null;
-            });
+            PacketFixtures.onInventoryRequest(packets, f.user, sent::add);
             assertTrue(station.handleNativeRecipeSelection(station.recipeCatalog(), recipe, false));
             assertEquals(5, station.getItem(0).amount());
             assertTrue(station.getItem(2).isEmpty());

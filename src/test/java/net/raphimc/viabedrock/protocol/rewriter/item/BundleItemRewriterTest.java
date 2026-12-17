@@ -11,14 +11,13 @@ package net.raphimc.viabedrock.protocol.rewriter.item;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.data.FullMappings;
-import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ComponentFixtures;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
@@ -31,7 +30,6 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
@@ -278,12 +276,7 @@ class BundleItemRewriterTest {
             if (source.isEmpty()) {
                 return StructuredItem.empty();
             }
-            final StructuredDataContainer data = new StructuredDataContainer();
-            final FullMappings mappings = (FullMappings) Proxy.newProxyInstance(FullMappings.class.getClassLoader(),
-                    new Class<?>[]{FullMappings.class}, (proxy, method, args) -> 0);
-            final Field lookup = StructuredDataContainer.class.getDeclaredField("lookup");
-            lookup.setAccessible(true);
-            lookup.set(data, mappings);
+            final var data = ComponentFixtures.components();
             final Item result = new StructuredItem(source.identifier(), source.amount(), data);
             if (source.identifier() == 864) {
                 new BundleItemRewriter().toJava(this.user, source, result);

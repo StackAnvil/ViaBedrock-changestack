@@ -6,7 +6,6 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.Tag;
-import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
@@ -22,11 +21,12 @@ import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
+import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamVisibility;
@@ -39,11 +39,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -53,9 +51,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class EntityNameFormattingTest {
 
     private static final List<String> FIELDS = List.of(EntityDataFields.CUSTOM_NAME, EntityDataFields.CUSTOM_NAME_VISIBLE);
-    private final Map<Field, Object> oldMappings = new HashMap<>();
+    private final MappingOverrides mappings = new MappingOverrides();
     private final List<PacketWrapper> teamPackets = new ArrayList<>();
-    private Object oldManager;
+    private ViaManagerOverride viaManager;
 
     @BeforeAll
     static void initializeTypes() throws Exception {
@@ -64,9 +62,6 @@ class EntityNameFormattingTest {
 
     @BeforeEach
     void installMappings() throws Exception {
-        final Field managerField = Via.class.getDeclaredField("manager");
-        managerField.setAccessible(true);
-        this.oldManager = managerField.get(null);
         final ProtocolManager protocols = proxy(ProtocolManager.class, (instance, method, args) -> {
             if (!method.getName().equals("createPacketWrapper")) {
                 return null;
@@ -82,20 +77,18 @@ class EntityNameFormattingTest {
                 return operation.invoke(packet, values);
             });
         });
-        managerField.set(null, proxy(ViaManager.class, (instance, method, args) ->
+        this.viaManager = new ViaManagerOverride(proxy(ViaManager.class, (instance, method, args) ->
                 method.getName().equals("getProtocolManager") ? protocols : null));
-        this.replaceMapping("bedrockEntityDataTypes", Map.of());
-        this.replaceMapping("javaEntityDataFields", Map.of(EntityTypes26_4.PLAYER, FIELDS, EntityTypes26_4.INTERACTION, FIELDS));
+        this.mappings.set("bedrockEntityDataTypes", Map.of());
+        this.mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.PLAYER, FIELDS, EntityTypes26_4.INTERACTION, FIELDS));
     }
 
     @AfterEach
     void restoreMappings() throws Exception {
-        final Field managerField = Via.class.getDeclaredField("manager");
-        managerField.setAccessible(true);
-        managerField.set(null, this.oldManager);
-        for (var entry : this.oldMappings.entrySet()) {
-            entry.getKey().set(BedrockProtocol.MAPPINGS, entry.getValue());
+        if (this.viaManager != null) {
+            this.viaManager.close();
         }
+        this.mappings.close();
     }
 
     @Test
@@ -258,13 +251,6 @@ class EntityNameFormattingTest {
             }
         });
         return parts;
-    }
-
-    private void replaceMapping(final String name, final Object value) throws Exception {
-        final Field field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        this.oldMappings.put(field, field.get(BedrockProtocol.MAPPINGS));
-        field.set(BedrockProtocol.MAPPINGS, value);
     }
 
 }

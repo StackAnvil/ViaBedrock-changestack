@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTestPrograms;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -185,7 +185,7 @@ final class LogicalContainerActionTest {
         private final ChestContainer menu;
 
         private Fixture() {
-            when(this.user.get(any())).thenAnswer(call -> this.storage.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, this.storage);
             final var game = mock(GameSessionStorage.class);
             when(game.isInventoryServerAuthoritative()).thenReturn(true);
             this.storage.put(InventoryTracker.class, this.inventory);

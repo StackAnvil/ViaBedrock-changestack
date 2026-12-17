@@ -13,6 +13,8 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ConnectionFixtures;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockRegistryNames;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
@@ -912,9 +914,7 @@ final class InventoryMergeActionTest {
                 new ItemEntry("test:stack", 2000, true, ItemVersion.DataDriven, data),
                 new ItemEntry("minecraft:charcoal", 257, false, ItemVersion.Legacy, new CompoundTag()),
                 offhandEntry("test:offhand", 31001, false), offhandEntry("test:offhand_head", 31002, true)});
-            final var field = ItemRewriter.class.getDeclaredField("registry");
-            field.setAccessible(true);
-            field.set(this.items, this.registry);
+            ItemFixtures.installRegistry(this.items, this.registry);
             doReturn(this.user).when(this.items).user();
             // These declared stacks are not bundles; their global bundle-tag mapping is outside this fixture.
             doReturn(false).when(this.items).isBundle(any());
@@ -925,7 +925,7 @@ final class InventoryMergeActionTest {
                     CraftingDataTracker.class, new CraftingDataTracker(this.user),
                     InventoryRequestTracker.class, this.requests, ItemRewriter.class, this.items, BlockStateRewriter.class, blocks,
                     EntityTracker.class, this.entities, GameSessionStorage.class, this.game);
-            when(this.user.get(any())).thenAnswer(call -> stores.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, stores);
             when(this.entities.getClientPlayer()).thenReturn(this.player);
             when(this.player.gameType()).thenReturn(GameType.Survival);
             when(this.game.getLevelGameType()).thenReturn(GameType.Survival);

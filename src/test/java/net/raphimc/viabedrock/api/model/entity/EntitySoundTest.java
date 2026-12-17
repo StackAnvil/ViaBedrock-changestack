@@ -5,7 +5,6 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
-import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
@@ -14,6 +13,7 @@ import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -34,25 +34,22 @@ class EntitySoundTest {
 
     @Test
     void matchesNativeSoundSuppressionAndActorArguments() throws Exception {
-        final var manager = Via.class.getDeclaredField("manager");
-        manager.setAccessible(true);
-        final Object previousManager = manager.get(null);
         final List<PacketWrapper> sent = new ArrayList<>();
-        try {
-            final ProtocolManager protocols = proxy(ProtocolManager.class, (ignored, method, arguments) -> {
-                if (!method.getName().equals("createPacketWrapper")) {
-                    throw new AssertionError(method.getName());
+        final ProtocolManager protocols = proxy(ProtocolManager.class, (ignored, method, arguments) -> {
+            if (!method.getName().equals("createPacketWrapper")) {
+                throw new AssertionError(method.getName());
+            }
+            return new PacketWrapperImpl(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, null, null) {
+                @Override
+                public void send(final Class<? extends Protocol> protocol, final boolean skipCurrentPipeline) {
+                    assertSame(BedrockProtocol.class, protocol);
+                    assertFalse(skipCurrentPipeline);
+                    sent.add(this);
                 }
-                return new PacketWrapperImpl(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, null, null) {
-                    @Override
-                    public void send(final Class<? extends Protocol> protocol, final boolean skipCurrentPipeline) {
-                        assertSame(BedrockProtocol.class, protocol);
-                        assertFalse(skipCurrentPipeline);
-                        sent.add(this);
-                    }
-                };
-            });
-            manager.set(null, proxy(ViaManager.class, (ignored, method, arguments) -> protocols));
+            };
+        });
+        final ViaManager manager = proxy(ViaManager.class, (ignored, method, arguments) -> protocols);
+        try (var override = new ViaManagerOverride(manager)) {
             // Matching native cases include neighboring bits so they cannot conceal an off-by-one flag test.
             for (final long flags : new long[]{0L, 1L << 11, 1L << 17, (1L << 11) | (1L << 17), 1L << 16, 1L << 18}) {
                 for (final long id : new long[]{-1L, -201863462911L, 1L, 1L << 62}) {
@@ -78,8 +75,6 @@ class EntitySoundTest {
                     }
                 }
             }
-        } finally {
-            manager.set(null, previousManager);
         }
     }
 

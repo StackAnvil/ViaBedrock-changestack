@@ -6,7 +6,6 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.google.common.collect.HashBiMap;
-import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.Protocol;
@@ -15,6 +14,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.AttributeModifierOperation;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.AttributeOperands;
@@ -38,9 +38,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class ClientPlayerMovementAttributeTest {
 
     private final List<PacketWrapper> sent = new ArrayList<>();
-    private Field managerField;
+    private ViaManagerOverride viaManager;
     private Field attributesField;
-    private Object previousManager;
     private Object previousAttributes;
     private ClientPlayerEntity player;
 
@@ -51,9 +50,6 @@ class ClientPlayerMovementAttributeTest {
 
     @BeforeEach
     void installPacketCapture() throws Exception {
-        this.managerField = Via.class.getDeclaredField("manager");
-        this.managerField.setAccessible(true);
-        this.previousManager = this.managerField.get(null);
         this.attributesField = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityAttributes");
         this.attributesField.setAccessible(true);
         this.previousAttributes = this.attributesField.get(BedrockProtocol.MAPPINGS);
@@ -69,7 +65,7 @@ class ClientPlayerMovementAttributeTest {
             }
             throw new AssertionError(method.getName());
         });
-        this.managerField.set(null, proxy(ViaManager.class, (ignored, method, arguments) -> {
+        this.viaManager = new ViaManagerOverride(proxy(ViaManager.class, (ignored, method, arguments) -> {
             if (method.getName().equals("getProtocolManager")) {
                 return protocols;
             }
@@ -82,7 +78,9 @@ class ClientPlayerMovementAttributeTest {
 
     @AfterEach
     void restoreGlobals() throws Exception {
-        this.managerField.set(null, this.previousManager);
+        if (this.viaManager != null) {
+            this.viaManager.close();
+        }
         this.attributesField.set(BedrockProtocol.MAPPINGS, this.previousAttributes);
     }
 

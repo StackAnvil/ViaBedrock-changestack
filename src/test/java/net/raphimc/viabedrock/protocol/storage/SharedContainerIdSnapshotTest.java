@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,7 @@ class SharedContainerIdSnapshotTest {
     void aMenuOpenedWithThePlayerUiIdKeepsItsOwnSnapshotOwner() {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final var user = mock(UserConnection.class);
-        when(user.get(any())).thenAnswer(call -> storage.computeIfAbsent(call.getArgument(0), key -> mock(key)));
+        ConnectionFixtures.mockMissingStorage(user, storage);
         final var inventory = new InventoryTracker(user);
         storage.put(InventoryTracker.class, inventory);
         final byte uiId = (byte) ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue();

@@ -6,7 +6,6 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.google.common.collect.ImmutableBiMap;
-import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.platform.ViaPlatform;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -19,6 +18,8 @@ import com.viaversion.viaversion.exception.CancelException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
+import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
@@ -66,12 +67,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EntityReferenceMetadataTest {
 
-    private final Map<Field, Object> previousMappings = new HashMap<>();
+    private final MappingOverrides mappings = new MappingOverrides();
     private UserConnection user;
     private EntityTracker tracker;
     private final List<MetadataUpdate> sent = new ArrayList<>();
-    private Field managerField;
-    private Object previousManager;
+    private ViaManagerOverride viaManager;
     private final List<PacketType> packetOrder = new ArrayList<>();
     private final List<NativeProjectileOwnerMessage> owners = new ArrayList<>();
     private final List<Spawn> spawns = new ArrayList<>();
@@ -84,9 +84,9 @@ class EntityReferenceMetadataTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        this.replaceMapping("bedrockEntityDataTypes", Map.of());
-        this.replaceMapping("bedrockEntities", ImmutableBiMap.of());
-        this.replaceMapping("javaEntityDataFields", Map.of(
+        this.mappings.set("bedrockEntityDataTypes", Map.of());
+        this.mappings.set("bedrockEntities", ImmutableBiMap.of());
+        this.mappings.set("javaEntityDataFields", Map.of(
                 EntityTypes26_4.GUARDIAN, List.of(EntityDataFields.ATTACK_TARGET),
                 EntityTypes26_4.ELDER_GUARDIAN, List.of(EntityDataFields.ATTACK_TARGET),
                 EntityTypes26_4.WITHER, List.of(EntityDataFields.TARGET_A, EntityDataFields.TARGET_B, EntityDataFields.TARGET_C),
@@ -182,10 +182,7 @@ class EntityReferenceMetadataTest {
                         }
                     };
                 });
-        this.managerField = Via.class.getDeclaredField("manager");
-        this.managerField.setAccessible(true);
-        this.previousManager = this.managerField.get(null);
-        this.managerField.set(null, Proxy.newProxyInstance(ViaManager.class.getClassLoader(), new Class<?>[]{ViaManager.class},
+        this.viaManager = new ViaManagerOverride((ViaManager) Proxy.newProxyInstance(ViaManager.class.getClassLoader(), new Class<?>[]{ViaManager.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getProtocolManager" -> protocols;
                     case "getPlatform" -> Proxy.newProxyInstance(ViaPlatform.class.getClassLoader(), new Class<?>[]{ViaPlatform.class},
@@ -198,12 +195,10 @@ class EntityReferenceMetadataTest {
 
     @AfterEach
     void restoreMappings() throws Exception {
-        if (this.managerField != null) {
-            this.managerField.set(null, this.previousManager);
+        if (this.viaManager != null) {
+            this.viaManager.close();
         }
-        for (final var entry : this.previousMappings.entrySet()) {
-            entry.getKey().set(BedrockProtocol.MAPPINGS, entry.getValue());
-        }
+        this.mappings.close();
     }
 
     @Test
@@ -567,7 +562,7 @@ class EntityReferenceMetadataTest {
     }
 
     private void spawnActor(final long uniqueId, final EntityTypes26_4 type, final EntityData[] data) throws Exception {
-        this.replaceMapping("bedrockToJavaEntities", Map.of(type.identifier(), type));
+        this.mappings.set("bedrockToJavaEntities", Map.of(type.identifier(), type));
         final Field typeId = EntityTypes26_4.class.getDeclaredField("id");
         typeId.setAccessible(true);
         final int previousId = typeId.getInt(type);
@@ -635,13 +630,6 @@ class EntityReferenceMetadataTest {
         } finally {
             buffer.release();
         }
-    }
-
-    private void replaceMapping(final String name, final Object value) throws Exception {
-        final Field field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        this.previousMappings.putIfAbsent(field, field.get(BedrockProtocol.MAPPINGS));
-        field.set(BedrockProtocol.MAPPINGS, value);
     }
 
     private static final class TestProtocol extends BedrockProtocol {

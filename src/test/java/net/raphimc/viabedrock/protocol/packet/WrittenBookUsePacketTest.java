@@ -14,6 +14,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -40,7 +41,7 @@ class WrittenBookUsePacketTest {
     void signedBookUseOpensTheJavaReadingScreenWithoutInventoryMutation(final int slot) throws Exception {
         final UserConnection user = mock(UserConnection.class);
         final Map<Class<?>, Object> stores = new HashMap<>();
-        when(user.get(any())).thenAnswer(call -> stores.get(call.getArgument(0)));
+        ConnectionFixtures.bindStorage(user, stores);
         final InventoryTracker inventory = mock(InventoryTracker.class);
         final InventoryContainer container = mock(InventoryContainer.class);
         final BedrockItem held = new BedrockItem(522);

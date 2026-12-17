@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
@@ -26,9 +27,7 @@ class RecipeOutputConstructionTest {
             new ItemEntry("test:second", 4, false, ItemVersion.Legacy, null)
         });
         final var items = mock(ItemRewriter.class, CALLS_REAL_METHODS);
-        final var field = ItemRewriter.class.getDeclaredField("registry");
-        field.setAccessible(true);
-        field.set(items, registry);
+        ItemFixtures.installRegistry(items, registry);
         final var first = new BedrockItem(registry.definition("test:first"), (short) 0, (byte) 1);
         final var second = new BedrockItem(registry.definition("test:second"), (short) 0, (byte) 1);
         assertEquals(first.identifier(), second.identifier());
@@ -45,9 +44,7 @@ class RecipeOutputConstructionTest {
         final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry("test:block_collision", 4, false, ItemVersion.Legacy, data)});
         final var user = mock(UserConnection.class);
         final var items = mock(ItemRewriter.class, CALLS_REAL_METHODS);
-        final var field = ItemRewriter.class.getDeclaredField("registry");
-        field.setAccessible(true);
-        field.set(items, registry);
+        ItemFixtures.installRegistry(items, registry);
         doReturn(user).when(items).user();
         final var blocks = mock(BlockStateRewriter.class);
         when(user.get(BlockStateRewriter.class)).thenReturn(blocks);

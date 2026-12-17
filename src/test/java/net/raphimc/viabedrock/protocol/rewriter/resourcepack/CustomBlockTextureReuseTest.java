@@ -8,17 +8,16 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,15 +57,10 @@ class CustomBlockTextureReuseTest {
         definition.getCompoundTag("minecraft:material_instances").put("crystal", crystal);
         storage.setCustomBlockVisuals(Map.of(42, CustomBlockModel.compile(storage, "test:crystal", 42, definition),
                 43, CustomBlockModel.compile(storage, "test:alias", 43, components("alias", "blend"))));
-        final Field states = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaBlockStates");
-        states.setAccessible(true);
-        final Object previous = states.get(BedrockProtocol.MAPPINGS);
         final Content converted;
-        try {
-            states.set(BedrockProtocol.MAPPINGS, HashBiMap.create());
+        try (var overrides = new MappingOverrides()) {
+            overrides.set("javaBlockStates", HashBiMap.create());
             converted = ResourcePackRewriter.customBlocksToJava(storage);
-        } finally {
-            states.set(BedrockProtocol.MAPPINGS, previous);
         }
         final JsonObject model = converted.getJson("assets/viabedrock/models/block/custom/slot_42.json");
         final JsonObject textures = model.getAsJsonObject("textures");
@@ -150,12 +144,9 @@ class CustomBlockTextureReuseTest {
             visuals.put(42 + i, CustomBlockModel.compile(storage, "test:block", 42 + i, components(i == 5 ? "copy" : "skin", methods[i])));
         }
         storage.setCustomBlockVisuals(visuals);
-        final Field states = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaBlockStates");
-        states.setAccessible(true);
-        final Object previous = states.get(BedrockProtocol.MAPPINGS);
         final Content converted;
-        try {
-            states.set(BedrockProtocol.MAPPINGS, HashBiMap.create());
+        try (var overrides = new MappingOverrides()) {
+            overrides.set("javaBlockStates", HashBiMap.create());
             storage.getConverterData().put("ce_base_scale", 2.5F);
             converted = ResourcePackRewriter.customBlocksToJava(storage);
             assertEquals(Map.of("ce_base_scale", 2.5F), storage.getConverterData());
@@ -164,8 +155,6 @@ class CustomBlockTextureReuseTest {
                     || path.equals("assets/viabedrock/custom_blocks.json") || path.equals("assets/viabedrock/block_culling.json")
                     || path.startsWith("assets/viabedrock/models/block/custom/") || path.startsWith("assets/viabedrock/textures/block/custom/")
                     || path.startsWith("assets/minecraft/blockstates/")));
-        } finally {
-            states.set(BedrockProtocol.MAPPINGS, previous);
         }
         assertEquals(3, converted.getFilesDeep("assets/viabedrock/textures/block/custom/", ".png").size());
         final List<String> sprites = new ArrayList<>();

@@ -10,6 +10,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.raphimc.viabedrock.PacketFixtures;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
 import net.raphimc.viabedrock.api.model.NativeCookingBundleAction;
 import net.raphimc.viabedrock.api.model.NativeCookingBundleResult;
@@ -84,8 +85,7 @@ class NativeBundleResultPacketTest {
                 request.resetReader();
                 final var reply = spy(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, user));
                 doNothing().when(reply).send(BedrockProtocol.class);
-                try (var factory = mockStatic(PacketWrapper.class)) {
-                    factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(reply);
+                try (var factory = PacketFixtures.customPayload(user, reply)) {
                     MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(request);
                     assertTrue(request.isCancelled());
                     verify(reply).send(BedrockProtocol.class);

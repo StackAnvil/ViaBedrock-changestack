@@ -17,7 +17,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.when;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
@@ -34,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -136,7 +136,7 @@ final class ActorOwnedContainerCloseTest {
         private final ReceivingProtocol inventoryProtocol = new ReceivingProtocol(false);
 
         private Fixture() {
-            when(this.user.get(any())).thenAnswer(call -> this.storage.get(call.getArgument(0)));
+            ConnectionFixtures.bindStorage(this.user, this.storage);
             this.storage.put(InventoryTracker.class, this.inventory);
             this.storage.put(EntityTracker.class, this.entities);
             this.storage.put(InventoryRequestTracker.class, new InventoryRequestTracker(this.user));
