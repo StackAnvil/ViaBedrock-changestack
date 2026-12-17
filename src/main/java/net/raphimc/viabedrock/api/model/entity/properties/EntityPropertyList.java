@@ -25,15 +25,33 @@ import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 
 import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
 
-public record EntityPropertyList(List<EntityProperty> properties) {
+public record EntityPropertyList(List<EntityProperty> properties, boolean separateIndices) {
+
+    public EntityPropertyList(final List<EntityProperty> properties) {
+        this(properties, false);
+    }
+
+    // Callers of the original API supply two independently indexed lists.
+    public EntityPropertyList(final List<EntityProperty> intProperties, final List<EntityProperty.FloatProperty> floatProperties) {
+        this(Stream.concat(intProperties.stream(), floatProperties.stream()).toList(), true);
+    }
 
     public EntityPropertyList {
         properties = List.copyOf(properties);
+    }
+
+    public List<EntityProperty> intProperties() {
+        return this.properties.stream().filter(property -> !(property instanceof EntityProperty.FloatProperty)).toList();
+    }
+
+    public List<EntityProperty.FloatProperty> floatProperties() {
+        return this.properties.stream().filter(EntityProperty.FloatProperty.class::isInstance).map(EntityProperty.FloatProperty.class::cast).toList();
     }
 
     public static Optional<EntityPropertyList> fromTag(final CompoundTag tag) {
@@ -79,10 +97,11 @@ public record EntityPropertyList(List<EntityProperty> properties) {
     }
 
     public List<FloatValue> resolveFloats(final Int2ObjectMap<Float> values) {
+        final List<? extends EntityProperty> definitions = this.separateIndices ? this.floatProperties() : this.properties;
         final List<FloatValue> resolved = new ArrayList<>(values.size());
         for (Int2ObjectMap.Entry<Float> entry : values.int2ObjectEntrySet()) {
             final int index = entry.getIntKey();
-            if (index >= 0 && index < this.properties.size() && this.properties.get(index) instanceof EntityProperty.FloatProperty property) {
+            if (index >= 0 && index < definitions.size() && definitions.get(index) instanceof EntityProperty.FloatProperty property) {
                 resolved.add(new FloatValue(property, entry.getValue()));
             }
         }

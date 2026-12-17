@@ -15,7 +15,13 @@ import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
+import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
+import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.entity.properties.EntityProperty;
+import net.raphimc.viabedrock.api.model.entity.properties.EntityPropertyList;
+import net.raphimc.viabedrock.protocol.model.EntityProperties;
+import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -345,10 +351,37 @@ class EntityMetadataRewriterTest {
     }
 
     @Test
-    void keepsBeeAngerWhenNectarChanges() {
-        assertEquals((byte) 0x0A, EntityMetadataRewriter.beeFlags(Set.of(ActorFlags.ANGRY), true));
-        assertEquals((byte) 0x02, EntityMetadataRewriter.beeFlags(Set.of(ActorFlags.ANGRY), false));
-        assertEquals((byte) 0x08, EntityMetadataRewriter.beeFlags(Set.of(), true));
+    void combinesBeeFlagsOnceAndPreservesNectarAcrossSparseUpdates() throws Exception {
+        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
+        field.setAccessible(true);
+        final Object previous = field.get(BedrockProtocol.MAPPINGS);
+        final List<String> fields = List.of(EntityDataFields.FLAGS, EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT,
+                EntityDataFields.NO_GRAVITY, EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.MOB_FLAGS, EntityDataFields.BABY);
+        final var tracker = new EntityPropertyTracker(null);
+        tracker.addEntity("minecraft:bee", new EntityPropertyList(List.of(new EntityProperty.BooleanProperty("minecraft:has_nectar"))));
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get") && args[0] == EntityPropertyTracker.class ? tracker : null);
+        try {
+            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.BEE, fields));
+            final Entity bee = new Entity(user, 1, 1, "minecraft:bee", 1, null, EntityTypes26_4.BEE);
+            final List<EntityData> translated = new ArrayList<>();
+            final var angry = new EntityData(0, EntityDataTypesBedrock.LONG, 1L << ActorFlags.ANGRY.getValue());
+            bee.entityData().put(ActorDataIds.RESERVED_0, angry);
+            EntityMetadataRewriter.rewrite(user, bee, ActorDataIds.RESERVED_0, angry, translated);
+            final var properties = new Int2IntOpenHashMap();
+            properties.put(0, 1);
+            bee.translateEntityProperties(new EntityProperties(properties, new Int2ObjectOpenHashMap<>()), translated);
+            assertEquals(List.of((byte) 0x0A), translated.stream().filter(data -> data.id() == 0).map(EntityData::value).toList());
+
+            translated.clear();
+            final var calm = new EntityData(0, EntityDataTypesBedrock.LONG, 0L);
+            bee.entityData().put(ActorDataIds.RESERVED_0, calm);
+            EntityMetadataRewriter.rewrite(user, bee, ActorDataIds.RESERVED_0, calm, translated);
+            EntityMetadataRewriter.rewrite(user, bee, ActorDataIds.RESERVED_092, new EntityData(92, EntityDataTypesBedrock.LONG, 0L), translated);
+            assertEquals(List.of((byte) 0x08), translated.stream().filter(data -> data.id() == 0).map(EntityData::value).toList());
+        } finally {
+            field.set(BedrockProtocol.MAPPINGS, previous);
+        }
     }
 
     @Test

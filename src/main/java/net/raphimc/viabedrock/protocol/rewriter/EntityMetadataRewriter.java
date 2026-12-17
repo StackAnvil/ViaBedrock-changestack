@@ -169,8 +169,7 @@ public final class EntityMetadataRewriter {
                 }
 
                 if (entity.javaType().is(EntityTypes26_4.BEE)) {
-                    final byte beeBitMask = beeFlags(bedrockFlags, entity.hasNectar());
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_4.entityDataTypes().byteType, beeBitMask));
+                    rewriteBeeFlags(entity, bedrockFlags, javaEntityData);
                 }
 
                 if (entity.javaType().is(EntityTypes26_4.FOX)) {
@@ -890,10 +889,7 @@ public final class EntityMetadataRewriter {
                     case "minecraft:has_nectar" -> {
                         if (entity.javaType().is(EntityTypes26_4.BEE)) {
                             entity.setHasNectar(value);
-                            final byte bitmask = beeFlags(entity.entityFlags(), value);
-                            final int flagsIndex = entity.getJavaEntityDataIndex(EntityDataFields.FLAGS);
-                            javaEntityData.removeIf(data -> data.id() == flagsIndex);
-                            javaEntityData.add(new EntityData(flagsIndex, VersionedTypes.V26_4.entityDataTypes().byteType, bitmask));
+                            rewriteBeeFlags(entity, entity.entityFlags(), javaEntityData);
                         } else {
                             ViaBedrock.getPlatform().getLogger().warning("Received has_nectar property for non-BEE entity " + entity.type());
                         }
@@ -1287,15 +1283,17 @@ public final class EntityMetadataRewriter {
         return Math.max(0, bedrockToJavaBlockState.applyAsInt(item.blockRuntimeId()));
     }
 
-    static byte beeFlags(final Set<ActorFlags> flags, final boolean hasNectar) {
+    private static void rewriteBeeFlags(final Entity entity, final Set<ActorFlags> flags, final List<EntityData> javaEntityData) {
         byte javaFlags = 0;
         if (flags.contains(ActorFlags.ANGRY)) {
             javaFlags |= 0x02;
         }
-        if (hasNectar) {
+        if (entity.hasNectar()) {
             javaFlags |= 0x08;
         }
-        return javaFlags;
+        final int index = entity.getJavaEntityDataIndex(EntityDataFields.FLAGS);
+        javaEntityData.removeIf(data -> data.id() == index);
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().byteType, javaFlags));
     }
 
     private static boolean skeletonAiming(final Entity entity) {

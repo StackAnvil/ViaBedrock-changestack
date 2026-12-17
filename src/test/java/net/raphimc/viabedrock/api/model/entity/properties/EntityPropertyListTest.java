@@ -20,6 +20,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EntityPropertyListTest {
 
     @Test
+    void resolvesLegacyIntegerAndFloatValuesAtTheSameIndex() {
+        final var nectar = new EntityProperty.BooleanProperty("minecraft:has_nectar");
+        final var scale = new EntityProperty.FloatProperty("minecraft:scale", 0, 1);
+        final var definitions = new EntityPropertyList(List.of(nectar), List.of(scale));
+        final var integers = new Int2IntOpenHashMap();
+        integers.put(0, 1);
+        final var floats = new Int2ObjectOpenHashMap<Float>();
+        floats.put(Integer.valueOf(0), Float.valueOf(0.5F));
+        assertEquals(Map.of("minecraft:has_nectar", true, "minecraft:scale", 0.5F),
+                definitions.resolveValues(new EntityProperties(integers, floats)));
+    }
+
+    @Test
     void resolvesSparseValuesByTheirWireIndices() {
         final EntityPropertyList definitions = new EntityPropertyList(List.of(
                 new EntityProperty.BooleanProperty("minecraft:first"),
@@ -63,6 +76,8 @@ class EntityPropertyListTest {
         root.put("properties", properties);
 
         final EntityPropertyList definitions = EntityPropertyList.fromTag(root).orElseThrow();
+        assertEquals(List.of(definitions.properties().get(0), definitions.properties().get(2)), definitions.intProperties());
+        assertEquals(List.of(definitions.properties().get(1)), definitions.floatProperties());
         assertEquals(3, definitions.properties().size());
         assertInstanceOf(EntityProperty.FloatProperty.class, definitions.properties().get(1));
         assertInstanceOf(EntityProperty.EnumProperty.class, definitions.properties().get(2));
