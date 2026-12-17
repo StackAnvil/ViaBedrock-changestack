@@ -43,12 +43,6 @@ tasks.withType(Test).configureEach {
             objects.fileCollection().from(configurations.mockitoAgent)))
 }
 
-configurations.testImplementation.extendsFrom configurations.compileOnly
-
-testing.suites.test {
-    useJUnitJupiter("6.1.3")
-}
-
 sourceSets {
     tool
 
@@ -167,15 +161,13 @@ dependencies {
     toolImplementation "org.ow2.asm:asm-tree:9.11.1"
     toolImplementation "net.lenni0451.commons:asm:1.9.2"
 
-    testImplementation "com.viaversion:viaversion-common:5.13.2"
-    testImplementation "com.google.guava:guava:33.7.1-jre"
-    testImplementation "io.netty:netty-buffer:4.2.18.Final"
-    testImplementation "io.netty:netty-transport:4.2.18.Final"
     testImplementation "org.junit.jupiter:junit-jupiter:6.1.3"
     testImplementation sourceSets.tool.output
     testImplementation "org.mockito:mockito-core:5.24.0"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:6.1.3"
 }
+
+configurations.testImplementation.extendsFrom configurations.compileOnly
 
 test {
     useJUnitPlatform()
@@ -223,12 +215,6 @@ registerToolTask("sortJson", "net.raphimc.viabedrock.tool.JsonSorter",
     "Sorts data asset json files in place. Options: --file (required), --deep")
 registerToolTask("convertResourcePack", "net.raphimc.viabedrock.test.ResourcePackConverterTest",
     "Converts a bedrock .mcpack to a java resource pack. Options: --input (required), --output")
-
-configurations.testImplementation.extendsFrom configurations.compileOnly
-
-testing.suites.test {
-    useJUnitJupiter("6.1.3")
-}
 
 class MockitoAgentArgumentProvider implements org.gradle.process.CommandLineArgumentProvider {
     @Classpath

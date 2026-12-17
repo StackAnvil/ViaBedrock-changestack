@@ -14,6 +14,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
+import java.util.List;
 import java.util.Map;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
@@ -38,7 +39,7 @@ final class NativeContainerOffhandGuardTest {
         final var state = mock(NativeContainerUiState.class);
         final var requests = new InventoryRequestTracker(user);
         final var channels = new ChannelStorage();
-        channels.addChannels(java.util.List.of(NativeContainerMessage.CURRENT_CHANNEL, NativeContainerStatus.CHANNEL));
+        channels.addChannels(List.of(NativeContainerMessage.CURRENT_CHANNEL, NativeContainerStatus.CHANNEL));
         final Map<Class<?>, Object> stores = Map.of(GameSessionStorage.class, game, NativeContainerUiState.class, state,
                 InventoryRequestTracker.class, requests, ChannelStorage.class, channels);
         when(user.get(any())).thenAnswer(call -> stores.get(call.getArgument(0)));

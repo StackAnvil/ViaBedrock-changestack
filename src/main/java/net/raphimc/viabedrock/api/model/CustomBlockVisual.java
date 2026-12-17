@@ -7,13 +7,14 @@ package net.raphimc.viabedrock.api.model;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** Immutable render and shape information for one reserved Java block state. */
 public record CustomBlockVisual(String bedrockState, int javaState, String terrainTexture, String modelJson, String renderMethod,
                                 List<Box> collisionBoxes, List<Box> selectionBoxes, boolean occluding, int lightEmission, int lightDampening, Map<String, String> textures, Map<String, String> textureRenderMethods, CustomBlockOffset randomOffset) {
 
     public CustomBlockVisual {
-        java.util.Objects.requireNonNull(randomOffset, "randomOffset");
+        Objects.requireNonNull(randomOffset, "randomOffset");
         collisionBoxes = List.copyOf(collisionBoxes);
         selectionBoxes = List.copyOf(selectionBoxes);
         textures = Map.copyOf(textures);

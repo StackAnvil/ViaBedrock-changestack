@@ -10,11 +10,13 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.redlance.mocha.parser.ParseException;
 import org.redlance.mocha.parser.ast.CallExpression;
 import com.google.gson.JsonParser;
+import org.redlance.mocha.runtime.MolangInterpreter;
 import org.redlance.mocha.runtime.Scope;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.Function;
 import org.redlance.mocha.runtime.value.Value;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.List;
 import java.io.IOException;
@@ -217,7 +219,7 @@ class MoLangEngineTest {
             final var row = element.getAsJsonObject();
             final var expressions = row.getAsJsonObject("input").getAsJsonObject("direction").getAsJsonArray("custom_direction");
             for (final var sample : row.getAsJsonArray("samples")) {
-                final Scope nativeScope = org.redlance.mocha.runtime.MolangInterpreter.standard().scope();
+                final Scope nativeScope = MolangInterpreter.standard().scope();
                 final var variables = new MutableObjectBinding();
                 nativeScope.set("variable", variables);
                 nativeScope.set("v", variables);
@@ -446,7 +448,7 @@ class MoLangEngineTest {
     @Test
     void sharesTheHostBudgetAcrossLoopsAndPreservesCompletedMutations() throws Exception {
         final Scope scope = scope();
-        assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () -> {
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
             assertEquals(0F, MoLangEngine.eval(scope, "v.n=0;loop(10000,{v.n=v.n+1;});loop(10000,{v.n=v.n+1;});return v.n;").getAsNumber());
             assertEquals(16384F, MoLangEngine.eval(scope, "v.n").getAsNumber());
             assertEquals(0F, MoLangEngine.eval(scope, "loop(1000000,{continue;});return 3;").getAsNumber());

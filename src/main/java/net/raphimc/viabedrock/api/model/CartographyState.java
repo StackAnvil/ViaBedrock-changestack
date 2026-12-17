@@ -9,6 +9,7 @@ import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.StringType;
 import io.netty.buffer.ByteBuf;
+import java.util.Set;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 /** Versioned presentation state. Recipes and inventory requests remain authoritative in core. */
@@ -42,7 +43,7 @@ public record CartographyState(int windowId, int editAcknowledgements, String op
 
     public CartographyState {
         if (windowId < Byte.MIN_VALUE || windowId > 255 || editAcknowledgements < 0 || name.length() > 512
-                || !java.util.Set.of("empty", "create", "create_locator", "rename", "clone", "extend", "lock", "locator").contains(operation)) {
+                || !Set.of("empty", "create", "create_locator", "rename", "clone", "extend", "lock", "locator").contains(operation)) {
             throw new IllegalArgumentException("Invalid cartography state");
         }
     }

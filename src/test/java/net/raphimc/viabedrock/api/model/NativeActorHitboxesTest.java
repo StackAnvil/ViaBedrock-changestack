@@ -15,6 +15,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -87,7 +88,7 @@ class NativeActorHitboxesTest {
         final CompoundTag bad = box(0F, 0F, 0F, 1F, 1F, Float.NaN);
         assertEquals(List.of(), NativeActorHitboxes.read(metadata(root(bad))));
         final CompoundTag[] tooMany = new CompoundTag[NativeActorHitboxes.MAX_BOXES + 1];
-        java.util.Arrays.fill(tooMany, box(0F, 0F, 0F, 1F, 1F, 1F));
+        Arrays.fill(tooMany, box(0F, 0F, 0F, 1F, 1F, 1F));
         assertEquals(List.of(), NativeActorHitboxes.read(metadata(root(tooMany))));
     }
 

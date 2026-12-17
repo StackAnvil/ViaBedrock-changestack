@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import java.util.List;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
@@ -40,8 +41,8 @@ class MovementCollisionQueryTest {
     void leavesContainedQueriesAloneAndFetchesDisjointRegionsOnce() {
         final var query = new CollisionContact.Box(-1F, -1F, -1F, 1F, 1F, 1F);
         assertTrue(MovementCollisionQuery.missing(query, query).isEmpty());
-        assertEquals(java.util.List.of(query), MovementCollisionQuery.missing(query, null));
-        assertEquals(java.util.List.of(query), MovementCollisionQuery.missing(query,
+        assertEquals(List.of(query), MovementCollisionQuery.missing(query, null));
+        assertEquals(List.of(query), MovementCollisionQuery.missing(query,
                 new CollisionContact.Box(1F, -1F, -1F, 3F, 1F, 1F)));
         final var half = new CollisionContact.Box(0F, 0F, 0F, 0.5F, 1F, 1F);
         final var whole = new CollisionContact.Box(0F, 0F, 0F, 1F, 1F, 1F);

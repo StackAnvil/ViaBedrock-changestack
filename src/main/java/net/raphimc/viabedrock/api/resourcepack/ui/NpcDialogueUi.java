@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 /** Server conversation bindings for the native NPC screen, independent of its authored layout. */
 public final class NpcDialogueUi {
@@ -172,7 +173,7 @@ public final class NpcDialogueUi {
                 }
             }
             this.skins =
-                    java.util.stream.IntStream.range(0, skinList.size())
+                    IntStream.range(0, skinList.size())
                             .mapToObj(
                                     index ->
                                             Map.<String, JsonElement>of(

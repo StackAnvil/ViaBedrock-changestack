@@ -22,9 +22,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.IdentityHashMap;
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.LinkedHashMap;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import org.cube.converter.util.element.Direction;
 import org.cube.converter.model.element.Parent;
@@ -96,7 +98,7 @@ public final class CustomBlockModel {
         boolean ao = false;
         String renderMethod = "opaque";
         for (Direction direction : Direction.values()) {
-            final String face = direction.name().toLowerCase(java.util.Locale.ROOT);
+            final String face = direction.name().toLowerCase(Locale.ROOT);
             String key = materials.containsKey(face) ? face : materials.containsKey("side") && direction != Direction.UP && direction != Direction.DOWN ? "side" : "*";
             if (mappings != null && mappings.get(face) instanceof StringTag mapped) {
                 key = mapped.getValue();
@@ -148,7 +150,7 @@ public final class CustomBlockModel {
             }
         }
         for (final Direction direction : Direction.values()) {
-            textureIds.put(direction, sprites.get(direction.name().toLowerCase(java.util.Locale.ROOT)));
+            textureIds.put(direction, sprites.get(direction.name().toLowerCase(Locale.ROOT)));
         }
         final boolean legacyFullCube = geometry.equals("minecraft:geometry.full_block_v1") || geometry.equals("geometry.full_block_v1");
         final boolean fullCube = legacyFullCube || geometry.equals("minecraft:geometry.full_block") || geometry.equals("geometry.full_block");
@@ -166,7 +168,7 @@ public final class CustomBlockModel {
             model = geometries.computeIfAbsent(bedrockModel, original -> geometry(original, textureIds)).deepCopy();
             final JsonObject bindings = model.getAsJsonObject("textures");
             for (final String key : List.copyOf(bindings.keySet())) {
-                bindings.addProperty(key, textureIds.get(Direction.valueOf(key.toUpperCase(java.util.Locale.ROOT))));
+                bindings.addProperty(key, textureIds.get(Direction.valueOf(key.toUpperCase(Locale.ROOT))));
             }
         }
         final JsonObject modelTextures = model.getAsJsonObject("textures");
@@ -186,7 +188,7 @@ public final class CustomBlockModel {
         }
         for (String key : List.copyOf(modelTextures.keySet())) {
             final String sprite = modelTextures.get(key).getAsString();
-            if (pixelMethod(methods.get(key.toLowerCase(java.util.Locale.ROOT))).equals("blend")) {
+            if (pixelMethod(methods.get(key.toLowerCase(Locale.ROOT))).equals("blend")) {
                 final JsonObject reference = new JsonObject();
                 reference.addProperty("sprite", sprite);
                 reference.addProperty("force_translucent", true);
@@ -259,7 +261,7 @@ public final class CustomBlockModel {
         final double[] to = point(element.getAsJsonArray("to"));
         final JsonObject faces = element.getAsJsonObject("faces");
         for (String name : List.copyOf(faces.keySet())) {
-            final Direction direction = Direction.valueOf(name.toUpperCase(java.util.Locale.ROOT));
+            final Direction direction = Direction.valueOf(name.toUpperCase(Locale.ROOT));
             final int axis = axis(direction);
             if (from[axis] != to[axis] || !doubleSided(methods.get(materialSlot(faces.get(name))))) {
                 continue;
@@ -282,7 +284,7 @@ public final class CustomBlockModel {
         final double[] to = point(element.getAsJsonArray("to"));
         final List<JsonObject> result = new ArrayList<>();
         for (Map.Entry<String, JsonElement> face : element.getAsJsonObject("faces").entrySet()) {
-            final Direction direction = Direction.valueOf(face.getKey().toUpperCase(java.util.Locale.ROOT));
+            final Direction direction = Direction.valueOf(face.getKey().toUpperCase(Locale.ROOT));
             final int axis = axis(direction);
             if (from[axis] == to[axis] || !doubleSided(methods.get(materialSlot(face.getValue())))) {
                 continue;
@@ -385,7 +387,7 @@ public final class CustomBlockModel {
     }
 
     private static String materialSlot(final JsonElement face) {
-        return face.getAsJsonObject().get("texture").getAsString().substring(1).toLowerCase(java.util.Locale.ROOT);
+        return face.getAsJsonObject().get("texture").getAsString().substring(1).toLowerCase(Locale.ROOT);
     }
 
     private static void applyFaceMaterials(final JsonObject model, final Map<String, CustomBlockLighting> faceLighting, final Map<String, String> methods) {
@@ -460,7 +462,7 @@ public final class CustomBlockModel {
             final JsonArray children = groups.get(groupIndex++).getAsJsonObject().getAsJsonArray("children");
             int emitted = 0;
             for (var entry : parent.getCubes().entrySet()) {
-                if (entry.getValue().getUvMap().getUvMap().values().stream().noneMatch(java.util.Objects::nonNull)) {
+                if (entry.getValue().getUvMap().getUvMap().values().stream().noneMatch(Objects::nonNull)) {
                     continue;
                 }
                 final JsonObject element = elements.get(children.get(emitted++).getAsInt()).getAsJsonObject();
@@ -495,7 +497,7 @@ public final class CustomBlockModel {
         final JsonObject model = new JsonObject();
         final JsonObject textures = new JsonObject();
         for (Map.Entry<Direction, String> entry : textureIds.entrySet()) {
-            textures.addProperty(entry.getKey().name().toLowerCase(java.util.Locale.ROOT), entry.getValue());
+            textures.addProperty(entry.getKey().name().toLowerCase(Locale.ROOT), entry.getValue());
         }
         model.add("textures", textures);
         final JsonObject element = new JsonObject();

@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
@@ -68,7 +69,7 @@ class CameraInstructionTest {
                 final var instruction = CameraInstruction.TYPE.read(buffer);
                 assertFalse(buffer.isReadable());
                 CameraInstruction.TYPE.write(output, instruction);
-                assertEquals(hex, HexFormat.of().formatHex(com.viaversion.viaversion.api.type.Types.REMAINING_BYTES.read(output)));
+                assertEquals(hex, HexFormat.of().formatHex(Types.REMAINING_BYTES.read(output)));
                 count++;
             } finally {
                 buffer.release();

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -462,7 +463,7 @@ final class VanillaBlockVisualResourceRewriterTest {
 
     private static ResourcePack beds(final int count) {
         final var content = new InMemoryContent();
-        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + java.util.UUID.randomUUID()
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID()
                 + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
         final var atlas = new JsonObject();
         final var textures = new JsonArray();
@@ -492,7 +493,7 @@ final class VanillaBlockVisualResourceRewriterTest {
 
     private static ResourcePack pack(final int color) {
         final var content = new InMemoryContent();
-        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + java.util.UUID.randomUUID() + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
         final var image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(7, 6, color);
         content.putPngImage("textures/blocks/redstone_torch_on.png", image);

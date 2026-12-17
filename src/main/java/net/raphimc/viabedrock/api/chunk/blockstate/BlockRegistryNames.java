@@ -46,7 +46,7 @@ public final class BlockRegistryNames {
                 namespaces.add(identifier.substring(0, separator));
             }
         }
-        this.namespaces = java.util.Collections.unmodifiableSet(namespaces);
+        this.namespaces = Collections.unmodifiableSet(namespaces);
     }
 
     /** Legacy group names use their exact qualified spelling before individual Block lookup. */

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -104,7 +105,7 @@ class ResourcePackPreparationTest {
                 assertTrue(loop.inEventLoop());
                 failed.complete(error);
             }, failed::complete)).get(5, TimeUnit.SECONDS);
-            assertInstanceOf(java.util.concurrent.RejectedExecutionException.class, failed.get(5, TimeUnit.SECONDS));
+            assertInstanceOf(RejectedExecutionException.class, failed.get(5, TimeUnit.SECONDS));
         } finally {
             loop.shutdownGracefully(0, 5, TimeUnit.SECONDS).sync();
         }

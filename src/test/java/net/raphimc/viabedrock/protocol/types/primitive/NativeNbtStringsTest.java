@@ -16,6 +16,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -112,7 +113,7 @@ class NativeNbtStringsTest {
                 final var value = (CompoundTag) BedrockTypes.TAG_LE.read(input);
                 assertFalse(input.isReadable());
                 BedrockTypes.TAG_LE.write(encoded, value.copy());
-                assertArrayEquals(java.util.Arrays.copyOfRange(packet, 3, packet.length - 8), bytes(encoded));
+                assertArrayEquals(Arrays.copyOfRange(packet, 3, packet.length - 8), bytes(encoded));
                 assertEquals(4, value.size());
                 count++;
             } finally {

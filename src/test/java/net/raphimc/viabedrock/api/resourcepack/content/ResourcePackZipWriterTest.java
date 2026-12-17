@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipEntry;
@@ -66,7 +67,7 @@ class ResourcePackZipWriterTest {
         Files.write(archive, four.toByteArray());
         try (ZipFile zip = new ZipFile(archive.toFile())) {
             final var actual = zip.stream().toList();
-            assertEquals(entries.stream().map(ResourcePackZipWriter.Entry::path).toList(), actual.stream().map(java.util.zip.ZipEntry::getName).toList());
+            assertEquals(entries.stream().map(ResourcePackZipWriter.Entry::path).toList(), actual.stream().map(ZipEntry::getName).toList());
             for (int i = 0; i < entries.size(); i++) {
                 assertEquals(0L, actual.get(i).getTime());
                 try (var input = zip.getInputStream(actual.get(i))) {
@@ -114,7 +115,7 @@ class ResourcePackZipWriterTest {
         // A single entry forces the ordinary writer regardless of processor count or payload size.
         ResourcePackZipWriter.write(List.of(mixed.get(0)), sequential);
         ResourcePackZipWriter.writeParallel(mixed, parallel, this.directory, 4);
-        for (final var result : List.of(java.util.Map.entry(sequential.toByteArray(), 1), java.util.Map.entry(parallel.toByteArray(), mixed.size()))) {
+        for (final var result : List.of(Map.entry(sequential.toByteArray(), 1), Map.entry(parallel.toByteArray(), mixed.size()))) {
             try (var zip = new ZipInputStream(new ByteArrayInputStream(result.getKey()))) {
                 for (int index = 0; index < result.getValue(); index++) {
                     final var entry = zip.getNextEntry();

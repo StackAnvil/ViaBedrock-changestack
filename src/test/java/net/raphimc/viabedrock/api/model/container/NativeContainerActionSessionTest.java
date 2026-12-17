@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import java.util.Arrays;
 import java.util.function.Consumer;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 
@@ -18,10 +19,13 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 final class NativeContainerActionSessionTest {
 
-    @org.junit.jupiter.api.Test
+    @Test
     void rejectsStaleActionsAndRestoresPredictionWhenTransportFails() {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user =
@@ -37,8 +41,8 @@ final class NativeContainerActionSessionTest {
         final var requests = new InventoryRequestTracker(user);
         // Only this stored Java StartGame boolean is needed; native/world initialization is not
         // claimed.
-        final var game = org.mockito.Mockito.mock(GameSessionStorage.class);
-        org.mockito.Mockito.when(game.isInventoryServerAuthoritative()).thenReturn(true);
+        final var game = Mockito.mock(GameSessionStorage.class);
+        Mockito.when(game.isInventoryServerAuthoritative()).thenReturn(true);
         storage.put(InventoryTracker.class, inventory);
         storage.put(InventoryRequestTracker.class, requests);
         storage.put(GameSessionStorage.class, game);
@@ -65,10 +69,10 @@ final class NativeContainerActionSessionTest {
         check(!session.autoPlaceOne(user, 7, 8, 0, 9, item -> 64, NativeContainerActionSessionTest::matches, sender));
         check(!session.autoPlaceOne(user, 6, 9, 0, 9, item -> 64, NativeContainerActionSessionTest::matches, sender));
         check(!session.autoPlaceOne(user, 6, 8, 0, 26, item -> 64, NativeContainerActionSessionTest::matches, sender));
-        org.mockito.Mockito.when(game.isInventoryServerAuthoritative()).thenReturn(false);
+        Mockito.when(game.isInventoryServerAuthoritative()).thenReturn(false);
         check(!session.autoPlaceOne(user, 6, 8, 0, 9, item -> 64, NativeContainerActionSessionTest::matches, sender));
-        org.mockito.Mockito.when(game.isInventoryServerAuthoritative()).thenReturn(true);
-        for (final Integer networkId : java.util.Arrays.asList(null, 0, -3)) {
+        Mockito.when(game.isInventoryServerAuthoritative()).thenReturn(true);
+        for (final Integer networkId : Arrays.asList(null, 0, -3)) {
             final var unresolved = item(4, 1008);
             unresolved.setNetId(networkId);
             requests.setPredictingClick(true);
@@ -126,7 +130,7 @@ final class NativeContainerActionSessionTest {
     }
 
     private static void check(final boolean value) {
-        org.junit.jupiter.api.Assertions.assertTrue(value);
+        Assertions.assertTrue(value);
     }
 
 }

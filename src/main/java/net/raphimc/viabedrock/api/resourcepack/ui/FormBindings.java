@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 
 /** Original form response ordinals and custom input values supplied to a shared UI session. */
@@ -140,7 +141,7 @@ final class FormBindings implements UiBindings {
         if (!name.equals(this.defaultCollection())) {
             throw new IllegalArgumentException("Unsupported form collection " + name);
         }
-        return new Collection(java.util.stream.IntStream.range(0, this.elements.size())
+        return new Collection(IntStream.range(0, this.elements.size())
             .mapToObj(index -> this.engine(new Scope(name, index, parent))).toList(), Map.of());
     }
 

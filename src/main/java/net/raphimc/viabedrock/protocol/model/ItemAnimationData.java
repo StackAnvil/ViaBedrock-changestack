@@ -14,6 +14,7 @@ import com.viaversion.nbt.tag.StringTag;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 
 /** Immutable native item context needed by client animation queries. */
 public record ItemAnimationData(Integer useDurationTicks, List<String> tags, Integer swingDurationTicks,
@@ -56,7 +57,7 @@ public record ItemAnimationData(Integer useDurationTicks, List<String> tags, Int
         if (!(components.get("minecraft:wearable") instanceof CompoundTag wearable) || !(wearable.get("slot") instanceof StringTag slot)) {
             return false;
         }
-        return switch (slot.getValue().toLowerCase(java.util.Locale.ROOT)) {
+        return switch (slot.getValue().toLowerCase(Locale.ROOT)) {
             case "slot.armor.head", "slot.armor.chest", "slot.armor.legs", "slot.armor.feet", "slot.armor.body" -> true;
             default -> false;
         };

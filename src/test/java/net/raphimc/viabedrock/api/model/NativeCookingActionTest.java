@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.api.model;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.Unpooled;
 import java.util.List;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -67,7 +68,7 @@ final class NativeCookingActionTest {
         final var wire = Unpooled.buffer();
         try {
             Types.VAR_INT.writePrimitive(wire, 3);
-            Types.VAR_INT.writePrimitive(wire, net.raphimc.viabedrock.protocol.data.ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
+            Types.VAR_INT.writePrimitive(wire, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             Types.VAR_INT.writePrimitive(wire, 0);
             for (final long field : new long[]{1, 1, 0, 0, 0}) {
                 Types.VAR_LONG.writePrimitive(wire, field);
@@ -92,7 +93,7 @@ final class NativeCookingActionTest {
             final var wire = Unpooled.buffer();
             try {
                 Types.VAR_INT.writePrimitive(wire, 5);
-                Types.VAR_INT.writePrimitive(wire, net.raphimc.viabedrock.protocol.data.ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
+                Types.VAR_INT.writePrimitive(wire, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
                 Types.VAR_INT.writePrimitive(wire, (int) identity[0]);
                 for (int field = 1; field < 6; field++) {
                     Types.VAR_LONG.writePrimitive(wire, identity[field]);

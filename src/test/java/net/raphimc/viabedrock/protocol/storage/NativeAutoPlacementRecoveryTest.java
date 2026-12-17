@@ -20,10 +20,12 @@ import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 final class NativeAutoPlacementRecoveryTest {
 
-    @org.junit.jupiter.api.Test
+    @Test
     void usesExistingResponseRecoveryWithoutChangingTheHeldCursor() {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user =
@@ -120,7 +122,7 @@ final class NativeAutoPlacementRecoveryTest {
     }
 
     private static void check(final boolean value) {
-        org.junit.jupiter.api.Assertions.assertTrue(value);
+        Assertions.assertTrue(value);
     }
 
 }

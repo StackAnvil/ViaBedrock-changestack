@@ -35,6 +35,7 @@ import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -421,9 +422,9 @@ class ChunkTrackerTest {
     void customCarrierLightingIsIsolatedFromVanillaAndOtherSessions() {
         final byte[] vanillaEmission = {0, 0, 0, 0};
         final byte[] vanillaOpacity = {0, 15, 15, 15};
-        final CustomBlockVisual lamp = new CustomBlockVisual("test:lamp", 1, "test_texture", "{}", "alpha_test", List.of(), List.of(), false, 12, 0, java.util.Map.of(), java.util.Map.of(), CustomBlockOffset.NONE);
-        final CustomBlockVisual clipped = new CustomBlockVisual("test:invalid", 2, "test_texture", "{}", "opaque", List.of(), List.of(), true, 30, -1, java.util.Map.of(), java.util.Map.of(), CustomBlockOffset.NONE);
-        final CustomBlockVisual outside = new CustomBlockVisual("test:outside", 99, "test_texture", "{}", "opaque", List.of(), List.of(), true, 15, 15, java.util.Map.of(), java.util.Map.of(), CustomBlockOffset.NONE);
+        final CustomBlockVisual lamp = new CustomBlockVisual("test:lamp", 1, "test_texture", "{}", "alpha_test", List.of(), List.of(), false, 12, 0, Map.of(), Map.of(), CustomBlockOffset.NONE);
+        final CustomBlockVisual clipped = new CustomBlockVisual("test:invalid", 2, "test_texture", "{}", "opaque", List.of(), List.of(), true, 30, -1, Map.of(), Map.of(), CustomBlockOffset.NONE);
+        final CustomBlockVisual outside = new CustomBlockVisual("test:outside", 99, "test_texture", "{}", "opaque", List.of(), List.of(), true, 15, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
         final List<CustomBlockVisual> visuals = List.of(lamp, clipped, outside);
 
         final byte[] emission = ChunkTracker.customLightValues(vanillaEmission, visuals, CustomBlockVisual::lightEmission);
@@ -452,7 +453,7 @@ class ChunkTrackerTest {
         final var down = BlockState.fromString("minecraft:red_shulker_box[facing=down]");
         final var west = down.withProperty("facing", "west");
         try {
-            mappings.set(BedrockProtocol.MAPPINGS, HashBiMap.create(java.util.Map.of(down, 10, west, 11)));
+            mappings.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of(down, 10, west, 11)));
             final var chunks = mock(ChunkTracker.class);
             final var position = new BlockPosition(2, 64, 3);
             final var section = new BedrockChunkSectionImpl();

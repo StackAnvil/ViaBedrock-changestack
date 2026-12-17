@@ -12,6 +12,8 @@ import io.netty.handler.ssl.util.SelfSignedCertificate;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLHandshakeException;
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import org.junit.jupiter.api.Test;
@@ -153,7 +155,7 @@ class BedrockHttpSignalingTest {
     void joinInfoFallsBackToPlaintextOnlyWhenTheTlsHandshakeIsRejected() throws Exception {
         final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         try (PlaintextEndpoint endpoint = new PlaintextEndpoint(server.getAddress())) {
-            final byte[] info = "{\"name\":\"Local world\",\"protocol\":2225}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            final byte[] info = "{\"name\":\"Local world\",\"protocol\":2225}".getBytes(StandardCharsets.UTF_8);
             server.createContext("/v1/join", exchange -> {
                 exchange.sendResponseHeaders(200, info.length);
                 exchange.getResponseBody().write(info);
@@ -201,7 +203,7 @@ class BedrockHttpSignalingTest {
     }
 
     private static final class PlaintextEndpoint implements AutoCloseable {
-        private final ServerSocket listener = new ServerSocket(0, 8, java.net.InetAddress.getLoopbackAddress());
+        private final ServerSocket listener = new ServerSocket(0, 8, InetAddress.getLoopbackAddress());
         private final Set<Socket> sockets = ConcurrentHashMap.newKeySet();
 
         private PlaintextEndpoint(final InetSocketAddress upstream) throws IOException {

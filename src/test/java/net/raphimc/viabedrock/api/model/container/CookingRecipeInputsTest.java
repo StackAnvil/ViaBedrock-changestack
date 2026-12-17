@@ -17,6 +17,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.ItemCookingProperties;
+import net.raphimc.viabedrock.protocol.model.NativeItemDefinitions;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -224,7 +225,7 @@ class CookingRecipeInputsTest {
         final var items = mock(ItemRewriter.class, CALLS_REAL_METHODS);
         final var blocks = mock(BlockStateRewriter.class);
         final var context = spy(registry);
-        doAnswer(call -> properties.getOrDefault(((net.raphimc.viabedrock.protocol.model.NativeItemDefinitions.Definition<?>)
+        doAnswer(call -> properties.getOrDefault(((NativeItemDefinitions.Definition<?>)
                 call.getArgument(0)).identifier(), ItemCookingProperties.NONE).blockIdentifier()).when(context).associatedBlock(any());
         for (final var fieldValue : Map.of("registry", context, "items", registry.ids()).entrySet()) {
             final var field = ItemRewriter.class.getDeclaredField(fieldValue.getKey());

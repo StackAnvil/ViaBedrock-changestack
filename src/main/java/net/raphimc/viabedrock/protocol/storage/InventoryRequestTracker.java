@@ -58,6 +58,7 @@ import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
@@ -967,7 +968,7 @@ public class InventoryRequestTracker extends StoredObject {
     static BedrockItem correctedMineBlockItem(final BedrockItem current,
                                               final int expectedNetId,
                                               final ItemStackResponseSlotInfo slotInfo) {
-        if (current.isEmpty() || !java.util.Objects.equals(current.netId(), expectedNetId)) {
+        if (current.isEmpty() || !Objects.equals(current.netId(), expectedNetId)) {
             return null;
         }
         if (slotInfo.amount() == 0) {

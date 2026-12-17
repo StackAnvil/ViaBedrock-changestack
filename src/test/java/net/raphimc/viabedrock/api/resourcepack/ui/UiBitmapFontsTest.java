@@ -12,6 +12,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -154,10 +155,10 @@ final class UiBitmapFontsTest {
             assertEquals(8, providers(fonts.resources()).get(0).getAsJsonObject().get("height").getAsInt());
         }
         final byte[] oversized = atlas(1, 0xFFFFFFFF);
-        java.nio.ByteBuffer.wrap(oversized).putInt(16, 50000);
+        ByteBuffer.wrap(oversized).putInt(16, 50000);
         final var checksum = new CRC32();
         checksum.update(oversized, 12, 17);
-        java.nio.ByteBuffer.wrap(oversized).putInt(29, (int) checksum.getValue());
+        ByteBuffer.wrap(oversized).putInt(29, (int) checksum.getValue());
         for (final byte[] unusable : new byte[][] {new byte[] {1, 2, 3}, oversized}) {
             final UiBitmapFonts rejected = new UiBitmapFonts();
             rejected.load(Map.of("font/default8.png", unusable));

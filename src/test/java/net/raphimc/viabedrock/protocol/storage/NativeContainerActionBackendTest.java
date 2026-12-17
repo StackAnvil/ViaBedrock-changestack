@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.Map;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
+import net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTestPrograms;
@@ -45,7 +46,7 @@ final class NativeContainerActionBackendTest {
         stores.put(ResourcePackStorage.class, resources);
         final var title = new ContainerUi.Title("Actual", false);
         final var message = state.prepareActions(1, 6, ContainerUi.Kind.CHEST_3_ROWS, title, ui,
-                value -> net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(user, value));
+                value -> NativeContainerActionBackend.create(user, value));
         assertNotNull(message);
         final var activate = new NativeContainerAction(6, message.sequence(), 0, NativeContainerAction.Mode.ACTIVATE, -1);
         assertFalse(state.handleAction(activate));
@@ -59,10 +60,10 @@ final class NativeContainerActionBackendTest {
         assertFalse(state.handleAction(activate));
         assertFalse(state.blocksVanillaClicks());
         assertNull(state.prepareActions(1, 6, ContainerUi.Kind.CHEST_3_ROWS, title, ui,
-                value -> net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(user, value)));
+                value -> NativeContainerActionBackend.create(user, value)));
         when(game.isInventoryServerAuthoritative()).thenReturn(true);
         final var reopened = state.prepareActions(1, 6, ContainerUi.Kind.CHEST_3_ROWS, title, ui,
-                value -> net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(user, value));
+                value -> NativeContainerActionBackend.create(user, value));
         assertNotNull(reopened);
         assertFalse(state.handleAction(activate));
         assertTrue(state.handleAction(new NativeContainerAction(6, reopened.sequence(), 0, NativeContainerAction.Mode.ACTIVATE, -1)));

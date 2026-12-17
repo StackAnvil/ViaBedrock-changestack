@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.provider;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -27,6 +28,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -47,7 +49,7 @@ final class BundledImagePacksTest {
         files.put("library/vanilla_1.16.100/textures/items/Test.png", image(0xFF0000FF));
         final var layers = BundledImagePacks.read(new ByteArrayInputStream(bundle(files, List.of("vanilla", "vanilla_1.16", "vanilla_1.16.100"), _ -> { })), "1.26.51", _ -> null);
         final var nativeOnly = new ResourcePackStorage(List.of(), layers);
-        assertEquals(0xFF0000FF, nativeOnly.getPackStackTopToBottom().stream().map(pack -> pack.content().getShortnameImage("textures/items/Test")).filter(java.util.Objects::nonNull).findFirst().orElseThrow().getImage().getRGB(0, 0));
+        assertEquals(0xFF0000FF, nativeOnly.getPackStackTopToBottom().stream().map(pack -> pack.content().getShortnameImage("textures/items/Test")).filter(Objects::nonNull).findFirst().orElseThrow().getImage().getRGB(0, 0));
         final var server = new InMemoryContent();
         server.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":\"1.0.0\",\"name\":\"test\"}}");
         server.put("textures/items/Server.png", image(0xFFFFFF00));
@@ -123,7 +125,7 @@ final class BundledImagePacksTest {
     @Test
     void suppliesRealBundledItemImagesThroughTheDefaultProvider() throws Exception {
         assumeTrue(BundledImagePacks.class.getResource("/assets/viabedrock/builtin_images.zip.xz") != null);
-        final var layers = new BuiltinResourcePackProvider().load(null, net.raphimc.viabedrock.api.resourcepack.BaseGameVersion.CURRENT);
+        final var layers = new BuiltinResourcePackProvider().load(null, BaseGameVersion.CURRENT);
         final var server = new InMemoryContent();
         server.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":\"1.0.0\",\"name\":\"fixture\"}}");
         server.put("textures/probe.png", image(0xFFFF0000));

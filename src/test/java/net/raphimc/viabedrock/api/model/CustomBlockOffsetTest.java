@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.api.model;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.FloatTag;
 import com.viaversion.nbt.tag.IntTag;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -61,7 +62,7 @@ class CustomBlockOffsetTest {
         final var offset = new CustomBlockOffset(new CustomBlockOffset.Axis(-0.125F, -0.125F, 0),
                 new CustomBlockOffset.Axis(0.125F, 0.125F, 0), new CustomBlockOffset.Axis(0.25F, 0.25F, 0));
         final var box = new CustomBlockVisual.Box(0.25, 0, 0.25, 0.75, 0.5, 0.75);
-        final var properties = new CustomBlockProperties("test:block", 1, java.util.List.of(box), java.util.List.of(box), false, 0, 15, offset);
+        final var properties = new CustomBlockProperties("test:block", 1, List.of(box), List.of(box), false, 0, 15, offset);
         assertEquals(new CustomBlockVisual.Box(-0.75, 64, 0.25, -0.25, 64.5, 0.75), properties.collisionBoxesAt(0, 64, 0).getFirst());
         assertEquals(new CustomBlockVisual.Box(0.125, 64.125, 0.5, 0.625, 64.625, 1), properties.selectionBoxesAt(0, 64, 0).getFirst());
         assertEquals(properties.selectionBoxesAt(0, 64, 0), properties.cameraBoxesAt(0, 64, 0));

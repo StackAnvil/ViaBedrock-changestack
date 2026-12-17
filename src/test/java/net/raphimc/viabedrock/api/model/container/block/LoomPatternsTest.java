@@ -23,6 +23,7 @@ import java.io.DataInputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.zip.GZIPInputStream;
 import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
@@ -118,7 +119,7 @@ class LoomPatternsTest {
     @Test
     void legacyAndNamedDyesUseTheSameNativeColorOrder() {
         for (final DyeColor color : DyeColor.values()) {
-            assertEquals(color, LoomPatterns.dye("minecraft:" + color.name().toLowerCase(java.util.Locale.ROOT) + "_dye", 0));
+            assertEquals(color, LoomPatterns.dye("minecraft:" + color.name().toLowerCase(Locale.ROOT) + "_dye", 0));
             assertEquals(color, LoomPatterns.dye("minecraft:dye", color.bedrockId()));
         }
         assertNull(LoomPatterns.dye("minecraft:diamond", 0));

@@ -32,8 +32,11 @@ import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.player.ArmorContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -44,6 +47,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -57,6 +61,7 @@ import net.raphimc.viabedrock.protocol.model.ItemDescriptionContext;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
+import org.mockito.Mockito;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -418,21 +423,21 @@ class InventoryPacketsTest {
     @Test
     void rejectsOverstackedCreativeWeaponsBeforeOpeningInventory() {
         final CloseFixture fixture = new CloseFixture();
-        final var entities = org.mockito.Mockito.mock(net.raphimc.viabedrock.protocol.storage.EntityTracker.class);
-        final var player = org.mockito.Mockito.mock(net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity.class);
-        org.mockito.Mockito.when(entities.getClientPlayer()).thenReturn(player);
-        org.mockito.Mockito.when(player.javaGameMode()).thenReturn(net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode.CREATIVE);
-        org.mockito.Mockito.when(player.gameType()).thenReturn(net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType.Creative);
-        fixture.storage.put(net.raphimc.viabedrock.protocol.storage.EntityTracker.class, entities);
-        final var rewriter = org.mockito.Mockito.mock(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class);
-        final var catalog = org.mockito.Mockito.mock(net.raphimc.viabedrock.protocol.model.CreativeCatalog.class);
+        final var entities = Mockito.mock(EntityTracker.class);
+        final var player = Mockito.mock(ClientPlayerEntity.class);
+        Mockito.when(entities.getClientPlayer()).thenReturn(player);
+        Mockito.when(player.javaGameMode()).thenReturn(GameMode.CREATIVE);
+        Mockito.when(player.gameType()).thenReturn(GameType.Creative);
+        fixture.storage.put(EntityTracker.class, entities);
+        final var rewriter = Mockito.mock(ItemRewriter.class);
+        final var catalog = Mockito.mock(CreativeCatalog.class);
         final Item weapon = new StructuredItem(7, 64, new StructuredDataContainer());
         final BedrockItem nativeWeapon = new BedrockItem(13);
-        org.mockito.Mockito.when(rewriter.creativeCatalog()).thenReturn(catalog);
-        org.mockito.Mockito.when(catalog.creativeEntry(weapon)).thenReturn(
-                new net.raphimc.viabedrock.protocol.model.CreativeCatalog.Entry(9, 0, nativeWeapon, weapon, true, false));
-        org.mockito.Mockito.when(rewriter.maxStackSize(nativeWeapon)).thenReturn(1);
-        fixture.storage.put(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class, rewriter);
+        Mockito.when(rewriter.creativeCatalog()).thenReturn(catalog);
+        Mockito.when(catalog.creativeEntry(weapon)).thenReturn(
+                new CreativeCatalog.Entry(9, 0, nativeWeapon, weapon, true, false));
+        Mockito.when(rewriter.maxStackSize(nativeWeapon)).thenReturn(1);
+        fixture.storage.put(ItemRewriter.class, rewriter);
         assertFalse(InventoryPackets.handleCreativeSlot(fixture.user, 36, weapon));
         assertFalse(InventoryPackets.handleCreativeSlot(fixture.user, -1, weapon));
         assertFalse(fixture.requests.hasPending());
@@ -445,13 +450,13 @@ class InventoryPacketsTest {
         for (final int nativeId : new int[]{1, -295}) {
             for (final int count : new int[]{1, 64}) {
                 final CloseFixture fixture = new CloseFixture();
-                final var entities = mock(net.raphimc.viabedrock.protocol.storage.EntityTracker.class);
-                final var player = mock(net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity.class);
+                final var entities = mock(EntityTracker.class);
+                final var player = mock(ClientPlayerEntity.class);
                 when(entities.getClientPlayer()).thenReturn(player);
-                when(player.javaGameMode()).thenReturn(net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode.CREATIVE);
-                when(player.gameType()).thenReturn(net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType.Creative);
-                fixture.storage.put(net.raphimc.viabedrock.protocol.storage.EntityTracker.class, entities);
-                final var rewriter = mock(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class);
+                when(player.javaGameMode()).thenReturn(GameMode.CREATIVE);
+                when(player.gameType()).thenReturn(GameType.Creative);
+                fixture.storage.put(EntityTracker.class, entities);
+                final var rewriter = mock(ItemRewriter.class);
                 final var catalog = mock(CreativeCatalog.class);
                 final Item javaItem = new StructuredItem(nativeId == 1 ? 1 : 872, count, new StructuredDataContainer());
                 final BedrockItem nativeItem = new BedrockItem(nativeId);
@@ -459,7 +464,7 @@ class InventoryPacketsTest {
                 when(rewriter.creativeCatalog()).thenReturn(catalog);
                 when(catalog.creativeEntry(any())).thenReturn(new CreativeCatalog.Entry(1852, 0, nativeItem, javaItem, false, true));
                 when(rewriter.maxStackSize(nativeItem)).thenReturn(64);
-                fixture.storage.put(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class, rewriter);
+                fixture.storage.put(ItemRewriter.class, rewriter);
                 final InventoryContainer inventory = fixture.inventory.getInventoryContainer();
                 fixture.inventory.setCurrentContainer(inventory);
                 final BedrockItem held = new BedrockItem(363);

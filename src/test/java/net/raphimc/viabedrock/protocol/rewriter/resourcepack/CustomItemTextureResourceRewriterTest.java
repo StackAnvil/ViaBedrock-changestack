@@ -7,16 +7,23 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Logger;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,8 +44,8 @@ final class CustomItemTextureResourceRewriterTest {
         final var model = converted.getJson("assets/viabedrock/items/item_textures/example/icon.json").getAsJsonObject("model");
         final var cases = model.getAsJsonArray("cases");
         assertEquals(2, cases.size());
-        assertEquals(Set.of("1", "3"), java.util.stream.StreamSupport.stream(cases.spliterator(), false)
-                .map(value -> value.getAsJsonObject().get("when").getAsString()).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(Set.of("1", "3"), StreamSupport.stream(cases.spliterator(), false)
+                .map(value -> value.getAsJsonObject().get("when").getAsString()).collect(Collectors.toSet()));
         for (final String index : List.of("0", "2")) {
             assertNotNull(ItemModelResourceRewriter.unresolvedModelAssets(storage, "item_textures", ICON, index));
             assertThrows(IllegalStateException.class, () -> ItemModelResourceRewriter.requireModelAssets(storage, "item_textures", ICON, index));
@@ -56,20 +63,20 @@ final class CustomItemTextureResourceRewriterTest {
         assertTrue(absent.getFilesDeep(ROOT, ".json").isEmpty());
         assertFalse(absent.getJson("assets/viabedrock/items/item_textures/example/icon.json")
                 .getAsJsonObject("model").has("cases"));
-        final var logger = org.mockito.Mockito.mock(java.util.logging.Logger.class);
-        final var platform = org.mockito.Mockito.mock(net.raphimc.viabedrock.platform.ViaBedrockPlatform.class);
-        org.mockito.Mockito.when(platform.getLogger()).thenReturn(logger);
-        try (var via = org.mockito.Mockito.mockStatic(net.raphimc.viabedrock.ViaBedrock.class)) {
-            via.when(net.raphimc.viabedrock.ViaBedrock::getPlatform).thenReturn(platform);
+        final var logger = Mockito.mock(Logger.class);
+        final var platform = Mockito.mock(ViaBedrockPlatform.class);
+        Mockito.when(platform.getLogger()).thenReturn(logger);
+        try (var via = Mockito.mockStatic(ViaBedrock.class)) {
+            via.when(ViaBedrock::getPlatform).thenReturn(platform);
             assertNotNull(CustomItemTextureResourceRewriter.getItemModel(storage, ICON));
-            org.mockito.Mockito.verify(logger).warning(org.mockito.ArgumentMatchers.anyString());
-            org.mockito.Mockito.clearInvocations(logger);
+            Mockito.verify(logger).warning(ArgumentMatchers.anyString());
+            Mockito.clearInvocations(logger);
             image(pack, "textures/recovered.png", 0xFFAB12EF);
             final var resolved = convert(storage);
             assertPixel(resolved, "0", 0xFFAB12EF);
             assertNull(ItemModelResourceRewriter.unresolvedModelAssets(storage, "item_textures", ICON, "0"));
             assertNotNull(CustomItemTextureResourceRewriter.getItemModel(storage, ICON));
-            org.mockito.Mockito.verifyNoInteractions(logger);
+            Mockito.verifyNoInteractions(logger);
         }
     }
 

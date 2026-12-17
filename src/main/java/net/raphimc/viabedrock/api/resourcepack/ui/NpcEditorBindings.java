@@ -14,6 +14,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
@@ -173,7 +174,7 @@ final class NpcEditorBindings implements UiBindings {
             final var uri = URI.create(value.trim());
             return uri.getHost() != null
                             && Set.of("http", "https")
-                                    .contains(uri.getScheme().toLowerCase(java.util.Locale.ROOT))
+                                    .contains(uri.getScheme().toLowerCase(Locale.ROOT))
                     ? ""
                     : "InvalidUri";
         } catch (final RuntimeException invalid) {

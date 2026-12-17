@@ -36,6 +36,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.stream.IntStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
@@ -475,7 +476,7 @@ class ConvertedResourcePackCacheTest {
                     return new InMemoryContent();
                 });
         try {
-            final var sources = java.util.stream.IntStream.range(0, 5)
+            final var sources = IntStream.range(0, 5)
                     .mapToObj(index -> new ResourcePackStorage(List.of(pack(UUID.randomUUID(), new byte[]{(byte) index}))))
                     .toList();
             final var first = cache.prepare(sources.get(0)).join();
@@ -619,7 +620,7 @@ class ConvertedResourcePackCacheTest {
         }, 0, 0);
         cache.maxDiskBytes = 1;
         try {
-            final var sources = java.util.stream.IntStream.range(0, 3)
+            final var sources = IntStream.range(0, 3)
                     .mapToObj(index -> new ResourcePackStorage(List.of(pack(UUID.randomUUID(), new byte[]{(byte) index}))))
                     .toList();
             final Path first = cache.prepare(sources.get(0)).join().path();
@@ -657,7 +658,7 @@ class ConvertedResourcePackCacheTest {
         }, 1, Long.MAX_VALUE);
         cache.maxDiskBytes = 1;
         try {
-            final var sources = java.util.stream.IntStream.range(0, 3)
+            final var sources = IntStream.range(0, 3)
                     .mapToObj(index -> new ResourcePackStorage(List.of(pack(UUID.randomUUID(), new byte[]{(byte) index}))))
                     .toList();
             final Path popular = cache.prepare(sources.get(0)).join().path();

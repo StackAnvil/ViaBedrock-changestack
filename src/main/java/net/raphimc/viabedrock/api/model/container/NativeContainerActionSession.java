@@ -7,9 +7,11 @@ package net.raphimc.viabedrock.api.model.container;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
@@ -57,10 +59,10 @@ public final class NativeContainerActionSession {
                 sequence,
                 revision,
                 sourceSlot,
-                user.get(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class)::maxStackSize,
-                user.get(net.raphimc.viabedrock.protocol.rewriter.ItemRewriter.class)::canMerge,
+                user.get(ItemRewriter.class)::maxStackSize,
+                user.get(ItemRewriter.class)::canMerge,
                 request ->
-                        net.raphimc.viabedrock.api.util.PacketFactory.sendBedrockInventoryRequest(
+                        PacketFactory.sendBedrockInventoryRequest(
                                 user, new ItemStackRequestInfo[] {request}));
     }
 

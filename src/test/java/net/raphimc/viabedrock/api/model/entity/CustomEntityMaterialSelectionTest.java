@@ -2,6 +2,9 @@ package net.raphimc.viabedrock.api.model.entity;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import net.raphimc.viabedrock.api.util.MoLangEngine;
+import org.cube.converter.data.bedrock.controller.BedrockRenderController;
 import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
 import org.junit.jupiter.api.Test;
 import org.redlance.mocha.runtime.Scope;
@@ -28,7 +31,7 @@ class CustomEntityMaterialSelectionTest {
                 "arrays":{"materials":{"Array.materials":["Material.base","Material.glow"]}}
             }}}
             """).get(0);
-        final var expressions = new net.raphimc.viabedrock.api.util.MoLangEngine.CompiledExpressions();
+        final var expressions = new MoLangEngine.CompiledExpressions();
         final var selected = CustomEntity.evaluateMaterials(expressions, scope, controller);
         assertEquals(List.of("*", "Light*"), List.copyOf(selected.keySet()));
         assertEquals("entity_alphatest", selected.get("*"));
@@ -64,7 +67,7 @@ class CustomEntityMaterialSelectionTest {
             }}}
             """).getFirst();
         final var selected = CustomEntity.evaluateMaterials(
-            new net.raphimc.viabedrock.api.util.MoLangEngine.CompiledExpressions(), scope, controller);
+            new MoLangEngine.CompiledExpressions(), scope, controller);
         assertEquals(123, variables.get("trace").getAsNumber());
         assertEquals(List.of("Arm*", "*"), List.copyOf(selected.keySet()));
         assertEquals("entity_alphatest", selected.get("*"));
@@ -79,20 +82,20 @@ class CustomEntityMaterialSelectionTest {
                 "uv_anim":{"offset":["query.life_time * 0.125",-0.2],"scale":[2,1]}
             }}}
             """).get(0);
-        final var initial = new CustomEntity.EvaluatedModel("actor", "geometry", List.of("texture"), java.util.Map.of(),
+        final var initial = new CustomEntity.EvaluatedModel("actor", "geometry", List.of("texture"), Map.of(),
             false, 1F, controller.uvAnimation());
-        final var identity = new CustomEntity.EvaluatedModel("actor", "geometry", List.of("texture"), java.util.Map.of(),
-            false, 1F, org.cube.converter.data.bedrock.controller.BedrockRenderController.UvAnimation.IDENTITY);
+        final var identity = new CustomEntity.EvaluatedModel("actor", "geometry", List.of("texture"), Map.of(),
+            false, 1F, BedrockRenderController.UvAnimation.IDENTITY);
         final var scope = Scope.create();
         final var query = new MutableObjectBinding();
         query.set("life_time", Value.of(8));
         scope.set("query", query);
-        assertEquals(1D, net.raphimc.viabedrock.api.util.MoLangEngine.eval(scope, initial.uvAnimation().offsetU()).getAsNumber());
-        assertEquals(-0.2F, net.raphimc.viabedrock.api.util.MoLangEngine.eval(scope, initial.uvAnimation().offsetV()).getAsNumber());
+        assertEquals(1D, MoLangEngine.eval(scope, initial.uvAnimation().offsetU()).getAsNumber());
+        assertEquals(-0.2F, MoLangEngine.eval(scope, initial.uvAnimation().offsetV()).getAsNumber());
         final var current = new ArrayList<>(List.of(initial));
         assertTrue(CustomEntity.replaceModels(current, List.of(identity)));
         assertFalse(CustomEntity.replaceModels(current, List.of(identity)));
-        assertEquals(2D, net.raphimc.viabedrock.api.util.MoLangEngine.eval(scope, initial.uvAnimation().scaleU()).getAsNumber());
+        assertEquals(2D, MoLangEngine.eval(scope, initial.uvAnimation().scaleU()).getAsNumber());
     }
 
 }

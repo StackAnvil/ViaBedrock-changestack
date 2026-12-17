@@ -13,9 +13,11 @@ import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -398,7 +400,7 @@ class CraftingDataTrackerTest {
         final var names = HashBiMap.<String, Integer>create();
         names.put("minecraft:crafting_table", 100);
         Mockito.when(rewriter.getItems()).thenReturn(names);
-        final var javaItem = Mockito.mock(com.viaversion.viaversion.api.minecraft.item.Item.class);
+        final var javaItem = Mockito.mock(Item.class);
         Mockito.when(javaItem.identifier()).thenReturn(1);
         Mockito.when(rewriter.javaItem(Mockito.any(BedrockItem.class))).thenReturn(javaItem);
         final var tracker = new CraftingDataTracker(user);
@@ -407,7 +409,7 @@ class CraftingDataTrackerTest {
         for (int index = 0; index < dimensions.length; index++) {
             final int width = dimensions[index][0];
             final int height = dimensions[index][1];
-            final var ingredients = java.util.Collections.<ItemDescriptor>nCopies(
+            final var ingredients = Collections.<ItemDescriptor>nCopies(
                     Math.toIntExact((long) width * height), new ItemDescriptor.InvalidDescriptor());
             final var shaped = new ShapedRecipe("dimension:" + index, UUID.randomUUID(),
                     "crafting_table", 0, width, height, ingredients, List.of(new BedrockItem(20)), false);

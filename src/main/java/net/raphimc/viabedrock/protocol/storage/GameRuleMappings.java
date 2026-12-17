@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 final class GameRuleMappings {
 
@@ -53,7 +54,7 @@ final class GameRuleMappings {
     private static final String PLAYER_WAYPOINTS = "playerwaypoints";
 
     private static final Map<String, String> JAVA_TO_BEDROCK = BEDROCK_TO_JAVA.entrySet().stream()
-            .collect(java.util.stream.Collectors.toUnmodifiableMap(entry -> "minecraft:" + entry.getValue(), Map.Entry::getKey));
+            .collect(Collectors.toUnmodifiableMap(entry -> "minecraft:" + entry.getValue(), Map.Entry::getKey));
 
     static Map<String, String> toJavaValues(final Collection<GameRule> gameRules) {
         final Map<String, String> values = new HashMap<>();

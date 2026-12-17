@@ -17,12 +17,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ItemRegistryOrdinaryNamesTest {
 
-    private static final ItemNameContext NAMES = new ItemNameContext((block, auxiliary) -> BuiltinBlockNames.get(block), java.util.function.Function.identity(), () -> BaseGameVersion.INVALID);
+    private static final ItemNameContext NAMES = new ItemNameContext((block, auxiliary) -> BuiltinBlockNames.get(block), Function.identity(), () -> BaseGameVersion.INVALID);
 
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_INVARIANT_NAMES", matches = ".+")

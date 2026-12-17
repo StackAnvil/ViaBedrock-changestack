@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.api.model;
 
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import net.raphimc.viabedrock.protocol.model.ActorAnimationCommand;
@@ -46,7 +47,7 @@ class NativeAnimationMessageTest {
         }
         assertThrows(UnsupportedOperationException.class, () -> message.targets().clear());
         assertThrows(IllegalArgumentException.class, () -> new NativeAnimationMessage(command,
-                java.util.Collections.nCopies(NativeAnimationMessage.MAX_TARGETS + 1, message.targets().getFirst())));
+                Collections.nCopies(NativeAnimationMessage.MAX_TARGETS + 1, message.targets().getFirst())));
     }
 
 }

@@ -28,6 +28,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -188,7 +189,7 @@ class ContainerTest {
     @Test
     void crafterRequestsNameTheGridLevelEntityContainer() {
         // The constructor reads block entity metadata; the request name needs no container state.
-        final CrafterContainer crafter = org.mockito.Mockito.mock(CrafterContainer.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        final CrafterContainer crafter = Mockito.mock(CrafterContainer.class, Mockito.CALLS_REAL_METHODS);
         assertEquals(ContainerEnumName.LevelEntityContainer, crafter.getFullContainerName(1).name());
     }
 

@@ -14,6 +14,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.NpcRequestPa
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
 import java.util.List;
 
 class NpcDialogueStorageTest {
@@ -197,7 +198,7 @@ class NpcDialogueStorageTest {
                         "["
                                 + String.join(
                                         ",",
-                                        java.util.Collections.nCopies(
+                                        Collections.nCopies(
                                                 257, json.substring(1, json.length() - 1)))
                                 + "]",
                         0));

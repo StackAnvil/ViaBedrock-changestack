@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.UUID;
 import java.util.List;
@@ -28,7 +29,7 @@ class SoundTranslationsTest {
         final byte[] german = "key=original".getBytes(StandardCharsets.UTF_8);
         final Map<String, byte[]> pack = new HashMap<>(Map.of("texts/de_DE.lang", german));
         final var translations = new SoundTranslations(List.of(pack));
-        java.util.Arrays.fill(german, (byte) 'x');
+        Arrays.fill(german, (byte) 'x');
         pack.clear();
         assertEquals("original", translations.translate("key", "de_DE"));
     }
@@ -88,12 +89,12 @@ class SoundTranslationsTest {
     @Test
     void overlaysReuseInheritedLocalesBeforeFallingBackToHigherEnglish() {
         final var builtin = new SoundTranslations(List.of(Map.of(
-                "texts/de_DE.lang", "local=localized\nempty=localized\n".getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                "texts/en_US.lang", "local=english\nfallback=lower\n".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+                "texts/de_DE.lang", "local=localized\nempty=localized\n".getBytes(StandardCharsets.UTF_8),
+                "texts/en_US.lang", "local=english\nfallback=lower\n".getBytes(StandardCharsets.UTF_8))));
         assertSame(builtin, builtin.withOverrides(List.of(Map.of("textures/test.png", new byte[]{1}))));
         final var overlay = builtin.withOverrides(List.of(Map.of(
-                "texts/en_US.lang", "local=upper\nfallback=upper\n".getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                "texts/de_DE.lang", "empty=\n".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+                "texts/en_US.lang", "local=upper\nfallback=upper\n".getBytes(StandardCharsets.UTF_8),
+                "texts/de_DE.lang", "empty=\n".getBytes(StandardCharsets.UTF_8))));
         assertEquals("localized", overlay.translate("local", "de_DE"));
         assertEquals("upper", overlay.translate("local", "unknown"));
         assertEquals("upper", overlay.translate("fallback", "de_de"));

@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonParser;
 
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +22,7 @@ class CameraAudioListenerTest {
     void playerBasisMatchesNativeListenerUpdater() throws Exception {
         final String source = System.getenv("STACKANVIL_NATIVE_CAMERA_LISTENER");
         assumeTrue(source != null);
-        final var cases = com.google.gson.JsonParser.parseString(Files.readString(Path.of(source)))
+        final var cases = JsonParser.parseString(Files.readString(Path.of(source)))
                 .getAsJsonObject().getAsJsonArray("cases");
         int checked = 0;
         for (final var row : cases) {

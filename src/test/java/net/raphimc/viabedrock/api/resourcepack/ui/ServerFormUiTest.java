@@ -10,12 +10,14 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -426,7 +428,7 @@ class ServerFormUiTest {
         final var missing = new ServerFormUi(List.of(definitions(UI.replace("action@server_form.base_button", "action@missing.base"))));
         assertNull(missing.resolve(form("tile:One")));
         final String[] many = new String[ServerFormUi.MAX_BUTTONS + 1];
-        java.util.Arrays.fill(many, "tile:One");
+        Arrays.fill(many, "tile:One");
         assertNull(new ServerFormUi(List.of(definitions(UI))).resolve(form(many)));
         assertNull(new ServerFormUi(List.of(definitions(UI))).resolve(form("unused")));
     }
@@ -685,8 +687,8 @@ class ServerFormUiTest {
     }
 
     private static JsonObject canonicalForm(final JsonObject input) {
-        final var decoded = net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer.deserialize(input.toString());
-        return JsonParser.parseString(net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer.serialize(decoded)).getAsJsonObject();
+        final var decoded = FormSerializer.deserialize(input.toString());
+        return JsonParser.parseString(FormSerializer.serialize(decoded)).getAsJsonObject();
     }
 
     @Test
@@ -738,7 +740,7 @@ class ServerFormUiTest {
         assertEquals(0, children.get(1).getAsJsonObject().get("action").getAsInt());
         assertFalse(children.get(2).getAsJsonObject().has("action"));
         assertEquals(1, children.get(3).getAsJsonObject().get("action").getAsInt());
-        assertEquals(java.util.Set.of(0, 1), ServerFormUi.presentation(scene).buttons().keySet());
+        assertEquals(Set.of(0, 1), ServerFormUi.presentation(scene).buttons().keySet());
         assertEquals(2, scene.getAsJsonObject("fallback").getAsJsonArray("buttons").size());
     }
 
@@ -758,7 +760,7 @@ class ServerFormUiTest {
         assertNotNull(tooltip.get("hover_text_component"));
         assertEquals(160, tooltip.get("hover_text_max_width").getAsInt());
         assertFalse(tooltip.has("action"));
-        assertEquals(java.util.Set.of(0), ServerFormUi.presentation(scene).buttons().keySet());
+        assertEquals(Set.of(0), ServerFormUi.presentation(scene).buttons().keySet());
     }
 
     private static String searchForm(final boolean editBox, final boolean secondEditBox) {

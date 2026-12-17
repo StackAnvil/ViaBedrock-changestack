@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 public final class InventoryRequestStorage {
@@ -55,7 +56,7 @@ public final class InventoryRequestStorage {
         this.javaRevision = javaRevision;
         this.prevCursorContainer = prevCursorContainer;
         this.prevContainers = List.copyOf(prevContainers);
-        this.responsePolicy = java.util.Objects.requireNonNull(responsePolicy, "responsePolicy");
+        this.responsePolicy = Objects.requireNonNull(responsePolicy, "responsePolicy");
     }
 
     public ItemStackRequestInfo requestInfo() {

@@ -72,7 +72,7 @@ import static net.raphimc.viabedrock.protocol.storage.EntityTracker.removeEntity
 public class Entity {
 
     private static final BigInteger UNSIGNED_LONG_MASK = BigInteger.ONE.shiftLeft(Long.SIZE).subtract(BigInteger.ONE);
-    private static final java.util.Set<ActorDataIds> NATIVE_NUMERIC_DATA = java.util.EnumSet.of(ActorDataIds.AERIAL_ATTACK,
+    private static final Set<ActorDataIds> NATIVE_NUMERIC_DATA = EnumSet.of(ActorDataIds.AERIAL_ATTACK,
             ActorDataIds.OWNER, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS,
             ActorDataIds.LAYING_AMOUNT, ActorDataIds.LAYING_AMOUNT_PREVIOUS, ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION,
             ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION_DEGREES, ActorDataIds.SEAT_ROTATION_OFFSET_DEGREES,
@@ -924,14 +924,14 @@ public class Entity {
     }
 
     /** Retain raw signed values only when the native metadata entry is actually an INT. */
-    protected final java.util.Map<ActorDataIds, Integer> nativeIntegerMetadata() {
-        final java.util.Map<ActorDataIds, Integer> values = new java.util.EnumMap<>(ActorDataIds.class);
+    protected final Map<ActorDataIds, Integer> nativeIntegerMetadata() {
+        final Map<ActorDataIds, Integer> values = new EnumMap<>(ActorDataIds.class);
         this.entityData.forEach((id, data) -> {
             if (data.dataType() == EntityDataTypesBedrock.INT && data.value() instanceof Integer value) {
                 values.put(id, value);
             }
         });
-        return java.util.Map.copyOf(values);
+        return Map.copyOf(values);
     }
 
     /**
@@ -942,8 +942,8 @@ public class Entity {
      * paddle animation (REA: 0x1458a8330) turns by -20 times. Other slots stay out so their changes do not republish the
      * snapshot.
      */
-    protected final java.util.Map<ActorDataIds, Number> nativeNumericMetadata() {
-        final java.util.Map<ActorDataIds, Number> values = new java.util.EnumMap<>(ActorDataIds.class);
+    protected final Map<ActorDataIds, Number> nativeNumericMetadata() {
+        final Map<ActorDataIds, Number> values = new EnumMap<>(ActorDataIds.class);
         this.entityData.forEach((id, data) -> {
             if (!NATIVE_NUMERIC_DATA.contains(id)) {
                 return;
@@ -955,7 +955,7 @@ public class Entity {
                 values.put(id, (Number) data.value());
             }
         });
-        return java.util.Map.copyOf(values);
+        return Map.copyOf(values);
     }
 
     protected final NativeActorMessage.Colors nativeColors() {

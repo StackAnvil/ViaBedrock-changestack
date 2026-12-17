@@ -9,6 +9,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 
@@ -25,7 +26,7 @@ public final class NativeActorStates {
     private final Map<UUID, NativeAnimationControllers> animations = new HashMap<>();
 
     public void apply(final NativeActorMessage message, final UUID localPlayer) {
-        final UUID uuid = message.localPlayer() ? java.util.Objects.requireNonNull(localPlayer) : message.uuid();
+        final UUID uuid = message.localPlayer() ? Objects.requireNonNull(localPlayer) : message.uuid();
         if (message instanceof NativeActorMessage.Snapshot snapshot) {
             final var previous = this.actors.put(uuid, snapshot);
             if (previous != null) {
@@ -83,7 +84,7 @@ public final class NativeActorStates {
     }
 
     public void apply(final ActorSpatialCommand message, final UUID localPlayer) {
-        final UUID uuid = message.localPlayer() ? java.util.Objects.requireNonNull(localPlayer) : message.uuid();
+        final UUID uuid = message.localPlayer() ? Objects.requireNonNull(localPlayer) : message.uuid();
         final var actor = this.actors.get(uuid);
         if (actor == null || !actor.lifetime().equals(message.lifetime()) || actor.localPlayer() != message.localPlayer()) {
             return;
@@ -105,7 +106,7 @@ public final class NativeActorStates {
     }
 
     public void apply(final NativeActorBoundsMessage message, final UUID localPlayer) {
-        final UUID uuid = message.localPlayer() ? java.util.Objects.requireNonNull(localPlayer) : message.uuid();
+        final UUID uuid = message.localPlayer() ? Objects.requireNonNull(localPlayer) : message.uuid();
         final var actor = this.actors.get(uuid);
         if (actor != null && actor.lifetime().equals(message.lifetime()) && actor.localPlayer() == message.localPlayer()) {
             this.bounds.put(uuid, message);
@@ -127,7 +128,7 @@ public final class NativeActorStates {
 
     public void apply(final NativeAnimationMessage message, final UUID localPlayer) {
         for (final var target : message.targets()) {
-            final UUID uuid = target.localPlayer() ? java.util.Objects.requireNonNull(localPlayer) : target.uuid();
+            final UUID uuid = target.localPlayer() ? Objects.requireNonNull(localPlayer) : target.uuid();
             final var actor = this.actors.get(uuid);
             if (actor != null && actor.lifetime().equals(target.lifetime())) {
                 this.animations.computeIfAbsent(uuid, _ -> new NativeAnimationControllers()).apply(message.command());

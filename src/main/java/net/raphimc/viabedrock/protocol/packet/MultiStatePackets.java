@@ -17,6 +17,9 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.FogState;
+import net.raphimc.viabedrock.api.model.NativeProjectileOwnerMessage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
@@ -395,7 +398,7 @@ public final class MultiStatePackets {
         }
         if (channel.equals(CameraAimAssistActivation.Control.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
-                final var input = io.netty.buffer.Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
+                final var input = Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
                 try {
                     wrapper.user().get(CameraEffectsStorage.class).activateAimAssist(CameraAimAssistActivation.Control.TYPE.read(input));
                 } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
@@ -450,7 +453,7 @@ public final class MultiStatePackets {
         if (channel.equals(NativeFurnaceOptions.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
                     && wrapper.user().get(ChannelStorage.class).hasChannel(channel)) {
-                final var input = io.netty.buffer.Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
+                final var input = Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
                 try {
                     InventoryPackets.handleNativeFurnaceOptions(wrapper.user(), NativeFurnaceOptions.TYPE.read(input));
                 } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
@@ -707,7 +710,7 @@ public final class MultiStatePackets {
             HudPackets.sendNativeRoot(wrapper.user());
             wrapper.user().get(PlayerInputStorage.class).sendSnapshot();
             wrapper.user().get(HudVisibilityStorage.class).sendSnapshot();
-            if (channels.contains(net.raphimc.viabedrock.api.model.FogState.CHANNEL)) {
+            if (channels.contains(FogState.CHANNEL)) {
                 wrapper.user().get(FogStorage.class).sendSnapshot();
             }
             wrapper.user().get(CameraEffectsStorage.class).sendSnapshot();
@@ -715,9 +718,9 @@ public final class MultiStatePackets {
             if (channels.contains(ViaBedrockUtilityInterface.CONFIRM_CHANNEL)) {
                 ViaBedrockUtilityInterface.confirmPresence(wrapper.user());
             }
-            if (channels.contains(net.raphimc.viabedrock.api.model.NativeProjectileOwnerMessage.CHANNEL)
-                    && wrapper.user().has(net.raphimc.viabedrock.protocol.storage.EntityTracker.class)) {
-                wrapper.user().get(net.raphimc.viabedrock.protocol.storage.EntityTracker.class).references().sendProjectileSnapshots(wrapper.user());
+            if (channels.contains(NativeProjectileOwnerMessage.CHANNEL)
+                    && wrapper.user().has(EntityTracker.class)) {
+                wrapper.user().get(EntityTracker.class).references().sendProjectileSnapshots(wrapper.user());
             }
         }
     };

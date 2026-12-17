@@ -13,6 +13,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.function.Predicate;
@@ -213,7 +214,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                         buffer.writeInt(snapshot.spellColor);
                     }
                     Types.VAR_INT.writePrimitive(buffer, snapshot.flags.size());
-                    for (ActorFlags flag : snapshot.flags.stream().sorted(java.util.Comparator.comparingInt(ActorFlags::getValue)).toList()) {
+                    for (ActorFlags flag : snapshot.flags.stream().sorted(Comparator.comparingInt(ActorFlags::getValue)).toList()) {
                         Types.VAR_INT.writePrimitive(buffer, flag.getValue());
                     }
                     if (snapshot.properties.size() > MAX_PROPERTIES) {
@@ -239,7 +240,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                     if (revision >= 5) {
                         Types.VAR_INT.writePrimitive(buffer, snapshot.integerMetadata.size());
                         for (var entry : snapshot.integerMetadata.entrySet().stream()
-                                .sorted(java.util.Comparator.comparingInt(value -> value.getKey().getValue())).toList()) {
+                                .sorted(Comparator.comparingInt(value -> value.getKey().getValue())).toList()) {
                             Types.VAR_INT.writePrimitive(buffer, entry.getKey().getValue());
                             buffer.writeInt(entry.getValue());
                             checkSize(buffer, start);
@@ -251,7 +252,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                     if (revision >= 7) {
                         Types.VAR_INT.writePrimitive(buffer, snapshot.numericMetadata.size());
                         for (var entry : snapshot.numericMetadata.entrySet().stream()
-                                .sorted(java.util.Comparator.comparingInt(value -> value.getKey().getValue())).toList()) {
+                                .sorted(Comparator.comparingInt(value -> value.getKey().getValue())).toList()) {
                             Types.VAR_INT.writePrimitive(buffer, entry.getKey().getValue());
                             switch (entry.getValue()) {
                                 case Short value -> buffer.writeByte(0).writeShort(value);

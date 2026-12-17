@@ -9,6 +9,7 @@ import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistData;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistRegistry.ActorKey;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistRegistry.Settings;
+import net.raphimc.viabedrock.protocol.model.CameraInstruction;
 import net.raphimc.viabedrock.protocol.model.CameraPreset;
 import net.raphimc.viabedrock.protocol.model.CameraPresetRegistry;
 import org.junit.jupiter.api.Test;
@@ -193,7 +194,7 @@ class CameraAimAssistClientStateTest {
         }
         final var camera = new CameraPreset("probe:camera", "minecraft:free", null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null,
-                new CameraPreset.AimAssist(null, 0, new net.raphimc.viabedrock.protocol.model.CameraInstruction.Vec2(30, 40), 8.5F), 255, false, null);
+                new CameraPreset.AimAssist(null, 0, new CameraInstruction.Vec2(30, 40), 8.5F), 255, false, null);
         return new CameraAimAssistView(definitions, new Settings("probe:assist", 30, 50, 12, true, true), 255, priorities,
                 new CameraAimAssistView.Context(2, 7, 9, CameraPresetRegistry.Base.FREE, camera));
     }

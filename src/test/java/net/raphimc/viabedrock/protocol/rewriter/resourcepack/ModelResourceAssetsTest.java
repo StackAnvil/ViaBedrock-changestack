@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 
+import com.viaversion.viaversion.api.data.FullMappings;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
@@ -25,9 +26,11 @@ import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -193,7 +196,7 @@ class ModelResourceAssetsTest {
         for (String variant : List.of("default", "folded")) {
             assertEquals(true, storage.getConverterData().get("ca_" + identifier + '_' + variant));
             assertNull(ItemModelResourceRewriter.unresolvedModelAssets(storage, "attachables", identifier, variant));
-            final var selected = java.util.stream.StreamSupport.stream(cases.spliterator(), false)
+            final var selected = StreamSupport.stream(cases.spliterator(), false)
                     .map(element -> element.getAsJsonObject())
                     .filter(model -> variant.equals(model.get("when").getAsString())).findFirst().orElseThrow();
             final String modelPath = selected.getAsJsonObject("model").get("model").getAsString()
@@ -481,9 +484,9 @@ class ModelResourceAssetsTest {
         final StructuredDataContainer data = new StructuredDataContainer();
         final var lookup = StructuredDataContainer.class.getDeclaredField("lookup");
         lookup.setAccessible(true);
-        final var mappings = java.lang.reflect.Proxy.newProxyInstance(
-                com.viaversion.viaversion.api.data.FullMappings.class.getClassLoader(),
-                new Class<?>[]{com.viaversion.viaversion.api.data.FullMappings.class}, (proxy, method, arguments) -> 0);
+        final var mappings = Proxy.newProxyInstance(
+                FullMappings.class.getClassLoader(),
+                new Class<?>[]{FullMappings.class}, (proxy, method, arguments) -> 0);
         lookup.set(data, mappings);
         return data;
     }

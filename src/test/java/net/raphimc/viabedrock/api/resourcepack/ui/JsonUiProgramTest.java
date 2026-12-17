@@ -635,7 +635,7 @@ class JsonUiProgramTest {
         assertEquals("second-0", cross.get("text").getAsString());
         assertEquals("first", cross.get("parent_collection").getAsString());
         assertEquals(1, cross.get("parent_index").getAsInt());
-        assertEquals(java.util.Set.of("example.absent"), resolved.missingTemplates());
+        assertEquals(Set.of("example.absent"), resolved.missingTemplates());
         assertEquals("Still here", children.get(2).getAsJsonObject().get("text").getAsString());
     }
 

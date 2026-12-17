@@ -22,13 +22,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /** The pinned constructor context, with staged factories and subsequent native block registration. */
 final class BuiltinItemRegistry {
 
     private static final Data DATA = load();
     private static final BlockRegistryNames BLOCK_NAMES = new BlockRegistryNames(
-            DATA.blocks().stream().map(Block::identifier).collect(java.util.stream.Collectors.toUnmodifiableSet()));
+            DATA.blocks().stream().map(Block::identifier).collect(Collectors.toUnmodifiableSet()));
 
     static NativeItemDefinitions<ItemDefinitionProperties> create(final List<ItemEntry> entries,
                                                                  final Function<String, String> resolveBlock) {

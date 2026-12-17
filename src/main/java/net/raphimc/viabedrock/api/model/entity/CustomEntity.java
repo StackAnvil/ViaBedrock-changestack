@@ -31,6 +31,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.NativeActorIntegerQueries;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
 import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
@@ -277,7 +278,7 @@ public class CustomEntity extends Entity {
         queryBinding.set("delta_time", Value.of(0.05F));
         queryBinding.set("model_scale", Value.of(scale));
         queryBinding.set("has_target", Value.of(this.nativeTargetId() != 0));
-        net.raphimc.viabedrock.api.model.NativeActorIntegerQueries.values(this.type(), this.nativeIntegerMetadata())
+        NativeActorIntegerQueries.values(this.type(), this.nativeIntegerMetadata())
                 .forEach((name, value) -> queryBinding.set(name, Value.of(value.floatValue())));
         if (this.entityData.containsKey(ActorDataIds.VARIANT)) {
             queryBinding.set("variant", Value.of(this.entityData.get(ActorDataIds.VARIANT).<Integer>value()));

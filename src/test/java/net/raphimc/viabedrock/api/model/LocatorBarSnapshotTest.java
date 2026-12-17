@@ -13,6 +13,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -37,7 +38,7 @@ class LocatorBarSnapshotTest {
             LocatorBarSnapshot.TYPE.write(buffer, snapshot);
             final LocatorBarSnapshot decoded = LocatorBarSnapshot.TYPE.read(buffer);
             assertEquals(snapshot, decoded);
-            assertEquals(java.util.List.of(first, second), java.util.List.copyOf(decoded.waypoints().keySet()));
+            assertEquals(List.of(first, second), List.copyOf(decoded.waypoints().keySet()));
             assertEquals(0, buffer.readableBytes());
             LocatorBarSnapshot.TYPE.write(buffer, new LocatorBarSnapshot(Map.of()));
             assertTrue(LocatorBarSnapshot.TYPE.read(buffer).waypoints().isEmpty());

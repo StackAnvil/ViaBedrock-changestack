@@ -584,7 +584,7 @@ class NativeCookingUiStateTest {
             });
             channels(f, "minecraft:register", NativeCookingQueryResult.CHANNEL);
             assertTrue(outbound.stream().anyMatch(packet -> "minecraft:register".equals(packet.get(Types.STRING, 0))
-                    && java.util.Arrays.equals(NativeCookingQuery.CHANNEL.getBytes(StandardCharsets.UTF_8), packet.get(Types.REMAINING_BYTES, 0))));
+                    && Arrays.equals(NativeCookingQuery.CHANNEL.getBytes(StandardCharsets.UTF_8), packet.get(Types.REMAINING_BYTES, 0))));
             final var edit = NativeCookingQuery.forMessage(first, 1, "no match");
             queryPacket(f, edit);
             assertEquals(new NativeCookingQueryResult(edit, true), outbound.getLast().get(NativeCookingQueryResult.TYPE, 0));

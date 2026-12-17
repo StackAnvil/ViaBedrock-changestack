@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.*;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
+import org.mockito.ArgumentMatchers;
 
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
@@ -683,7 +684,7 @@ class BundleInventoryActionTest {
             when(rewriter.getItemRegistry()).thenReturn(new ItemRegistry(identifiers.entrySet().stream()
                     .map(entry -> new ItemEntry(entry.getKey(), entry.getValue(), false, ItemVersion.Legacy, null))
                     .toArray(ItemEntry[]::new)));
-            when(rewriter.itemIdentifier(org.mockito.ArgumentMatchers.any(BedrockItem.class))).thenAnswer(call -> identifiers.inverse().get(((BedrockItem) call.getArgument(0)).identifier()));
+            when(rewriter.itemIdentifier(ArgumentMatchers.any(BedrockItem.class))).thenAnswer(call -> identifiers.inverse().get(((BedrockItem) call.getArgument(0)).identifier()));
             when(rewriter.isBundle(any())).thenAnswer(call -> ((BedrockItem) call.getArgument(0)).identifier() == 864);
             when(rewriter.maxStackSize(any())).thenAnswer(call -> {
                 final int identifier = ((BedrockItem) call.getArgument(0)).identifier();

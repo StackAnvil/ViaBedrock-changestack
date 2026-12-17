@@ -369,7 +369,7 @@ public class ConvertedResourcePackCache {
         }
         identity.append("\nbase-game:").append(storage.getBaseGameVersion());
         identity.append("\nui:").append(JsonUiProgram.builtinIdentity());
-        storage.getCustomBlockVisuals().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
+        storage.getCustomBlockVisuals().entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
             final var visual = entry.getValue();
             identity.append('\n').append(entry.getKey()).append(':').append(visual.bedrockState()).append(':').append(visual.modelJson())
                     .append(':').append(CustomBlockProperties.of(visual))

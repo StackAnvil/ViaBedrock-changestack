@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,7 +42,7 @@ class ItemPrimarySearchTest {
 
     @Test
     void bindsRawCustomNameBytesAndSkipsPrimaryForEmptyQueries() throws Exception {
-        final var context = context(ItemPrimaryNameTest.context(ItemPrimaryNameTest.registry("ordinary", null), java.util.Map.of()));
+        final var context = context(ItemPrimaryNameTest.context(ItemPrimaryNameTest.registry("ordinary", null), Map.of()));
         final var output = new BedrockItem(30001);
         final var display = new CompoundTag();
         final byte[] raw = {(byte) 0xFF, 'b', 'a', 'd'};
@@ -67,7 +68,7 @@ class ItemPrimarySearchTest {
         final var context = context(ItemPrimaryNameTest.context(new ItemRegistry(new ItemEntry[]{
             new ItemEntry("minecraft:suspicious_stew", 30001, false, ItemVersion.None, null),
             new ItemEntry("minecraft:probe_input", 30002, false, ItemVersion.Legacy, null)
-        }), java.util.Map.of("potion.nightVision", "Night Sight")));
+        }), Map.of("potion.nightVision", "Night Sight")));
         final var player = context.names().user().get(EntityTracker.class).getClientPlayer();
         when(player.gameType()).thenReturn(GameType.Survival);
         final var output = new BedrockItem(30001);

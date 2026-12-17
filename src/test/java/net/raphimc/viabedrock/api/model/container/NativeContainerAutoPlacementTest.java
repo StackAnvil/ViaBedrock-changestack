@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.api.model.container;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import java.util.List;
 import java.util.Set;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
@@ -16,10 +17,12 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnu
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 
 import java.util.Arrays;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 final class NativeContainerAutoPlacementTest {
 
-    @org.junit.jupiter.api.Test
+    @Test
     void retainsLockedMenuItemsAndTheirNetworkIdentitiesDuringOneItemPlacement() {
         final var source = new ChestContainer(null, (byte) 6, null, null, 27);
         final var inventory = new Player();
@@ -35,18 +38,18 @@ final class NativeContainerAutoPlacementTest {
             inventory.put(0, to);
             final var plan = NativeContainerAutoPlacement.plan(binding, source, 7, 8, 0, inventory, 64,
                     NativeContainerAutoPlacementTest::matches);
-            org.junit.jupiter.api.Assertions.assertEquals(source.requestSlotInfo(0, 1008), plan.action().source());
-            org.junit.jupiter.api.Assertions.assertEquals(inventory.requestSlotInfo(0, 2012), plan.action().destination());
-            org.junit.jupiter.api.Assertions.assertEquals(3, plan.transfer().sourceAfter().amount());
-            org.junit.jupiter.api.Assertions.assertEquals(4, plan.transfer().destinationAfter().amount());
-            org.junit.jupiter.api.Assertions.assertEquals(mode, plan.transfer().sourceAfter().itemLockMode());
-            org.junit.jupiter.api.Assertions.assertEquals(mode, plan.transfer().destinationAfter().itemLockMode());
-            org.junit.jupiter.api.Assertions.assertEquals(4, from.amount());
-            org.junit.jupiter.api.Assertions.assertEquals(3, to.amount());
+            Assertions.assertEquals(source.requestSlotInfo(0, 1008), plan.action().source());
+            Assertions.assertEquals(inventory.requestSlotInfo(0, 2012), plan.action().destination());
+            Assertions.assertEquals(3, plan.transfer().sourceAfter().amount());
+            Assertions.assertEquals(4, plan.transfer().destinationAfter().amount());
+            Assertions.assertEquals(mode, plan.transfer().sourceAfter().itemLockMode());
+            Assertions.assertEquals(mode, plan.transfer().destinationAfter().itemLockMode());
+            Assertions.assertEquals(4, from.amount());
+            Assertions.assertEquals(3, to.amount());
         }
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void plansOneItemFromRealProvidersWithoutTouchingTheCursor() {
         final var source = new ChestContainer(null, (byte) 6, null, null, 27);
         final var inventory = new Player();
@@ -95,9 +98,9 @@ final class NativeContainerAutoPlacementTest {
         reject(() -> NativeContainerAutoPlacement.plan(binding, source, 7, 8, 27, inventory, 64, NativeContainerAutoPlacementTest::matches));
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void transfersUseTheActualStorageProviderAndRejectWorkstationProviders() {
-        final var sources = java.util.List.of(
+        final var sources = List.of(
                 new ChestContainer(null, (byte) 6, null, null, 27),
                 new ChestContainer(null, (byte) 6,
                         ContainerType.CHEST_BOAT, null, null, 27),
@@ -115,7 +118,7 @@ final class NativeContainerAutoPlacementTest {
             final var inventory = new Player();
             final var binding = new NativeContainerAutoPlacement.Binding(source, 7, 8);
             final var plan = NativeContainerAutoPlacement.plan(binding, source, 7, 8, 0, inventory, 64, NativeContainerAutoPlacementTest::matches);
-            org.junit.jupiter.api.Assertions.assertEquals(source.requestSlotInfo(0, 1008), plan.action().source());
+            Assertions.assertEquals(source.requestSlotInfo(0, 1008), plan.action().source());
             check(plan.transfer().sourceAfter().amount() == 3 && plan.transfer().destinationAfter().amount() == 1);
             check(source.getItem(0).amount() == 4 && inventory.getItem(0).isEmpty());
             reject(() -> NativeContainerAutoPlacement.plan(binding, source, 7, 8, source.size(), inventory, 64, NativeContainerAutoPlacementTest::matches));
@@ -136,7 +139,7 @@ final class NativeContainerAutoPlacementTest {
         return item;
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void refusesUnresolvedSourceIdentitiesAndSkipsUnresolvedMergeDestinations() {
         final var source = new ChestContainer(null, (byte) 6, null, null, 27);
         final var inventory = new Player();
@@ -145,7 +148,7 @@ final class NativeContainerAutoPlacementTest {
             final var unresolved = item(4, 1);
             unresolved.setNetId(networkId);
             source.items[0] = unresolved;
-            org.junit.jupiter.api.Assertions.assertNull(
+            Assertions.assertNull(
                     NativeContainerAutoPlacement.plan(binding, source, 7, 8, 0, inventory, 64, NativeContainerAutoPlacementTest::matches));
             check(source.getItem(0).amount() == 4 && inventory.getItem(0).isEmpty());
             source.items[0] = item(4, 1008);
@@ -163,7 +166,7 @@ final class NativeContainerAutoPlacementTest {
     }
 
     private static void check(final boolean condition) {
-        org.junit.jupiter.api.Assertions.assertTrue(condition);
+        Assertions.assertTrue(condition);
     }
 
     private static void reject(final Runnable action) {

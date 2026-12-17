@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -254,7 +255,7 @@ class ServerCustomFormUiTest {
         assertTrue(initialNodes.stream().filter(node -> node.has("input")).allMatch(node -> node.get("enabled").getAsBoolean()));
         assertTrue(initialNodes.stream().anyMatch(node -> node.has("command") && node.get("command").getAsString().equals("submit")));
         assertEquals(Set.of(1, 3, 4, 5, 7), initialNodes.stream().filter(node -> node.has("input"))
-                .map(node -> node.getAsJsonObject("input").get("index").getAsInt()).collect(java.util.stream.Collectors.toSet()));
+                .map(node -> node.getAsJsonObject("input").get("index").getAsInt()).collect(Collectors.toSet()));
         final ServerFormUi replay = ui();
         final JsonArray changed = first.getAsJsonArray("values").deepCopy();
         changed.set(7, JsonParser.parseString("1"));

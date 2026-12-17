@@ -11,6 +11,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
@@ -128,7 +129,7 @@ class UiTexturesTest {
 
         final var view = storage.getPackStackBottomToTop().iterator().next().content();
         final List<String> paths = new ArrayList<>(view.getFilesDeep("", ""));
-        paths.sort(java.util.Comparator.reverseOrder());
+        paths.sort(Comparator.reverseOrder());
         final Map<String, byte[]> reversed = new LinkedHashMap<>();
         paths.forEach(path -> reversed.put(path, view.get(path)));
         final var sources = UiTextureSources.of(List.of(reversed));

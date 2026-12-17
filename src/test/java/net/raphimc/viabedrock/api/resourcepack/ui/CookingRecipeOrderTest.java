@@ -6,8 +6,10 @@
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,7 +34,7 @@ class CookingRecipeOrderTest {
         assertArrayEquals(new int[]{0, 21, 30, 3, 12, 27, 6, 15, 24, 9, 18, 1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31,
             14, 23, 8, 17, 26, 5, 20, 29, 2, 11, 32},
                 CookingRecipeOrder.sorted(entries, Entry::priority).stream().mapToInt(Entry::identity).toArray());
-        assertEquals(entries.subList(0, 32).stream().sorted(java.util.Comparator.comparingInt(Entry::priority)).toList(),
+        assertEquals(entries.subList(0, 32).stream().sorted(Comparator.comparingInt(Entry::priority)).toList(),
                 CookingRecipeOrder.sorted(entries.subList(0, 32), Entry::priority));
     }
 
@@ -65,8 +67,8 @@ class CookingRecipeOrderTest {
                 entries.add(new Entry(index, index % 5 == 0 ? Integer.MIN_VALUE : index % 5 == 1 ? Integer.MAX_VALUE : random.nextInt(7) - 3));
             }
             final var ordered = CookingRecipeOrder.sorted(entries, Entry::priority);
-            assertEquals(entries.stream().map(Entry::identity).collect(java.util.stream.Collectors.toSet()),
-                    ordered.stream().map(Entry::identity).collect(java.util.stream.Collectors.toSet()));
+            assertEquals(entries.stream().map(Entry::identity).collect(Collectors.toSet()),
+                    ordered.stream().map(Entry::identity).collect(Collectors.toSet()));
             assertEquals(entries.size(), ordered.size());
             for (int index = 1; index < size; index++) {
                 assertTrue(ordered.get(index - 1).priority <= ordered.get(index).priority);

@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.provider;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
@@ -76,7 +77,7 @@ class EmoteProviderTest {
         when(user.has(EmoteStorage.class)).thenReturn(true);
         when(user.get(EntityTracker.class)).thenReturn(entities);
         when(user.get(AuthData.class)).thenReturn(auth);
-        final var info = mock(com.viaversion.viaversion.api.connection.ProtocolInfo.class);
+        final var info = mock(ProtocolInfo.class);
         when(user.getProtocolInfo()).thenReturn(info);
         when(info.getClientState()).thenReturn(State.PLAY);
         final UUID self = UUID.randomUUID();
@@ -126,7 +127,7 @@ class EmoteProviderTest {
         final var channels = new ChannelStorage();
         when(user.get(GameSessionStorage.class)).thenReturn(mock(GameSessionStorage.class));
         when(user.get(ChannelStorage.class)).thenReturn(channels);
-        final var info = mock(com.viaversion.viaversion.api.connection.ProtocolInfo.class);
+        final var info = mock(ProtocolInfo.class);
         when(user.getProtocolInfo()).thenReturn(info);
         when(info.getClientState()).thenReturn(State.PLAY);
         final UUID self = UUID.randomUUID();

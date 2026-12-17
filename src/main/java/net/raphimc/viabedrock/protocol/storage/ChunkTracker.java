@@ -848,16 +848,9 @@ public class ChunkTracker extends StoredObject {
      * Bedrock 1.26.60.5 passes every open to 0x146b94140 with the packet position. It runs the open at once when
      * the chunk is missing or its subchunk is loaded, and otherwise queues it until that subchunk loads
      * (0x146b952c0, 0x146b8e0f0).
-     *
-     * @return whether the open waits for its subchunk
      */
-    public boolean deferContainerOpen(final BlockPosition position, final byte[] packet) {
-        final BedrockChunkSection section = this.getChunkSection(position);
-        if (section == null || !section.hasPendingBlockUpdates()) {
-            return false;
-        }
+    public void deferContainerOpen(final BlockPosition position, final byte[] packet) {
         this.deferredContainerOpens.defer(position.x() >> 4, position.y() >> 4, position.z() >> 4, packet);
-        return true;
     }
 
     private void replayDeferredContainerOpens(final int chunkX, final int chunkZ) {

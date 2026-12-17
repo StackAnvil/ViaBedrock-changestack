@@ -11,6 +11,7 @@ import net.raphimc.viabedrock.protocol.model.LocatorBarUpdate;
 import net.raphimc.viabedrock.protocol.model.LocatorBarState;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.HexFormat;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -77,7 +78,7 @@ class LocatorBarTypeTest {
     void rejectsEntryCountsOutsideThePayloadAndTruncatedOptionals() {
         final LocatorBarType type = new LocatorBarType();
         final ByteBuf count = Unpooled.wrappedBuffer(new byte[]{2});
-        final ByteBuf truncated = Unpooled.wrappedBuffer(java.util.Arrays.copyOf(ADD, ADD.length - 3));
+        final ByteBuf truncated = Unpooled.wrappedBuffer(Arrays.copyOf(ADD, ADD.length - 3));
         try {
             assertThrows(IllegalArgumentException.class, () -> type.read(count));
             assertThrows(IndexOutOfBoundsException.class, () -> type.read(truncated));

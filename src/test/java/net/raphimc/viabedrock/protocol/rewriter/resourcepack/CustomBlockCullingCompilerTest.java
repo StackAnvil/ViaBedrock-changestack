@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.ArrayList;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual.Box;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static net.raphimc.viabedrock.api.model.CustomBlockCulling.*;
@@ -70,7 +71,7 @@ class CustomBlockCullingCompilerTest {
         defaultStorage.setVoxelShapes(storage.getVoxelShapes());
         final var defaultVisual = CustomBlockModel.compile(defaultStorage, "test:block[side=true]", 42, components);
         assertNotNull(defaultVisual);
-        assertEquals(java.util.Set.of(Direction.NORTH), decode(encode(Map.of(42, defaultVisual))).get(42).directions());
+        assertEquals(Set.of(Direction.NORTH), decode(encode(Map.of(42, defaultVisual))).get(42).directions());
     }
 
     @Test

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -31,7 +32,7 @@ final class CartographyUiResourceRewriterTest {
 
     private static ResourcePack pack(final int color, final int width) {
         final var content = new InMemoryContent();
-        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + java.util.UUID.randomUUID() + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":[1,0,0],\"name\":\"test\"}}");
         final var image = new BufferedImage(width, 2, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(0, 0, color);
         content.putPngImage("textures/ui/cartography_table_copy.png", image);

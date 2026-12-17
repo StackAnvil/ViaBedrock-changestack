@@ -14,6 +14,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashMap;
@@ -70,7 +71,7 @@ final class UiFontsTest {
         assertEquals(10.24, nonIntegralDescent.size(), 0.000001);
         // Native truncates descent in cache pixels before the display transform.
         assertEquals(9.5625, nonIntegralDescent.baseline());
-        final byte[] withGap = java.util.Arrays.copyOf(face, 74);
+        final byte[] withGap = Arrays.copyOf(face, 74);
         ByteBuffer.wrap(withGap).putInt(40, 10).putShort(72, (short) 100);
         assertEquals(12.75, UiFonts.metrics(withGap).lineHeight());
         assertNull(UiFonts.metrics(face(0, 990, -250)));
@@ -208,7 +209,7 @@ final class UiFontsTest {
 
     @Test
     void resolvesAuthoredFontTypesAfterControllerProgramRoundTrip() {
-        final JsonUiProgram server = new JsonUiProgram(java.util.List.of(Map.of(
+        final JsonUiProgram server = new JsonUiProgram(List.of(Map.of(
                 "font/font_metadata.json", metadata("Title", "ttf", "font/title"),
                 "font/title.ttf", faceWithCmap(bitmapCmap()),
                 "ui/example.json", "{\"namespace\":\"example\",\"title\":{\"type\":\"label\",\"text\":\"$label\",\"font_type\":\"Title\"}}"
@@ -233,7 +234,7 @@ final class UiFontsTest {
 
             @Override
             public Collection collection(final String name, final Scope parent) {
-                return new Collection(java.util.List.of(), Map.of());
+                return new Collection(List.of(), Map.of());
             }
 
             @Override

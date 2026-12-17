@@ -7,6 +7,7 @@ package net.raphimc.viabedrock.api.model;
 
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.Unpooled;
+import java.util.Set;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
@@ -231,13 +232,13 @@ class PlayerPredictionTest {
         assertTrue(storage.postureTransitions(posture(PlayerPosture.STANDING, false)).isEmpty());
         final var swimming = new PlayerPosture(true, false, false);
         final var crawling = new PlayerPosture(false, true, false);
-        assertEquals(java.util.Set.of(StartSwimming), storage.postureTransitions(posture(swimming, false)));
+        assertEquals(Set.of(StartSwimming), storage.postureTransitions(posture(swimming, false)));
         assertTrue(storage.postureTransitions(posture(swimming, false)).isEmpty());
-        assertEquals(java.util.Set.of(StopSwimming, StartCrawling), storage.postureTransitions(posture(crawling, false)));
+        assertEquals(Set.of(StopSwimming, StartCrawling), storage.postureTransitions(posture(crawling, false)));
         assertTrue(storage.postureTransitions(posture(crawling, false)).isEmpty());
         assertEquals(crawling, storage.posture());
-        assertEquals(java.util.Set.of(StartSwimming, StopCrawling), storage.postureTransitions(posture(swimming, false)));
-        assertEquals(java.util.Set.of(StopSwimming), storage.postureTransitions(posture(PlayerPosture.STANDING, false)));
+        assertEquals(Set.of(StartSwimming, StopCrawling), storage.postureTransitions(posture(swimming, false)));
+        assertEquals(Set.of(StopSwimming), storage.postureTransitions(posture(PlayerPosture.STANDING, false)));
         assertTrue(new PlayerPredictionStorage().postureTransitions(posture(PlayerPosture.STANDING, false)).isEmpty());
     }
 
@@ -249,9 +250,9 @@ class PlayerPredictionTest {
         final var crawling = new PlayerPosture(false, true, false);
         assertTrue(storage.postureTransitions(posture(crawling, true)).isEmpty());
         assertTrue(storage.postureTransitions(posture(PlayerPosture.STANDING, false)).isEmpty());
-        assertEquals(java.util.Set.of(StartCrawling), storage.postureTransitions(posture(crawling, false)));
-        assertEquals(java.util.Set.of(StopCrawling), storage.postureTransitions(posture(PlayerPosture.STANDING, false)));
-        assertEquals(java.util.Set.of(StopCrawling), storage.postureTransitions(posture(PlayerPosture.STANDING, true)));
+        assertEquals(Set.of(StartCrawling), storage.postureTransitions(posture(crawling, false)));
+        assertEquals(Set.of(StopCrawling), storage.postureTransitions(posture(PlayerPosture.STANDING, false)));
+        assertEquals(Set.of(StopCrawling), storage.postureTransitions(posture(PlayerPosture.STANDING, true)));
         assertTrue(storage.postureTransitions(posture(PlayerPosture.STANDING, true)).isEmpty());
     }
 

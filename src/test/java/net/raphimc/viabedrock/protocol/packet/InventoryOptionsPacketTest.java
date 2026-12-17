@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -186,7 +187,7 @@ class InventoryOptionsPacketTest {
         Fixture() {
             when(this.user.get(InventoryOptionsStorage.class)).thenReturn(this.preferences);
             when(this.user.get(InventoryTracker.class)).thenReturn(this.tracker);
-            final var info = mock(com.viaversion.viaversion.api.connection.ProtocolInfo.class);
+            final var info = mock(ProtocolInfo.class);
             when(this.user.getProtocolInfo()).thenReturn(info);
             when(info.getClientState()).thenReturn(State.PLAY);
         }

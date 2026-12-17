@@ -1,6 +1,7 @@
 package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CreativeItemCategory;
 import com.viaversion.viaversion.api.data.FullMappings;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Set;
 import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;
 import net.raphimc.viabedrock.api.resourcepack.ui.RecipeCollection;
+import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -79,8 +81,8 @@ class CreativeCatalogTest {
         assertNull(catalog.creativeEntry(javaItem(3)));
         final Item owned = javaItem(3);
         final var context = new CompoundTag();
-        context.put(net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter.BEDROCK_STACK_TAG,
-                net.raphimc.viabedrock.api.model.NativeItemStackData.fromItem(nativeStrength).toTag());
+        context.put(ItemDataRewriter.BEDROCK_STACK_TAG,
+                NativeItemStackData.fromItem(nativeStrength).toTag());
         owned.dataContainer().set(StructuredDataKey.CUSTOM_DATA, context);
         assertEquals(11, catalog.creativeEntry(owned).netId());
     }
@@ -100,8 +102,8 @@ class CreativeCatalogTest {
         assertNull(catalog.creativeEntry(item));
         final Item owned = javaItem(5);
         final var context = new CompoundTag();
-        context.put(net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter.BEDROCK_STACK_TAG,
-                net.raphimc.viabedrock.api.model.NativeItemStackData.fromItem(second).toTag());
+        context.put(ItemDataRewriter.BEDROCK_STACK_TAG,
+                NativeItemStackData.fromItem(second).toTag());
         owned.dataContainer().set(StructuredDataKey.CUSTOM_DATA, context);
         assertEquals(32, catalog.creativeEntry(owned).netId());
         assertEquals(31, catalog.creativeEntry(catalog.entries().getFirst().javaItem()).netId());

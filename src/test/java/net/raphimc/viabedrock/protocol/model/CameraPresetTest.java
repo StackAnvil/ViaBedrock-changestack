@@ -11,6 +11,7 @@ import net.raphimc.viabedrock.protocol.model.CameraInstruction.Vec3;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -212,7 +213,7 @@ class CameraPresetTest {
         final String fixtures = System.getenv("STACKANVIL_NATIVE_CAMERA_PRESETS");
         assumeTrue(fixtures != null);
         int count = 0;
-        for (final String source : fixtures.split(java.io.File.pathSeparator)) {
+        for (final String source : fixtures.split(File.pathSeparator)) {
             final byte[] bytes = Files.readAllBytes(Path.of(source));
             final var input = Unpooled.wrappedBuffer(bytes);
             final var output = Unpooled.buffer();

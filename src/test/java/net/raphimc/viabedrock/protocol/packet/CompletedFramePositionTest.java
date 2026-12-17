@@ -73,10 +73,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.MockedStatic;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 import java.util.UUID;
@@ -567,7 +569,7 @@ class CompletedFramePositionTest {
     void resolvesAnEarlyPassengerLinkWithoutGrantingPredictionBeforeTheVehicleHasCoordinates() {
         try (Fixture fixture = new Fixture(true, true, true)) {
             when(fixture.chunks.isInUnloadedChunkSection(any())).thenAnswer(call -> {
-                java.util.Objects.requireNonNull(call.getArgument(0));
+                Objects.requireNonNull(call.getArgument(0));
                 return false;
             });
             final Entity boat = new BoatEntity(fixture.user, 2, 3, "minecraft:boat", 2,
@@ -952,7 +954,7 @@ class CompletedFramePositionTest {
             final var bytes = Unpooled.buffer();
             try {
                 Types.STRING.write(bytes, "minecraft:register");
-                bytes.writeBytes(VehiclePredictionContext.CHANNEL.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                bytes.writeBytes(VehiclePredictionContext.CHANNEL.getBytes(StandardCharsets.UTF_8));
                 final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundPackets26_3.CUSTOM_PAYLOAD, bytes, fixture.user);
                 MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(wrapper);
                 assertTrue(wrapper.isCancelled());
@@ -1171,7 +1173,7 @@ class CompletedFramePositionTest {
             final var bytes = Unpooled.buffer();
             try {
                 Types.STRING.write(bytes, operation);
-                bytes.writeBytes(channel.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                bytes.writeBytes(channel.getBytes(StandardCharsets.UTF_8));
                 final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundPackets26_3.CUSTOM_PAYLOAD, bytes, this.user);
                 MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(wrapper);
                 assertTrue(wrapper.isCancelled());

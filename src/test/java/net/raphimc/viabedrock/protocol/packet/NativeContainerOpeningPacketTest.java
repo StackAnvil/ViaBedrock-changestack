@@ -17,6 +17,7 @@ import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.NativeContainerData;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
@@ -72,6 +73,7 @@ import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -197,7 +199,7 @@ class NativeContainerOpeningPacketTest {
         tags.forEach((tag, kind) -> assertEquals(kind, InventoryPackets.nativeContainerKind(ContainerType.CONTAINER, tag, 27)));
         assertNull(InventoryPackets.nativeContainerKind(ContainerType.FURNACE, null, 3));
 
-        org.junit.jupiter.api.Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var user = mock(UserConnection.class);
         final var channels = new ChannelStorage();
         final var resources = new ResourcePackStorage(List.of());
@@ -253,7 +255,7 @@ class NativeContainerOpeningPacketTest {
 
     @Test
     void brewingRequiresCounterCapabilityAndKeepsNativeInt32Snapshots() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var user = mock(UserConnection.class);
         final var channels = new ChannelStorage();
         final var tracker = new InventoryTracker(user);
@@ -280,7 +282,7 @@ class NativeContainerOpeningPacketTest {
             InventoryPackets.sendNativeContainerPresentation(unsupported, ContainerUi.Kind.BREWING_STAND, new ContainerUi.Title("", false));
             assertFalse(unsupported.isCancelled());
             assertTrue(sent.isEmpty());
-            channels.addChannels(List.of(net.raphimc.viabedrock.api.model.NativeContainerData.CHANNEL));
+            channels.addChannels(List.of(NativeContainerData.CHANNEL));
             final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
             open.write(Types.VAR_INT, 7);
             InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.BREWING_STAND, new ContainerUi.Title("", false));
@@ -304,8 +306,8 @@ class NativeContainerOpeningPacketTest {
                     final var counters = Unpooled.wrappedBuffer(sent.getLast());
                     try {
                         Types.VAR_INT.readPrimitive(counters);
-                        assertEquals(net.raphimc.viabedrock.api.model.NativeContainerData.CHANNEL, Types.STRING.read(counters));
-                        final var update = net.raphimc.viabedrock.api.model.NativeContainerData.TYPE.read(counters);
+                        assertEquals(NativeContainerData.CHANNEL, Types.STRING.read(counters));
+                        final var update = NativeContainerData.TYPE.read(counters);
                         assertEquals(message.sequence(), update.sequence());
                         assertEquals(List.of(400, Integer.MAX_VALUE, Integer.MAX_VALUE), update.data());
                         assertFalse(counters.isReadable());

@@ -28,12 +28,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class BuiltinItemNameTest {
 
-    private static final ItemNameContext NAMES = new ItemNameContext((block, metadata) -> fail("Non-block provider requested a block name"), java.util.function.Function.identity(), () -> BaseGameVersion.INVALID);
+    private static final ItemNameContext NAMES = new ItemNameContext((block, metadata) -> fail("Non-block provider requested a block name"), Function.identity(), () -> BaseGameVersion.INVALID);
 
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_DESCRIPTOR_NAMES", matches = ".+")

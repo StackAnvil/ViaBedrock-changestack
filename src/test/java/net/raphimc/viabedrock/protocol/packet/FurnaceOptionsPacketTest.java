@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -22,6 +23,7 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 import net.raphimc.viabedrock.protocol.model.InventoryOptions;
 import net.raphimc.viabedrock.protocol.storage.InventoryOptionsStorage;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -134,10 +136,10 @@ class FurnaceOptionsPacketTest {
 
         private Fixture() {
             when(this.user.get(InventoryOptionsStorage.class)).thenReturn(this.preferences);
-            when(this.user.get(net.raphimc.viabedrock.protocol.storage.InventoryTracker.class))
-                    .thenReturn(mock(net.raphimc.viabedrock.protocol.storage.InventoryTracker.class));
+            when(this.user.get(InventoryTracker.class))
+                    .thenReturn(mock(InventoryTracker.class));
             when(this.user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
-            final var info = mock(com.viaversion.viaversion.api.connection.ProtocolInfo.class);
+            final var info = mock(ProtocolInfo.class);
             when(this.user.getProtocolInfo()).thenReturn(info);
             when(info.getClientState()).thenReturn(State.PLAY);
         }

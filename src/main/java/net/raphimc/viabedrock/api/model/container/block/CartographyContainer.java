@@ -55,6 +55,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -164,7 +165,7 @@ public final class CartographyContainer extends InputContainer {
     }
 
     public void sendState() {
-        final String operation = this.selection == null ? "empty" : this.selection.operation().name().toLowerCase(java.util.Locale.ROOT);
+        final String operation = this.selection == null ? "empty" : this.selection.operation().name().toLowerCase(Locale.ROOT);
         final CartographyState state = new CartographyState(this.javaContainerId(), this.editAcknowledgements, operation, this.renameText);
         if (!state.equals(this.sentState)) {
             final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);

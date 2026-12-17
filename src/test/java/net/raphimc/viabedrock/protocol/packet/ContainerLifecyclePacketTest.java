@@ -60,6 +60,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.logging.Logger;
 
@@ -319,7 +320,7 @@ class ContainerLifecyclePacketTest {
     }
 
     private static InputStreamReader resource(final String path) {
-        return new InputStreamReader(java.util.Objects.requireNonNull(ContainerLifecyclePacketTest.class
+        return new InputStreamReader(Objects.requireNonNull(ContainerLifecyclePacketTest.class
                 .getResourceAsStream("/assets/viabedrock/data/" + path)), StandardCharsets.UTF_8);
     }
 
@@ -348,13 +349,10 @@ class ContainerLifecyclePacketTest {
             final ChunkTracker chunks = mock(ChunkTracker.class);
             when(chunks.getChunkSection(POSITION)).thenAnswer(call -> this.section);
             when(chunks.getBlockEntity(POSITION)).thenAnswer(call -> this.blockEntity);
-            when(chunks.deferContainerOpen(eq(POSITION), any())).thenAnswer(call -> {
-                if (this.section == null || !this.section.hasPendingBlockUpdates()) {
-                    return false;
-                }
+            doAnswer(call -> {
                 this.deferred.add(call.getArgument(1));
-                return true;
-            });
+                return null;
+            }).when(chunks).deferContainerOpen(eq(POSITION), any());
             this.storage.put(ChunkTracker.class, chunks);
             final BlockStateRewriter blocks = mock(BlockStateRewriter.class);
             when(blocks.tag(anyInt())).thenAnswer(call -> this.tag);

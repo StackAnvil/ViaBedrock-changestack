@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** Physical properties transported with the converted server pack, independently of its connection route. */
 public record CustomBlockProperties(String bedrockState, int javaState, List<CustomBlockVisual.Box> collisionBoxes,
@@ -30,7 +31,7 @@ public record CustomBlockProperties(String bedrockState, int javaState, List<Cus
                 || lightEmission < 0 || lightEmission > 15 || lightDampening < 0 || lightDampening > 15) {
             throw new IllegalArgumentException("Invalid custom block properties");
         }
-        java.util.Objects.requireNonNull(randomOffset, "randomOffset");
+        Objects.requireNonNull(randomOffset, "randomOffset");
         collisionBoxes = validatedBoxes(collisionBoxes);
         selectionBoxes = validatedBoxes(selectionBoxes);
     }

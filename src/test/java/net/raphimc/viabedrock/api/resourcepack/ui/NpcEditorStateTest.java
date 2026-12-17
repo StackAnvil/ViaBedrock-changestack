@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 class NpcEditorStateTest {
@@ -138,8 +140,8 @@ class NpcEditorStateTest {
         final var variants = nodes(initial.getAsJsonObject("root")).stream()
                 .filter(node -> node.has("actor_portrait"))
                 .map(node -> node.getAsJsonObject("actor_portrait").get("variant").getAsInt())
-                .collect(java.util.stream.Collectors.toSet());
-        assertEquals(java.util.Set.of(0, 3, 6, 9, 12), variants);
+                .collect(Collectors.toSet());
+        assertEquals(Set.of(0, 3, 6, 9, 12), variants);
         assertTrue(
                 nodes(initial.getAsJsonObject("root")).stream()
                         .filter(node -> node.has("actor_portrait"))

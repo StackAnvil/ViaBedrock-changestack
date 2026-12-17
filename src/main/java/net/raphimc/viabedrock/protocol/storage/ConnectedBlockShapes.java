@@ -14,6 +14,7 @@ import com.viaversion.viaversion.api.minecraft.chunks.DataPalette;
 import net.raphimc.viabedrock.api.model.BlockState;
 
 import java.util.BitSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
@@ -173,7 +174,7 @@ final class ConnectedBlockShapes {
                 return null;
             }
             try {
-                return valueOf(name.toUpperCase(java.util.Locale.ROOT));
+                return valueOf(name.toUpperCase(Locale.ROOT));
             } catch (final IllegalArgumentException ignored) {
                 return null;
             }

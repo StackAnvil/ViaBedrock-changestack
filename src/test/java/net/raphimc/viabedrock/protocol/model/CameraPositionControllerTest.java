@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import io.netty.buffer.Unpooled;
 
 import net.raphimc.viabedrock.api.model.CameraEase;
@@ -161,7 +162,7 @@ class CameraPositionControllerTest {
     void nativeActionDispatchSelectsOneActionFromCombinedOptionalFields() throws Exception {
         final String source = System.getenv("STACKANVIL_NATIVE_CAMERA_DISPATCH");
         assumeTrue(source != null);
-        final var rows = com.google.gson.JsonParser.parseString(Files.readString(Path.of(source)))
+        final var rows = JsonParser.parseString(Files.readString(Path.of(source)))
                 .getAsJsonObject().getAsJsonArray("cases");
         final var registry = new CameraPresetRegistry(List.of(preset("minecraft:free", "", 0)));
         for (final var row : rows) {
@@ -319,7 +320,7 @@ class CameraPositionControllerTest {
     void nativeFacingThresholdsAndVerticalTargetsPreserveFallbackAngles() throws Exception {
         final String source = System.getenv("STACKANVIL_NATIVE_CAMERA_FACING");
         assumeTrue(source != null);
-        final var rows = com.google.gson.JsonParser.parseString(Files.readString(Path.of(source)))
+        final var rows = JsonParser.parseString(Files.readString(Path.of(source)))
                 .getAsJsonObject().getAsJsonArray("cases");
         final var registry = new CameraPresetRegistry(List.of(preset("minecraft:free", "", 0)));
         int checked = 0;

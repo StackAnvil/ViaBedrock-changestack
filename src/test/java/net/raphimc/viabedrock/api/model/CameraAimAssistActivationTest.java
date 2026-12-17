@@ -8,6 +8,7 @@ package net.raphimc.viabedrock.api.model;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HexFormat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import io.netty.buffer.ByteBufUtil;
@@ -120,7 +121,7 @@ class CameraAimAssistActivationTest {
     }
 
     private static CameraAimAssistData.Definitions definitions(final String... names) {
-        return new CameraAimAssistData.Definitions(List.of(), java.util.Arrays.stream(names).map(name -> new CameraAimAssistData.Preset(name,
+        return new CameraAimAssistData.Definitions(List.of(), Arrays.stream(names).map(name -> new CameraAimAssistData.Preset(name,
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null)).toList(), 0);
     }
 

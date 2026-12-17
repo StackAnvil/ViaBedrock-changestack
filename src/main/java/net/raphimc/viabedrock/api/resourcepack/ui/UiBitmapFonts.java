@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
@@ -182,7 +183,7 @@ final class UiBitmapFonts {
                             return;
                         }
                         final int page = Integer.parseInt(path.substring("font/glyph_".length(), path.length() - 4), 16);
-                        final String resource = path.toLowerCase(java.util.Locale.ROOT);
+                        final String resource = path.toLowerCase(Locale.ROOT);
                         // Private-use pages retain source-pixel size; ordinary Unicode cells cover eight UI units.
                         final int height = page >= 0xE0 && page <= 0xF8 ? image.getHeight() / COLUMNS : 8;
                         final int ascent = height / 2 + 3;

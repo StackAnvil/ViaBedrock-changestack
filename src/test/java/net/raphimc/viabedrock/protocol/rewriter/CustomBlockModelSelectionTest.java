@@ -7,6 +7,8 @@ package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.*;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.CustomBlockLighting;
+import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -86,12 +88,12 @@ class CustomBlockModelSelectionTest {
         offset.put("x", axis);
         components.put("minecraft:random_offset", offset);
         final var shifted = CustomBlockModel.compile(storage, "test:block", 1, components);
-        assertEquals(new net.raphimc.viabedrock.api.model.CustomBlockOffset.Axis(-0.1875F, 0.1875F, 5), shifted.randomOffset().x());
+        assertEquals(new CustomBlockOffset.Axis(-0.1875F, 0.1875F, 5), shifted.randomOffset().x());
         assertEquals(baseline.modelJson(), shifted.modelJson());
         assertEquals(baseline.collisionBoxes(), shifted.collisionBoxes());
         assertEquals(baseline.occluding(), shifted.occluding());
-        final var metadata = net.raphimc.viabedrock.api.model.CustomBlockProperties.decode(
-                net.raphimc.viabedrock.api.model.CustomBlockProperties.encode(List.of(shifted)));
+        final var metadata = CustomBlockProperties.decode(
+                CustomBlockProperties.encode(List.of(shifted)));
         assertEquals(shifted.randomOffset(), metadata.get(1).randomOffset());
     }
 
@@ -714,8 +716,8 @@ class CustomBlockModelSelectionTest {
             assertEquals(6, element.getAsJsonObject("faces").size());
             assertEquals(packed == 4, element.has("shade_direction_override"));
             for (var face : element.getAsJsonObject("faces").entrySet()) {
-                final var lighting = net.raphimc.viabedrock.api.model.CustomBlockLighting.fromJson(face.getValue().getAsJsonObject()
-                        .getAsJsonObject(net.raphimc.viabedrock.api.model.CustomBlockLighting.KEY));
+                final var lighting = CustomBlockLighting.fromJson(face.getValue().getAsJsonObject()
+                        .getAsJsonObject(CustomBlockLighting.KEY));
                 assertEquals(packed == 5, lighting.faceDimming());
                 assertEquals(1F, lighting.ambientOcclusion());
             }
@@ -741,8 +743,8 @@ class CustomBlockModelSelectionTest {
         for (var element : model.getAsJsonArray("elements")) {
             for (var face : element.getAsJsonObject().getAsJsonObject("faces").entrySet()) {
                 final int index = directions.indexOf(face.getKey());
-                final var lighting = net.raphimc.viabedrock.api.model.CustomBlockLighting.fromJson(face.getValue().getAsJsonObject()
-                        .getAsJsonObject(net.raphimc.viabedrock.api.model.CustomBlockLighting.KEY));
+                final var lighting = CustomBlockLighting.fromJson(face.getValue().getAsJsonObject()
+                        .getAsJsonObject(CustomBlockLighting.KEY));
                 assertEquals(exponents[index], lighting.ambientOcclusion());
                 assertEquals(index % 2 != 0, lighting.faceDimming());
                 faceCount++;

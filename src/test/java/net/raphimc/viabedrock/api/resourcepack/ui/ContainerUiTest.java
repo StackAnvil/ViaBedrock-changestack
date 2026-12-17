@@ -12,12 +12,16 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.function.Function;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -166,7 +170,7 @@ class ContainerUiTest {
 
     @Test
     void bundledStorageFamiliesRetainActualSlotBindingsAcrossTransport() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         for (final var kind : ContainerUi.Kind.values()) {
@@ -187,16 +191,16 @@ class ContainerUiTest {
             final Set<Integer> slots = nodes(scene.getAsJsonObject("root")).stream()
                     .filter(node -> node.has("inventory_slot"))
                     .map(node -> node.get("inventory_slot").getAsInt())
-                    .collect(java.util.stream.Collectors.toSet());
+                    .collect(Collectors.toSet());
             // The crafter's output preview draws Java's result slot after the player inventory.
-            assertEquals(java.util.stream.IntStream.range(0, kind.containerSlots() + 36 + kind.extraSlots())
-                    .boxed().collect(java.util.stream.Collectors.toSet()), slots, kind.name());
+            assertEquals(IntStream.range(0, kind.containerSlots() + 36 + kind.extraSlots())
+                    .boxed().collect(Collectors.toSet()), slots, kind.name());
         }
     }
 
     @Test
     void brewingBindsFixedAndIndexedSlotsAndRefreshesNativeImageIndicators() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         final var initial = menu(ContainerUi.Kind.BREWING_STAND, "Brewing", 0);
@@ -204,18 +208,18 @@ class ContainerUiTest {
                 initial.slots(), initial.cursor(), List.of(200, 19, 20)));
         final var controls = nodes(scene.getAsJsonObject("root"));
         final var indicators = controls.stream().filter(node -> node.has("clip_ratio"))
-                .collect(java.util.stream.Collectors.toMap(node -> node.get("name").getAsString(),
+                .collect(Collectors.toMap(node -> node.get("name").getAsString(),
                         node -> node.get("clip_ratio").getAsFloat()));
         assertEquals(.5F, indicators.get("brewing_arrow_full_image"));
         assertEquals(9F / 29F, indicators.get("bubbles_full_image"));
         assertEquals(1F / 22F, indicators.get("brewing_fuel_bar_full_image"));
         final var fixed = controls.stream().filter(node -> node.has("inventory_actions")
                         && Set.of("brewing_input_item", "brewing_fuel_item").contains(node.get("collection").getAsString()))
-                .map(node -> node.get("inventory_slot").getAsInt()).collect(java.util.stream.Collectors.toSet());
+                .map(node -> node.get("inventory_slot").getAsInt()).collect(Collectors.toSet());
         assertEquals(Set.of(3, 4), fixed);
         final var bottles = controls.stream().filter(node -> "item_cell_overlay_ref".equals(JsonUiProgram.string(node, "name"))
                         && "brewing_result_items".equals(JsonUiProgram.string(node, "collection")))
-                .collect(java.util.stream.Collectors.toMap(node -> node.get("inventory_slot").getAsInt(),
+                .collect(Collectors.toMap(node -> node.get("inventory_slot").getAsInt(),
                         node -> node.get("visible").getAsBoolean()));
         assertEquals(Map.of(0, true, 1, false, 2, false), bottles);
         final var idle = nodes(ui.resolveScene(initial).getAsJsonObject("root"));
@@ -224,7 +228,7 @@ class ContainerUiTest {
 
     @Test
     void grindstoneResultSlotTakesItsOutputThroughTheSharedContainerAction() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         final var scene = ui.resolveScene(menu(ContainerUi.Kind.GRINDSTONE, "Grindstone", 1));
@@ -244,7 +248,7 @@ class ContainerUiTest {
 
     @Test
     void grindstoneCrossesOutAnEmptyResultOnlyWhileAnInputHoldsAnItem() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         assertFalse(grindstoneCrossOut(ui, 0, 0, 0));
@@ -255,7 +259,7 @@ class ContainerUiTest {
 
     @Test
     void cartographyShowsTheMapImageAndDescriptionOfItsMode() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         final var view = menu(ContainerUi.Kind.CARTOGRAPHY, "Cartography", 1);
@@ -276,7 +280,7 @@ class ContainerUiTest {
 
     @Test
     void smithingShowsTemplateOverlaysAndCrossesOutFullTablesWithoutResults() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         final var empty = smithing(ui, List.of(0, 0, 0, 0), 0);
@@ -309,7 +313,7 @@ class ContainerUiTest {
 
     @Test
     void crafterShowsDisabledSlotButtonsThePoweredArrowAndTheJavaResultSlot() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         final var view = menu(ContainerUi.Kind.CRAFTER, "Crafter", 1);
@@ -330,7 +334,7 @@ class ContainerUiTest {
 
     @Test
     void stonecutterListsEachRecipeOptionAndInvertsTheSelectedCell() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         final List<ContainerUi.Slot> slots = new ArrayList<>();
@@ -341,14 +345,14 @@ class ContainerUiTest {
         final var controls = nodes(scene.getAsJsonObject("root"));
         assertTrue(scene.getAsJsonArray("missing_templates").isEmpty());
         assertEquals(Set.of(0, 1, 2), controls.stream().filter(node -> node.has("option_slot"))
-                .map(node -> node.get("option_slot").getAsInt()).collect(java.util.stream.Collectors.toSet()));
+                .map(node -> node.get("option_slot").getAsInt()).collect(Collectors.toSet()));
         // Options are display-only; only the input, result and player inventory address Java slots.
         assertTrue(controls.stream().filter(node -> node.has("inventory_slot"))
                 .allMatch(node -> node.get("inventory_slot").getAsInt() < 38));
         // The cell backgrounds resolve to pack textures; only the selected cell uses the inverted image.
         final List<String> textures = controls.stream().filter(node -> "stones".equals(JsonUiProgram.string(node, "collection"))
                         && "bg".equals(JsonUiProgram.string(node, "name")))
-                .sorted(java.util.Comparator.comparingInt(node -> node.get("collection_index").getAsInt()))
+                .sorted(Comparator.comparingInt(node -> node.get("collection_index").getAsInt()))
                 .map(node -> JsonUiProgram.string(node, "texture")).toList();
         assertEquals(3, textures.size(), textures.toString());
         assertEquals(textures.get(0), textures.get(2));
@@ -359,7 +363,7 @@ class ContainerUiTest {
 
     @Test
     void loomListsEachPatternOptionAndShowsEmptyInputOverlays() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         final List<ContainerUi.Slot> slots = new ArrayList<>();
@@ -372,10 +376,10 @@ class ContainerUiTest {
         assertTrue(scene.getAsJsonArray("missing_templates").isEmpty());
         assertEquals(Set.of(0, 1), controls.stream().filter(node -> node.has("option_slot")
                         && "banner_pattern_renderer".equals(JsonUiProgram.string(node, "renderer")))
-                .map(node -> node.get("option_slot").getAsInt()).collect(java.util.stream.Collectors.toSet()));
+                .map(node -> node.get("option_slot").getAsInt()).collect(Collectors.toSet()));
         final List<String> textures = controls.stream().filter(node -> "patterns".equals(JsonUiProgram.string(node, "collection"))
                         && "bg".equals(JsonUiProgram.string(node, "name")))
-                .sorted(java.util.Comparator.comparingInt(node -> node.get("collection_index").getAsInt()))
+                .sorted(Comparator.comparingInt(node -> node.get("collection_index").getAsInt()))
                 .map(node -> JsonUiProgram.string(node, "texture")).toList();
         assertEquals(2, textures.size(), textures.toString());
         assertNotEquals(textures.get(0), textures.get(1));
@@ -397,7 +401,7 @@ class ContainerUiTest {
 
     @Test
     void enchantingRowsShowSelectableUnselectableAndAbsentOptions() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         final List<ContainerUi.Slot> slots = new ArrayList<>();
@@ -426,7 +430,7 @@ class ContainerUiTest {
 
     @Test
     void anvilShowsTheCostInGreenOnlyWhenTheResultIsAffordable() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         final List<ContainerUi.Slot> slots = new ArrayList<>();
@@ -451,7 +455,7 @@ class ContainerUiTest {
     @Test
     void anvilNameBoxIsLockedUntilTheInputHoldsAnItem() {
         // A paired 1.26.60.5 capture draws the locked edit box over an empty anvil input.
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         for (final int input : new int[]{0, 1}) {
@@ -470,7 +474,7 @@ class ContainerUiTest {
     void beaconUnlocksEffectButtonsByPyramidLevel() {
         // A 1.26.60.5 capture of a one-level pyramid shows speed and haste open, the other primaries and regeneration
         // locked and no extra button.
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var panels = beaconPanels(List.of(1, 0, 0, 0), 0);
         for (final String name : List.of("speed", "haste")) {
@@ -486,7 +490,7 @@ class ContainerUiTest {
 
     @Test
     void beaconExtraButtonOffersThePrimaryEffectAtLevelTwo() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var panels = beaconPanels(List.of(4, 2, 2, 1), 1);
         assertTrue(beaconToggle(panels.get("haste")).get("toggle_state").getAsBoolean());
@@ -506,7 +510,7 @@ class ContainerUiTest {
     @Test
     void beaconConfirmNeedsPaymentAndChangedPoweredSelection() {
         // Native keeps the confirm button locked after a confirm until the selection changes, even with a new payment.
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         assertTrue(beaconConfirm(List.of(1, 1, 0, 1), 1));
         assertFalse(beaconConfirm(List.of(1, 1, 0, 1), 0));
@@ -569,7 +573,7 @@ class ContainerUiTest {
         final var scene = ui.resolveScene(view);
         final var controls = nodes(scene.getAsJsonObject("root"));
         final var slots = controls.stream().filter(node -> node.has("inventory_actions"))
-                .map(node -> node.get("inventory_slot").getAsInt()).collect(java.util.stream.Collectors.toSet());
+                .map(node -> node.get("inventory_slot").getAsInt()).collect(Collectors.toSet());
         assertEquals(63, slots.size());
         final var unknown = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json",
                 shared.replace("\"collection_name\":\"container_items\"", "\"collection_name\":\"unrecognized_controller\"").getBytes(StandardCharsets.UTF_8)))));
@@ -585,9 +589,9 @@ class ContainerUiTest {
             assertEquals(7, scene.get("menu_id").getAsInt());
             final List<JsonObject> nodes = nodes(scene.getAsJsonObject("root"));
             final Set<Integer> addresses = nodes.stream().filter(node -> node.has("inventory_slot"))
-                    .map(node -> node.get("inventory_slot").getAsInt()).collect(java.util.stream.Collectors.toSet());
+                    .map(node -> node.get("inventory_slot").getAsInt()).collect(Collectors.toSet());
             assertEquals(external + 36, addresses.size());
-            assertTrue(addresses.containsAll(java.util.stream.IntStream.range(0, external + 36).boxed().toList()));
+            assertTrue(addresses.containsAll(IntStream.range(0, external + 36).boxed().toList()));
             final var mirrors = nodes.stream().filter(node -> "mirror".equals(JsonUiProgram.string(node, "name"))).toList();
             assertEquals(1, mirrors.size());
             assertEquals(external + 29, mirrors.getFirst().get("inventory_slot").getAsInt());

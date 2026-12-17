@@ -24,6 +24,9 @@ import com.viaversion.viaversion.libs.gson.JsonNull;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import net.raphimc.viabedrock.api.model.NativeContainerStatus;
+import net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend;
+import net.raphimc.viabedrock.api.model.container.NativeContainerLegacyActions;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.FormText;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
@@ -138,6 +141,7 @@ import net.raphimc.viabedrock.protocol.types.recipe.CraftingDataReader;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.logging.Level;
@@ -517,10 +521,11 @@ public final class InventoryPackets {
                             wrapper.read(BedrockTypes.BLOCK_POSITION); // position
                     final long entityUniqueId =
                             wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
-                    final byte[] packet = new byte[input.writerIndex() - packetStart];
-                    input.getBytes(packetStart, packet);
-                    if (chunkTracker.deferContainerOpen(position, packet)) {
-                        // Native waits for the subchunk at the packet position before it handles any open type.
+                    final var section = chunkTracker.getChunkSection(position);
+                    if (section != null && section.hasPendingBlockUpdates()) {
+                        final byte[] packet = new byte[input.writerIndex() - packetStart];
+                        input.getBytes(packetStart, packet);
+                        chunkTracker.deferContainerOpen(position, packet);
                         wrapper.cancel();
                         return;
                     }
@@ -1716,7 +1721,7 @@ public final class InventoryPackets {
             return;
         }
         final boolean nativeActions = !workstations && channels.hasChannel(NativeContainerMessage.CURRENT_CHANNEL)
-                && channels.hasChannel(net.raphimc.viabedrock.api.model.NativeContainerStatus.CHANNEL)
+                && channels.hasChannel(NativeContainerStatus.CHANNEL)
                 && NativeStorageContainers.matches(wrapper.user().get(InventoryTracker.class).getCurrentContainer(), kind);
         // A logical container presents its high slots only through the item channel and count-one actions.
         if (kind.logical() && (!families || !nativeActions || !channels.hasChannel(NativeContainerItems.CHANNEL)
@@ -1743,8 +1748,8 @@ public final class InventoryPackets {
                 : kind.containerSlots();
         final var message = nativeActions ? state.prepareActions(context, wrapper.get(Types.VAR_INT, 0), kind, containerSlots, title, ui,
                 value -> wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()
-                        ? net.raphimc.viabedrock.api.model.container.NativeContainerActionBackend.create(wrapper.user(), value)
-                        : net.raphimc.viabedrock.api.model.container.NativeContainerLegacyActions.create(wrapper.user(), value))
+                        ? NativeContainerActionBackend.create(wrapper.user(), value)
+                        : NativeContainerLegacyActions.create(wrapper.user(), value))
                 : state.prepare(context, wrapper.get(Types.VAR_INT, 0), kind, title, ui,
                         kind == ContainerUi.Kind.BREWING_STAND ? nativeContainerData(container) : kind.initialData());
         if (message == null) {
@@ -2143,7 +2148,7 @@ public final class InventoryPackets {
             case BREWING_STAND -> "container.brewing";
             case SMITHING_TABLE -> "container.upgrade";
             case CARTOGRAPHY -> "container.cartography_table";
-            default -> "container." + type.name().toLowerCase(java.util.Locale.ROOT);
+            default -> "container." + type.name().toLowerCase(Locale.ROOT);
         };
     }
 
