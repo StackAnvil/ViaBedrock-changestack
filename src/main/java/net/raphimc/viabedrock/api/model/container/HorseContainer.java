@@ -220,16 +220,16 @@ public final class HorseContainer extends Container {
         final BedrockItem item = source.container().getItem(source.bedrockSlot());
         for (int slot = 0; slot < this.equipmentSlots; slot++) {
             if (this.getItem(slot).isEmpty() && this.canPlaceItem(slot, item, Math.min(item.amount(), this.maxStackSize(slot, item)))) {
-                ranges.add(new QuickMoveRange(this, slot, slot + 1, false));
+                ranges.add(new QuickMoveRange(this, slot, slot + 1));
                 break;
             }
         }
         if (this.storageColumns > 0) {
-            ranges.add(new QuickMoveRange(this, 2, this.javaSize(), false));
+            ranges.add(new QuickMoveRange(this, 2, this.javaSize()));
         } else if (ranges.isEmpty()) {
             // An unchested mount still allows moving between the player's main inventory and hotbar.
             ranges.add(new QuickMoveRange(inventory, javaSlot < this.javaSize() + 27 ? 36 : 9,
-                    javaSlot < this.javaSize() + 27 ? 45 : 36, false));
+                    javaSlot < this.javaSize() + 27 ? 45 : 36));
         }
         return ranges;
     }

@@ -1170,16 +1170,16 @@ public abstract class Container {
         if (this instanceof InventoryContainer) {
             final List<QuickMoveRange> ranges = new ArrayList<>();
             if (javaSlot >= 9 && javaSlot < 45) {
-                ranges.add(new QuickMoveRange(inventoryTracker.getArmorContainer(), 5, 9, false));
-                ranges.add(new QuickMoveRange(inventoryTracker.getOffhandContainer(), 45, 46, false));
+                ranges.add(new QuickMoveRange(inventoryTracker.getArmorContainer(), 5, 9));
+                ranges.add(new QuickMoveRange(inventoryTracker.getOffhandContainer(), 45, 46));
             }
 
             if (javaSlot >= 9 && javaSlot < 36) {
-                ranges.add(new QuickMoveRange(inventory, 36, 45, false));
+                ranges.add(new QuickMoveRange(inventory, 36, 45));
             } else if (javaSlot >= 36 && javaSlot < 45) {
-                ranges.add(new QuickMoveRange(inventory, 9, 36, false));
+                ranges.add(new QuickMoveRange(inventory, 9, 36));
             } else {
-                ranges.add(new QuickMoveRange(inventory, 9, 45, false));
+                ranges.add(new QuickMoveRange(inventory, 9, 45));
             }
             return ranges;
         }
@@ -1187,12 +1187,7 @@ public abstract class Container {
         if (source.container() != inventory
                 && source.container() != inventoryTracker.getArmorContainer()
                 && source.container() != inventoryTracker.getOffhandContainer()) {
-            if (NativeStorageContainers.supported(this) || this.isFurnace()) {
-                return List.of(new QuickMoveRange(inventory, 0, inventory.size(), false));
-            }
-            return List.of(
-                    new QuickMoveRange(inventory, 0, 9, true),
-                    new QuickMoveRange(inventory, 9, inventory.size(), true));
+            return List.of(new QuickMoveRange(inventory, 0, inventory.size()));
         }
 
         return switch (this.type) {
@@ -1203,32 +1198,34 @@ public abstract class Container {
                 final Set<String> tags = BedrockProtocol.MAPPINGS.getBedrockItemTags()
                         .getOrDefault(identifier, Set.of());
                 if (isKnownFurnaceFuel(identifier, tags)) {
-                    yield List.of(new QuickMoveRange(this, 1, 2, false));
+                    yield List.of(new QuickMoveRange(this, 1, 2));
                 }
-                yield List.of(new QuickMoveRange(this, 0, 1, false),
-                        new QuickMoveRange(this, 1, 2, false));
+                yield List.of(new QuickMoveRange(this, 0, 1),
+                        new QuickMoveRange(this, 1, 2));
             }
             case BREWING_STAND -> {
                 final BedrockItem item = source.container().getItem(source.bedrockSlot());
                 final String identifier = this.user.get(ItemRewriter.class).itemIdentifier(item);
                 yield switch (identifier) {
                     case "minecraft:potion", "minecraft:splash_potion", "minecraft:lingering_potion" ->
-                        List.of(new QuickMoveRange(this, 0, 3, false));
-                    case "minecraft:blaze_powder" -> List.of(new QuickMoveRange(this, 4, 5, false));
-                    case null, default -> List.of(new QuickMoveRange(this, 3, 4, false));
+                        List.of(new QuickMoveRange(this, 0, 3));
+                    case "minecraft:blaze_powder" -> List.of(new QuickMoveRange(this, 4, 5));
+                    case null, default -> List.of(new QuickMoveRange(this, 3, 4));
                 };
             }
-            case BEACON -> List.of(new QuickMoveRange(this, 0, 1, false));
-            case ANVIL -> List.of(new QuickMoveRange(this, 0, 2, false));
-            case ENCHANTMENT -> List.of(new QuickMoveRange(this, 0, 2, false));
-            case SMITHING_TABLE -> List.of(new QuickMoveRange(this, 0, 3, false));
-            case STONECUTTER -> List.of(new QuickMoveRange(this, 0, 1, false));
-            case LOOM -> List.of(new QuickMoveRange(this, 0, 3, false));
-            case CARTOGRAPHY -> List.of(new QuickMoveRange(this, 0, 2, false));
-            case WORKBENCH -> List.of(new QuickMoveRange(this, 1, 10, false));
-            case GRINDSTONE -> List.of(new QuickMoveRange(this, 0, 2, false));
-            case CRAFTER -> List.of(new QuickMoveRange(this, 0, 9, false));
-            default -> List.of(new QuickMoveRange(this, 0, this.javaSize(), false));
+            case BEACON -> List.of(new QuickMoveRange(this, 0, 1));
+            case ANVIL -> List.of(new QuickMoveRange(this, 0, 2));
+            case ENCHANTMENT -> List.of(new QuickMoveRange(this, 0, 2));
+            case SMITHING_TABLE -> List.of(new QuickMoveRange(this, 0, 3));
+            case STONECUTTER -> List.of(new QuickMoveRange(this, 0, 1));
+            case LOOM -> List.of(new QuickMoveRange(this, 0, 3));
+            case CARTOGRAPHY -> List.of(new QuickMoveRange(this, 0, 2));
+            case WORKBENCH -> source.bedrockSlot() < 9
+                    ? List.of(new QuickMoveRange(inventory, 9, inventory.size()))
+                    : List.of(new QuickMoveRange(inventory, 0, 9));
+            case GRINDSTONE -> List.of(new QuickMoveRange(this, 0, 2));
+            case CRAFTER -> List.of(new QuickMoveRange(this, 0, 9));
+            default -> List.of(new QuickMoveRange(this, 0, this.javaSize()));
         };
     }
 
@@ -1236,10 +1233,7 @@ public abstract class Container {
         final List<QuickMoveDestination> destinations = new ArrayList<>();
         QuickMoveDestination current = null;
         for (final QuickMoveRange range : ranges) {
-            final int start = range.backwards() ? range.endJavaSlot() - 1 : range.startJavaSlot();
-            final int end = range.backwards() ? range.startJavaSlot() - 1 : range.endJavaSlot();
-            final int step = range.backwards() ? -1 : 1;
-            for (int javaSlot = start; javaSlot != end; javaSlot += step) {
+            for (int javaSlot = range.startJavaSlot(); javaSlot < range.endJavaSlot(); javaSlot++) {
                 final Container container = range.container();
                 final int slot = container.bedrockSlot(javaSlot);
                 if (container.itemIndex(slot) < 0 || container.itemIndex(slot) >= container.size()) {
@@ -1753,7 +1747,7 @@ public abstract class Container {
     protected record SlotRef(Container container, int bedrockSlot) { }
 
     protected record QuickMoveRange(
-            Container container, int startJavaSlot, int endJavaSlot, boolean backwards) {
+            Container container, int startJavaSlot, int endJavaSlot) {
         public QuickMoveRange { }
     }
 

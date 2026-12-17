@@ -166,10 +166,10 @@ public final class MerchantContainer extends InputContainer {
         final BedrockItem item = source.container().getItem(source.bedrockSlot());
         final List<QuickMoveRange> ranges = new ArrayList<>(2);
         if (offer.first().matches(item)) {
-            ranges.add(new QuickMoveRange(this, 0, 1, false));
+            ranges.add(new QuickMoveRange(this, 0, 1));
         }
         if (offer.second() != null && offer.second().matches(item)) {
-            ranges.add(new QuickMoveRange(this, 1, 2, false));
+            ranges.add(new QuickMoveRange(this, 1, 2));
         }
         return ranges;
     }

@@ -18,6 +18,7 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
+import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -708,6 +709,41 @@ final class InventoryMergeActionTest {
         assertEquals(3, fixture.inventory.getOffhandContainer().getItem(0).amount());
         assertEquals(2, inventory.getItem(9).amount());
         assertTrue(inventory.getItem(0).isEmpty());
+    }
+
+    @Test
+    void workbenchQuickMoveSwitchesInventoryRowsWithoutFillingTheCraftingGrid() throws Exception {
+        for (final int source : List.of(4, 9)) {
+            final var fixture = new Fixture(false, false, 64);
+            final var table = new CraftingTableContainer(fixture.user, (byte) 1, null, null);
+            fixture.inventory.setCurrentContainerClosed(false);
+            fixture.inventory.setCurrentContainer(table);
+            final var inventory = fixture.inventory.getInventoryContainer();
+            inventory.setItem(source, fixture.item((short) 0, 23, 11));
+
+            final var request = fixture.click(table, source == 4 ? 41 : 10, 0, ContainerInput.QUICK_MOVE);
+            final var placement = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, request.actions().getFirst());
+            assertEquals(source == 4 ? 9 : 0, placement.destination().slot());
+            assertTrue(table.getItem(32).isEmpty());
+            assertTrue(inventory.getItem(source).isEmpty());
+        }
+    }
+
+    @Test
+    void brewingQuickMoveReturnsTheReagentToTheFirstFreeHotbarSlot() throws Exception {
+        final var fixture = new Fixture(false, false, 64);
+        final var stand = new BrewingStandContainer(fixture.user, (byte) 1, null, null);
+        fixture.inventory.setCurrentContainerClosed(false);
+        fixture.inventory.setCurrentContainer(stand);
+        final var inventory = fixture.inventory.getInventoryContainer();
+        inventory.setItem(0, fixture.equipment("minecraft:apple", 1, 12));
+        stand.setItem(0, fixture.item((short) 0, 23, 11));
+
+        final var request = fixture.click(stand, 3, 0, ContainerInput.QUICK_MOVE);
+        final var placement = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, request.actions().getFirst());
+        assertEquals(1, placement.destination().slot());
+        assertEquals(23, inventory.getItem(1).amount());
+        assertTrue(stand.getItem(0).isEmpty());
     }
 
     @Test

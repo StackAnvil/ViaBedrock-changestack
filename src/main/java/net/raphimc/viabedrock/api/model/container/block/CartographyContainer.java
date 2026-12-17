@@ -238,10 +238,10 @@ public final class CartographyContainer extends InputContainer {
             default -> -1;
         };
         if (input >= 0) {
-            return List.of(new QuickMoveRange(this, input, input + 1, false));
+            return List.of(new QuickMoveRange(this, input, input + 1));
         }
-        return source.bedrockSlot() < 9 ? List.of(new QuickMoveRange(inventory, 9, inventory.size(), false))
-                : List.of(new QuickMoveRange(inventory, 0, 9, false));
+        return source.bedrockSlot() < 9 ? List.of(new QuickMoveRange(inventory, 9, inventory.size()))
+                : List.of(new QuickMoveRange(inventory, 0, 9));
     }
 
     @Override

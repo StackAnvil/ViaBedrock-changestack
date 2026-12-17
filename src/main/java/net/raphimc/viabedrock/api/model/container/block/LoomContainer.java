@@ -125,10 +125,10 @@ public final class LoomContainer extends InputContainer {
                 : LoomPatterns.dye(identifier, item.data()) != null ? 1
                 : LoomPatterns.material(identifier) != null ? 2 : -1;
         if (input >= 0) {
-            return List.of(new QuickMoveRange(this, input, input + 1, false));
+            return List.of(new QuickMoveRange(this, input, input + 1));
         }
-        return source.bedrockSlot() < 9 ? List.of(new QuickMoveRange(inventory, 9, inventory.size(), false))
-                : List.of(new QuickMoveRange(inventory, 0, 9, false));
+        return source.bedrockSlot() < 9 ? List.of(new QuickMoveRange(inventory, 9, inventory.size()))
+                : List.of(new QuickMoveRange(inventory, 0, 9));
     }
 
     @Override
