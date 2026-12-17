@@ -103,7 +103,7 @@ class InventoryPacketsTest {
             packet.write(VersionedTypes.V26_4.lengthPrefixedItem,
                     new StructuredItem(1, quantities[index], new StructuredDataContainer()));
             packet.resetReader();
-            InventoryPackets.handleCreativeSlotPacket(packet);
+            CreativeInventoryPackets.handleCreativeSlotPacket(packet);
             assertTrue(packet.isCancelled());
         }
         assertEquals(List.of(36, -1, 9, 36), fixture.requests.creativeSlots);
@@ -197,8 +197,8 @@ class InventoryPacketsTest {
 
         final var context = mock(NetworkItemStackContext.class);
         when(context.createNetworkItem(529, (short) 0, (byte) 1, 0)).thenReturn(new BedrockItem(529));
-        assertTrue(InventoryPackets.readCreativeItem(wrapper, 0, context).isEmpty());
-        final BedrockItem firework = InventoryPackets.readCreativeItem(wrapper, 0, context);
+        assertTrue(CreativeInventoryPackets.readCreativeItem(wrapper, 0, context).isEmpty());
+        final BedrockItem firework = CreativeInventoryPackets.readCreativeItem(wrapper, 0, context);
         assertEquals(529, firework.identifier());
         assertEquals(1, firework.tag().getCompoundTag("Fireworks").getByte("Flight"));
         assertEquals(0, descriptors.readableBytes());
@@ -220,7 +220,7 @@ class InventoryPacketsTest {
             BedrockTypes.UNSIGNED_VAR_INT.write(data, 5);
             BedrockTypes.VAR_INT.write(data, 0);
             BedrockTypes.BYTE_ARRAY.write(data, new byte[0]);
-            final var item = InventoryPackets.readCreativeItem(new PacketWrapperImpl(0, data, user), 0, items);
+            final var item = CreativeInventoryPackets.readCreativeItem(new PacketWrapperImpl(0, data, user), 0, items);
             assertSame(registry.definition(30001), item.definition());
             assertFalse(item.hasBlockState());
             assertEquals(5, item.data());
@@ -253,7 +253,7 @@ class InventoryPacketsTest {
         shield.setNetId(17);
 
         final BedrockInventoryTransaction transaction =
-                InventoryPackets.legacyOffhandTransaction(shield);
+                OffhandPackets.legacyOffhandTransaction(shield);
         assertEquals(2, transaction.actions().size());
         final InventoryActionData take = transaction.actions().get(0);
         final InventoryActionData place = transaction.actions().get(1);
@@ -276,7 +276,7 @@ class InventoryPacketsTest {
         shield.setNetId(17);
 
         final BedrockInventoryTransaction transaction =
-                InventoryPackets.legacyOffhandTakeTransaction(shield);
+                OffhandPackets.legacyOffhandTakeTransaction(shield);
         assertEquals(2, transaction.actions().size());
         final InventoryActionData take = transaction.actions().get(0);
         final InventoryActionData place = transaction.actions().get(1);
@@ -298,7 +298,7 @@ class InventoryPacketsTest {
         shield.setAmount(1);
 
         final BedrockInventoryTransaction transaction =
-                InventoryPackets.legacyCursorInventoryTransaction(shield, 9);
+                OffhandPackets.legacyCursorInventoryTransaction(shield, 9);
         assertEquals(2, transaction.actions().size());
         final InventoryActionData take = transaction.actions().get(0);
         final InventoryActionData place = transaction.actions().get(1);
@@ -325,13 +325,13 @@ class InventoryPacketsTest {
                 user, 7, 8, "minecraft:hopper_minecart", 9, new UUID(0, 3), null);
 
         assertEquals(ContainerType.CHEST_BOAT,
-                InventoryPackets.vehicleScreenType(ContainerType.CONTAINER, chestBoat));
+                ContainerPackets.vehicleScreenType(ContainerType.CONTAINER, chestBoat));
         assertEquals(ContainerType.MINECART_CHEST,
-                InventoryPackets.vehicleScreenType(ContainerType.CONTAINER, chestMinecart));
+                ContainerPackets.vehicleScreenType(ContainerType.CONTAINER, chestMinecart));
         assertEquals(ContainerType.MINECART_HOPPER,
-                InventoryPackets.vehicleScreenType(ContainerType.CONTAINER, hopperMinecart));
+                ContainerPackets.vehicleScreenType(ContainerType.CONTAINER, hopperMinecart));
         assertEquals(ContainerType.CONTAINER,
-                InventoryPackets.vehicleScreenType(ContainerType.CONTAINER, null));
+                ContainerPackets.vehicleScreenType(ContainerType.CONTAINER, null));
 
         final ChestContainer container = new ChestContainer(
                 user, (byte) 10, ContainerType.CONTAINER, null, null, 27);
@@ -349,7 +349,7 @@ class InventoryPacketsTest {
         final BedrockItem selected = new BedrockItem(2);
         selected.setAmount(64);
         final InventoryContainer inventory = new InventoryContainer(null);
-        final List<ItemStackRequestAction> actions = InventoryPackets.creativeSlotActions(
+        final List<ItemStackRequestAction> actions = CreativeInventoryPackets.creativeSlotActions(
                 inventory, 4, previous, selected, 300, -3);
 
         assertEquals(4, actions.size());
@@ -383,7 +383,7 @@ class InventoryPacketsTest {
         previous.setAmount(12);
         previous.setNetId(29);
         final InventoryContainer inventory = new InventoryContainer(null);
-        final List<ItemStackRequestAction> actions = InventoryPackets.creativeSlotActions(
+        final List<ItemStackRequestAction> actions = CreativeInventoryPackets.creativeSlotActions(
                 inventory, 12, previous, BedrockItem.empty(), 0, -3);
 
         assertEquals(1, actions.size());
@@ -399,7 +399,7 @@ class InventoryPacketsTest {
         for (final Container container : List.of(new ArmorContainer(null), new OffhandContainer(null))) {
             final BedrockItem selected = new BedrockItem(1);
             selected.setAmount(1);
-            final List<ItemStackRequestAction> actions = InventoryPackets.creativeSlotActions(
+            final List<ItemStackRequestAction> actions = CreativeInventoryPackets.creativeSlotActions(
                     container, 0, BedrockItem.empty(), selected, 31, -5);
 
             assertEquals(3, actions.size());
@@ -410,7 +410,7 @@ class InventoryPacketsTest {
             final BedrockItem previous = new BedrockItem(2);
             previous.setAmount(4);
             previous.setNetId(19);
-            final List<ItemStackRequestAction> replacement = InventoryPackets.creativeSlotActions(
+            final List<ItemStackRequestAction> replacement = CreativeInventoryPackets.creativeSlotActions(
                     container, 0, previous, selected, 31, -7);
             final ItemStackRequestAction.DestroyAction destroy =
                     (ItemStackRequestAction.DestroyAction) replacement.get(2);
@@ -438,8 +438,8 @@ class InventoryPacketsTest {
                 new CreativeCatalog.Entry(9, 0, nativeWeapon, weapon, true, false));
         Mockito.when(rewriter.maxStackSize(nativeWeapon)).thenReturn(1);
         fixture.storage.put(ItemRewriter.class, rewriter);
-        assertFalse(InventoryPackets.handleCreativeSlot(fixture.user, 36, weapon));
-        assertFalse(InventoryPackets.handleCreativeSlot(fixture.user, -1, weapon));
+        assertFalse(CreativeInventoryPackets.handleCreativeSlot(fixture.user, 36, weapon));
+        assertFalse(CreativeInventoryPackets.handleCreativeSlot(fixture.user, -1, weapon));
         assertFalse(fixture.requests.hasPending());
         assertFalse(fixture.requests.isWaitingForInventoryOpen());
         assertTrue(fixture.inventory.getInventoryContainer().getItem(0).isEmpty());
@@ -481,7 +481,7 @@ class InventoryPacketsTest {
                         input.writeShort(-1);
                         VersionedTypes.V26_4.lengthPrefixedItem.write(input, javaItem);
                         final PacketWrapper drop = new PacketWrapperImpl(0, input, fixture.user);
-                        InventoryPackets.handleCreativeSlotPacket(drop);
+                        CreativeInventoryPackets.handleCreativeSlotPacket(drop);
                         assertTrue(drop.isCancelled());
                         assertFalse(input.isReadable());
                     } finally {

@@ -121,11 +121,11 @@ final class HelpUi {
                     final var mapping = value.getAsJsonObject();
                     for (final String field : List.of("from_button_id", "to_button_id", "mapping_type")) {
                         if (mapping.has(field)) {
-                            mapping.addProperty(field, UiExpression.text(JsonUiProgram.resolveValue(mapping.get(field), resolved, 0)));
+                            mapping.addProperty(field, UiExpression.text(UiBindingResolver.resolveValue(mapping.get(field), resolved, 0)));
                         }
                     }
                     if (mapping.has("ignored")) {
-                        mapping.addProperty("ignored", UiExpression.truth(JsonUiProgram.resolveValue(mapping.get("ignored"), resolved, 0)));
+                        mapping.addProperty("ignored", UiExpression.truth(UiBindingResolver.resolveValue(mapping.get("ignored"), resolved, 0)));
                     }
                     if (JsonUiProgram.string(node, "type").equals("button") && JsonUiProgram.string(mapping, "to_button_id").equals("button.menu_exit")) {
                         node.addProperty("help_close", true);

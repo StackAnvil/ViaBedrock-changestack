@@ -19,7 +19,7 @@ class SliderFormResponseTest {
         final SliderFormElement whole = new SliderFormElement("Render distance", 2, 12, 2, 6);
         final SliderFormElement fraction = new SliderFormElement("Volume", 0, 1, 0.25F, 0.5F);
         final CustomForm form = new CustomForm("Preferences", new LabelFormElement("Prose"), whole, fraction);
-        assertEquals("[null,6,0.5]", InventoryPackets.formResponse(form));
+        assertEquals("[null,6,0.5]", FormPackets.formResponse(form));
     }
 
 }

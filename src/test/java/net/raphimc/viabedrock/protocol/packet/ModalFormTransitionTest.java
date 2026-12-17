@@ -72,7 +72,7 @@ class ModalFormTransitionTest {
                     {"type":"form","title":"Choices","content":"Body","buttons":[{"text":"First"}]}
                     """);
             final var request = new PacketWrapperImpl(100, input, user);
-            InventoryPackets.handleModalFormRequest(request);
+            FormPackets.handleModalFormRequest(request);
             assertEquals(17, inventory.getCurrentForm().leftInt());
             if (confirmed) {
                 assertEquals(NativeFormMessage.CHANNEL, request.get(Types.STRING, 0));
@@ -123,7 +123,7 @@ class ModalFormTransitionTest {
                     "content":[{"type":"label","text":{"rawtext":[{"translate":"story.body"}]}}]}
                     """);
             final var request = new PacketWrapperImpl(100, input, user);
-            InventoryPackets.handleModalFormRequest(request);
+            FormPackets.handleModalFormRequest(request);
             assertFalse(request.isCancelled());
             assertEquals(42, inventory.getCurrentForm().leftInt());
             assertEquals(NativeFormMessage.CHANNEL, request.get(Types.STRING, 0));
@@ -162,7 +162,7 @@ class ModalFormTransitionTest {
                     "buttons":[{"text":"%probe.choice"},{"text":"Literal choice"}]}
                     """);
             final var request = new PacketWrapperImpl(100, input, user);
-            InventoryPackets.handleModalFormRequest(request);
+            FormPackets.handleModalFormRequest(request);
             final var dialog = DialogSerializer.V1_21_6.getDirectCodec().deserialize(
                     NbtConverter_v1_21_5.INSTANCE, request.get(Types.TRUSTED_COMPOUND_TAG_HOLDER, 0).value()).get();
             assertEquals("Panel title", dialog.getTitle().asUnformattedString());
@@ -201,7 +201,7 @@ class ModalFormTransitionTest {
                 BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 17);
                 BedrockTypes.STRING.write(input, "{\"type\":\"form\",\"title\":\"\",\"content\":\"\",\"buttons\":[]}");
                 final var request = new PacketWrapperImpl(100, input, user);
-                InventoryPackets.handleModalFormRequest(request);
+                FormPackets.handleModalFormRequest(request);
                 assertFalse(request.isCancelled());
                 assertNull(inventory.getCurrentContainer());
                 assertSame(chest, inventory.getPendingCloseContainer());
@@ -247,7 +247,7 @@ class ModalFormTransitionTest {
                 BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 17);
                 BedrockTypes.STRING.write(input, "{}");
                 final var request = new PacketWrapperImpl(100, input, user);
-                InventoryPackets.handleModalFormRequest(request);
+                FormPackets.handleModalFormRequest(request);
                 assertTrue(request.isCancelled());
                 verify(response).write(Types.BYTE, (byte) ModalFormCancelReason.UserBusy.getValue());
                 verify(response).sendToServer(BedrockProtocol.class);

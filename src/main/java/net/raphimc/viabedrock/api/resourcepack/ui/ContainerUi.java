@@ -796,10 +796,10 @@ public final class ContainerUi {
                 final JsonObject mapping = element.getAsJsonObject();
                 for (final String field : List.of("from_button_id", "to_button_id", "mapping_type")) {
                     if (mapping.has(field)) {
-                        mapping.addProperty(field, UiExpression.text(JsonUiProgram.resolveValue(mapping.get(field), resolved, 0)));
+                        mapping.addProperty(field, UiExpression.text(UiBindingResolver.resolveValue(mapping.get(field), resolved, 0)));
                     }
                 }
-                final boolean ignored = UiExpression.truth(JsonUiProgram.resolveValue(mapping.get("ignored"), resolved, 0));
+                final boolean ignored = UiExpression.truth(UiBindingResolver.resolveValue(mapping.get("ignored"), resolved, 0));
                 if (mapping.has("ignored")) {
                     mapping.addProperty("ignored", ignored);
                 }
@@ -1065,23 +1065,23 @@ public final class ContainerUi {
         }
 
         private static String countSource(final JsonObject control, final Map<String, JsonElement> values) {
-            String source = JsonUiProgram.bindingName(control, "text", values);
+            String source = UiBindingResolver.bindingName(control, "text", values);
             final JsonElement bindings = control.has("bindings") && control.get("bindings").isJsonArray()
-                    ? control.get("bindings") : JsonUiProgram.resolveValue(control.get("bindings"), values, 0);
+                    ? control.get("bindings") : UiBindingResolver.resolveValue(control.get("bindings"), values, 0);
             if (!bindings.isJsonArray()) {
                 return source;
             }
             for (final JsonElement element : bindings.getAsJsonArray()) {
                 final JsonObject binding = element.getAsJsonObject();
-                if ("none".equals(JsonUiProgram.bindingName(binding, "binding_type", values))
-                        || UiExpression.truth(JsonUiProgram.resolveValue(binding.get("ignored"), values, 0))) {
+                if ("none".equals(UiBindingResolver.bindingName(binding, "binding_type", values))
+                        || UiExpression.truth(UiBindingResolver.resolveValue(binding.get("ignored"), values, 0))) {
                     continue;
                 }
-                final String expression = JsonUiProgram.bindingSource(binding, values);
-                final String target = binding.has("target_property_name") ? JsonUiProgram.bindingName(binding, "target_property_name", values)
-                        : binding.has("binding_name_override") ? JsonUiProgram.bindingName(binding, "binding_name_override", values) : expression;
+                final String expression = UiBindingResolver.bindingSource(binding, values);
+                final String target = binding.has("target_property_name") ? UiBindingResolver.bindingName(binding, "target_property_name", values)
+                        : binding.has("binding_name_override") ? UiBindingResolver.bindingName(binding, "binding_name_override", values) : expression;
                 if ("#text".equals(target)) {
-                    source = JsonUiProgram.bindingName(binding, "source_control_name", values).isEmpty() ? expression : "";
+                    source = UiBindingResolver.bindingName(binding, "source_control_name", values).isEmpty() ? expression : "";
                 }
             }
             return source;

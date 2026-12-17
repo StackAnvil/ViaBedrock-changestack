@@ -124,7 +124,7 @@ final class LegacyOffhandAdmissionTest {
         }
 
         private boolean click() {
-            return InventoryPackets.handleLegacyOffhandClick(this.user, this.inventory.getInventoryContainer(), (short) 45, (byte) 0, ContainerInput.PICKUP);
+            return OffhandPackets.handleLegacyOffhandClick(this.user, this.inventory.getInventoryContainer(), (short) 45, (byte) 0, ContainerInput.PICKUP);
         }
     }
 

@@ -21,6 +21,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.packet.OffhandPackets;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
@@ -37,7 +38,6 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
-import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -104,7 +104,7 @@ class InventoryRequestTrackerTest {
         requests.handleAuthoritativeSlot(inventory.getHudContainer(), 0);
 
         assertFalse(requests.hasLegacyOffhandCursor());
-        assertFalse(InventoryPackets.handleLegacyOffhandClick(user, inventory.getInventoryContainer(),
+        assertFalse(OffhandPackets.handleLegacyOffhandClick(user, inventory.getInventoryContainer(),
                 (short) 9, (byte) 0, ContainerInput.PICKUP));
     }
 

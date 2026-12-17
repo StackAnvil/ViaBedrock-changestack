@@ -40,6 +40,8 @@ import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
+import net.raphimc.viabedrock.protocol.packet.CreativeInventoryPackets;
+import net.raphimc.viabedrock.protocol.packet.OffhandPackets;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -49,7 +51,6 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
-import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
 import net.raphimc.viabedrock.protocol.packet.TradePackets;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
@@ -405,7 +406,7 @@ public class InventoryRequestTracker extends StoredObject {
                     PacketFactory.sendJavaContainerSetContent(this.user(), container);
                     return;
                 }
-            } else if (!InventoryPackets.handleLegacyOffhandClick(
+            } else if (!OffhandPackets.handleLegacyOffhandClick(
                     this.user(), container, click.slot(), click.button(), click.action())
                     && !container.handleClick(
                             click.revision(), click.slot(), click.button(), click.action())) {
@@ -1145,7 +1146,7 @@ public class InventoryRequestTracker extends StoredObject {
 
         @Override
         public boolean apply() {
-            return InventoryPackets.handleCreativeSlot(this.user, this.javaSlot, this.item);
+            return CreativeInventoryPackets.handleCreativeSlot(this.user, this.javaSlot, this.item);
         }
     }
 
@@ -1154,7 +1155,7 @@ public class InventoryRequestTracker extends StoredObject {
 
         @Override
         public boolean apply() {
-            return InventoryPackets.handleLegacyOffhandClick(
+            return OffhandPackets.handleLegacyOffhandClick(
                     this.user, this.container, this.slot, this.button, this.action)
                     || this.container.handleClick(this.revision, this.slot, this.button, this.action);
         }

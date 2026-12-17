@@ -88,7 +88,7 @@ final class ServerSettingsFormTest {
     }
 
     private boolean click(final UserConnection user, final String id, final CompoundTag payload) {
-        return InventoryPackets.handleServerSettingsClick(new PacketWrapperImpl(0, Unpooled.buffer(), user), id, payload);
+        return FormPackets.handleServerSettingsClick(new PacketWrapperImpl(0, Unpooled.buffer(), user), id, payload);
     }
 
     private ServerSettingsFormMessage response(final UserConnection user, final int id, final String form) {
@@ -96,7 +96,7 @@ final class ServerSettingsFormTest {
         BedrockTypes.UNSIGNED_VAR_INT.write(data, id);
         BedrockTypes.STRING.write(data, form);
         final var wrapper = new PacketWrapperImpl(0, data, user);
-        InventoryPackets.handleServerSettingsResponse(wrapper);
+        FormPackets.handleServerSettingsResponse(wrapper);
         if (wrapper.isCancelled()) {
             return null;
         }

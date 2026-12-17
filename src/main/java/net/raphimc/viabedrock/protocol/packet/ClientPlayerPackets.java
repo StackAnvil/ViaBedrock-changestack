@@ -1341,7 +1341,7 @@ public final class ClientPlayerPackets {
 
     private static void swapOffhand(final PacketWrapper wrapper) {
         if (wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()) {
-            InventoryPackets.swapOffhand(wrapper.user());
+            OffhandPackets.swapOffhand(wrapper.user());
             return;
         }
         final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);

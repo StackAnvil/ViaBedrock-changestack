@@ -40,7 +40,6 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
-import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
@@ -63,14 +62,6 @@ public abstract class Container {
 
     /** Negotiates incremental ordinary-stack input using the existing quick-craft phases. */
     public static final String INCREMENTAL_DRAG_CHANNEL = "viabedrock:incremental_drag_v1";
-
-    private static final Set<String> FURNACE_FUEL_ITEMS = Set.of(
-            "minecraft:coal_block", "minecraft:blaze_rod", "minecraft:lava_bucket",
-            "minecraft:dried_kelp_block", "minecraft:stick", "minecraft:bamboo",
-            "minecraft:scaffolding", "minecraft:bamboo_mosaic");
-    private static final Set<String> FURNACE_FUEL_TAGS = Set.of(
-            "minecraft:coals", "minecraft:planks", "minecraft:wooden_slabs",
-            "minecraft:wooden_tier", "minecraft:boats");
 
     protected final UserConnection user;
     private final byte javaContainerId;
@@ -534,9 +525,9 @@ public abstract class Container {
         final ItemRewriter itemRewriter = this.user.get(ItemRewriter.class);
 
         final List<ItemStackRequestAction> actions = new ArrayList<>();
-        final List<QuickMoveDestination> destinations = quickMoveDestinations(this.quickMoveRanges(javaSlot, source));
+        final List<QuickMoveRouting.Destination> destinations = QuickMoveRouting.destinations(this.quickMoveRanges(javaSlot, source));
         furnaceMove:
-        for (final QuickMoveDestination destination : destinations) {
+        for (final QuickMoveRouting.Destination destination : destinations) {
             for (boolean mergePass : new boolean[] {true, false}) {
                 final int actionsBeforePass = actions.size();
                 for (final int bedrockDestSlot : destination.slots()) {
@@ -1166,106 +1157,13 @@ public abstract class Container {
     }
 
     protected List<QuickMoveRange> quickMoveRanges(final short javaSlot, final SlotRef source) {
-        final InventoryTracker inventoryTracker = this.user.get(InventoryTracker.class);
-        final InventoryContainer inventory = inventoryTracker.getInventoryContainer();
-        if (this instanceof InventoryContainer) {
-            final List<QuickMoveRange> ranges = new ArrayList<>();
-            if (javaSlot >= 9 && javaSlot < 45) {
-                ranges.add(new QuickMoveRange(inventoryTracker.getArmorContainer(), 5, 9));
-                ranges.add(new QuickMoveRange(inventoryTracker.getOffhandContainer(), 45, 46));
-            }
-
-            if (javaSlot >= 9 && javaSlot < 36) {
-                ranges.add(new QuickMoveRange(inventory, 36, 45));
-            } else if (javaSlot >= 36 && javaSlot < 45) {
-                ranges.add(new QuickMoveRange(inventory, 9, 36));
-            } else {
-                ranges.add(new QuickMoveRange(inventory, 9, 45));
-            }
-            return ranges;
-        }
-
-        if (source.container() != inventory
-                && source.container() != inventoryTracker.getArmorContainer()
-                && source.container() != inventoryTracker.getOffhandContainer()) {
-            return List.of(new QuickMoveRange(inventory, 0, inventory.size()));
-        }
-
-        return switch (this.type) {
-            case FURNACE, BLAST_FURNACE, SMOKER -> {
-                final BedrockItem item = source.container().getItem(source.bedrockSlot());
-                final String identifier = this.user.get(ItemRewriter.class)
-                        .itemIdentifier(item);
-                final Set<String> tags = BedrockProtocol.MAPPINGS.getBedrockItemTags()
-                        .getOrDefault(identifier, Set.of());
-                if (isKnownFurnaceFuel(identifier, tags)) {
-                    yield List.of(new QuickMoveRange(this, 1, 2));
-                }
-                yield List.of(new QuickMoveRange(this, 0, 1),
-                        new QuickMoveRange(this, 1, 2));
-            }
-            case BREWING_STAND -> {
-                final BedrockItem item = source.container().getItem(source.bedrockSlot());
-                final String identifier = this.user.get(ItemRewriter.class).itemIdentifier(item);
-                yield switch (identifier) {
-                    case "minecraft:potion", "minecraft:splash_potion", "minecraft:lingering_potion" ->
-                        List.of(new QuickMoveRange(this, 0, 3));
-                    case "minecraft:blaze_powder" -> List.of(new QuickMoveRange(this, 4, 5));
-                    case null, default -> this.user.get(CraftingDataTracker.class).isBrewingReagent(item)
-                            ? List.of(new QuickMoveRange(this, 3, 4))
-                            : oppositeInventoryRange(inventory, source);
-                };
-            }
-            case BEACON -> List.of(new QuickMoveRange(this, 0, 1));
-            case ANVIL -> List.of(new QuickMoveRange(this, 0, 2));
-            case ENCHANTMENT -> List.of(new QuickMoveRange(this, 0, 2));
-            case SMITHING_TABLE -> List.of(new QuickMoveRange(this, 0, 3));
-            case STONECUTTER -> List.of(new QuickMoveRange(this, 0, 1));
-            case LOOM -> List.of(new QuickMoveRange(this, 0, 3));
-            case CARTOGRAPHY -> List.of(new QuickMoveRange(this, 0, 2));
-            case WORKBENCH -> oppositeInventoryRange(inventory, source);
-            case GRINDSTONE -> List.of(new QuickMoveRange(this, 0, 2));
-            case CRAFTER -> List.of(new QuickMoveRange(this, 0, 9));
-            default -> List.of(new QuickMoveRange(this, 0, this.javaSize()));
-        };
-    }
-
-    private static List<QuickMoveRange> oppositeInventoryRange(final InventoryContainer inventory, final SlotRef source) {
-        return source.bedrockSlot() < 9
-                ? List.of(new QuickMoveRange(inventory, 9, inventory.size()))
-                : List.of(new QuickMoveRange(inventory, 0, 9));
-    }
-
-    private static List<QuickMoveDestination> quickMoveDestinations(final List<QuickMoveRange> ranges) {
-        final List<QuickMoveDestination> destinations = new ArrayList<>();
-        QuickMoveDestination current = null;
-        for (final QuickMoveRange range : ranges) {
-            for (int javaSlot = range.startJavaSlot(); javaSlot < range.endJavaSlot(); javaSlot++) {
-                final Container container = range.container();
-                final int slot = container.bedrockSlot(javaSlot);
-                if (container.itemIndex(slot) < 0 || container.itemIndex(slot) >= container.size()) {
-                    continue;
-                }
-                final FullContainerName name = container.getFullContainerName(slot);
-                if (current == null || current.container() != container || !current.name().equals(name)) {
-                    current = new QuickMoveDestination(container, name, new ArrayList<>());
-                    destinations.add(current);
-                }
-                current.slots().add(slot);
-            }
-        }
-        return destinations;
+        return QuickMoveRouting.ranges(this, javaSlot, source);
     }
 
     private boolean isFurnace() {
         return this.type == ContainerType.FURNACE
                 || this.type == ContainerType.BLAST_FURNACE
                 || this.type == ContainerType.SMOKER;
-    }
-
-    private static boolean isKnownFurnaceFuel(final String identifier, final Set<String> tags) {
-        return FURNACE_FUEL_ITEMS.contains(identifier)
-                || tags.stream().anyMatch(FURNACE_FUEL_TAGS::contains);
     }
 
     SlotRef resolveJavaSlot(final InventoryTracker inventoryTracker, final short javaSlot) {
@@ -1757,8 +1655,6 @@ public abstract class Container {
             Container container, int startJavaSlot, int endJavaSlot) {
         public QuickMoveRange { }
     }
-
-    private record QuickMoveDestination(Container container, FullContainerName name, List<Integer> slots) { }
 
     private static final class QuickCraftState {
         private final int mode;

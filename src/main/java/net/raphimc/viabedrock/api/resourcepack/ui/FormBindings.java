@@ -203,11 +203,11 @@ final class FormBindings implements UiBindings {
     public void decorate(final JsonObject node, final JsonObject control, final Map<String, JsonElement> values, final Scope scope) {
         final int selectedElement = this.elementIndex(scope);
         if (Set.of("button", "toggle").contains(JsonUiProgram.string(node, "type"))) {
-            String action = UiExpression.text(JsonUiProgram.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0));
+            String action = UiExpression.text(UiBindingResolver.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0));
             if (action.isEmpty() && node.has("button_mappings") && node.get("button_mappings").isJsonArray()) {
                 for (final JsonElement mapping : node.getAsJsonArray("button_mappings")) {
                     if (mapping.isJsonObject()) {
-                        final String target = UiExpression.text(JsonUiProgram.resolveValue(mapping.getAsJsonObject().get("to_button_id"), values, 0));
+                        final String target = UiExpression.text(UiBindingResolver.resolveValue(mapping.getAsJsonObject().get("to_button_id"), values, 0));
                         if (target.equals("button.form_button_click") || target.equals("button.menu_exit")) {
                             action = target;
                             break;
@@ -246,7 +246,7 @@ final class FormBindings implements UiBindings {
             this.decorateActionTextInput(node, values);
         }
         if (this.custom && ("button".equals(JsonUiProgram.string(node, "type")) || "toggle".equals(JsonUiProgram.string(node, "type")))) {
-            final String pressed = UiExpression.text(JsonUiProgram.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0));
+            final String pressed = UiExpression.text(UiBindingResolver.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0));
             if (pressed.equals("button.submit_custom_form")) {
                 node.addProperty("command", "submit");
             } else if (pressed.equals("button.menu_exit") || (node.has("action") && node.get("action").getAsInt() == -1)) {
@@ -279,7 +279,7 @@ final class FormBindings implements UiBindings {
             input.addProperty("type", "input");
             node.add("input", input);
         } else if (("button".equals(widget) || "toggle".equals(widget)) && !node.has("action")
-            && UiExpression.text(JsonUiProgram.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0)).equals("button.submit_custom_form")) {
+            && UiExpression.text(UiBindingResolver.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0)).equals("button.submit_custom_form")) {
             node.addProperty("command", "submit");
         }
     }

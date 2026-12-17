@@ -7,7 +7,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.ItemFixtures;
-import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
+import net.raphimc.viabedrock.protocol.packet.CreativeInventoryPackets;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
@@ -254,7 +254,7 @@ final class CreativeInventoryActionTest {
                     this.requests.getRequest(request.requestId()).capturePrediction(this.inventory);
                     return null;
                 });
-                return InventoryPackets.handleCreativeSlot(this.user, slot, item);
+                return CreativeInventoryPackets.handleCreativeSlot(this.user, slot, item);
             }
         }
     }

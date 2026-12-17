@@ -21,15 +21,15 @@ final class UiBindingScopeTest {
     void bindingNameBuiltFromVariablesReadsTheNamedProperty() {
         final var binding = new JsonObject();
         binding.addProperty("binding_name", "('#' + $dropdown_name)");
-        assertEquals("#custom_dropdown", JsonUiProgram.bindingSource(binding,
+        assertEquals("#custom_dropdown", UiBindingResolver.bindingSource(binding,
                 Map.of("$dropdown_name", new JsonPrimitive("custom_dropdown"))));
         binding.addProperty("binding_name", "(#count + 1)");
-        assertEquals("(#count + 1)", JsonUiProgram.bindingSource(binding, Map.of()));
+        assertEquals("(#count + 1)", UiBindingResolver.bindingSource(binding, Map.of()));
         binding.addProperty("binding_name", "($button_text - $button_to_show)");
-        assertEquals("($button_text - $button_to_show)", JsonUiProgram.bindingSource(binding,
+        assertEquals("($button_text - $button_to_show)", UiBindingResolver.bindingSource(binding,
                 Map.of("$button_text", new JsonPrimitive("#form_button_text"), "$button_to_show", new JsonPrimitive("big_button"))));
         binding.addProperty("source_control_name", "($dropdown_name)");
-        assertEquals("custom_dropdown", JsonUiProgram.bindingName(binding, "source_control_name",
+        assertEquals("custom_dropdown", UiBindingResolver.bindingName(binding, "source_control_name",
                 Map.of("$dropdown_name", new JsonPrimitive("custom_dropdown"))));
     }
 

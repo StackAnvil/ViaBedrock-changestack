@@ -296,7 +296,7 @@ final class NpcEditorBindings implements UiBindings {
         }
         String target =
                 UiExpression.text(
-                        JsonUiProgram.resolveValue(
+                        UiBindingResolver.resolveValue(
                                 new JsonPrimitive(
                                         type.equals("toggle")
                                                 ? "$toggle_name"
@@ -307,7 +307,7 @@ final class NpcEditorBindings implements UiBindings {
             for (final var entry : node.getAsJsonArray("button_mappings")) {
                 final String mapped =
                         UiExpression.text(
-                                JsonUiProgram.resolveValue(
+                                UiBindingResolver.resolveValue(
                                         entry.getAsJsonObject().get("to_button_id"), values, 0));
                 if (COMMANDS.contains(mapped)) {
                     target = mapped;

@@ -65,7 +65,7 @@ class FormDialogTextTest {
             BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 3);
             BedrockTypes.STRING.write(input, form);
             final var request = new PacketWrapperImpl(100, input, user);
-            InventoryPackets.handleModalFormRequest(request);
+            FormPackets.handleModalFormRequest(request);
             return DialogSerializer.V1_21_6.getDirectCodec().deserialize(
                     NbtConverter_v1_21_5.INSTANCE, request.get(Types.TRUSTED_COMPOUND_TAG_HOLDER, 0).value()).get();
         } finally {

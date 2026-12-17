@@ -360,26 +360,26 @@ public final class DataDrivenUiPackets {
         exit.putBoolean("exit", true);
         final MultiActionDialog dialog = new MultiActionDialog(TextUtil.stringToTextComponent(form.title()), true, false,
                 AfterAction.WAIT_FOR_RESPONSE, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
-                new ActionButton(TextUtil.stringToTextComponent(closeLabel), InventoryPackets.DIALOG_BUTTON_WIDTH,
+                new ActionButton(TextUtil.stringToTextComponent(closeLabel), FormPackets.DIALOG_BUTTON_WIDTH,
                         new CustomAllAction(response, exit)), 1);
         final var elements = form.controls();
         for (int index = 0; index < elements.size(); index++) {
             final String key = "e" + index;
             switch (elements.get(index)) {
-                case DataDrivenScreenUi.Text text when !text.text().isEmpty() -> InventoryPackets.addTextToDialog(user, dialog, text.text());
+                case DataDrivenScreenUi.Text text when !text.text().isEmpty() -> FormPackets.addTextToDialog(user, dialog, text.text());
                 case DataDrivenScreenUi.Button button -> {
                     if (button.action() == null || button.disabled()) {
                         continue;
                     }
                     final CompoundTag additions = new CompoundTag();
                     additions.putInt("element", index);
-                    dialog.getActions().add(new ActionButton(InventoryPackets.buttonLabel(button.label()),
+                    dialog.getActions().add(new ActionButton(FormPackets.buttonLabel(button.label()),
                             button.tooltip().isEmpty() ? null : TextUtil.stringToTextComponent(button.tooltip()),
-                            InventoryPackets.DIALOG_BUTTON_WIDTH, new CustomAllAction(response, additions)));
+                            FormPackets.DIALOG_BUTTON_WIDTH, new CustomAllAction(response, additions)));
                 }
                 case DataDrivenScreenUi.Toggle toggle -> {
                     if (toggle.binding() == null || toggle.disabled()) {
-                        InventoryPackets.addTextToDialog(user, dialog, toggle.label());
+                        FormPackets.addTextToDialog(user, dialog, toggle.label());
                     } else {
                         final BooleanInput input = new BooleanInput(TextUtil.stringToTextComponent(toggle.label()));
                         input.setInitial(toggle.value());
@@ -389,7 +389,7 @@ public final class DataDrivenUiPackets {
                 }
                 case DataDrivenScreenUi.Slider slider -> {
                     if (slider.binding() == null || slider.disabled() || !(slider.max() > slider.min())) {
-                        InventoryPackets.addTextToDialog(user, dialog, slider.label());
+                        FormPackets.addTextToDialog(user, dialog, slider.label());
                     } else {
                         final float value = (float) Math.clamp(slider.value(), slider.min(), slider.max());
                         dialog.getInputs().add(new Input(key, new NumberRangeInput(TextUtil.stringToTextComponent(slider.label()),
@@ -399,7 +399,7 @@ public final class DataDrivenUiPackets {
                 }
                 case DataDrivenScreenUi.Dropdown dropdown -> {
                     if (dropdown.binding() == null || dropdown.disabled() || dropdown.options().isEmpty()) {
-                        InventoryPackets.addTextToDialog(user, dialog, dropdown.label());
+                        FormPackets.addTextToDialog(user, dialog, dropdown.label());
                     } else {
                         final SingleOptionInput input = new SingleOptionInput(new ArrayList<>(),
                                 TextUtil.stringToTextComponent(dropdown.label()));
@@ -414,7 +414,7 @@ public final class DataDrivenUiPackets {
                 }
                 case DataDrivenScreenUi.TextField field -> {
                     if (field.binding() == null || field.disabled()) {
-                        InventoryPackets.addTextToDialog(user, dialog, field.label());
+                        FormPackets.addTextToDialog(user, dialog, field.label());
                     } else {
                         final TextInput input = new TextInput(TextUtil.stringToTextComponent(field.label()));
                         input.setMaxLength(Math.max(5000, field.value().length()));
@@ -443,7 +443,7 @@ public final class DataDrivenUiPackets {
 
     private static void description(final UserConnection user, final MultiActionDialog dialog, final String description) {
         if (!description.isEmpty()) {
-            InventoryPackets.addTextToDialog(user, dialog, description);
+            FormPackets.addTextToDialog(user, dialog, description);
         }
     }
 

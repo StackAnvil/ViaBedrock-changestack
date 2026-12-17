@@ -162,11 +162,11 @@ class NativeContainerOpeningPacketTest {
         try (var factory = mockStatic(PacketWrapper.class)) {
             factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user))
                     .thenAnswer(call -> outbound(ClientboundPackets26_4.CUSTOM_PAYLOAD, user, sent));
-            InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("", false));
+            ContainerPresentation.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("", false));
             assertFalse(open.isCancelled());
             assertTrue(sent.isEmpty());
             when(resources.isLoadedOnJavaClient()).thenReturn(true);
-            InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("", false));
+            ContainerPresentation.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("", false));
             assertTrue(open.isCancelled());
             assertEquals(2, sent.size());
             final var payload = Unpooled.wrappedBuffer(sent.get(1));
@@ -190,15 +190,15 @@ class NativeContainerOpeningPacketTest {
                 Map.entry(ContainerType.CHEST_BOAT, ContainerUi.Kind.CHEST_3_ROWS),
                 Map.entry(ContainerType.MINECART_CHEST, ContainerUi.Kind.CHEST_3_ROWS));
         for (final var entry : cases.entrySet()) {
-            assertEquals(entry.getValue(), InventoryPackets.nativeContainerKind(entry.getKey(), null, entry.getValue().containerSlots()));
-            assertNull(InventoryPackets.nativeContainerKind(entry.getKey(), null, entry.getValue().containerSlots() + 1));
+            assertEquals(entry.getValue(), ContainerPresentation.nativeContainerKind(entry.getKey(), null, entry.getValue().containerSlots()));
+            assertNull(ContainerPresentation.nativeContainerKind(entry.getKey(), null, entry.getValue().containerSlots() + 1));
         }
         final var tags = Map.of(
                 CustomBlockTags.BARREL, ContainerUi.Kind.BARREL,
                 CustomBlockTags.SHULKER_BOX, ContainerUi.Kind.SHULKER_BOX,
                 CustomBlockTags.ENDER_CHEST, ContainerUi.Kind.ENDER_CHEST);
-        tags.forEach((tag, kind) -> assertEquals(kind, InventoryPackets.nativeContainerKind(ContainerType.CONTAINER, tag, 27)));
-        assertNull(InventoryPackets.nativeContainerKind(ContainerType.FURNACE, null, 3));
+        tags.forEach((tag, kind) -> assertEquals(kind, ContainerPresentation.nativeContainerKind(ContainerType.CONTAINER, tag, 27)));
+        assertNull(ContainerPresentation.nativeContainerKind(ContainerType.FURNACE, null, 3));
 
         Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var user = mock(UserConnection.class);
@@ -223,14 +223,14 @@ class NativeContainerOpeningPacketTest {
                 final var old = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
                 old.write(Types.VAR_INT, 7);
                 if (!kind.legacy()) {
-                    InventoryPackets.sendNativeContainerPresentation(old, kind, new ContainerUi.Title("", false));
+                    ContainerPresentation.sendNativeContainerPresentation(old, kind, new ContainerUi.Title("", false));
                     assertFalse(old.isCancelled());
                     assertTrue(sent.isEmpty());
                 }
                 channels.addChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL));
                 final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
                 open.write(Types.VAR_INT, 7);
-                InventoryPackets.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("", false));
+                ContainerPresentation.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("", false));
                 if (kind.minimumFormat() > 3) {
                     assertFalse(open.isCancelled());
                     assertTrue(sent.isEmpty());
@@ -280,13 +280,13 @@ class NativeContainerOpeningPacketTest {
             channels.addChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL, NativeContainerMessage.WORKSTATIONS_CHANNEL));
             final var unsupported = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
             unsupported.write(Types.VAR_INT, 7);
-            InventoryPackets.sendNativeContainerPresentation(unsupported, ContainerUi.Kind.BREWING_STAND, new ContainerUi.Title("", false));
+            ContainerPresentation.sendNativeContainerPresentation(unsupported, ContainerUi.Kind.BREWING_STAND, new ContainerUi.Title("", false));
             assertFalse(unsupported.isCancelled());
             assertTrue(sent.isEmpty());
             channels.addChannels(List.of(NativeContainerData.CHANNEL));
             final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
             open.write(Types.VAR_INT, 7);
-            InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.BREWING_STAND, new ContainerUi.Title("", false));
+            ContainerPresentation.sendNativeContainerPresentation(open, ContainerUi.Kind.BREWING_STAND, new ContainerUi.Title("", false));
             assertTrue(open.isCancelled());
             assertEquals(2, sent.size());
             final var payload = Unpooled.wrappedBuffer(sent.get(1));
@@ -345,7 +345,7 @@ class NativeContainerOpeningPacketTest {
                 open.write(Types.VAR_INT, 7);
                 open.write(Types.VAR_INT, menuType);
                 open.write(Types.TAG, new StringTag("Actual display title"));
-                InventoryPackets.sendNativeContainerPresentation(open, family.equals("minecraft:generic_9x3") ? ContainerUi.Kind.CHEST_3_ROWS : ContainerUi.Kind.CHEST_6_ROWS, new ContainerUi.Title("Raw authored title", false));
+                ContainerPresentation.sendNativeContainerPresentation(open, family.equals("minecraft:generic_9x3") ? ContainerUi.Kind.CHEST_3_ROWS : ContainerUi.Kind.CHEST_6_ROWS, new ContainerUi.Title("Raw authored title", false));
                 assertTrue(open.isCancelled());
             }
         }
@@ -388,10 +388,10 @@ class NativeContainerOpeningPacketTest {
         ConnectionFixtures.bindStorage(user, storage);
         final var sent = new ArrayList<byte[]>();
         final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
-        InventoryPackets.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false));
+        ContainerPresentation.sendNativeContainerPresentation(open, ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Actual", false));
         channels.addChannels(List.of(NativeContainerMessage.CHANNEL));
         open.write(Types.VAR_INT, 7);
-        InventoryPackets.sendNativeContainerPresentation(open, null, new ContainerUi.Title("Actual", false));
+        ContainerPresentation.sendNativeContainerPresentation(open, null, new ContainerUi.Title("Actual", false));
         assertFalse(open.isCancelled());
         assertTrue(sent.isEmpty());
     }
@@ -410,7 +410,7 @@ class NativeContainerOpeningPacketTest {
                     ResourcePackStorage.class, packs, InventoryTracker.class, tracker, GameSessionStorage.class, mock(GameSessionStorage.class));
             ConnectionFixtures.bindStorage(user, storage);
             when(tracker.getCurrentContainer()).thenReturn(menu);
-            final var kind = InventoryPackets.nativeContainerKind(type, null, menu.size());
+            final var kind = ContainerPresentation.nativeContainerKind(type, null, menu.size());
             assertNotNull(kind);
             final List<byte[]> sent = new ArrayList<>();
             final var open = outbound(ClientboundPackets26_4.OPEN_SCREEN, user, sent);
@@ -420,11 +420,11 @@ class NativeContainerOpeningPacketTest {
             try (var factory = mockStatic(PacketWrapper.class)) {
                 factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenAnswer(call -> outbound(
                         ClientboundPackets26_4.CUSTOM_PAYLOAD, user, sent));
-                InventoryPackets.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("Storage", false));
+                ContainerPresentation.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("Storage", false));
                 assertFalse(open.isCancelled());
                 assertTrue(sent.isEmpty());
                 channels.addChannels(List.of(NativeContainerMessage.FAMILIES_CHANNEL));
-                InventoryPackets.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("Storage", false));
+                ContainerPresentation.sendNativeContainerPresentation(open, kind, new ContainerUi.Title("Storage", false));
                 assertTrue(open.isCancelled());
             }
             assertEquals(2, sent.size());
@@ -575,17 +575,17 @@ class NativeContainerOpeningPacketTest {
     void actorMetadataRejectsMissingMalformedAndOutOfBoundsSizes() {
         try (var fixture = new OpeningFixture()) {
             final Entity actor = fixture.actor("Profile", EntityDataTypesBedrock.STRING);
-            assertEquals(-1, InventoryPackets.actorContainerSize(actor));
+            assertEquals(-1, ContainerPresentation.actorContainerSize(actor));
             for (final int size : new int[] {-1, 0, ContainerUi.Kind.MAX_LOGICAL_SLOTS + 1}) {
                 actor.entityData().put(ActorDataIds.CONTAINER_SIZE, new EntityData(45, EntityDataTypesBedrock.INT, size));
-                assertEquals(-1, InventoryPackets.actorContainerSize(actor), Integer.toString(size));
+                assertEquals(-1, ContainerPresentation.actorContainerSize(actor), Integer.toString(size));
             }
             for (final int size : new int[] {1, 27, 36, 54, 126, 549}) {
                 actor.entityData().put(ActorDataIds.CONTAINER_SIZE, new EntityData(45, EntityDataTypesBedrock.INT, size));
-                assertEquals(size, InventoryPackets.actorContainerSize(actor));
+                assertEquals(size, ContainerPresentation.actorContainerSize(actor));
             }
             actor.entityData().put(ActorDataIds.CONTAINER_SIZE, new EntityData(45, EntityDataTypesBedrock.STRING, "549"));
-            assertEquals(-1, InventoryPackets.actorContainerSize(actor));
+            assertEquals(-1, ContainerPresentation.actorContainerSize(actor));
         }
     }
 
@@ -641,7 +641,7 @@ class NativeContainerOpeningPacketTest {
                 when(fixture.user.get(BlockStateRewriter.class).tag(anyInt())).thenReturn(entry.getKey());
                 fixture.open(-1);
                 final var message = fixture.message();
-                assertEquals(InventoryPackets.nativeContainerKind(ContainerType.CONTAINER, entry.getKey(), 27), message.kind());
+                assertEquals(ContainerPresentation.nativeContainerKind(ContainerType.CONTAINER, entry.getKey(), 27), message.kind());
                 assertEquals(fixture.inventory.getCurrentContainer().title().asUnformattedString(), message.conditionTitle());
                 assertEquals(entry.getValue(), message.conditionTitle());
                 assertTrue(message.localizeTitle());
