@@ -40,6 +40,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
@@ -1210,7 +1211,9 @@ public abstract class Container {
                     case "minecraft:potion", "minecraft:splash_potion", "minecraft:lingering_potion" ->
                         List.of(new QuickMoveRange(this, 0, 3));
                     case "minecraft:blaze_powder" -> List.of(new QuickMoveRange(this, 4, 5));
-                    case null, default -> List.of(new QuickMoveRange(this, 3, 4));
+                    case null, default -> this.user.get(CraftingDataTracker.class).isBrewingReagent(item)
+                            ? List.of(new QuickMoveRange(this, 3, 4))
+                            : oppositeInventoryRange(inventory, source);
                 };
             }
             case BEACON -> List.of(new QuickMoveRange(this, 0, 1));
@@ -1220,13 +1223,17 @@ public abstract class Container {
             case STONECUTTER -> List.of(new QuickMoveRange(this, 0, 1));
             case LOOM -> List.of(new QuickMoveRange(this, 0, 3));
             case CARTOGRAPHY -> List.of(new QuickMoveRange(this, 0, 2));
-            case WORKBENCH -> source.bedrockSlot() < 9
-                    ? List.of(new QuickMoveRange(inventory, 9, inventory.size()))
-                    : List.of(new QuickMoveRange(inventory, 0, 9));
+            case WORKBENCH -> oppositeInventoryRange(inventory, source);
             case GRINDSTONE -> List.of(new QuickMoveRange(this, 0, 2));
             case CRAFTER -> List.of(new QuickMoveRange(this, 0, 9));
             default -> List.of(new QuickMoveRange(this, 0, this.javaSize()));
         };
+    }
+
+    private static List<QuickMoveRange> oppositeInventoryRange(final InventoryContainer inventory, final SlotRef source) {
+        return source.bedrockSlot() < 9
+                ? List.of(new QuickMoveRange(inventory, 9, inventory.size()))
+                : List.of(new QuickMoveRange(inventory, 0, 9));
     }
 
     private static List<QuickMoveDestination> quickMoveDestinations(final List<QuickMoveRange> ranges) {

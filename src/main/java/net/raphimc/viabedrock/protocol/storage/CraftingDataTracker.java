@@ -569,6 +569,10 @@ public final class CraftingDataTracker extends StoredObject {
         }
     }
 
+    public boolean isBrewingReagent(final BedrockItem item) {
+        return this.brewingReagents.stream().anyMatch(reagent -> reagent.identifier() == item.identifier());
+    }
+
     public CraftingDataStorage getRecipeData(final Container container, final String tag) {
         if (!"smithing_table".equals(tag)) {
             final RecipeMatch craft = "crafting_table".equals(tag) ? this.getRecipeMatch(container)

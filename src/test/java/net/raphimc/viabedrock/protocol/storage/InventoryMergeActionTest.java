@@ -68,11 +68,37 @@ final class InventoryMergeActionTest {
             final var source = fixture.item((short) 0, 1, 11);
             fixture.inventory.getInventoryContainer().setItem(0, source);
             doReturn(entry.getKey()).when(fixture.items).itemIdentifier(source);
+            if (entry.getKey().equals("minecraft:nether_wart")) {
+                fixture.user.get(CraftingDataTracker.class).updateBrewingReagents(List.of(source), true);
+            }
 
             final var request = fixture.click(stand, 32, 0, ContainerInput.QUICK_MOVE);
             final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, request.actions().getFirst());
             assertEquals(entry.getValue().intValue(), place.destination().slot(), entry.getKey());
             assertEquals(source.identifier(), stand.getItem(entry.getValue()).identifier());
+        }
+    }
+
+    @Test
+    void brewingQuickMoveKeepsNonReagentsInThePlayerInventory() throws Exception {
+        for (final int from : List.of(4, 9)) {
+            final var fixture = new Fixture(false, false, 64);
+            final var stand = new BrewingStandContainer(fixture.user, (byte) 1, null, null);
+            fixture.inventory.setCurrentContainerClosed(false);
+            fixture.inventory.setCurrentContainer(stand);
+            final var inventory = fixture.inventory.getInventoryContainer();
+            final var diamonds = fixture.item((short) 0, 23, 11);
+            inventory.setItem(from, diamonds);
+            doReturn("minecraft:diamond").when(fixture.items).itemIdentifier(diamonds);
+            fixture.user.get(CraftingDataTracker.class).updateBrewingReagents(List.of(new BedrockItem(257)), true);
+
+            final var request = fixture.click(stand, from == 4 ? 36 : 5, 0, ContainerInput.QUICK_MOVE);
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, request.actions().getFirst());
+            final int destination = from == 4 ? 9 : 0;
+            assertEquals(destination, place.destination().slot());
+            assertTrue(stand.getItem(0).isEmpty());
+            assertTrue(inventory.getItem(from).isEmpty());
+            assertEquals(23, inventory.getItem(destination).amount());
         }
     }
 
@@ -896,6 +922,7 @@ final class InventoryMergeActionTest {
             final var names = new BlockRegistryNames(Set.of("minecraft:stone", "minecraft:dirt"), Map.of());
             when(blocks.restrictionBlocks(any())).thenAnswer(call -> names.restrictionBlocks(call.getArgument(0)));
             final Map<Class<?>, Object> stores = Map.of(InventoryTracker.class, this.inventory,
+                    CraftingDataTracker.class, new CraftingDataTracker(this.user),
                     InventoryRequestTracker.class, this.requests, ItemRewriter.class, this.items, BlockStateRewriter.class, blocks,
                     EntityTracker.class, this.entities, GameSessionStorage.class, this.game);
             when(this.user.get(any())).thenAnswer(call -> stores.get(call.getArgument(0)));
