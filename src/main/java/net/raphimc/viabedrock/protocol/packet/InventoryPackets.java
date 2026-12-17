@@ -582,9 +582,8 @@ public final class InventoryPackets {
                     int size = 27;
                     if (blockEntity != null
                             && blockEntity.tag() != null
-                            && "Chest".equals(blockEntity.tag().getString("id"))
-                            && (blockEntity.tag().contains("pairlead")
-                                    || ChestBlockEntityRewriter.pairedPosition(blockEntity) != null)) {
+                            && (CustomBlockTags.CHEST.equals(blockTag) || CustomBlockTags.TRAPPED_CHEST.equals(blockTag))
+                            && ChestBlockEntityRewriter.isPaired(chunkTracker, blockEntity)) {
                         size = 54;
                     }
                     final int actorSize = screenType == ContainerType.CONTAINER ? actorContainerSize(containerEntity) : -1;

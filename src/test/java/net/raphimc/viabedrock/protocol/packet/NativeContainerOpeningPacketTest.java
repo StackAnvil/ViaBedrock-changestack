@@ -5,14 +5,18 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
+import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
@@ -77,6 +81,8 @@ import static org.mockito.Mockito.*;
 class NativeContainerOpeningPacketTest {
 
     private static ResourcePackStorage packs;
+    private static Field statesField;
+    private static Object previousStates;
     private static Field menusField;
     private static Object previousMenus;
     private static Field containersField;
@@ -92,6 +98,14 @@ class NativeContainerOpeningPacketTest {
                 "/assets/viabedrock/data/java/via_mappings.json"), StandardCharsets.UTF_8)) {
             JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("menus").forEach(menu -> menus.add("minecraft:" + menu.getAsString()));
         }
+        statesField = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaBlockStates");
+        statesField.setAccessible(true);
+        previousStates = statesField.get(BedrockProtocol.MAPPINGS);
+        statesField.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of(
+                BlockState.fromString("minecraft:air"), 0,
+                BlockState.fromString("minecraft:chest[type=single,facing=north]"), 1,
+                BlockState.fromString("minecraft:chest[type=single,facing=south]"), 2,
+                BlockState.fromString("minecraft:trapped_chest[type=single,facing=north]"), 3)));
         menusField = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaMenus");
         menusField.setAccessible(true);
         previousMenus = menusField.get(BedrockProtocol.MAPPINGS);
@@ -106,6 +120,7 @@ class NativeContainerOpeningPacketTest {
     @AfterAll
     static void restoreRegistry() throws Exception {
         packs = null;
+        statesField.set(BedrockProtocol.MAPPINGS, previousStates);
         menusField.set(BedrockProtocol.MAPPINGS, previousMenus);
         containersField.set(BedrockProtocol.MAPPINGS, previousContainers);
     }
@@ -651,6 +666,29 @@ class NativeContainerOpeningPacketTest {
     }
 
     @Test
+    void stalePairCoordinatesOverrideTheLeadFlagWhenThePartnerIsGoneOrIncompatible() throws Exception {
+        final BlockPosition partner = new BlockPosition(1, 64, 0);
+        for (final int neighbor : List.of(0, 1, 2, 3)) {
+            try (var fixture = new OpeningFixture()) {
+                final var chunks = fixture.user.get(ChunkTracker.class);
+                final var tag = new CompoundTag();
+                tag.putString("id", "Chest");
+                tag.putByte("pairlead", (byte) 1);
+                tag.putInt("pairx", partner.x());
+                tag.putInt("pairz", partner.z());
+                when(chunks.getBlockEntity(OpeningFixture.POSITION)).thenReturn(new BedrockBlockEntity(OpeningFixture.POSITION, tag));
+                final var section = new BedrockChunkSectionImpl(true);
+                section.addPalette(PaletteType.BLOCKS, new BedrockDataPalette());
+                when(chunks.getChunkSection(partner)).thenReturn(section);
+                when(chunks.getJavaBlockState(partner)).thenReturn(neighbor);
+                fixture.open(-1);
+                assertEquals(neighbor == 1 ? 54 : 27, fixture.inventory.getCurrentContainer().size());
+                assertEquals(neighbor == 1 ? "container.chestDouble" : "container.chest", fixture.message().conditionTitle());
+            }
+        }
+    }
+
+    @Test
     void pairedChestUsesLargeDefaultTitleAndPreservesCustomNames() throws Exception {
         for (final boolean named : List.of(false, true)) {
             try (var fixture = new OpeningFixture()) {
@@ -727,6 +765,7 @@ class NativeContainerOpeningPacketTest {
             player.setPosition(new Position3f(0.5F, 64.5F, 0.5F));
             when(this.entities.getClientPlayer()).thenReturn(player);
             final var chunks = mock(ChunkTracker.class);
+            when(chunks.getJavaBlockState(POSITION)).thenReturn(1);
             when(chunks.getChunkSection(POSITION)).thenReturn(new BedrockChunkSectionImpl(true));
             final var tag = new CompoundTag();
             tag.putString("CustomName", "actor.key");

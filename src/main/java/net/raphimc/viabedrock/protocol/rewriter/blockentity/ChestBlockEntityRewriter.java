@@ -22,8 +22,10 @@ import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
+import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.BlockEntityWithBlockState;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
@@ -43,17 +45,48 @@ public final class ChestBlockEntityRewriter extends LootableContainerBlockEntity
         return javaId == null ? javaBlockEntity : new BlockEntityWithBlockState(javaBlockEntity, javaId);
     }
 
+    public static boolean isPaired(final ChunkTracker chunkTracker, final BedrockBlockEntity blockEntity) {
+        final CompoundTag tag = blockEntity.tag();
+        if (!tag.contains("pairx") && !tag.contains("pairz")) {
+            return tag.contains("pairlead");
+        }
+
+        final int originalId = chunkTracker.getJavaBlockState(blockEntity.position());
+        final BlockState original = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(originalId);
+        if (withPair(original, blockEntity) == original) {
+            return false;
+        }
+
+        final BlockPosition partner = new BlockPosition(tag.getInt("pairx"), blockEntity.position().y(), tag.getInt("pairz"));
+        final BedrockChunkSection section = chunkTracker.getChunkSection(partner);
+        if (section == null || section.hasPendingBlockUpdates()) {
+            return true; // The other half can be across an unloaded chunk boundary.
+        }
+        if (section.palettesCount(PaletteType.BLOCKS) == 0) {
+            return false;
+        }
+
+        // The surviving half can retain its pair coordinates after the other chest breaks.
+        final BlockState neighbor = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(chunkTracker.getJavaBlockState(partner));
+        return neighbor != null && original.namespacedIdentifier().equals(neighbor.namespacedIdentifier())
+            && original.properties().get("facing").equals(neighbor.properties().get("facing"));
+    }
+
     static BlockState withPair(final BlockState state, final BedrockBlockEntity blockEntity) {
         if (state == null || !state.properties().containsKey("type") || !state.properties().containsKey("facing")) {
             return state;
         }
-        final BlockPosition partner = pairedPosition(blockEntity);
-        if (partner == null) {
+        final CompoundTag tag = blockEntity.tag();
+        if (!(tag.get("pairx") instanceof IntTag pairX) || !(tag.get("pairz") instanceof IntTag pairZ)) {
             return state;
         }
 
-        final int dx = partner.x() - blockEntity.position().x();
-        final int dz = partner.z() - blockEntity.position().z();
+        final long dx = (long) pairX.asInt() - blockEntity.position().x();
+        final long dz = (long) pairZ.asInt() - blockEntity.position().z();
+        if (Math.abs(dx) + Math.abs(dz) != 1) {
+            return state;
+        }
+
         final boolean left = switch (state.properties().get("facing")) {
             case "north" -> dx == 1;
             case "east" -> dz == 1;
@@ -69,18 +102,6 @@ public final class ChestBlockEntityRewriter extends LootableContainerBlockEntity
             default -> false;
         };
         return left ? state.withProperty("type", "left") : right ? state.withProperty("type", "right") : state;
-    }
-
-    public static BlockPosition pairedPosition(final BedrockBlockEntity blockEntity) {
-        final CompoundTag tag = blockEntity.tag();
-        if (!(tag.get("pairx") instanceof IntTag pairX) || !(tag.get("pairz") instanceof IntTag pairZ)) {
-            return null;
-        }
-
-        final BlockPosition position = blockEntity.position();
-        final long dx = (long) pairX.asInt() - position.x();
-        final long dz = (long) pairZ.asInt() - position.z();
-        return Math.abs(dx) + Math.abs(dz) == 1 ? new BlockPosition(pairX.asInt(), position.y(), pairZ.asInt()) : null;
     }
 
 }

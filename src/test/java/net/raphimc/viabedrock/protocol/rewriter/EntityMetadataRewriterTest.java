@@ -116,13 +116,20 @@ class EntityMetadataRewriterTest {
         try {
             field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_4.END_CRYSTAL, List.of(EntityDataFields.BEAM_TARGET)));
             final Entity crystal = new Entity(user, 1, 1, "minecraft:ender_crystal", 1, null, EntityTypes26_4.END_CRYSTAL);
-            for (final BlockPosition target : List.of(new BlockPosition(5, 70, -2), new BlockPosition(0, 0, 0), new BlockPosition(0, 64, 0))) {
+            final List<EntityData> invalid = new ArrayList<>();
+            assertFalse(EntityMetadataRewriter.rewrite(user, crystal, ActorDataIds.BLOCK_TARGET,
+                    new EntityData(ActorDataIds.BLOCK_TARGET.getValue(), EntityDataTypesBedrock.INT, 1), invalid));
+            assertTrue(invalid.isEmpty());
+
+            final BlockPosition origin = new BlockPosition(0, 0, 0);
+            for (final BlockPosition target : List.of(new BlockPosition(5, 70, -2), origin, new BlockPosition(0, 64, 0),
+                    new BlockPosition(-1, 0, 0), new BlockPosition(0, 0, 8))) {
                 final List<EntityData> translated = new ArrayList<>();
                 EntityMetadataRewriter.rewrite(user, crystal, ActorDataIds.BLOCK_TARGET,
                         new EntityData(ActorDataIds.BLOCK_TARGET.getValue(), EntityDataTypesBedrock.BLOCK_POSITION, target), translated);
                 assertEquals(1, translated.size());
                 assertEquals(VersionedTypes.V26_4.entityDataTypes().optionalBlockPositionType, translated.getFirst().dataType());
-                assertEquals(target.y() == 0 ? null : target, translated.getFirst().getValue());
+                assertEquals(target.equals(origin) ? null : target, translated.getFirst().getValue());
             }
         } finally {
             field.set(BedrockProtocol.MAPPINGS, previous);

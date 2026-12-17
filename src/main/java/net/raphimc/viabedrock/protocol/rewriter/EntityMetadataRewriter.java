@@ -801,12 +801,12 @@ public final class EntityMetadataRewriter {
             }
             case BLOCK_TARGET -> {
                 if (entity.javaType().is(EntityTypes26_4.END_CRYSTAL)) {
-                    if (entityData.getValue() instanceof BlockPosition blockPosition) {
-                        // Bedrock uses the zero position to clear a crystal beam target.
-                        final BlockPosition target = blockPosition.x() == 0 && blockPosition.y() == 0 && blockPosition.z() == 0
-                                ? null : blockPosition;
-                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BEAM_TARGET), VersionedTypes.V26_4.entityDataTypes().optionalBlockPositionType, target));
+                    // Bedrock uses the zero position to clear the beam. Java expects an absent target.
+                    if (!(entityData.getValue() instanceof BlockPosition target)) {
+                        return false;
                     }
+                    final boolean idle = target.x() == 0 && target.y() == 0 && target.z() == 0;
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BEAM_TARGET), VersionedTypes.V26_4.entityDataTypes().optionalBlockPositionType, idle ? null : target));
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received BLOCK_TARGET for non-END_CRYSTAL entity " + entity.type());
                 }
