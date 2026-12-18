@@ -13,7 +13,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 /**
- * Java font definitions for native UI fonts. UI images are not copied: clients resolve them from the accepted Bedrock
+ * Java font definitions and stock HUD and inventory sprites. Native scenes resolve their images from the accepted Bedrock
  * packs nested in the same Java pack through {@link net.raphimc.viabedrock.api.resourcepack.ui.UiTextureSources}.
  */
 public final class JsonUiResourceRewriter implements ResourcePackRewriter.Rewriter {
@@ -26,6 +26,10 @@ public final class JsonUiResourceRewriter implements ResourcePackRewriter.Rewrit
     public static Content convert(final ResourcePackStorage storage) {
         final Content result = new InMemoryContent();
         storage.getJsonUiProgram().fontResources().forEach(result::put);
+        if (storage.getPresentation().usesStockBedrock()) {
+            StockHudSprites.write(storage.getJsonUiProgram(), result);
+            StockInventorySprites.write(storage.getJsonUiProgram(), result);
+        }
         return result;
     }
 

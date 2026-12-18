@@ -28,6 +28,7 @@ import java.util.logging.Logger;
 
 public class ViaBedrockConfig extends Config implements net.raphimc.viabedrock.platform.ViaBedrockConfig {
 
+    private Presentation presentation = Presentation.NATIVE;
     private BlobCacheMode blobCacheMode;
     private boolean translateResourcePacks;
     private String resourcePackHost;
@@ -47,6 +48,7 @@ public class ViaBedrockConfig extends Config implements net.raphimc.viabedrock.p
     }
 
     private void loadFields() {
+        this.presentation = Presentation.byName(this.getString("presentation", "native"));
         this.blobCacheMode = BlobCacheMode.byName(this.getString("blob-cache", "disk"));
         this.translateResourcePacks = this.getBoolean("translate-resource-packs", true);
         this.resourcePackHost = this.getString("resource-pack-host", "127.0.0.1");
@@ -68,6 +70,11 @@ public class ViaBedrockConfig extends Config implements net.raphimc.viabedrock.p
     @Override
     public List<String> getUnsupportedOptions() {
         return Collections.emptyList();
+    }
+
+    @Override
+    public Presentation getPresentation() {
+        return this.presentation;
     }
 
     @Override

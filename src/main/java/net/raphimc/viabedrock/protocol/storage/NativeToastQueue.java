@@ -23,6 +23,8 @@ public final class NativeToastQueue implements StorableObject {
     public static final int DISPLAY_TICKS = 60;
     public static final int SLIDE_OUT_TICKS = 8;
     // The native queue has no limit. This bound only protects the proxy from a server that floods toasts.
+    private final StockNotice notice = new StockNotice();
+
     private static final int MAX_QUEUED = 1024;
 
     private final Deque<Request> queued = new ArrayDeque<>();
@@ -32,6 +34,10 @@ public final class NativeToastQueue implements StorableObject {
     private int sceneAge;
     private int displayTicks;
     private int cycleElapsed;
+
+    public StockNotice notice() {
+        return this.notice;
+    }
 
     /** Queues a toast. Returns the toast to show now, or an update of the shown toast after a merge. */
     public Step add(final Request request) {

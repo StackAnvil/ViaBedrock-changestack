@@ -82,7 +82,7 @@ public final class BlockEntityRewriter {
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.ENDER_CHEST, NOOP_REWRITER);
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.FLOWER_POT, new FlowerPotBlockEntityRewriter());
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.FURNACE, new FurnaceBlockEntityRewriter());
-        BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.HANGING_SIGN, new SignBlockEntityRewriter());
+        BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.HANGING_SIGN, new SignBlockEntityRewriter(true));
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.HOPPER, new HopperBlockEntityRewriter());
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.ITEM_FRAME, NULL_REWRITER);
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.JIGSAW, new JigsawBlockEntityRewriter());

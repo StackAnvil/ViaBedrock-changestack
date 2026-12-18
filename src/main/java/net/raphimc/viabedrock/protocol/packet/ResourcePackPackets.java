@@ -27,6 +27,7 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigu
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.api.resourcepack.NativeResourcePayloadPack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.http.ConvertedResourcePackCache;
@@ -314,11 +315,12 @@ public final class ResourcePackPackets {
     }
 
     private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion) {
+        final Presentation presentation = ViaBedrock.getConfig().getPresentation();
         final Function<Supplier<ResourcePackStorage>, CompletableFuture<ResourcePackStorage>> preparation = ViaBedrock.getResourcePackServer() != null
                 ? ViaBedrock.getResourcePackServer()::prepareStorage : loadStateTracker::prepareStack;
         ResourcePackPreparation.prepare(preparation, user.getChannel().eventLoop(),
                 () -> user.getChannel().isActive() && user.get(ResourcePackLoadStateTracker.class) == loadStateTracker,
-                () -> prepareStack(loadStateTracker, keys, subpackNames, baseGameVersion), (storage, error) -> {
+                () -> prepareStack(loadStateTracker, keys, subpackNames, baseGameVersion, presentation), (storage, error) -> {
                     if (error != null) {
                         BedrockProtocol.kickForIllegalState(user, "Failed to prepare the server resource packs.", error);
                         return;
@@ -359,7 +361,7 @@ public final class ResourcePackPackets {
                 }, error -> BedrockProtocol.kickForIllegalState(user, "Failed to publish the server resource packs.", error));
     }
 
-    private static ResourcePackStorage prepareStack(final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion) {
+    private static ResourcePackStorage prepareStack(final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion, final Presentation presentation) {
         loadStateTracker.saveRemoteResourcePacks();
         loadStateTracker.loadUnrequestedResourcePacks(keys);
         final List<ResourcePack> resourcePacks = new ArrayList<>();
@@ -388,7 +390,7 @@ public final class ResourcePackPackets {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing resource pack: " + key);
             }
         }
-        return new ResourcePackStorage(resourcePacks, loadStateTracker.loadBuiltinResourcePacks(baseGameVersion), baseGameVersion);
+        return new ResourcePackStorage(resourcePacks, loadStateTracker.loadBuiltinResourcePacks(baseGameVersion), baseGameVersion, presentation);
     }
 
     /**

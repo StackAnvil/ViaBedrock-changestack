@@ -55,6 +55,7 @@ import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.ChunkColumnState;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -1048,8 +1049,11 @@ public class ChunkTracker extends StoredObject {
             wrapper.write(Types.BYTE_ARRAY_PRIMITIVE, skyLight); // sky light
         }
         wrapper.write(Types.VAR_INT, lightData.blockLightArrays().size()); // block light length
+        final ResourcePackStorage packs = this.user().get(ResourcePackStorage.class);
+        final boolean enhanced = packs.getPresentation() == Presentation.ENHANCED && packs.isLoadedOnJavaClient()
+                && !this.user().get(ChannelStorage.class).hasChannel(ChunkColumnState.CHANNEL);
         for (byte[] blockLight : lightData.blockLightArrays()) {
-            wrapper.write(Types.BYTE_ARRAY_PRIMITIVE, blockLight); // block light
+            wrapper.write(Types.BYTE_ARRAY_PRIMITIVE, enhanced ? StockBlockLight.project(blockLight) : blockLight);
         }
     }
 

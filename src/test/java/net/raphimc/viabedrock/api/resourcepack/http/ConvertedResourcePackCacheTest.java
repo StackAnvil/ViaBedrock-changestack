@@ -27,6 +27,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.provider.impl.InMemoryResourcePackProvider;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -63,6 +64,13 @@ class ConvertedResourcePackCacheTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    void neverReusesAnEnhancedShaderPackForOrdinaryClients() {
+        final String enhanced = ConvertedResourcePackCache.fingerprint(ResourcePackStorage.empty(Presentation.ENHANCED));
+        assertNotEquals(enhanced, ConvertedResourcePackCache.fingerprint(ResourcePackStorage.empty(Presentation.BEDROCK)));
+        assertNotEquals(enhanced, ConvertedResourcePackCache.fingerprint(ResourcePackStorage.empty(Presentation.NATIVE)));
+    }
 
     @Test
     void uiIdentityReadsOnlyMetadataFromMemoryAndDiskPacks() throws Exception {

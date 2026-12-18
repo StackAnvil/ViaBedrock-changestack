@@ -82,7 +82,11 @@ final class UiFonts {
 
     /** Downloaded packs retain file precedence without replacing native font registrations. */
     void load(final Map<String, byte[]> layer, final boolean registerDefinitions) {
-        this.bitmaps.load(layer);
+        this.load(layer, registerDefinitions, false);
+    }
+
+    void load(final Map<String, byte[]> layer, final boolean registerDefinitions, final boolean keepJavaFont) {
+        this.bitmaps.load(layer, keepJavaFont);
         layer.forEach((path, bytes) -> {
             if (path.startsWith("font/") && JsonUiProgram.safePath(path)
                     && path.endsWith(".ttf") && bytes.length <= MAX_FONT_BYTES && (this.files.containsKey(path) || this.files.size() < MAX_FONTS)) {
@@ -411,6 +415,10 @@ final class UiFonts {
             return metrics.lineHeight();
         }
         return null;
+    }
+
+    int bitmapAdvance(final int codePoint) {
+        return this.bitmaps.advance(codePoint);
     }
 
     Map<String, byte[]> bitmapResources() {

@@ -55,7 +55,7 @@ public final class MatchmakingPackets {
             final String destination = wrapper.read(BedrockTypes.STRING); // destination name
             final Options options = wrapper.read(Types.BOOLEAN) // optional options
                     ? new Options(wrapper.read(BedrockTypes.STRING), wrapper.read(Types.BOOLEAN)) : null;
-            if (ResourcePackStorage.nativeUiContext(wrapper.user(), HudPackets.hudChannel(wrapper.user(), NativeHudInputs.Kind.MATCHMAKING)) == 0) {
+            if (!HudPackets.stockNotices(wrapper.user()) && ResourcePackStorage.nativeUiContext(wrapper.user(), HudPackets.hudChannel(wrapper.user(), NativeHudInputs.Kind.MATCHMAKING)) == 0) {
                 return;
             }
             final TextDefinitions texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
@@ -129,10 +129,15 @@ public final class MatchmakingPackets {
 
     private static void presentPopup(final UserConnection user, final HudToastUi.Phase phase, final boolean restart) {
         final int context = ResourcePackStorage.nativeUiContext(user, HudPackets.hudChannel(user, NativeHudInputs.Kind.MATCHMAKING));
+        final MatchmakingQueue queue = user.get(MatchmakingQueue.class);
+        if (context == 0 && HudPackets.stockNotices(user) && phase == HudToastUi.Phase.IN) {
+            queue.notice().show(user, queue.title(), queue.timer());
+            return;
+        }
+        queue.notice().show(user, "", "");
         if (context == 0) {
             return;
         }
-        final MatchmakingQueue queue = user.get(MatchmakingQueue.class);
         final NativeHudInputs inputs = new NativeHudInputs(context, NativeHudInputs.Kind.MATCHMAKING,
                 NativeHudInputs.matchmaking(queue.title(), queue.timer(), phase).toString(), restart,
                 phase == HudToastUi.Phase.IN ? POPUP_TICKS : SLIDE_OUT_TICKS);

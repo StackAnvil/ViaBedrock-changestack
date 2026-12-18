@@ -219,7 +219,7 @@ public final class JoinPackets {
                 if (resourcePackStorage == null) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Skipping resource pack negotiation");
                     wrapper.user().remove(ResourcePackLoadStateTracker.class);
-                    resourcePackStorage = new ResourcePackStorage(Collections.emptyList());
+                    resourcePackStorage = ResourcePackStorage.empty(ViaBedrock.getConfig().getPresentation());
                     wrapper.user().put(resourcePackStorage);
                 }
 

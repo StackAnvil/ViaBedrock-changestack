@@ -214,6 +214,7 @@ public class BedrockProtocol
         user.put(new HudVisibilityStorage(user));
         user.put(new FogStorage(user));
         user.put(new CameraEffectsStorage(user));
+        user.put(new StockMusic());
         user.put(new PlayerListStorage());
         user.put(new PlayerWaypointTracker(user));
         user.put(new ScoreboardTracker());

@@ -26,6 +26,27 @@ import java.util.function.Supplier;
 
 public interface ViaBedrockConfig extends Config {
 
+    default Presentation getPresentation() {
+        return Presentation.NATIVE;
+    }
+
+    enum Presentation {
+        JAVA, BEDROCK, ENHANCED, NATIVE;
+
+        public boolean usesStockBedrock() {
+            return this == BEDROCK || this == ENHANCED;
+        }
+
+        public static Presentation byName(final String name) {
+            for (Presentation value : values()) {
+                if (value.name().equalsIgnoreCase(name)) {
+                    return value;
+                }
+            }
+            return NATIVE;
+        }
+    }
+
     /**
      * @return The blob cache mode to use.
      */

@@ -18,12 +18,43 @@
 package net.raphimc.viabedrock.protocol.data;
 
 import java.util.Map;
+import com.viaversion.nbt.tag.CompoundTag;
+import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.api.resourcepack.definition.FogDefinitions.FogDefinition;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class JavaRegistriesFogTest {
+
+    @Test
+    void waterOnlyBiomeRetainsRelativeAirAndOverridesFixedUnderwaterVisibility() {
+        final var air = new FogState.Distance(-.1F, .75F, 0x112233, true);
+        final var water = new FogState.Distance(1, 8, 0, false);
+        final var biome = new FogDefinition("test:lake", Map.of("water", 0), Map.of("water", water));
+        final var defaults = Map.of("air", air, "water", new FogState.Distance(0, 15, 0x44AFF5, false));
+        final var attributes = new CompoundTag();
+        JavaRegistries.applyStockFog(attributes, biome, null, defaults, 160);
+        assertEquals(0x112233, attributes.getInt("minecraft:visual/fog_color"));
+        assertEquals(-16F, attributes.getFloat("minecraft:visual/fog_start_distance"));
+        assertEquals(120F, attributes.getFloat("minecraft:visual/fog_end_distance"));
+        assertEquals(0, attributes.getInt("minecraft:visual/water_fog_color", -1));
+        assertEquals(1F, attributes.getFloat("minecraft:visual/water_fog_start_distance"));
+        assertEquals(8F, attributes.getFloat("minecraft:visual/water_fog_end_distance"));
+    }
+
+    @Test
+    void colorOnlyDefaultPreservesWaterDistanceWithoutViewSettings() {
+        final var attributes = new CompoundTag();
+        final var pack = new FogDefinition("test:default", Map.of("water", 0x334455), Map.of());
+        JavaRegistries.applyStockFog(attributes, null, pack, Map.of(
+                "air", new FogState.Distance(.92F, 1, 0xABD2FF, true),
+                "water", new FogState.Distance(0, 15, 0x44AFF5, false)), 0);
+        assertEquals(0x334455, attributes.getInt("minecraft:visual/water_fog_color"));
+        assertEquals(15F, attributes.getFloat("minecraft:visual/water_fog_end_distance"));
+        assertFalse(attributes.contains("minecraft:visual/fog_end_distance"));
+    }
 
     @Test
     void explicitBiomeAirOverridesPackDefaultIncludingBlack() {

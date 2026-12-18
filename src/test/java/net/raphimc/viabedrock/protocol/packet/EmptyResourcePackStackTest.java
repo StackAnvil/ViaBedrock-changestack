@@ -78,6 +78,7 @@ class EmptyResourcePackStackTest {
         final UserConnection user = mock(UserConnection.class);
         final ProtocolInfo info = mock(ProtocolInfo.class);
         final ViaBedrockConfig config = mock(ViaBedrockConfig.class);
+        when(config.getPresentation()).thenReturn(ViaBedrockConfig.Presentation.NATIVE);
         final ResourcePackHttpServer server = mock(ResourcePackHttpServer.class);
         final BedrockProtocol protocol = mock(BedrockProtocol.class);
         final EmbeddedChannel channel = new EmbeddedChannel();

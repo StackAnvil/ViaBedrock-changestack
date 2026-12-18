@@ -24,6 +24,38 @@ import static org.junit.jupiter.api.Assertions.*;
 final class UiBitmapFontsTest {
 
     @Test
+    void signWidthsUseTheFirstBitmapProviderAtItsLogicalScale() throws IOException {
+        final var fonts = new UiBitmapFonts();
+        final var page = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        // A in the legacy layout is column one of row four. Its last ink lies in column ten.
+        page.setRGB(16 + 9, 64, 0xFFFFFFFF);
+        final var output = new ByteArrayOutputStream();
+        ImageIO.write(page, "png", output);
+        fonts.load(Map.of("font/default8.png", output.toByteArray(), "font/glyph_00.png", atlas(1, 0xFFFFFFFF)));
+        assertEquals(6, fonts.advance('A'));
+        assertEquals(4, fonts.advance(' '));
+        assertEquals(0, fonts.advance(0x1F600));
+    }
+
+    @Test
+    void javaTextKeepsPrivateIconsAndAcceptedServerPagesWithoutReplacingOrdinaryLetters() throws IOException {
+        final var fonts = new UiBitmapFonts();
+        final byte[] sheet = atlas(1, 0xFFFFFFFF);
+        fonts.load(Map.of("font/default8.png", sheet, "font/ascii_sga.png", sheet,
+                "font/glyph_00.png", sheet, "font/glyph_E0.png", sheet), true);
+        final var resources = fonts.resources();
+        assertFalse(resources.containsKey("assets/minecraft/font/alt.json"));
+        assertTrue(resources.containsKey("assets/viabedrock/font/unicode.json"));
+        assertEquals(1, providers(resources).size());
+        assertEquals("viabedrock:font/glyph_e0.png", providers(resources).get(0).getAsJsonObject().get("file").getAsString());
+
+        fonts.load(Map.of("font/glyph_00.png", atlas(1, 0xFF112233)));
+        final var custom = fonts.resources();
+        assertEquals(2, providers(custom).size());
+        assertEquals(0xFF112233, ImageIO.read(new ByteArrayInputStream(custom.get("assets/viabedrock/textures/font/glyph_00.png"))).getRGB(0, 0));
+    }
+
+    @Test
     void mapsAllThreeExtendedPagesAndRemovesIncompleteAtlasRows() throws IOException {
         final UiBitmapFonts fonts = new UiBitmapFonts();
         final byte[] atlas = atlas(1, 0xFF12AB34);

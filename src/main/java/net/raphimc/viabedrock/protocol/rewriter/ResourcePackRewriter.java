@@ -32,6 +32,11 @@ import net.raphimc.viabedrock.protocol.rewriter.resourcepack.ScoreboardUiResourc
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.VanillaBlockVisualResourceRewriter;
 
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
+
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.*;
@@ -75,9 +80,30 @@ public final class ResourcePackRewriter {
         for (CompletableFuture<Content> task : tasks) {
             merged.putAll(task.getNow(null));
         }
+        resourcePackStorage.getSounds().stock().write(merged);
+        applyLighting(merged, resourcePackStorage.getPresentation());
         final Content javaContent = merged;
         javaContent.putJson("pack.mcmeta", createPackManifest());
         return javaContent;
+    }
+
+    private static void applyLighting(final Content output, final Presentation presentation) {
+        if (!presentation.usesStockBedrock()) {
+            return;
+        }
+        // Java multiplies the scene by the inverse of the vignette texture.
+        output.putPngImage("assets/minecraft/textures/misc/vignette.png", new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB));
+        if (presentation == Presentation.ENHANCED) {
+            CameraFadeEffects.write(output);
+            try (var shader = ResourcePackRewriter.class.getResourceAsStream("/assets/viabedrock/shaders/classic_lightmap.fsh")) {
+                if (shader == null) {
+                    throw new IllegalStateException("Missing classic lightmap shader");
+                }
+                output.put("assets/minecraft/shaders/core/lightmap.fsh", shader.readAllBytes());
+            } catch (final IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
     }
 
     /** Only StartGame-dependent block resources; the accepted base pack must remain below this supplement. */

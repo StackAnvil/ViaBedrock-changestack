@@ -312,6 +312,11 @@ public final class HudPackets {
         return TextUtil.stringToNbt(user.get(ResourcePackStorage.class).getTexts().translate(bar.name()));
     }
 
+    static boolean stockNotices(final UserConnection user) {
+        final ResourcePackStorage resources = user.get(ResourcePackStorage.class);
+        return resources != null && resources.getPresentation().usesStockBedrock();
+    }
+
     /**
      * Shows a toast phase through the native HUD frontend. Showing a toast plays random.toast at full volume and pitch,
      * like the native toast manager's UI sound (0x140fa1710). A recipe toast plays random.toast_recipe_unlocking_in
@@ -344,14 +349,24 @@ public final class HudPackets {
                         ? "random.toast_recipe_unlocking_in" : "random.toast_recipe_unlocking_out";
             }
         }
-        if (context == 0 || new NativeHudInputs(context, NativeHudInputs.Kind.TOAST, inputs.toString(), !step.update(), step.ticks())
-                .resolve(resources.getJsonUiProgram()).scene().isEmpty()) {
-            return;
+        if (step.phase() == HudToastUi.Phase.OUT && step.toast() instanceof NativeToastQueue.Toast) {
+            user.get(NativeToastQueue.class).notice().show(user, "", "");
         }
-        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
-        payload.write(Types.STRING, hudChannel(user, NativeHudInputs.Kind.TOAST));
-        payload.write(NativeHudInputs.TYPE, new NativeHudInputs(context, NativeHudInputs.Kind.TOAST, inputs.toString(), !step.update(), step.ticks()));
-        payload.send(BedrockProtocol.class);
+        if (context == 0) {
+            if (!(step.toast() instanceof NativeToastQueue.Toast toast) || !stockNotices(user) || step.phase() == HudToastUi.Phase.OUT) {
+                return;
+            }
+            user.get(NativeToastQueue.class).notice().show(user, toast.title(), toast.content());
+        } else {
+            final NativeHudInputs hud = new NativeHudInputs(context, NativeHudInputs.Kind.TOAST, inputs.toString(), !step.update(), step.ticks());
+            if (hud.resolve(resources.getJsonUiProgram()).scene().isEmpty()) {
+                return;
+            }
+            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
+            payload.write(Types.STRING, hudChannel(user, NativeHudInputs.Kind.TOAST));
+            payload.write(NativeHudInputs.TYPE, hud);
+            payload.send(BedrockProtocol.class);
+        }
         final ClientPlayerEntity player = user.get(EntityTracker.class).getClientPlayer();
         if (sound != null && player != null) {
             final Position3f position = player.position();
@@ -367,8 +382,7 @@ public final class HudPackets {
             wrapper.cancel();
             final String title = wrapper.read(BedrockTypes.STRING); // title
             final String content = wrapper.read(BedrockTypes.STRING); // content
-            // Java has no packet for a custom toast, so only a native UI frontend can present one.
-            if (ResourcePackStorage.nativeUiContext(wrapper.user(), hudChannel(wrapper.user(), NativeHudInputs.Kind.TOAST)) == 0) {
+            if (!stockNotices(wrapper.user()) && ResourcePackStorage.nativeUiContext(wrapper.user(), hudChannel(wrapper.user(), NativeHudInputs.Kind.TOAST)) == 0) {
                 return;
             }
             presentToast(wrapper.user(), wrapper.user().get(NativeToastQueue.class).add(new NativeToastQueue.Toast(title, content)));

@@ -28,6 +28,7 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 
@@ -39,29 +40,27 @@ public class SoundDefinitions {
     private final Map<String, EventSounds> entitySounds = new HashMap<>();
     private final Map<String, EventSounds> blockSounds = new HashMap<>();
 
+    private final StockSounds stock;
+
     public SoundDefinitions(final ResourcePackStorage resourcePackStorage) {
+        final Map<String, JsonObject> authored = new HashMap<>();
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
-            if (pack.content().contains("sounds/sound_definitions.json")) {
-                try {
-                    JsonObject soundDefinitions = pack.content().getJson("sounds/sound_definitions.json");
-                    soundDefinitions = soundDefinitions.has("sound_definitions") ? soundDefinitions.getAsJsonObject("sound_definitions") : soundDefinitions;
-                    for (Map.Entry<String, JsonElement> entry : soundDefinitions.entrySet()) {
-                        final JsonObject entryData = entry.getValue().getAsJsonObject();
-                        final String category = entryData.has("category") ? entryData.get("category").getAsString() : null;
-                        final SoundDefinition soundDefinition = new SoundDefinition(entry.getKey(), category);
-                        this.soundDefinitions.put(entry.getKey(), soundDefinition);
-                    }
-                } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse sound_definitions.json in pack " + pack.key(), e);
+            for (final String path : List.of("sounds/sound_definitions.json", "__brarchive/sounds/sound_definitions.json")) {
+                if (!pack.content().contains(path)) {
+                    continue;
                 }
-            }
-            if (pack.content().contains("__brarchive/sounds/sound_definitions.json")) {
                 try {
-                    JsonObject soundDefinitions = pack.content().getJson("__brarchive/sounds/sound_definitions.json");
+                    JsonObject soundDefinitions = pack.content().getJson(path);
                     soundDefinitions = soundDefinitions.has("sound_definitions") ? soundDefinitions.getAsJsonObject("sound_definitions") : soundDefinitions;
                     for (Map.Entry<String, JsonElement> entry : soundDefinitions.entrySet()) {
-                        final JsonObject entryData = entry.getValue().getAsJsonObject();
-                        final String category = entryData.has("category") ? entryData.get("category").getAsString() : null;
+                        if (entry.getKey().equals("format_version")) {
+                            continue;
+                        }
+                        final JsonObject entryData = entry.getValue().isJsonObject() ? entry.getValue().getAsJsonObject() : new JsonObject();
+                        if (resourcePackStorage.isServerPack(pack)) {
+                            authored.put(entry.getKey(), entryData);
+                        }
+                        final String category = entryData.has("category") && entryData.get("category").isJsonPrimitive() ? entryData.get("category").getAsString() : null;
                         final SoundDefinition soundDefinition = new SoundDefinition(entry.getKey(), category);
                         this.soundDefinitions.put(entry.getKey(), soundDefinition);
                     }
@@ -117,6 +116,11 @@ public class SoundDefinitions {
                 }
             }
         }
+        this.stock = new StockSounds(resourcePackStorage, authored);
+    }
+
+    public StockSounds stock() {
+        return this.stock;
     }
 
     private void parseEvents(final JsonObject sounds, final boolean namespace, final Map<String, EventSounds> soundMap) {

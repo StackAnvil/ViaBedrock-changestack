@@ -167,6 +167,7 @@ public class BedrockMappingData extends MappingDataBase {
     private Map<String, String> bedrockBlockSounds;
     private Map<String, Map<String, SoundDefinitions.ConfiguredSound>> bedrockLevelSoundEvents;
     private Map<NoteBlockInstrument, String> bedrockNoteBlockInstrumentSounds;
+    private Map<String, SoundSource> bedrockToJavaSoundCategories;
     private Map<String, JavaSound> bedrockToJavaSounds;
     private Map<String, Map<String, JavaSound>> bedrockLevelSoundEventOverrides;
     private Map<String, JavaParticle> bedrockToJavaParticles;
@@ -1053,7 +1054,7 @@ public class BedrockMappingData extends MappingDataBase {
 
             final JsonObject bedrockToJavaSoundCategoryMappingsJson =
                     this.readJson("custom/sound_category_mappings.json");
-            final Map<String, SoundSource> bedrockToJavaSoundCategories =
+            this.bedrockToJavaSoundCategories =
                     new HashMap<>(bedrockToJavaSoundCategoryMappingsJson.size());
             for (Map.Entry<String, JsonElement> entry : bedrockToJavaSoundCategoryMappingsJson.entrySet()) {
                 final String bedrockName = entry.getKey();
@@ -1063,10 +1064,10 @@ public class BedrockMappingData extends MappingDataBase {
                 }
                 final SoundSource javaCategory =
                         SoundSource.valueOf(entry.getValue().getAsString());
-                bedrockToJavaSoundCategories.put(bedrockName, javaCategory);
+                this.bedrockToJavaSoundCategories.put(bedrockName, javaCategory);
             }
             for (String categoryName : bedrockSounds.values()) {
-                if (!bedrockToJavaSoundCategories.containsKey(categoryName)) {
+                if (!this.bedrockToJavaSoundCategories.containsKey(categoryName)) {
                     throw new IllegalStateException(
                             "Missing bedrock -> java sound category mapping for " + categoryName);
                 }
@@ -1088,7 +1089,7 @@ public class BedrockMappingData extends MappingDataBase {
                         new JavaSound(
                                 this.javaSounds.get(javaIdentifier),
                                 javaIdentifier,
-                                bedrockToJavaSoundCategories.get(
+                                this.bedrockToJavaSoundCategories.get(
                                         bedrockSounds.get(bedrockIdentifier)));
                 this.bedrockToJavaSounds.put(bedrockIdentifier, javaSoundMapping);
             }
@@ -1834,6 +1835,10 @@ public class BedrockMappingData extends MappingDataBase {
 
     public Map<NoteBlockInstrument, String> getBedrockNoteBlockInstrumentSounds() {
         return this.bedrockNoteBlockInstrumentSounds;
+    }
+
+    public SoundSource soundCategory(final String category) {
+        return this.bedrockToJavaSoundCategories.getOrDefault(category, SoundSource.MASTER);
     }
 
     public Map<String, JavaSound> getBedrockToJavaSounds() {

@@ -24,6 +24,7 @@ import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
@@ -66,7 +67,7 @@ public class ConvertedResourcePackCache {
     private static final int ZIP_FORMAT_VERSION = 2;
     private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-offsets-forms-and-flipbooks-18";
     // Advance when the set or format of emitted resources changes independently of converter profiles.
-    private static final int RESOURCE_FORMAT_VERSION = 15;
+    private static final int RESOURCE_FORMAT_VERSION = 21;
 
     private final Path directory;
     private final String conversionVersion;
@@ -368,6 +369,10 @@ public class ConvertedResourcePackCache {
             identity.append("\nshared-custom-block-textures:1\ncarrier-selectors:2");
         }
         identity.append("\nbase-game:").append(storage.getBaseGameVersion());
+        identity.append("\npresentation:").append(storage.getPresentation());
+        if (storage.getPresentation() == Presentation.ENHANCED) {
+            identity.append("\nclassic-lightmap:2");
+        }
         identity.append("\nui:").append(JsonUiProgram.builtinIdentity());
         storage.getCustomBlockVisuals().entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
             final var visual = entry.getValue();

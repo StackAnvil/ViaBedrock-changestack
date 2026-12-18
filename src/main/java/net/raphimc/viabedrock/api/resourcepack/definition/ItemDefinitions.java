@@ -62,6 +62,9 @@ public class ItemDefinitions {
                             itemDefinition.cooldown = new ItemCooldown(cooldown.get("category").getAsString(),
                                     cooldown.get("duration").getAsFloat());
                         }
+                        if (components.has("minecraft:hand_equipped")) {
+                            itemDefinition.handEquipped = Boolean.parseBoolean(stringValue(components.get("minecraft:hand_equipped")));
+                        }
                         if (components.has("minecraft:icon")) {
                             itemDefinition.iconComponent =
                                     icon(components.get("minecraft:icon"));
@@ -121,6 +124,7 @@ public class ItemDefinitions {
             itemDefinition.cooldown = ItemCooldown.fromNetworkComponents(components);
             itemDefinition.useModifiers = ItemUseModifiers.fromNetworkComponents(components);
             if (components.get("item_properties") instanceof CompoundTag itemProperties) {
+                itemDefinition.handEquipped = itemProperties.getBoolean("hand_equipped");
                 if (itemProperties.get("minecraft:icon") instanceof CompoundTag icon) {
                     if (icon.get("textures") instanceof CompoundTag texture) {
                         if (texture.get("default") instanceof StringTag defaultTexture) {
@@ -145,6 +149,7 @@ public class ItemDefinitions {
 
         private final String identifier;
         private String iconComponent;
+        private boolean handEquipped;
         private String displayNameComponent;
         private ItemCooldown cooldown;
         private ItemUseModifiers useModifiers;
@@ -155,6 +160,10 @@ public class ItemDefinitions {
 
         public String identifier() {
             return this.identifier;
+        }
+
+        public boolean handEquipped() {
+            return this.handEquipped;
         }
 
         public String iconComponent() {

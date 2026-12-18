@@ -5,10 +5,13 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
@@ -78,6 +81,28 @@ final class CustomItemTextureResourceRewriterTest {
             assertNotNull(CustomItemTextureResourceRewriter.getItemModel(storage, ICON));
             Mockito.verifyNoInteractions(logger);
         }
+    }
+
+    @Test
+    void networkToolsUseHandheldTransformsWithoutChangingOtherItemsWithTheSameIcon() {
+        final var pack = pack("textures/tool");
+        image(pack, "textures/tool.png", 0xFF123456);
+        final var storage = new ResourcePackStorage(List.of(pack), List.of(), BaseGameVersion.CURRENT, Presentation.BEDROCK);
+        final var converted = convert(storage);
+        final var properties = new CompoundTag();
+        properties.putBoolean("hand_equipped", true);
+        final var components = new CompoundTag();
+        components.put("item_properties", properties);
+        final var tag = new CompoundTag();
+        tag.put("components", components);
+        storage.getItems().addFromNetworkTag("example:tool", tag);
+        final var tool = CustomItemTextureResourceRewriter.getItemModel(storage, ICON, storage.getItems().get("example:tool").handEquipped());
+        assertNotEquals(CustomItemTextureResourceRewriter.getItemModel(storage, ICON), tool);
+        final var flat = converted.getJson(ROOT + "0.json");
+        final var held = converted.getJson("assets/viabedrock/models/tool_textures/example/icon/0.json");
+        assertEquals("minecraft:item/generated", flat.get("parent").getAsString());
+        assertEquals("minecraft:item/handheld", held.get("parent").getAsString());
+        assertEquals(flat.get("textures"), held.get("textures"));
     }
 
     private static void assertPixel(final Content converted, final String index, final int expected) {

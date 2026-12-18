@@ -162,7 +162,11 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
         private final String itemPath;
 
         protected ItemModelContent(final String itemName) {
-            this.itemPath = ItemModelResourceRewriter.this.subFolder + '/' + StringUtil.makeIdentifierValueSafe(itemName);
+            this(ItemModelResourceRewriter.this.subFolder, itemName);
+        }
+
+        protected ItemModelContent(final String folder, final String itemName) {
+            this.itemPath = folder + '/' + StringUtil.makeIdentifierValueSafe(itemName);
         }
 
         protected void putGeometry(final CompiledGeometry geometry) {

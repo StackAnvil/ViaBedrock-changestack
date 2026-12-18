@@ -35,12 +35,19 @@ public class CustomItemTextureResourceRewriter extends ItemModelResourceRewriter
 
     private static final String SUB_FOLDER = "item_textures";
 
+    private static final String TOOLS = "tool_textures";
+
     public static ItemModel getItemModel(final ResourcePackStorage storage, final String itemTextureName) {
+        return getItemModel(storage, itemTextureName, false);
+    }
+
+    public static ItemModel getItemModel(final ResourcePackStorage storage, final String itemTextureName, final boolean handEquipped) {
         final String failure = unresolvedModelAssets(storage, SUB_FOLDER, itemTextureName, "0");
         if (failure != null) {
             ViaBedrock.getPlatform().getLogger().warning("Selected unresolved custom item icon " + itemTextureName + "/0: " + failure);
         }
-        return new ItemModel(Key.of("viabedrock", SUB_FOLDER + '/' + StringUtil.makeIdentifierValueSafe(itemTextureName)));
+        final String folder = handEquipped && storage.getPresentation().usesStockBedrock() ? TOOLS : SUB_FOLDER;
+        return new ItemModel(Key.of("viabedrock", folder + '/' + StringUtil.makeIdentifierValueSafe(itemTextureName)));
     }
 
     public CustomItemTextureResourceRewriter() {
@@ -56,6 +63,8 @@ public class CustomItemTextureResourceRewriter extends ItemModelResourceRewriter
 
     private Content handleItemTextureDefinitions(final ResourcePackStorage resourcePackStorage, final String name, final List<TextureDefinitions.ItemTextureDefinition> itemTextureDefinitions) {
         final ItemModelContent javaContent = new ItemModelContent(name);
+        // Network item properties arrive after pack conversion. Two items can share an icon but use different grips.
+        final ItemModelContent tools = resourcePackStorage.getPresentation().usesStockBedrock() ? new ItemModelContent(TOOLS, name) : null;
         final var textures = this.copyTextures(resourcePackStorage,
                 itemTextureDefinitions.stream().map(TextureDefinitions.ItemTextureDefinition::texturePath).toList(), javaContent);
         for (int i = 0; i < itemTextureDefinitions.size(); i++) {
@@ -71,8 +80,18 @@ public class CustomItemTextureResourceRewriter extends ItemModelResourceRewriter
             layer0.addProperty("layer0", "viabedrock:" + this.getJavaTexturePath(itemTextureDefinition.texturePath()));
             itemModel.add("textures", layer0);
             javaContent.putModel(String.valueOf(i), itemModel);
+            if (tools != null) {
+                final JsonObject tool = new JsonObject();
+                tool.addProperty("parent", "minecraft:item/handheld");
+                tool.add("textures", layer0);
+                tools.putModel(String.valueOf(i), tool);
+            }
         }
         javaContent.generateItemDefinition();
+        if (tools != null) {
+            tools.generateItemDefinition();
+            javaContent.putAll(tools);
+        }
         return javaContent;
     }
 

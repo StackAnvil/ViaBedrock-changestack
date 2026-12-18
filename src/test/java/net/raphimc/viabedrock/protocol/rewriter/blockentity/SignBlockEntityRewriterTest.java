@@ -21,6 +21,33 @@ class SignBlockEntityRewriterTest {
     private static final int BLUE = 0xFF003CFF;
 
     @Test
+    void stockRowsWrapWordsWithoutChangingTheEditorSource() {
+        final var front = new CompoundTag();
+        front.putString("Text", "aaaaaaaa bbbbbbbb\nsecond\nthird\nfourth");
+        final var sign = new CompoundTag();
+        sign.put("FrontText", front);
+        final var source = new BedrockBlockEntity(new BlockPosition(0, 0, 0), sign);
+        final var rewriter = new SignBlockEntityRewriter();
+        final var layout = new StockSignLayout(false, "en_us", point -> point == ' ' ? 4 : 6);
+        final var rows = rewriter.translate(source, layout).tag().getCompoundTag("front_text").getListTag("messages");
+        assertEquals("aaaaaaaa ", text(rows.get(0)));
+        assertEquals("bbbbbbbb", text(rows.get(1)));
+        assertEquals("third", text(rows.get(3)));
+        final var editor = rewriter.translate(source, null).tag().getCompoundTag("front_text").getListTag("messages");
+        assertEquals("aaaaaaaa bbbbbbbb", text(editor.get(0)));
+        assertEquals("fourth", text(editor.get(3)));
+    }
+
+    @Test
+    void hangingSignsHyphenateOnlyInsideWordsAndRespectLocaleAndFallbackFonts() {
+        final var layout = new StockSignLayout(true, "en_us", point -> point > 65535 ? 0 : 6);
+        assertEquals("§cabcdefghi-\njkl", layout.wrap("§cabcdefghijkl", true));
+        assertEquals("abcdefghij\nkl", new StockSignLayout(true, "ja_JP", point -> 6).wrap("abcdefghijkl", true));
+        assertEquals("木".repeat(10) + "\n木", layout.wrap("木".repeat(11), false));
+        assertEquals("abcdefghijkl😀", layout.wrap("abcdefghijkl😀", true));
+    }
+
+    @Test
     void undyedSignsKeepFormattingColorsAcrossLines() {
         final ListTag<?> messages = frontMessages("§cRed line\nplain second\n§rnormal", BLACK);
         assertEquals(Set.of("#FF5555"), colors(messages.get(0)));

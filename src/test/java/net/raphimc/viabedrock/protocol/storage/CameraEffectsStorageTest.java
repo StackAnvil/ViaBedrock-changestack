@@ -9,7 +9,12 @@ import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.PacketFixtures;
+import net.raphimc.viabedrock.api.model.CameraFadeState;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
+import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
 import net.raphimc.viabedrock.api.model.CameraAimAssistMessage;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -36,6 +41,91 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class CameraEffectsStorageTest {
+
+    @Test
+    void stockZoomKeepsTheFadeAndRestoresTheWholeFrameOnClear() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var info = mock(ProtocolInfo.class);
+        when(user.getProtocolInfo()).thenReturn(info);
+        when(info.getServerState()).thenReturn(State.PLAY);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+        final var packs = ResourcePackStorage.empty(Presentation.ENHANCED);
+        when(user.get(ResourcePackStorage.class)).thenReturn(packs);
+        final var output = ResourcePackRewriter.bedrockToJava(packs);
+        packs.setLoadedOnJavaClient();
+        final var clock = new AtomicLong(1);
+        final var storage = new CameraEffectsStorage(user, clock::get);
+        storage.markJoined();
+        final var packet = mock(PacketWrapper.class);
+        try (var wrappers = mockStatic(PacketWrapper.class)) {
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.POST_EFFECTS, user)).thenReturn(packet);
+            final var fov = new CameraInstruction.FieldOfView(30, 0, "linear", false);
+            storage.apply(new CameraInstruction(null, null, null, null, null, fov, null, null, null));
+            final var fade = new CameraInstruction.Fade(new CameraInstruction.Times(0, 1, 0), new CameraInstruction.Vec3(1, 0, 0));
+            storage.apply(new CameraInstruction(null, null, fade, null, null, null, null, null, null));
+            clock.addAndGet(1_000_000_000L);
+            storage.tick();
+            storage.apply(new CameraInstruction(null, true, null, null, null, null, null, null, null));
+            final var effects = ArgumentCaptor.forClass(String[].class);
+            verify(packet, times(4)).write(eq(Types.STRING_ARRAY), effects.capture());
+            final var sent = effects.getAllValues();
+            assertEquals(2, sent.get(1).length);
+            assertEquals(sent.getFirst()[0], sent.get(1)[0]);
+            assertArrayEquals(sent.getFirst(), sent.get(2));
+            assertArrayEquals(new String[0], sent.getLast());
+            final var path = sent.getFirst()[0].replace(":", "/post_effect/");
+            final var pass = output.getJson("assets/" + path + ".json").getAsJsonArray("passes").get(0).getAsJsonObject();
+            final var scale = pass.getAsJsonObject("uniforms").getAsJsonArray("FadeConfig").get(1).getAsJsonObject().get("value");
+            assertEquals(0.38268F, scale.getAsFloat(), 0.0001F);
+        }
+    }
+
+    @Test
+    void stockFadeWaitsForItsPackAndClearsOnExpiryOrNativeHandoff() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var info = mock(ProtocolInfo.class);
+        when(user.getProtocolInfo()).thenReturn(info);
+        when(info.getServerState()).thenReturn(State.PLAY);
+        final var channels = new ChannelStorage();
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        final var packs = ResourcePackStorage.empty(Presentation.ENHANCED);
+        when(user.get(ResourcePackStorage.class)).thenReturn(packs);
+        final var output = ResourcePackRewriter.bedrockToJava(packs);
+        final var clock = new AtomicLong(1);
+        final var storage = new CameraEffectsStorage(user, clock::get);
+        storage.markJoined();
+        final var packet = mock(PacketWrapper.class);
+        final var fade = new CameraInstruction.Fade(new CameraInstruction.Times(0, 1, 0), new CameraInstruction.Vec3(1, .5F, 0));
+        final var instruction = new CameraInstruction(null, null, fade, null, null, null, null, null, null);
+        try (var wrappers = mockStatic(PacketWrapper.class)) {
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.POST_EFFECTS, user)).thenReturn(packet);
+            storage.apply(instruction);
+            verifyNoInteractions(packet);
+            packs.setLoadedOnJavaClient();
+            storage.tick();
+            storage.tick();
+            clock.addAndGet(1_000_000_000L);
+            storage.tick();
+            storage.apply(instruction);
+            channels.addChannels(List.of(CameraFadeState.CHANNEL));
+            storage.tick();
+            storage.tick();
+            final var effects = ArgumentCaptor.forClass(String[].class);
+            verify(packet, times(4)).write(eq(Types.STRING_ARRAY), effects.capture());
+            verify(packet, times(4)).send(any());
+            final var sent = effects.getAllValues();
+            assertArrayEquals(new String[0], sent.get(1));
+            assertArrayEquals(sent.getFirst(), sent.get(2));
+            assertArrayEquals(new String[0], sent.getLast());
+            final String path = sent.getFirst()[0].replace(":", "/post_effect/");
+            final var pass = output.getJson("assets/" + path + ".json").getAsJsonArray("passes").get(0).getAsJsonObject();
+            final var tint = pass.getAsJsonObject("uniforms").getAsJsonArray("FadeConfig").get(0).getAsJsonObject().getAsJsonArray("value");
+            assertEquals(1F, tint.get(0).getAsFloat());
+            assertEquals(.5F, tint.get(1).getAsFloat());
+            assertEquals(0F, tint.get(2).getAsFloat());
+            assertEquals(1F, tint.get(3).getAsFloat());
+        }
+    }
 
     @Test
     void activationRequiresCurrentPublishedViewAndDoesNotLoopOnServerSettings() throws Exception {

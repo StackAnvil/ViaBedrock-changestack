@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.minecraft.Particle;
+import com.viaversion.viaversion.api.minecraft.SoundEvent;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
@@ -70,6 +71,7 @@ import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.StockMusic;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
@@ -104,6 +106,11 @@ public final class WorldEffectPackets {
                     javaSound == null ? "" : javaSound.identifier(), javaSound == null ? 0 : javaSound.category().ordinal()))) {
                 return;
             }
+            final String event = stockEvent(wrapper.user(), sound.name());
+            if (event != null) {
+                writePlaySound(wrapper, sound, Holder.of(new SoundEvent(event, null)), stockCategory(wrapper.user(), sound.name()), ThreadLocalRandom.current().nextLong());
+                return;
+            }
             if (javaSound == null) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + sound.name());
                 wrapper.cancel();
@@ -120,9 +127,22 @@ public final class WorldEffectPackets {
                 return;
             }
 
+            final ResourcePackStorage packs = wrapper.user().get(ResourcePackStorage.class);
+            final boolean stock = packs != null && packs.getPresentation().usesStockBedrock();
+            if (stock) {
+                wrapper.user().get(StockMusic.class).stopSound(wrapper.user(), name, stopAll, stopMusic);
+            }
             if (stopAll) {
                 wrapper.write(Types.BYTE, (byte) 0); // flags
+            } else if (stock && stopMusic && name.isEmpty()) {
+                wrapper.cancel();
             } else {
+                final String event = stockEvent(wrapper.user(), name);
+                if (event != null) {
+                    wrapper.write(Types.BYTE, (byte) 2);
+                    wrapper.write(Types.STRING, event);
+                    return;
+                }
                 final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getBedrockToJavaSounds().get(name);
                 if (javaSound == null) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + name);
@@ -153,6 +173,18 @@ public final class WorldEffectPackets {
             final BedrockMappingData.JavaParticle javaParticle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(effectIdentifier);
             final boolean nativePlayback = NativeParticlePlaybackMessage.supports(wrapper.user());
             if (javaParticle == null && !nativePlayback) {
+                final var packs = wrapper.user().get(ResourcePackStorage.class);
+                if (packs != null && packs.getPresentation().usesStockBedrock() && packs.isLoadedOnJavaClient()) {
+                    final var definition = packs.getParticles().get(effectIdentifier);
+                    final var burst = definition == null ? null : definition.burst();
+                    if (burst != null) {
+                        final Particle dust = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:dust"));
+                        dust.add(Types.INT, burst.color());
+                        dust.add(Types.FLOAT, 1F);
+                        PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(dust, 0, 0, 0, 0, burst.count()));
+                        return;
+                    }
+                }
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock particle: " + effectIdentifier);
                 wrapper.cancel();
                 return;
@@ -256,7 +288,8 @@ public final class WorldEffectPackets {
                 }
             }
             final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getJavaSoundForLevelSoundEvent(soundEvent, configuredSound.sound());
-            if (javaSound == null) {
+            final String event = stockEvent(wrapper.user(), configuredSound.sound());
+            if (javaSound == null && event == null) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + configuredSound.sound());
                 wrapper.cancel();
                 return;
@@ -267,8 +300,8 @@ public final class WorldEffectPackets {
                 return;
             }
 
-            wrapper.write(Types.SOUND_EVENT, Holder.of(javaSound.id())); // sound id
-            wrapper.write(Types.VAR_INT, javaSound.category().ordinal()); // category
+            wrapper.write(Types.SOUND_EVENT, event == null ? Holder.of(javaSound.id()) : Holder.of(new SoundEvent(event, null)));
+            wrapper.write(Types.VAR_INT, event == null ? javaSound.category().ordinal() : stockCategory(wrapper.user(), configuredSound.sound()));
             wrapper.write(Types.INT, (int) (position.x() * 8F)); // x
             wrapper.write(Types.INT, (int) (position.y() * 8F)); // y
             wrapper.write(Types.INT, (int) (position.z() * 8F)); // z
@@ -685,9 +718,12 @@ public final class WorldEffectPackets {
                             fallback = javaSound.identifier();
                         }
                     }
-                    // Java has no queued, fading or looping music control. Only the native playback channel can play it.
                     if (command == null || !nativeSound(wrapper, new SoundPlaybackMessage.Music(command, fallback))) {
                         wrapper.cancel();
+                        final ResourcePackStorage packs = wrapper.user().get(ResourcePackStorage.class);
+                        if (command != null && packs != null && packs.getPresentation().usesStockBedrock()) {
+                            wrapper.user().get(StockMusic.class).accept(wrapper.user(), command, System.nanoTime());
+                        }
                     }
                 }
                 case SleepingPlayers -> {
@@ -879,6 +915,16 @@ public final class WorldEffectPackets {
         return configuredSound;
     }
 
+    static String stockEvent(final UserConnection user, final String name) {
+        final ResourcePackStorage packs = user.get(ResourcePackStorage.class);
+        return packs != null && packs.isLoadedOnJavaClient() && packs.getPresentation().usesStockBedrock() ? packs.getSounds().stock().event(name) : null;
+    }
+
+    private static int stockCategory(final UserConnection user, final String name) {
+        final var definition = user.get(ResourcePackStorage.class).getSounds().soundDefinitions().get(name);
+        return BedrockProtocol.MAPPINGS.soundCategory(definition.category()).ordinal();
+    }
+
     private static boolean nativeSound(final PacketWrapper wrapper, final SoundPlaybackMessage message) {
         if (!wrapper.user().get(ChannelStorage.class).hasChannel(SoundPlaybackMessage.CHANNEL)) {
             return false;
@@ -890,7 +936,11 @@ public final class WorldEffectPackets {
     }
 
     static void writePlaySound(final PacketWrapper wrapper, final PlaySound sound, final int soundId, final int category, final long seed) {
-        wrapper.write(Types.SOUND_EVENT, Holder.of(soundId));
+        writePlaySound(wrapper, sound, Holder.of(soundId), category, seed);
+    }
+
+    private static void writePlaySound(final PacketWrapper wrapper, final PlaySound sound, final Holder<SoundEvent> event, final int category, final long seed) {
+        wrapper.write(Types.SOUND_EVENT, event);
         wrapper.write(Types.VAR_INT, category);
         // Both protocols encode these fields in eighths of a block. Preserve the integers exactly.
         wrapper.write(Types.INT, sound.positionEighths().x());

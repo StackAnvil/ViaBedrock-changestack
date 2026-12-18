@@ -13,6 +13,8 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
+import net.raphimc.viabedrock.protocol.rewriter.CameraFadeEffects;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.api.model.CameraAimAssistMessage;
@@ -58,6 +60,9 @@ public final class CameraEffectsStorage extends StoredObject {
     private long shakeUpdatedAt;
     private long shakeSequence;
     private boolean joined;
+    private String stockFade;
+    private String stockZoom;
+    private boolean fading;
     private CameraInstruction lastInstruction;
     private final CameraPositionController position = new CameraPositionController();
     private long positionUpdatedAt;
@@ -174,6 +179,8 @@ public final class CameraEffectsStorage extends StoredObject {
             final long now = this.nanoTime.getAsLong();
             this.fade.apply(instruction.fade(), this.elapsed(now));
             this.updatedAt = now;
+            this.fading = true;
+            this.updateStockEffects(now);
             this.sendFade();
         }
         if (fovCommand != null) {
@@ -187,6 +194,7 @@ public final class CameraEffectsStorage extends StoredObject {
             this.fovUpdatedAt = now;
             this.fovSequence++;
             this.sendFov(fovCommand);
+            this.updateStockEffects(now);
         }
         this.applyPosition(instruction);
     }
@@ -249,6 +257,7 @@ public final class CameraEffectsStorage extends StoredObject {
 
     public void tick() {
         final long now = this.nanoTime.getAsLong();
+        this.updateStockEffects(now);
         this.shake.advance(
                 this.shakeUpdatedAt == 0
                         ? 0
@@ -275,6 +284,43 @@ public final class CameraEffectsStorage extends StoredObject {
                         this.shake.snapshot(),
                         command));
         packet.send(BedrockProtocol.class);
+    }
+
+    private void updateStockEffects(final long now) {
+        if (!this.joined || !this.fading && this.stockFade == null && !this.fov.state().active() && this.stockZoom == null
+                || this.user().getProtocolInfo().getServerState() != State.PLAY) {
+            return;
+        }
+        final ResourcePackStorage packs = this.user().get(ResourcePackStorage.class);
+        final boolean enhanced = packs != null && packs.getPresentation() == Presentation.ENHANCED && packs.isLoadedOnJavaClient();
+        String fade = null;
+        if (this.fading) {
+            final CameraFadeState state = this.fade.snapshot(this.elapsed(now));
+            this.fading = !state.points().isEmpty();
+            if (enhanced && !this.canSend(CameraFadeState.CHANNEL)) {
+                fade = CameraFadeEffects.select(state);
+            }
+        }
+        String zoom = null;
+        if (enhanced && this.fov.state().active() && !this.canSend(CameraFovState.CHANNEL)) {
+            // Sample a copy. The native snapshot still needs the transition at its original timestamp.
+            final CameraFovTimeline view = new CameraFovTimeline();
+            view.restore(this.fov.state());
+            zoom = CameraFadeEffects.zoom(view.advance(elapsed(this.fovUpdatedAt, now)));
+        }
+        if (!Objects.equals(fade, this.stockFade) || !Objects.equals(zoom, this.stockZoom)) {
+            final String[] effects;
+            if (zoom == null) {
+                effects = fade == null ? new String[0] : new String[]{fade};
+            } else {
+                effects = fade == null ? new String[]{zoom} : new String[]{zoom, fade};
+            }
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.POST_EFFECTS, this.user());
+            packet.write(Types.STRING_ARRAY, effects);
+            packet.send(BedrockProtocol.class);
+            this.stockFade = fade;
+            this.stockZoom = zoom;
+        }
     }
 
     private void sendFade() {

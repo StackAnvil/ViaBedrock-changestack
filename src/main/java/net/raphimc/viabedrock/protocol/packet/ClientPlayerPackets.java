@@ -78,6 +78,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.provider.CameraRotationProvider;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.blockentity.SignBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.item.AdventureModeBlocks;
@@ -709,6 +710,7 @@ public final class ClientPlayerPackets {
             protected void register() {
                 map(BedrockTypes.BLOCK_POSITION, Types.BLOCK_POSITION1_14); // position
                 map(Types.BOOLEAN, Types.VAR_INT, b -> b ? 1 : 0); // sign text slot
+                handler(wrapper -> SignBlockEntityRewriter.prepareEditor(wrapper.user(), wrapper.get(Types.BLOCK_POSITION1_14, 0)));
             }
         });
 

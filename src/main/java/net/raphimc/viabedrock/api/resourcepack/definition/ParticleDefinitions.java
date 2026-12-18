@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
+import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -47,6 +48,9 @@ public class ParticleDefinitions {
             final String identifier = Key.namespaced(particleEffect.getAsJsonObject("description").get("identifier").getAsString());
             final ParticleDefinition particleDefinition = new ParticleDefinition(identifier);
             this.particles.put(identifier, particleDefinition);
+            if (particleEffect.get("components") instanceof JsonObject components) {
+                particleDefinition.burst = Burst.read(components);
+            }
         } catch (final Throwable e) {
             System.err.println("Failed to load particle " + particlePath + ": " + e.getMessage());
             //ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse particle definition " + particlePath + " in pack " + pack.key(), e);
@@ -61,12 +65,69 @@ public class ParticleDefinitions {
         return Collections.unmodifiableMap(this.particles);
     }
 
+    /** A single opaque point burst can retain its count and tint without evaluating the emitter graph. */
+    public record Burst(int count, int color) {
+
+        static Burst read(final JsonObject components) {
+            if (!(components.get("minecraft:emitter_rate_instant") instanceof JsonObject instant)
+                    || !(components.get("minecraft:particle_appearance_tinting") instanceof JsonObject tint)
+                    || !(components.get("minecraft:particle_appearance_billboard") instanceof JsonObject)
+                    || components.has("minecraft:emitter_lifetime_looping")
+                    || components.keySet().stream().anyMatch(key -> key.startsWith("minecraft:emitter_shape_") && !key.equals("minecraft:emitter_shape_point"))) {
+                return null;
+            }
+            final double count = number(instant.get("num_particles"));
+            if (!(count >= 1 && count == Math.floor(count))) {
+                return null;
+            }
+            final JsonElement color = tint.get("color");
+            final int rgb;
+            if (color != null && color.isJsonPrimitive() && color.getAsJsonPrimitive().isString()
+                    && color.getAsString().matches("#(?:[fF]{2})?[a-fA-F0-9]{6}")) {
+                final String hex = color.getAsString();
+                rgb = Integer.parseInt(hex.substring(hex.length() - 6), 16);
+            } else if (color != null && color.isJsonArray()) {
+                final var channels = color.getAsJsonArray();
+                if (channels.size() != 3 && !(channels.size() == 4 && number(channels.get(3)) == 1)) {
+                    return null;
+                }
+                int packed = 0;
+                for (int i = 0; i < 3; i++) {
+                    final double channel = number(channels.get(i));
+                    if (!(channel >= 0 && channel <= 1)) {
+                        return null;
+                    }
+                    packed = packed << 8 | (int) Math.round(channel * 255);
+                }
+                rgb = packed;
+            } else {
+                return null;
+            }
+            return new Burst(Math.min(2000, (int) count), 0xFF000000 | rgb);
+        }
+
+        private static double number(final JsonElement value) {
+            if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+                return Double.NaN;
+            }
+            final double number = value.getAsDouble();
+            return Double.isFinite(number) ? number : Double.NaN;
+        }
+
+    }
+
     public static class ParticleDefinition {
+
+        private Burst burst;
 
         private final String identifier;
 
         public ParticleDefinition(final String identifier) {
             this.identifier = identifier;
+        }
+
+        public Burst burst() {
+            return this.burst;
         }
 
         public String identifier() {

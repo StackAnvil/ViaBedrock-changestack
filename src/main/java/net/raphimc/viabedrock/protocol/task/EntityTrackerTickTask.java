@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
+import net.raphimc.viabedrock.protocol.storage.StockMusic;
 
 public class EntityTrackerTickTask implements Runnable {
 
@@ -37,6 +38,10 @@ public class EntityTrackerTickTask implements Runnable {
 
                     try {
                         entityTracker.tick();
+                        final StockMusic music = info.get(StockMusic.class);
+                        if (music != null) {
+                            music.tick(info, System.nanoTime());
+                        }
                         final CameraEffectsStorage camera = info.get(CameraEffectsStorage.class);
                         if (camera != null) {
                             camera.tick();

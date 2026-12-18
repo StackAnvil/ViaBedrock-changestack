@@ -81,7 +81,7 @@ public final class FogStorage extends StoredObject {
      * default biome entry override its colors. A world that ships only biome overrides therefore still has a defined
      * air, weather and water default, so biome samples without that medium blend toward it instead of black.
      */
-    private static Map<String, FogState.Distance> defaults(final BiomeDefinitions biomes,
+    public static Map<String, FogState.Distance> defaults(final BiomeDefinitions biomes,
                                                            final FogDefinitions.@Nullable FogDefinition resolved) {
         final Map<String, FogState.Distance> distances = new LinkedHashMap<>(NATIVE_DEFAULT_DISTANCES);
         if (resolved != null) {

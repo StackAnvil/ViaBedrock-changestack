@@ -19,12 +19,20 @@ package net.raphimc.viabedrock.protocol.rewriter.blockentity;
 
 import com.viaversion.nbt.tag.*;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntityImpl;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTextUtils;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.TextUtil;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
 
@@ -40,6 +48,16 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
     public static final String FULL_BRIGHT_TAG = "viabedrock:full_bright";
     /** False when Bedrock starts each drawn row without the formatting of the rows before it. */
     public static final String PERSIST_FORMATTING_TAG = "viabedrock:persist_formatting";
+
+    private final boolean hanging;
+
+    public SignBlockEntityRewriter() {
+        this(false);
+    }
+
+    public SignBlockEntityRewriter(final boolean hanging) {
+        this.hanging = hanging;
+    }
 
     public static void upgradeData(final CompoundTag data) {
         if (data.get("Text1") instanceof StringTag) {
@@ -126,27 +144,56 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
 
     @Override
     public BlockEntity toJava(final UserConnection user, final BedrockBlockEntity bedrockBlockEntity) {
+        final ResourcePackStorage packs = user == null ? null : user.get(ResourcePackStorage.class);
+        final StockSignLayout layout;
+        if (packs != null && packs.getPresentation().usesStockBedrock() && packs.isLoadedOnJavaClient()) {
+            final ClientSettingsStorage settings = user.get(ClientSettingsStorage.class);
+            layout = new StockSignLayout(this.hanging, settings == null ? "" : settings.locale(), packs.getJsonUiProgram()::bitmapAdvance);
+        } else {
+            layout = null;
+        }
+        return this.translate(bedrockBlockEntity, layout);
+    }
+
+    /** Never seed the editor with line breaks or hyphens inserted for display. */
+    public static void prepareEditor(final UserConnection user, final BlockPosition position) {
+        final ResourcePackStorage packs = user.get(ResourcePackStorage.class);
+        if (!packs.getPresentation().usesStockBedrock() || !packs.isLoadedOnJavaClient()) {
+            return;
+        }
+        final ChunkTracker chunks = user.get(ChunkTracker.class);
+        final BedrockBlockEntity entity = chunks.getBlockEntity(position);
+        final String tag = user.get(BlockStateRewriter.class).tag(chunks.getBlockState(position));
+        if (entity != null && (CustomBlockTags.SIGN.equals(tag) || CustomBlockTags.HANGING_SIGN.equals(tag))) {
+            final BlockEntity original = new SignBlockEntityRewriter().translate(entity, null);
+            PacketFactory.sendJavaBlockEntityData(user, position, original.withTypeId(BedrockProtocol.MAPPINGS.getJavaBlockEntities().get(tag)));
+        }
+    }
+
+    BlockEntity translate(final BedrockBlockEntity bedrockBlockEntity, final StockSignLayout layout) {
         final CompoundTag bedrockTag = bedrockBlockEntity.tag().copy();
         upgradeData(bedrockTag);
         final CompoundTag javaTag = new CompoundTag();
 
         if (bedrockTag.get("FrontText") instanceof CompoundTag frontText) {
-            javaTag.put("front_text", this.translateText(frontText));
+            javaTag.put("front_text", this.translateText(frontText, layout));
         }
         if (bedrockTag.get("BackText") instanceof CompoundTag backText) {
-            javaTag.put("back_text", this.translateText(backText));
+            javaTag.put("back_text", this.translateText(backText, layout));
         }
         this.copy(bedrockTag, javaTag, "IsWaxed", "is_waxed", ByteTag.class);
 
         return new BlockEntityImpl(bedrockBlockEntity.packedXZ(), bedrockBlockEntity.y(), -1, javaTag);
     }
 
-    private CompoundTag translateText(final CompoundTag bedrockText) {
+    private CompoundTag translateText(final CompoundTag bedrockText, final StockSignLayout layout) {
         final CompoundTag javaText = new CompoundTag();
 
-        final String text = truncateUtf8(bedrockText.getString("Text", ""), MAX_TEXT_BYTES);
+        final String original = truncateUtf8(bedrockText.getString("Text", ""), MAX_TEXT_BYTES);
+        final boolean persist = bedrockText.get("PersistFormatting") instanceof ByteTag flag && flag.asByte() != 0;
+        final String text = layout == null ? original : layout.wrap(original, persist);
         final List<TextComponent> components = new ArrayList<>();
-        if (bedrockText.get("PersistFormatting") instanceof ByteTag persistFormatting && persistFormatting.asByte() != 0) {
+        if (persist) {
             for (String line : BedrockTextUtils.split(text, "\n")) {
                 components.add(TextUtil.stringToTextComponent(line));
             }

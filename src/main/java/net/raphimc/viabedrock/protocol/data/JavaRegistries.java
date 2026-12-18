@@ -22,6 +22,7 @@ import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.api.resourcepack.definition.BiomeDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.FogDefinitions;
 import net.raphimc.viabedrock.api.util.MathUtil;
@@ -29,6 +30,8 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import net.raphimc.viabedrock.protocol.model.DimensionDefinition;
+import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
+import net.raphimc.viabedrock.protocol.storage.FogStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
@@ -45,8 +48,13 @@ public final class JavaRegistries {
     public static CompoundTag createJavaRegistries(final GameSessionStorage gameSession, final ResourcePackStorage resourcePackStorage) {
         final CompoundTag registries = BedrockProtocol.MAPPINGS.getJavaRegistries().copy();
 
-        registries.put(RegistryKeys.WORLDGEN_BIOME, buildJavaBiomeRegistry(gameSession.getBedrockBiomeDefinitions(), resourcePackStorage));
+        final ClientSettingsStorage settings = gameSession.user().get(ClientSettingsStorage.class);
+        registries.put(RegistryKeys.WORLDGEN_BIOME, buildJavaBiomeRegistry(gameSession.getBedrockBiomeDefinitions(), resourcePackStorage,
+                settings != null ? Math.max(0, settings.viewDistance()) * 16F : 0F));
         modifyDimensionRegistry(gameSession, registries.getCompoundTag(RegistryKeys.DIMENSION_TYPE));
+        if (resourcePackStorage.getPresentation().usesStockBedrock()) {
+            ClassicLighting.apply(registries);
+        }
         registries.remove(RegistryKeys.DIALOG); // Not needed
         registries.remove(RegistryKeys.TEST_INSTANCE); // Not needed
         registries.remove(RegistryKeys.CHAT_TYPE); // Not needed
@@ -83,10 +91,16 @@ public final class JavaRegistries {
         }
     }
 
-    private static CompoundTag buildJavaBiomeRegistry(final CompoundTag biomeDefinitions, final ResourcePackStorage resourcePackStorage) {
+    private static CompoundTag buildJavaBiomeRegistry(final CompoundTag biomeDefinitions, final ResourcePackStorage resourcePackStorage, final float renderDistance) {
         final CompoundTag javaBiomes = new CompoundTag();
         final FogDefinitions.FogDefinition defaultFogDefinition = resourcePackStorage.getFogs().resolve(resourcePackStorage.getBiomes().defaultFog());
-        javaBiomes.put("minecraft:the_void", getTheVoidBiome(getAirFogColor(null, defaultFogDefinition)));
+        final CompoundTag voidBiome = getTheVoidBiome(getAirFogColor(null, defaultFogDefinition));
+        final Map<String, FogState.Distance> defaults = resourcePackStorage.getPresentation().usesStockBedrock()
+                ? FogStorage.defaults(resourcePackStorage.getBiomes(), defaultFogDefinition) : Map.of();
+        if (!defaults.isEmpty()) {
+            applyStockFog(voidBiome.getCompoundTag("attributes"), null, defaultFogDefinition, defaults, renderDistance);
+        }
+        javaBiomes.put("minecraft:the_void", voidBiome);
 
         final Map<String, Object> foliageColor = BedrockProtocol.MAPPINGS.getBedrockToJavaBiomeExtraData().get("foliage_color");
         final Map<String, Object> grassColor = BedrockProtocol.MAPPINGS.getBedrockToJavaBiomeExtraData().get("grass_color");
@@ -141,11 +155,12 @@ public final class JavaRegistries {
             } else {
                 attributes.putInt("minecraft:visual/sky_color", getSkyColor(bedrockBiome.getDoubleTag("temperature").asFloat()));
             }
-            attributes.putInt("minecraft:visual/fog_color", getAirFogColor(bedrockFogDefinition, defaultFogDefinition));
-            if (bedrockFogDefinition != null && bedrockFogDefinition.colors().containsKey("water")) {
-                attributes.putInt("minecraft:visual/water_fog_color", bedrockFogDefinition.colors().get("water"));
+            if (defaults.isEmpty()) {
+                attributes.putInt("minecraft:visual/fog_color", getAirFogColor(bedrockFogDefinition, defaultFogDefinition));
+                attributes.putInt("minecraft:visual/water_fog_color", bedrockFogDefinition == null ? BEDROCK_DEFAULT_WATER_COLOR
+                        : bedrockFogDefinition.colors().getOrDefault("water", BEDROCK_DEFAULT_WATER_COLOR));
             } else {
-                attributes.putInt("minecraft:visual/water_fog_color", BEDROCK_DEFAULT_WATER_COLOR);
+                applyStockFog(attributes, bedrockFogDefinition, defaultFogDefinition, defaults, renderDistance);
             }
 
             final List<String> tags = bedrockBiome.getListTag("tags").stream().map(StringTag.class::cast).map(StringTag::getValue).toList();
@@ -175,6 +190,22 @@ public final class JavaRegistries {
         }
 
         return javaBiomes;
+    }
+
+    static void applyStockFog(final CompoundTag attributes, final FogDefinitions.FogDefinition biome, final FogDefinitions.FogDefinition pack,
+                              final Map<String, FogState.Distance> defaults, final float renderDistance) {
+        for (final String medium : List.of("air", "water")) {
+            final FogState.Distance fallback = defaults.get(medium);
+            final FogState.Distance distance = biome == null ? fallback : biome.distances().getOrDefault(medium, fallback);
+            final int color = pack == null ? fallback.color() : pack.colors().getOrDefault(medium, fallback.color());
+            final String prefix = medium.equals("air") ? "minecraft:visual/fog_" : "minecraft:visual/water_fog_";
+            attributes.putInt(prefix + "color", biome == null ? color : biome.colors().getOrDefault(medium, color));
+            // Java registries use blocks and are fixed for the duration of play.
+            if (!distance.renderRelative() || renderDistance > 0) {
+                attributes.putFloat(prefix + "start_distance", distance.start(renderDistance));
+                attributes.putFloat(prefix + "end_distance", distance.end(renderDistance));
+            }
+        }
     }
 
     static int getAirFogColor(final FogDefinitions.FogDefinition biomeFogDefinition, final FogDefinitions.FogDefinition defaultFogDefinition) {

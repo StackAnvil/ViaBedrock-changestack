@@ -131,6 +131,10 @@ public final class CustomMusic {
             return !this.tracks.isEmpty();
         }
 
+        public int size() {
+            return this.tracks.size();
+        }
+
         public Track current() {
             return this.tracks.peekFirst();
         }

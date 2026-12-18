@@ -1,3 +1,8 @@
+# Reconnect after changing presentation. "native" keeps add-on negotiation and existing Java fallbacks.
+# "java" keeps Java lighting. "bedrock" and "enhanced" use classic lighting on stock Java.
+# "enhanced" also overrides the Java 26.4 lightmap shader. Use "bedrock" if another pack changes shaders.
+presentation: "native"
+
 # Controls blob caching (Reduces network usage and loading time), Valid options: "disabled", "memory", "disk"
 blob-cache: "disk"
 # If enabled, starts the resource pack HTTP server and enables resource pack translation

@@ -26,10 +26,16 @@ import com.viaversion.viaversion.api.connection.StorableObject;
  */
 public final class MatchmakingQueue implements StorableObject {
 
+    private final StockNotice notice = new StockNotice();
+
     private String title = "";
     private boolean queued;
     private long startNanos;
     private int seconds;
+
+    public StockNotice notice() {
+        return this.notice;
+    }
 
     /** Enters the queue or restarts its clock. Returns true when the popup was hidden. */
     public boolean enter(final String title, final long nowNanos) {

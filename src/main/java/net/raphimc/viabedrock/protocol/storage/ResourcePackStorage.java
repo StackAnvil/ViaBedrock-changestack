@@ -33,6 +33,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import java.io.IOException;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackStack;
 import net.raphimc.viabedrock.api.resourcepack.definition.*;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 
 import java.util.*;
@@ -75,6 +76,15 @@ public class ResourcePackStorage implements StorableObject {
     private final RenderControllerDefinitions renderControllers;
 
     private final BaseGameVersion baseGameVersion;
+    private final Presentation presentation;
+
+    public static ResourcePackStorage empty(final Presentation presentation) {
+        return new ResourcePackStorage(List.of(), List.of(), BaseGameVersion.CURRENT, presentation);
+    }
+
+    public Presentation getPresentation() {
+        return this.presentation;
+    }
 
     public ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom) {
         this(resourcePacksTopToBottom, List.of());
@@ -86,11 +96,17 @@ public class ResourcePackStorage implements StorableObject {
 
     public ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom, final List<ResourcePack> builtinImagesBottomToTop,
                                final BaseGameVersion baseGameVersion) {
-        this(resourcePacksTopToBottom, builtinImagesBottomToTop, baseGameVersion, null);
+        this(resourcePacksTopToBottom, builtinImagesBottomToTop, baseGameVersion, Presentation.NATIVE);
+    }
+
+    public ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom, final List<ResourcePack> builtinImagesBottomToTop,
+                               final BaseGameVersion baseGameVersion, final Presentation presentation) {
+        this(resourcePacksTopToBottom, builtinImagesBottomToTop, baseGameVersion, null, presentation);
     }
 
     private ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom, final List<ResourcePack> builtinImagesBottomToTop,
-                                final BaseGameVersion baseGameVersion, final Set<ResourcePack> sourceServers) {
+                                final BaseGameVersion baseGameVersion, final Set<ResourcePack> sourceServers, final Presentation presentation) {
+        this.presentation = Objects.requireNonNull(presentation);
         this.baseGameVersion = Objects.requireNonNull(baseGameVersion);
         final List<ResourcePack> selectedBuiltins = builtinImagesBottomToTop.stream().filter(baseGameVersion::includes).toList();
         for (ResourcePack builtinImages : selectedBuiltins) {
@@ -161,7 +177,7 @@ public class ResourcePackStorage implements StorableObject {
                     servers.add(pack);
                 }
             }
-            final ResourcePackStorage storage = new ResourcePackStorage(topToBottom, List.of(), baseGameVersion, servers);
+            final ResourcePackStorage storage = new ResourcePackStorage(topToBottom, List.of(), baseGameVersion, servers, Presentation.NATIVE);
             storage.setLoadedOnJavaClient();
             return storage;
         } catch (final RuntimeException invalid) {

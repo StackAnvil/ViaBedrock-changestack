@@ -46,6 +46,7 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextFormattingDefinitions;
 import net.raphimc.viabedrock.api.util.TextUtil;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 /** Immutable loaded JSON UI declarations, resolved with a domain controller for each session. */
@@ -117,7 +118,7 @@ public final class JsonUiProgram {
     private final Map<Character, Integer> formattingColors = new HashMap<>();
 
     public JsonUiProgram(final ResourcePackStorage storage) {
-        this(storage.getPackStackBottomToTop(), storage::isServerPack, storage.getTexts()::translate);
+        this(storage.getPackStackBottomToTop(), storage::isServerPack, storage.getTexts()::translate, storage.getPresentation() == Presentation.JAVA);
     }
 
     /**
@@ -126,6 +127,11 @@ public final class JsonUiProgram {
      */
     public JsonUiProgram(final Collection<ResourcePack> bottomToTop, final Predicate<ResourcePack> server,
                          final UnaryOperator<String> translator) {
+        this(bottomToTop, server, translator, false);
+    }
+
+    private JsonUiProgram(final Collection<ResourcePack> bottomToTop, final Predicate<ResourcePack> server,
+                          final UnaryOperator<String> translator, final boolean javaFont) {
         this.translator = translator;
         final Map<String, byte[]> builtin = Builtins.FILES;
         final ResourcePackExecutor workers = new ResourcePackExecutor(2, 3, "ViaBedrock UI Layer Preparation");
@@ -136,7 +142,7 @@ public final class JsonUiProgram {
             for (final ResourcePack pack : bottomToTop) {
                 // Keep at most three layers in flight and publish strictly in accepted pack order.
                 if (pending.size() == 3) {
-                    this.finishLayer(pending.removeFirst());
+                    this.finishLayer(pending.removeFirst(), javaFont);
                 }
                 final Map<String, byte[]> files = new LinkedHashMap<>();
                 for (final String path : loadedPaths(pack)) {
@@ -157,7 +163,7 @@ public final class JsonUiProgram {
                         workers.submit(() -> UiPreparedLayer.load(files, textures))));
             }
             while (!pending.isEmpty()) {
-                this.finishLayer(pending.removeFirst());
+                this.finishLayer(pending.removeFirst(), javaFont);
             }
         } finally {
             workers.stop();
@@ -198,10 +204,21 @@ public final class JsonUiProgram {
         this.formattingColors.putAll(formattingColors);
     }
 
+    /** Return one prepared image without copying the entire pack for a HUD sprite. */
+    public byte[] texture(final String basename) {
+        final byte[] png = this.textureFiles.get(basename + ".png");
+        final byte[] bytes = png != null ? png : this.textureFiles.get(basename + ".jpg");
+        return bytes == null ? null : bytes.clone();
+    }
+
     public Map<String, byte[]> textures() {
         final Map<String, byte[]> result = new LinkedHashMap<>();
         this.textureFiles.forEach((path, bytes) -> result.put(path, bytes.clone()));
         return Collections.unmodifiableMap(result);
+    }
+
+    public int bitmapAdvance(final int codePoint) {
+        return this.fonts.bitmapAdvance(codePoint);
     }
 
     public Map<String, byte[]> bitmapFontResources() {
@@ -703,9 +720,9 @@ public final class JsonUiProgram {
         this.loadDocuments(files, server, true);
     }
 
-    private void finishLayer(final PendingLayer layer) {
+    private void finishLayer(final PendingLayer layer, final boolean javaFont) {
         this.loadLayer(layer.files(), layer.textures(), layer.server(), layer.prepared().join());
-        this.fonts.load(layer.fonts(), !layer.server());
+        this.fonts.load(layer.fonts(), !layer.server(), javaFont && !layer.server());
     }
 
     private void loadLayer(final Map<String, byte[]> files, final Map<String, byte[]> textures, final boolean server) {

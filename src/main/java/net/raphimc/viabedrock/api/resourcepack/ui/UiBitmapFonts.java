@@ -29,16 +29,27 @@ final class UiBitmapFonts {
     private static final String LEGACY = "ÀÁÂÈÊËÍÓÔÕÚßãõğİıŒœŞşŴŵžȇ§©™®–‘’ !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~“ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿”¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αβΓπΣσμτΦΘΩδ∞∅∈∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■—";
     private static final String EXTENDED = "ÀÁÂÈÊËÍÓÔÕÚßãõğİıŒœŞşŴŵžȇ§©™®–‘’ !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~“ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿”¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀\0\0\0\0\0\0\0\0\0\0\0\0∞∅∈∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■—ĄąĆćĘęŁłŃńŚśŹźŻżÃÏÝýČčĎďĚěĞĹĺĽľŇňŐőŔŕŘřŠšŤťŮůŰűŽАБВГҐДЕЄЁЖЗИІЙЇКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгґдеєёжзиійїклмнопрстуфхцчшщъыьэюя…ΆΈΉΊΌΎΏΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩΪΫάέήίόύώαβγδεζηθικλμνξοπρςστυφχψωϊϋΐΰ„";
     private final Map<String, Atlas> atlases = new LinkedHashMap<>();
-    private final Map<String, byte[]> unicode = new LinkedHashMap<>();
+    private final Map<String, UnicodePage> unicode = new LinkedHashMap<>();
     private Converted converted;
 
+    int advance(final int codePoint) {
+        return Character.isBmpCodePoint(codePoint) ? this.converted().advances()[codePoint] : 0;
+    }
+
     void load(final Map<String, byte[]> layer) {
+        this.load(layer, false);
+    }
+
+    void load(final Map<String, byte[]> layer, final boolean keepJavaFont) {
         this.converted = null;
         layer.forEach((path, bytes) -> {
             if (path.matches("font/glyph_[0-9A-F]{2}\\.png") && bytes.length <= MAX_BYTES) {
-                this.unicode.put(path, bytes);
+                this.unicode.put(path, new UnicodePage(bytes, keepJavaFont));
             }
         });
+        if (keepJavaFont) {
+            return;
+        }
         for (final String family : new String[] {"default8", "ascii_sga"}) {
             final Layout layout = layout(layer.get("font/" + family + ".json"));
             // The extended map contains 449 glyphs. At least one complete cell must fit.
@@ -70,6 +81,8 @@ final class UiBitmapFonts {
 
     private Converted convert() {
         final StringBuilder available = new StringBuilder();
+        final short[] advances = new short[65536];
+        advances[' '] = 4;
         final Map<String, byte[]> result = new LinkedHashMap<>();
         for (final String family : new String[] {"default8", "ascii_sga"}) {
             final JsonArray providers = new JsonArray();
@@ -158,6 +171,7 @@ final class UiBitmapFonts {
                         controlProviders.add(controls);
                     }
                     if (family.equals("default8")) {
+                        measure(advances, image, chars, renderHeight);
                         for (final var row : chars) {
                             row.getAsString().chars().filter(character -> character != 0).forEach(character -> available.append((char) character));
                         }
@@ -171,11 +185,12 @@ final class UiBitmapFonts {
                 final JsonArray unicodeProviders = new JsonArray();
                 final JsonObject space = new JsonObject();
                 space.addProperty("type", "space");
-                final JsonObject advances = new JsonObject();
-                advances.addProperty(" ", 4);
-                space.add("advances", advances);
+                final JsonObject spaceAdvances = new JsonObject();
+                spaceAdvances.addProperty(" ", 4);
+                space.add("advances", spaceAdvances);
                 unicodeProviders.add(space);
-                this.unicode.forEach((path, bytes) -> {
+                this.unicode.forEach((path, source) -> {
+                    final byte[] bytes = source.bytes();
                     try {
                         final BufferedImage image = image(bytes);
                         if (image == null || image.getHeight() < 16 || image.getHeight() > 4096 || image.getWidth() < 16 || image.getWidth() > 4096
@@ -215,7 +230,11 @@ final class UiBitmapFonts {
                             chars.add(characters.toString());
                         }
                         provider.add("chars", chars);
-                        providers.add(provider);
+                        // Keep named Unicode labels and private-use icons available in Java mode.
+                        if (!source.keepJavaFont() || page >= 0xE0 && page <= 0xF8) {
+                            providers.add(provider);
+                            measure(advances, image, chars, height);
+                        }
                         unicodeProviders.add(provider);
                     } catch (final IOException | RuntimeException ignored) {
                         // Retain the remaining bitmap and Unicode fallbacks when one page is unusable.
@@ -234,7 +253,32 @@ final class UiBitmapFonts {
                         definition.toString().getBytes(StandardCharsets.UTF_8));
             }
         }
-        return new Converted(Collections.unmodifiableMap(result), available.toString());
+        return new Converted(Collections.unmodifiableMap(result), available.toString(), advances);
+    }
+
+    // Stock Java measures the rightmost occupied column, including the left bearing.
+    private static void measure(final short[] advances, final BufferedImage image, final JsonArray chars, final int height) {
+        final int cellWidth = image.getWidth() / COLUMNS;
+        final int cellHeight = image.getHeight() / chars.size();
+        for (int row = 0; row < chars.size(); row++) {
+            final String glyphs = chars.get(row).getAsString();
+            for (int column = 0; column < COLUMNS; column++) {
+                final char glyph = glyphs.charAt(column);
+                if (glyph == 0 || advances[glyph] != 0) {
+                    continue;
+                }
+                int width = cellWidth;
+                search:
+                for (; width > 0; width--) {
+                    for (int y = 0; y < cellHeight; y++) {
+                        if (image.getRGB(column * cellWidth + width - 1, row * cellHeight + y) >>> 24 != 0) {
+                            break search;
+                        }
+                    }
+                }
+                advances[glyph] = (short) (Math.round((float) width * height / cellHeight) + 1);
+            }
+        }
     }
 
     private static BufferedImage image(final byte[] bytes) throws IOException {
@@ -287,7 +331,9 @@ final class UiBitmapFonts {
         return (int) number;
     }
 
-    private record Converted(Map<String, byte[]> resources, String characters) { }
+    private record Converted(Map<String, byte[]> resources, String characters, short[] advances) { }
+
+    private record UnicodePage(byte[] bytes, boolean keepJavaFont) { }
 
     private record Atlas(String family, int page, Layout layout, byte[] bytes) { }
 
