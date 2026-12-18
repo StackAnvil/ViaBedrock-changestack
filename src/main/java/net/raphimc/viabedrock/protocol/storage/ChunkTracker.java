@@ -572,9 +572,7 @@ public class ChunkTracker extends StoredObject {
     }
 
     public void trackBlockPrediction(final int sequence, final BlockPosition clickedPosition, final BlockPosition placedPosition) {
-        final Set<BlockPosition> positions = clickedPosition.equals(placedPosition)
-                ? Set.of(clickedPosition) : Set.of(clickedPosition, placedPosition);
-        this.blockPredictions.add(sequence, positions, System.nanoTime());
+        this.blockPredictions.add(sequence, clickedPosition, placedPosition, System.nanoTime());
     }
 
     public void observeBlockUpdates(final Collection<BlockPosition> positions) {

@@ -21,7 +21,6 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 
 import java.util.Collection;
 import java.util.NavigableMap;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 
@@ -32,9 +31,12 @@ final class BlockPredictionQueue {
 
     private final NavigableMap<Integer, Prediction> predictions = new TreeMap<>();
 
-    void add(final int sequence, final Set<BlockPosition> positions, final long now) {
+    void add(final int sequence, final BlockPosition clicked, final BlockPosition placed, final long now) {
         if (sequence > 0) {
-            this.predictions.put(sequence, new Prediction(positions, now + RESPONSE_TIMEOUT_NANOS));
+            // The previous placement can support the next one before BDS confirms it.
+            // Its delayed update must not release both client predictions.
+            final boolean chained = !this.predictions.isEmpty() && this.predictions.lastEntry().getValue().placed.equals(clicked);
+            this.predictions.put(sequence, new Prediction(chained ? placed : clicked, placed, now + RESPONSE_TIMEOUT_NANOS));
         }
     }
 
@@ -44,7 +46,7 @@ final class BlockPredictionQueue {
                 continue;
             }
             for (BlockPosition position : positions) {
-                if (prediction.positions.contains(position)) {
+                if (prediction.clicked.equals(position) || prediction.placed.equals(position)) {
                     prediction.readyAt = now + UPDATE_SETTLE_NANOS;
                     break;
                 }
@@ -66,12 +68,14 @@ final class BlockPredictionQueue {
 
     private static final class Prediction {
 
-        private final Set<BlockPosition> positions;
+        private final BlockPosition clicked;
+        private final BlockPosition placed;
         private final long deadline;
         private long readyAt = Long.MAX_VALUE;
 
-        private Prediction(final Set<BlockPosition> positions, final long deadline) {
-            this.positions = Set.copyOf(positions);
+        private Prediction(final BlockPosition clicked, final BlockPosition placed, final long deadline) {
+            this.clicked = clicked;
+            this.placed = placed;
             this.deadline = deadline;
         }
 

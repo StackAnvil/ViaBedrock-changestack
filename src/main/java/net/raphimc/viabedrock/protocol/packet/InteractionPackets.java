@@ -195,10 +195,13 @@ public final class InteractionPackets {
         final int slot = inventoryTracker.getInventoryContainer().getSelectedHotbarSlot();
         final boolean offhand = hand == HandSlot.Offhand;
         final var container = offhand ? inventoryTracker.getOffhandContainer() : inventoryTracker.getInventoryContainer();
-        final BedrockItem usedItem = container.getItem(offhand ? 0 : slot);
+        final BedrockItem selected = container.getItem(offhand ? 0 : slot);
 
         final BlockUseStorage blockUse = user.get(BlockUseStorage.class);
         final BlockUseStorage.Use use = blockUse.begin(sequence, insideBlock ? position : position.getRelative(face), clickPosition);
+        final BedrockItem support = blockUse.takeSupport(use, position, hand, slot, selected);
+        final BedrockItem usedItem = support != null && support.amount() < selected.amount() ? support : selected;
+        final int state = chunkTracker.getBlockState(position);
         if (use.start()) {
             PlayerActionPacketFactory.sendBedrockPlayerAction(
                     user, clientPlayer.runtimeId(), PlayerActionType.StartItemUseOn,
@@ -227,7 +230,7 @@ public final class InteractionPackets {
                         usedItem,
                         clientPlayer.position(),
                         use.cursor(),
-                        chunkTracker.getBlockState(position),
+                        support != null && state == chunkTracker.bedrockAirId() ? support.blockRuntimeId() : state,
                         use.successful() ? ItemUsePredictedResult.Success : ItemUsePredictedResult.Failure,
                         ItemUseClientCooldownState.Off
                 )
@@ -246,6 +249,7 @@ public final class InteractionPackets {
         }
         if (!prediction.actions().isEmpty()) {
             container.setItem(offhand ? 0 : slot, prediction.remainder().copy());
+            blockUse.rememberPlacement(hand, slot, prediction.remainder());
         }
         sendBlockUseStop(user, blockUse.complete());
     }

@@ -3,6 +3,8 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUseTriggerType;
 import org.junit.jupiter.api.Test;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.api.model.BlockUsePrediction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorSwingSource;
@@ -26,6 +28,33 @@ final class BlockUseStorageTest {
         assertNull(use.release());
         use.hold();
         assertEquals(ItemUseTriggerType.Player_Input, use.begin(0, first, new Position3f(0.5F, 0.625F, 1F)).trigger());
+    }
+
+    @Test
+    void aBridgeRepeatUsesThePredictedSupportUntilReleaseOrSlotChange() {
+        final var storage = new BlockUseStorage();
+        final var first = new BlockPosition(0, 64, 1);
+        final var next = new BlockPosition(0, 64, 2);
+        final var cursor = new Position3f(0.5F, 0.5F, 1F);
+        final var item = new BedrockItem(3);
+        item.setBlockRuntimeId(42);
+        storage.hold();
+        storage.predict(new BlockUsePrediction(1, BlockUsePrediction.Result.PLACED, cursor));
+        storage.begin(1, first, cursor);
+        item.setAmount(62);
+        storage.rememberPlacement(HandSlot.Mainhand, 0, item);
+        item.setAmount(63);
+        storage.predict(new BlockUsePrediction(2, BlockUsePrediction.Result.PLACED, cursor));
+        final var repeat = storage.begin(2, next, cursor);
+        final BedrockItem support = storage.takeSupport(repeat, first, HandSlot.Mainhand, 0, item);
+        assertEquals(62, support.amount());
+        assertEquals(42, support.blockRuntimeId());
+        storage.rememberPlacement(HandSlot.Mainhand, 0, item);
+        assertNull(storage.takeSupport(repeat, next, HandSlot.Mainhand, 1, item));
+        storage.rememberPlacement(HandSlot.Mainhand, 0, item);
+        storage.release();
+        storage.hold();
+        assertNull(storage.takeSupport(repeat, next, HandSlot.Mainhand, 0, item));
     }
 
     @Test
