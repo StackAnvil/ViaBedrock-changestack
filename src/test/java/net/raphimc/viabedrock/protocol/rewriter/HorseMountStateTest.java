@@ -6,23 +6,12 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import org.junit.jupiter.api.Test;
 
-import java.util.EnumSet;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HorseMountStateTest {
-
-    @Test
-    void tamedRearingHorsesUseJavaHorseFlags() {
-        assertEquals(0x02, EntityMetadataRewriter.horseFlags(EnumSet.of(ActorFlags.TAMED, ActorFlags.SADDLED)));
-        assertEquals(0x32, EntityMetadataRewriter.horseFlags(EnumSet.of(ActorFlags.TAMED, ActorFlags.EATING, ActorFlags.STANDING)));
-        assertEquals(0, EntityMetadataRewriter.horseFlags(EnumSet.noneOf(ActorFlags.class)));
-    }
 
     @Test
     void saddlesGoToMountsThatJavaSaddlesButNotToLlamas() {

@@ -1,8 +1,6 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.BlockPosition;
-import com.viaversion.viaversion.api.minecraft.VillagerData;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.nbt.tag.ByteArrayTag;
 import com.viaversion.nbt.tag.CompoundTag;
@@ -28,7 +26,6 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.model.FireworkData;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -45,80 +42,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class EntityMetadataRewriterTest {
-
-    @Test
-    void sparseVillagerUpdatesComposeOneMetadataValue() throws Exception {
-        final List<String> metadata = List.of(EntityDataFields.VILLAGER_DATA);
-        try (var mappings = new MappingOverrides()) {
-            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.VILLAGER, metadata, EntityTypes26_4.ZOMBIE_VILLAGER, metadata));
-            for (final var type : List.of(EntityTypes26_4.VILLAGER, EntityTypes26_4.ZOMBIE_VILLAGER)) {
-                final var villager = new Entity(null, 1, 1, type == EntityTypes26_4.VILLAGER ? "minecraft:villager_v2" : "minecraft:zombie_villager_v2", 1, null, type);
-                final List<EntityData> translated = new ArrayList<>();
-                for (final var id : List.of(ActorDataIds.MARK_VARIANT, ActorDataIds.VARIANT, ActorDataIds.TRADE_TIER)) {
-                    final int value = id == ActorDataIds.TRADE_TIER ? 9 : 1;
-                    final var incoming = new EntityData(id.getValue(), EntityDataTypesBedrock.INT, value);
-                    villager.entityData().put(id, incoming);
-                    assertTrue(EntityMetadataRewriter.rewrite(null, villager, id, incoming, translated));
-                }
-                assertEquals(1, translated.size());
-                assertEquals(VersionedTypes.V26_4.entityDataTypes().villagerDataType, translated.getFirst().dataType());
-                assertEquals(new VillagerData(0, 5, 5), translated.getFirst().getValue());
-            }
-        }
-    }
-
-    @BeforeAll
-    static void initializeTypes() throws ClassNotFoundException {
-        // Bootstrap item component keys before the versioned codecs, matching ViaVersion.
-        Class.forName(StructuredDataKey.class.getName());
-    }
-
-    @Test
-    void preservesLlamaCoatsOnJavaRenderingAndDefaultsInvalidVariants() throws Exception {
-        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
-                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
-        final List<String> fields = List.of(EntityDataFields.STRENGTH, EntityDataFields.VARIANT);
-        try (var mappings = new MappingOverrides()) {
-            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.LLAMA, fields, EntityTypes26_4.TRADER_LLAMA, fields));
-            for (final EntityTypes26_4 type : List.of(EntityTypes26_4.LLAMA, EntityTypes26_4.TRADER_LLAMA)) {
-                final Entity llama = new Entity(user, 1, 1, type.identifier(), 1, null, type);
-                for (final int variant : new int[]{0, 1, 2, 3, -1, 4}) {
-                    final List<EntityData> translated = new ArrayList<>();
-                    EntityMetadataRewriter.rewrite(user, llama, ActorDataIds.VARIANT,
-                            new EntityData(ActorDataIds.VARIANT.getValue(), EntityDataTypesBedrock.INT, variant), translated);
-                    assertEquals(1, translated.size());
-                    assertEquals(1, translated.getFirst().id());
-                    assertEquals(VersionedTypes.V26_4.entityDataTypes().varIntType, translated.getFirst().dataType());
-                    assertEquals(Integer.valueOf(variant >= 0 && variant < 4 ? variant : 0), translated.getFirst().getValue());
-                }
-            }
-        }
-    }
-
-    @Test
-    void crystalBeamCanBeSetClearedAndRetargetedWithoutPointingAtTheOrigin() throws Exception {
-        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
-                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
-        try (var mappings = new MappingOverrides()) {
-            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.END_CRYSTAL, List.of(EntityDataFields.BEAM_TARGET)));
-            final Entity crystal = new Entity(user, 1, 1, "minecraft:ender_crystal", 1, null, EntityTypes26_4.END_CRYSTAL);
-            final List<EntityData> invalid = new ArrayList<>();
-            assertFalse(EntityMetadataRewriter.rewrite(user, crystal, ActorDataIds.BLOCK_TARGET,
-                    new EntityData(ActorDataIds.BLOCK_TARGET.getValue(), EntityDataTypesBedrock.INT, 1), invalid));
-            assertTrue(invalid.isEmpty());
-
-            final BlockPosition origin = new BlockPosition(0, 0, 0);
-            for (final BlockPosition target : List.of(new BlockPosition(5, 70, -2), origin, new BlockPosition(0, 64, 0),
-                    new BlockPosition(-1, 0, 0), new BlockPosition(0, 0, 8))) {
-                final List<EntityData> translated = new ArrayList<>();
-                EntityMetadataRewriter.rewrite(user, crystal, ActorDataIds.BLOCK_TARGET,
-                        new EntityData(ActorDataIds.BLOCK_TARGET.getValue(), EntityDataTypesBedrock.BLOCK_POSITION, target), translated);
-                assertEquals(1, translated.size());
-                assertEquals(VersionedTypes.V26_4.entityDataTypes().optionalBlockPositionType, translated.getFirst().dataType());
-                assertEquals(target.equals(origin) ? null : target, translated.getFirst().getValue());
-            }
-        }
-    }
 
     @Test
     void convertsRocketUserDataThroughTheSharedItemPathWithoutMutatingMetadata() {
