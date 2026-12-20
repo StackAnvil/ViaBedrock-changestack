@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
+import net.raphimc.viabedrock.api.model.NativeEnchantNames;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 
 import com.viaversion.nbt.tag.CompoundTag;
@@ -589,6 +590,10 @@ public final class InventoryPackets {
                 wrapper -> {
                     wrapper.cancel();
                     final int size = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                    if (size < 0 || size > ContainerUi.Kind.ENCHANT_OPTIONS) {
+                        throw new IllegalArgumentException("Invalid enchanting option count " + size);
+                    }
+                    final List<String> names = new ArrayList<>(size);
                     final List<EnchantData> options = new ArrayList<>(size);
                     for (int i = 0; i < size; i++) {
                         final int cost = Byte.toUnsignedInt(wrapper.read(Types.BYTE));
@@ -603,13 +608,23 @@ public final class InventoryPackets {
                                 enchantments.add(new EnchantData.Enchantment(enchant, enchantLevel));
                             }
                         }
-                        wrapper.read(BedrockTypes.STRING);
+                        names.add(wrapper.read(BedrockTypes.STRING));
                         final int netId = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                         options.add(new EnchantData(cost, enchantments, netId));
                     }
                     if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
                             instanceof EnchantmentContainer enchantment) {
                         enchantment.setEnchantData(options);
+                        if (wrapper.user().get(ChannelStorage.class).hasChannel(NativeEnchantNames.CHANNEL)) {
+                            final var update = wrapper.user().get(NativeContainerUiState.class)
+                                    .enchantNames(Byte.toUnsignedInt(enchantment.javaContainerId()), names);
+                            if (update != null) {
+                                final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
+                                packet.write(Types.STRING, NativeEnchantNames.CHANNEL);
+                                packet.write(NativeEnchantNames.TYPE, update);
+                                packet.send(BedrockProtocol.class);
+                            }
+                        }
                     }
                 });
         protocol.registerClientbound(

@@ -25,6 +25,7 @@ import java.util.function.Function;
 import java.util.function.IntFunction;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
+import net.raphimc.viabedrock.api.model.NativeEnchantNames;
 import net.raphimc.viabedrock.api.model.NativeContainerItems;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
@@ -124,6 +125,17 @@ public final class NativeContainerUiState implements StorableObject {
 
     public boolean blocksVanillaClicks() {
         return this.active && this.actions != null && this.actions.current();
+    }
+
+    public NativeEnchantNames enchantNames(final int menuId, final List<String> names) {
+        if (this.menuId != menuId || this.kind != ContainerUi.Kind.ENCHANTING) {
+            return null;
+        }
+        final List<String> rows = new ArrayList<>(names);
+        while (rows.size() < ContainerUi.Kind.ENCHANT_OPTIONS) {
+            rows.add("");
+        }
+        return new NativeEnchantNames(menuId, this.sequence, rows);
     }
 
     public NativeContainerData updateData(final int menuId, final ContainerUi.Kind kind, final List<Integer> data) {

@@ -18,6 +18,8 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import java.util.List;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.NativeEnchantNames;
 import net.raphimc.viabedrock.api.model.NativeContainerAction;
 import net.raphimc.viabedrock.api.model.NativeContainerItems;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -35,6 +37,35 @@ final class NativeContainerUiStateTest {
     static void initializeStructuredDataKeys() throws ClassNotFoundException {
         // Item codecs need the structured data keys before VersionedTypes initializes.
         Class.forName(StructuredDataKey.class.getName());
+    }
+
+    @Test
+    void shorterEnchantmentOffersClearOldRunesAndCannotReachReopenedMenus() {
+        final var program = new ContainerUi(UiTestPrograms.fromDefinitions("""
+                {"definitions":{
+                  "enchanting.enchanting_screen":{"parent":"","value":{"$screen_content":"enchanting.panel"}},
+                  "enchanting.panel":{"parent":"","value":{"type":"panel"}}
+                }}
+                """));
+        final var state = new NativeContainerUiState();
+        final var title = new ContainerUi.Title("Enchant", false);
+        final var kind = ContainerUi.Kind.ENCHANTING;
+        final var first = state.prepare(1, 6, kind, title, program, kind.initialData());
+        assertNull(state.enchantNames(7, List.of("wrong")));
+        final var full = state.enchantNames(6, List.of("one", "two", "three"));
+        assertEquals(first.sequence(), full.sequence());
+        final var buffer = Unpooled.buffer();
+        try {
+            NativeEnchantNames.TYPE.write(buffer, state.enchantNames(6, List.of("sun moon")));
+            final var update = NativeEnchantNames.TYPE.read(buffer);
+            assertEquals(List.of("sun moon", "", ""), update.names());
+            state.clearActions();
+            assertNull(state.enchantNames(6, List.of("late")));
+            final var next = state.prepare(1, 6, kind, title, program, kind.initialData());
+            assertNotEquals(next.sequence(), update.sequence());
+        } finally {
+            buffer.release();
+        }
     }
 
     @Test
