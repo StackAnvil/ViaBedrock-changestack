@@ -76,6 +76,11 @@ public final class PlayerPredictionStorage implements StorableObject {
         final int size = Math.clamp(capacity, 1, 1000);
         this.inputTicks = new long[size];
         this.clientFrames = new long[size];
+        this.clearHistory();
+    }
+
+    /** Direct Java teleports discard the add-on's replay snapshots, but frame IDs keep advancing. */
+    public void clearHistory() {
         this.historyIndex = 0;
         this.historyCount = 0;
         this.inputTick = 0;

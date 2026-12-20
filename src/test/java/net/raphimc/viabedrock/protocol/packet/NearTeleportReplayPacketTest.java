@@ -144,6 +144,23 @@ class NearTeleportReplayPacketTest {
         }
     }
 
+    @Test
+    void consecutiveTeleportsUseTheLatestTargetUntilNewPhysicsArrives() throws Exception {
+        final Fixture fixture = new Fixture(true);
+        final Position3f platform = CURRENT.add(0F, 185F, 0F);
+        fixture.receive(PositionMode.Teleport, platform, 0, 9, true).release();
+        final Position3f target = platform.add(0F, 10F, 0F);
+        fixture.receive(PositionMode.Teleport, target, 0, 10, true).release();
+        assertEquals(target, fixture.player.position());
+        assertTrue(this.sent.isEmpty());
+
+        fixture.user.get(PlayerPredictionStorage.class).remember(11, new PlayerPrediction(3, Position3f.ZERO, Position3f.ZERO,
+                PlayerPosture.STANDING, false, false, false, false, 1F, false, false));
+        final Position3f next = target.add(1F, 0F, 0F);
+        fixture.receive(PositionMode.Teleport, next, 0, 11, true).release();
+        assertEquals(next, this.sent.getFirst().get(PlayerCorrection.TYPE, 0).position());
+    }
+
     private record Case(PositionMode mode, float distance, long riding, long tick, boolean negotiated) {
     }
 

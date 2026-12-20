@@ -244,6 +244,10 @@ public final class OtherPlayerPackets {
 
             if ((mode == PositionMode.Teleport || mode == PositionMode.Respawn) && entity instanceof ClientPlayerEntity clientPlayer) {
                 wrapper.setPacketType(ClientboundPackets26_4.PLAYER_POSITION);
+                final PlayerPredictionStorage predictions = wrapper.user().get(PlayerPredictionStorage.class);
+                if (predictions != null) {
+                    predictions.clearHistory();
+                }
                 clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.NONE, mode == PositionMode.Respawn);
                 return;
             }
