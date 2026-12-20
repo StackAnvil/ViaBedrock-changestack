@@ -57,16 +57,34 @@ import static org.mockito.Mockito.*;
 class InventoryTransferBatchTest {
 
     @Test
+    void droppingOneNamedItemKeepsTheRemainingStackNamed() {
+        try (var fixture = new Fixture()) {
+            final var player = fixture.inventory.getInventoryContainer();
+            final var token = namedTokens();
+            player.setItem(0, token);
+            final var drop = new ItemStackRequestAction.DropAction(1, player.requestSlotInfo(0, 101), false);
+            final var request = new InventoryRequestStorage(new ItemStackRequestInfo(-3, List.of(drop),
+                    List.of(), TextProcessingEventOrigin.unknown), 0, fixture.inventory.getHudContainer().copy(), List.of(player.copy()));
+            final var remaining = token.copy();
+            remaining.setAmount(3);
+            player.setItem(0, remaining);
+            request.capturePrediction(fixture.inventory);
+
+            fixture.requests.applySuccessfulResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, -3,
+                    List.of(new ItemStackResponseContainerInfo(new FullContainerName(ContainerEnumName.CombinedHotbarAndInventoryContainer, null),
+                            List.of(new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 3, 101, "", null, 0))))), request);
+
+            assertEquals(3, player.getItem(0).amount());
+            assertEquals(token.tag(), player.getItem(0).tag());
+        }
+    }
+
+    @Test
     void takingNamedItemsKeepsTheirStackingDataWhenTheResponseOmitsTheName() {
         try (var fixture = new Fixture()) {
             final var player = fixture.inventory.getInventoryContainer();
             final var hud = fixture.inventory.getHudContainer();
-            final var token = item(4, 101);
-            final var display = new CompoundTag();
-            display.putString("Name", "§fProbe Token");
-            final var tag = new CompoundTag();
-            tag.put("display", display);
-            token.setTag(tag);
+            final var token = namedTokens();
             player.setItem(0, token);
             final var take = new ItemStackRequestAction.TakeAction(4, player.requestSlotInfo(0, 101),
                     hud.requestSlotInfo(0, 0));
@@ -81,7 +99,7 @@ class InventoryTransferBatchTest {
                             List.of(new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 4, 102, "", null, 0))))), request);
 
             assertEquals(102, hud.getItem(0).netId());
-            assertEquals(tag, hud.getItem(0).tag());
+            assertEquals(token.tag(), hud.getItem(0).tag());
         }
     }
 
@@ -374,6 +392,16 @@ class InventoryTransferBatchTest {
         } finally {
             wire.release();
         }
+    }
+
+    private static BedrockItem namedTokens() {
+        final var token = item(4, 101);
+        final var display = new CompoundTag();
+        display.putString("Name", "§fProbe Token");
+        final var tag = new CompoundTag();
+        tag.put("display", display);
+        token.setTag(tag);
+        return token;
     }
 
     private static BedrockItem item(final int amount, final int id) {
