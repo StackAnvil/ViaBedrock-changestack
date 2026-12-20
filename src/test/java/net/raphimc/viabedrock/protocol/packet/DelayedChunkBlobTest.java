@@ -54,7 +54,9 @@ class DelayedChunkBlobTest {
         when(this.tracker.getDimension()).thenReturn(Dimension.OVERWORLD);
     }
 
-    private enum Change { NONE, COLUMN, DIMENSION }
+    private enum Change {
+        NONE, COLUMN, DIMENSION
+    }
 
     @ParameterizedTest
     @EnumSource(Change.class)
