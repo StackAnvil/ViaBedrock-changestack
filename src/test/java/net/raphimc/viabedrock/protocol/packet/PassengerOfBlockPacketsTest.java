@@ -30,6 +30,7 @@ import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -37,10 +38,12 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PassengerOfB
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -55,6 +58,31 @@ final class PassengerOfBlockPacketsTest {
     private static final long UNIQUE_ID = -7;
     private static final PassengerOfBlocks SEAT = new PassengerOfBlocks(new BlockPosition(10, 64, -3),
             new Position3f(0.5F, 0.25F, 0.5F), 270F, 45F, PassengerOfBlockArguments_EmoteType.Riding);
+
+    @Test
+    void spawnPreservesDistinctBodyYawUntilOverriddenByTheSeat() {
+        final var context = new Context();
+        final var channels = new ChannelStorage();
+        when(context.user.get(ChannelStorage.class)).thenReturn(channels);
+        final var actor = mock(LivingEntity.class);
+        final var uuid = UUID.randomUUID();
+        when(actor.user()).thenReturn(context.user);
+        when(actor.javaUuid()).thenReturn(uuid);
+        final PacketWrapper payload = mock(PacketWrapper.class);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, context.user)).thenReturn(payload);
+            EntityPackets.sendSpawnBodyYaw(actor, 12.8375F, null);
+            channels.addChannels(List.of("viabedrock:spawn_body_yaw"));
+            EntityPackets.sendSpawnBodyYaw(actor, Float.NaN, null);
+            packets.verifyNoInteractions();
+            EntityPackets.sendSpawnBodyYaw(actor, 12.8375F, null);
+            EntityPackets.sendSpawnBodyYaw(actor, 12.8375F, SEAT);
+            verify(payload, times(2)).write(Types.UUID, uuid);
+            verify(payload).write(Types.FLOAT, 12.8375F);
+            verify(payload).write(Types.FLOAT, 270F);
+            verify(payload, times(2)).send(BedrockProtocol.class);
+        }
+    }
 
     @Test
     void seatedActorMovesToTheBlockCornerPlusOffsetAndFacesTheSeat() throws Exception {

@@ -93,6 +93,8 @@ import java.util.logging.Level;
 
 public final class EntityPackets {
 
+    private static final String SPAWN_BODY_YAW = "viabedrock:spawn_body_yaw";
+
     private static final int INTERPOLATION_STEP_TICKS = 3;
     private static final float PAINTING_POS_OFFSET = -0.46875F;
     // Vanilla Bedrock squid collision box, used when the server omits the box metadata.
@@ -131,6 +133,23 @@ public final class EntityPackets {
         moveVehicle.write(Types.FLOAT, vehicle.javaRotation().y()); // yaw
         moveVehicle.write(Types.FLOAT, vehicle.javaRotation().x()); // pitch
         moveVehicle.send(BedrockProtocol.class);
+    }
+
+    static void sendSpawnBodyYaw(final Entity entity, final float bodyYaw, final PassengerOfBlocks seat) {
+        if (!(entity instanceof LivingEntity || entity instanceof CustomEntity)) {
+            return;
+        }
+        // AddActor initializes the body separately. Riding a block then replaces all yaw samples.
+        final float yaw = seat == null ? bodyYaw : seat.rotation();
+        final ChannelStorage channels = entity.user().get(ChannelStorage.class);
+        if (!Float.isFinite(yaw) || channels == null || !channels.hasChannel(SPAWN_BODY_YAW)) {
+            return;
+        }
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, entity.user());
+        payload.write(Types.STRING, SPAWN_BODY_YAW);
+        payload.write(Types.UUID, entity.javaUuid());
+        payload.write(Types.FLOAT, yaw);
+        payload.send(BedrockProtocol.class);
     }
 
     private static void sendAnimation(final UserConnection user,
@@ -184,7 +203,7 @@ public final class EntityPackets {
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
             final Position3f motion = wrapper.read(BedrockTypes.POSITION_3F); // motion
             final Position3f rotation = wrapper.read(BedrockTypes.POSITION_3F); // rotation
-            wrapper.read(BedrockTypes.FLOAT_LE); // body rotation
+            final float bodyYaw = wrapper.read(BedrockTypes.FLOAT_LE);
             final EntityAttribute[] attributes = new EntityAttribute[wrapper.read(BedrockTypes.UNSIGNED_VAR_INT)]; // attribute count
             for (int i = 0; i < attributes.length; i++) {
                 final String name = wrapper.read(BedrockTypes.STRING); // name
@@ -248,6 +267,7 @@ public final class EntityPackets {
                     : entityTracker.references().projectileSpawnData(entity, entityData)); // data
             wrapper.send(BedrockProtocol.class);
             wrapper.cancel();
+            sendSpawnBodyYaw(entity, bodyYaw, seat);
             entityTracker.entitySpawned(entity);
 
             if (entity instanceof LivingEntity livingEntity) {
