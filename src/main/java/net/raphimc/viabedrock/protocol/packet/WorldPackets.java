@@ -279,9 +279,6 @@ public final class WorldPackets {
             final int fRequestSectionCount = requestSectionCount;
             final Consumer<byte[]> dataConsumer = combinedData -> {
                 try {
-                    if (chunkTracker.getChunk(chunkX, chunkZ) != chunk) {
-                        return; // Data from a chunk that has since been replaced
-                    }
                     if (fRequestSectionCount > sectionCount) {
                         chunkTracker.requestSubChunks(chunkX, chunkZ, startY + sectionCount,
                             Math.min(startY + fRequestSectionCount, endY));
@@ -346,7 +343,11 @@ public final class WorldPackets {
                 if (blobs.length != expectedLength) {
                     throw new IllegalStateException("Invalid blob count: " + blobs.length + " (expected " + expectedLength + ")");
                 }
-                wrapper.user().get(BlobCache.class).getBlob(blobs).thenAccept(blob -> {
+                final UserConnection user = wrapper.user();
+                user.get(BlobCache.class).getBlob(blobs).thenAccept(blob -> {
+                    if (user.get(ChunkTracker.class) != chunkTracker || chunkTracker.getChunk(chunkX, chunkZ) != chunk) {
+                        return;
+                    }
                     final byte[] combinedData = new byte[data.length + blob.length];
                     System.arraycopy(blob, 0, combinedData, 0, blob.length);
                     System.arraycopy(data, 0, combinedData, blob.length, data.length);
@@ -432,7 +433,14 @@ public final class WorldPackets {
                     }
 
                     final long hash = wrapper.read(BedrockTypes.LONG_LE); // blob id
-                    wrapper.user().get(BlobCache.class).getBlob(hash).thenAccept(blob -> {
+                    final UserConnection user = wrapper.user();
+                    final BedrockChunk chunk = chunkTracker.getChunk(absolute.x(), absolute.z());
+                    user.get(BlobCache.class).getBlob(hash).thenAccept(blob -> {
+                        // A replacement column can have a new pending request at these same coordinates.
+                        if (chunk == null || user.get(ChunkTracker.class) != chunkTracker
+                                || chunkTracker.getChunk(absolute.x(), absolute.z()) != chunk) {
+                            return;
+                        }
                         if (data.length == 0) {
                             dataConsumer.accept(blob);
                         } else if (blob.length == 0) {
