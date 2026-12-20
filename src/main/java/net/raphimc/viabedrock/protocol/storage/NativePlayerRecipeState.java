@@ -83,6 +83,8 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 /** Retains the installed player/workbench model without granting it item-request ownership. */
 public final class NativePlayerRecipeState extends StoredObject {
 
+    private static final int ARMOR_TOGGLE_INTERVAL = 20;
+
     private volatile boolean previewRequested;
     private boolean joinAttempted;
     private long joinInventoryRevision;
@@ -95,6 +97,7 @@ public final class NativePlayerRecipeState extends StoredObject {
     private CreativeCatalog catalog;
     private InventoryOptions preferences;
     private Boolean armorHidden;
+    private int lastArmorToggleTick = -ARMOR_TOGGLE_INTERVAL;
     private Inputs inputs;
     private NativePlayerInventoryMessage publication;
     private NativeBundleInputSession bundleInputs;
@@ -447,9 +450,15 @@ public final class NativePlayerRecipeState extends StoredObject {
             if (this.armorHidden == null || !this.armorHidden.equals(message.state().armorHidden())) {
                 return false;
             }
+            // A declined request still starts the inventory controller's cooldown.
+            final int tick = this.user().get(EntityTracker.class).getClientPlayer().age();
+            if (Integer.compareUnsigned(tick - this.lastArmorToggleTick, ARMOR_TOGGLE_INTERVAL) < 0) {
+                return false;
+            }
             final var packet = PacketWrapper.create(ServerboundBedrockPackets.TOGGLE_ARMOR_VISIBILITY_REQUEST, this.user());
             packet.write(Types.BOOLEAN, !this.armorHidden);
             packet.sendToServer(BedrockProtocol.class);
+            this.lastArmorToggleTick = tick;
             return true;
         }
         if (action.kind() == NativePlayerInventoryAction.Kind.PREFERENCES) {
@@ -871,6 +880,7 @@ public final class NativePlayerRecipeState extends StoredObject {
         }
         this.opening = 0;
         this.lastRequest = 0;
+        this.lastArmorToggleTick = -ARMOR_TOGGLE_INTERVAL;
         this.craftingPreview = null;
         this.context = null;
         this.model = null;

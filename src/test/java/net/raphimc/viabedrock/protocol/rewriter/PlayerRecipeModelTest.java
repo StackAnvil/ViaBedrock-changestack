@@ -25,7 +25,11 @@ import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
+import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBufUtil;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -93,6 +97,57 @@ import static org.mockito.Mockito.*;
 class PlayerRecipeModelTest {
 
     private static final int IDENTIFIER = 30001;
+
+    @Test
+    void armorRequestsWaitTwentyTicksEvenWhenTheServerChangesVisibilityImmediately() throws Exception {
+        final var f = installed(false, false);
+        final var user = f.context.items.user();
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        when(player.gameType()).thenReturn(GameType.Survival);
+        when(player.entityFlags()).thenReturn(Set.of());
+        when(user.get(GameRulesStorage.class).getGameRule("invisibleArmor")).thenReturn(true);
+        final var session = mock(GameSessionStorage.class);
+        when(session.getLevelGameType()).thenReturn(GameType.Survival);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
+        when(resources.getTexts().translate(anyString())).thenAnswer(call -> call.getArgument(0));
+        when(resources.getJsonUiProgram()).thenReturn(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        when(resources.getUiContextGeneration()).thenReturn(1);
+        when(user.get(ResourcePackStorage.class)).thenReturn(resources);
+        doAnswer(call -> javaItem()).when(f.context.items).javaItem(any(BedrockItem.class));
+        final var protocol = mock(ProtocolInfo.class);
+        when(user.getProtocolInfo()).thenReturn(protocol);
+        when(protocol.getClientState()).thenReturn(State.PLAY);
+        final var state = spy(f.state);
+        doReturn(true).when(state).actionsEnabled();
+        when(user.get(NativePlayerRecipeState.class)).thenReturn(state);
+        try (var packets = mockStatic(PacketWrapper.class, RETURNS_MOCKS)) {
+            final var request = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.TOGGLE_ARMOR_VISIBILITY_REQUEST, user)).thenReturn(request);
+            f.screens.request(new PlayerInventoryScreenRequest(1, true));
+            f.acknowledge();
+            for (int tick = 0; tick < 20; tick++) {
+                state.tick();
+            }
+            assertTrue(state.handleAction(toggleArmor(state.publication(), 1)));
+            Mockito.verify(request).write(Types.BOOLEAN, true);
+            when(player.entityFlags()).thenReturn(Set.of(ActorFlags.HIDE_ARMOR));
+            when(player.age()).thenReturn(19);
+            state.tick();
+            assertTrue(state.publication().state().armorHidden());
+            assertFalse(state.handleAction(toggleArmor(state.publication(), 2)));
+            Mockito.verify(request).sendToServer(BedrockProtocol.class);
+            when(player.age()).thenReturn(20);
+            assertTrue(state.handleAction(toggleArmor(state.publication(), 3)));
+            Mockito.verify(request).write(Types.BOOLEAN, false);
+            Mockito.verify(request, times(2)).sendToServer(BedrockProtocol.class);
+        }
+    }
+
+    private static NativePlayerInventoryAction toggleArmor(final NativePlayerInventoryMessage message, final int request) {
+        return new NativePlayerInventoryAction(message.menuId(), message.opening(), message.generation(), message.revision(),
+                request, NativePlayerInventoryAction.Kind.TOGGLE_ARMOR, -1, "", null);
+    }
 
     @Test
     void joinSettlesRecipesWithoutOpeningAndRejectsChangedInputs() throws Exception {
