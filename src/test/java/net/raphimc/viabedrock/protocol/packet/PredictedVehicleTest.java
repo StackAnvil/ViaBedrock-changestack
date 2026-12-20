@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
@@ -24,6 +25,8 @@ import net.raphimc.viabedrock.api.model.entity.BoatEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
@@ -81,6 +84,41 @@ class PredictedVehicleTest {
         assertNull(predictedVehicle(boat));
         boat.addPrimaryPassenger(PLAYER_UNIQUE_ID);
         assertEquals(boat, predictedVehicle(boat));
+    }
+
+    @Test
+    void steeringChangesSeatsWithoutMovingTheRiders() {
+        final Entity boat = new BoatEntity(null, 12, VEHICLE_RUNTIME_ID, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
+        boat.addPassenger(DRIVER_UNIQUE_ID);
+        boat.addPassenger(PLAYER_UNIQUE_ID);
+        for (byte seat : new byte[]{1, 0, -1, 2, 1}) {
+            boat.entityData().put(ActorDataIds.RESERVED_074, new EntityData(74, EntityDataTypesBedrock.BYTE, seat));
+            assertEquals(seat == 1 ? boat : null, predictedVehicle(boat));
+            assertEquals(List.of(DRIVER_UNIQUE_ID, PLAYER_UNIQUE_ID), boat.passengers());
+            assertEquals(seat, boat.nativeActorSnapshot().numericMetadata().get(ActorDataIds.RESERVED_074));
+        }
+        boat.removePassenger(DRIVER_UNIQUE_ID);
+        assertNull(predictedVehicle(boat));
+        assertTrue(isServerMovedVehicle(boat, boat));
+    }
+
+    @Test
+    void returningToTheRearSeatReportsTheBoatWhereThePlayerStoppedSteering() {
+        final var user = mock(UserConnection.class);
+        final var tracker = mock(EntityTracker.class);
+        when(user.get(EntityTracker.class)).thenReturn(tracker);
+        final var player = new ClientPlayerEntity(user, 8, UUID.randomUUID(), new PlayerAbilities(PLAYER_UNIQUE_ID, (byte) 0, (byte) 0));
+        final var boat = new BoatEntity(user, 12, VEHICLE_RUNTIME_ID, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
+        when(tracker.getEntityByRid(VEHICLE_RUNTIME_ID)).thenReturn(boat);
+        boat.addPassenger(DRIVER_UNIQUE_ID);
+        boat.addPassenger(PLAYER_UNIQUE_ID);
+        boat.setRotation(new Position3f(0, 90, 0));
+        boat.setPosition(new Position3f(1, 59.375F, 10));
+        player.setMountEntityRuntimeId(VEHICLE_RUNTIME_ID);
+        assertEquals(9.4F, player.tickRiderSeatEye().z(), .001F);
+        boat.setPredictedJavaPosition(new Position3f(1, 59, 15));
+        player.vehiclePositionDelta(boat);
+        assertEquals(14.4F, player.tickRiderSeatEye().z(), .001F);
     }
 
     @Test

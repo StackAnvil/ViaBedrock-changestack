@@ -656,20 +656,7 @@ public final class InteractionPackets {
 
     static void sendPassengerUpdates(final PacketWrapper source, final EntityTracker entityTracker) {
         for (Entity vehicle : entityTracker.drainPassengerUpdates()) {
-            final PacketWrapper passengersPacket = PacketWrapper.create(ClientboundPackets26_4.SET_PASSENGERS,
-                    source.user());
-            writeJavaPassengers(passengersPacket, entityTracker, vehicle);
-            passengersPacket.send(BedrockProtocol.class);
-        }
-    }
-
-    private static void writeJavaPassengers(final PacketWrapper wrapper,
-                                            final EntityTracker entityTracker, final Entity vehicle) {
-        final List<Entity> passengers = entityTracker.getTrackedPassengers(vehicle);
-        wrapper.write(Types.VAR_INT, vehicle.javaId()); // vehicle
-        wrapper.write(Types.VAR_INT, passengers.size()); // number of passengers
-        for (Entity passenger : passengers) {
-            wrapper.write(Types.VAR_INT, passenger.javaId()); // passenger id
+            PlayerActionPacketFactory.sendJavaSetPassengers(source.user(), vehicle);
         }
     }
 

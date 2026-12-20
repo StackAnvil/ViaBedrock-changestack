@@ -55,6 +55,7 @@ import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.RegistryUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
@@ -857,7 +858,11 @@ public final class EntityPackets {
             }
 
             final List<EntityData> javaEntityData = new ArrayList<>();
+            final int previousSeat = entity.controllingSeat();
             entity.updateEntityData(entityData, javaEntityData);
+            if (previousSeat != entity.controllingSeat() && entity.passengers().size() > 1 && !entityTracker.nativeSeatSelection()) {
+                PlayerActionPacketFactory.sendJavaSetPassengers(wrapper.user(), entity);
+            }
             sendHistoricalMetadata(wrapper.user(), entityTracker, entity, entityData, tick);
             entity.translateEntityProperties(entityProperties, javaEntityData);
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id

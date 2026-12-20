@@ -301,6 +301,21 @@ public class EntityTracker extends StoredObject {
         passenger.setMountEntityRuntimeId(vehicle.runtimeId());
     }
 
+    public boolean nativeSeatSelection() {
+        final ChannelStorage channels = this.user().get(ChannelStorage.class);
+        return channels != null && channels.hasChannel(NativeActorMessage.DATA_CHANNEL);
+    }
+
+    /** Plain Java steers from the first seat. Keep the Bedrock list intact for rider positions and exits. */
+    public List<Entity> javaPassengers(final Entity vehicle) {
+        final List<Entity> riders = this.getTrackedPassengers(vehicle);
+        final int seat = vehicle.controllingSeat();
+        if (seat > 0 && seat < riders.size() && !this.nativeSeatSelection()) {
+            riders.addFirst(riders.remove(seat));
+        }
+        return riders;
+    }
+
     public List<Entity> getTrackedPassengers(final Entity vehicle) {
         final List<Entity> passengers = new ArrayList<>();
         for (long passengerUid : List.copyOf(vehicle.passengers())) {
@@ -625,7 +640,7 @@ public class EntityTracker extends StoredObject {
         return this.itemFramesByJavaId.get(javaId);
     }
 
-    /** Native vehicle control follows the first passenger, with saddle and tame gates for horses. */
+    /** Native vehicle control follows the selected seat, with saddle and tame gates for horses. */
     public boolean isLocallyControlledVehicle(final Entity vehicle) {
         if (!(vehicle instanceof BoatEntity || vehicle instanceof AbstractHorseEntity)
                 || this.getEntityByRid(vehicle.runtimeId()) != vehicle || vehicle.passengers().isEmpty()) {
@@ -634,8 +649,8 @@ public class EntityTracker extends StoredObject {
         if (vehicle instanceof AbstractHorseEntity horse && !horse.isClientPredicted()) {
             return false;
         }
-        final Entity controller = this.getEntityByUid(vehicle.passengers().getFirst());
-        return controller != null && controller == this.getClientPlayer()
+        final Entity controller = this.getClientPlayer();
+        return controller != null && vehicle.controlledBy(controller.uniqueId()) && this.getEntityByUid(controller.uniqueId()) == controller
                 && this.getEntityByRid(controller.runtimeId()) == controller;
     }
 

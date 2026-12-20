@@ -123,7 +123,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean requestedDismount = false;
     private boolean dismountSneakHeld;
     private Position3f requestedDismountExit;
-    private final NativeVehicleLerp vehicleLerp = new NativeVehicleLerp();
+    private NativeVehicleLerp vehicleLerp;
     private long predictedVehicleRuntimeId = -1;
     private Position3f previousVehiclePosition;
     private Position3f lastVehicleDelta = Position3f.ZERO;
@@ -813,6 +813,9 @@ public class ClientPlayerEntity extends PlayerEntity {
             return null;
         }
         final List<Long> riders = vehicle.passengers();
+        if (this.vehicleLerp == null) {
+            this.vehicleLerp = new NativeVehicleLerp();
+        }
         final Position3f position = this.vehicleLerp.tick(vehicle);
         final float yaw = vehicle.rotation().y();
         final Position3f eye = VehicleDismount.riderEye(Key.namespaced(vehicle.type()), position, yaw, riders.indexOf(this.uniqueId()), riders.size());
@@ -952,6 +955,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public Position3f vehiclePositionDelta(final Entity vehicle) {
+        // Predicted movement does not increment the server spatial revision. Resume at the last driven position.
+        this.vehicleLerp = null;
         final Position3f delta = this.predictedVehicleRuntimeId == vehicle.runtimeId() && this.previousVehiclePosition != null
                 ? vehicle.position().subtract(this.previousVehiclePosition)
                 : Position3f.ZERO;
@@ -970,6 +975,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     @Override
     public void setMountEntityRuntimeId(final long runtimeId) {
         if (this.mountRuntimeId != runtimeId) {
+            this.vehicleLerp = null;
             // A new riding link can replace the old mount before its unlink arrives.
             this.requestedDismount = false;
             this.requestedDismountExit = null;

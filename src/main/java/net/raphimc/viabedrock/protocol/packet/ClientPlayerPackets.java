@@ -208,7 +208,7 @@ public final class ClientPlayerPackets {
     static Entity predictedVehicle(final EntityTracker entityTracker, final ClientPlayerEntity clientPlayer) {
         final Entity vehicle = entityTracker.getEntityByRid(clientPlayer.mountEntityRuntimeId());
         // Native vehicle input intent follows only the passenger in the controlling seat.
-        if (vehicle == null || vehicle.passengers().isEmpty() || vehicle.passengers().getFirst() != clientPlayer.uniqueId()
+        if (vehicle == null || !vehicle.controlledBy(clientPlayer.uniqueId())
                 || !(vehicle.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_BOAT)
                 || vehicle instanceof AbstractHorseEntity horse && horse.isClientPredicted())) {
             return null;
@@ -222,9 +222,14 @@ public final class ClientPlayerPackets {
      * vehicle correction instead.
      */
     static boolean isServerMovedVehicle(final EntityTracker entityTracker, final ClientPlayerEntity clientPlayer, final Entity vehicle) {
-        return clientPlayer != null && vehicle.runtimeId() == clientPlayer.mountEntityRuntimeId() && vehicle.mountEntityRuntimeId() == -1
-                && !vehicle.passengers().isEmpty() && vehicle.passengers().getFirst() == clientPlayer.uniqueId()
-                && predictedVehicle(entityTracker, clientPlayer) == null;
+        if (clientPlayer == null || vehicle.runtimeId() != clientPlayer.mountEntityRuntimeId()
+                || vehicle.mountEntityRuntimeId() != -1 || vehicle.passengers().isEmpty()) {
+            return false;
+        }
+        // Plain Java still simulates its first passenger's vehicle if Bedrock selects an empty seat.
+        final int seat = vehicle.controllingSeat();
+        final int javaDriver = seat >= 0 && seat < vehicle.passengers().size() ? seat : 0;
+        return vehicle.passengers().get(javaDriver) == clientPlayer.uniqueId() && predictedVehicle(entityTracker, clientPlayer) == null;
     }
 
     static void handleNativeActorAttack(final UserConnection user, final NativeActorAttack attack) {

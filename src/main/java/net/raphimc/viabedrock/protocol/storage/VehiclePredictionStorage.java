@@ -117,7 +117,7 @@ public final class VehiclePredictionStorage extends StoredObject {
         }
         final Entity candidate = tracker.getEntityByRid(player.mountEntityRuntimeId());
         if (candidate == null || candidate.position() == null || tracker.getEntityByUid(candidate.uniqueId()) != candidate || candidate.mountEntityRuntimeId() != -1
-                || candidate.passengers().isEmpty() || candidate.passengers().getFirst() != player.uniqueId()
+                || !candidate.controlledBy(player.uniqueId())
                 || !(candidate.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_BOAT)
                 || candidate instanceof AbstractHorseEntity horse && horse.isClientPredicted())) {
             return null;

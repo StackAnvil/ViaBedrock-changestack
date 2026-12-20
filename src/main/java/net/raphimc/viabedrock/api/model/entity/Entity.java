@@ -76,7 +76,7 @@ public class Entity {
             ActorDataIds.OWNER, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS,
             ActorDataIds.LAYING_AMOUNT, ActorDataIds.LAYING_AMOUNT_PREVIOUS, ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION,
             ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION_DEGREES, ActorDataIds.SEAT_ROTATION_OFFSET_DEGREES,
-            ActorDataIds.SEAT_THIRD_PERSON_CAMERA_RADIUS, ActorDataIds.ROW_TIME_LEFT, ActorDataIds.ROW_TIME_RIGHT);
+            ActorDataIds.SEAT_THIRD_PERSON_CAMERA_RADIUS, ActorDataIds.RESERVED_074, ActorDataIds.ROW_TIME_LEFT, ActorDataIds.ROW_TIME_RIGHT);
 
     /**
      * Actors whose constructors add UsesDefaultStepSoundComponent (REA: chicken 0x149a7f860, parrot 0x149a89c80, iron golem
@@ -737,6 +737,17 @@ public class Entity {
 
     public void setHasBossBar(final boolean hasBossBar) {
         this.hasBossBar = hasBossBar;
+    }
+
+    /** SetVehicleInputIntent uses a signed byte. An unoccupied seat gives no passenger control. */
+    public final int controllingSeat() {
+        final EntityData seat = this.entityData.get(ActorDataIds.RESERVED_074);
+        return seat != null && seat.value() instanceof Byte value ? value : 0;
+    }
+
+    public final boolean controlledBy(final long passengerUniqueId) {
+        final int seat = this.controllingSeat();
+        return seat >= 0 && seat < this.passengers.size() && this.passengers.get(seat) == passengerUniqueId;
     }
 
     public void addPassenger(final long passengerRuntimeId) {

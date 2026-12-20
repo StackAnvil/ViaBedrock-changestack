@@ -21,7 +21,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v1_21_9to1_21_11.packet.ClientboundPackets1_21_11;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
@@ -53,8 +53,8 @@ public final class PlayerActionPacketFactory {
 
     public static void sendJavaSetPassengers(final UserConnection user, final Entity vehicle) {
         final EntityTracker entityTracker = user.get(EntityTracker.class);
-        final List<Entity> passengers = entityTracker.getTrackedPassengers(vehicle);
-        final PacketWrapper setPassengersPacket = PacketWrapper.create(ClientboundPackets1_21_11.SET_PASSENGERS, user);
+        final List<Entity> passengers = entityTracker.javaPassengers(vehicle);
+        final PacketWrapper setPassengersPacket = PacketWrapper.create(ClientboundPackets26_4.SET_PASSENGERS, user);
         setPassengersPacket.write(Types.VAR_INT, vehicle.javaId()); // vehicle
         setPassengersPacket.write(Types.VAR_INT, passengers.size()); // number of passengers
         for (Entity passenger : passengers) {

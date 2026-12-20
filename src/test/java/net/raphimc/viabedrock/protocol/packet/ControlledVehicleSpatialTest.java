@@ -29,6 +29,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
 import net.raphimc.viabedrock.api.model.entity.BoatEntity;
@@ -90,7 +91,7 @@ final class ControlledVehicleSpatialTest {
     }
 
     @Test
-    void controlFollowsTheFirstPassengerAndRequiresBothNativeHorseFlags() {
+    void controlDefaultsToTheFirstPassengerAndRequiresBothNativeHorseFlags() {
         for (boolean horse : new boolean[]{false, true}) {
             for (boolean tamed : new boolean[]{false, true}) {
                 for (boolean saddled : new boolean[]{false, true}) {
@@ -106,6 +107,27 @@ final class ControlledVehicleSpatialTest {
                     assertFalse(context.tracker.isLocallyControlledVehicle(context.vehicle));
                 }
             }
+        }
+    }
+
+    @Test
+    void steeringFromTheSecondSeatSuppressesServerMotionUntilControlReturnsToTheFirstSeat() throws Exception {
+        final var context = new Context(false);
+        context.vehicle.addPassenger(context.remote.uniqueId());
+        context.vehicle.addPassenger(context.local.uniqueId());
+        context.vehicle.entityData().put(ActorDataIds.RESERVED_074, new EntityData(74, EntityDataTypesBedrock.BYTE, (byte) 1));
+        assertEquals(List.of(context.local, context.remote), context.tracker.javaPassengers(context.vehicle));
+        assertEquals(List.of(context.remote, context.local), context.tracker.getTrackedPassengers(context.vehicle));
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeActorMessage.DATA_CHANNEL));
+        when(context.user.get(ChannelStorage.class)).thenReturn(channels);
+        assertEquals(List.of(context.remote, context.local), context.tracker.javaPassengers(context.vehicle));
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertTrue(context.translate(true, 0));
+            assertEquals(LIVE, context.vehicle.position());
+            context.vehicle.entityData().put(ActorDataIds.RESERVED_074, new EntityData(74, EntityDataTypesBedrock.BYTE, (byte) 0));
+            assertFalse(context.translate(true, 0));
+            assertEquals(RECEIVED, context.vehicle.position());
         }
     }
 
