@@ -27,6 +27,7 @@ import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
 import net.raphimc.viabedrock.api.model.StructureBlockSettings;
@@ -39,9 +40,12 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerTyp
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.StructureBlockType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.StructureTemplateRequestOperation;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.StructureTemplateResponseType;
+import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.blockentity.StructureBlockBlockEntityRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.StructureTemplateQueries;
@@ -141,16 +145,43 @@ public final class StructureBlockPackets {
         }
     }
 
-    /**
-     * Answers a native STRUCTURE_EDITOR window. Java opens its own editor from the block entity, so the native window
-     * closes at once. The native editor queries a Load mode template when it opens (0x1470a9020).
-     */
-    static void handleEditorOpen(final UserConnection user, final byte containerId, final BedrockBlockEntity blockEntity) {
-        if (blockEntity != null && "StructureBlock".equals(blockEntity.tag().getString("id"))
-                && intValue(blockEntity.tag(), "data", -1) == StructureBlockType.Load.getValue()) {
-            requestTemplateQuery(user, blockEntity.position(), blockEntity.tag());
+    // These editors use block data, not a bound inventory manager or a Java menu ID.
+    static void handleEditorOpen(final PacketWrapper wrapper, final byte containerId, final ContainerType type,
+                                 final BedrockBlockEntity block) {
+        if (!openBlockEditor(wrapper, type, block)) {
+            // Plain Java opens its own editor during local interaction.
+            wrapper.cancel();
+            PacketFactory.sendBedrockContainerClose(wrapper.user(), containerId, ContainerType.NONE);
         }
-        PacketFactory.sendBedrockContainerClose(user, containerId, ContainerType.NONE);
+    }
+
+    private static boolean openBlockEditor(final PacketWrapper wrapper, final ContainerType type, final BedrockBlockEntity block) {
+        final UserConnection user = wrapper.user();
+        final boolean jigsaw = type == ContainerType.JIGSAW_EDITOR;
+        if (block == null || block.tag() == null || !(jigsaw ? "JigsawBlock" : "StructureBlock").equals(block.tag().getString("id"))) {
+            return false;
+        }
+        final int state = user.get(ChunkTracker.class).getBlockState(block.position());
+        final String tag = user.get(BlockStateRewriter.class).tag(state);
+        if (!(jigsaw ? CustomBlockTags.JIGSAW : CustomBlockTags.STRUCTURE_BLOCK).equals(tag)) {
+            return false;
+        }
+        if (!jigsaw && intValue(block.tag(), "data", -1) == StructureBlockType.Load.getValue()) {
+            requestTemplateQuery(user, block.position(), block.tag());
+        }
+        if (!user.get(ChannelStorage.class).hasChannel(StructureBlockSettings.OPEN_CHANNEL)) {
+            return false;
+        }
+        final BlockEntity translated = BlockEntityRewriter.toJava(user, state, block);
+        if (translated == null || translated.tag() == null) {
+            return false;
+        }
+        PacketFactory.sendJavaBlockEntityData(user, block.position(), translated);
+        wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
+        wrapper.write(Types.STRING, StructureBlockSettings.OPEN_CHANNEL);
+        wrapper.write(Types.BYTE, (byte) type.getValue());
+        wrapper.write(Types.BLOCK_POSITION1_14, block.position());
+        return true;
     }
 
     static void requestTemplateQuery(final UserConnection user, final BlockPosition position, final CompoundTag state) {

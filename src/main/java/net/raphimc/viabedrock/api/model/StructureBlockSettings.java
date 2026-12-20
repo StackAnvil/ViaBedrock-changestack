@@ -34,6 +34,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.StructureRed
 public record StructureBlockSettings(BlockPosition position, boolean removeBlocks, int redstoneSaveMode, int animationMode,
                                      float animationSeconds, boolean waterlog) {
 
+    public static final String OPEN_CHANNEL = "viabedrock:block_editor_v1";
     public static final String CHANNEL = "viabedrock:structure_block_settings_v2";
     /**
      * The tracked-tag key for the waterlog toggle. The native block entity saves no waterlog value (its load and save

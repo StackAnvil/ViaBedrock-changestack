@@ -286,9 +286,8 @@ final class ContainerPackets {
                 }
                 return;
             }
-            case STRUCTURE_EDITOR -> {
-                wrapper.cancel();
-                StructureBlockPackets.handleEditorOpen(wrapper.user(), containerId, blockEntity);
+            case STRUCTURE_EDITOR, JIGSAW_EDITOR -> {
+                StructureBlockPackets.handleEditorOpen(wrapper, containerId, screenType, blockEntity);
                 return;
             }
             case LECTERN -> container = new LecternContainer(wrapper.user(), containerId, title, containerPosition,
