@@ -27,12 +27,16 @@ import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.util.BlockStateHasher;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.definition.BlockDefinitions;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.model.BlockProperties;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
+import java.awt.image.BufferedImage;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Logger;
@@ -40,6 +44,72 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class NativeBlockGeometryRegistrationTest {
+
+    @Test
+    void keepsOpaqueAndCutoutFacesDistinctWhileSharingIdenticalBlocks() throws Exception {
+        final var air = BlockState.fromString("minecraft:air");
+        final var update = BlockState.fromString("minecraft:info_update");
+        final var javaStates = HashBiMap.<BlockState, Integer>create();
+        javaStates.put(air, 0);
+        javaStates.put(update, 1);
+        for (int note = 1; note <= 3; note++) {
+            javaStates.put(BlockState.fromString("minecraft:note_block[instrument=harp,note=" + note + ",powered=false]"), note + 1);
+        }
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", """
+                {"format_version":3,"header":{"uuid":"d916474f-ee0a-455b-9a67-3a8b8c23756f","version":"1.0.0","name":"test"}}
+                """);
+        content.putString("textures/terrain_texture.json", """
+                {"texture_data":{"tile":{"textures":"textures/blocks/tile"}}}
+                """);
+        final var pixels = new BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB);
+        pixels.setRGB(0, 0, 0xFFFFFFFF);
+        content.putPngImage("textures/blocks/tile.png", pixels);
+        try (var via = mockStatic(ViaBedrock.class);
+             var overrides = new MappingOverrides()) {
+            overrides.setAll(Map.of("bedrockBlockStates", Set.of(nativeState("minecraft:air"), nativeState("minecraft:info_update")),
+                    "dataDrivenBedrockBlocks", Set.of(), "javaBlockStates", javaStates,
+                    "bedrockToJavaBlockStates", Map.of(BedrockBlockState.AIR, air, BedrockBlockState.INFO_UPDATE, update),
+                    "bedrockCustomBlockTags", Map.of(), "bedrockLegacyBlocks", HashBiMap.<String, Integer>create(),
+                    "bedrockLegacyBlockStates", new Int2ObjectOpenHashMap<BedrockBlockState>()));
+            final var platform = mock(ViaBedrockPlatform.class);
+            when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+            via.when(ViaBedrock::getPlatform).thenReturn(platform);
+            final var storage = new ResourcePackStorage(List.of(new ResourcePack(content)));
+            storage.offerToJavaClient();
+            final var rewriter = new BlockStateRewriter(new BlockProperties[]{
+                    tile("probe:cutout", 60001, "alpha_test_single_sided"), tile("probe:solid", 60002, "opaque"),
+                    tile("probe:twin", 60003, "alpha_test_single_sided")}, true, storage);
+            final int cutout = rewriter.javaId(rewriter.bedrockId(BlockState.fromString("probe:cutout")));
+            final int solid = rewriter.javaId(rewriter.bedrockId(BlockState.fromString("probe:solid")));
+            assertNotEquals(cutout, solid);
+            assertEquals(cutout, rewriter.javaId(rewriter.bedrockId(BlockState.fromString("probe:twin"))));
+            assertEquals("opaque", storage.getCustomBlockVisuals().get(solid).textureRenderMethods().get("north"));
+            assertEquals("alpha_test_single_sided", storage.getCustomBlockVisuals().get(cutout).textureRenderMethods().get("north"));
+        }
+    }
+
+    private static BlockProperties tile(final String name, final int id, final String northMethod) {
+        final var properties = new CompoundTag();
+        final var vanilla = new CompoundTag();
+        vanilla.putInt("block_id", id);
+        properties.put("vanilla_block_data", vanilla);
+        properties.put("menu_category", new CompoundTag());
+        final var components = new CompoundTag();
+        final var geometry = new CompoundTag();
+        geometry.putString("identifier", "minecraft:geometry.full_block");
+        components.put("minecraft:geometry", geometry);
+        final var materials = new CompoundTag();
+        for (final String face : List.of("*", "north")) {
+            final var material = new CompoundTag();
+            material.putString("texture", "tile");
+            material.putString("render_method", face.equals("*") ? "alpha_test_single_sided" : northMethod);
+            materials.put(face, material);
+        }
+        components.put("minecraft:material_instances", materials);
+        properties.put("components", components);
+        return new BlockProperties(name, properties);
+    }
 
     @Test
     void retainsBoundsWhenVisualsAreUnavailableAndLeavesRecognizedClassesUnknown() throws Exception {

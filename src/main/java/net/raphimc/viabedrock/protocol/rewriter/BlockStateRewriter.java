@@ -241,7 +241,7 @@ public class BlockStateRewriter implements StorableObject {
                 final int carrier = carriers.get(Math.min(visuals.size(), carriers.size() - 1));
                 final CustomBlockVisual visual = compiler.compile(customState.toBlockStateString(), carrier, components);
                 if (visual != null) {
-                    final VisualKey key = new VisualKey(visual.textures(),
+                    final VisualKey key = new VisualKey(visual.textures(), visual.textureRenderMethods(),
                             visual.modelJson().replace("viabedrock:block/custom/slot_" + carrier, "viabedrock:block/custom/slot"),
                             visual.renderMethod(), visual.collisionBoxes(), visual.selectionBoxes(), visual.occluding(), visual.lightEmission(), visual.lightDampening(), visual.randomOffset());
                     final Integer sharedCarrier = sharedVisuals.get(key);
@@ -431,7 +431,8 @@ public class BlockStateRewriter implements StorableObject {
         return this.blockStateTags.get(bedrockBlockStateId);
     }
 
-    private record VisualKey(Map<String, String> textures, String model, String renderMethod, List<CustomBlockVisual.Box> collision,
+    private record VisualKey(Map<String, String> textures, Map<String, String> textureRenderMethods, String model, String renderMethod,
+                             List<CustomBlockVisual.Box> collision,
                              List<CustomBlockVisual.Box> selection, boolean occluding, int emission, int dampening, CustomBlockOffset randomOffset) {
     }
 
