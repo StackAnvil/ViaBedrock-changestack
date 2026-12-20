@@ -22,6 +22,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.ByteToMessageCodec;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MinecraftPacketIds;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.List;
@@ -44,8 +45,13 @@ public class PacketCodec extends ByteToMessageCodec<ByteBuf> {
         final int header = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(in);
         final int packetId = header & 1023;
         final int senderSubClientId = (header >> 10) & 3;
-        if (senderSubClientId != 0) { // Bedrock client drops the packet if sender sub client id is not 0
-            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Dropping packet with invalid sender sub client id: " + senderSubClientId);
+        // A single-client connection binds only sender 0. Record the header before the packet leaves the pipeline.
+        if (senderSubClientId != 0) {
+            final int targetSubClientId = (header >> 12) & 3;
+            final MinecraftPacketIds type = MinecraftPacketIds.getByValue(packetId);
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Dropping Bedrock packet " + packetId
+                    + (type == null ? "" : " (" + type.name() + ")") + " from unbound sender subclient " + senderSubClientId
+                    + " to target subclient " + targetSubClientId);
             in.skipBytes(in.readableBytes());
             return;
         }
