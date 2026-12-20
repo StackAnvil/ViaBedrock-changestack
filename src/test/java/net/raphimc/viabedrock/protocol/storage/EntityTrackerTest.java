@@ -157,6 +157,53 @@ class EntityTrackerTest {
     }
 
     @Test
+    void lateVehicleSpawnCannotOverrideTheCurrentMount() {
+        final EntityTracker tracker = new EntityTracker(user());
+        final Entity passenger = tracker.addEntity(11, 101, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity current = tracker.addEntity(12, 102, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
+        tracker.applyEntityLink(link(10, 11, ActorLinkType.Riding));
+        tracker.applyEntityLink(link(12, 11, ActorLinkType.Riding));
+        assertEquals(List.of(current), tracker.drainPassengerUpdates());
+
+        final Entity late = tracker.addEntity(10, 100, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
+        assertEquals(current.runtimeId(), passenger.mountEntityRuntimeId());
+        assertEquals(List.of(11L), current.passengers());
+        assertTrue(late.passengers().isEmpty());
+        assertTrue(tracker.drainPassengerUpdates().isEmpty());
+    }
+
+    @Test
+    void unlinkForAnOldVehiclePreservesTheNewPendingRide() {
+        final EntityTracker tracker = new EntityTracker(user());
+        tracker.applyEntityLink(link(10, 11, ActorLinkType.Riding));
+        tracker.applyEntityLink(link(12, 11, ActorLinkType.Riding));
+        tracker.applyEntityLink(link(10, 11, ActorLinkType.None));
+        final Entity passenger = tracker.addEntity(11, 101, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity current = tracker.addEntity(12, 102, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
+
+        assertEquals(current.runtimeId(), passenger.mountEntityRuntimeId());
+        assertEquals(List.of(11L), current.passengers());
+    }
+
+    @Test
+    void removalBeforeSpawnDiscardsOnlyLinksInvolvingTheRemovedActor() {
+        final EntityTracker tracker = new EntityTracker(user());
+        tracker.applyEntityLink(link(10, 11, ActorLinkType.Riding));
+        tracker.applyEntityLink(link(11, 12, ActorLinkType.Riding));
+        tracker.applyEntityLink(link(10, 13, ActorLinkType.Riding));
+        tracker.discardPendingLinks(11);
+
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.OAK_BOAT.identifier(), EntityTypes26_4.OAK_BOAT);
+        final Entity replacement = tracker.addEntity(11, 101, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity formerRider = tracker.addEntity(12, 102, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        tracker.addEntity(13, 103, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+
+        assertEquals(-1, replacement.mountEntityRuntimeId());
+        assertEquals(-1, formerRider.mountEntityRuntimeId());
+        assertEquals(List.of(13L), vehicle.passengers());
+    }
+
+    @Test
     void movingRemotePassengerClearsPreviousVehicleAndDespawnedMount() {
         final EntityTracker tracker = new EntityTracker(user());
         final Entity first = tracker.addEntity(10, 100, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);

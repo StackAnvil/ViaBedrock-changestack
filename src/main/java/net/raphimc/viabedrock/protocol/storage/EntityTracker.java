@@ -82,7 +82,7 @@ public class EntityTracker extends StoredObject {
     private final Long2ObjectMap<Entity> entities = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<Long> runtimeIdToUniqueId = new Long2ObjectOpenHashMap<>();
     private final Int2ObjectMap<Long> javaIdToUniqueId = new Int2ObjectOpenHashMap<>();
-    private final Map<LinkKey, EntityLink> pendingEntityLinks = new LinkedHashMap<>();
+    private final Map<Long, EntityLink> pendingEntityLinks = new LinkedHashMap<>();
     private final Set<Long> passengerUpdates = new LinkedHashSet<>();
     private final Object2IntMap<BlockPosition> itemFrames = new Object2IntOpenHashMap<>();
     private final Int2ObjectMap<ItemFrame> itemFramesByJavaId = new Int2ObjectOpenHashMap<>();
@@ -178,8 +178,7 @@ public class EntityTracker extends StoredObject {
         for (int part = 0; part <= javaPartCount(entity.javaType()); part++) {
             this.javaIdToUniqueId.remove(entity.javaId() + part);
         }
-        this.pendingEntityLinks.keySet().removeIf(key -> key.vehicleId() == entity.uniqueId()
-                || key.passengerId() == entity.uniqueId());
+        this.discardPendingLinks(entity.uniqueId());
         this.passengerUpdates.remove(entity.uniqueId());
         for (Entity trackedEntity : this.entities.values()) {
             if (trackedEntity != this.clientPlayerEntity && trackedEntity.mountEntityRuntimeId() == entity.runtimeId()) {
@@ -196,6 +195,11 @@ public class EntityTracker extends StoredObject {
         entity.remove();
     }
 
+    public void discardPendingLinks(final long uniqueId) {
+        this.pendingEntityLinks.values().removeIf(link -> link.fromEntityUniqueId() == uniqueId
+                || link.toEntityUniqueId() == uniqueId);
+    }
+
     public void applyEntityLink(final EntityLink link) {
         if (link.type() == null) {
             return;
@@ -203,9 +207,9 @@ public class EntityTracker extends StoredObject {
         if (link.type() != ActorLinkType.None && link.fromEntityUniqueId() == link.toEntityUniqueId()) {
             return;
         }
-        final LinkKey key = new LinkKey(link.fromEntityUniqueId(), link.toEntityUniqueId());
-        this.pendingEntityLinks.remove(key);
         if (link.type() == ActorLinkType.None) {
+            this.pendingEntityLinks.computeIfPresent(link.toEntityUniqueId(), (id, pending) ->
+                    pending.fromEntityUniqueId() == link.fromEntityUniqueId() ? null : pending);
             final Entity vehicle = this.getEntityByUid(link.fromEntityUniqueId());
             // The local rider picks its exit from the seat it still holds, before the link leaves the passenger list.
             final boolean localRider = vehicle != null && this.clientPlayerEntity != null
@@ -229,10 +233,12 @@ public class EntityTracker extends StoredObject {
             return;
         }
 
+        // A rider can have only one mount. A late spawn must not replay an older ride.
+        this.pendingEntityLinks.remove(link.toEntityUniqueId());
         final Entity vehicle = this.getEntityByUid(link.fromEntityUniqueId());
         final Entity passenger = this.getEntityByUid(link.toEntityUniqueId());
         if (vehicle == null || passenger == null) {
-            this.pendingEntityLinks.put(key, link);
+            this.pendingEntityLinks.put(link.toEntityUniqueId(), link);
             return;
         }
         this.applyResolvedEntityLink(vehicle, passenger);
@@ -635,9 +641,6 @@ public class EntityTracker extends StoredObject {
 
     public int getNextJavaEntityId() {
         return this.idCounter.getAndIncrement();
-    }
-
-    private record LinkKey(long vehicleId, long passengerId) {
     }
 
     public record ItemFrame(BlockPosition position, int facing) {

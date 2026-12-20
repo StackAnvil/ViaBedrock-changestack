@@ -469,6 +469,7 @@ public final class EntityPackets {
 
             final Entity entity = entityTracker.getEntityByUid(entityUniqueId);
             if (entity == null) {
+                entityTracker.discardPendingLinks(entityUniqueId);
                 wrapper.cancel();
                 return;
             }
