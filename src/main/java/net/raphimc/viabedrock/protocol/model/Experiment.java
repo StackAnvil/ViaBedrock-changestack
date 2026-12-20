@@ -17,5 +17,25 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 public record Experiment(String name, boolean enabled) {
+
+    // Protocol 2259 only sets bits for these names. Historical world flags do not enable network experiments.
+    private static final Set<String> NETWORK_TOGGLES = Set.of(
+            "upcoming_creator_features", "gametest", "experimental_creator_cameras", "villager_trades_rebalance",
+            "voxel_shapes", "offhand_parity", "nether_spawning_balance"
+    );
+
+    public static Set<String> enabledNames(final Experiment[] experiments) {
+        final Set<String> names = new LinkedHashSet<>();
+        for (Experiment experiment : experiments) {
+            if (experiment.enabled() && NETWORK_TOGGLES.contains(experiment.name())) {
+                names.add(experiment.name());
+            }
+        }
+        return names;
+    }
+
 }

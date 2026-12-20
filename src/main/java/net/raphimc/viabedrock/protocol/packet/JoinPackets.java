@@ -351,17 +351,14 @@ public final class JoinPackets {
                 }
 
                 final List<String> enabledFeatures = new ArrayList<>();
-                gameSession.setOffhandParity(false);
-                for (Experiment experiment : experiments) {
-                    if ("offhand_parity".equals(experiment.name())) {
-                        gameSession.setOffhandParity(experiment.enabled());
-                    }
-                    if (experiment.enabled()) {
-                        if (BedrockProtocol.MAPPINGS.getBedrockToJavaExperimentalFeatures().containsKey(experiment.name())) {
-                            enabledFeatures.add(BedrockProtocol.MAPPINGS.getBedrockToJavaExperimentalFeatures().get(experiment.name()));
-                        } else {
-                            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "This server uses an unsupported experimental feature: " + experiment.name());
-                        }
+                final Set<String> activeExperiments = Experiment.enabledNames(experiments);
+                gameSession.setOffhandParity(activeExperiments.contains("offhand_parity"));
+                for (String name : activeExperiments) {
+                    final String feature = BedrockProtocol.MAPPINGS.getBedrockToJavaExperimentalFeatures().get(name);
+                    if (feature != null) {
+                        enabledFeatures.add(feature);
+                    } else if (!"offhand_parity".equals(name)) {
+                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "This server uses an unsupported experimental feature: " + name);
                     }
                 }
 
