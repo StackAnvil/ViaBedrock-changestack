@@ -28,11 +28,19 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.function.Supplier;
 
 public class TagType extends Type<Tag> {
 
+    private final Supplier<TagLimiter> limiter;
+
     public TagType() {
+        this(TagLimiter::noop);
+    }
+
+    public TagType(final Supplier<TagLimiter> limiter) {
         super(Tag.class);
+        this.limiter = limiter;
     }
 
     @Override
@@ -44,7 +52,7 @@ public class TagType extends Type<Tag> {
 
         try {
             BedrockTypes.STRING.read(buffer);
-            return TagRegistry.read(id, new NetworkByteBufInputStream(buffer), TagLimiter.noop(), 0);
+            return TagRegistry.read(id, new NetworkByteBufInputStream(buffer), this.limiter.get(), 0);
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -83,6 +83,7 @@ public class BedrockProtocol
                     ClientboundBedrockPackets.RESOURCE_PACK_DATA_INFO,
                     ClientboundBedrockPackets.RESOURCE_PACK_CHUNK_DATA,
                     ClientboundBedrockPackets.RESOURCE_PACK_STACK,
+                    ClientboundBedrockPackets.JIGSAW_STRUCTURE_DATA,
                     ClientboundBedrockPackets.BIOME_DEFINITION_LIST,
                     ClientboundBedrockPackets.DIMENSION_DATA,
                     ClientboundBedrockPackets.AVAILABLE_COMMANDS,

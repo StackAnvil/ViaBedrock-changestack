@@ -1,0 +1,123 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package net.raphimc.viabedrock.protocol.packet;
+
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viaversion.api.Via;
+import com.viaversion.viaversion.api.ViaManager;
+import com.viaversion.viaversion.api.protocol.ProtocolManager;
+import com.viaversion.viaversion.api.protocol.packet.Direction;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.connection.UserConnectionImpl;
+import com.viaversion.viaversion.debug.DebugHandlerImpl;
+import com.viaversion.viaversion.exception.CancelException;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+
+import java.util.HexFormat;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+final class JigsawStructureDataTest {
+
+    private MockedStatic<Via> via;
+    private UserConnectionImpl user;
+    private BedrockProtocol protocol;
+
+    @BeforeEach
+    void configureConnection() {
+        this.via = mockStatic(Via.class);
+        final ViaManager manager = mock(ViaManager.class);
+        when(manager.getProtocolManager()).thenReturn(mock(ProtocolManager.class));
+        when(manager.debugHandler()).thenReturn(new DebugHandlerImpl());
+        this.via.when(Via::getManager).thenReturn(manager);
+        this.user = new UserConnectionImpl(null, true);
+        this.user.getProtocolInfo().setServerState(State.CONFIGURATION);
+        this.protocol = new BedrockProtocol();
+        JoinPackets.register(this.protocol);
+    }
+
+    @AfterEach
+    void closePlatform() {
+        this.via.close();
+    }
+
+    @Test
+    void emptyServerListsPrepareExactlyOneJoin() {
+        final ByteBuf buffer = Unpooled.wrappedBuffer(HexFormat.of().parseHex(
+                "0a0009076a6967736177730900090a70726f636573736f72730900090e7374727563747572655f736574730900090e74656d706c6174655f706f6f6c73090000"));
+        this.receive(buffer);
+        assertNotNull(this.user.remove(JoinPackets.PendingStructures.class));
+        assertNull(this.user.get(JoinPackets.PendingStructures.class));
+    }
+
+    @Test
+    void aMalformedReplacementInvalidatesThePreviousRulesUntilAnotherValidPacket() {
+        final CompoundTag rules = new CompoundTag();
+        rules.put("processors", new ListTag<>());
+        rules.put("jigsaws", new ListTag<>());
+        rules.put("structure_sets", new ListTag<>());
+        final ListTag<StringTag> pool = new ListTag<>();
+        pool.add(new StringTag("example:pool"));
+        final ListTag<ListTag<StringTag>> pools = new ListTag<>();
+        pools.add(pool);
+        rules.put("template_pools", pools);
+        this.send(rules);
+        assertEquals(pools, this.user.get(JoinPackets.PendingStructures.class).rules().get("template_pools"));
+
+        this.user.getProtocolInfo().setServerState(State.PLAY);
+        rules.put("template_pools", pool);
+        this.send(rules);
+        assertNull(this.user.get(JoinPackets.PendingStructures.class));
+        rules.remove("template_pools");
+        this.send(rules);
+        assertNull(this.user.get(JoinPackets.PendingStructures.class));
+        rules.put("template_pools", pools);
+        this.send(rules);
+        assertNotNull(this.user.get(JoinPackets.PendingStructures.class));
+    }
+
+    private void send(final CompoundTag rules) {
+        final ByteBuf buffer = Unpooled.buffer();
+        BedrockTypes.NETWORK_TAG.write(buffer, rules);
+        this.receive(buffer);
+    }
+
+    private void receive(final ByteBuf buffer) {
+        try {
+            final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.JIGSAW_STRUCTURE_DATA, buffer, this.user);
+            assertThrows(CancelException.class, () -> this.protocol.transform(Direction.CLIENTBOUND, State.PLAY, wrapper));
+            assertTrue(wrapper.isCancelled());
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
+    }
+
+}

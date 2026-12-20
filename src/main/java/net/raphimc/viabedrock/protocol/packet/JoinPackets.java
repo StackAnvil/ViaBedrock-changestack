@@ -18,10 +18,13 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.vdurmont.semver4j.Semver;
+import com.viaversion.nbt.limiter.TagLimiter;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntArrayTag;
+import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
+import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.GameProfile;
 import com.viaversion.viaversion.api.minecraft.RegistryEntry;
@@ -60,6 +63,7 @@ import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.types.primitive.TagType;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -71,6 +75,8 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 
 public final class JoinPackets {
+
+    private static final TagType STRUCTURE_TAG = new TagType(() -> TagLimiter.create(8 << 20, 64));
 
     @SuppressWarnings("checkstyle:UnusedPrivateField")
     private static final PacketHandler BIOME_DEFINITION_LIST_HANDLER = wrapper -> {
@@ -211,6 +217,7 @@ public final class JoinPackets {
                 }
             }
         );
+        protocol.registerClientbound(ClientboundBedrockPackets.JIGSAW_STRUCTURE_DATA, null, JoinPackets::handleStructureData);
         protocol.registerClientboundTransition(ClientboundBedrockPackets.START_GAME,
             State.CONFIGURATION, (PacketHandler) wrapper -> {
                 wrapper.cancel();
@@ -221,6 +228,14 @@ public final class JoinPackets {
                     wrapper.user().remove(ResourcePackLoadStateTracker.class);
                     resourcePackStorage = ResourcePackStorage.empty(ViaBedrock.getConfig().getPresentation());
                     wrapper.user().put(resourcePackStorage);
+                }
+
+                // The native client consumes one pending rule set per world. We negotiate server-side chunk generation.
+                if (wrapper.user().remove(PendingStructures.class) == null) {
+                    final PacketWrapper disconnect = PacketWrapper.create(ClientboundConfigurationPackets26_4.DISCONNECT, wrapper.user());
+                    PacketFactory.writeJavaDisconnect(disconnect, resourcePackStorage.getTexts().get("disconnectionScreen.missingStructureData"));
+                    disconnect.send(BedrockProtocol.class);
+                    return;
                 }
 
                 final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
@@ -757,7 +772,25 @@ public final class JoinPackets {
         return new DimensionDefinition(minimumY, heightRange, cloudHeight, renderClouds);
     }
 
+    private static void handleStructureData(final PacketWrapper wrapper) {
+        wrapper.cancel();
+        // A failed replacement must not leave the previous packet available to START_GAME.
+        wrapper.user().remove(PendingStructures.class);
+        if (!(wrapper.read(STRUCTURE_TAG) instanceof CompoundTag rules)) {
+            return;
+        }
+        for (final String name : List.of("processors", "template_pools", "jigsaws", "structure_sets")) {
+            if (!(rules.get(name) instanceof ListTag<?> entries) || !entries.isEmpty() && entries.getElementType() != ListTag.class) {
+                return;
+            }
+        }
+        wrapper.user().put(new PendingStructures(rules));
+    }
+
     private JoinPackets() {
+    }
+
+    record PendingStructures(CompoundTag rules) implements StorableObject {
     }
 
 }
