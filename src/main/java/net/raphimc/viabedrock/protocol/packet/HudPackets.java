@@ -73,6 +73,8 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 public final class HudPackets {
 
+    public static final String SCREEN_EFFECT_CHANNEL = "viabedrock:screen_effect";
+
     static void writeObjectivePresentation(final PacketWrapper wrapper, final String objectiveName,
                                            final ObjectiveAction action, final Tag displayName, final boolean hideNumbers) {
         wrapper.write(Types.STRING, objectiveName); // objective name
@@ -378,6 +380,15 @@ public final class HudPackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.ON_SCREEN_TEXTURE_ANIMATION, ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper -> {
+            final long effectId = wrapper.read(BedrockTypes.UNSIGNED_INT_LE);
+            if (!wrapper.user().get(ChannelStorage.class).hasChannel(SCREEN_EFFECT_CHANNEL)) {
+                wrapper.cancel();
+                return;
+            }
+            wrapper.write(Types.STRING, SCREEN_EFFECT_CHANNEL);
+            wrapper.write(Types.INT, (int) effectId);
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.TOAST_REQUEST, null, wrapper -> {
             wrapper.cancel();
             final String title = wrapper.read(BedrockTypes.STRING); // title

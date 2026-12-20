@@ -71,6 +71,35 @@ import static org.mockito.Mockito.*;
 final class NativeHudPacketTest {
 
     @Test
+    void screenAnimationPreservesAllEffectBitsOnlyForListeningClients() throws Exception {
+        final var protocol = new TestProtocol();
+        final var user = mock(UserConnection.class);
+        final var channels = new ChannelStorage();
+        doReturn(channels).when(user).get(ChannelStorage.class);
+        for (final boolean listening : new boolean[]{false, true}) {
+            if (listening) {
+                channels.addChannels(List.of(HudPackets.SCREEN_EFFECT_CHANNEL));
+            }
+            final var input = Unpooled.buffer().writeIntLE(0x81234567);
+            try {
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.ON_SCREEN_TEXTURE_ANIMATION, input, user);
+                final var mapping = protocol.mapping(packet);
+                mapping.applyType(packet);
+                mapping.handler().handle(packet);
+                assertFalse(input.isReadable());
+                assertEquals(!listening, packet.isCancelled());
+                if (listening) {
+                    assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
+                    assertEquals(HudPackets.SCREEN_EFFECT_CHANNEL, packet.get(Types.STRING, 0));
+                    assertEquals(0x81234567, packet.get(Types.INT, 0));
+                }
+            } finally {
+                input.release();
+            }
+        }
+    }
+
+    @Test
     void oversizedSidebarSnapshotsClearTheNativePresentationWithoutRejectingOrdinaryScores() {
         final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
         when(user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
