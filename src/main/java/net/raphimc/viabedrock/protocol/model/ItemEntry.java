@@ -20,10 +20,19 @@ package net.raphimc.viabedrock.protocol.model;
 import com.viaversion.nbt.tag.CompoundTag;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 
-public record ItemEntry(String identifier, int id, boolean componentBased, ItemVersion version, CompoundTag componentData) {
+public record ItemEntry(String identifier, int id, boolean componentBased, int versionId, CompoundTag componentData) {
 
     public ItemEntry {
         componentData = componentData == null ? null : componentData.copy();
+    }
+
+    public ItemEntry(final String identifier, final int id, final boolean componentBased, final ItemVersion version, final CompoundTag componentData) {
+        this(identifier, id, componentBased, version.getValue(), componentData);
+    }
+
+    /** Existing definition consumers use None for unrecognized versions. The wire value remains available through versionId(). */
+    public ItemVersion version() {
+        return ItemVersion.getByValue(this.versionId, ItemVersion.None);
     }
 
     @Override
