@@ -18,26 +18,45 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ConnectionFixtures;
+import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.NativeContainerActionSession;
 import net.raphimc.viabedrock.api.model.container.NativeContainerAutoPlacement;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
-import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceFlags;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
+import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
+import net.raphimc.viabedrock.protocol.packet.InteractionPackets;
+import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -46,11 +65,54 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class NativeContainerResponseTest {
+
+    @Test
+    void mismatchCorrectionsSurviveRejectedPickupAndSupplyTheNextStackId() throws Exception {
+        try (var via = mockStatic(ViaBedrock.class);
+             var fixture = new Fixture(false)) {
+            final var platform = mock(ViaBedrockPlatform.class);
+            when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+            via.when(ViaBedrock::getPlatform).thenReturn(platform);
+            final var source = new InventorySource(InventorySourceType.Container_Inventory, 6, InventorySourceFlags.No_Flag);
+            final var transaction = new BedrockInventoryTransaction(0, List.of(), List.of(
+                    new InventoryActionData(source, 9, item(2, 1008), item(3, 3001)),
+                    new InventoryActionData(source, 17, item(6, 1009), item(7, 3002))),
+                    ComplexInventoryTransaction_Type.InventoryMismatch, new InventoryTransactionData.MismatchTransactionData());
+            final var input = Unpooled.buffer();
+            try {
+                fixture.user.get(InventoryTransactionRewriter.class).getInventoryTransactionType().write(input, transaction);
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.INVENTORY_TRANSACTION, input, fixture.user);
+                new BedrockProtocol() {
+                    void translate() throws Exception {
+                        InteractionPackets.register(this);
+                        final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
+                        mapping.applyType(packet);
+                        mapping.handler().handle(packet);
+                    }
+                }.translate();
+                assertFalse(input.isReadable());
+                assertTrue(packet.isCancelled());
+            } finally {
+                input.release();
+            }
+            assertTrue(fixture.requests.hasPending());
+            fixture.requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Error, fixture.requestId, List.of()));
+            assertTrue(fixture.inventory.getHudContainer().getItem(0).isEmpty());
+            assertEquals(3, fixture.menu.getItem(9).amount());
+            assertEquals(7, fixture.menu.getItem(17).amount());
+            assertEquals(3002, fixture.menu.getItem(17).netId());
+            assertTrue(fixture.menu.handleClick(0, (short) 9, (byte) 0, ContainerInput.PICKUP));
+            assertEquals(List.of(new ItemStackRequestAction.TakeAction(3, fixture.menu.requestSlotInfo(9, 3001),
+                    fixture.inventory.getHudContainer().requestSlotInfo(0, 0))),
+                    fixture.requests.getRequest(fixture.requestId).requestInfo().actions());
+        }
+    }
 
     @Test
     void cursorOnlySuccessDoesNotConfirmThePredictedTransfer() {
@@ -363,6 +425,8 @@ final class NativeContainerResponseTest {
             stores.put(InventoryRequestTracker.class, this.requests);
             stores.put(GameSessionStorage.class, game);
             stores.put(ItemRewriter.class, items);
+            stores.put(InventoryTransactionRewriter.class, new InventoryTransactionRewriter(this.user));
+            when(items.newItemType()).thenReturn(new NetworkItemStackDescriptorType(0, true, NetworkItemStackFixtures.CONTEXT));
             stores.put(CraftingDataTracker.class, mock(CraftingDataTracker.class));
             ConnectionFixtures.bindStorage(this.user, stores);
             when(game.isInventoryServerAuthoritative()).thenReturn(true);

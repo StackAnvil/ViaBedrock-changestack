@@ -71,7 +71,10 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 
@@ -459,24 +462,34 @@ public final class InteractionPackets {
                 return;
             }
 
-            if (inventoryTransaction.actions() != null && !inventoryTransaction.actions().isEmpty()) {
-                for (InventoryActionData action : inventoryTransaction.actions()) {
-                    if (action.source().type() == InventorySourceType.Container_Inventory) {
-                        final Container container = inventoryTracker.getContainerClientbound((byte) action.source().containerId(), null, null);
-
-                        if (container != null) {
-                            container.setItem(action.slot(), action.toItem());
-                            PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
-                        } else {
-                            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received inventory action for unknown container ID: " + action.source().containerId());
-                        }
-                    }
+            // Apply the entire correction before an authoritative slot can release queued clicks.
+            final Map<Container, Set<Integer>> changed = new LinkedHashMap<>();
+            for (final InventoryActionData action : inventoryTransaction.actions()) {
+                if (action.source().type() != InventorySourceType.Container_Inventory) {
+                    continue;
+                }
+                final Container container = inventoryTracker.getContainerClientboundSlot(
+                        (byte) action.source().containerId(), action.slot(), null, null);
+                if (container == null) {
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received inventory action for unknown container ID: " + action.source().containerId());
+                    continue;
+                }
+                container.retainStackIdentity(action.slot(), action.toItem());
+                if (container.setServerItem(action.slot(), action.toItem())) {
+                    changed.computeIfAbsent(container, ignored -> new LinkedHashSet<>()).add(action.slot());
                 }
             }
+            final var requests = wrapper.user().get(InventoryRequestTracker.class);
+            changed.forEach((container, slots) -> {
+                for (final int slot : slots) {
+                    requests.handleAuthoritativeSlot(container, slot);
+                }
+                PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
+            });
 
             switch (inventoryTransaction.transactionType()) {
-                case NormalTransaction -> {
-                    break; // Nothing to do here for now
+                case NormalTransaction, InventoryMismatch -> {
+                    // Neither identifies a modern stack request. Its own response settles the prediction.
                 }
                 case ItemReleaseTransaction -> {
                     final var release = (InventoryTransactionData.ReleaseItemTransactionData) inventoryTransaction.transactionData();
