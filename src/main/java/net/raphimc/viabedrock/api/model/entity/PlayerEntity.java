@@ -176,8 +176,9 @@ public class PlayerEntity extends LivingEntity {
                 attributeCount.incrementAndGet();
                 yield true;
             }
-            case "minecraft:luck" -> {
-                javaAttributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.LUCK)); // attribute id
+            case "minecraft:luck", "minecraft:horse.jump_strength" -> {
+                final String javaAttribute = attribute.name().equals("minecraft:luck") ? Attributes.LUCK : Attributes.JUMP_STRENGTH;
+                javaAttributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(javaAttribute)); // attribute id
                 javaAttributes.write(Types.DOUBLE, (double) attribute.computeClampedValue()); // base value
                 javaAttributes.write(Types.VAR_INT, 0); // modifier count
                 attributeCount.incrementAndGet();

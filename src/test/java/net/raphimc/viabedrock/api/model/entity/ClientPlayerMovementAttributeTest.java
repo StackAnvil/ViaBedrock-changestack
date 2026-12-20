@@ -65,7 +65,7 @@ class ClientPlayerMovementAttributeTest {
         this.attributesField = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityAttributes");
         this.attributesField.setAccessible(true);
         this.previousAttributes = this.attributesField.get(BedrockProtocol.MAPPINGS);
-        this.attributesField.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of("minecraft:movement_speed", 0, "minecraft:step_height", 1)));
+        this.attributesField.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of("minecraft:movement_speed", 0, "minecraft:step_height", 1, "minecraft:jump_strength", 2)));
         final ProtocolManager protocols = proxy(ProtocolManager.class, (ignored, method, arguments) -> {
             if (method.getName().equals("createPacketWrapper")) {
                 return new PacketWrapperImpl(ClientboundPackets26_4.UPDATE_ATTRIBUTES, null, null) {
@@ -94,6 +94,27 @@ class ClientPlayerMovementAttributeTest {
             this.viaManager.close();
         }
         this.attributesField.set(BedrockProtocol.MAPPINGS, this.previousAttributes);
+    }
+
+    @Test
+    void localAndRemotePlayersReceiveTheClampedServerJumpStrengthOnce() {
+        final PlayerEntity remote = new PlayerEntity(this.player.user(), 2, 7, UUID.randomUUID(), new PlayerAbilities(2, (byte) 0, (byte) 0));
+        final EntityAttribute.Modifier modifier = new EntityAttribute.Modifier("custom", "custom", 0.1F,
+                AttributeModifierOperation.OPERATION_ADDITION, AttributeOperands.OPERAND_CURRENT, true);
+        final EntityAttribute jump = new EntityAttribute("minecraft:horse.jump_strength", 0.52F, 0F, 0.7F, 0.42F, 0F, 32F,
+                new EntityAttribute.Modifier[]{modifier});
+        for (final PlayerEntity player : List.of(this.player, remote)) {
+            player.updateAttributes(jump);
+            final PacketWrapper packet = this.lastPacket();
+            assertEquals(player.javaId(), packet.get(Types.VAR_INT, 0));
+            assertEquals(1, packet.get(Types.VAR_INT, 1));
+            assertEquals(2, packet.get(Types.VAR_INT, 2));
+            assertEquals(0, packet.get(Types.VAR_INT, 3));
+            assertEquals((double) 0.52F, packet.get(Types.DOUBLE, 0));
+            player.updateAttributes(jump.withValue(1F));
+            assertEquals((double) 0.7F, this.lastPacket().get(Types.DOUBLE, 0));
+            assertEquals(1F, player.attributes().get(jump.name()).currentValue());
+        }
     }
 
     @Test
