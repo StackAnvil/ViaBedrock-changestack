@@ -157,6 +157,39 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
+    void retiredBedrockIdCannotDismissTheReboundChest() throws Exception {
+        try (var f = new Fixture()) {
+            f.tag = CustomBlockTags.CHEST;
+            f.open(-1, "container.chest");
+            final Container menu = f.inventory.getCurrentContainer();
+            assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_OPEN, input -> openAtPosition(input, 9)));
+
+            assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_CLOSE, input ->
+                    input.writeByte(8).writeByte(ContainerType.CONTAINER.getValue()).writeBoolean(true)));
+            assertSame(menu, f.inventory.getContainerServerbound((byte) 8));
+            assertSame(menu, f.inventory.getContainerClientbound((byte) 9, null, null));
+            f.packets.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void delayedAcknowledgmentCannotReleaseAnotherChestPendingClose() throws Exception {
+        try (var f = new Fixture()) {
+            f.tag = CustomBlockTags.CHEST;
+            f.open(-1, "container.chest");
+            final Container menu = f.inventory.getCurrentContainer();
+            menu.beginClose();
+
+            assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_CLOSE, input ->
+                    input.writeByte(7).writeByte(ContainerType.NONE.getValue()).writeBoolean(false)));
+            assertSame(menu, f.inventory.getPendingCloseContainer());
+            assertTrue(f.translate(ClientboundBedrockPackets.CONTAINER_CLOSE, input ->
+                    input.writeByte(8).writeByte(ContainerType.NONE.getValue()).writeBoolean(false)));
+            assertNull(f.inventory.getPendingCloseContainer());
+        }
+    }
+
+    @Test
     void serverCloseAfterRebindDismissesTheOriginalJavaWindow() throws Exception {
         try (var f = new Fixture()) {
             f.tag = CustomBlockTags.CHEST;

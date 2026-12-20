@@ -531,12 +531,13 @@ class IncrementalInventoryDragTest {
             f.input(-999, 0);
             f.input(9, 1);
             f.input(10, 1);
+            final var responses = f.responses();
             InventoryPackets.handleContainerClose(f.user, f.menu);
             f.inventory.setCurrentContainerClosed(false);
             final var replacement = new ChestContainer(f.user, f.menu.containerId(), null, null, 27);
             f.inventory.setCurrentContainer(replacement);
             replacement.setItem(10, item(7, 300));
-            f.accept();
+            f.accept(responses);
             assertSame(replacement, f.inventory.getCurrentContainer());
             assertNull(f.inventory.getPendingCloseContainer());
             assertEquals(7, replacement.getItem(10).amount());
@@ -624,11 +625,12 @@ class IncrementalInventoryDragTest {
             f.input(-999, 0);
             f.input(9, 1);
             f.input(10, 1);
+            final var responses = f.responses();
             final var replacement = new ChestContainer(f.user, (byte) 6, null, null, 27);
             f.inventory.setCurrentContainerClosed(false);
             f.inventory.setCurrentContainer(replacement);
             replacement.setItem(10, item(7, 300));
-            f.accept();
+            f.accept(responses);
             assertEquals(7, replacement.getItem(10).amount());
             assertEquals(300, replacement.getItem(10).netId());
             assertEquals(1, f.sent.size());
@@ -760,7 +762,10 @@ class IncrementalInventoryDragTest {
         }
 
         private void accept() {
-            final var responses = this.responses();
+            this.accept(this.responses());
+        }
+
+        private void accept(final List<ItemStackResponseInfo> responses) {
             // The response owner must reconcile a transfer batch in request order.
             for (final var response : responses.reversed()) {
                 this.requests.handleResponse(response);

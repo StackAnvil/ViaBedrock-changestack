@@ -218,6 +218,36 @@ final class NativeContainerResponseTest {
     }
 
     @Test
+    void rejectedPickupRestoresTheReboundChestWithoutUndoingNewerSlots() {
+        try (var fixture = new Fixture(false)) {
+            fixture.menu.rebindBedrockId((byte) 7);
+            fixture.requests.setPredictingClick(true);
+            fixture.menu.setServerItem(17, item(7, 3001));
+            fixture.requests.restoreRejectedRequest(fixture.requests.getRequest(fixture.requestId));
+            fixture.requests.setPredictingClick(false);
+
+            assertTrue(fixture.inventory.getHudContainer().getItem(0).isEmpty());
+            assertEquals(item(4, 1008), fixture.menu.getItem(9));
+            assertEquals(item(7, 3001), fixture.menu.getItem(17));
+        }
+    }
+
+    @Test
+    void acknowledgedPickupKeepsThePredictedItemIdentityAfterChestRebind() {
+        try (var fixture = new Fixture(false)) {
+            fixture.menu.rebindBedrockId((byte) 7);
+            fixture.requests.setPredictingClick(true);
+            fixture.menu.setServerItem(9, BedrockItem.empty());
+            fixture.requests.setPredictingClick(false);
+            fixture.respond(List.of(ack(ContainerEnumName.LevelEntityContainer, 9, 2, 3001),
+                    ack(ContainerEnumName.CursorContainer, 0, 2, 3002)));
+
+            assertEquals(item(2, 3001), fixture.menu.getItem(9));
+            assertEquals(item(2, 3002), fixture.inventory.getHudContainer().getItem(0));
+        }
+    }
+
+    @Test
     void staleMenuResponsesCannotReplaceReusedMenusEvenWhenTheSameObjectReopens() {
         for (final boolean authored : new boolean[] {false, true}) {
             for (final boolean rejected : new boolean[] {false, true}) {

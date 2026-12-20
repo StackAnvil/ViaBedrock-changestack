@@ -226,6 +226,7 @@ class ModalFormTransitionTest {
                 acknowledgement.write(Types.BYTE, (byte) ContainerType.NONE.getValue());
                 acknowledgement.write(Types.BOOLEAN, false);
                 acknowledgement.resetReader();
+                acknowledgement.write(Types.VAR_INT, 6);
                 InventoryPackets.handleContainerClose(acknowledgement);
                 assertTrue(acknowledgement.isCancelled());
                 assertFalse(inventory.isContainerOpen());

@@ -843,14 +843,7 @@ public class InventoryRequestTracker extends StoredObject {
             hud.setItem(0, request.prevCursorContainer().getItem(0).copy());
         }
         changed.add(tracker.getInventoryContainer());
-        for (final Container snapshot : request.prevContainers()) {
-            final Container container = InventoryRequestStorage.resolveSnapshotContainer(tracker, snapshot);
-            if (container != null && request.acceptsResponse(tracker, container)
-                    && (container != hud || request.hasCurrentMenu(tracker))
-                    && container.restoreItems(snapshot)) {
-                changed.add(container);
-            }
-        }
+        request.restoreContainers(tracker, changed);
         return changed;
     }
 

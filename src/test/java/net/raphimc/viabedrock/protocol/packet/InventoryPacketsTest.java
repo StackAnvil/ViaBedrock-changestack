@@ -135,6 +135,8 @@ class InventoryPacketsTest {
         final CloseFixture fixture = new CloseFixture();
         final Container workbench = mock(Container.class);
         when(workbench.type()).thenReturn(ContainerType.WORKBENCH);
+        when(workbench.containerId()).thenReturn((byte) 2);
+        when(workbench.javaContainerId()).thenReturn((byte) 2);
         fixture.inventory.setCurrentContainer(workbench);
         fixture.inventory.markPendingClose(workbench);
         final PacketWrapper response = fixture.closePacket(ContainerType.NONE, false);
@@ -153,6 +155,8 @@ class InventoryPacketsTest {
         final CloseFixture fixture = new CloseFixture();
         final Container workbench = mock(Container.class);
         when(workbench.type()).thenReturn(ContainerType.WORKBENCH);
+        when(workbench.containerId()).thenReturn((byte) 2);
+        when(workbench.javaContainerId()).thenReturn((byte) 2);
         fixture.inventory.setCurrentContainer(workbench);
         final PacketWrapper response = fixture.closePacket(ContainerType.WORKBENCH, true);
         response.set(Types.VAR_INT, 0, 2);

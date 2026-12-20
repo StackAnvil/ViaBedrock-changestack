@@ -96,6 +96,18 @@ public final class InventoryRequestStorage {
                 List.copyOf(containers), tracker.getCurrentContainer(), tracker.latestContainerGeneration());
     }
 
+    void restoreContainers(final InventoryTracker tracker, final Set<Container> changed) {
+        // The menu can acquire a different Bedrock ID while its request is in flight.
+        for (final ContainerPrediction snapshot : this.prediction.containers()) {
+            final Container owner = snapshot.owner();
+            if (resolveSnapshotContainer(tracker, owner) == owner && this.acceptsResponse(tracker, owner)
+                    && (owner != tracker.getHudContainer() || this.hasCurrentMenu(tracker))
+                    && owner.restoreItems(snapshot.before())) {
+                changed.add(owner);
+            }
+        }
+    }
+
     /** Replay only this request's delta after restoring the batch's initial snapshot. */
     Set<Container> applyPrediction(final InventoryTracker tracker) {
         final Set<Container> changed = new HashSet<>();
@@ -161,10 +173,8 @@ public final class InventoryRequestStorage {
             return this.prediction.cursor().after().getItem(slot);
         }
         for (final ContainerPrediction snapshot : this.prediction.containers()) {
-            final Container container = snapshot.after();
-            if (container.containerId() == target.containerId()
-                    && container.getFullContainerName(slot).equals(target.getFullContainerName(slot))) {
-                return container.getItem(slot);
+            if (snapshot.owner() == target) {
+                return snapshot.after().getItem(slot);
             }
         }
         return null;

@@ -227,8 +227,9 @@ public final class InventoryPackets {
         final boolean serverInitiated =
                 wrapper.read(Types.BOOLEAN); // server initiated
 
+        final byte containerId = (byte) (int) wrapper.get(Types.VAR_INT, 0);
         final CommandBlockSession command = wrapper.user().get(CommandBlockSession.class);
-        if (command != null && command.matches((byte) (int) wrapper.get(Types.VAR_INT, 0))) {
+        if (command != null && command.matches(containerId)) {
             WorldPackets.sendNativeCommandScreen(wrapper.user(), new CommandBlockOpen(false, command.containerId(), null));
             wrapper.user().remove(CommandBlockSession.class);
             wrapper.cancel();
@@ -241,7 +242,8 @@ public final class InventoryPackets {
                 serverInitiated
                         ? inventoryTracker.getCurrentContainer()
                         : inventoryTracker.getPendingCloseContainer();
-        if (container == null) {
+        // A reopened menu may keep its Java window while Bedrock assigns a new ID.
+        if (container == null || container.containerId() != containerId) {
             wrapper.cancel();
             return;
         }
