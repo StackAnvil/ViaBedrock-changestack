@@ -721,7 +721,7 @@ public abstract class Container {
         final var requests = this.user.get(InventoryRequestTracker.class);
         if (!this.incrementalDragEnabled() || this.nativeDrag != null || this.quickCraftState != null
                 || requests.hasPending() || requests.isPredictingClick() || requests.isRecovering()
-                || requests.isWaitingForInventoryOpen() || requests.isWaitingForDragClose()
+                || requests.isWaitingForInventoryOpen() || requests.isWaitingForClose()
                 || inventory.getContainerServerbound(this.javaContainerId()) != this
                 || !inventory.getHudContainer().getItem(0).isEmpty()) {
             return false;

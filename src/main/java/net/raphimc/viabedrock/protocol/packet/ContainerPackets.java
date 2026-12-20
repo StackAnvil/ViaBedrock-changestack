@@ -308,7 +308,7 @@ final class ContainerPackets {
         }
         final Container container =
                 inventoryTracker.getContainerServerbound((byte) containerId);
-        if (wrapper.user().get(InventoryRequestTracker.class).isWaitingForDragClose()) {
+        if (wrapper.user().get(InventoryRequestTracker.class).isWaitingForClose()) {
             return;
         }
         final InventoryRequestTracker requestTracker =

@@ -84,7 +84,7 @@ import java.util.logging.Level;
 public final class InventoryPackets {
 
     public static void handleContainerClose(final UserConnection user, final Container container) {
-        if (!user.get(InventoryRequestTracker.class).deferDragClose(container, () -> closeContainer(user, container))) {
+        if (!user.get(InventoryRequestTracker.class).deferClose(container, () -> closeContainer(user, container))) {
             closeContainer(user, container);
         }
     }

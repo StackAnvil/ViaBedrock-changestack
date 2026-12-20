@@ -66,14 +66,14 @@ class PlayerInventoryScreenTrackerTest {
                 }
             }));
             f.request(1, false);
-            assertTrue(f.requests.isWaitingForDragClose());
+            assertTrue(f.requests.isWaitingForClose());
             f.request(2, true);
             assertEquals(List.of(2L), f.closedScreens());
             assertEquals(1, f.opens());
             assertTrue(visited.isEmpty());
             f.requests.drainQueuedInteractions();
             assertEquals(List.of(1), visited);
-            assertFalse(f.requests.isWaitingForDragClose());
+            assertFalse(f.requests.isWaitingForClose());
             assertSame(owner, f.inventory.getPendingCloseContainer());
             f.inventory.setCurrentContainerClosed(false);
             assertEquals(1, f.opens());

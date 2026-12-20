@@ -417,6 +417,44 @@ class IncrementalInventoryDragTest {
     }
 
     @Test
+    void closingDuringPickupReturnsTheConfirmedCursorStack() {
+        try (var f = new Fixture()) {
+            f.source(12, 9);
+            assertTrue(f.menu.handleClick(0, (short) 12, (byte) 0, ContainerInput.PICKUP));
+            InventoryPackets.handleContainerClose(f.user, f.menu);
+            assertNull(f.inventory.getPendingCloseContainer());
+            f.requests.setPredictingClick(true);
+            assertEquals(1, f.sent.size());
+
+            f.accept();
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, f.batch.getFirst().actions().getFirst());
+            assertEquals(100, place.source().stackNetworkId());
+            assertEquals(9, f.inventory.getInventoryContainer().getItem(0).amount());
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+            assertSame(f.menu, f.inventory.getPendingCloseContainer());
+            f.packets.verify(() -> PacketFactory.sendBedrockContainerClose(f.user, f.menu.containerId(), ContainerType.NONE));
+        }
+    }
+
+    @Test
+    void closingDuringRejectedPlacementReturnsTheRestoredCursorStack() {
+        try (var f = new Fixture()) {
+            assertTrue(f.menu.handleClick(0, (short) 12, (byte) 0, ContainerInput.PICKUP));
+            InventoryPackets.handleContainerClose(f.user, f.menu);
+            assertNull(f.inventory.getPendingCloseContainer());
+            f.requests.setPredictingClick(true);
+            f.requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Error, f.batch.getFirst().requestId(), List.of()));
+
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, f.batch.getFirst().actions().getFirst());
+            assertEquals(11, place.source().stackNetworkId());
+            assertTrue(f.menu.getItem(12).isEmpty());
+            assertEquals(9, f.inventory.getInventoryContainer().getItem(0).amount());
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+            assertSame(f.menu, f.inventory.getPendingCloseContainer());
+        }
+    }
+
+    @Test
     void closeWaitsForEarlierDragVisitsAndRejectsNewInput() {
         try (var f = new Fixture()) {
             f.input(-999, 0);
@@ -426,7 +464,7 @@ class IncrementalInventoryDragTest {
             f.input(-999, 2);
             InventoryPackets.handleContainerClose(f.user, f.menu);
             InventoryPackets.handleContainerClose(f.user, f.menu);
-            assertTrue(f.requests.isWaitingForDragClose());
+            assertTrue(f.requests.isWaitingForClose());
             assertNull(f.inventory.getPendingCloseContainer());
             assertFalse(f.requests.queueClick(f.menu, 0, (short) 12, (byte) 1, ContainerInput.QUICK_CRAFT));
             f.accept();
@@ -438,7 +476,7 @@ class IncrementalInventoryDragTest {
             f.accept();
             f.counts(3, 3, 3, 0);
             assertSame(f.menu, f.inventory.getPendingCloseContainer());
-            assertFalse(f.requests.isWaitingForDragClose());
+            assertFalse(f.requests.isWaitingForClose());
             f.packets.verify(() -> PacketFactory.sendBedrockContainerClose(f.user, f.menu.containerId(), ContainerType.NONE), times(1));
         }
     }
@@ -455,7 +493,7 @@ class IncrementalInventoryDragTest {
             f.input(11, 1);
             f.input(-999, 2);
             InventoryPackets.handleContainerClose(f.user, f.menu);
-            assertTrue(f.requests.isWaitingForDragClose());
+            assertTrue(f.requests.isWaitingForClose());
             for (int index = 0; index < 4; index++) {
                 f.accept();
             }
@@ -482,7 +520,7 @@ class IncrementalInventoryDragTest {
             f.counts(9, 0, 0, 0);
             assertSame(f.menu, f.inventory.getPendingCloseContainer());
             assertFalse(f.requests.hasPending());
-            assertFalse(f.requests.isWaitingForDragClose());
+            assertFalse(f.requests.isWaitingForClose());
             assertEquals(2, f.sent.size());
         }
     }
@@ -503,7 +541,7 @@ class IncrementalInventoryDragTest {
             assertNull(f.inventory.getPendingCloseContainer());
             assertEquals(7, replacement.getItem(10).amount());
             assertEquals(300, replacement.getItem(10).netId());
-            assertFalse(f.requests.isWaitingForDragClose());
+            assertFalse(f.requests.isWaitingForClose());
             f.packets.verify(() -> PacketFactory.sendBedrockContainerClose(eq(f.user), anyByte(), any()), never());
         }
     }

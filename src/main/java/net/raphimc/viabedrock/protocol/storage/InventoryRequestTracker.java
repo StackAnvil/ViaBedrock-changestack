@@ -83,7 +83,7 @@ public class InventoryRequestTracker extends StoredObject {
     private CraftedItemSynchronization craftedItemSynchronization;
     private TransferBatch transferBatch;
     private Set<Container> batchChanges;
-    private DeferredDragClose deferredDragClose;
+    private DeferredClose deferredClose;
     private MineBlockRequest mineBlockRequest;
     private PendingLegacyOffhand pendingLegacyOffhand;
     private PendingLegacyCursorPlacement pendingLegacyCursorPlacement;
@@ -341,7 +341,7 @@ public class InventoryRequestTracker extends StoredObject {
                               final byte button, final ContainerInput action) {
         final var click = new QueuedClick(this.user(), container, revision, slot, button, action);
         if (action == ContainerInput.QUICK_CRAFT && (button == 1 || button == 5)
-                && !this.recovery.isActive() && !this.isWaitingForDragClose()
+                && !this.recovery.isActive() && !this.isWaitingForClose()
                 && container.supportsIncrementalDrag() && container.getItemInJavaSlot(slot) != null) {
             final long generation = this.user().get(InventoryTracker.class).currentContainerGeneration();
             if (this.queuedInteractions.peekLast() instanceof QueuedDragVisits visits
@@ -386,7 +386,7 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     void closeTemporaryInventoryIfIdle() {
-        if (!this.closeTemporaryInventory || this.hasPending() || this.isWaitingForDragClose()
+        if (!this.closeTemporaryInventory || this.hasPending() || this.isWaitingForClose()
                 || this.isWaitingForInventoryOpen() || !this.queuedInteractions.isEmpty()) {
             return;
         }
@@ -432,43 +432,51 @@ public class InventoryRequestTracker extends StoredObject {
         });
     }
 
-    /** Preserve only input received before this close, on the same native drag opening. */
-    public boolean deferDragClose(final Container container, final Runnable close) {
+    /** Wait for the cursor to settle before returning it, and keep earlier drag visits on their original menu. */
+    public boolean deferClose(final Container container, final Runnable close) {
         final var inventory = this.user().get(InventoryTracker.class);
-        if (this.deferredDragClose != null) {
-            return this.deferredDragClose.container() == container
-                    && this.deferredDragClose.generation() == inventory.currentContainerGeneration();
-        }
-        final boolean queuedStart = container != null && container.supportsIncrementalDrag()
-                && this.queuedInteractions.stream().anyMatch(interaction -> interaction instanceof QueuedClick click
-                    && click.container() == container && click.action() == ContainerInput.QUICK_CRAFT
-                    && (click.button() == 0 || click.button() == 4));
-        if (container == null || !container.hasIncrementalDrag() && !queuedStart
-                || inventory.getCurrentContainer() != container
-                || !this.hasPending() && this.queuedInteractions.isEmpty()) {
+        if (container == null || inventory.getCurrentContainer() != container) {
             return false;
         }
-        this.deferredDragClose = new DeferredDragClose(container, inventory.currentContainerGeneration(), close);
+        if (this.deferredClose != null && this.deferredClose.container() == container
+                && this.deferredClose.generation() == inventory.currentContainerGeneration()) {
+            return true;
+        }
+        final boolean pending = this.hasPending() || this.isWaitingForLegacyOffhand();
+        if (!pending && this.queuedInteractions.isEmpty()) {
+            return false;
+        }
+        // Input menus already serialize their own returns. Preserve their drag visits before beginClose clears clicks.
+        if (!pending || container instanceof InputContainer) {
+            final boolean queuedStart = container.supportsIncrementalDrag()
+                    && this.queuedInteractions.stream().anyMatch(interaction -> interaction instanceof QueuedClick click
+                        && click.container() == container && click.action() == ContainerInput.QUICK_CRAFT
+                        && (click.button() == 0 || click.button() == 4));
+            if (!container.hasIncrementalDrag() && !queuedStart) {
+                return false;
+            }
+        }
+        this.deferredClose = new DeferredClose(container, inventory.currentContainerGeneration(), close);
         return true;
     }
 
-    public boolean isWaitingForDragClose() {
-        return this.deferredDragClose != null;
+    public boolean isWaitingForClose() {
+        return this.deferredClose != null;
     }
 
-    private void finishDragClose() {
-        final var close = this.deferredDragClose;
+    private void finishDeferredClose() {
+        final var close = this.deferredClose;
         if (close == null) {
             return;
         }
         final var inventory = this.user().get(InventoryTracker.class);
         if (inventory.getCurrentContainer() != close.container()
                 || inventory.currentContainerGeneration() != close.generation()) {
-            this.deferredDragClose = null;
+            this.deferredClose = null;
             return;
         }
-        if (!this.hasPending() && this.queuedInteractions.isEmpty() && !this.recovery.isActive()) {
-            this.deferredDragClose = null;
+        if (!this.hasPending() && !this.isWaitingForLegacyOffhand() && this.queuedInteractions.isEmpty() && !this.recovery.isActive()) {
+            this.deferredClose = null;
             close.close().run();
         }
     }
@@ -490,7 +498,7 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     boolean queueInteraction(final QueuedInteraction interaction) {
-        if (this.deferredDragClose != null && interaction.isScreenInteraction()) {
+        if (this.deferredClose != null && interaction.isScreenInteraction()) {
             return false;
         }
         if (this.recovery.isActive() || this.queuedInteractions.size() >= MAX_QUEUED_INTERACTIONS) {
@@ -539,7 +547,7 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public void tick() {
-        this.finishDragClose();
+        this.finishDeferredClose();
         if ((this.pendingLegacyOffhand != null
                 && System.nanoTime() - this.pendingLegacyOffhand.sentAtNanos()
                 >= RESPONSE_TIMEOUT_NANOS)
@@ -732,11 +740,8 @@ public class InventoryRequestTracker extends StoredObject {
             return;
         }
         tracker.getInventoryContainer().updateCraftingOutput();
-        if (response.result() == ItemStackNetResult.Success) {
-            this.drainQueuedInteractions();
-        }
-
-        this.finishDragClose();
+        // Rejection drops speculative clicks, but the menu can queue a close after rollback.
+        this.drainQueuedInteractions();
         for (Container container : changed) {
             PacketFactory.sendJavaContainerSetContent(this.user(), container);
         }
@@ -770,10 +775,7 @@ public class InventoryRequestTracker extends StoredObject {
             this.batchChanges = null;
         }
         inventory.getInventoryContainer().updateCraftingOutput();
-        if (batch.responses().values().stream().allMatch(response -> response.response().result() == ItemStackNetResult.Success)) {
-            this.drainQueuedInteractions();
-        }
-        this.finishDragClose();
+        this.drainQueuedInteractions();
         for (final var container : changed) {
             PacketFactory.sendJavaContainerSetContent(this.user(), container);
         }
@@ -994,7 +996,7 @@ public class InventoryRequestTracker extends StoredObject {
             final QueuedInteraction interaction = this.queuedInteractions.removeFirst();
             if (!interaction.isValid(tracker) || !interaction.apply()) {
                 this.clearQueuedInteractions();
-                this.finishDragClose();
+                this.finishDeferredClose();
                 final Container current = tracker.getCurrentContainer();
                 PacketFactory.sendJavaContainerSetContent(this.user(),
                         current != null ? current : tracker.getInventoryContainer());
@@ -1004,10 +1006,10 @@ public class InventoryRequestTracker extends StoredObject {
                 this.queuedInteractions.addFirst(visits);
             }
         }
-        this.finishDragClose();
+        this.finishDeferredClose();
     }
 
-    private record DeferredDragClose(Container container, long generation, Runnable close) { }
+    private record DeferredClose(Container container, long generation, Runnable close) { }
 
     private record MineBlockRequest(int requestId, int hotbarSlot, int stackNetworkId,
                                     long sentAtNanos) { }

@@ -135,7 +135,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
                 }
                 return;
             }
-            if (this.requests().isWaitingForDragClose()) {
+            if (this.requests().isWaitingForClose()) {
                 this.latestOpening = request.opening();
                 this.sendClose(this.latestOpening);
                 return;
@@ -165,7 +165,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
             final var owner = this.acknowledgedContainer(request.opening());
             this.requested = false;
             this.closePresentation();
-            if (!this.requests().deferDragClose(owner, this::service)) {
+            if (!this.requests().deferClose(owner, this::service)) {
                 this.requests().clearQueuedScreenInteractions();
             }
         }
@@ -277,7 +277,7 @@ public final class PlayerInventoryScreenTracker extends StoredObject {
     }
 
     private void service() {
-        if (this.requests().isWaitingForDragClose()) {
+        if (this.requests().isWaitingForClose()) {
             return;
         }
         final var inventory = this.inventory();

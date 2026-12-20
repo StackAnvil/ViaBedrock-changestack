@@ -120,13 +120,13 @@ final class ActorOwnedContainerCloseTest {
                     new ContainerOpenContext((byte) 0, new BlockPosition(0, 64, 0), 17));
 
             fixture.remove(17);
-            assertTrue(requests.isWaitingForDragClose());
+            assertTrue(requests.isWaitingForClose());
             assertSame(menu, fixture.inventory.getCurrentContainer());
             assertEquals(1, fixture.sent.size());
 
             doReturn(false).when(requests).hasPending();
             requests.drainQueuedInteractions();
-            assertFalse(requests.isWaitingForDragClose());
+            assertFalse(requests.isWaitingForClose());
             assertNull(fixture.inventory.getCurrentContainer());
             assertSame(menu, fixture.inventory.getPendingCloseContainer());
             assertEquals(2, fixture.sent.size());

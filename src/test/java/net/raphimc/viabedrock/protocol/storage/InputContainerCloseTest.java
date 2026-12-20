@@ -33,17 +33,20 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.TradeOffer;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
@@ -87,17 +90,71 @@ class InputContainerCloseTest {
             // A native drag starts while a request is in flight, then the Java screen closes.
             assertTrue(requests.queueClick(merchant, 0, (short) 3, (byte) 0, ContainerInput.QUICK_CRAFT));
             InventoryPackets.handleContainerClose(user, merchant);
-            assertTrue(requests.isWaitingForDragClose());
+            assertTrue(requests.isWaitingForClose());
 
             // The trader walks away before the drag settles.
             merchant.beginClose();
             requests.removeRequest(pending);
             requests.drainQueuedInteractions();
 
-            assertFalse(requests.isWaitingForDragClose());
+            assertFalse(requests.isWaitingForClose());
             assertSame(merchant, inventory.getPendingCloseContainer());
             assertNull(inventory.getCurrentContainer());
             packets.verify(() -> PacketFactory.sendBedrockContainerClose(user, (byte) 2, ContainerType.NONE), times(1));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectedTransferReturnsRestoredGridStackBeforeClosing(final boolean batch) {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = mock(UserConnection.class);
+        ConnectionFixtures.mockMissingStorage(user, storage);
+        try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class);
+             MockedStatic<ViaBedrock> platform = mockStatic(ViaBedrock.class)) {
+            final ViaBedrockPlatform api = mock(ViaBedrockPlatform.class);
+            when(api.getLogger()).thenReturn(Logger.getAnonymousLogger());
+            platform.when(ViaBedrock::getPlatform).thenReturn(api);
+            final InventoryTracker inventory = new InventoryTracker(user);
+            final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+            storage.put(InventoryTracker.class, inventory);
+            storage.put(InventoryRequestTracker.class, requests);
+            requests.setPredictingClick(true);
+            when(user.get(ItemRewriter.class).maxStackSize(any())).thenReturn(64);
+            final CraftingTableContainer table = new CraftingTableContainer(user, (byte) 5, null, null);
+            inventory.setCurrentContainer(table);
+            final BedrockItem log = new BedrockItem(17, (short) 0, (byte) 1);
+            log.setNetId(7);
+            table.setItem(32, log);
+            final var player = inventory.getInventoryContainer();
+            final int id = requests.nextRequestId();
+            final var action = new ItemStackRequestAction.PlaceAction(1, table.requestSlotInfo(32, 7), player.requestSlotInfo(9, 0));
+            final var transfer = new InventoryRequestStorage(new ItemStackRequestInfo(id, List.of(action), List.of(),
+                    TextProcessingEventOrigin.unknown), 0, inventory.getHudContainer().copy(), List.of(table.copy(), player.copy()));
+            table.setItem(32, BedrockItem.empty());
+            player.setItem(9, log);
+            transfer.capturePrediction(inventory);
+            if (batch) {
+                requests.addTransferBatch(List.of(transfer));
+            } else {
+                requests.addRequest(transfer);
+            }
+
+            table.beginClose();
+            requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Error, id, List.of()));
+            final var sent = ArgumentCaptor.forClass(ItemStackRequestInfo[].class);
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), sent.capture()));
+            final var returned = sent.getValue()[0];
+            final var place = (ItemStackRequestAction.PlaceAction) returned.actions().getFirst();
+            assertEquals(7, place.source().stackNetworkId());
+            assertTrue(player.getItem(9).isEmpty());
+            assertEquals(log, player.getItem(0));
+            assertTrue(table.getItem(32).isEmpty());
+            packets.verify(() -> PacketFactory.sendBedrockContainerClose(any(), anyByte(), any()), never());
+
+            requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, returned.requestId(), List.of()));
+            packets.verify(() -> PacketFactory.sendBedrockContainerClose(user, (byte) 5, ContainerType.NONE));
+            assertSame(table, inventory.getPendingCloseContainer());
         }
     }
 
