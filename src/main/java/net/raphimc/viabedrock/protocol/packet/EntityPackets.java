@@ -176,6 +176,10 @@ public final class EntityPackets {
 
             final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
+            if (entityTracker.conflictsWithClientPlayer(entityUniqueId, entityRuntimeId)) {
+                wrapper.cancel();
+                return;
+            }
             final String type = Key.namespaced(wrapper.read(BedrockTypes.STRING)); // type
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
             final Position3f motion = wrapper.read(BedrockTypes.POSITION_3F); // motion
@@ -261,6 +265,10 @@ public final class EntityPackets {
 
             final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
+            if (entityTracker.conflictsWithClientPlayer(entityUniqueId, entityRuntimeId)) {
+                wrapper.cancel();
+                return;
+            }
             final BedrockItem item = wrapper.read(itemRewriter.newItemType()); // item
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
             final Position3f motion = wrapper.read(BedrockTypes.POSITION_3F); // motion
@@ -474,6 +482,10 @@ public final class EntityPackets {
                 return;
             }
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
+            if (entity == clientPlayer) {
+                wrapper.cancel();
+                return;
+            }
             final boolean dismountingPlayer = clientPlayer != null && clientPlayer.mountEntityRuntimeId() == entity.runtimeId();
             if (entity instanceof LivingEntity livingEntity) {
                 // The server can remove a dying actor before this client's animation ends; keep its cloud.
@@ -494,6 +506,10 @@ public final class EntityPackets {
 
             final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
+            if (entityTracker.conflictsWithClientPlayer(entityUniqueId, entityRuntimeId)) {
+                wrapper.cancel();
+                return;
+            }
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
             final Direction direction = Direction.getFromHorizontalId(wrapper.read(BedrockTypes.VAR_INT), Direction.NORTH); // direction
             final String motive = wrapper.read(BedrockTypes.STRING); // motive

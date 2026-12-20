@@ -123,13 +123,16 @@ public class EntityTracker extends StoredObject {
             this.clientPlayerEntity = playerEntity;
         }
 
-        final Entity prevEntity = this.entities.get(entity.uniqueId());
-        if (prevEntity != null) {
+        final Entity previous = this.entities.get(entity.uniqueId());
+        if (previous != null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate entity unique ID: " + entity.uniqueId());
-            this.removeEntity(prevEntity);
-            final PacketWrapper removeEntities = PacketWrapper.create(ClientboundPackets26_4.REMOVE_ENTITIES, this.user());
-            removeEntities.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{prevEntity.javaId()}); // entity ids
-            removeEntities.send(BedrockProtocol.class);
+            this.retireReplacedEntity(previous);
+        }
+        // Look up the runtime ID after removal, since both IDs may refer to the same actor.
+        final Entity runtimeOwner = this.getEntityByRid(entity.runtimeId());
+        if (runtimeOwner != null) {
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate entity runtime ID: " + entity.runtimeId());
+            this.retireReplacedEntity(runtimeOwner);
         }
         this.entities.put(entity.uniqueId(), entity);
         if (this.javaIdToUniqueId.put(entity.javaId(), (Long) entity.uniqueId()) != null) {
@@ -143,9 +146,7 @@ public class EntityTracker extends StoredObject {
                 this.javaIdToUniqueId.put(entity.javaId() + part, (Long) entity.uniqueId());
             }
         }
-        if (this.runtimeIdToUniqueId.putIfAbsent(entity.runtimeId(), (Long) entity.uniqueId()) != null) {
-            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate entity runtime ID: " + entity.runtimeId());
-        }
+        this.runtimeIdToUniqueId.put(entity.runtimeId(), (Long) entity.uniqueId());
 
         if (updateTeam && entity instanceof PlayerEntity player) {
             player.createTeam();
@@ -157,6 +158,18 @@ public class EntityTracker extends StoredObject {
         }
 
         return entity;
+    }
+
+    public boolean conflictsWithClientPlayer(final long uniqueId, final long runtimeId) {
+        return this.clientPlayerEntity != null && (this.clientPlayerEntity.uniqueId() == uniqueId
+                || this.clientPlayerEntity.runtimeId() == runtimeId);
+    }
+
+    private void retireReplacedEntity(final Entity entity) {
+        this.removeEntity(entity);
+        final PacketWrapper removeEntities = PacketWrapper.create(ClientboundPackets26_4.REMOVE_ENTITIES, this.user());
+        removeEntities.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{entity.javaId()}); // entity ids
+        removeEntities.send(BedrockProtocol.class);
     }
 
     public void removeEntity(final Entity entity) {

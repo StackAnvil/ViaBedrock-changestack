@@ -108,6 +108,10 @@ public final class OtherPlayerPackets {
             final EntityData[] entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY); // entity data
             final EntityProperties entityProperties = wrapper.read(BedrockTypes.ENTITY_PROPERTIES); // entity properties
             final PlayerAbilities abilities = wrapper.read(BedrockTypes.PLAYER_ABILITIES); // abilities
+            if (entityTracker.conflictsWithClientPlayer(abilities.entityUniqueId(), entityRuntimeId)) {
+                wrapper.cancel();
+                return;
+            }
             final EntityLink[] links = wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY); // entity links
             final PassengerOfBlocks seat = wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS); // passenger of blocks
             final String deviceId = wrapper.read(BedrockTypes.STRING); // device id

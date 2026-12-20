@@ -31,7 +31,9 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.ViaManagerOverride;
+import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
@@ -49,7 +51,9 @@ import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBuf;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.api.model.NativeProjectileOwnerMessage;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.WorldPacketBuffer;
@@ -76,6 +80,9 @@ import java.util.logging.Logger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 class EntityReferenceMetadataTest {
 
@@ -394,6 +401,55 @@ class EntityReferenceMetadataTest {
         this.tracker.prepareForRespawn();
         this.tracker.entitySpawned(this.target(pending, 81));
         assertTrue(this.sent.isEmpty());
+    }
+
+    @Test
+    void remoteSpawnAndRemovalCannotReplaceTheClientPlayer() throws Exception {
+        final long runtimeId = 20L + EntityTypes26_4.END_CRYSTAL.ordinal();
+        final var player = new ClientPlayerEntity(this.user, runtimeId, UUID.randomUUID(), new PlayerAbilities(101, (byte) 0, (byte) 0));
+        this.tracker.addEntity(player, false);
+        this.spawnActor(102, EntityTypes26_4.END_CRYSTAL, new EntityData[0]);
+        this.spawnActor(101, EntityTypes26_4.PIG, new EntityData[0]);
+        this.assertIgnoredRemoval(101);
+        assertSame(player, this.tracker.getEntityByUid(101));
+        assertSame(player, this.tracker.getEntityByRid(runtimeId));
+        assertNull(this.tracker.getEntityByUid(102));
+        assertTrue(this.packetOrder.isEmpty());
+    }
+
+    @Test
+    void runtimeIdReuseRetiresTheOldActorBeforePublishingItsReplacement() throws Exception {
+        this.spawnActor(101, EntityTypes26_4.END_CRYSTAL, new EntityData[0]);
+        final Entity original = this.tracker.getEntityByUid(101);
+        this.packetOrder.clear();
+        try (var platform = mockStatic(ViaBedrock.class)) {
+            final ViaBedrockPlatform api = mock(ViaBedrockPlatform.class);
+            when(api.getLogger()).thenReturn(Logger.getAnonymousLogger());
+            platform.when(ViaBedrock::getPlatform).thenReturn(api);
+            this.spawnActor(102, EntityTypes26_4.END_CRYSTAL, new EntityData[0]);
+        }
+
+        final Entity replacement = this.tracker.getEntityByUid(102);
+        assertSame(replacement, this.tracker.getEntityByRid(original.runtimeId()));
+        assertNull(this.tracker.getEntityByUid(101));
+        assertNull(this.tracker.getEntityByJid(original.javaId()));
+        assertSame(replacement, this.tracker.getEntityByJid(replacement.javaId()));
+        assertEquals(ClientboundPackets26_4.REMOVE_ENTITIES, this.packetOrder.getFirst());
+        assertEquals(ClientboundPackets26_4.ADD_ENTITY, this.packetOrder.get(1));
+
+        this.assertIgnoredRemoval(101);
+        assertSame(replacement, this.tracker.getEntityByRid(original.runtimeId()));
+    }
+
+    private void assertIgnoredRemoval(final long uniqueId) {
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.VAR_LONG.write(input, uniqueId);
+            final PacketWrapper removal = PacketWrapper.create(ClientboundBedrockPackets.REMOVE_ENTITY, input, this.user);
+            assertThrows(CancelException.class, () -> new TestProtocol().transform(Direction.CLIENTBOUND, State.PLAY, removal));
+        } finally {
+            input.release();
+        }
     }
 
     @Test
