@@ -278,8 +278,7 @@ class EntityTrackerTest {
         assertEquals(List.of(villager.uniqueId()), boat.passengers());
     }
 
-    @Test
-    void sneakPressLeavesOnItsOwnTickWithoutBecomingSneakInput() {
+    private static EntityTracker dismountTracker(final List<Position3f> requests) {
         final Object[] storages = new Object[2];
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get")
@@ -288,13 +287,11 @@ class EntityTrackerTest {
         storages[0] = new PlayerInputStorage(user);
         final EntityTracker tracker = new EntityTracker(user);
         storages[1] = tracker;
-        final Position3f exit = new Position3f(50.3F, 101F, 52.5F);
-        final List<Position3f> requests = new ArrayList<>();
         final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
                 new PlayerAbilities(1, (byte) 0, (byte) 0)) {
             @Override
             protected Position3f dismountExit(final Entity vehicle) {
-                return exit;
+                return vehicle.javaPosition().add(-0.2F, 0F, -1F);
             }
 
             @Override
@@ -307,6 +304,14 @@ class EntityTrackerTest {
             }
         };
         tracker.addEntity(player, false);
+        return tracker;
+    }
+
+    @Test
+    void sneakPressLeavesOnItsOwnTickWithoutBecomingSneakInput() {
+        final List<Position3f> requests = new ArrayList<>();
+        final EntityTracker tracker = dismountTracker(requests);
+        final ClientPlayerEntity player = tracker.getClientPlayer();
         final Entity horse = tracker.addEntity(10, 100, EntityTypes26_4.HORSE.identifier(), EntityTypes26_4.HORSE);
         horse.setPosition(new Position3f(50.5F, 101F, 53.5F));
         tracker.applyEntityLink(link(horse.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
@@ -328,6 +333,34 @@ class EntityTrackerTest {
         assertFalse(player.dismountOnSneakPress(false));
         assertEquals(List.of(eye), requests);
         assertEquals(eye, player.position());
+    }
+
+    @Test
+    void switchingMountsDiscardsTheFirstMountsPendingExit() {
+        final List<Position3f> requests = new ArrayList<>();
+        final EntityTracker tracker = dismountTracker(requests);
+        final ClientPlayerEntity player = tracker.getClientPlayer();
+        final Entity first = tracker.addEntity(10, 100, EntityTypes26_4.HORSE.identifier(), EntityTypes26_4.HORSE);
+        final Entity second = tracker.addEntity(11, 101, EntityTypes26_4.HORSE.identifier(), EntityTypes26_4.HORSE);
+        first.setPosition(new Position3f(50.5F, 101F, 53.5F));
+        second.setPosition(new Position3f(80.5F, 102F, 13.5F));
+        tracker.applyEntityLink(link(first.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
+        player.setInputFlags(EnumSet.of(InputFlag.SHIFT));
+        player.dismountOnSneakPress(true);
+        tracker.applyEntityLink(link(first.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
+        assertTrue(player.isLeavingVehicle());
+
+        tracker.applyEntityLink(link(second.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
+        tracker.applyEntityLink(link(first.uniqueId(), player.uniqueId(), ActorLinkType.None));
+        assertFalse(player.isLeavingVehicle());
+        assertEquals(second.runtimeId(), player.mountEntityRuntimeId());
+        player.dismountOnSneakPress(true);
+        assertEquals(1, requests.size());
+
+        tracker.applyEntityLink(link(second.uniqueId(), player.uniqueId(), ActorLinkType.None));
+        assertEquals(2, requests.size());
+        assertEquals(new Position3f(80.3F, 102F + player.eyeOffset(), 12.5F), player.position());
+        assertEquals(player.position(), requests.getLast());
     }
 
     @Test

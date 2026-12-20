@@ -712,8 +712,6 @@ public class ClientPlayerEntity extends PlayerEntity {
         final Position3f feet = this.requestedDismountExit != null ? this.requestedDismountExit : vehicle.javaPosition();
         this.setPosition(feet.add(0F, this.eyeOffset(), 0F));
         this.setMountEntityRuntimeId(-1);
-        this.requestedDismount = false;
-        this.requestedDismountExit = null;
     }
 
     /**
@@ -920,6 +918,9 @@ public class ClientPlayerEntity extends PlayerEntity {
     @Override
     public void setMountEntityRuntimeId(final long runtimeId) {
         if (this.mountRuntimeId != runtimeId) {
+            // A new riding link can replace the old mount before its unlink arrives.
+            this.requestedDismount = false;
+            this.requestedDismountExit = null;
             this.resetPredictedVehicle();
         }
         super.setMountEntityRuntimeId(runtimeId);
