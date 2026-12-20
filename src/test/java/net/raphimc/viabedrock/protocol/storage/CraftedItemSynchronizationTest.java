@@ -88,6 +88,35 @@ class CraftedItemSynchronizationTest {
     }
 
     @Test
+    void redirectedMapWaitsForFinalIdentityAtTheServerSelectedSlot() {
+        final Fixture fixture = new Fixture();
+        final Container inventory = fixture.inventory.getInventoryContainer();
+        final var destination = inventory.requestSlotInfo(9, 0);
+        final var request = new InventoryRequestStorage(new ItemStackRequestInfo(-5, List.of(take(destination)),
+                List.of(), TextProcessingEventOrigin.unknown), 0, fixture.inventory.getHudContainer().copy(),
+                List.of(inventory.copy()));
+        inventory.setItem(9, map(-5, 1, 17));
+        request.capturePrediction(fixture.inventory);
+        final var response = new ItemStackResponseInfo(ItemStackNetResult.Success, -5, List.of(
+                new ItemStackResponseContainerInfo(destination.container(), List.of(
+                        new ItemStackResponseSlotInfo((byte) 9, (byte) 10, (byte) 1, 30, "", null, 0)))));
+
+        fixture.requests.applySuccessfulResponse(response, request);
+        assertTrue(inventory.getItem(9).isEmpty());
+        assertEquals(17, inventory.getItem(10).tag().getLong("map_uuid"));
+        assertTrue(fixture.requests.synchronizeCraftedItems(request, response));
+
+        inventory.setItem(10, BedrockItem.empty());
+        for (final Container container : fixture.playerContainers()) {
+            fixture.requests.handleAuthoritativeContent(container);
+        }
+        assertTrue(fixture.requests.hasPending());
+        inventory.setItem(10, map(30, 1, 42));
+        fixture.requests.handleAuthoritativeSlot(inventory, 10);
+        assertFalse(fixture.requests.hasPending());
+    }
+
+    @Test
     void ignoresWrongSlotOldNetworkIdAndOldAmount() {
         final Fixture fixture = new Fixture();
         final Container inventory = fixture.inventory.getInventoryContainer();

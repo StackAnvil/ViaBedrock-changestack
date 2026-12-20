@@ -72,20 +72,30 @@ final class CraftedItemSynchronization {
             if (slot < 0 || !request.acceptsResponse(inventory, target, slot)) {
                 continue;
             }
-            final BedrockItem acknowledged = target.getItem(slot);
-            // Ordinary recipe results have complete identity already. A successful response
-            // supplies their final count and network ID; a mismatch refresh is unnecessary.
-            if (!acknowledged.isEmpty() && (acknowledged.tag() == null || acknowledged.tag().isEmpty())) {
-                continue;
-            }
             for (final var containerInfo : response.containers()) {
                 for (final var slotInfo : containerInfo.slots()) {
                     final int responseSlot = Byte.toUnsignedInt(slotInfo.slot());
                     final Container container = inventory.getContainerFromName(
                             containerInfo.containerName(), responseSlot);
-                    if (container == target && slotInfo.amount() != 0
-                            && request.responseSlot(container, containerInfo.containerName(), responseSlot) == slot) {
-                        targets.add(new Target(target, slot, slotInfo.itemNetId(),
+                    // Match the action by its requested slot, then wait at the server's actual destination.
+                    if (container != target || slotInfo.amount() == 0 || request.responseSlot(target,
+                            containerInfo.containerName(), Byte.toUnsignedInt(slotInfo.requestedSlot())) != slot) {
+                        continue;
+                    }
+                    final int actual = request.responseSlot(target, containerInfo.containerName(), responseSlot);
+                    if (actual < 0 || !request.acceptsResponse(inventory, target, actual)) {
+                        continue;
+                    }
+                    if (actual != slot) {
+                        final BedrockItem predicted = request.predictedItem(target, slot);
+                        if (predicted == null || predicted.isEmpty()) {
+                            continue;
+                        }
+                    }
+                    // Ordinary results already have complete identity after acknowledgment.
+                    final BedrockItem acknowledged = target.getItem(actual);
+                    if (acknowledged.isEmpty() || acknowledged.tag() != null && !acknowledged.tag().isEmpty()) {
+                        targets.add(new Target(target, actual, slotInfo.itemNetId(),
                                 Byte.toUnsignedInt(slotInfo.amount())));
                     }
                 }
