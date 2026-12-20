@@ -80,6 +80,7 @@ public class InventoryRequestTracker extends StoredObject {
     private long pendingSinceNanos;
     private boolean closeTemporaryInventory;
     private boolean predictingClick;
+    private boolean partialDrop;
     private CraftedItemSynchronization craftedItemSynchronization;
     private TransferBatch transferBatch;
     private Set<Container> batchChanges;
@@ -361,7 +362,20 @@ public class InventoryRequestTracker extends StoredObject {
         return this.pendingInventoryOpenClicks.isWaiting() || screens != null && screens.hasPendingOpen();
     }
 
+    public void markPartialDrop() {
+        this.partialDrop = true;
+    }
+
+    // Refresh before queued clicks need stack IDs. Refreshing during a drop can undo a newer hotbar selection.
+    void refreshDroppedStacks() {
+        if (this.partialDrop) {
+            this.partialDrop = false;
+            this.requestInventoryRefresh();
+        }
+    }
+
     public boolean beginInventoryOpen() {
+        this.refreshDroppedStacks();
         final var screens = this.user().get(PlayerInventoryScreenTracker.class);
         return (screens == null || !screens.hasPendingOpen())
                 && this.pendingInventoryOpenClicks.begin(System.nanoTime());
@@ -373,6 +387,7 @@ public class InventoryRequestTracker extends StoredObject {
 
     public boolean queueInventoryOpenClick(final int revision, final short slot,
                                            final byte button, final ContainerInput action) {
+        this.refreshDroppedStacks();
         return this.pendingInventoryOpenClicks.add(
                 new InventoryOpenClick(revision, slot, button, action), System.nanoTime());
     }

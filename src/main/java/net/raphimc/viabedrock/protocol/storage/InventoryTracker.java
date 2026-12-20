@@ -504,6 +504,10 @@ public class InventoryTracker extends StoredObject {
         if (this.isContainerOpen()) {
             throw new IllegalStateException("There is already another container open");
         }
+        final var requests = this.user() == null ? null : this.user().get(InventoryRequestTracker.class);
+        if (requests != null) {
+            requests.refreshDroppedStacks();
+        }
         final long generation = Math.incrementExact(this.lastContainerGeneration);
         this.clearNativeContainerActions();
         this.currentContainer = container;

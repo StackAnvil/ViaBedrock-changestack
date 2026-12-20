@@ -68,6 +68,7 @@ import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.List;
@@ -132,6 +133,10 @@ public final class InteractionPackets {
         // Successful drops can arrive without a slot echo. Debit locally before the next player action.
         final InventoryActionData debit = transaction.actions().getFirst();
         inventory.setItem(debit.slot(), debit.toItem());
+        // A partial drop can replace the stack network ID without an inventory slot update.
+        if (!debit.toItem().isEmpty() && wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()) {
+            wrapper.user().get(InventoryRequestTracker.class).markPartialDrop();
+        }
         return true;
     }
 
