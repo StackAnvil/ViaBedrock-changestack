@@ -216,6 +216,36 @@ class InventoryTransferBatchTest {
     }
 
     @Test
+    void newerDestinationUpdateStillRetiresTheRedirectedTransferPrediction() {
+        try (var fixture = new Fixture()) {
+            final var player = fixture.inventory.getInventoryContainer();
+            player.setItem(0, item(7, 1000));
+            player.setItem(9, item(5, 1009));
+            final int id = fixture.requests.nextRequestId();
+            final var move = new ItemStackRequestAction.PlaceAction(7, player.requestSlotInfo(0, 1000), player.requestSlotInfo(1, 0));
+            final var first = new InventoryRequestStorage(new ItemStackRequestInfo(id, List.of(move),
+                    List.of(), TextProcessingEventOrigin.unknown), 0, fixture.inventory.getHudContainer().copy(), List.of(player.copy()));
+            player.setItem(0, BedrockItem.empty());
+            player.setItem(1, item(7, id));
+            first.capturePrediction(fixture.inventory);
+            final var last = fixture.transfer(9, 5);
+            fixture.requests.addTransferBatch(List.of(first, last));
+
+            fixture.requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, id, List.of(
+                    new ItemStackResponseContainerInfo(player.getFullContainerName(0), List.of(
+                            new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 0, 0, "", null, 0),
+                            new ItemStackResponseSlotInfo((byte) 1, (byte) 2, (byte) 7, 201, "", null, 0))))));
+            player.setServerItem(2, item(3, 301));
+            fixture.requests.handleResponse(rejected(last));
+
+            assertTrue(player.getItem(0).isEmpty());
+            assertTrue(player.getItem(1).isEmpty());
+            assertEquals(item(3, 301), player.getItem(2));
+            assertEquals(item(5, 1009), player.getItem(9));
+        }
+    }
+
+    @Test
     void laterServerContentsSupersedeAnEarlierBufferedAcknowledgment() {
         try (var fixture = new Fixture()) {
             final var batch = fixture.prepare();

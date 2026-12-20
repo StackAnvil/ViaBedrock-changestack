@@ -694,6 +694,10 @@ public class InventoryRequestTracker extends StoredObject {
             }
             return;
         }
+        this.settleResponse(response, response);
+    }
+
+    private void settleResponse(final ItemStackResponseInfo response, final ItemStackResponseInfo reported) {
         final InventoryRequestStorage request = this.requests.remove(response.requestId());
         if (request == null) {
             ViaBedrock.getPlatform()
@@ -721,7 +725,7 @@ public class InventoryRequestTracker extends StoredObject {
                 changed.addAll(this.restoreRejectedRequest(request));
             }
         } else {
-            changed.addAll(this.applySuccessfulResponse(response, request));
+            changed.addAll(this.applySuccessfulResponse(response, request, reported));
             if (this.synchronizeCraftedItems(request, response) && this.batchChanges == null) {
                 this.requestInventoryRefresh();
             }
@@ -767,11 +771,12 @@ public class InventoryRequestTracker extends StoredObject {
                 changed.addAll(this.restoreRejectedRequest(request));
             }
             for (final var request : batch.requests()) {
-                final var response = batch.responses().get(request.requestInfo().requestId()).current(inventory, request);
+                final var buffered = batch.responses().get(request.requestInfo().requestId());
+                final var response = buffered.current(inventory, request);
                 if (response.result() == ItemStackNetResult.Success) {
                     changed.addAll(request.applyPrediction(inventory));
                 }
-                this.handleResponse(response);
+                this.settleResponse(response, buffered.response());
             }
             if (this.craftedItemSynchronization != null) {
                 this.requestInventoryRefresh();
@@ -851,13 +856,21 @@ public class InventoryRequestTracker extends StoredObject {
 
     Set<Container> applySuccessfulResponse(final ItemStackResponseInfo response,
                                            final InventoryRequestStorage request) {
+        return this.applySuccessfulResponse(response, request, response);
+    }
+
+    private Set<Container> applySuccessfulResponse(final ItemStackResponseInfo response,
+                                                   final InventoryRequestStorage request,
+                                                   final ItemStackResponseInfo reported) {
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
         final var actions = request.requestInfo().actions();
         // A partial drop also leaves the original item in its slot, but is not eligible for transfer batching.
         final boolean preserveName = !actions.isEmpty() && actions.stream().allMatch(action ->
                 ordinaryTransfer(action) || action instanceof ItemStackRequestAction.DropAction drop
                         && drop.item().container().name() != ContainerEnumName.CreatedOutputContainer);
-        final Set<Container> changed = new HashSet<>(request.restoreUnconfirmedPredictions(tracker, response));
+        // A newer slot update supersedes the destination contents, but the original redirect
+        // still tells us which requested slot must lose its prediction.
+        final Set<Container> changed = new HashSet<>(request.restoreUnconfirmedPredictions(tracker, reported));
         if (!changed.isEmpty()) {
             this.clearQueuedInteractions();
         }
