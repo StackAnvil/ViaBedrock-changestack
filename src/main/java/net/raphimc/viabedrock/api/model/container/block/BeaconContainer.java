@@ -212,6 +212,11 @@ public class BeaconContainer extends Container {
     }
 
     public void updateEffects(final int primaryEffect, final int secondaryEffect) {
+        final BedrockItem paymentItem = this.getItem(27);
+        if (!this.canDiscardItem(27, 1) || paymentItem.netId() == null) {
+            return;
+        }
+
         final InventoryRequestTracker inventoryRequestTracker =
                 this.user.get(InventoryRequestTracker.class);
         final InventoryTracker inventoryTracker = this.user.get(InventoryTracker.class);
@@ -237,8 +242,6 @@ public class BeaconContainer extends Container {
                         : BedrockProtocol.MAPPINGS
                                 .getBedrockEffects()
                                 .get(bedrockIdentifierSecondary);
-
-        final BedrockItem paymentItem = this.getItem(27);
 
         final ItemStackRequestInfo requestInfo =
                 new ItemStackRequestInfo(

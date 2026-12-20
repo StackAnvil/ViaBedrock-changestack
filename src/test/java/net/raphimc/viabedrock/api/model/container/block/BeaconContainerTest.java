@@ -17,14 +17,45 @@
  */
 package net.raphimc.viabedrock.api.model.container.block;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class BeaconContainerTest {
 
     private static final BlockPosition BEACON = new BlockPosition(-26, 209, 10);
+
+    @Test
+    void staleConfirmationLeavesMissingOrUnidentifiedPaymentAlone() {
+        final UserConnection user = mock(UserConnection.class);
+        final InventoryRequestTracker requests = mock(InventoryRequestTracker.class);
+        when(user.get(ChunkTracker.class)).thenReturn(mock(ChunkTracker.class));
+        when(user.get(InventoryRequestTracker.class)).thenReturn(requests);
+        final BeaconContainer beacon = new BeaconContainer(user, (byte) 2, null, BEACON) {
+            @Override
+            public void refreshPowerLevel() {
+                // No world or client connection in this inventory test.
+            }
+        };
+
+        beacon.updateEffects(0, -1);
+        final BedrockItem payment = new BedrockItem(1, (short) 0, (byte) 1);
+        beacon.setItem(27, payment);
+        beacon.updateEffects(0, -1);
+
+        assertSame(payment, beacon.getItem(27));
+        assertEquals(1, payment.amount());
+        verifyNoInteractions(requests);
+    }
 
     @Test
     void pyramidLevelStopsAtTheFirstIncompleteLayer() {
