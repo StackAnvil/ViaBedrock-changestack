@@ -28,6 +28,9 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.DecoderException;
+import com.viaversion.viaversion.exception.InformativeException;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -39,7 +42,7 @@ import net.raphimc.viabedrock.api.model.DataDrivenScreenMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
-import net.raphimc.viabedrock.protocol.model.DataStoreAction;
+import net.raphimc.viabedrock.protocol.storage.DataStoreFixture;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.DataDrivenUiStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -53,6 +56,20 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class DataDrivenUiPacketsTest {
+
+    @Test
+    void malformedBatchDoesNotRemoveAnExistingTitle() {
+        final Fixture fixture = new Fixture();
+        final var input = Unpooled.wrappedBuffer(HexFormat.of().parseHex("0202" + name("$.minecraft.custom_form_data_7.title") + "03"));
+        try {
+            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.DATA_STORE, input, fixture.user);
+            final var failure = assertThrows(InformativeException.class, () -> DataDrivenUiPackets.handleDataStore(packet));
+            assertInstanceOf(DecoderException.class, failure.getCause());
+            assertEquals("Settings", fixture.storage.get("minecraft", "custom_form_data_7", "title"));
+        } finally {
+            input.release();
+        }
+    }
 
     @Test
     void refusesSecondAndUndefinedScreensWithTheNativeReasons() {
@@ -178,7 +195,7 @@ class DataDrivenUiPacketsTest {
     }
 
     private static String update(final String path, final String value, final int pathCount) {
-        return name("minecraft") + name("custom_form_data_7") + name(path) + value + "01000000"
+        return name("$.minecraft.custom_form_data_7." + path) + value
                 + HexFormat.of().formatHex(new byte[]{(byte) pathCount, 0, 0, 0});
     }
 
@@ -218,6 +235,8 @@ class DataDrivenUiPacketsTest {
             when(this.user.has(any())).thenAnswer(call -> storages.containsKey(call.getArgument(0)));
             final var info = mock(ProtocolInfo.class);
             when(info.getClientState()).thenReturn(State.PLAY);
+            when(info.protocolVersion()).thenReturn(ProtocolConstants.JAVA_VERSION);
+            when(info.serverProtocolVersion()).thenReturn(ProtocolConstants.JAVA_VERSION);
             when(this.user.getProtocolInfo()).thenReturn(info);
             final Map<String, Object> form = new LinkedHashMap<>();
             form.put("title", "Settings");
@@ -228,7 +247,7 @@ class DataDrivenUiPacketsTest {
                     "minValue", 0D, "maxValue", 10D, "step", 1D)));
             layout.add(new LinkedHashMap<>(Map.of("visible", true, "button_visible", true, "label", "Apply", "onClick", 0D)));
             form.put("layout", layout);
-            this.storage.apply(new DataStoreAction.Change("minecraft", "custom_form_data_7", 1, form));
+            DataStoreFixture.populate(this.storage, "$.minecraft.custom_form_data_7", form);
         }
 
         private void show(final String screenId, final long formId, final Long instanceId) {

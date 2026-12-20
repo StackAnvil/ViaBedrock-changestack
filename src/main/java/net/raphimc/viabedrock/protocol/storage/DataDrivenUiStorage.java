@@ -18,67 +18,75 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
-import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.List;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import java.util.Map;
 import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
 import net.raphimc.viabedrock.protocol.model.DataStoreAction;
 
-/**
- * The client's copy of the server data stores and the open data-driven screen. Native 1.26.60 clients keep one
- * update count per property and one per changed path. A client edit increments its path count and reports both counts.
- */
+/** Variable names and counters belong to the server. Screen paths select the corresponding scalar. */
 public final class DataDrivenUiStorage implements StorableObject {
 
-    private final Map<String, Map<String, Property>> stores = new HashMap<>();
+    private final NavigableMap<String, Variable> variables = new TreeMap<>();
     private Screen screen;
     private long sequence;
 
     public void apply(final DataStoreAction action) {
         switch (action) {
-            case DataStoreAction.Removal removal -> this.stores.remove(removal.dataStore());
-            case DataStoreAction.Change change -> {
-                final Property property = new Property();
-                property.value = change.value();
-                property.updateCount = change.updateCount();
-                this.stores.computeIfAbsent(change.dataStore(), name -> new HashMap<>()).put(change.property(), property);
-            }
-            case DataStoreAction.Update update -> {
-                final Property property = this.property(update.dataStore(), update.property());
-                // Native clients log and ignore an update for a property they never received.
-                if (property != null && this.write(property, update.path(), update.value())) {
-                    property.pathCounts.put(update.path(), update.pathUpdateCount());
-                }
-            }
+            case DataStoreAction.Removal removal -> this.variables.remove(removal.name());
+            case DataStoreAction.Change change -> this.variables.put(change.name(), new Variable(change.value(), change.updateCount()));
+            case DataStoreAction.Update update -> this.variables.put(update.name(), new Variable(update.value(), update.updateCount()));
         }
     }
 
-    /** Returns the value at a dotted path such as {@code layout[3].value}, or null when it does not exist. */
+    private String name(final String dataStore, final String property, final String path) {
+        final String key = dataStore + "." + property + (path.isEmpty() ? "" : "." + path);
+        return this.variables.containsKey("$." + key) || this.variables.containsKey("$." + key + ".length") ? "$." + key : key;
+    }
+
     public Object get(final String dataStore, final String property, final String path) {
-        final Property entry = this.property(dataStore, property);
-        if (entry == null) {
+        final String name = this.name(dataStore, property, path);
+        final Variable variable = this.variables.get(name);
+        if (variable != null) {
+            return variable.value();
+        }
+
+        // Collection bindings read the length and indexed children. Keep each child's own counter.
+        final Variable length = this.variables.get(name + ".length");
+        if (length == null || !(length.value() instanceof Number)) {
             return null;
         }
-        Object value = entry.value;
-        for (final Object segment : parsePath(path)) {
-            value = child(value, segment);
-            if (value == null) {
-                return null;
+        final Map<String, Map<String, Object>> children = new HashMap<>();
+        final String prefix = name + "[";
+        for (final var entry : this.variables.tailMap(prefix).entrySet()) {
+            final String key = entry.getKey();
+            if (!key.startsWith(prefix)) {
+                break;
             }
+            final int end = key.indexOf("].", prefix.length());
+            if (end < 0) {
+                continue;
+            }
+            final String index = key.substring(prefix.length(), end);
+            children.computeIfAbsent(index, ignored -> new HashMap<>()).put(key.substring(end + 2), entry.getValue().value());
         }
-        return value;
+        final Map<String, Object> entries = new HashMap<>(children);
+        entries.put("length", length.value());
+        return entries;
     }
 
-    /** Applies a client edit and returns the update to send, or null when the property is unknown. */
     public DataStoreAction.Update set(final String dataStore, final String property, final String path, final Object value) {
-        final Property entry = this.property(dataStore, property);
-        if (entry == null || !this.write(entry, path, value)) {
+        final String name = this.name(dataStore, property, path);
+        final Variable current = this.variables.get(name);
+        if (current == null || value instanceof String text && text.getBytes(StandardCharsets.UTF_8).length > 5000) {
             return null;
         }
-        final long count = (entry.pathCounts.getOrDefault(path, 0L) + 1) & 0xFFFFFFFFL;
-        entry.pathCounts.put(path, count);
-        return new DataStoreAction.Update(dataStore, property, path, value, entry.updateCount, count);
+        final long next = current.count() == 0xFFFFFFFEL ? 0 : current.count() + 1;
+        final var update = new DataStoreAction.Update(name, value, next);
+        this.apply(update);
+        return update;
     }
 
     public Screen open(final String screenId, final long formId, final Long dataInstanceId) {
@@ -96,70 +104,7 @@ public final class DataDrivenUiStorage implements StorableObject {
         return closed;
     }
 
-    private Property property(final String dataStore, final String property) {
-        final Map<String, Property> store = this.stores.get(dataStore);
-        return store == null ? null : store.get(property);
-    }
-
-    @SuppressWarnings("unchecked")
-    private boolean write(final Property property, final String path, final Object value) {
-        final List<Object> segments = parsePath(path);
-        if (segments.isEmpty()) {
-            property.value = value;
-            return true;
-        }
-        Object parent = property.value;
-        for (int index = 0; index < segments.size() - 1 && parent != null; index++) {
-            parent = child(parent, segments.get(index));
-        }
-        final Object leaf = segments.getLast();
-        if (parent instanceof Map<?, ?> map) {
-            ((Map<String, Object>) map).put(leaf.toString(), value);
-            return true;
-        }
-        if (parent instanceof List<?> list && leaf instanceof Integer position && position >= 0 && position < list.size()) {
-            ((List<Object>) list).set(position, value);
-            return true;
-        }
-        return false;
-    }
-
-    private static Object child(final Object value, final Object segment) {
-        if (value instanceof Map<?, ?> map) {
-            return map.get(segment.toString());
-        }
-        if (value instanceof List<?> list && segment instanceof Integer position && position >= 0 && position < list.size()) {
-            return list.get(position);
-        }
-        return null;
-    }
-
-    /** OreUI joins object keys with dots and appends list positions in brackets. */
-    static List<Object> parsePath(final String path) {
-        final List<Object> segments = new ArrayList<>();
-        if (path == null || path.isEmpty()) {
-            return segments;
-        }
-        for (final String part : path.split("\\.", -1)) {
-            int bracket = part.indexOf('[');
-            final String key = bracket < 0 ? part : part.substring(0, bracket);
-            if (!key.isEmpty()) {
-                segments.add(key.chars().allMatch(Character::isDigit) && key.length() < 10 ? (Object) Integer.parseInt(key) : key);
-            }
-            while (bracket >= 0) {
-                final int end = part.indexOf(']', bracket);
-                if (end < 0) {
-                    break;
-                }
-                try {
-                    segments.add(Integer.parseInt(part.substring(bracket + 1, end)));
-                } catch (final NumberFormatException invalid) {
-                    segments.add(part.substring(bracket + 1, end));
-                }
-                bracket = part.indexOf('[', end);
-            }
-        }
-        return segments;
+    private record Variable(Object value, long count) {
     }
 
     /** The open screen and the presentation last shown for it. */
@@ -234,12 +179,6 @@ public final class DataDrivenUiStorage implements StorableObject {
             this.presented = form;
         }
 
-    }
-
-    private static final class Property {
-        private Object value;
-        private long updateCount;
-        private final Map<String, Long> pathCounts = new HashMap<>();
     }
 
 }

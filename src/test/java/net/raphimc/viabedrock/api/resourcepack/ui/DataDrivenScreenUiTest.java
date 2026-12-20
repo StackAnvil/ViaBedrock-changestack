@@ -22,7 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
-import net.raphimc.viabedrock.protocol.model.DataStoreAction;
+import net.raphimc.viabedrock.protocol.storage.DataStoreFixture;
 import net.raphimc.viabedrock.protocol.storage.DataDrivenUiStorage;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +33,7 @@ class DataDrivenScreenUiTest {
     @Test
     void resolvesTheNativeCustomFormThroughItsInstanceProperty() {
         final DataDrivenUiStorage values = new DataDrivenUiStorage();
-        values.apply(new DataStoreAction.Change("minecraft", "custom_form_data_7", 1, Map.of(
+        DataStoreFixture.populate(values, "$.minecraft.custom_form_data_7", Map.of(
                 "title", "Settings",
                 "style_id", "modalForm",
                 "top_close_button_visible", true,
@@ -47,7 +47,7 @@ class DataDrivenScreenUiTest {
                                 Map.of("visible", true, "label", "Left", "onClick", 0D, "image_src", "textures/ui/left",
                                         "image_pack_id", "pack"))),
                         Map.of("visible", true, "image_visible", true, "image_src", "textures/ui/banner", "image_pack", "pack",
-                                "image_width", 0.5D, "image_clickable", true, "image_onClick", 0D)))));
+                                "image_width", 0.5D, "image_clickable", true, "image_onClick", 0D))));
         final var form = DataDrivenScreenUi.of(List.of())
                 .resolve("minecraft:custom_form", 7L, values::get, UnaryOperator.identity());
 
@@ -83,8 +83,8 @@ class DataDrivenScreenUiTest {
         layout.put("0", Map.of("visible", true, "label_visible", true, "text", "Body"));
         layout.put("length", 2L);
         final DataDrivenUiStorage values = new DataDrivenUiStorage();
-        values.apply(new DataStoreAction.Change("minecraft", "custom_form_data_9", 1, Map.of(
-                "title", "Game Settings", "layout", layout)));
+        DataStoreFixture.populate(values, "$.minecraft.custom_form_data_9", Map.of(
+                "title", "Game Settings", "layout", layout));
 
         final var controls = DataDrivenScreenUi.of(List.of())
                 .resolve("minecraft:custom_form", 9L, values::get, UnaryOperator.identity()).controls().stream()
@@ -108,7 +108,7 @@ class DataDrivenScreenUiTest {
         final var ui = new DataDrivenScreenUi(List.of(JsonUiProgram.builtinFiles(),
                 Map.of("ddui/root/box.json", definition.getBytes(StandardCharsets.UTF_8))));
         final DataDrivenUiStorage values = new DataDrivenUiStorage();
-        values.apply(new DataStoreAction.Change("minecraft", "box_3", 1, Map.of("ok", "OK")));
+        DataStoreFixture.populate(values, "$.minecraft.box_3", Map.of("ok", "OK"));
 
         assertEquals(List.of(new DataDrivenScreenUi.Button("OK", "", new DataDrivenScreenUi.Binding("minecraft", "box_3", "ok_click"),
                 true, false)), ui.resolve("minecraft:message_box", 3L, values::get, UnaryOperator.identity()).elements());

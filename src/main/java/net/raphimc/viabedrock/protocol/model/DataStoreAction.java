@@ -17,33 +17,18 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
-/**
- * One entry of a data-driven UI data store packet. Property values are {@code null}, {@link Boolean}, {@link Long},
- * {@link Double}, {@link String}, {@link java.util.List} or {@link java.util.Map} with string keys. Path updates carry
- * only a double, boolean or string.
- */
+/** One protocol 2259 data store variable. */
 public sealed interface DataStoreAction permits DataStoreAction.Update, DataStoreAction.Change, DataStoreAction.Removal {
 
-    String dataStore();
+    String name();
 
-    /** Sets one value inside a property. Both counts are unsigned 32-bit integers. */
-    record Update(String dataStore, String property, String path, Object value, long propertyUpdateCount,
-                  long pathUpdateCount) implements DataStoreAction {
-
-        public Update {
-            if (!(value instanceof Double || value instanceof Boolean || value instanceof String)) {
-                throw new IllegalArgumentException("Data store path values are doubles, booleans or strings");
-            }
-        }
-
+    record Update(String name, Object value, long updateCount) implements DataStoreAction {
     }
 
-    /** Replaces a whole property. */
-    record Change(String dataStore, String property, long updateCount, Object value) implements DataStoreAction {
+    record Change(String name, long updateCount, Object value) implements DataStoreAction {
     }
 
-    /** Removes a whole data store. */
-    record Removal(String dataStore) implements DataStoreAction {
+    record Removal(String name) implements DataStoreAction {
     }
 
 }

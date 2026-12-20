@@ -20,24 +20,17 @@ package net.raphimc.viabedrock.protocol.types.model;
 import com.viaversion.viaversion.api.type.Type;
 import io.netty.buffer.ByteBuf;
 import io.netty.handler.codec.DecoderException;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import net.raphimc.viabedrock.protocol.model.DataStoreAction;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
-/**
- * Protocol 2225 cereal layout. Each action starts with its unsigned VarInt variant index: 0 update, 1 change and
- * 2 removal. An update writes name, property and path strings, a VarInt value variant (0 double, 1 boolean,
- * 2 string), then the property and path update counts as little-endian uint32. A change writes name and property,
- * its little-endian uint32 update count, then a dynamic value whose little-endian int32 tag selects null, boolean,
- * int64, double, string, list or map.
- */
+import java.nio.charset.StandardCharsets;
+
+/** The action and scalar discriminants are unsigned VarInts. Only the counters are fixed-width. */
 public final class DataStoreActionType extends Type<DataStoreAction> {
 
-    private static final int MAX_DEPTH = 32;
-    private static final int MAX_ENTRIES = 4096;
+    private static final int MAX_ACTIONS = 500;
+    private static final int MAX_NAME_BYTES = 2000;
+    private static final int MAX_UPDATE_BYTES = 5000;
 
     public DataStoreActionType() {
         super(DataStoreAction.class);
@@ -48,9 +41,8 @@ public final class DataStoreActionType extends Type<DataStoreAction> {
         final int variant = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(buffer);
         return switch (variant) {
             case 0 -> readUpdate(buffer);
-            case 1 -> new DataStoreAction.Change(BedrockTypes.STRING.read(buffer), BedrockTypes.STRING.read(buffer),
-                    buffer.readUnsignedIntLE(), readDynamic(buffer, 0, new int[1]));
-            case 2 -> new DataStoreAction.Removal(BedrockTypes.STRING.read(buffer));
+            case 1 -> new DataStoreAction.Change(readName(buffer), readCount(buffer), readValue(buffer, Integer.MAX_VALUE));
+            case 2 -> new DataStoreAction.Removal(readName(buffer));
             default -> throw new DecoderException("Unknown data store action " + variant);
         };
     }
@@ -59,138 +51,126 @@ public final class DataStoreActionType extends Type<DataStoreAction> {
     public void write(final ByteBuf buffer, final DataStoreAction value) {
         switch (value) {
             case DataStoreAction.Update update -> {
-                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(buffer, 0);
+                buffer.writeByte(0);
                 writeUpdate(buffer, update);
             }
             case DataStoreAction.Change change -> {
-                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(buffer, 1);
-                BedrockTypes.STRING.write(buffer, change.dataStore());
-                BedrockTypes.STRING.write(buffer, change.property());
-                buffer.writeIntLE((int) change.updateCount());
-                writeDynamic(buffer, change.value(), 0);
+                buffer.writeByte(1);
+                writeName(buffer, change.name());
+                writeCount(buffer, change.updateCount());
+                writeValue(buffer, change.value(), Integer.MAX_VALUE);
             }
             case DataStoreAction.Removal removal -> {
-                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(buffer, 2);
-                BedrockTypes.STRING.write(buffer, removal.dataStore());
+                buffer.writeByte(2);
+                writeName(buffer, removal.name());
             }
         }
     }
 
-    static DataStoreAction.Update readUpdate(final ByteBuf buffer) {
-        final String dataStore = BedrockTypes.STRING.read(buffer);
-        final String property = BedrockTypes.STRING.read(buffer);
-        final String path = BedrockTypes.STRING.read(buffer);
+    private static String readString(final ByteBuf buffer, final int limit) {
+        final int length = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(buffer);
+        if (length < 0 || length > limit || length > buffer.readableBytes()) {
+            throw new DecoderException("Invalid data store string length " + length);
+        }
+        return buffer.readCharSequence(length, StandardCharsets.UTF_8).toString();
+    }
+
+    private static String readName(final ByteBuf buffer) {
+        final String name = readString(buffer, MAX_NAME_BYTES);
+        if (name.isEmpty()) {
+            throw new DecoderException("Empty data store variable name");
+        }
+        return name;
+    }
+
+    private static void writeName(final ByteBuf buffer, final String name) {
+        if (name.isEmpty() || name.getBytes(StandardCharsets.UTF_8).length > MAX_NAME_BYTES) {
+            throw new IllegalArgumentException("Invalid data store variable name");
+        }
+        BedrockTypes.STRING.write(buffer, name);
+    }
+
+    private static long readCount(final ByteBuf buffer) {
+        final long count = buffer.readUnsignedIntLE();
+        if (count == 0xFFFFFFFFL) {
+            throw new DecoderException("Reserved data store update count");
+        }
+        return count;
+    }
+
+    private static void writeCount(final ByteBuf buffer, final long count) {
+        if (count < 0 || count >= 0xFFFFFFFFL) {
+            throw new IllegalArgumentException("Invalid data store update count");
+        }
+        buffer.writeIntLE((int) count);
+    }
+
+    private static DataStoreAction.Update readUpdate(final ByteBuf buffer) {
+        return new DataStoreAction.Update(readName(buffer), readValue(buffer, MAX_UPDATE_BYTES), readCount(buffer));
+    }
+
+    private static void writeUpdate(final ByteBuf buffer, final DataStoreAction.Update update) {
+        writeName(buffer, update.name());
+        writeValue(buffer, update.value(), MAX_UPDATE_BYTES);
+        writeCount(buffer, update.updateCount());
+    }
+
+    private static Object readValue(final ByteBuf buffer, final int limit) {
         final int variant = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(buffer);
-        final Object value = switch (variant) {
+        return switch (variant) {
             case 0 -> buffer.readDoubleLE();
             case 1 -> buffer.readBoolean();
-            case 2 -> BedrockTypes.STRING.read(buffer);
+            case 2 -> readString(buffer, limit);
             default -> throw new DecoderException("Unknown data store value " + variant);
         };
-        return new DataStoreAction.Update(dataStore, property, path, value, buffer.readUnsignedIntLE(),
-                buffer.readUnsignedIntLE());
     }
 
-    static void writeUpdate(final ByteBuf buffer, final DataStoreAction.Update update) {
-        BedrockTypes.STRING.write(buffer, update.dataStore());
-        BedrockTypes.STRING.write(buffer, update.property());
-        BedrockTypes.STRING.write(buffer, update.path());
-        switch (update.value()) {
-            case Double number -> {
-                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(buffer, 0);
-                buffer.writeDoubleLE(number);
-            }
-            case Boolean bool -> {
-                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(buffer, 1);
-                buffer.writeBoolean(bool);
-            }
-            case String text -> {
-                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(buffer, 2);
-                BedrockTypes.STRING.write(buffer, text);
-            }
-            default -> throw new IllegalStateException("Unsupported data store value");
-        }
-        buffer.writeIntLE((int) update.propertyUpdateCount());
-        buffer.writeIntLE((int) update.pathUpdateCount());
-    }
-
-    private static Object readDynamic(final ByteBuf buffer, final int depth, final int[] entries) {
-        if (depth > MAX_DEPTH || ++entries[0] > MAX_ENTRIES) {
-            throw new DecoderException("Data store value is too large");
-        }
-        final int type = buffer.readIntLE();
-        return switch (type) {
-            case 0 -> null;
-            case 1 -> buffer.readBoolean();
-            case 2 -> buffer.readLongLE();
-            case 3 -> buffer.readDoubleLE();
-            case 4 -> BedrockTypes.STRING.read(buffer);
-            case 5 -> {
-                final int size = count(buffer);
-                final List<Object> list = new ArrayList<>(Math.min(size, 64));
-                for (int index = 0; index < size; index++) {
-                    list.add(readDynamic(buffer, depth + 1, entries));
-                }
-                yield list;
-            }
-            case 6 -> {
-                final int size = count(buffer);
-                final Map<String, Object> map = new LinkedHashMap<>();
-                for (int index = 0; index < size; index++) {
-                    map.put(BedrockTypes.STRING.read(buffer), readDynamic(buffer, depth + 1, entries));
-                }
-                yield map;
-            }
-            default -> throw new DecoderException("Unknown data store value type " + type);
-        };
-    }
-
-    private static int count(final ByteBuf buffer) {
-        final int size = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(buffer);
-        if (size < 0 || size > MAX_ENTRIES) {
-            throw new DecoderException("Data store collection is too large");
-        }
-        return size;
-    }
-
-    private static void writeDynamic(final ByteBuf buffer, final Object value, final int depth) {
-        if (depth > MAX_DEPTH) {
-            throw new IllegalArgumentException("Data store value is too deep");
-        }
+    private static void writeValue(final ByteBuf buffer, final Object value, final int limit) {
         switch (value) {
-            case null -> buffer.writeIntLE(0);
-            case Boolean bool -> {
-                buffer.writeIntLE(1);
-                buffer.writeBoolean(bool);
-            }
-            case Long number -> {
-                buffer.writeIntLE(2);
-                buffer.writeLongLE(number);
-            }
-            case Double number -> {
-                buffer.writeIntLE(3);
-                buffer.writeDoubleLE(number);
-            }
+            case Double number -> buffer.writeByte(0).writeDoubleLE(number);
+            case Boolean bool -> buffer.writeByte(1).writeBoolean(bool);
             case String text -> {
-                buffer.writeIntLE(4);
+                if (text.getBytes(StandardCharsets.UTF_8).length > limit) {
+                    throw new IllegalArgumentException("Data store value too long");
+                }
+                buffer.writeByte(2);
                 BedrockTypes.STRING.write(buffer, text);
             }
-            case List<?> list -> {
-                buffer.writeIntLE(5);
-                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(buffer, list.size());
-                for (final Object entry : list) {
-                    writeDynamic(buffer, entry, depth + 1);
-                }
+            default -> throw new IllegalArgumentException("Unsupported data store scalar");
+        }
+    }
+
+    /** Decode the complete batch before the caller applies any changes. */
+    public static final class BatchType extends Type<DataStoreAction[]> {
+
+        private static final DataStoreActionType ACTION = new DataStoreActionType();
+
+        public BatchType() {
+            super(DataStoreAction[].class);
+        }
+
+        @Override
+        public DataStoreAction[] read(final ByteBuf buffer) {
+            final int size = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(buffer);
+            if (size < 0 || size > MAX_ACTIONS) {
+                throw new DecoderException("Invalid data store batch size " + size);
             }
-            case Map<?, ?> map -> {
-                buffer.writeIntLE(6);
-                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(buffer, map.size());
-                for (final var entry : map.entrySet()) {
-                    BedrockTypes.STRING.write(buffer, (String) entry.getKey());
-                    writeDynamic(buffer, entry.getValue(), depth + 1);
-                }
+            final DataStoreAction[] actions = new DataStoreAction[size];
+            for (int i = 0; i < size; i++) {
+                actions[i] = ACTION.read(buffer);
             }
-            default -> throw new IllegalArgumentException("Unsupported data store value " + value.getClass());
+            return actions;
+        }
+
+        @Override
+        public void write(final ByteBuf buffer, final DataStoreAction[] actions) {
+            if (actions.length > MAX_ACTIONS) {
+                throw new IllegalArgumentException("Too many data store actions");
+            }
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(buffer, actions.length);
+            for (final DataStoreAction action : actions) {
+                ACTION.write(buffer, action);
+            }
         }
     }
 
