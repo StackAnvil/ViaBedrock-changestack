@@ -189,6 +189,15 @@ public final class ItemRegistry {
         return definition != null ? ((ItemDefinitionProperties) definition.receiver()).airUse() : ItemAirUseProperties.NONE;
     }
 
+    public boolean hasBlockPlacer(final BedrockItem item) {
+        final var definition = this.definition(item);
+        if (definition == null) {
+            return false;
+        }
+        final var properties = (ItemDefinitionProperties) definition.receiver();
+        return properties.component() && properties.blockPlacer().blockIdentifier() != null;
+    }
+
     public ItemAirUseProperties airUseProperties(final BedrockItem item) {
         return this.airUseProperties(this.definition(item));
     }

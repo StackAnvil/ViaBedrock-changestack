@@ -69,6 +69,7 @@ public final class ItemDataRewriter {
     public static final String BEDROCK_IDENTIFIER_TAG = "viabedrock:item_identifier";
     public static final String BEDROCK_ANIMATION_TAG = "viabedrock:item_animation";
     public static final String BEDROCK_USE_DURATION_TAG = "viabedrock:item_use_duration";
+    public static final String BEDROCK_BLOCK_PLACER_TAG = "viabedrock:block_placer";
     public static final String BEDROCK_AIR_USE_TAG = "viabedrock:item_air_use";
     public static final String BEDROCK_USE_RELEASE_TAG = "viabedrock:item_use_release";
 
