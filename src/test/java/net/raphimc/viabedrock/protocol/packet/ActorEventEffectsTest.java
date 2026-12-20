@@ -17,7 +17,19 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
@@ -27,8 +39,46 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.*;
 
 class ActorEventEffectsTest {
+
+    @Test
+    void guardianCurseShowsOneSilentApparitionAndPlaysTheBedrockSoundOnlyForTheLocalPlayer() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var local = mock(ClientPlayerEntity.class);
+        final var remote = mock(PlayerEntity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getClientPlayer()).thenReturn(local);
+        when(entities.getEntityByRid(7L)).thenReturn(local);
+        when(entities.getEntityByRid(8L)).thenReturn(remote);
+
+        final var protocol = new BedrockProtocol() {
+            PacketWrapperImpl curse(final int runtimeId) throws Exception {
+                final var input = Unpooled.wrappedBuffer(new byte[]{(byte) runtimeId, 35, 0, 0});
+                try {
+                    final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.ENTITY_EVENT, input, user);
+                    final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
+                    mapping.applyType(packet);
+                    mapping.handler().handle(packet);
+                    assertEquals(0, input.readableBytes());
+                    return packet;
+                } finally {
+                    input.release();
+                }
+            }
+        };
+        EntityPackets.register(protocol);
+        assertTrue(protocol.curse(8).isCancelled());
+        verify(remote, never()).playSound(anyString());
+        final var packet = protocol.curse(7);
+        assertEquals(ClientboundPackets26_4.GAME_EVENT, packet.getPacketType());
+        assertEquals((short) GameEventType.GUARDIAN_ELDER_EFFECT.ordinal(), packet.get(Types.UNSIGNED_BYTE, 0));
+        assertEquals(0F, packet.get(Types.FLOAT, 0));
+        verify(local).playSound("elderguardian.curse");
+    }
 
     @Test
     void fleeingSquidsUseTheirOwnInkAndSquirtSound() {

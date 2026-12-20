@@ -68,6 +68,7 @@ import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.AnimateAction;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
+import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -752,6 +753,17 @@ public final class EntityPackets {
                         livingEntity.setHealth(livingEntity.attributes().get("minecraft:health").maxValue());
                         livingEntity.sendAttribute("minecraft:health");
                     }
+                }
+                case GUARDIAN_MINING_FATIGUE -> {
+                    if (entity != entityTracker.getClientPlayer()) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    // Request only the apparition. Bedrock resolves the curse through the player's sound definitions.
+                    wrapper.setPacketType(ClientboundPackets26_4.GAME_EVENT);
+                    wrapper.write(Types.UNSIGNED_BYTE, (short) GameEventType.GUARDIAN_ELDER_EFFECT.ordinal());
+                    wrapper.write(Types.FLOAT, 0F);
+                    entity.playSound("elderguardian.curse");
                 }
                 case PUKE -> {
                     wrapper.cancel();
