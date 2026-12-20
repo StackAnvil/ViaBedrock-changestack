@@ -32,6 +32,7 @@ public final class NativeStorageContainers {
         // Actor-backed hopper opens can retain the wire's generic CONTAINER type.
         // Their resolved provider, not that raw type alone, owns the five slots.
         return switch (container.type()) {
+            case VIRTUAL_CONTAINER -> container instanceof VirtualContainer;
             case CONTAINER -> container.getClass() == ChestContainer.class
                     && (container.size() == 27 || container.size() == 54 || ((ChestContainer) container).logical())
                     || container.getClass() == HopperContainer.class && container.size() == 5;
@@ -48,7 +49,7 @@ public final class NativeStorageContainers {
         }
         if (kind.logical() || container instanceof ChestContainer chest && chest.logical()) {
             return kind.logical() && container instanceof ChestContainer chest && chest.logical()
-                    && container.type() == ContainerType.CONTAINER;
+                    && (kind == ContainerUi.Kind.VIRTUAL_CONTAINER) == (container instanceof VirtualContainer);
         }
         if (container.size() != kind.containerSlots()) {
             return false;
@@ -58,7 +59,7 @@ public final class NativeStorageContainers {
             case HOPPER -> container.getClass() == HopperContainer.class;
             case DISPENSER -> container.type() == ContainerType.DISPENSER;
             case DROPPER -> container.type() == ContainerType.DROPPER;
-            case BREWING_STAND, GRINDSTONE, CARTOGRAPHY, SMITHING_TABLE, CRAFTER, STONECUTTER, LOOM, ENCHANTING, ANVIL, BEACON, LOGICAL_CHEST -> false;
+            case BREWING_STAND, GRINDSTONE, CARTOGRAPHY, SMITHING_TABLE, CRAFTER, STONECUTTER, LOOM, ENCHANTING, ANVIL, BEACON, LOGICAL_CHEST, VIRTUAL_CONTAINER -> false;
         };
     }
 

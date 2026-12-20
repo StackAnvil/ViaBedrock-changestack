@@ -44,6 +44,8 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ServerboundLoadingScreenPacketType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.VirtualContainerCloseCause;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.VirtualContainerCloseKind;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.CustomChatCompletionsAction;
@@ -307,6 +309,15 @@ public final class PacketFactory {
         packet.sendToServer(BedrockProtocol.class);
     }
 
+    public static void sendBedrockVirtualContainerClose(
+            final UserConnection user, final long session, final VirtualContainerCloseCause cause) {
+        final PacketWrapper close = PacketWrapper.create(ServerboundBedrockPackets.VIRTUAL_CONTAINER_CLOSE, user);
+        close.write(BedrockTypes.UNSIGNED_VAR_LONG, session);
+        close.write(Types.BYTE, (byte) VirtualContainerCloseKind.Closed.getValue());
+        close.write(Types.BYTE, (byte) cause.getValue());
+        close.sendToServer(BedrockProtocol.class);
+    }
+
     public static void sendBedrockContainerClose(
             final UserConnection user, final byte containerId, final ContainerType containerType) {
         final PacketWrapper containerClose =
@@ -361,7 +372,7 @@ public final class PacketFactory {
             return;
         }
         sendNativeContainerItems(wrapper.user(), javaContainer);
-        wrapper.write(Types.VAR_INT, (int) javaContainer.javaContainerId()); // container id
+        wrapper.write(Types.VAR_INT, Byte.toUnsignedInt(javaContainer.javaContainerId())); // container id
         wrapper.write(Types.VAR_INT, 0); // revision
         Item[] items = javaContainer.getJavaItems();
         if (tracker.getCurrentContainer() == javaContainer

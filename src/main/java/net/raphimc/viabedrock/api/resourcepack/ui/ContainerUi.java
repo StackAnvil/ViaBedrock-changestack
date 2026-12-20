@@ -155,7 +155,9 @@ public final class ContainerUi {
         final boolean visible = parentVisible && stateFlag(node, "visible", true);
         final boolean enabled = parentEnabled && stateFlag(node, "enabled", true);
         final boolean manual = parentManual || stateFlag(node, "inventory_manual", false);
-        if (manual && "container_items".equals(JsonUiProgram.string(node, "collection")) && node.has("inventory_slot")) {
+        final String collection = JsonUiProgram.string(node, "collection");
+        final boolean containerItem = "container_items".equals(collection) || "virtual_container_items".equals(collection);
+        if (manual && containerItem && node.has("inventory_slot")) {
             final int slot = node.get("inventory_slot").getAsBigDecimal().intValueExact();
             if (slot < 0 || slot >= containerSize) {
                 throw new IllegalArgumentException("Invalid native manual item slot");
@@ -176,7 +178,7 @@ public final class ContainerUi {
                     }
                     continue;
                 }
-                if (!manual || !"container_items".equals(JsonUiProgram.string(node, "collection"))
+                if (!manual || !containerItem
                         || !node.has("inventory_slot") || !"pressed".equals(JsonUiProgram.string(action, "mapping_type"))) {
                     throw new IllegalArgumentException("Unbound native count-one action scope");
                 }
@@ -312,7 +314,8 @@ public final class ContainerUi {
          * An actor-backed generic container with a variable metadata size. Bedrock hosts it in the small chest
          * screen, and its authored grids address every logical slot.
          */
-        LOGICAL_CHEST(9, -1, "chest.small_chest_screen");
+        LOGICAL_CHEST(9, -1, "chest.small_chest_screen"),
+        VIRTUAL_CONTAINER(19, -1, "virtual_container.virtual_container_screen");
 
         /** Actor-backed containers may have any positive bounded slot count. */
         public static final int MIN_LOGICAL_SLOTS = 1;
@@ -339,13 +342,13 @@ public final class ContainerUi {
             return this.wireId;
         }
 
-        /** The fixed container slot count, or -1 for {@link #LOGICAL_CHEST}, whose size travels separately. */
+        /** The fixed container slot count, or -1 when the size travels separately. */
         public int containerSlots() {
             return this.containerSlots;
         }
 
         public boolean logical() {
-            return this == LOGICAL_CHEST;
+            return this == LOGICAL_CHEST || this == VIRTUAL_CONTAINER;
         }
 
         /** Java menu slots after the player inventory, such as the crafter's result. */
@@ -371,7 +374,7 @@ public final class ContainerUi {
 
         /** Checks a negotiated container size against this family. */
         public void validateContainerSlots(final int slots) {
-            if (this.logical() ? slots < MIN_LOGICAL_SLOTS || slots > MAX_LOGICAL_SLOTS : slots != this.containerSlots) {
+            if (this.logical() ? slots < MIN_LOGICAL_SLOTS || slots > (this == VIRTUAL_CONTAINER ? 54 : MAX_LOGICAL_SLOTS) : slots != this.containerSlots) {
                 throw new IllegalArgumentException("Invalid native container size");
             }
         }
@@ -521,7 +524,14 @@ public final class ContainerUi {
 
         private Controller(final MenuView menu, final Title title, final boolean nativeActions) {
             this(menu.containerSlots, menu.slots, menu.cursor, title, nativeActions);
-            if (menu.kind == Kind.BREWING_STAND) {
+            if (menu.kind == Kind.VIRTUAL_CONTAINER) {
+                this.collections.put("virtual_container_items", this.collections.get("container_items"));
+                this.globals.put("$container_size", new JsonPrimitive(menu.containerSlots));
+                final int rows = Math.ceilDiv(menu.containerSlots, 9);
+                for (int row = 1; row <= 6; row++) {
+                    this.globals.put("$container_rows_" + row, new JsonPrimitive(row == rows));
+                }
+            } else if (menu.kind == Kind.BREWING_STAND) {
                 this.collections.put("brewing_result_items", collection(this.slots, 0, 3));
                 this.registerSingleton("brewing_input_item", 3, "");
                 this.registerSingleton("brewing_fuel_item", 4, "#empty_fuel_image_visible");

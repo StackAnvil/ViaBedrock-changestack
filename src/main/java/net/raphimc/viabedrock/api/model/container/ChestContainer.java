@@ -64,7 +64,7 @@ public class ChestContainer extends Container {
         this(user, containerId, type, title, position, size, size, false);
     }
 
-    private ChestContainer(
+    protected ChestContainer(
             final UserConnection user,
             final byte containerId,
             final ContainerType type,
@@ -87,7 +87,7 @@ public class ChestContainer extends Container {
                 ? null
                 : user.get(BlockStateRewriter.class)
                         .tag(user.get(ChunkTracker.class).getBlockState(position));
-        this.requestName = requestName(tag);
+        this.requestName = type == ContainerType.VIRTUAL_CONTAINER ? ContainerEnumName.VirtualContainer : requestName(tag);
     }
 
     /**
@@ -123,7 +123,7 @@ public class ChestContainer extends Container {
         return new FullContainerName(this.requestName, null);
     }
 
-    /** Whether actor metadata supplies this variable-size native container. */
+    /** Whether the native presentation uses a variable slot count. */
     public boolean logical() {
         return this.logical;
     }

@@ -42,6 +42,7 @@ public enum ServerboundBedrockPackets implements ServerboundPacketType {
     SET_ENTITY_LINK(MinecraftPacketIds.SetActorLink.getValue()),
     ANIMATE(MinecraftPacketIds.Animate.getValue()),
     RESPAWN(MinecraftPacketIds.Respawn.getValue()),
+    VIRTUAL_CONTAINER_CLOSE(MinecraftPacketIds.VirtualContainerClose.getValue()),
     CONTAINER_CLOSE(MinecraftPacketIds.ContainerClose.getValue()),
     PLAYER_HOTBAR(MinecraftPacketIds.PlayerHotbar.getValue()),
     BLOCK_ENTITY_DATA(MinecraftPacketIds.BlockActorData.getValue()),

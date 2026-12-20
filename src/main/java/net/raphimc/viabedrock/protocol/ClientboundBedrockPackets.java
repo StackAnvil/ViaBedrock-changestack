@@ -58,6 +58,8 @@ public enum ClientboundBedrockPackets implements ClientboundPacketType {
     ANIMATE(MinecraftPacketIds.Animate.getValue()),
     RESPAWN(MinecraftPacketIds.Respawn.getValue()),
     CONTAINER_OPEN(MinecraftPacketIds.ContainerOpen.getValue()),
+    VIRTUAL_CONTAINER_OPEN(MinecraftPacketIds.VirtualContainerOpen.getValue()),
+    VIRTUAL_CONTAINER_CLOSE(MinecraftPacketIds.VirtualContainerClose.getValue()),
     CONTAINER_CLOSE(MinecraftPacketIds.ContainerClose.getValue()),
     PLAYER_HOTBAR(MinecraftPacketIds.PlayerHotbar.getValue()),
     INVENTORY_CONTENT(MinecraftPacketIds.InventoryContent.getValue()),

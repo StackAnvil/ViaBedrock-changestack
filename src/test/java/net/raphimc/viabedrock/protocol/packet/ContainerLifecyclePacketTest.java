@@ -44,6 +44,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.VirtualContainerCloseCause;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -60,6 +61,8 @@ import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -83,6 +86,8 @@ import static org.mockito.Mockito.*;
 class ContainerLifecyclePacketTest {
 
     private static final BlockPosition POSITION = new BlockPosition(0, 64, 0);
+    private static Field menusField;
+    private static Object previousMenus;
     private static Field mappingsField;
     private static Object previousMappings;
 
@@ -105,6 +110,10 @@ class ContainerLifecyclePacketTest {
                 }
             }
         }
+        menusField = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaMenus");
+        menusField.setAccessible(true);
+        previousMenus = menusField.get(BedrockProtocol.MAPPINGS);
+        menusField.set(BedrockProtocol.MAPPINGS, menus);
         mappingsField = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("bedrockToJavaContainers");
         mappingsField.setAccessible(true);
         previousMappings = mappingsField.get(BedrockProtocol.MAPPINGS);
@@ -113,6 +122,7 @@ class ContainerLifecyclePacketTest {
 
     @AfterAll
     static void restoreMappings() throws Exception {
+        menusField.set(BedrockProtocol.MAPPINGS, previousMenus);
         mappingsField.set(BedrockProtocol.MAPPINGS, previousMappings);
     }
 
@@ -358,6 +368,58 @@ class ContainerLifecyclePacketTest {
         }
     }
 
+    @Test
+    void virtualContentsPreserveRequestIdentityAndExcludePadding() throws Exception {
+        try (var f = new Fixture()) {
+            f.virtualOpen(Long.MIN_VALUE, 10);
+            final Container menu = f.inventory.getCurrentContainer();
+            assertEquals(10, menu.size());
+            assertEquals(18, menu.javaSize());
+            assertEquals(-1, menu.javaSlot(10));
+            assertEquals("Choose", menu.title().asUnformattedString());
+            f.packets.verify(() -> PacketFactory.sendJavaContainerSetContent(f.user, menu));
+            f.packets.verifyNoMoreInteractions();
+            f.takeExisting(ContainerEnumName.VirtualContainer);
+        }
+    }
+
+    @Test
+    void virtualCloseRequiresMatchingConfirmationBeforeReusingTheWindow() throws Exception {
+        try (var f = new Fixture()) {
+            f.virtualOpen(11, 9);
+            final Container first = f.inventory.getCurrentContainer();
+            f.virtualClose(11, 0, 2);
+            f.packets.verify(() -> PacketFactory.sendJavaContainerClose(f.user, 8));
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 11, VirtualContainerCloseCause.ServerRequested));
+            f.virtualClose(10, 2, 0);
+            f.virtualOpen(12, 9);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 12, VirtualContainerCloseCause.UserBusy));
+            assertSame(first, f.inventory.getPendingCloseContainer());
+            f.virtualClose(11, 2, 0);
+            f.virtualOpen(13, 54);
+            final Container second = f.inventory.getCurrentContainer();
+            assertNotNull(second);
+            f.virtualClose(11, 0, 2);
+            assertSame(second, f.inventory.getCurrentContainer());
+            InventoryPackets.handleContainerClose(f.user, second);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 13, VirtualContainerCloseCause.UserClosed));
+            assertSame(second, f.inventory.getPendingCloseContainer());
+            f.virtualClose(13, 2, 0);
+            assertFalse(f.inventory.isContainerOpen());
+        }
+    }
+
+    @Test
+    void invalidVirtualCapacityDoesNotBlockTheNextOpening() throws Exception {
+        try (var f = new Fixture()) {
+            f.virtualOpen(7, 55);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 7, VirtualContainerCloseCause.InvalidContents));
+            assertFalse(f.inventory.isContainerOpen());
+            f.virtualOpen(8, 1);
+            assertEquals(1, f.inventory.getCurrentContainer().size());
+        }
+    }
+
     private static void openAtPosition(final ByteBuf input, final int containerId) throws Exception {
         input.writeByte(containerId);
         input.writeByte(ContainerType.CONTAINER.getValue());
@@ -444,6 +506,45 @@ class ContainerLifecyclePacketTest {
             }
         }
 
+        private void virtualOpen(final long session, final int count) throws Exception {
+            this.storage.put(ResourcePackStorage.class, new ResourcePackStorage(List.of()));
+            final var codec = new NetworkItemStackDescriptorType(0, true, NetworkItemStackFixtures.CONTEXT);
+            when(this.user.get(ItemRewriter.class).newItemType()).thenReturn(codec);
+            final ByteBuf input = Unpooled.buffer();
+            try {
+                input.writeByte(8);
+                BedrockTypes.UNSIGNED_VAR_LONG.write(input, session);
+                BedrockTypes.STRING.write(input, "Choose");
+                BedrockTypes.UNSIGNED_VAR_INT.write(input, count);
+                final var stack = new BedrockItem(1);
+                stack.setAmount(4);
+                stack.setNetId(47);
+                for (int i = 0; i < count; i++) {
+                    codec.write(input, i == 3 ? stack : BedrockItem.empty());
+                }
+                final PacketWrapper packet = spy(new PacketWrapperImpl(ClientboundBedrockPackets.VIRTUAL_CONTAINER_OPEN, input, this.user));
+                doNothing().when(packet).send(BedrockProtocol.class);
+                this.protocol.translate(packet);
+                assertTrue(packet.isCancelled());
+                if (this.inventory.getCurrentContainer() != null) {
+                    verify(packet).send(BedrockProtocol.class);
+                    assertEquals(0, input.readableBytes());
+                    assertEquals(8, packet.get(Types.VAR_INT, 0));
+                    assertEquals(BedrockProtocol.MAPPINGS.getJavaMenuId("generic_9x" + ((count + 8) / 9)), packet.get(Types.VAR_INT, 1));
+                }
+            } finally {
+                input.release();
+            }
+        }
+
+        private void virtualClose(final long session, final int kind, final int cause) throws Exception {
+            assertTrue(this.translate(ClientboundBedrockPackets.VIRTUAL_CONTAINER_CLOSE, input -> {
+                BedrockTypes.UNSIGNED_VAR_LONG.write(input, session);
+                input.writeByte(kind);
+                input.writeByte(cause);
+            }));
+        }
+
         private boolean translate(final ClientboundBedrockPackets id, final PacketBody body) throws Exception {
             final ByteBuf input = Unpooled.buffer();
             try {
@@ -469,6 +570,11 @@ class ContainerLifecyclePacketTest {
             stack.setAmount(4);
             stack.setNetId(47);
             menu.setItem(3, stack);
+            this.takeExisting(expectedSource);
+        }
+
+        private void takeExisting(final ContainerEnumName expectedSource) {
+            final Container menu = this.inventory.getCurrentContainer();
             final ItemStackRequestInfo[] captured = new ItemStackRequestInfo[1];
             this.packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(this.user), any()))
                     .thenAnswer(call -> {

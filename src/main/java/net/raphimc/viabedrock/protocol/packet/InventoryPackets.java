@@ -243,7 +243,7 @@ public final class InventoryPackets {
                         ? inventoryTracker.getCurrentContainer()
                         : inventoryTracker.getPendingCloseContainer();
         // A reopened menu may keep its Java window while Bedrock assigns a new ID.
-        if (container == null || container.containerId() != containerId) {
+        if (container == null || container.type() == ContainerType.VIRTUAL_CONTAINER || container.containerId() != containerId) {
             wrapper.cancel();
             return;
         }
@@ -313,6 +313,9 @@ public final class InventoryPackets {
             }
             itemRewriter.setCreativeCatalog(creativeGroups, creativeEntries);
         });
+        protocol.registerClientbound(ClientboundBedrockPackets.VIRTUAL_CONTAINER_OPEN,
+                ClientboundPackets26_4.OPEN_SCREEN, ContainerPackets::handleVirtualOpen);
+        protocol.registerClientbound(ClientboundBedrockPackets.VIRTUAL_CONTAINER_CLOSE, null, ContainerPackets::handleVirtualClose);
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_OPEN,
                 ClientboundPackets26_4.OPEN_SCREEN,

@@ -72,7 +72,10 @@ class ContainerUiTest {
     }
 
     private static ContainerUi.MenuView menu(final ContainerUi.Kind kind, final String title, final int amount) {
-        final int external = kind.containerSlots();
+        return menu(kind, title, amount, kind.containerSlots());
+    }
+
+    private static ContainerUi.MenuView menu(final ContainerUi.Kind kind, final String title, final int amount, final int external) {
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         for (int index = 0; index < external + 36 + kind.extraSlots(kind.initialData()); index++) {
             slots.add(new ContainerUi.Slot(index, Map.of("#inventory_stack_count", new JsonPrimitive(index == 0 ? amount : index),
@@ -80,7 +83,7 @@ class ContainerUiTest {
                     "#item_durability_current_amount", new JsonPrimitive(index == 0 ? 45 : 100))));
         }
         Collections.reverse(slots);
-        return new ContainerUi.MenuView(7, kind, title, slots, Map.of("#inventory_selected_item_stack_count", new JsonPrimitive(3)), kind.initialData());
+        return new ContainerUi.MenuView(7, kind, title, slots, Map.of("#inventory_selected_item_stack_count", new JsonPrimitive(3)), kind.initialData(), external);
     }
 
     private static List<JsonObject> nodes(final JsonObject root) {
@@ -178,6 +181,24 @@ class ContainerUiTest {
         final var ui = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", document.toString().getBytes(StandardCharsets.UTF_8)))));
         final var view = menu(ContainerUi.Kind.CHEST_3_ROWS, "Actual", 0);
         assertEquals(1, ui.resolve(view).getAsJsonObject("root").get("native_hurt_policy").getAsInt());
+    }
+
+    @Test
+    void virtualContainerGridExposesOnlyServerSlotsAndKeepsPlayerSlotsAfterThem() {
+        Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        for (final int count : List.of(1, 10, 27, 35, 44, 54)) {
+            final var scene = ui.resolveScene(menu(ContainerUi.Kind.VIRTUAL_CONTAINER, "Choose", 4, count));
+            assertNotNull(scene);
+            assertTrue(scene.getAsJsonArray("missing_templates").isEmpty());
+            final var controls = nodes(scene.getAsJsonObject("root"));
+            final var slots = controls.stream().filter(node -> node.has("inventory_slot")).toList();
+            assertEquals(IntStream.range(0, count).boxed().collect(Collectors.toSet()),
+                    slots.stream().filter(node -> "virtual_container_items".equals(JsonUiProgram.string(node, "collection")))
+                            .map(node -> node.get("inventory_slot").getAsInt()).collect(Collectors.toSet()));
+            assertEquals(IntStream.range(0, count + 36).boxed().collect(Collectors.toSet()),
+                    slots.stream().map(node -> node.get("inventory_slot").getAsInt()).collect(Collectors.toSet()));
+        }
     }
 
     @Test

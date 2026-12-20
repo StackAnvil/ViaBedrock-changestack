@@ -72,7 +72,8 @@ public final class NativeContainerAutoPlacement {
             return false;
         }
         final ContainerEnumName requestName = container.getFullContainerName(0).name();
-        return requestName == ContainerEnumName.LevelEntityContainer
+        return requestName == ContainerEnumName.VirtualContainer
+                || requestName == ContainerEnumName.LevelEntityContainer
                 || container.type() == ContainerType.CONTAINER
                 && (requestName == ContainerEnumName.BarrelContainer || requestName == ContainerEnumName.ShulkerBoxContainer);
     }

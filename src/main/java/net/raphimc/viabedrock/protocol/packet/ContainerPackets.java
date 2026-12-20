@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
 import net.raphimc.viabedrock.api.model.container.HorseContainer;
+import net.raphimc.viabedrock.api.model.container.VirtualContainer;
 import net.raphimc.viabedrock.api.model.container.block.*;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -47,7 +48,9 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.blockentity.ChestBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -57,6 +60,80 @@ import java.util.logging.Level;
 final class ContainerPackets {
 
     private ContainerPackets() {
+    }
+
+    static void handleVirtualOpen(final PacketWrapper wrapper) throws InformativeException {
+        final var user = wrapper.user();
+        final byte id = wrapper.read(Types.BYTE);
+        final long session = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+        final var inventory = user.get(InventoryTracker.class);
+        if (session == 0 || inventory.getCurrentContainer() instanceof VirtualContainer active && active.session() == session
+                || inventory.getPendingCloseContainer() instanceof VirtualContainer closing && closing.session() == session) {
+            wrapper.cancel();
+            return;
+        }
+        if (inventory.isAnyScreenOpen()) {
+            wrapper.cancel();
+            PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.UserBusy);
+            return;
+        }
+        final var items = user.get(ItemRewriter.class);
+        final var resources = user.get(ResourcePackStorage.class);
+        if (items == null || resources == null) {
+            wrapper.cancel();
+            PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.ClientNotReady);
+            return;
+        }
+
+        final String title = wrapper.read(BedrockTypes.STRING);
+        final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+        if (count < 1 || count > 54 || title.codePointCount(0, title.length()) > 256) {
+            wrapper.cancel();
+            PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.InvalidContents);
+            return;
+        }
+        final BedrockItem[] contents = new BedrockItem[count];
+        final var codec = items.newItemType();
+        for (int slot = 0; slot < count; slot++) {
+            final BedrockItem stack = wrapper.read(codec);
+            if (!stack.isEmpty() && (stack.netId() == null || stack.netId() <= 0)) {
+                wrapper.cancel();
+                PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.InvalidContents);
+                return;
+            }
+            contents[slot] = stack;
+        }
+
+        final var caption = TextUtil.stringToTextComponent(resources.getTexts().translate(title));
+        final var menu = new VirtualContainer(user, id, caption, count, session);
+        menu.setItems(contents);
+        wrapper.write(Types.VAR_INT, Byte.toUnsignedInt(id));
+        wrapper.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:generic_9x" + menu.javaSize() / 9));
+        wrapper.write(Types.TAG, TextUtil.textComponentToNbt(caption));
+        inventory.setCurrentContainer(menu);
+        ContainerPresentation.sendNativeContainerPresentation(wrapper, ContainerUi.Kind.VIRTUAL_CONTAINER, new ContainerUi.Title(title, true));
+        if (!wrapper.isCancelled()) {
+            wrapper.send(BedrockProtocol.class);
+            wrapper.cancel();
+        }
+        PacketFactory.sendJavaContainerSetContent(user, menu);
+    }
+
+    static void handleVirtualClose(final PacketWrapper wrapper) {
+        wrapper.cancel();
+        final long session = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+        final var kind = VirtualContainerCloseKind.getByValue(wrapper.read(Types.BYTE));
+        final var cause = VirtualContainerCloseCause.getByValue(wrapper.read(Types.BYTE));
+        final var inventory = wrapper.user().get(InventoryTracker.class);
+        if (kind == VirtualContainerCloseKind.Request && cause == VirtualContainerCloseCause.ServerRequested
+                && inventory.getCurrentContainer() instanceof VirtualContainer menu && menu.session() == session) {
+            inventory.markPendingClose(menu);
+            PacketFactory.sendJavaContainerClose(wrapper.user(), Byte.toUnsignedInt(menu.javaContainerId()));
+            PacketFactory.sendBedrockVirtualContainerClose(wrapper.user(), session, cause);
+        } else if (kind == VirtualContainerCloseKind.Confirmed && cause == VirtualContainerCloseCause.Unknown
+                && inventory.getPendingCloseContainer() instanceof VirtualContainer pending && pending.session() == session) {
+            inventory.setCurrentContainerClosed(false);
+        }
     }
 
     static void handleOpen(final PacketWrapper wrapper) throws InformativeException {

@@ -634,6 +634,10 @@ public abstract class Container {
             return;
         }
         inventory.markPendingClose(this);
+        this.sendClose();
+    }
+
+    public void sendClose() {
         PacketFactory.sendBedrockContainerClose(this.user, this.containerId, ContainerType.NONE);
     }
 

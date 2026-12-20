@@ -150,6 +150,10 @@ final class ContainerPresentation {
         final var channels = wrapper.user().get(ChannelStorage.class);
         final boolean workstations = kind != null && kind.workstation();
         final boolean families = channels.hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
+        final boolean virtual = kind == ContainerUi.Kind.VIRTUAL_CONTAINER;
+        if (virtual && !channels.hasChannel(NativeContainerMessage.VIRTUAL_CHANNEL)) {
+            return;
+        }
         if (kind == null || workstations && (!channels.hasChannel(NativeContainerMessage.WORKSTATIONS_CHANNEL)
                 || !channels.hasChannel(NativeContainerData.CHANNEL)) || !workstations && !families && !kind.legacy()) {
             return;
@@ -158,7 +162,7 @@ final class ContainerPresentation {
                 && channels.hasChannel(NativeContainerStatus.CHANNEL)
                 && NativeStorageContainers.matches(wrapper.user().get(InventoryTracker.class).getCurrentContainer(), kind);
         // A logical container presents its high slots only through the item channel and count-one actions.
-        if (kind.logical() && (!families || !nativeActions || !channels.hasChannel(NativeContainerItems.CHANNEL)
+        if (kind == ContainerUi.Kind.LOGICAL_CHEST && (!families || !nativeActions || !channels.hasChannel(NativeContainerItems.CHANNEL)
                 || !wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative())) {
             return;
         }
@@ -184,6 +188,7 @@ final class ContainerPresentation {
                 value -> wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()
                         ? NativeContainerActionBackend.create(wrapper.user(), value)
                         : NativeContainerLegacyActions.create(wrapper.user(), value))
+                : virtual ? state.prepareVirtual(context, wrapper.get(Types.VAR_INT, 0), containerSlots, title, ui)
                 : state.prepare(context, wrapper.get(Types.VAR_INT, 0), kind, title, ui,
                         kind == ContainerUi.Kind.BREWING_STAND ? nativeContainerData(container) : kind.initialData());
         if (message == null) {
@@ -192,12 +197,13 @@ final class ContainerPresentation {
         wrapper.send(BedrockProtocol.class);
         wrapper.cancel();
         final PacketWrapper presentation = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
-        presentation.write(Types.STRING, workstations ? NativeContainerMessage.WORKSTATIONS_CHANNEL : families ? NativeContainerMessage.FAMILIES_CHANNEL
+        presentation.write(Types.STRING, virtual ? NativeContainerMessage.VIRTUAL_CHANNEL
+                : workstations ? NativeContainerMessage.WORKSTATIONS_CHANNEL : families ? NativeContainerMessage.FAMILIES_CHANNEL
                 : nativeActions ? NativeContainerMessage.CURRENT_CHANNEL : NativeContainerMessage.CHANNEL);
         presentation.write(workstations ? NativeContainerMessage.WORKSTATIONS_TYPE : families ? NativeContainerMessage.FAMILIES_TYPE
                 : nativeActions ? NativeContainerMessage.CURRENT_TYPE : NativeContainerMessage.TYPE, message);
         presentation.send(BedrockProtocol.class);
-        if (kind.logical()) {
+        if (kind == ContainerUi.Kind.LOGICAL_CHEST) {
             PacketFactory.sendNativeContainerItems(wrapper.user(), wrapper.user().get(InventoryTracker.class).getCurrentContainer());
         }
     }

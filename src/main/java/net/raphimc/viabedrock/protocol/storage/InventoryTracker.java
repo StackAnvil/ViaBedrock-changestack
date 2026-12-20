@@ -155,7 +155,8 @@ public class InventoryTracker extends StoredObject {
             } catch (final IllegalArgumentException exception) {
                 return this.hudContainer;
             }
-            if (currentSlotName.name() != ContainerEnumName.LevelEntityContainer
+            if (currentSlotName.name() != ContainerEnumName.VirtualContainer
+                    && currentSlotName.name() != ContainerEnumName.LevelEntityContainer
                     && currentSlotName.name() != ContainerEnumName.CreatedOutputContainer
                     && (slotName == null || currentSlotName.equals(slotName))
                     && this.currentContainer.javaSlot(slot) >= 0
@@ -238,8 +239,7 @@ public class InventoryTracker extends StoredObject {
         this.clearQueuedScreenInteractions();
         // A dimension change can close a container whose Java close is still pending. That close already reached Bedrock.
         if (serverInitiated && this.currentContainer != null) {
-            PacketFactory.sendBedrockContainerClose(
-                    this.user(), this.currentContainer.containerId(), ContainerType.NONE);
+            this.currentContainer.sendClose();
         }
         this.clearNativeContainerActions();
         this.currentContainer = null;
@@ -270,8 +270,7 @@ public class InventoryTracker extends StoredObject {
                 PacketFactory.sendJavaContainerClose(
                         this.user(), this.currentContainer.javaContainerId());
             }
-            PacketFactory.sendBedrockContainerClose(
-                    this.user(), this.currentContainer.containerId(), ContainerType.NONE);
+            this.currentContainer.sendClose();
         }
         this.clearNativeContainerActions();
         this.currentContainer = null;
@@ -605,8 +604,7 @@ public class InventoryTracker extends StoredObject {
             PacketFactory.sendJavaContainerClose(
                     this.user(), this.pendingCloseContainer.javaContainerId());
         }
-        PacketFactory.sendBedrockContainerClose(
-                this.user(), this.pendingCloseContainer.containerId(), ContainerType.NONE);
+        this.pendingCloseContainer.sendClose();
     }
 
 }

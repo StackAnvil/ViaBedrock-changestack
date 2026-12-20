@@ -42,6 +42,11 @@ public final class NativeContainerUiState implements StorableObject {
     private int containerSlots;
     private BedrockItem[] published;
 
+    public NativeContainerMessage prepareVirtual(final int context, final int menuId, final int slots,
+                                                 final ContainerUi.Title title, final ContainerUi ui) {
+        return this.prepare(context, menuId, ContainerUi.Kind.VIRTUAL_CONTAINER, slots, title, ui, null, List.of());
+    }
+
     public NativeContainerMessage prepare(final int context, final int menuId, final ContainerUi.Kind kind,
                                          final ContainerUi.Title title, final ContainerUi ui, final List<Integer> data) {
         return this.prepare(context, menuId, kind, kind == null ? 0 : kind.containerSlots(), title, ui, null, data);
@@ -67,7 +72,7 @@ public final class NativeContainerUiState implements StorableObject {
                                           final ContainerUi.Title title, final ContainerUi ui,
                                           final Function<NativeContainerMessage, Actions> backend, final List<Integer> data) {
         this.clearActions();
-        if (kind == null || ui == null || title == null || this.sequence == Long.MAX_VALUE || kind.logical() && backend == null
+        if (kind == null || ui == null || title == null || this.sequence == Long.MAX_VALUE || kind == ContainerUi.Kind.LOGICAL_CHEST && backend == null
                 || !ui.presents(kind)) {
             return null;
         }
@@ -137,7 +142,7 @@ public final class NativeContainerUiState implements StorableObject {
      * no logical presentation owns {@code menuId}.
      */
     public List<NativeContainerItems> publishItems(final int menuId, final BedrockItem[] items, final IntFunction<Item> javaItem) {
-        if (this.kind == null || !this.kind.logical() || this.menuId != menuId || this.actions == null
+        if (this.kind != ContainerUi.Kind.LOGICAL_CHEST || this.menuId != menuId || this.actions == null
                 || !this.actions.current()) {
             return List.of();
         }

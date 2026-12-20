@@ -94,7 +94,7 @@ class NativeContainerMessageTest {
     }
 
     private static int slots(final ContainerUi.Kind kind) {
-        return kind.logical() ? 126 : kind.containerSlots();
+        return kind == ContainerUi.Kind.VIRTUAL_CONTAINER ? 10 : kind.logical() ? 126 : kind.containerSlots();
     }
 
     @Test
