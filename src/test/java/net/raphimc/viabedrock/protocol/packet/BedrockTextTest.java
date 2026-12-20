@@ -1,0 +1,156 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package net.raphimc.viabedrock.protocol.packet;
+
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.packet.mapping.PacketMapping;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import com.viaversion.viaversion.api.type.Types;
+import io.netty.buffer.Unpooled;
+import java.util.List;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
+import net.raphimc.viabedrock.api.util.TextUtil;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextPacketType;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
+import net.raphimc.viabedrock.protocol.storage.JukeboxPopupQueue;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+final class BedrockTextTest {
+
+    private final UserConnection user = mock(UserConnection.class);
+    private final JukeboxPopupQueue queue = new JukeboxPopupQueue();
+    private final ResourcePackStorage resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
+    private final TestProtocol protocol = new TestProtocol();
+
+    BedrockTextTest() {
+        doReturn(this.resources).when(this.user).get(ResourcePackStorage.class);
+        doReturn(this.queue).when(this.user).get(JukeboxPopupQueue.class);
+        when(this.resources.getTexts().lookup()).thenReturn(key -> "key".equals(key) ? "Safe %s" : key);
+    }
+
+    @Test
+    void selectsTheLocalizedAlternativeOnlyWhileFilteringIsEnabled() throws Exception {
+        final var settings = mock(ClientSettingsStorage.class);
+        doReturn(settings).when(this.user).get(ClientSettingsStorage.class);
+        when(settings.textFiltering()).thenReturn(true, false, true);
+        assertEquals(TextUtil.stringToNbt("Safe value"), this.send(2, TextPacketType.translate, "original", "key", true, "value").get(Types.TAG, 0));
+        assertEquals(TextUtil.stringToNbt("original"), this.send(0, TextPacketType.systemMessage, "original", "alternate", false).get(Types.TAG, 0));
+        assertEquals(TextUtil.stringToNbt(""), this.send(0, TextPacketType.raw, "original", "", false).get(Types.TAG, 0));
+    }
+
+    @Test
+    void rejectsChatWhenEitherVersionExceeds512Utf8Bytes() throws Exception {
+        final String limit = "é".repeat(256);
+        assertFalse(this.send(1, TextPacketType.chat, limit, limit, false).isCancelled());
+        assertTrue(this.send(1, TextPacketType.chat, limit + "a", null, false).isCancelled());
+        assertTrue(this.send(1, TextPacketType.chat, "short", limit + "a", false).isCancelled());
+    }
+
+    @Test
+    void onlyJukeboxPopupsWaitAndAnImmediateReplacementDiscardsTheBacklog() throws Exception {
+        assertTrue(this.send(2, TextPacketType.jukeboxPopup, "first", null, false).get(Types.BOOLEAN, 0));
+        assertTrue(this.send(2, TextPacketType.jukeboxPopup, "second", null, true).isCancelled());
+        assertTrue(this.send(2, TextPacketType.jukeboxPopup, "third", null, true).isCancelled());
+        assertTrue(this.send(2, TextPacketType.popup, "other", null, true).get(Types.BOOLEAN, 0));
+        for (int i = 0; i < 60; i++) {
+            assertNull(this.queue.tick());
+        }
+        assertEquals("second", this.queue.tick());
+        this.send(2, TextPacketType.jukeboxPopup, "replacement", null, false);
+        for (int i = 0; i < 65; i++) {
+            assertNull(this.queue.tick());
+        }
+    }
+
+    @Test
+    void keepsTheBundledPopupLabelsIndependentOfTheActionBar() throws Exception {
+        Assumptions.assumeTrue(JsonUiProgram.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var program = new ResourcePackStorage(List.of()).getJsonUiProgram();
+        when(this.resources.getJsonUiProgram()).thenReturn(program);
+        when(this.resources.getUiContextGeneration()).thenReturn(7);
+        final var channels = mock(ChannelStorage.class);
+        when(channels.hasChannel(NativeHudInputs.Kind.JUKEBOX.channel())).thenReturn(true);
+        when(channels.hasChannel(NativeHudInputs.Kind.POPUP.channel())).thenReturn(true);
+        when(channels.hasChannel(NativeHudInputs.Kind.TIP.channel())).thenReturn(true);
+        doReturn(channels).when(this.user).get(ChannelStorage.class);
+        final var packet = this.send(2, TextPacketType.jukeboxPopup, "Now playing", null, false);
+        assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
+        final var inputs = packet.get(NativeHudInputs.TYPE, 0);
+        assertEquals(NativeHudInputs.Kind.JUKEBOX, inputs.kind());
+        assertTrue(inputs.resolve(program).scene().contains("\"text\":\"Now playing\""));
+        final var popup = this.send(2, TextPacketType.popup, "Item", null, false).get(NativeHudInputs.TYPE, 0);
+        assertEquals(NativeHudInputs.Kind.POPUP, popup.kind());
+        assertTrue(popup.resolve(program).scene().contains("\"text\":\"Item\""));
+        final var tip = this.send(0, TextPacketType.tip, "Hint", null, false).get(NativeHudInputs.TYPE, 0);
+        assertEquals(NativeHudInputs.Kind.TIP, tip.kind());
+        assertTrue(tip.resolve(program).scene().contains("\"text\":\"Hint\""));
+    }
+
+    private PacketWrapper send(final int body, final TextPacketType type, final String message, final String filtered,
+                               final boolean queue, final String... parameters) throws Exception {
+        final var input = Unpooled.buffer();
+        try {
+            input.writeBoolean(parameters.length > 0).writeByte(body).writeByte(type.getValue());
+            if (body == 1) {
+                BedrockTypes.STRING.write(input, "Sender");
+            }
+            BedrockTypes.STRING.write(input, message);
+            if (body == 2) {
+                BedrockTypes.STRING_ARRAY.write(input, parameters);
+                input.writeBoolean(queue);
+            }
+            BedrockTypes.STRING.write(input, "123");
+            BedrockTypes.STRING.write(input, "platform");
+            BedrockTypes.OPTIONAL_STRING.write(input, filtered);
+            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.TEXT, input, this.user);
+            final PacketMapping mapping = this.protocol.mapping(packet);
+            mapping.applyType(packet);
+            mapping.handler().handle(packet);
+            assertFalse(input.isReadable());
+            return packet;
+        } finally {
+            input.release();
+        }
+    }
+
+    private static final class TestProtocol extends BedrockProtocol {
+
+        private TestProtocol() {
+            ChatPackets.register(this);
+        }
+
+        private PacketMapping mapping(final PacketWrapper packet) {
+            return this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
+        }
+
+    }
+
+}

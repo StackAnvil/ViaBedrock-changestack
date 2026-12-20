@@ -203,6 +203,7 @@ public class BedrockProtocol
         user.put(new NativeHudTitleState());
         user.put(new NativeHudActionbarState());
         user.put(new NativeToastQueue());
+        user.put(new JukeboxPopupQueue());
         user.put(new MatchmakingQueue());
         user.put(new NativeHudChatState());
         user.put(new NativeHudBossBars());

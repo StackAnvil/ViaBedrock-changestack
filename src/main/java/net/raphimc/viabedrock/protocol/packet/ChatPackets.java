@@ -33,6 +33,8 @@ import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerialize
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.lenni0451.mcstructs_bedrock.text.utils.TranslatorOptions;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
+import net.raphimc.viabedrock.api.model.NativeHudMessage;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -47,6 +49,7 @@ import net.raphimc.viabedrock.protocol.model.CommandOriginData;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -92,85 +95,125 @@ public final class ChatPackets {
         return resources != null && resources.getJsonUiProgram().ignores("hud.root_panel/hud_tip_text_factory");
     }
 
-    public static void register(final BedrockProtocol protocol) {
-        protocol.registerClientbound(ClientboundBedrockPackets.TEXT, ClientboundPackets26_4.SYSTEM_CHAT, new PacketHandlers() {
-            @Override
-            public void register() {
-                handler(wrapper -> {
-                    final boolean localize = wrapper.read(Types.BOOLEAN); // localize
-                    wrapper.read(Types.UNSIGNED_BYTE); // message type
-                    final short rawType = wrapper.read(Types.UNSIGNED_BYTE); // text packet type
-                    final TextPacketType type = TextPacketType.getByValue(rawType);
-                    if (type == null) {
-                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown TextPacketType: " + rawType);
-                        wrapper.cancel();
-                        return;
-                    }
+    private static boolean exceedsLimit(final String text, final int bytes) {
+        return text.length() > bytes || text.length() > bytes / 3 && text.getBytes(StandardCharsets.UTF_8).length > bytes;
+    }
 
-                    final Function<String, String> translator = wrapper.user().get(ResourcePackStorage.class).getTexts().lookup();
-                    String originalMessage = null;
-                    try {
-                        switch (type) {
-                            case chat, whisper, announcement -> {
-                                final String sourceName = wrapper.read(BedrockTypes.STRING); // source name
-                                String message = originalMessage = wrapper.read(BedrockTypes.STRING); // message
-                                if (localize) {
-                                    message = BedrockTranslator.translate(message, translator, new Object[0]);
-                                }
+    private static void handleText(final PacketWrapper wrapper) {
+        final boolean localize = wrapper.read(Types.BOOLEAN);
+        final int body = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+        final TextPacketType type = TextPacketType.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
+        if (type == null || body != switch (type) {
+                case chat, whisper, announcement -> 1;
+                case translate, popup, jukeboxPopup -> 2;
+                default -> 0;
+            }) {
+            wrapper.cancel();
+            return;
+        }
 
-                                if (type == TextPacketType.chat && !sourceName.isEmpty()) {
-                                    message = BedrockTranslator.translate("chat.type.text", translator, new String[]{sourceName, message}, TranslatorOptions.SKIP_ARGS_TRANSLATION);
-                                } else if (type == TextPacketType.whisper) {
-                                    message = BedrockTranslator.translate("chat.type.text", translator, new String[]{sourceName, BedrockTranslator.translate("§7§o%commands.message.display.incoming", translator, new String[]{sourceName, message})}, TranslatorOptions.SKIP_ARGS_TRANSLATION);
-                                }
+        final String author = body == 1 ? wrapper.read(BedrockTypes.STRING) : "";
+        final String original = wrapper.read(BedrockTypes.STRING);
+        final int count = body == 2 ? wrapper.read(BedrockTypes.UNSIGNED_VAR_INT) : 0;
+        if (count < 0 || count > 4) {
+            wrapper.cancel();
+            return;
+        }
+        final String[] parameters = new String[count];
+        for (int i = 0; i < count; i++) {
+            parameters[i] = wrapper.read(BedrockTypes.STRING);
+        }
+        final boolean queue = body == 2 && wrapper.read(Types.BOOLEAN);
+        final String xuid = wrapper.read(BedrockTypes.STRING);
+        final String platform = wrapper.read(BedrockTypes.STRING);
+        final String filtered = wrapper.read(BedrockTypes.OPTIONAL_STRING);
+        final int limit = type == TextPacketType.chat ? 512 : 65536;
+        if (original.isEmpty() || exceedsLimit(original, limit) || filtered != null && exceedsLimit(filtered, limit)
+                || exceedsLimit(author, 256) || exceedsLimit(xuid, 64) || exceedsLimit(platform, 256)) {
+            wrapper.cancel();
+            return;
+        }
+        if (type == TextPacketType.tip && hidesTip(wrapper.user())) {
+            wrapper.cancel();
+            return;
+        }
 
-                                writeChat(wrapper, message, false);
-                            }
-                            case textObjectWhisper, textObject, textObjectAnnouncement -> {
-                                String message = originalMessage = wrapper.read(BedrockTypes.STRING); // message
-                                final RootBedrockComponent rootComponent = BedrockComponentSerializer.deserialize(message);
-                                TextUtil.setTranslator(rootComponent, translator);
-                                message = rootComponent.asString();
-                                if (localize) {
-                                    message = BedrockTranslator.translate(message, translator, new Object[0]);
-                                }
-
-                                writeChat(wrapper, message, false);
-                            }
-                            case raw, systemMessage, tip -> {
-                                String message = originalMessage = wrapper.read(BedrockTypes.STRING); // message
-                                if (type == TextPacketType.tip && hidesTip(wrapper.user())) {
-                                    wrapper.cancel();
-                                    return;
-                                }
-                                if (localize) {
-                                    message = BedrockTranslator.translate(message, translator, new Object[0]);
-                                }
-
-                                writeChat(wrapper, message, type == TextPacketType.tip);
-                            }
-                            case translate, popup, jukeboxPopup -> {
-                                String message = originalMessage = wrapper.read(BedrockTypes.STRING); // message
-                                final String[] parameters = wrapper.read(BedrockTypes.STRING_ARRAY); // parameters
-                                wrapper.read(Types.BOOLEAN); // is queue
-                                if (localize) {
-                                    message = BedrockTranslator.translate(message, translator, parameters);
-                                }
-
-                                writeChat(wrapper, message, type == TextPacketType.popup || type == TextPacketType.jukeboxPopup);
-                            }
-                            default -> throw new IllegalStateException("Unhandled TextPacketType: " + type);
-                        }
-                    } catch (final Throwable e) { // Bedrock client silently ignores errors
-                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Error while translating '" + originalMessage + "'", e);
-                        wrapper.cancel();
-                    }
-                });
-                read(BedrockTypes.STRING); // xuid
-                read(BedrockTypes.STRING); // platform online id
-                read(BedrockTypes.OPTIONAL_STRING); // filtered message
+        final ClientSettingsStorage settings = wrapper.user().get(ClientSettingsStorage.class);
+        final boolean useFiltered = filtered != null && settings != null && settings.textFiltering() && switch (type) {
+            case raw, chat, translate, systemMessage, whisper, announcement, textObjectAnnouncement -> true;
+            default -> false;
+        };
+        final Function<String, String> translator = wrapper.user().get(ResourcePackStorage.class).getTexts().lookup();
+        String message = useFiltered ? filtered : original;
+        try {
+            if (!useFiltered && (type == TextPacketType.textObjectWhisper || type == TextPacketType.textObject || type == TextPacketType.textObjectAnnouncement)) {
+                final RootBedrockComponent component = BedrockComponentSerializer.deserialize(message);
+                TextUtil.setTranslator(component, translator);
+                message = component.asString();
             }
-        });
+            if (localize) {
+                message = BedrockTranslator.translate(message, translator, parameters);
+            }
+            if (type == TextPacketType.chat && !author.isEmpty()) {
+                message = BedrockTranslator.translate("chat.type.text", translator, new String[]{author, message}, TranslatorOptions.SKIP_ARGS_TRANSLATION);
+            } else if (type == TextPacketType.whisper) {
+                final String incoming = BedrockTranslator.translate("§7§o%commands.message.display.incoming", translator, new String[]{author, message});
+                message = BedrockTranslator.translate("chat.type.text", translator, new String[]{author, incoming}, TranslatorOptions.SKIP_ARGS_TRANSLATION);
+            }
+        } catch (final RuntimeException invalid) {
+            // Do not log either version of a private message.
+            wrapper.cancel();
+            return;
+        }
+        if (type == TextPacketType.jukeboxPopup) {
+            final JukeboxPopupQueue popups = wrapper.user().get(JukeboxPopupQueue.class);
+            if (queue) {
+                popups.enqueue(message);
+                wrapper.cancel();
+            } else {
+                popups.reset();
+                writePopup(wrapper, message, NativeHudInputs.Kind.JUKEBOX);
+            }
+            return;
+        }
+        switch (type) {
+            case tip -> writePopup(wrapper, message, NativeHudInputs.Kind.TIP);
+            case popup -> writePopup(wrapper, message, NativeHudInputs.Kind.POPUP);
+            default -> writeChat(wrapper, message, false);
+        }
+    }
+
+    public static void tickJukeboxPopups(final UserConnection user) {
+        final String next = user.get(JukeboxPopupQueue.class).tick();
+        if (next != null) {
+            final PacketWrapper wrapper = PacketWrapper.create(ClientboundPackets26_4.SYSTEM_CHAT, user);
+            writePopup(wrapper, next, NativeHudInputs.Kind.JUKEBOX);
+            wrapper.send(BedrockProtocol.class);
+        }
+    }
+
+    private static void writePopup(final PacketWrapper wrapper, final String message, final NativeHudInputs.Kind kind) {
+        // Only clients advertising this specific scene understand the appended HUD kind.
+        final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), kind.channel());
+        if (context != 0) {
+            final EntityTracker tracker = wrapper.user().get(EntityTracker.class);
+            final ClientPlayerEntity player = tracker != null ? tracker.getClientPlayer() : null;
+            final GameMode mode = player == null ? null : player.javaGameMode();
+            final var inputs = NativeHudInputs.actionbar(message);
+            inputs.addProperty("survival", mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE);
+            final var hud = new NativeHudInputs(context, kind, inputs.toString(), true, NativeHudMessage.ANIMATION_LIFETIME);
+            if (!hud.resolve(wrapper.user().get(ResourcePackStorage.class).getJsonUiProgram()).scene().isEmpty()) {
+                wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
+                wrapper.write(Types.STRING, kind.channel());
+                wrapper.write(NativeHudInputs.TYPE, hud);
+                return;
+            }
+        }
+        writeChat(wrapper, message, true);
+    }
+
+    public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.TEXT, ClientboundPackets26_4.SYSTEM_CHAT, ChatPackets::handleText);
         protocol.registerClientbound(ClientboundBedrockPackets.COMMAND_OUTPUT, ClientboundPackets26_4.SYSTEM_CHAT, wrapper -> {
             final CommandOriginData originData = wrapper.read(BedrockTypes.COMMAND_ORIGIN_DATA); // origin
             final String rawType = wrapper.read(BedrockTypes.STRING); // type

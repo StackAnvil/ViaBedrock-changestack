@@ -20,11 +20,12 @@ package net.raphimc.viabedrock.protocol.task;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.packet.ChatPackets;
 import net.raphimc.viabedrock.protocol.packet.HudPackets;
 import net.raphimc.viabedrock.protocol.packet.MatchmakingPackets;
 import net.raphimc.viabedrock.protocol.storage.NativeToastQueue;
 
-/** Advances queued ToastRequest toasts once per tick on each connection's event loop. */
+/** Advances HUD notifications once per tick on each connection's event loop. */
 public class NativeToastTickTask implements Runnable {
 
     @Override
@@ -40,8 +41,9 @@ public class NativeToastTickTask implements Runnable {
                     try {
                         HudPackets.presentToast(info, toasts.tick());
                         MatchmakingPackets.tick(info);
+                        ChatPackets.tickJukeboxPopups(info);
                     } catch (final Throwable e) {
-                        BedrockProtocol.kickForIllegalState(info, "Error ticking toasts. See console for details.", e);
+                        BedrockProtocol.kickForIllegalState(info, "Error ticking HUD notifications. See console for details.", e);
                     }
                 });
             }

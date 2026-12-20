@@ -674,7 +674,8 @@ public final class JsonUiProgram {
         if (host != null && factory.equals(string(host, "name"))) {
             return control;
         }
-        if (factory.equals(string(control, "name")) && "factory".equals(string(control, "type"))) {
+        if ("factory".equals(string(control, "type")) && factory.equals(control.has("name") ? string(control, "name") : parts[0])) {
+            control.addProperty("name", factory);
             return control;
         }
         final JsonElement raw = UiBindingResolver.resolveControls(control.get("controls"), values);

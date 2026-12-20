@@ -26,6 +26,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudActionbarUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudChatUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.HudPopupUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudMatchmakingPopupUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudRecipeToastUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudRootUi;
@@ -216,6 +217,8 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
             case TITLE -> new HudTitleUi(string(inputs, "title"), string(inputs, "subtitle"), inputs.get("fade_in").getAsInt(),
                     inputs.get("stay").getAsInt(), inputs.get("fade_out").getAsInt(),
                     inputs.has("retained") ? UiRetainedBindings.fromJson(inputs.getAsJsonObject("retained")) : null).resolve(program);
+            case JUKEBOX, POPUP -> new HudPopupUi(string(inputs, "text"), this.kind == Kind.JUKEBOX, inputs.get("survival").getAsBoolean()).resolve(program);
+            case TIP -> new HudPopupUi(string(inputs, "text")).resolve(program);
             case ACTIONBAR -> new HudActionbarUi(string(inputs, "text")).resolve(program);
             case CHAT -> {
                 final List<UiFactoryInstances.Instance> instances = new ArrayList<>();
@@ -272,7 +275,7 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
     }
 
     public enum Kind {
-        ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR, TOAST, MATCHMAKING;
+        ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR, TOAST, MATCHMAKING, JUKEBOX, POPUP, TIP;
 
         /** Selective frontends register only the scenes they can replace. */
         public String channel() {
