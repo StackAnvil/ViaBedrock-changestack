@@ -610,7 +610,8 @@ public class ChunkTracker extends StoredObject {
         final String tag = blockStateRewriter.tag(blockState);
 
         int remappedBlockState = this.getJavaBlockState(blockPosition);
-        if (!Objects.equals(prevTag, tag)) {
+        // Fluid updates share the position with the primary block and its block entity.
+        if (layer == 0 && !Objects.equals(prevTag, tag)) {
             this.getChunk(blockPosition.x() >> 4, blockPosition.z() >> 4).removeBlockEntityAt(blockPosition);
             entityTracker.removeItemFrame(blockPosition);
         }
