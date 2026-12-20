@@ -764,7 +764,7 @@ public class InventoryRequestTracker extends StoredObject {
                 changed.addAll(this.restoreRejectedRequest(request));
             }
             for (final var request : batch.requests()) {
-                final var response = batch.responses().get(request.requestInfo().requestId()).current(inventory);
+                final var response = batch.responses().get(request.requestInfo().requestId()).current(inventory, request);
                 if (response.result() == ItemStackNetResult.Success) {
                     changed.addAll(request.applyPrediction(inventory));
                 }
@@ -824,21 +824,19 @@ public class InventoryRequestTracker extends StoredObject {
     Set<Container> restoreRejectedRequest(final InventoryRequestStorage request) {
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
         final Set<Container> changed = new HashSet<>();
-        if (tracker.getHudContainer().serverRevision() == request.prevCursorContainer().serverRevision()) {
-            if (request.hasCurrentMenu(tracker)) {
-                tracker.getHudContainer().setItems(request.prevCursorContainer().getItems());
-            } else {
-                // The cursor survives a screen transition; temporary crafting cells do not.
-                tracker.getHudContainer().setItem(0, request.prevCursorContainer().getItem(0).copy());
-            }
+        final Container hud = tracker.getHudContainer();
+        if (request.hasCurrentMenu(tracker)) {
+            hud.restoreItems(request.prevCursorContainer());
+        } else if (!hud.updatedSince(0, request.prevCursorContainer().serverRevision())) {
+            // The cursor survives a screen transition; temporary crafting cells do not.
+            hud.setItem(0, request.prevCursorContainer().getItem(0).copy());
         }
         changed.add(tracker.getInventoryContainer());
         for (final Container snapshot : request.prevContainers()) {
             final Container container = InventoryRequestStorage.resolveSnapshotContainer(tracker, snapshot);
             if (container != null && request.acceptsResponse(tracker, container)
-                    && container.serverRevision() == snapshot.serverRevision()
-                    && (container != tracker.getHudContainer() || request.hasCurrentMenu(tracker))) {
-                container.setItems(snapshot.getItems());
+                    && (container != hud || request.hasCurrentMenu(tracker))
+                    && container.restoreItems(snapshot)) {
                 changed.add(container);
             }
         }
@@ -887,7 +885,7 @@ public class InventoryRequestTracker extends StoredObject {
                 // A full slot update with this network ID carries metadata absent from the response.
                 final boolean authoritativeIdentity = current.netId() != null
                         && current.netId() == slotInfo.itemNetId();
-                final boolean newerIdentity = authoritativeIdentity && request.hasServerUpdate(container);
+                final boolean newerIdentity = authoritativeIdentity && request.hasServerUpdate(container, slot);
                 final BedrockItem identity = authoritativeIdentity && (requested == slot || newerIdentity) || predicted == null || predicted.isEmpty()
                         ? current : predicted;
                 container.setItem(slot, reconcileResponseItem(identity, slotInfo,
@@ -1102,7 +1100,7 @@ public class InventoryRequestTracker extends StoredObject {
 
     private record BufferedTransferResponse(ItemStackResponseInfo response, Map<Container, Long> revisions) {
 
-        private ItemStackResponseInfo current(final InventoryTracker inventory) {
+        private ItemStackResponseInfo current(final InventoryTracker inventory, final InventoryRequestStorage request) {
             if (this.response.result() != ItemStackNetResult.Success) {
                 return this.response;
             }
@@ -1111,7 +1109,12 @@ public class InventoryRequestTracker extends StoredObject {
                         final var owner = inventory.getContainerFromName(info.containerName(), Byte.toUnsignedInt(slot.slot()));
                         // Keep unknown slots for the normal response diagnostic. A new owner or
                         // a later contents update supersedes an earlier buffered acknowledgment.
-                        return owner == null || Long.valueOf(owner.serverRevision()).equals(this.revisions.get(owner));
+                        if (owner == null) {
+                            return true;
+                        }
+                        final Long revision = this.revisions.get(owner);
+                        final int target = request.responseSlot(owner, info.containerName(), Byte.toUnsignedInt(slot.slot()));
+                        return revision != null && (target < 0 || !owner.updatedSince(target, revision));
                     }).toList())).filter(info -> !info.slots().isEmpty()).toList();
             return new ItemStackResponseInfo(this.response.result(), this.response.requestId(), containers);
         }

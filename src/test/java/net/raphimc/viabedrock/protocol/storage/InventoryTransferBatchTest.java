@@ -118,6 +118,37 @@ class InventoryTransferBatchTest {
     }
 
     @Test
+    void rejectionRestoresOtherSlotsAfterAnAuthoritativeSlotUpdate() {
+        try (var fixture = new Fixture()) {
+            final var batch = fixture.prepare();
+            fixture.requests.addTransferBatch(batch);
+            final var player = fixture.inventory.getInventoryContainer();
+            player.setServerItem(9, item(8, 309));
+            fixture.requests.handleResponse(rejected(batch.getLast()));
+            fixture.requests.handleResponse(rejected(batch.getFirst()));
+
+            assertEquals(item(7, 1000), player.getItem(0));
+            assertEquals(item(8, 309), player.getItem(9));
+            assertTrue(fixture.furnace.getItem(0).isEmpty());
+        }
+    }
+
+    @Test
+    void fuelUpdateKeepsBufferedInputAcknowledgmentAndRejectedSourceStack() {
+        try (var fixture = new Fixture()) {
+            final var batch = fixture.prepare();
+            fixture.requests.addTransferBatch(batch);
+            fixture.requests.handleResponse(fixture.response(batch.getFirst(), 0, 7, 201));
+            fixture.furnace.setServerItem(1, item(3, 301));
+            fixture.requests.handleResponse(rejected(batch.getLast()));
+
+            assertEquals(item(7, 201), fixture.furnace.getItem(0));
+            assertEquals(item(3, 301), fixture.furnace.getItem(1));
+            assertEquals(item(5, 1009), fixture.inventory.getInventoryContainer().getItem(9));
+        }
+    }
+
+    @Test
     void rejectionDoesNotOverwriteNewerAuthoritativeContents() {
         try (var fixture = new Fixture()) {
             final var batch = fixture.prepare();

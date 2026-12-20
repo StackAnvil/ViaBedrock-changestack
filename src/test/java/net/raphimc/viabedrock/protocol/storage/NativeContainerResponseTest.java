@@ -26,6 +26,7 @@ import net.raphimc.viabedrock.api.model.container.NativeContainerAutoPlacement;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
@@ -113,6 +114,88 @@ final class NativeContainerResponseTest {
             fixture.requests.drainQueuedInteractions();
             assertEquals(0, applied.get());
             assertEquals(4, fixture.menu.getItem(9).amount());
+        }
+    }
+
+    @Test
+    void unrelatedSlotUpdatesDoNotConfirmAnOmittedTransfer() {
+        try (var fixture = new Fixture()) {
+            fixture.requests.setPredictingClick(true);
+            fixture.menu.setServerItem(17, item(7, 3001));
+            fixture.requests.setPredictingClick(false);
+            fixture.respond(List.of(ack(ContainerEnumName.CursorContainer, 0, 0, 0)));
+
+            assertEquals(item(4, 1008), fixture.menu.getItem(9));
+            assertEquals(item(7, 3001), fixture.menu.getItem(17));
+            assertTrue(fixture.inventory.getInventoryContainer().getItem(0).isEmpty());
+        }
+    }
+
+    @Test
+    void rejectedPickupClearsTheCursorAfterAnotherHudCellChanges() {
+        try (var fixture = new Fixture(false)) {
+            final var hud = fixture.inventory.getHudContainer();
+            fixture.requests.setPredictingClick(true);
+            hud.setServerItem(28, item(7, 3001));
+            fixture.requests.restoreRejectedRequest(fixture.requests.getRequest(fixture.requestId));
+            fixture.requests.setPredictingClick(false);
+
+            assertTrue(hud.getItem(0).isEmpty());
+            assertEquals(item(7, 3001), hud.getItem(28));
+            assertEquals(item(4, 1008), fixture.menu.getItem(9));
+        }
+    }
+
+    @Test
+    void closedPlayerWindowRestoresOnlySlotsWithoutNewServerData() {
+        try (var fixture = new Fixture()) {
+            fixture.requests.removeRequest(fixture.requestId);
+            fixture.inventory.setCurrentContainerClosed(false);
+            final var player = fixture.inventory.getInventoryContainer();
+            final var window = new InventoryContainer(fixture.user, (byte) 7, null, player);
+            fixture.inventory.setCurrentContainer(window);
+            fixture.requests.setPredictingClick(true);
+            player.setItem(9, item(4, 101));
+            player.markServerUpdate();
+            final var request = new InventoryRequestStorage(new ItemStackRequestInfo(-3, List.of(), List.of(),
+                    TextProcessingEventOrigin.unknown), 0, fixture.inventory.getHudContainer().copy(), List.of(window.copy()));
+            window.setItem(9, BedrockItem.empty());
+            window.setItem(10, item(4, 101));
+            request.capturePrediction(fixture.inventory);
+            fixture.inventory.setCurrentContainerClosed(false);
+            player.setServerItem(10, item(3, 202));
+            fixture.requests.restoreRejectedRequest(request);
+            fixture.requests.setPredictingClick(false);
+
+            assertEquals(item(4, 101), player.getItem(9));
+            assertEquals(item(3, 202), player.getItem(10));
+        }
+    }
+
+    @Test
+    void rejectionKeepsReconfirmedWorkbenchInputAndHiddenHudUpdates() {
+        try (var fixture = new Fixture()) {
+            fixture.requests.removeRequest(fixture.requestId);
+            fixture.inventory.setCurrentContainerClosed(false);
+            final var table = new CraftingTableContainer(fixture.user, (byte) 7, null, null);
+            fixture.inventory.setCurrentContainer(table);
+            fixture.requests.setPredictingClick(true);
+            final var hud = fixture.inventory.getHudContainer();
+            table.setItem(32, item(4, 101));
+            table.setItem(33, item(3, 102));
+            final var request = new InventoryRequestStorage(new ItemStackRequestInfo(-3, List.of(), List.of(),
+                    TextProcessingEventOrigin.unknown), 0, hud.copy(), List.of(table.copy()));
+            table.setItem(32, item(2, 101));
+            table.setItem(33, item(1, 102));
+            request.capturePrediction(fixture.inventory);
+            table.setServerItem(32, item(2, 101));
+            assertFalse(hud.setServerItem(12, item(5, 202)));
+            fixture.requests.restoreRejectedRequest(request);
+            fixture.requests.setPredictingClick(false);
+
+            assertEquals(item(2, 101), table.getItem(32));
+            assertEquals(item(3, 102), table.getItem(33));
+            assertEquals(item(5, 202), hud.getItem(12));
         }
     }
 

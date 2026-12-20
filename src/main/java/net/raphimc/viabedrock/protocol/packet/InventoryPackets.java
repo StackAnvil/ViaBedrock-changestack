@@ -400,8 +400,7 @@ public final class InventoryPackets {
                     if (container != null) {
                         container.retainStackIdentity(slot, item);
                     }
-                    if (container != null && container.setItem(slot, item)) {
-                        container.markServerUpdate();
+                    if (container != null && container.setServerItem(slot, item)) {
                         wrapper.user().get(InventoryRequestTracker.class)
                                 .handleAuthoritativeSlot(container, slot);
                         if (wrapper.user().get(InventoryRequestTracker.class)

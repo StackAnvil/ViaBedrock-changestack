@@ -74,14 +74,7 @@ public class InventoryContainer extends Container {
             final byte containerId,
             final BlockPosition position,
             final InventoryContainer inventoryContainer) {
-        super(
-                user,
-                containerId,
-                inventoryContainer.type,
-                inventoryContainer.title,
-                position,
-                inventoryContainer.items,
-                inventoryContainer.validBlockTags);
+        super(user, containerId, position, inventoryContainer);
         this.selectedHotbarSlot = inventoryContainer.selectedHotbarSlot;
         this.craftingPreview = inventoryContainer.craftingPreview.copy();
     }

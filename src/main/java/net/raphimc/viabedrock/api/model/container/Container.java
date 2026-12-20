@@ -72,7 +72,7 @@ public abstract class Container {
     protected final BedrockItem[] items;
     protected final Set<String> validBlockTags;
     private BlockBinding blockBinding;
-    private long serverRevision;
+    private final ServerUpdates serverUpdates;
     private final Map<Integer, Integer> data = new HashMap<>();
     private long serverDataRevision;
     private QuickCraftState quickCraftState;
@@ -86,15 +86,12 @@ public abstract class Container {
             final BlockPosition position,
             final int size,
             final String... validBlockTags) {
-        this.user = user;
-        this.javaContainerId = containerId;
-        this.containerId = containerId;
-        this.type = type;
-        this.title = title;
-        this.position = position;
-        this.items = BedrockItem.emptyArray(size);
-        this.validBlockTags = Set.of(validBlockTags);
-        this.blockBinding = position == null ? BlockBinding.SERVER : BlockBinding.UNRESOLVED;
+        this(user, containerId, type, title, position, BedrockItem.emptyArray(size), Set.of(validBlockTags));
+    }
+
+    /** Player windows share both the permanent inventory's items and its authoritative updates. */
+    protected Container(final UserConnection user, final byte containerId, final BlockPosition position, final Container storage) {
+        this(user, containerId, storage.type, storage.title, position, storage.items, storage.validBlockTags, storage.serverUpdates);
     }
 
     protected Container(
@@ -105,6 +102,13 @@ public abstract class Container {
             final BlockPosition position,
             final BedrockItem[] items,
             final Set<String> validBlockTags) {
+        this(user, containerId, type, title, position, items, validBlockTags, new ServerUpdates());
+    }
+
+    private Container(final UserConnection user, final byte containerId, final ContainerType type,
+                      final TextComponent title, final BlockPosition position, final BedrockItem[] items,
+                      final Set<String> validBlockTags, final ServerUpdates serverUpdates) {
+        this.serverUpdates = serverUpdates;
         this.user = user;
         this.javaContainerId = containerId;
         this.containerId = containerId;
@@ -1505,7 +1509,7 @@ public abstract class Container {
                         return Container.this.getFullContainerName(slot);
                     }
                 };
-        snapshot.serverRevision = this.serverRevision;
+        snapshot.serverUpdates.revision = this.serverRevision();
         snapshot.data.putAll(this.data);
         snapshot.serverDataRevision = this.serverDataRevision;
         snapshot.blockBinding = this.blockBinding;
@@ -1513,11 +1517,49 @@ public abstract class Container {
     }
 
     public void markServerUpdate() {
-        this.serverRevision++;
+        this.serverUpdates.revision++;
+        this.serverUpdates.slots = null;
+    }
+
+    /** Some HUD cells accept data without forwarding a Java slot update. Track those writes too. */
+    public boolean setServerItem(final int slot, final BedrockItem item) {
+        final boolean forward = this.setItem(slot, item);
+        final int index = this.itemIndex(slot);
+        if (index < 0 || index >= this.items.length) {
+            return false;
+        }
+        if (this.serverUpdates.slots == null) {
+            this.serverUpdates.slots = new long[this.items.length];
+            Arrays.fill(this.serverUpdates.slots, this.serverRevision());
+        }
+        this.serverUpdates.slots[index] = ++this.serverUpdates.revision;
+        return forward;
     }
 
     public long serverRevision() {
-        return this.serverRevision;
+        return this.serverUpdates.revision;
+    }
+
+    public boolean updatedSince(final int slot, final long revision) {
+        return this.serverUpdates.slots == null ? this.serverRevision() > revision
+                : this.serverUpdates.slots[this.itemIndex(slot)] > revision;
+    }
+
+    /** Roll back predictions without overwriting slots the server has since supplied, even with identical values. */
+    public boolean restoreItems(final Container snapshot) {
+        if (this.serverRevision() == snapshot.serverRevision()) {
+            return this.setItems(snapshot.getItems());
+        }
+        if (this.serverUpdates.slots == null || this.items.length != snapshot.items.length) {
+            return false;
+        }
+        final BedrockItem[] restored = snapshot.getItems();
+        for (int index = 0; index < restored.length; index++) {
+            if (this.serverUpdates.slots[index] > snapshot.serverRevision()) {
+                restored[index] = this.items[index];
+            }
+        }
+        return this.setItems(restored);
     }
 
     public boolean setData(final int id, final int value) {
@@ -1619,6 +1661,11 @@ public abstract class Container {
         UNRESOLVED,
         BLOCK,
         SERVER
+    }
+
+    private static final class ServerUpdates {
+        private long revision;
+        private long[] slots;
     }
 
     private static final class ClickContext {

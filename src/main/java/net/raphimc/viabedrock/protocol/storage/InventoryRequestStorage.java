@@ -21,7 +21,7 @@ import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
-import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
@@ -85,13 +85,9 @@ public final class InventoryRequestStorage {
         }
         final List<ContainerPrediction> containers = new ArrayList<>(this.prevContainers.size());
         for (final Container previous : this.prevContainers) {
-            Container current = resolveSnapshotContainer(tracker, previous);
+            final Container current = resolveSnapshotContainer(tracker, previous);
             if (current == null) {
                 throw new IllegalStateException("Inventory request container is no longer available");
-            }
-            // Open player windows share the permanent inventory, which receives named responses.
-            if (current instanceof InventoryContainer) {
-                current = tracker.getInventoryContainer();
             }
             containers.add(new ContainerPrediction(current, previous, current.copy()));
         }
@@ -113,12 +109,12 @@ public final class InventoryRequestStorage {
     private void applyPrediction(final InventoryTracker tracker, final ContainerPrediction snapshot,
                                  final Set<Container> changed) {
         final Container owner = snapshot.owner();
-        if (resolveSnapshotContainer(tracker, owner) != owner || !this.acceptsResponse(tracker, owner)
-                || owner.serverRevision() != snapshot.before().serverRevision()) {
+        if (resolveSnapshotContainer(tracker, owner) != owner || !this.acceptsResponse(tracker, owner)) {
             return;
         }
         for (final int slot : owner.storageSlots()) {
-            if (slot >= 0 && this.acceptsResponse(tracker, owner, slot)
+            if (slot >= 0 && !owner.updatedSince(slot, snapshot.before().serverRevision())
+                    && this.acceptsResponse(tracker, owner, slot)
                     && !snapshot.before().getItem(slot).equals(snapshot.after().getItem(slot))) {
                 owner.setItem(slot, snapshot.after().getItem(slot).copy());
                 changed.add(owner);
@@ -174,13 +170,13 @@ public final class InventoryRequestStorage {
         return null;
     }
 
-    boolean hasServerUpdate(final Container target) {
+    boolean hasServerUpdate(final Container target, final int slot) {
         if (this.prediction.cursor().owner() == target) {
-            return target.serverRevision() != this.prediction.cursor().before().serverRevision();
+            return target.updatedSince(slot, this.prediction.cursor().before().serverRevision());
         }
         for (final ContainerPrediction snapshot : this.prediction.containers()) {
             if (snapshot.owner() == target) {
-                return target.serverRevision() != snapshot.before().serverRevision();
+                return target.updatedSince(slot, snapshot.before().serverRevision());
             }
         }
         return false;
@@ -250,14 +246,14 @@ public final class InventoryRequestStorage {
                                         final Map<Container, Set<Integer>> reported, final Map<Container, Set<Integer>> remapped,
                                         final Set<Container> restored) {
         final Container owner = snapshot.owner();
-        if (resolveSnapshotContainer(tracker, owner) != owner || !this.acceptsResponse(tracker, owner)
-                || owner.serverRevision() != snapshot.before().serverRevision()) {
+        if (resolveSnapshotContainer(tracker, owner) != owner || !this.acceptsResponse(tracker, owner)) {
             return;
         }
         final Set<Integer> acknowledged = reported.getOrDefault(owner, Set.of());
         final Set<Integer> redirected = remapped.getOrDefault(owner, Set.of());
         for (final int slot : owner.storageSlots()) {
-            if (slot < 0 || !this.acceptsResponse(tracker, owner, slot)) {
+            if (slot < 0 || owner.updatedSince(slot, snapshot.before().serverRevision())
+                    || !this.acceptsResponse(tracker, owner, slot)) {
                 continue;
             }
             final BedrockItem before = snapshot.before().getItem(slot);
@@ -271,6 +267,10 @@ public final class InventoryRequestStorage {
     }
 
     static Container resolveSnapshotContainer(final InventoryTracker tracker, final Container snapshot) {
+        // An open player window shares permanent storage, even after its temporary ID is retired.
+        if (snapshot.type() == ContainerType.INVENTORY) {
+            return tracker.getInventoryContainer();
+        }
         // Servers may open a menu with the player UI's container id 124; CubeCraft does this for crafting tables.
         // The menu's type tells its snapshot apart from the HUD's.
         final Container open = tracker.getCurrentContainer();
