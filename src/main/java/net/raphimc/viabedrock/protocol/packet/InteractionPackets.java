@@ -308,6 +308,30 @@ public final class InteractionPackets {
         }
     }
 
+    private static boolean acceptsServerTransaction(final UserConnection user, final BedrockInventoryTransaction transaction) {
+        // Legacy slot lists describe client requests. Only actions contain authoritative items.
+        final int requestId = transaction.legacyRequestId();
+        if (requestId > 0 || (requestId & 1) != 0) {
+            return false;
+        }
+        final HandSlot hand;
+        if (transaction.transactionData() instanceof InventoryTransactionData.UseItemTransactionData use) {
+            hand = use.handSlot();
+        } else if (transaction.transactionData() instanceof InventoryTransactionData.UseItemOnEntityTransactionData interaction) {
+            if (user.get(EntityTracker.class).getEntityByRid(interaction.entityRuntimeId()) == null) {
+                return false;
+            }
+            hand = interaction.handSlot();
+        } else if (transaction.transactionData() instanceof InventoryTransactionData.ReleaseItemTransactionData release) {
+            hand = release.handSlot();
+        } else {
+            return true;
+        }
+        final ClientPlayerEntity player = user.get(EntityTracker.class).getClientPlayer();
+        return player != null && !player.isDead()
+                && (hand == HandSlot.Mainhand || hand == HandSlot.Offhand && user.get(GameSessionStorage.class).isOffhandParity());
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerServerbound(ServerboundPackets26_3.USE_ITEM, ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
@@ -457,8 +481,7 @@ public final class InteractionPackets {
             wrapper.cancel();
             final BedrockInventoryTransaction inventoryTransaction = wrapper.read(inventoryTransactionRewriter.getInventoryTransactionType());
 
-            if (inventoryTransaction.legacyRequestId() != 0) {
-                // Ignore legacy inventory transactions for now
+            if (!acceptsServerTransaction(wrapper.user(), inventoryTransaction)) {
                 return;
             }
 
@@ -487,23 +510,13 @@ public final class InteractionPackets {
                 PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
             });
 
-            switch (inventoryTransaction.transactionType()) {
-                case NormalTransaction, InventoryMismatch -> {
-                    // Neither identifies a modern stack request. Its own response settles the prediction.
-                }
-                case ItemReleaseTransaction -> {
-                    final var release = (InventoryTransactionData.ReleaseItemTransactionData) inventoryTransaction.transactionData();
-                    if (release.actionType() == ItemReleaseActionType.Use
-                            && wrapper.user().get(ChannelStorage.class).hasChannel(ITEM_USE_STOP_CHANNEL)) {
-                        // Native applies the server callback to the current local use, without local food feedback.
-                        final PacketWrapper stop = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
-                        stop.write(Types.STRING, ITEM_USE_STOP_CHANNEL);
-                        stop.send(BedrockProtocol.class);
-                    }
-                }
-                default -> {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unsupported inventory transaction type: " + inventoryTransaction.transactionType());
-                }
+            // The server already resolved the action. Replaying a click or attack would send another request.
+            if (inventoryTransaction.transactionData() instanceof InventoryTransactionData.ReleaseItemTransactionData release
+                    && release.actionType() == ItemReleaseActionType.Use
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(ITEM_USE_STOP_CHANNEL)) {
+                final PacketWrapper stop = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
+                stop.write(Types.STRING, ITEM_USE_STOP_CHANNEL);
+                stop.send(BedrockProtocol.class);
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.COMPLETED_USING_ITEM, ClientboundPackets26_4.ENTITY_EVENT, wrapper -> {
