@@ -590,10 +590,15 @@ public final class EntityPackets {
                 return;
             }
             final int data = wrapper.read(BedrockTypes.VAR_INT); // data
-            wrapper.read(BedrockTypes.OPTIONAL_POSITION_3F); // fire at position
+            final Position3f fireAt = wrapper.read(BedrockTypes.OPTIONAL_POSITION_3F);
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
             if (entity == null) {
+                wrapper.cancel();
+                return;
+            }
+            if (fireAt != null) {
+                entity.queueActorEvent(rawEvent, data, fireAt);
                 wrapper.cancel();
                 return;
             }

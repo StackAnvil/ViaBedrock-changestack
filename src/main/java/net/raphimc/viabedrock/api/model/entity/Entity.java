@@ -115,6 +115,7 @@ public class Entity {
     private ActorSpatialCommand.Action spatialAction = ActorSpatialCommand.Action.MOVE;
     private short admittedMovementFlags = 0xFF;
     private long admittedInterpolationTicks;
+    private SynchedActorEvents synchedEvents;
     private long spatialRevision;
     private ActorSpatialCommand publishedSpatialCommand;
     /**
@@ -193,8 +194,35 @@ public class Entity {
         }
     }
 
+    private SynchedActorEvents synchedEvents() {
+        if (this.synchedEvents == null) {
+            this.synchedEvents = new SynchedActorEvents();
+        }
+        return this.synchedEvents;
+    }
+
+    public final void queueActorEvent(final short event, final int data, final Position3f position) {
+        this.synchedEvents().enqueue(event, data, position);
+    }
+
+    private void fireActorEvent(final SynchedActorEvents.Pending entry) {
+        if (this.user.get(EntityTracker.class).getEntityByRid(this.runtimeId) != this) {
+            return;
+        }
+        // Re-enter the normal event handler with no position so it reads current metadata exactly once.
+        final PacketWrapper packet = PacketWrapper.create(ClientboundBedrockPackets.ENTITY_EVENT, this.user);
+        packet.write(BedrockTypes.UNSIGNED_VAR_LONG, this.runtimeId);
+        packet.write(Types.UNSIGNED_BYTE, entry.event);
+        packet.write(BedrockTypes.VAR_INT, entry.data);
+        packet.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
+        packet.send(BedrockProtocol.class, false);
+    }
+
     public void tick() {
         this.age++;
+        if (this.synchedEvents != null && this.synchedEvents.tick(this::fireActorEvent)) {
+            this.synchedEvents = null;
+        }
         this.tickClientSounds();
     }
 
@@ -388,6 +416,7 @@ public class Entity {
     }
 
     public void remove() {
+        this.synchedEvents = null;
         if (this.publishedNativeState != null && this.nativeStateAvailable()) {
             this.sendNativeActorMessage(new NativeActorMessage.Remove(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity));
             this.publishedNativeState = null;
@@ -589,12 +618,19 @@ public class Entity {
         this.admittedMovementFlags = flags;
         this.admittedInterpolationTicks = interpolationTicks;
         this.spatialRevision = Math.incrementExact(this.spatialRevision);
+        // Prediction history replaces interpolation on non-player actors.
+        if (this instanceof PlayerEntity && !(this instanceof ClientPlayerEntity) && this.position != null) {
+            this.synchedEvents().move(this.nativeSpatialCommand(), this.position);
+        }
         this.sendNativeSpatialCommand(false);
     }
 
     /** Retire interpolation independently of the absolute/delta receive cache and admitted history. */
     public final void clearSpatialInterpolation() {
         this.spatialAction = ActorSpatialCommand.Action.CLEAR_INTERPOLATION;
+        if (this.synchedEvents != null) {
+            this.synchedEvents.clearInterpolation();
+        }
         this.spatialRevision = Math.incrementExact(this.spatialRevision);
         this.sendNativeSpatialCommand(false);
     }
