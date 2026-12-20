@@ -48,6 +48,26 @@ final class CustomItemTextureResourceRewriterTest {
     private static final String ROOT = "assets/viabedrock/models/item_textures/example/icon/";
 
     @Test
+    void unreadableOverridesHideLowerSpritesWithoutBreakingOtherVariants() {
+        final var lower = pack("textures/truncated", "textures/invalid", "textures/intact");
+        image(lower, "textures/truncated.png", 0xFF123456);
+        image(lower, "textures/invalid.png", 0xFF123456);
+        image(lower, "textures/intact.png", 0xFFABCDEF);
+        final var upper = pack("textures/truncated", "textures/invalid", "textures/intact");
+        upper.content().put("textures/truncated.png", new byte[]{(byte) 0x89, 80, 78, 71, 13, 10, 26, 10, 0});
+        upper.content().put("textures/invalid.png", new byte[]{1, 2, 3});
+        final var storage = new ResourcePackStorage(List.of(upper, lower));
+        final var converted = convert(storage);
+
+        assertPixel(converted, "2", 0xFFABCDEF);
+        for (final String index : List.of("0", "1")) {
+            final var textures = converted.getJson(ROOT + index + ".json").getAsJsonObject("textures");
+            final String sprite = textures.get("layer0").getAsString();
+            assertFalse(converted.contains("assets/viabedrock/textures/" + sprite.substring("viabedrock:".length()) + ".png"));
+        }
+    }
+
+    @Test
     void retainsSparseVariantIndicesAndReportsUnresolvedDependencies() {
         final var pack = pack("textures/missing", "textures/present", "textures/missing", "textures/other");
         image(pack, "textures/present.png", 0xFF123456);
