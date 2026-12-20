@@ -48,6 +48,7 @@ import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
+import net.raphimc.viabedrock.api.model.entity.DroppedItemEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
@@ -298,7 +299,9 @@ public final class EntityPackets {
             final EntityData[] entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY); // entity data
             wrapper.read(Types.BOOLEAN); // from fishing
 
-            final Entity entity = entityTracker.addEntity(entityUniqueId, entityRuntimeId, "minecraft:item", EntityTypes26_4.ITEM);
+            final var stack = itemRewriter.javaItem(item);
+            final Entity entity = entityTracker.addEntity(new DroppedItemEntity(wrapper.user(), entityUniqueId, entityRuntimeId,
+                    entityTracker.getNextJavaEntityId(), stack, itemRewriter.maxStackSize(item)));
             entity.setPosition(position);
 
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
@@ -318,7 +321,7 @@ public final class EntityPackets {
 
             final List<EntityData> javaEntityData = new ArrayList<>();
             entity.updateEntityData(entityData, javaEntityData);
-            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.ITEM), VersionedTypes.V26_4.entityDataTypes.itemType, itemRewriter.javaItem(item)));
+            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.ITEM), VersionedTypes.V26_4.entityDataTypes.itemType, stack));
             final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, wrapper.user());
             setEntityData.write(Types.VAR_INT, entity.javaId()); // entity id
             setEntityData.write(VersionedTypes.V26_4.entityDataList, javaEntityData); // entity data
@@ -788,6 +791,17 @@ public final class EntityPackets {
                         livingEntity.setHealth(0F);
                         livingEntity.sendAttribute("minecraft:health");
                     }
+                }
+                case UPDATE_STACK_SIZE -> {
+                    final var stack = entity instanceof DroppedItemEntity dropped ? dropped.updateStackSize(data) : null;
+                    if (stack == null) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    wrapper.setPacketType(ClientboundPackets26_4.SET_ENTITY_DATA);
+                    wrapper.write(Types.VAR_INT, entity.javaId());
+                    wrapper.write(VersionedTypes.V26_4.entityDataList, List.of(new EntityData(
+                            entity.getJavaEntityDataIndex(EntityDataFields.ITEM), VersionedTypes.V26_4.entityDataTypes.itemType, stack)));
                 }
                 case LEASH_DESTROYED -> {
                     wrapper.cancel();
