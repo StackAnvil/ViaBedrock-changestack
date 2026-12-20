@@ -231,7 +231,7 @@ public final class UiExpression {
             final JsonElement value = this.values.apply(token);
             return value == null ? JsonNull.INSTANCE : value;
         }
-        return generated(token);
+        return unquoted(token, false);
     }
 
     private String operator() {
@@ -318,13 +318,17 @@ public final class UiExpression {
         return generated(padding > 0 ? (matcher.group(1).isEmpty() ? " " : "0").repeat(padding) + text : text);
     }
 
-    /** Native string operators feed their output back into the unquoted-value parser. */
     private static JsonElement generated(final String value) {
+        return unquoted(value, true);
+    }
+
+    private static JsonElement unquoted(final String value, final boolean generated) {
         if (value.length() > MAX_STRING_BYTES || value.getBytes(StandardCharsets.UTF_8).length > MAX_STRING_BYTES) {
             throw new IllegalArgumentException("UI expression string exceeds limits");
         }
         final var integer = INTEGER_PREFIX.matcher(value);
-        if (integer.find()) {
+        // Preserve fractional measurements after a string operation, but keep the native literal parser.
+        if (integer.find() && !(generated && FLOAT_VALUE.matcher(value).matches())) {
             try {
                 return new JsonPrimitive(Integer.parseInt(integer.group().trim()));
             } catch (final NumberFormatException invalid) {

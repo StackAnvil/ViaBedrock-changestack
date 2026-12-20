@@ -19,7 +19,7 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
-import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -55,8 +55,8 @@ final class UiBitmapFonts {
     void load(final Map<String, byte[]> layer, final boolean keepJavaFont) {
         this.converted = null;
         layer.forEach((path, bytes) -> {
-            if (path.matches("font/glyph_[0-9A-F]{2}\\.png") && bytes.length <= MAX_BYTES) {
-                this.unicode.put(path, new UnicodePage(bytes, keepJavaFont));
+            if (path.matches("font/glyph_[0-9A-Fa-f]{2}\\.png") && bytes.length <= MAX_BYTES) {
+                this.unicode.put(path.toLowerCase(Locale.ROOT), new UnicodePage(bytes, keepJavaFont));
             }
         });
         if (keepJavaFont) {
@@ -210,7 +210,7 @@ final class UiBitmapFonts {
                             return;
                         }
                         final int page = Integer.parseInt(path.substring("font/glyph_".length(), path.length() - 4), 16);
-                        final String resource = path.toLowerCase(Locale.ROOT);
+                        final String resource = path;
                         // Private-use pages retain source-pixel size; ordinary Unicode cells cover eight UI units.
                         final int height = page >= 0xE0 && page <= 0xF8 ? image.getHeight() / COLUMNS : 8;
                         final int ascent = height / 2 + 3;
@@ -315,7 +315,7 @@ final class UiBitmapFonts {
     private static Layout layout(final byte[] metadata) {
         if (metadata != null && metadata.length <= JsonUiProgram.MAX_PAYLOAD_BYTES) {
             try {
-                final JsonObject json = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8)).getAsJsonObject();
+                final JsonObject json = Content.parseJson(metadata).getAsJsonObject();
                 final boolean extended = json.has("ascii_extended") && json.get("ascii_extended").getAsBoolean();
                 final int height = integer(json, "ascii_character_height", extended ? 12 : 8);
                 final int offset = integer(json, "ascii_character_y_offset", extended ? -3 : 0);

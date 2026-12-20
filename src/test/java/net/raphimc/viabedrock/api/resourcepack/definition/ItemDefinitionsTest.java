@@ -44,6 +44,27 @@ class ItemDefinitionsTest {
     }
 
     @Test
+    void keepsNamespacedIconsFromDirectAndLegacyRegistryComponents() {
+        final ResourcePackStorage packs = mock(ResourcePackStorage.class);
+        when(packs.getPackStackBottomToTop()).thenReturn(List.of());
+        final ItemDefinitions definitions = new ItemDefinitions(packs);
+        final CompoundTag data = new CompoundTag();
+        final CompoundTag components = new CompoundTag();
+        data.put("components", components);
+        components.putString("minecraft:icon", "ztp:iron_hammer");
+        definitions.addFromNetworkTag("ztp:iron_hammer", data);
+        assertEquals("ztp:iron_hammer", definitions.get("ztp:iron_hammer").iconComponent());
+
+        final CompoundTag properties = new CompoundTag();
+        final CompoundTag icon = new CompoundTag();
+        icon.putString("texture", "ztp:diamond_hammer");
+        properties.put("minecraft:icon", icon);
+        components.put("item_properties", properties);
+        definitions.addFromNetworkTag("ztp:diamond_hammer", data);
+        assertEquals("ztp:diamond_hammer", definitions.get("ztp:diamond_hammer").iconComponent());
+    }
+
+    @Test
     void readsGeyserNetworkIcon() {
         final ResourcePackStorage packs = mock(ResourcePackStorage.class);
         when(packs.getPackStackBottomToTop()).thenReturn(List.of());

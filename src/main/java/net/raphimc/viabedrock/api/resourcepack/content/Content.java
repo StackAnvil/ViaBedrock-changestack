@@ -17,7 +17,10 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.content;
 
+import com.viaversion.viaversion.libs.gson.Gson;
+import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.Strictness;
 import com.viaversion.viaversion.util.GsonUtil;
 import net.raphimc.viabedrock.api.util.JsonUtil;
 import net.raphimc.viabedrock.api.resourcepack.definition.LanguageFile;
@@ -39,6 +42,9 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class Content {
+
+    // Keep comments legal through the end-of-document check, but still reject a second root value.
+    private static final Gson PACK_JSON = GsonUtil.getGson().newBuilder().setStrictness(Strictness.LENIENT).create();
 
     private final Set<String> storedZipEntries = new HashSet<>();
 
@@ -125,7 +131,11 @@ public abstract class Content {
             return null;
         }
 
-        return GsonUtil.getGson().fromJson(string.trim(), JsonObject.class);
+        return PACK_JSON.fromJson(string.trim(), JsonObject.class);
+    }
+
+    public static JsonElement parseJson(final byte[] bytes) {
+        return PACK_JSON.fromJson(new String(bytes, StandardCharsets.UTF_8), JsonElement.class);
     }
 
     public JsonObject getSortedJson(final String path) {

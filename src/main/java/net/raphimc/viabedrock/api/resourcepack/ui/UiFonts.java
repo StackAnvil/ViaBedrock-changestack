@@ -20,7 +20,7 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
-import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -125,7 +125,7 @@ final class UiFonts {
             return;
         }
         try {
-            final JsonObject root = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8)).getAsJsonObject();
+            final JsonObject root = Content.parseJson(metadata).getAsJsonObject();
             if (!root.has("version") || root.get("version").getAsInt() != 1 || !root.has("fonts")) {
                 return;
             }

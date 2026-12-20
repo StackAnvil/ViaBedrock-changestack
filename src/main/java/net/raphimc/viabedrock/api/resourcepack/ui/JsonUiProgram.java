@@ -22,7 +22,7 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonNull;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParseException;
-import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.io.IOException;
 import java.io.InputStream;
@@ -761,7 +761,7 @@ public final class JsonUiProgram {
                 continue;
             }
             try {
-                final JsonElement parsed = JsonParser.parseString(new String(file.getValue(), StandardCharsets.UTF_8));
+                final JsonElement parsed = Content.parseJson(file.getValue());
                 if (!parsed.isJsonObject()) {
                     continue;
                 }
@@ -1141,7 +1141,7 @@ public final class JsonUiProgram {
             return null;
         }
         try {
-            final JsonElement parsed = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8));
+            final JsonElement parsed = Content.parseJson(metadata);
             return parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
         } catch (final JsonParseException malformed) {
             // Optional slicing metadata must not suppress a valid image or its entire screen.
@@ -1165,7 +1165,7 @@ public final class JsonUiProgram {
             return;
         }
         try {
-            final JsonArray paths = JsonParser.parseString(new String(definitions, StandardCharsets.UTF_8))
+            final JsonArray paths = Content.parseJson(definitions)
                     .getAsJsonObject().getAsJsonArray("ui_defs");
             if (paths == null || paths.size() > 512) {
                 return;

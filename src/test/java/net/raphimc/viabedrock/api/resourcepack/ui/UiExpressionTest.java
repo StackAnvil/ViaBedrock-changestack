@@ -99,6 +99,15 @@ class UiExpressionTest {
     }
 
     @Test
+    void comparesFractionalValuesAfterRemovingAnActionbarPrefix() {
+        final var values = Map.<String, JsonElement>of("$atext", new JsonPrimitive("!js.5.80000114440918"),
+                "$key", new JsonPrimitive("!js."), "$i", new JsonPrimitive(5));
+        assertTrue(UiExpression.evaluate("(('%.4s' * $atext) = $key)", values).getAsBoolean());
+        assertTrue(UiExpression.evaluate("(($atext - ('%.4s' * $atext)) > $i)", values).getAsBoolean());
+        assertFalse(UiExpression.evaluate("(($atext - ('%.4s' * $atext)) > 6)", values).getAsBoolean());
+    }
+
+    @Test
     void originalNativeStringOperatorsReparseOutputsAndRetainTypedVariableNumbers() {
         final var values = Map.<String, JsonElement>of("$floating", new JsonPrimitive(1.5F));
         assertFalse(UiExpression.evaluate("('123' = 123)", values).getAsBoolean());

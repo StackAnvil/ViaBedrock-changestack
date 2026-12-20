@@ -26,6 +26,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.zip.CRC32;
@@ -274,6 +275,31 @@ final class UiBitmapFontsTest {
             assertEquals(8, provider.get("height").getAsInt());
             assertEquals(7, provider.get("ascent").getAsInt());
             assertEquals(128 * scale, image(resources, provider).getHeight());
+        }
+    }
+
+    @Test
+    void privateUsePagesFollowPackOrderAcrossHexCaseInBothFonts() throws IOException {
+        final UiBitmapFonts fonts = new UiBitmapFonts();
+        final byte[] blank = atlas(1, 0);
+        final byte[] icons = atlas(1, 0xFF123456);
+        fonts.load(Map.of("font/glyph_F0.png", blank), true);
+        fonts.load(Map.of("font/glyph_f0.png", icons, "font/glyph_F5.png", icons), true);
+        final var resources = fonts.resources();
+        assertArrayEquals(icons, resources.get("assets/viabedrock/textures/font/glyph_f0.png"));
+        assertArrayEquals(icons, resources.get("assets/viabedrock/textures/font/glyph_f5.png"));
+        for (final String path : List.of("assets/minecraft/font/default.json", "assets/viabedrock/font/unicode.json")) {
+            final var providers = JsonParser.parseString(new String(resources.get(path), StandardCharsets.UTF_8))
+                    .getAsJsonObject().getAsJsonArray("providers");
+            final var pages = providers.asList().stream().map(element -> element.getAsJsonObject())
+                    .filter(provider -> provider.has("file")).toList();
+            assertEquals(2, pages.size());
+            for (final var page : pages) {
+                final String file = page.get("file").getAsString();
+                final int first = file.endsWith("glyph_f0.png") ? 0xF000 : 0xF500;
+                assertEquals(first, page.getAsJsonArray("chars").get(0).getAsString().charAt(0));
+                assertEquals(first + 255, page.getAsJsonArray("chars").get(15).getAsString().charAt(15));
+            }
         }
     }
 

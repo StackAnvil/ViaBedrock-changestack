@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.api.resourcepack;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonSyntaxException;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,17 @@ import java.util.zip.ZipException;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResourcePackArchiveTest {
+
+    @Test
+    void acceptsCommentsAfterTheManifestButRejectsAnotherRoot() {
+        final UUID id = UUID.randomUUID();
+        final InMemoryContent pack = new InMemoryContent();
+        pack.putString("manifest.json", String.valueOf((char) 0xFEFF) + manifest(id) + "\n// pack credits");
+        assertEquals(id, new ResourcePack(pack).id());
+
+        pack.putString("manifest.json", manifest(id) + " /* credits */ {}");
+        assertThrows(JsonSyntaxException.class, () -> pack.getJson("manifest.json"));
+    }
 
     @Test
     void storedDescriptorEntriesPreserveEmbeddedZipSignatures() throws Exception {

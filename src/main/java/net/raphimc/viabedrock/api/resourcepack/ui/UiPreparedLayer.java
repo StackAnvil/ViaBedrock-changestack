@@ -17,7 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
-import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 
@@ -52,7 +52,7 @@ final class UiPreparedLayer {
     // Canonical JSON may escape an admitted single-byte character as six ASCII bytes.
     static final int MAX_NORMALIZED_DOCUMENT_BYTES = 6 << 20;
     // Advance when declaration normalization, image validation or image format selection changes.
-    private static final int FORMAT = 2;
+    private static final int FORMAT = 3;
     private static final int MAX_DOCUMENT_BYTES = 1 << 20;
     private static final int MAX_ENTRY_BYTES = 128 << 20;
     private static final Store SHARED = new Store(64L << 20, 512L << 20, 128);
@@ -76,7 +76,7 @@ final class UiPreparedLayer {
                 return;
             }
             try {
-                final var parsed = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8));
+                final var parsed = Content.parseJson(bytes);
                 if (parsed.isJsonObject()) {
                     JsonUiProgram.withoutOmittedArrayValues(parsed);
                     documents.put(path, parsed.toString().getBytes(StandardCharsets.UTF_8));
@@ -237,7 +237,7 @@ final class UiPreparedLayer {
                             }
                             final byte[] value = input.readNBytes(length);
                             if (group == 0) {
-                                JsonParser.parseString(new String(value, StandardCharsets.UTF_8)).getAsJsonObject();
+                                Content.parseJson(value).getAsJsonObject();
                                 documents.put(name, value);
                             } else {
                                 textures.put(name, value);

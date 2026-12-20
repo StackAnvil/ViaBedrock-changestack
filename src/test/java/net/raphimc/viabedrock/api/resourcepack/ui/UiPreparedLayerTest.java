@@ -36,6 +36,16 @@ class UiPreparedLayerTest {
     Path directory;
 
     @Test
+    void keepsCommentedHudDocumentsAndRejectsMultipleRoots() {
+        final String hud = "{\"namespace\":\"hud\"}";
+        final var documents = UiPreparedLayer.documents(Map.of(
+                "ui/hud_screen.json", (hud + " // credits").getBytes(StandardCharsets.UTF_8),
+                "ui/broken.json", (hud + " {}").getBytes(StandardCharsets.UTF_8)));
+        assertEquals(1, documents.size());
+        assertArrayEquals(hud.getBytes(StandardCharsets.UTF_8), documents.get("ui/hud_screen.json"));
+    }
+
+    @Test
     void restoredLayersKeepDefinitionAndImageBytesIndependentOfEachJoin() {
         final var store = new UiPreparedLayer.Store(4096, 16384, 4);
         final String key = key("first");

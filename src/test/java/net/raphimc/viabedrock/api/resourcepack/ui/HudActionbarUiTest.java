@@ -110,6 +110,33 @@ final class HudActionbarUiTest {
         assertNull(state.update(SetTitlePacket_TitleType.Actionbar, text, resources, 1));
     }
 
+    @Test
+    void hiddenActionbarLabelAndClippedIconResolveInSeparateFactories() {
+        final byte[] hud = """
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[
+                  {"host":{"type":"panel","factory":{"name":"hud_actionbar_text_factory","control_ids":{"hud_actionbar_text":"hud.label"}}}},
+                  {"extra":{"type":"panel","factory":{"name":"hud_actionbar_text_factory","control_ids":{"hud_actionbar_text":"hud.icon"}}}}]},
+                 "anim_actionbar_text_alpha_out":{"anim_type":"alpha","from":0,"to":0,"duration":3},
+                 "label":{"type":"label","text":"$actionbar_text","alpha":"@hud.anim_actionbar_text_alpha_out"},
+                 "icon":{"type":"image","$atext":"$actionbar_text","$key":"!js.","$i":5,
+                   "visible":"((('%.4s' * $atext) = $key) and (($atext - ('%.4s' * $atext)) > $i))",
+                   "texture":"textures/jc/saturation","clip_ratio":0.5,"clip_direction":"right"}} // credits
+                """.getBytes(StandardCharsets.UTF_8);
+        final var program = new JsonUiProgram(List.of(Map.of("ui/hud_screen.json", hud)));
+        final var scene = new HudActionbarUi("!js.5.80000114440918").resolve(program);
+        assertNotNull(scene);
+        final var nodes = new ArrayList<JsonObject>();
+        collect(scene.getAsJsonObject("root"), nodes);
+        final var label = nodes.stream().filter(node -> node.has("text")).findFirst().orElseThrow();
+        final var alpha = label.getAsJsonObject("animation_program").getAsJsonArray("tracks").get(0).getAsJsonObject();
+        assertEquals(0, alpha.get("from").getAsDouble());
+        assertEquals(0, alpha.get("to").getAsDouble());
+        final var icon = nodes.stream().filter(node -> node.has("texture")).findFirst().orElseThrow();
+        assertTrue(icon.get("visible").getAsBoolean());
+        assertEquals("right", icon.get("clip_direction").getAsString());
+        assertEquals(0.5, icon.get("clip_ratio").getAsDouble());
+    }
+
     private static void collect(final JsonObject node, final List<JsonObject> nodes) {
         nodes.add(node);
         for (final var child : node.getAsJsonArray("children")) {

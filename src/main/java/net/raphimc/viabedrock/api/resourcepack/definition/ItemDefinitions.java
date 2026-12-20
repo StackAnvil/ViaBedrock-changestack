@@ -125,16 +125,29 @@ public class ItemDefinitions {
             itemDefinition.useModifiers = ItemUseModifiers.fromNetworkComponents(components);
             if (components.get("item_properties") instanceof CompoundTag itemProperties) {
                 itemDefinition.handEquipped = itemProperties.getBoolean("hand_equipped");
-                if (itemProperties.get("minecraft:icon") instanceof CompoundTag icon) {
-                    if (icon.get("textures") instanceof CompoundTag texture) {
-                        if (texture.get("default") instanceof StringTag defaultTexture) {
-                            itemDefinition.iconComponent = defaultTexture.getValue();
-                        }
-                    }
-                }
+                itemDefinition.iconComponent = networkIcon(itemProperties);
+            }
+            if (itemDefinition.iconComponent == null) {
+                itemDefinition.iconComponent = networkIcon(components);
             }
         }
         this.items.put(identifier, itemDefinition);
+    }
+
+    private static String networkIcon(final CompoundTag components) {
+        final var value = components.get("minecraft:icon");
+        if (value instanceof StringTag name) {
+            return name.getValue();
+        }
+        if (value instanceof CompoundTag icon) {
+            if (icon.get("textures") instanceof CompoundTag textures && textures.get("default") instanceof StringTag name) {
+                return name.getValue();
+            }
+            if (icon.get("texture") instanceof StringTag name) {
+                return name.getValue();
+            }
+        }
+        return null;
     }
 
     public ItemDefinition get(final String identifier) {
