@@ -120,6 +120,16 @@ public final class PlayerPredictionStorage implements StorableObject {
         return new PlayerModeTiming(tick, this.inputTick, this.inputFrame, this.oldestInputTick(), this.clientFrame(tick), this.clientFrame(tick + 1));
     }
 
+    /** SetActorData clamps expired clocks but only rewinds across two retained, ordered inputs. */
+    public PlayerModeTiming metadataTiming(final long tick) {
+        if (tick == 0 || this.historyCount < 2 || Long.compareUnsigned(tick, this.inputTick) >= 0) {
+            return null;
+        }
+        final long oldest = this.oldestInputTick();
+        final var timing = this.timing(Long.compareUnsigned(tick, oldest) < 0 ? oldest : tick);
+        return timing != null && timing.sourceFrame() >= 0 && timing.followingFrame() > timing.sourceFrame() ? timing : null;
+    }
+
     public long inputTick() {
         return this.inputTick;
     }

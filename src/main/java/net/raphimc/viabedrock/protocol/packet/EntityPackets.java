@@ -38,7 +38,9 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeUiHurtEvent;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.ActorMetadataCommand;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
+import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
@@ -846,7 +848,7 @@ public final class EntityPackets {
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
             final EntityData[] entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY); // entity data
             final EntityProperties entityProperties = wrapper.read(BedrockTypes.ENTITY_PROPERTIES); // entity properties
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
+            final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
             if (entity == null) {
@@ -856,6 +858,7 @@ public final class EntityPackets {
 
             final List<EntityData> javaEntityData = new ArrayList<>();
             entity.updateEntityData(entityData, javaEntityData);
+            sendHistoricalMetadata(wrapper.user(), entityTracker, entity, entityData, tick);
             entity.translateEntityProperties(entityProperties, javaEntityData);
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
             wrapper.write(VersionedTypes.V26_4.entityDataList, javaEntityData); // entity data
@@ -1078,6 +1081,71 @@ public final class EntityPackets {
         return true;
     }
 
+    private static void sendHistoricalMetadata(final UserConnection user, final EntityTracker tracker, final Entity entity,
+                                               final EntityData[] changes, final long tick) {
+        if (tick == 0 || !tracker.nativeActorsJoined() || user.getProtocolInfo().getServerState() != State.PLAY
+                || entity != tracker.getClientPlayer() && !tracker.isLocallyControlledVehicle(entity)) {
+            return;
+        }
+        final ChannelStorage channels = user.get(ChannelStorage.class);
+        final PlayerPredictionStorage predictions = user.get(PlayerPredictionStorage.class);
+        if (channels == null || !channels.hasChannel(ActorMetadataCommand.CHANNEL) || predictions == null) {
+            return;
+        }
+        final var timing = predictions.metadataTiming(tick);
+        if (timing == null) {
+            return;
+        }
+        final Long epoch = predictionEpoch(user, tracker, entity);
+        if (epoch == null) {
+            return;
+        }
+        Long flags = null;
+        Long flags2 = null;
+        Long flags3 = null;
+        Float scale = null;
+        for (EntityData change : changes) {
+            final ActorDataIds id = ActorDataIds.getByValue(change.id());
+            if (id == null || entity.entityData().get(id) != change) {
+                continue;
+            }
+            switch (id) {
+                case RESERVED_0 -> flags = change.value();
+                case RESERVED_092 -> flags2 = change.value();
+                case RESERVED_139 -> flags3 = change.value();
+                case RESERVED_038 -> {
+                    if (change.value() instanceof Float value && Float.isFinite(value)) {
+                        scale = value;
+                    }
+                }
+            }
+        }
+        if (flags == null && flags2 == null && flags3 == null && scale == null) {
+            return;
+        }
+        final var target = new PlayerUpdateTiming(entity.javaId(), entity.javaUuid(), entity.nativeActorSnapshot().lifetime(), timing);
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
+        payload.write(Types.STRING, ActorMetadataCommand.CHANNEL);
+        payload.write(ActorMetadataCommand.TYPE, new ActorMetadataCommand(target, epoch, flags, flags2, flags3, scale));
+        payload.send(BedrockProtocol.class);
+    }
+
+    private static Long predictionEpoch(final UserConnection user, final EntityTracker tracker, final Entity entity) {
+        long vehicleEpoch = -1;
+        if (entity != tracker.getClientPlayer()) {
+            final VehiclePredictionStorage vehicles = user.get(VehiclePredictionStorage.class);
+            final var context = vehicles == null ? null : vehicles.context();
+            if (context == null || context.vehicle() == null || context.vehicle().javaId() != entity.javaId()
+                    || context.vehicle().runtimeId() != entity.runtimeId() || context.vehicle().uniqueId() != entity.uniqueId()
+                    || !context.vehicle().javaUuid().equals(entity.javaUuid())
+                    || !context.vehicle().lifetime().equals(entity.nativeActorSnapshot().lifetime())) {
+                return null;
+            }
+            vehicleEpoch = context.epoch();
+        }
+        return vehicleEpoch;
+    }
+
     private static void writeTickedEntityMotion(final PacketWrapper wrapper, final long runtimeId, final Position3f motion, final long tick) {
         final EntityTracker tracker = wrapper.user().get(EntityTracker.class);
         final Entity entity = tracker.getEntityByRid(runtimeId);
@@ -1089,18 +1157,10 @@ public final class EntityPackets {
             writeEntityMotion(wrapper, runtimeId, motion);
             return;
         }
-        long vehicleEpoch = -1;
-        if (entity != tracker.getClientPlayer()) {
-            final VehiclePredictionStorage vehicles = wrapper.user().get(VehiclePredictionStorage.class);
-            final var context = vehicles == null ? null : vehicles.context();
-            if (context == null || context.vehicle() == null || context.vehicle().javaId() != entity.javaId()
-                    || context.vehicle().runtimeId() != entity.runtimeId() || context.vehicle().uniqueId() != entity.uniqueId()
-                    || !context.vehicle().javaUuid().equals(entity.javaUuid())
-                    || !context.vehicle().lifetime().equals(entity.nativeActorSnapshot().lifetime())) {
-                writeEntityMotion(wrapper, runtimeId, motion);
-                return;
-            }
-            vehicleEpoch = context.epoch();
+        final Long vehicleEpoch = predictionEpoch(wrapper.user(), tracker, entity);
+        if (vehicleEpoch == null) {
+            writeEntityMotion(wrapper, runtimeId, motion);
+            return;
         }
         final long retainedTick = Long.compareUnsigned(tick, predictions.oldestInputTick()) < 0 ? predictions.oldestInputTick() : tick;
         final var timing = new MovementCorrectionTiming(tick, predictions.inputTick(), predictions.inputFrame(),
