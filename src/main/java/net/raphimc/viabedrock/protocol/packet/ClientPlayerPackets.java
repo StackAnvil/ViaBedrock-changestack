@@ -131,6 +131,11 @@ public final class ClientPlayerPackets {
         }
     }
 
+    private static boolean mayMine(final UserConnection user, final ClientPlayerEntity player, final BlockPosition position) {
+        return !user.get(GameSessionStorage.class).isImmutableWorld()
+                && (player.abilities().getBooleanValue(AbilitiesIndex.Mine) || heldItemMayBreak(user, position));
+    }
+
     /** A held item's CanDestroy list admits mining without the Mine ability, like the native destroy permission check. */
     static boolean heldItemMayBreak(final UserConnection user, final BlockPosition position) {
         final BedrockItem held = user.get(InventoryTracker.class).getInventoryContainer().getSelectedHotbarItem();
@@ -786,8 +791,7 @@ public final class ClientPlayerPackets {
             final int sequence = wrapper.read(Types.VAR_INT); // sequence number
 
             final boolean isMining = action == PlayerActionAction.START_DESTROY_BLOCK || action == PlayerActionAction.ABORT_DESTROY_BLOCK || action == PlayerActionAction.STOP_DESTROY_BLOCK || action == PlayerActionAction.CHANGE_DESTROY_DIRECTION;
-            if (isMining && (gameSession.isImmutableWorld() || !clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Mine)
-                    && !heldItemMayBreak(wrapper.user(), position))) {
+            if (isMining && !mayMine(wrapper.user(), clientPlayer, position)) {
                 clientPlayer.takeInstantBreak();
                 clientPlayer.cancelNextSwingPacket();
                 PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, chunkTracker.getJavaBlockState(position));
@@ -866,6 +870,19 @@ public final class ClientPlayerPackets {
         protocol.registerServerbound(ServerboundPackets26_3.ATTACK, ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final int entityId = wrapper.read(Types.VAR_INT); // entity id
+            final EntityTracker.ItemFrame frame = entityTracker.getItemFrameByJid(entityId);
+            if (frame != null) {
+                wrapper.cancel();
+                final ClientPlayerEntity player = entityTracker.getClientPlayer();
+                if (mayMine(wrapper.user(), player, frame.position())) {
+                    // A Java frame attack has no release packet. Tap the Bedrock block without predicting its removal.
+                    player.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
+                            PlayerActionType.StartDestroyBlock, frame.position(), frame.facing()));
+                    player.addNextAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
+                            PlayerActionType.AbortDestroyBlock, frame.position(), frame.facing()));
+                }
+                return;
+            }
             final Entity entity = entityTracker.getEntityByJid(entityId);
             if (entity == null) {
                 wrapper.cancel();
