@@ -235,10 +235,11 @@ public final class ChatPackets {
                 final String messageId = wrapper.read(BedrockTypes.STRING); // message id
                 final boolean successful = wrapper.read(Types.BOOLEAN); // is successful
                 final String[] parameters = wrapper.read(BedrockTypes.STRING_ARRAY); // parameters
-                wrapper.read(BedrockTypes.OPTIONAL_STRING); // raw message
+                final String rawMessage = wrapper.read(BedrockTypes.OPTIONAL_STRING);
 
                 message.append(successful ? "§r" : "§c");
-                message.append(BedrockTranslator.translate(messageId, translator, parameters));
+                message.append(rawMessage == null ? BedrockTranslator.translate(messageId, translator, parameters)
+                        : TextUtil.resolveRawText(rawMessage, translator));
                 if (i != messageCount - 1) {
                     message.append("\n");
                 }

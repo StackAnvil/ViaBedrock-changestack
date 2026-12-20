@@ -62,6 +62,8 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -196,8 +198,9 @@ final class NativeHudPacketTest {
         }
     }
 
-    @Test
-    void commandOutputJoinsTheNativeChatPanelAndKeepsJavaHistory() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void commandOutputJoinsTheNativeChatPanelAndKeepsJavaHistory(final boolean raw) throws Exception {
         Assumptions.assumeTrue(NativeHudPacketTest.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var resources = new ResourcePackStorage(List.of());
         resources.setLoadedOnJavaClient();
@@ -241,10 +244,12 @@ final class NativeHudPacketTest {
                 BedrockTypes.STRING.write(input, CommandOutputType.AllOutput.name());
                 BedrockTypes.UNSIGNED_INT_LE.write(input, 0L);
                 BedrockTypes.UNSIGNED_VAR_INT.write(input, 1);
-                BedrockTypes.STRING.write(input, message);
+                BedrockTypes.STRING.write(input, raw ? "ignored" : message);
                 Types.BOOLEAN.write(input, false);
                 BedrockTypes.STRING_ARRAY.write(input, new String[0]);
-                BedrockTypes.OPTIONAL_STRING.write(input, null); // raw message
+                BedrockTypes.OPTIONAL_STRING.write(input, raw ? """
+                        {"rawtext":[{"text":"Incorrect permission level "},{"text":"for command: time."}]}
+                        """ : null);
                 BedrockTypes.OPTIONAL_STRING.write(input, null);
                 final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.COMMAND_OUTPUT, input, user);
                 final var mapping = new ChatProtocol().mapping(packet);
