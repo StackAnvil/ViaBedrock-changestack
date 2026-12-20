@@ -153,11 +153,17 @@ public final class AnvilRules {
                 return Preview.NONE;
             }
         }
-        final boolean rename = name != null && !name.isEmpty() && !name.equals(customName(left));
-        if (rename) {
+        if (changesName(left, name)) {
             final CompoundTag display = tag.get("display") instanceof CompoundTag existing ? existing : new CompoundTag();
-            display.putString("Name", name);
-            tag.put("display", display);
+            if (name.isEmpty()) {
+                display.remove("Name");
+                if (display.isEmpty()) {
+                    tag.remove("display");
+                }
+            } else {
+                display.putString("Name", name);
+                tag.put("display", display);
+            }
             cost += 1;
         } else if (right.isEmpty()) {
             return Preview.NONE;
@@ -196,8 +202,12 @@ public final class AnvilRules {
         return tag != null && tag.get("RepairCost") instanceof NumberTag value ? Math.max(0, value.asInt()) : 0;
     }
 
-    private static String customName(final BedrockItem item) {
-        return item.tag() != null && item.tag().get("display") instanceof CompoundTag display ? display.getString("Name", "") : "";
+    static boolean changesName(final BedrockItem item, final String name) {
+        if (name == null || item.isEmpty()) {
+            return false;
+        }
+        final String current = item.tag() != null && item.tag().get("display") instanceof CompoundTag display ? display.getString("Name", "") : "";
+        return !name.equals(current);
     }
 
     private static Map<Integer, Integer> enchantments(final CompoundTag tag) {

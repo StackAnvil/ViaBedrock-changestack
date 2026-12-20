@@ -26,9 +26,10 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Each case replays a native 1.26.60.5 anvil reading on the local BDS. */
+/** Anvil previews from native 1.26.60.5 readings and BDS stack rename controls. */
 class AnvilRulesTest {
 
     private static final int SHARPNESS = 9;
@@ -82,6 +83,25 @@ class AnvilRulesTest {
             }
         }
         return 0;
+    }
+
+    @Test
+    void clearingStackNamePreservesOtherDisplayDataAndLeavesTheInputUntouched() {
+        final var stack = item(7, 4, 0, 0);
+        final var display = new CompoundTag();
+        display.putString("Name", "old");
+        display.putString("colorHint", "blue");
+        stack.tag().put("display", display);
+        assertTrue(preview(stack, BedrockItem.empty(), null).result().isEmpty());
+        assertTrue(preview(stack, BedrockItem.empty(), "old").result().isEmpty());
+
+        final var cleared = preview(stack, BedrockItem.empty(), "");
+        assertEquals(1, cleared.cost());
+        assertEquals(4, cleared.result().amount());
+        final var result = cleared.result().tag().getCompoundTag("display");
+        assertFalse(result.contains("Name"));
+        assertEquals("blue", result.getString("colorHint"));
+        assertEquals("old", display.getString("Name"));
     }
 
     @Test

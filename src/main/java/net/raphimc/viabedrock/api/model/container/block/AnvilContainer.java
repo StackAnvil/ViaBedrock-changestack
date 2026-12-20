@@ -46,7 +46,8 @@ public class AnvilContainer extends InputContainer {
     // The native client returns these inputs to the player inventory before it closes the screen.
     private static final int[] INPUTS = {1, 2};
 
-    private String renameText = "";
+    // Null leaves the name untouched. An empty edit clears an existing name.
+    private String renameText;
     /** Repair material units the current preview uses; other crafts consume one material item. */
     private int consumedMaterial = 1;
 
@@ -129,18 +130,19 @@ public class AnvilContainer extends InputContainer {
 
         final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
         final int requestId = requests.nextRequestId();
+        final int materialCount = Math.max(1, this.consumedMaterial);
         final List<ItemStackRequestAction> actions = new ArrayList<>();
         actions.add(new ItemStackRequestAction.CraftRecipeOptionalAction(0, 0));
         if (!material.isEmpty()) {
             actions.add(
                     new ItemStackRequestAction.ConsumeAction(
-                            Math.max(1, this.consumedMaterial),
+                            materialCount,
                             new ItemStackRequestSlotInfo(
                                     this.getFullContainerName(2), (byte) 2, material.netId())));
         }
         actions.add(
                 new ItemStackRequestAction.ConsumeAction(
-                        1,
+                        input.amount(),
                         new ItemStackRequestSlotInfo(
                                 this.getFullContainerName(1), (byte) 1, input.netId())));
         actions.add(
@@ -154,7 +156,7 @@ public class AnvilContainer extends InputContainer {
                         new ItemStackRequestSlotInfo(
                                 inventory.getHudContainer().getFullContainerName(0), (byte) 0, 0)));
 
-        final boolean rename = !this.renameText.isEmpty();
+        final boolean rename = this.renameText != null;
         final ItemStackRequestInfo request =
                 new ItemStackRequestInfo(
                         requestId,
@@ -169,9 +171,9 @@ public class AnvilContainer extends InputContainer {
                         revision,
                         inventory.getHudContainer().copy(),
                         List.of(this.copy())));
-        this.setItem(1, this.itemAfterRemovingAmount(input, 1));
+        this.setItem(1, BedrockItem.empty());
         if (!material.isEmpty()) {
-            this.setItem(2, this.itemAfterRemovingAmount(material, Math.max(1, this.consumedMaterial)));
+            this.setItem(2, this.itemAfterRemovingAmount(material, materialCount));
         }
         inventory.getHudContainer().setItem(0, result.copy());
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[] {request});
@@ -179,17 +181,20 @@ public class AnvilContainer extends InputContainer {
     }
 
     public String getRenameText() {
-        return this.renameText;
+        return this.renameText == null ? "" : this.renameText;
     }
 
     public void setRenameText(final String renameText) {
-        this.renameText = renameText;
+        this.renameText = AnvilRules.changesName(this.getItem(1), renameText) ? renameText : null;
         this.refreshPreview();
     }
 
     /** Bedrock's client fills AnvilResultPreviewContainer itself; the server sends only the inputs. */
     @Override
     protected void onSlotChanged(final int index, final BedrockItem previous, final BedrockItem item) {
+        if (index == 0 && item.isDifferent(previous)) {
+            this.renameText = null;
+        }
         if (index < 2) {
             this.refreshPreview();
         }
