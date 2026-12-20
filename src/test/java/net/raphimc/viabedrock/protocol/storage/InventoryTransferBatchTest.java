@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import io.netty.buffer.Unpooled;
@@ -54,6 +55,35 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class InventoryTransferBatchTest {
+
+    @Test
+    void takingNamedItemsKeepsTheirStackingDataWhenTheResponseOmitsTheName() {
+        try (var fixture = new Fixture()) {
+            final var player = fixture.inventory.getInventoryContainer();
+            final var hud = fixture.inventory.getHudContainer();
+            final var token = item(4, 101);
+            final var display = new CompoundTag();
+            display.putString("Name", "§fProbe Token");
+            final var tag = new CompoundTag();
+            tag.put("display", display);
+            token.setTag(tag);
+            player.setItem(0, token);
+            final var take = new ItemStackRequestAction.TakeAction(4, player.requestSlotInfo(0, 101),
+                    hud.requestSlotInfo(0, 0));
+            final var request = new InventoryRequestStorage(new ItemStackRequestInfo(-3, List.of(take),
+                    List.of(), TextProcessingEventOrigin.unknown), 0, hud.copy(), List.of(player.copy()));
+            player.setItem(0, BedrockItem.empty());
+            hud.setItem(0, token.copy());
+            request.capturePrediction(fixture.inventory);
+
+            fixture.requests.applySuccessfulResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, -3,
+                    List.of(new ItemStackResponseContainerInfo(new FullContainerName(ContainerEnumName.CursorContainer, null),
+                            List.of(new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 4, 102, "", null, 0))))), request);
+
+            assertEquals(102, hud.getItem(0).netId());
+            assertEquals(tag, hud.getItem(0).tag());
+        }
+    }
 
     @Test
     void responsesWaitForTheWholeBatchAndReconcileInRequestOrder() {

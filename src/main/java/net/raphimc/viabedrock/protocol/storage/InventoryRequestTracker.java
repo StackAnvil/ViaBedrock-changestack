@@ -852,6 +852,8 @@ public class InventoryRequestTracker extends StoredObject {
     Set<Container> applySuccessfulResponse(final ItemStackResponseInfo response,
                                            final InventoryRequestStorage request) {
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
+        final var actions = request.requestInfo().actions();
+        final boolean transfer = !actions.isEmpty() && actions.stream().allMatch(InventoryRequestTracker::ordinaryTransfer);
         final Set<Container> changed = new HashSet<>(request.restoreUnconfirmedPredictions(tracker, response));
         if (!changed.isEmpty()) {
             this.clearQueuedInteractions();
@@ -895,7 +897,7 @@ public class InventoryRequestTracker extends StoredObject {
                 final BedrockItem identity = authoritativeIdentity && (requested == slot || newerIdentity) || predicted == null || predicted.isEmpty()
                         ? current : predicted;
                 container.setItem(slot, reconcileResponseItem(identity, slotInfo,
-                        !newerIdentity));
+                        !newerIdentity, transfer));
                 changed.add(container);
             }
         }
@@ -905,12 +907,13 @@ public class InventoryRequestTracker extends StoredObject {
     /** Applies a successful response's count, network ID, custom name and durability correction to the slot item. */
     static BedrockItem reconcileResponseItem(final BedrockItem current,
                                              final ItemStackResponseSlotInfo slotInfo) {
-        return reconcileResponseItem(current, slotInfo, true);
+        return reconcileResponseItem(current, slotInfo, true, false);
     }
 
     /** A newer authoritative slot update keeps its own durability; the correction belongs to the predicted item. */
     static BedrockItem reconcileResponseItem(final BedrockItem current,
-                                             final ItemStackResponseSlotInfo slotInfo, final boolean correctDurability) {
+                                             final ItemStackResponseSlotInfo slotInfo, final boolean correctDurability,
+                                             final boolean transfer) {
         if (slotInfo.amount() == 0) {
             return BedrockItem.empty();
         }
@@ -924,7 +927,8 @@ public class InventoryRequestTracker extends StoredObject {
             final CompoundTag updatedDisplay = display == null ? new CompoundTag() : display;
             updatedDisplay.putString("Name", slotInfo.customName());
             tag.put("display", updatedDisplay);
-        } else if (display != null) {
+        } else if (!transfer && display != null) {
+            // Geyser sends an empty name for ordinary transfers, even when the moved stack is named.
             display.remove("Name");
             if (display.isEmpty()) {
                 tag.remove("display");
