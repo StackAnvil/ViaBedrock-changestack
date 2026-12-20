@@ -417,6 +417,49 @@ class IncrementalInventoryDragTest {
     }
 
     @Test
+    void closingAfterChestQuickMoveSendsCloseBeforeTheTransferReply() {
+        try (var f = new Fixture()) {
+            f.inventory.getInventoryContainer().setSelectedHotbarSlot(8);
+            f.source(12, 4);
+            assertTrue(f.menu.handleClick(0, (short) 12, (byte) 0, ContainerInput.QUICK_MOVE));
+            final var responses = f.responses();
+            InventoryPackets.handleContainerClose(f.user, f.menu);
+            f.packets.verify(() -> PacketFactory.sendBedrockContainerClose(f.user, f.menu.containerId(), ContainerType.NONE));
+            assertSame(f.menu, f.inventory.getPendingCloseContainer());
+
+            f.accept(responses);
+            final var received = f.inventory.getInventoryContainer().getItem(0);
+            assertEquals(4, received.amount());
+            assertEquals(100, received.netId());
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+            assertSame(f.menu, f.inventory.getPendingCloseContainer());
+        }
+    }
+
+    @Test
+    void rejectedQuickMoveAfterReopenRestoresOnlyThePlayerInventory() {
+        try (var f = new Fixture()) {
+            f.inventory.getInventoryContainer().setSelectedHotbarSlot(8);
+            f.source(12, 4);
+            assertTrue(f.menu.handleClick(0, (short) 12, (byte) 0, ContainerInput.QUICK_MOVE));
+            assertEquals(4, f.inventory.getInventoryContainer().getItem(0).amount());
+            final int id = f.batch.getFirst().requestId();
+            InventoryPackets.handleContainerClose(f.user, f.menu);
+            assertSame(f.menu, f.inventory.getPendingCloseContainer());
+            f.inventory.setCurrentContainerClosed(false);
+            final var replacement = new ChestContainer(f.user, f.menu.containerId(), null, null, 27);
+            f.inventory.setCurrentContainer(replacement);
+            replacement.setItem(12, item(6, 301));
+            f.requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Error, id, List.of()));
+
+            assertTrue(f.inventory.getInventoryContainer().getItem(0).isEmpty());
+            assertSame(replacement, f.inventory.getCurrentContainer());
+            assertEquals(6, replacement.getItem(12).amount());
+            assertEquals(301, replacement.getItem(12).netId());
+        }
+    }
+
+    @Test
     void closingDuringPickupReturnsTheConfirmedCursorStack() {
         try (var f = new Fixture()) {
             f.source(12, 9);

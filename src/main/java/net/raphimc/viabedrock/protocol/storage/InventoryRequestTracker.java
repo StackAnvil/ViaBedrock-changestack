@@ -27,6 +27,7 @@ import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
@@ -447,6 +448,19 @@ public class InventoryRequestTracker extends StoredObject {
         });
     }
 
+    private boolean canCloseAfterTransfer(final InventoryTracker inventory, final Container container) {
+        if (!(container instanceof ChestContainer) || container.hasIncrementalDrag() || !this.queuedInteractions.isEmpty()
+                || this.requests.size() != 1 || this.transferBatch != null || this.recovery.isActive()
+                || this.isWaitingForLegacyOffhand() || !inventory.getHudContainer().getItem(0).isEmpty()) {
+            return false;
+        }
+        final var request = this.requests.values().iterator().next();
+        // Both accepting and rolling back this transfer leave the cursor empty.
+        return request.hasPrediction() && request.hasCurrentMenu(inventory) && request.prevCursorContainer().getItem(0).isEmpty()
+                && !request.requestInfo().actions().isEmpty()
+                && request.requestInfo().actions().stream().allMatch(InventoryRequestTracker::ordinaryTransfer);
+    }
+
     /** Wait for the cursor to settle before returning it, and keep earlier drag visits on their original menu. */
     public boolean deferClose(final Container container, final Runnable close) {
         final var inventory = this.user().get(InventoryTracker.class);
@@ -458,7 +472,8 @@ public class InventoryRequestTracker extends StoredObject {
             return true;
         }
         final boolean pending = this.hasPending() || this.isWaitingForLegacyOffhand();
-        if (!pending && this.queuedInteractions.isEmpty()) {
+        // The next use-on must not overtake the close of the previous chest.
+        if ((!pending && this.queuedInteractions.isEmpty()) || this.canCloseAfterTransfer(inventory, container)) {
             return false;
         }
         // Input menus already serialize their own returns. Preserve their drag visits before beginClose clears clicks.
@@ -887,6 +902,11 @@ public class InventoryRequestTracker extends StoredObject {
                 final int requestSlot = Byte.toUnsignedInt(slotInfo.slot());
                 final Container container =
                         tracker.getContainerFromName(containerInfo.containerName(), requestSlot);
+                // A closed chest no longer owns live slots. Still reconcile the player side of the transfer.
+                if (container == null && tracker.getPendingCloseContainer() instanceof ChestContainer chest
+                        && chest.ownsBedrockSlot(containerInfo.containerName(), requestSlot)) {
+                    continue;
+                }
                 if (container != null && !request.acceptsResponse(tracker, container)) {
                     continue;
                 }
