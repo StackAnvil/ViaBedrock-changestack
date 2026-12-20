@@ -565,6 +565,36 @@ class ConvertedResourcePackCacheTest {
     }
 
     @Test
+    void repeatJoinsRepairReplacedAndMissingArchivesWithoutRestartingTheProxy() throws Exception {
+        final AtomicInteger conversions = new AtomicInteger();
+        final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, storage -> {
+            conversions.incrementAndGet();
+            storage.getConverterData().put("ce_example_scale", 2.5F);
+            final InMemoryContent content = new InMemoryContent();
+            content.put("assets/example/texture", new byte[]{1, 2, 3});
+            return content;
+        });
+        try {
+            final var original = cache.prepare(new ResourcePackStorage(List.of())).join();
+            final byte[] complete = Files.readAllBytes(original.path());
+            Files.write(original.path(), new byte[complete.length]);
+            final var connection = new ResourcePackStorage(List.of());
+            final var repaired = cache.prepare(connection).join();
+            assertArrayEquals(complete, Files.readAllBytes(repaired.path()));
+            assertEquals(original.converterData(), connection.getConverterData());
+
+            Files.delete(repaired.path());
+            final var restored = cache.prepare(new ResourcePackStorage(List.of())).join();
+            assertArrayEquals(complete, Files.readAllBytes(restored.path()));
+            assertEquals(original.id(), restored.id());
+            cache.prepare(new ResourcePackStorage(List.of())).join();
+            assertEquals(3, conversions.get());
+        } finally {
+            cache.stop();
+        }
+    }
+
+    @Test
     void evictedDiskDescriptorsReloadWithoutReconversion() {
         final AtomicInteger conversions = new AtomicInteger();
         final ConvertedResourcePackCache cache = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, storage -> {

@@ -139,12 +139,7 @@ public class ConvertedResourcePackCache {
 
     synchronized CompletableFuture<Pack> prepare(final String key, final ResourcePackStorage storage) {
         final Pack cached = this.completed.get(key);
-        if (cached != null) {
-            if (cached.path() != null) {
-                // A memory hit is a use too; otherwise a popular archive is the first to leave the disk after memory.
-                FileSystemUtil.touch(this.directory.resolve(key + ConverterDataManifest.SUFFIX));
-                FileSystemUtil.touch(cached.path());
-            }
+        if (cached != null && cached.path() == null) {
             return CompletableFuture.completedFuture(cached);
         }
         final CompletableFuture<Pack> existing = this.pending.get(key);
@@ -153,9 +148,12 @@ public class ConvertedResourcePackCache {
         }
         final CompletableFuture<Pack> future = new CompletableFuture<>();
         this.pending.put(key, future);
-        this.executor.submit(() -> this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage) : this.convert(storage)).whenComplete((pack, error) -> {
+        this.executor.submit(() -> this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage, cached) : this.convert(storage)).whenComplete((pack, error) -> {
             synchronized (this) {
                 this.pending.remove(key, future);
+                if (cached != null && this.completed.remove(key, cached)) {
+                    this.completedBytes -= retainedBytes(cached);
+                }
                 if (error == null && !this.stopped) {
                     this.retain(key, pack);
                 }
@@ -205,14 +203,17 @@ public class ConvertedResourcePackCache {
         this.executor.stop();
     }
 
-    private Pack loadOrConvert(final String key, final ResourcePackStorage storage) {
+    private Pack loadOrConvert(final String key, final ResourcePackStorage storage, final Pack retained) {
         try {
             Files.createDirectories(this.directory);
             // The index is written after its ZIP, so a present index names a complete archive unless the ZIP was damaged.
             final Path index = this.directory.resolve(key + ConverterDataManifest.SUFFIX);
-            if (Files.isRegularFile(index)) {
+            if (retained != null || Files.isRegularFile(index)) {
                 try {
-                    final ConverterDataManifest.Index cached = ConverterDataManifest.decodeIndex(Files.readString(index));
+                    // A retained descriptor saves decoding the index, but the file can change between joins.
+                    final ConverterDataManifest.Index cached = retained != null
+                            ? new ConverterDataManifest.Index(retained.sha1(), retained.converterData())
+                            : ConverterDataManifest.decodeIndex(Files.readString(index));
                     final Path cachedPath = this.directory.resolve(cached.sha1() + ".zip");
                     if (Files.isRegularFile(cachedPath)) {
                         final Pack pack = describe(cachedPath, cached.converterData());
