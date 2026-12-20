@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.common.collect.HashBiMap;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
@@ -51,6 +52,8 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
@@ -189,6 +192,28 @@ final class PlayerGameTypePacketTest {
         fixture.sent.clear();
         fixture.updatePlayer(10, GameType.Spectator, 102);
         assertEquals(1, fixture.sent.size());
+    }
+
+    @Test
+    void immutableWorldHonorsBuilderGrantsAndHigherLayerRevocations() throws Exception {
+        final var fixture = new Fixture();
+        final var position = new BlockPosition(4, 70, 5);
+        final var input = Unpooled.wrappedBuffer(new byte[]{0, 0, 1, 0, 0, 1, 1, 0, 1, 1});
+        try {
+            fixture.translate(ClientboundBedrockPackets.UPDATE_ADVENTURE_SETTINGS, input.readSlice(5));
+            assertFalse(ClientPlayerPackets.mayMine(fixture.user, fixture.local, position));
+
+            final PlayerAbilities abilities = fixture.local.abilities();
+            abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.PrivilegedBuilder, true);
+            assertTrue(ClientPlayerPackets.mayMine(fixture.user, fixture.local, position));
+            abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Editor).setAbility(AbilitiesIndex.PrivilegedBuilder, false);
+            assertFalse(ClientPlayerPackets.mayMine(fixture.user, fixture.local, position));
+
+            fixture.translate(ClientboundBedrockPackets.UPDATE_ADVENTURE_SETTINGS, input);
+            assertTrue(ClientPlayerPackets.mayMine(fixture.user, fixture.local, position));
+        } finally {
+            input.release();
+        }
     }
 
     private static PlayerPrediction prediction(final long frame) {

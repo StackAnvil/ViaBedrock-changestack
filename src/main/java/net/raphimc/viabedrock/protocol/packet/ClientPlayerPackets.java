@@ -131,9 +131,11 @@ public final class ClientPlayerPackets {
         }
     }
 
-    private static boolean mayMine(final UserConnection user, final ClientPlayerEntity player, final BlockPosition position) {
-        return !user.get(GameSessionStorage.class).isImmutableWorld()
-                && (player.abilities().getBooleanValue(AbilitiesIndex.Mine) || heldItemMayBreak(user, position));
+    static boolean mayMine(final UserConnection user, final ClientPlayerEntity player, final BlockPosition position) {
+        if (user.get(GameSessionStorage.class).isImmutableWorld() && !player.abilities().getBooleanValue(AbilitiesIndex.PrivilegedBuilder)) {
+            return false;
+        }
+        return player.abilities().getBooleanValue(AbilitiesIndex.Mine) || heldItemMayBreak(user, position);
     }
 
     /** A held item's CanDestroy list admits mining without the Mine ability, like the native destroy permission check. */
