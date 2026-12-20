@@ -129,6 +129,9 @@ public final class InteractionPackets {
         final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
         transactionPacket.write(transactionRewriter.getInventoryTransactionType(), transaction);
         transactionPacket.sendToServer(BedrockProtocol.class);
+        // Successful drops can arrive without a slot echo. Debit locally before the next player action.
+        final InventoryActionData debit = transaction.actions().getFirst();
+        inventory.setItem(debit.slot(), debit.toItem());
         return true;
     }
 
