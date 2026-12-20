@@ -202,25 +202,7 @@ public final class WorldEffectPackets {
                 });
             }
             if (nativePlayback) {
-                final byte[] fallback;
-                final var buffer = Unpooled.buffer();
-                try {
-                    if (javaParticle == null) {
-                        fallback = new byte[0];
-                    } else {
-                        wrapper.writeToBuffer(buffer);
-                        Types.VAR_INT.readPrimitive(buffer); // The consumer decodes the packet body with Java's codec.
-                        fallback = new byte[buffer.readableBytes()];
-                        buffer.readBytes(fallback);
-                    }
-                } finally {
-                    buffer.release();
-                }
-                final var binding = actor == null ? null : new NativeParticlePlaybackMessage.Actor(actor.javaId(), actor.javaUuid());
-                wrapper.clearPacket();
-                wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
-                wrapper.write(Types.STRING, NativeParticlePlaybackMessage.CHANNEL);
-                wrapper.write(NativeParticlePlaybackMessage.TYPE, new NativeParticlePlaybackMessage(effect, position, binding, fallback));
+                writeNativeParticle(wrapper, effect, position, actor, javaParticle != null);
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, ClientboundPackets26_4.SOUND, wrapper -> {
@@ -840,6 +822,54 @@ public final class WorldEffectPackets {
             }
             wrapper.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaBlocks().get(BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(blockStateRewriter.javaId(blockState)).namespacedIdentifier())); // block
         });
+    }
+
+    static void writeCriticalHit(final PacketWrapper wrapper, final Entity actor, final boolean magic, final float data) {
+        // Java interprets a zero particle count as one directed particle. Bedrock truncates before emission.
+        final int count = (int) data;
+        if (count <= 0 || data >= 0x1p31F) {
+            wrapper.cancel();
+            return;
+        }
+
+        final String identifier = magic ? "minecraft:magic_critical_hit_emitter" : "minecraft:critical_hit_emitter";
+        final Position3f feet = actor.javaPosition();
+        final Position3f center = feet.add(0F, actor.boundingBoxDimensions().height().orElse(0F) / 2F, 0F);
+        final var particle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(identifier);
+        wrapper.setPacketType(ClientboundPackets26_4.LEVEL_PARTICLES);
+        // Keep the stock fallback within the same particle budget as the native frontend.
+        PacketFactory.writeJavaLevelParticles(wrapper, center, particle.withCount(Math.min(count, 16384)));
+        if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
+            final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
+            final String variables = """
+                    [{"name":"variable.particle_count","value":{"type":"float","value":%s}}]""".formatted(Integer.toString(count));
+            final boolean world = actor.uniqueId() == SpawnParticleEffect.WORLD;
+            final var effect = new SpawnParticleEffect(dimension, actor.uniqueId(), world ? center : Position3f.ZERO, identifier, variables);
+            writeNativeParticle(wrapper, effect, center, world ? null : actor, true);
+        }
+    }
+
+    private static void writeNativeParticle(final PacketWrapper wrapper, final SpawnParticleEffect effect, final Position3f position,
+                                            final Entity actor, final boolean hasFallback) {
+        final byte[] fallback;
+        final var buffer = Unpooled.buffer();
+        try {
+            if (!hasFallback) {
+                fallback = new byte[0];
+            } else {
+                wrapper.writeToBuffer(buffer);
+                Types.VAR_INT.readPrimitive(buffer); // The consumer decodes the packet body with Java's codec.
+                fallback = new byte[buffer.readableBytes()];
+                buffer.readBytes(fallback);
+            }
+        } finally {
+            buffer.release();
+        }
+        final var binding = actor == null ? null : new NativeParticlePlaybackMessage.Actor(actor.javaId(), actor.javaUuid());
+        wrapper.clearPacket();
+        wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
+        wrapper.write(Types.STRING, NativeParticlePlaybackMessage.CHANNEL);
+        wrapper.write(NativeParticlePlaybackMessage.TYPE, new NativeParticlePlaybackMessage(effect, position, binding, fallback));
     }
 
     static int jukeboxSongId(final CompoundTag registry, final String song) {

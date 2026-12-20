@@ -911,13 +911,18 @@ public final class EntityPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.ANIMATE, ClientboundPackets26_4.ANIMATE, wrapper -> {
             final AnimatePacketPayload_Action action = AnimatePacketPayload_Action.getByValue(wrapper.read(Types.UNSIGNED_BYTE), AnimatePacketPayload_Action.NoAction); // action
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
-            wrapper.read(BedrockTypes.FLOAT_LE); // data
+            final float data = wrapper.read(BedrockTypes.FLOAT_LE);
             wrapper.read(BedrockTypes.OPTIONAL_STRING); // swing source
             final HandSlot hand = HandSlot.getByValue(wrapper.read(Types.BYTE), HandSlot.Mainhand); // hand
 
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(entityRuntimeId);
             if (entity == null) {
                 wrapper.cancel();
+                return;
+            }
+
+            if (action == AnimatePacketPayload_Action.CriticalHit || action == AnimatePacketPayload_Action.MagicCriticalHit) {
+                WorldEffectPackets.writeCriticalHit(wrapper, entity, action == AnimatePacketPayload_Action.MagicCriticalHit, data);
                 return;
             }
 
@@ -930,8 +935,6 @@ public final class EntityPackets {
                     wrapper.write(SwingAnimation.TYPE, DEFAULT_SWING_ANIMATION);
                 }
                 case WakeUp -> wrapper.write(Types.UNSIGNED_BYTE, (short) AnimateAction.WAKE_UP.ordinal()); // action
-                case CriticalHit -> wrapper.write(Types.UNSIGNED_BYTE, (short) AnimateAction.CRITICAL_HIT.ordinal()); // action
-                case MagicCriticalHit -> wrapper.write(Types.UNSIGNED_BYTE, (short) AnimateAction.MAGIC_CRITICAL_HIT.ordinal()); // action
                 default -> throw new IllegalStateException("Unhandled AnimatePacket_Action: " + action);
             }
         });
