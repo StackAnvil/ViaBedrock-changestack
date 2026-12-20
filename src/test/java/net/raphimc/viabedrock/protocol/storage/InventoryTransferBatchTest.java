@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -25,6 +26,7 @@ import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
@@ -36,6 +38,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
+import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.inventory.ItemStackResponseType;
 import org.junit.jupiter.api.Test;
@@ -245,6 +248,38 @@ class InventoryTransferBatchTest {
             assertTrue(fixture.inventory.getHudContainer().getItem(28).isEmpty());
             assertEquals(item(64, 208), fixture.inventory.getInventoryContainer().getItem(0));
             assertEquals(item(64, 209), fixture.inventory.getInventoryContainer().getItem(1));
+        }
+    }
+
+    @Test
+    void laterCraftCannotReleaseAnEarlierTaggedOutputBeforeItsRefresh() {
+        try (var fixture = new Fixture();
+             var transport = mockStatic(PacketWrapper.class)) {
+            final var player = fixture.inventory.getInventoryContainer();
+            final var batch = fixture.prepareCrafting();
+            fixture.storage.put(InventoryTransactionRewriter.class, mock(InventoryTransactionRewriter.class));
+            transport.when(() -> PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, fixture.user))
+                    .thenReturn(mock(PacketWrapper.class));
+            fixture.requests.addCraftingBatch(batch);
+            final var first = fixture.craftingResponse(batch.getFirst(), false);
+            final var outputs = first.containers().getLast();
+            fixture.requests.handleResponse(new ItemStackResponseInfo(first.result(), first.requestId(), List.of(
+                    first.containers().getFirst(), new ItemStackResponseContainerInfo(outputs.containerName(), List.of(
+                        new ItemStackResponseSlotInfo((byte) 0, (byte) 0, (byte) 64, 208, "Named", null, 0),
+                        new ItemStackResponseSlotInfo((byte) 1, (byte) 1, (byte) 4, 209, "Named", null, 0))))));
+            fixture.requests.handleResponse(fixture.craftingResponse(batch.getLast(), true));
+            assertTrue(fixture.requests.hasPending());
+
+            transport.verify(() -> PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, fixture.user));
+            player.setItem(0, item(4, 208));
+            for (var container : List.of(player, fixture.inventory.getHudContainer(),
+                    fixture.inventory.getArmorContainer(), fixture.inventory.getOffhandContainer())) {
+                fixture.requests.handleAuthoritativeContent(container);
+            }
+            assertTrue(fixture.requests.hasPending());
+            player.setItem(0, item(64, 208));
+            fixture.requests.handleAuthoritativeSlot(player, 0);
+            assertFalse(fixture.requests.hasPending());
         }
     }
 

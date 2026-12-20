@@ -702,7 +702,9 @@ public class InventoryRequestTracker extends StoredObject {
                             "Received unknown inventory request response: " + response.requestId());
             return;
         }
-        this.resetRecovery();
+        if (this.batchChanges == null) {
+            this.resetRecovery();
+        }
 
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
         final Set<Container> changed = new HashSet<>();
@@ -720,7 +722,7 @@ public class InventoryRequestTracker extends StoredObject {
             }
         } else {
             changed.addAll(this.applySuccessfulResponse(response, request));
-            if (this.synchronizeCraftedItems(request, response)) {
+            if (this.synchronizeCraftedItems(request, response) && this.batchChanges == null) {
                 this.requestInventoryRefresh();
             }
         }
@@ -754,6 +756,7 @@ public class InventoryRequestTracker extends StoredObject {
         final InventoryTracker inventory = this.user().get(InventoryTracker.class);
         final Set<Container> changed = new HashSet<>();
         this.transferBatch = null;
+        this.resetRecovery();
         this.batchChanges = changed;
         final boolean wasPredicting = this.predictingClick;
         this.predictingClick = true;
@@ -769,6 +772,9 @@ public class InventoryRequestTracker extends StoredObject {
                     changed.addAll(request.applyPrediction(inventory));
                 }
                 this.handleResponse(response);
+            }
+            if (this.craftedItemSynchronization != null) {
+                this.requestInventoryRefresh();
             }
         } finally {
             this.predictingClick = wasPredicting;
@@ -812,8 +818,8 @@ public class InventoryRequestTracker extends StoredObject {
 
     boolean synchronizeCraftedItems(final InventoryRequestStorage request,
                                      final ItemStackResponseInfo response) {
-        this.craftedItemSynchronization = CraftedItemSynchronization.from(
-                request, response, this.user().get(InventoryTracker.class));
+        this.craftedItemSynchronization = CraftedItemSynchronization.accumulate(
+                this.craftedItemSynchronization, request, response, this.user().get(InventoryTracker.class));
         if (this.craftedItemSynchronization == null) {
             return false;
         }

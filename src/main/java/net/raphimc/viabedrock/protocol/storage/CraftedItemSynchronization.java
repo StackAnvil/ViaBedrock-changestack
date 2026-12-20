@@ -44,13 +44,20 @@ final class CraftedItemSynchronization {
     static CraftedItemSynchronization from(final InventoryRequestStorage request,
                                            final ItemStackResponseInfo response,
                                            final InventoryTracker inventory) {
+        return accumulate(null, request, response, inventory);
+    }
+
+    static CraftedItemSynchronization accumulate(final CraftedItemSynchronization pending,
+                                                 final InventoryRequestStorage request,
+                                                 final ItemStackResponseInfo response,
+                                                 final InventoryTracker inventory) {
         // Creative results already carry the complete server palette stack. Unlike recipe
         // outputs, they cannot acquire new native identity during the acknowledgment.
         if (request.requestInfo().actions().stream()
                 .anyMatch(ItemStackRequestAction.CraftCreativeAction.class::isInstance)) {
-            return null;
+            return pending;
         }
-        final Set<Target> targets = new HashSet<>();
+        final Set<Target> targets = pending == null ? new HashSet<>() : pending.targets;
         for (final ItemStackRequestAction action : request.requestInfo().actions()) {
             final ItemStackRequestSlotInfo source;
             final ItemStackRequestSlotInfo destination;
@@ -78,7 +85,7 @@ final class CraftedItemSynchronization {
                     final Container container = inventory.getContainerFromName(
                             containerInfo.containerName(), responseSlot);
                     // Match the action by its requested slot, then wait at the server's actual destination.
-                    if (container != target || slotInfo.amount() == 0 || request.responseSlot(target,
+                    if (container != target || request.responseSlot(target,
                             containerInfo.containerName(), Byte.toUnsignedInt(slotInfo.requestedSlot())) != slot) {
                         continue;
                     }
@@ -86,11 +93,16 @@ final class CraftedItemSynchronization {
                     if (actual < 0 || !request.acceptsResponse(inventory, target, actual)) {
                         continue;
                     }
-                    if (actual != slot) {
+                    if (actual != slot && slotInfo.amount() != 0) {
                         final BedrockItem predicted = request.predictedItem(target, slot);
                         if (predicted == null || predicted.isEmpty()) {
                             continue;
                         }
+                    }
+                    // A later craft can fill the same stack. Only its final count can match the refresh.
+                    targets.removeIf(previous -> previous.container() == target && previous.slot() == actual);
+                    if (slotInfo.amount() == 0) {
+                        continue;
                     }
                     // Ordinary results already have complete identity after acknowledgment.
                     final BedrockItem acknowledged = target.getItem(actual);
@@ -101,7 +113,10 @@ final class CraftedItemSynchronization {
                 }
             }
         }
-        return targets.isEmpty() ? null : new CraftedItemSynchronization(targets, inventory);
+        if (targets.isEmpty()) {
+            return null;
+        }
+        return pending == null ? new CraftedItemSynchronization(targets, inventory) : pending;
     }
 
     void observe(final Container container, final boolean fullContent, final int slot) {
