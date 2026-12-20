@@ -21,6 +21,8 @@ import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.util.GsonUtil;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
@@ -91,6 +93,62 @@ import static org.mockito.Mockito.*;
 class PlayerRecipeModelTest {
 
     private static final int IDENTIFIER = 30001;
+
+    @Test
+    void joinSettlesRecipesWithoutOpeningAndRejectsChangedInputs() throws Exception {
+        for (final boolean changed : List.of(false, true)) {
+            final var f = installed(false, false);
+            final var user = f.context.items.user();
+            final var player = user.get(EntityTracker.class).getClientPlayer();
+            when(player.gameType()).thenReturn(GameType.Survival);
+            when(player.isInitiallySpawned()).thenReturn(false);
+            final var session = mock(GameSessionStorage.class);
+            when(session.getLevelGameType()).thenReturn(GameType.Survival);
+            when(user.get(GameSessionStorage.class)).thenReturn(session);
+            final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
+            when(resources.getTexts().translate(anyString())).thenAnswer(call -> call.getArgument(0));
+            when(resources.getJsonUiProgram()).thenReturn(new ResourcePackStorage(List.of()).getJsonUiProgram());
+            when(resources.getUiContextGeneration()).thenReturn(1);
+            when(user.get(ResourcePackStorage.class)).thenReturn(resources);
+            final var preview = javaItem();
+            doAnswer(call -> preview.copy()).when(f.context.items).javaItem(any(BedrockItem.class));
+            doReturn(true).when(f.screens).deferredEnabled();
+            final var protocol = mock(ProtocolInfo.class);
+            when(user.getProtocolInfo()).thenReturn(protocol);
+            when(protocol.getClientState()).thenReturn(State.PLAY);
+            final var state = spy(f.state);
+            doReturn(true).when(state).actionsEnabled();
+            when(user.get(NativePlayerRecipeState.class)).thenReturn(state);
+            try (var packets = mockStatic(PacketWrapper.class, RETURNS_MOCKS)) {
+                state.tick();
+                assertNull(state.requestPreview());
+                when(player.isInitiallySpawned()).thenReturn(true);
+                state.tick();
+                assertNull(state.requestPreview());
+                f.context.inventory.inventory().getInventoryContainer().markServerUpdate();
+                state.tick();
+                assertNull(state.requestPreview());
+                state.tick();
+                assertNotNull(state.requestPreview());
+                assertNull(state.model());
+                assertNull(state.publication());
+                assertFalse(f.screens.ownsPresentation(1));
+                if (changed) {
+                    user.get(CraftingDataTracker.class).updateUnlockedRecipes(1, List.of());
+                }
+                f.screens.request(new PlayerInventoryScreenRequest(1, true));
+                assertNull(state.requestPreview());
+                final var installed = state.model();
+                assertEquals(!changed, installed.collections().ready());
+                assertEquals(!changed, state.publication() != null);
+                state.tick();
+                assertTrue(installed.collections().ready());
+                assertNotNull(state.publication());
+                f.screens.request(new PlayerInventoryScreenRequest(1, false));
+                assertThrows(IllegalStateException.class, () -> installed.updateQuery("late"));
+            }
+        }
+    }
 
     @Test
     @SuppressWarnings("unchecked")

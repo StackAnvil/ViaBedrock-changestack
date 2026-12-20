@@ -40,8 +40,9 @@ public final class PlayerRecipeContext {
     private final UserConnection user;
     private final InventoryTracker inventory;
     private final boolean workbench;
-    private final BooleanSupplier current;
-    private final Supplier<Container> anchor;
+    private BooleanSupplier current;
+    private Supplier<Container> anchor;
+    private boolean preview;
     private final Container acknowledged;
     private Preparation preparation;
 
@@ -63,6 +64,26 @@ public final class PlayerRecipeContext {
                 () -> owner != null && generation != 0 && inventory.getCurrentContainer() == owner
                         && inventory.currentContainerGeneration() == generation,
                 () -> owner, owner);
+    }
+
+    /** A private read of player slots before any inventory request. It can be claimed only once. */
+    public static PlayerRecipeContext forPreview(final UserConnection user) {
+        final var inventory = Objects.requireNonNull(user.get(InventoryTracker.class));
+        final var context = new PlayerRecipeContext(user, false, () -> inventory.getCurrentContainer() == null,
+                inventory::getInventoryContainer, null);
+        context.preview = true;
+        return context;
+    }
+
+    public void claim(final PlayerRecipeContext opening) {
+        if (!this.preview || opening.preview || opening.workbench || opening.acknowledged != null
+                || opening.inventory != this.inventory || opening.user != this.user) {
+            throw new IllegalStateException("Invalid player recipe preview owner");
+        }
+        opening.requireCurrent();
+        this.preview = false;
+        this.current = opening.current;
+        this.anchor = opening.anchor;
     }
 
     /** An installed E-key screen can read cached player slots while its native open is pending. */
