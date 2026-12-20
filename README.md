@@ -1,3 +1,9 @@
+# ⚠️ Read-only repository generated from [StackAnvil/patches](https://github.com/StackAnvil/patches)
+
+**Submit all [issues](https://github.com/StackAnvil/patches/issues) and [pull requests](https://github.com/StackAnvil/patches/pulls) to StackAnvil/patches.**
+
+---
+
 # ViaBedrock
 
 ViaVersion addon to add support for Minecraft: Bedrock Edition servers.
