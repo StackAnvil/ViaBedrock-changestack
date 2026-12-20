@@ -103,7 +103,8 @@ public class LivingEntity extends Entity {
         for (EntityAttribute attribute : attributes) {
             if (attribute.name().equals("minecraft:health") && this instanceof PlayerEntity player && player.abilities().getBooleanValue(AbilitiesIndex.Invulnerable)) {
                 final EntityAttribute oldAttribute = this.attributes.get(attribute.name());
-                if (attribute.computeClampedValue() <= oldAttribute.computeClampedValue()) {
+                // An explicit resend publishes the stored value, including SetHealth and respawn corrections.
+                if (attribute != oldAttribute && attribute.computeClampedValue() <= oldAttribute.computeClampedValue()) {
                     continue;
                 }
             }

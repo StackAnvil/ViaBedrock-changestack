@@ -70,6 +70,30 @@ import static org.mockito.Mockito.*;
 final class DeathMessagePacketsTest {
 
     @Test
+    void setHealthPreservesFractionalHealthAndLimitsHealingToTheCurrentMaximum() throws Exception {
+        try (var fixture = new Fixture()) {
+            when(fixture.player.attributes()).thenReturn(Map.of("minecraft:health", new EntityAttribute("minecraft:health", 12.5F, 0F, 24F)));
+            fixture.receive(ClientboundBedrockPackets.SET_HEALTH, buffer -> BedrockTypes.VAR_INT.write(buffer, 7));
+            verify(fixture.player).setHealth(6.5F);
+            fixture.receive(ClientboundBedrockPackets.SET_HEALTH, buffer -> BedrockTypes.VAR_INT.write(buffer, 29));
+            verify(fixture.player).setHealth(24F);
+            verify(fixture.player, times(2)).sendAttribute("minecraft:health");
+            assertTrue(fixture.messages.isEmpty());
+        }
+    }
+
+    @Test
+    void setHealthThenDeathEventOnlyOpensOneDeathScreen() throws Exception {
+        try (var fixture = new Fixture()) {
+            fixture.receive(ClientboundBedrockPackets.SET_HEALTH, buffer -> BedrockTypes.VAR_INT.write(buffer, Integer.MIN_VALUE));
+            verify(fixture.player).setHealth(0F);
+            assertEquals(1, fixture.messages.size());
+            fixture.death();
+            assertEquals(1, fixture.messages.size());
+        }
+    }
+
+    @Test
     void hidesTheReasonWithoutSuppressingTheDeathScreenInEitherPacketOrder() throws Exception {
         for (final boolean infoFirst : List.of(false, true)) {
             try (var fixture = new Fixture()) {

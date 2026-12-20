@@ -444,6 +444,24 @@ public final class ClientPlayerPackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.SET_HEALTH, null, wrapper -> {
+            wrapper.cancel();
+            final int requested = wrapper.read(BedrockTypes.VAR_INT);
+            final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            if (player == null) {
+                return;
+            }
+
+            // Bedrock applies an integer delta to the current attribute, preserving fractional health.
+            final var health = player.attributes().get("minecraft:health");
+            final float current = health.computeClampedValue();
+            final float updated = current + (requested - (long) Math.ceil(current));
+            player.setHealth(health.withValue(updated).computeClampedValue());
+            player.sendAttribute("minecraft:health");
+            if (player.isDead()) {
+                PacketFactory.sendJavaLocalDeath(wrapper.user(), current > 0F);
+            }
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.RESPAWN, ClientboundPackets26_4.RESPAWN, wrapper -> {
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
             final byte rawState = wrapper.read(Types.BYTE); // state
