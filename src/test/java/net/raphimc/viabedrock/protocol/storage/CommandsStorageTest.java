@@ -19,8 +19,14 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.brigadier.ResourceLocationArgumentType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.CommandRegistry_HardNonTerminal;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -29,6 +35,52 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class CommandsStorageTest {
+
+    @Test
+    void protocol2259DistinguishesPoiArgumentsFromNestedCommands() {
+        final ByteBuf packet = Unpooled.buffer();
+        try {
+            packet.writeZero(5); // Empty literal, enum and subcommand tables
+            packet.writeByte(1);
+            BedrockTypes.STRING.write(packet, "probe");
+            BedrockTypes.STRING.write(packet, "");
+            packet.writeShortLE(0);
+            BedrockTypes.STRING.write(packet, "Any");
+            packet.writeIntLE(-1).writeByte(0); // No alias or chained subcommands
+            packet.writeByte(3);
+            // Terminal parameters from the two locate poi overloads and execute run.
+            writeOverload(packet, "poi_type", 0x100058);
+            writeOverload(packet, "tags", 0x100057);
+            writeOverload(packet, "command", 0x10005A);
+            packet.writeZero(2); // No soft enums or constraints
+
+            final var overloads = BedrockTypes.COMMAND_DATA_ARRAY.read(packet)[0].overloads();
+            assertEquals(CommandRegistry_HardNonTerminal.PoiType, overloads[0].parameters()[0].type());
+            assertEquals(CommandRegistry_HardNonTerminal.PoiTag, overloads[1].parameters()[0].type());
+            assertEquals(CommandRegistry_HardNonTerminal.SlashCommand, overloads[2].parameters()[0].type());
+        } finally {
+            packet.release();
+        }
+    }
+
+    private static void writeOverload(final ByteBuf packet, final String name, final int symbol) {
+        packet.writeBoolean(false).writeByte(1);
+        BedrockTypes.STRING.write(packet, name);
+        packet.writeIntLE(symbol).writeBoolean(false).writeByte(0);
+    }
+
+    @Test
+    void namespacedMarkerLeavesTheOccurrenceSelectable() throws Exception {
+        final CommandDispatcher<UserConnection> dispatcher = new CommandDispatcher<>();
+        dispatcher.register(LiteralArgumentBuilder.<UserConnection>literal("set")
+                .then(RequiredArgumentBuilder.<UserConnection, String>argument("marker", new ResourceLocationArgumentType())
+                        .then(CommandsStorage.literalParameter("occurrence", Set.of("next", "previous", "stay"))
+                                .executes(context -> 1))));
+
+        assertEquals(1, dispatcher.execute("set minecraft:day next", null));
+        assertEquals(1, dispatcher.execute("set day previous", null));
+        assertThrows(CommandSyntaxException.class, () -> dispatcher.execute("set day unknown", null));
+    }
 
     @Test
     void chainedSubcommandValuesRemainRequiredAndSelectable() throws Exception {

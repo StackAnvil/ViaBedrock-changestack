@@ -109,10 +109,10 @@ public enum CommandRegistry_HardNonTerminal {
     BlockStateArray(0x100054),
     BlockStateArrayCont(0x100055),
     ClockTimeMarkerName(0x100056),
-    Command(0x100057),
-    SlashCommand(0x100058),
+    PoiTag(0x100057),
+    PoiType(0x100058),
     CodeBuilderArg(0x100059),
-    CodeBuilderArgs(0x10005A),
+    SlashCommand(0x10005A),
     CodeBuilderSelectParam(0x10005B),
     CodeBuilderSelector(0x10005C);
 

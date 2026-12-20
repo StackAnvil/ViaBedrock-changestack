@@ -295,6 +295,10 @@ public class CommandsStorage extends StoredObject {
                                 argumentType = BlockStatesArgumentType.blockStates();
                                 argument = argument(parameter.name() + ": block states", argumentType);
                             }
+                            case ClockTimeMarkerName -> argument = argument(parameter.name() + ": time marker", new ResourceLocationArgumentType());
+                            case PoiType -> argument = argument(parameter.name() + ": poi type", new ResourceLocationArgumentType());
+                            // Java's registry-backed tag parser cannot resolve Bedrock's POI tags.
+                            case PoiTag -> argument = argument(parameter.name() + ": poi tag", StringArgumentType.greedyString());
                             case SlashCommand -> {
                                 hasRedirect = true;
                                 last = null;

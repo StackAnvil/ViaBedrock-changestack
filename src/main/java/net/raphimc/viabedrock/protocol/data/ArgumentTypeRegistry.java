@@ -91,6 +91,7 @@ public final class ArgumentTypeRegistry {
         STRING_TYPES.put(StringArgumentType.StringType.SINGLE_WORD, mapping("minecraft:word", null));
         STRING_TYPES.put(StringArgumentType.StringType.QUOTABLE_PHRASE, mapping("minecraft:quoted_string", null));
         STRING_TYPES.put(StringArgumentType.StringType.GREEDY_PHRASE, mapping("minecraft:greedy_string", null));
+        register(ResourceLocationArgumentType.class, "minecraft:resource_location", null);
         register(EnumArgumentType.class, "minecraft:word", null);
         register(ValueArgumentType.class, "minecraft:angle", null);
         register(WildcardIntegerArgumentType.class, "minecraft:integer", (wrapper, argumentType) -> {
