@@ -142,7 +142,7 @@ dependencies {
     api("com.github.oryxel1.CubeConverter:vv-json:1.3.2") {
         transitive = false
     }
-    api("org.redlance.mochafloats:runtime:6.1.0") {
+    api("org.redlance.mochafloats:runtime:6.3.0") {
         exclude group: "io.netty"
     }
 
