@@ -875,11 +875,7 @@ public final class ClientPlayerPackets {
                 wrapper.cancel();
                 final ClientPlayerEntity player = entityTracker.getClientPlayer();
                 if (mayMine(wrapper.user(), player, frame.position())) {
-                    // A Java frame attack has no release packet. Tap the Bedrock block without predicting its removal.
-                    player.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
-                            PlayerActionType.StartDestroyBlock, frame.position(), frame.facing()));
-                    player.addNextAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
-                            PlayerActionType.AbortDestroyBlock, frame.position(), frame.facing()));
+                    player.attackFrame(entityId, frame);
                 }
                 return;
             }
@@ -1185,6 +1181,7 @@ public final class ClientPlayerPackets {
             if (Via.getManager().getProviders().get(EmoteProvider.class).isEmoting(wrapper.user())) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.Emoting);
             }
+            clientPlayer.advanceFrameAttack();
             finishInstantBreak(wrapper.user(), clientPlayer);
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, clientPlayer.authInputData().size()); // input flags count
             for (PlayerAuthInputData inputData : clientPlayer.authInputData()) {

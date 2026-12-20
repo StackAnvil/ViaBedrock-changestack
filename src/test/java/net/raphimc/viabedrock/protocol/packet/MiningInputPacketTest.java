@@ -26,6 +26,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerMiningInput;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -39,6 +40,7 @@ import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
+import net.raphimc.viabedrock.protocol.storage.BreakingTracker;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
@@ -80,6 +82,33 @@ class MiningInputPacketTest {
         when(user.get(EntityTracker.class)).thenReturn(entities);
         when(entities.getClientPlayer()).thenReturn(player);
         return user;
+    }
+
+    @Test
+    void losingFrameInputBeforeCompletionAbortsInsteadOfPredictingRemoval() {
+        final var user = survivalConnection();
+        final var entities = user.get(EntityTracker.class);
+        final var player = entities.getClientPlayer();
+        final var position = new BlockPosition(2, 65, 3);
+        final var frame = new EntityTracker.ItemFrame(position, 2);
+        when(entities.getItemFrameByJid(17)).thenReturn(frame);
+        final var chunks = mock(ChunkTracker.class);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(chunks.getBlockEntity(position)).thenReturn(new BedrockBlockEntity(position, new CompoundTag()));
+        final var breaking = mock(BreakingTracker.class);
+        when(user.get(BreakingTracker.class)).thenReturn(breaking);
+        when(breaking.progressPerTick(position)).thenReturn(22000L);
+        player.attackFrame(17, frame);
+        for (final var action : List.of(PlayerActionType.StartDestroyBlock, PlayerActionType.ContinueDestroyBlock)) {
+            player.applyMiningInput(new PlayerMiningInput(false, false, true));
+            player.applyMiningInput(new PlayerMiningInput(false)); // Java stops ordinary block mining on entity hits.
+            player.advanceFrameAttack();
+            assertEquals(List.of(new ClientPlayerEntity.AuthInputBlockAction(action, position, 2)), player.authInputBlockActions());
+            player.completeAuthInputFrame();
+        }
+        player.advanceFrameAttack();
+        assertEquals(List.of(new ClientPlayerEntity.AuthInputBlockAction(
+                PlayerActionType.AbortDestroyBlock, position, 2)), player.authInputBlockActions());
     }
 
     @Test

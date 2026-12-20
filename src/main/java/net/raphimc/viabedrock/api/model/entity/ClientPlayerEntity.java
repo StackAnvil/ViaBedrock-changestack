@@ -60,6 +60,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransacti
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.BreakingTracker;
 import net.raphimc.viabedrock.protocol.storage.CommandsStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
@@ -137,6 +138,11 @@ public class ClientPlayerEntity extends PlayerEntity {
     private BlockBreakingInfo completedBlockBreaking;
     private boolean nativeMiningInput;
     private boolean nextInstantBreak;
+    private boolean holdingFrame;
+    private EntityTracker.ItemFrame attackedFrame;
+    private int attackedFrameId;
+    private int frameTicks;
+    private long frameProgress;
     private boolean closingCompletedBlockBreak;
     private long hoveredActorRuntimeId;
     private Position3f hoveredActorPosition;
@@ -426,8 +432,53 @@ public class ClientPlayerEntity extends PlayerEntity {
         return true;
     }
 
+    public void attackFrame(final int javaId, final EntityTracker.ItemFrame frame) {
+        this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.StartDestroyBlock, frame.position(), frame.facing()));
+        this.attackedFrame = frame;
+        this.attackedFrameId = javaId;
+        this.frameTicks = 0;
+        this.frameProgress = 0;
+    }
+
+    /** A frame is a Java entity. Only a held attack on the same empty frame can continue its Bedrock block break. */
+    public void advanceFrameAttack() {
+        final boolean held = this.holdingFrame;
+        this.holdingFrame = false;
+        final EntityTracker.ItemFrame frame = this.attackedFrame;
+        if (frame == null) {
+            return;
+        }
+        final var position = frame.position();
+        final var data = this.user.get(ChunkTracker.class).getBlockEntity(position);
+        if (!held || !this.hasNativeMiningInput() || this.user.get(EntityTracker.class).getItemFrameByJid(this.attackedFrameId) != frame
+                || data == null || data.tag().contains("Item")) {
+            final var abort = new AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, frame.facing());
+            if (this.frameTicks == 0) {
+                this.addNextAuthInputBlockAction(abort);
+            } else {
+                this.addAuthInputBlockAction(abort);
+            }
+            this.attackedFrame = null;
+            return;
+        }
+        if (++this.frameTicks == 1) {
+            return;
+        }
+        this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.ContinueDestroyBlock, position, frame.facing()));
+        // The first cracking event arrives after Start. Include the ticks already held while waiting for it.
+        final long rate = this.user.get(BreakingTracker.class).progressPerTick(position);
+        this.frameProgress += rate * (this.frameProgress == 0 ? this.frameTicks : 1);
+        if (this.frameProgress >= 65535) {
+            this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.PredictDestroyBlock, position, frame.facing()));
+            this.addNextAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, frame.facing()));
+            this.attackedFrame = null;
+        }
+    }
+
     public void applyMiningInput(final PlayerMiningInput input) {
         this.nativeMiningInput = true;
+        // Java also sends stopDestroyBlock for an entity hit. Preserve the frame signal until this tick ends.
+        this.holdingFrame |= input.holdingFrame();
         this.nextInstantBreak = input.instantBreak() && this.hasNativeMiningInput();
         if (!input.continuing() || !this.hasNativeMiningInput()) {
             this.cancelCompletedBlockBreaking();
@@ -436,6 +487,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void disableNativeMiningInput() {
         this.nativeMiningInput = false;
+        this.holdingFrame = false;
         this.nextInstantBreak = false;
         this.cancelCompletedBlockBreaking();
     }

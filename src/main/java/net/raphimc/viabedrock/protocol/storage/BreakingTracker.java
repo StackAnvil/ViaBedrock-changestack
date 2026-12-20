@@ -52,6 +52,11 @@ public class BreakingTracker extends StoredObject {
         }
     }
 
+    public long progressPerTick(final BlockPosition position) {
+        final BlockCrackingInfo info = this.blockCrackingInfos.get(new Position3f(position.x(), position.y(), position.z()));
+        return info == null ? 0 : Math.clamp(info.breakTime(), 0, 65535);
+    }
+
     public void stopCracking(final Position3f position3f) {
         final Map.Entry<Position3f, BlockCrackingInfo> entry = this.crackingInfoFromPosition(position3f);
         if (entry == null) {

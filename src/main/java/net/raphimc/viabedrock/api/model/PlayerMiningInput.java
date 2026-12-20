@@ -23,7 +23,7 @@ import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 /** Held target admission and successful one-hit survival breaks. */
-public record PlayerMiningInput(boolean continuing, boolean instantBreak) {
+public record PlayerMiningInput(boolean continuing, boolean instantBreak, boolean holdingFrame) {
 
     public static final String CHANNEL = "viabedrock:mining_input";
     public static final Type<PlayerMiningInput> TYPE = new Type<>(PlayerMiningInput.class) {
@@ -35,16 +35,20 @@ public record PlayerMiningInput(boolean continuing, boolean instantBreak) {
             }
             // Keep the original false/true encodings for release and held attack.
             final int flags = buffer.readUnsignedByte();
-            return new PlayerMiningInput((flags & 1) != 0, (flags & 2) != 0);
+            return new PlayerMiningInput((flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);
         }
 
         @Override
         public void write(final ByteBuf buffer, final PlayerMiningInput value) {
             Types.VAR_INT.writePrimitive(buffer, 1);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
-            buffer.writeByte((value.continuing() ? 1 : 0) | (value.instantBreak() ? 2 : 0));
+            buffer.writeByte((value.continuing() ? 1 : 0) | (value.instantBreak() ? 2 : 0) | (value.holdingFrame() ? 4 : 0));
         }
     };
+
+    public PlayerMiningInput(final boolean continuing, final boolean instantBreak) {
+        this(continuing, instantBreak, false);
+    }
 
     public PlayerMiningInput(final boolean continuing) {
         this(continuing, false);
