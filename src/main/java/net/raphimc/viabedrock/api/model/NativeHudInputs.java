@@ -147,6 +147,15 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
         return inputs;
     }
 
+    /** The hotbar label replaced by this popup, or -1 for an ordinary text popup. */
+    public int pickedSlot() {
+        if (this.kind != Kind.POPUP || this.inputs.isEmpty()) {
+            return -1;
+        }
+        final JsonObject data = JsonParser.parseString(this.inputs).getAsJsonObject();
+        return data.has("picked_slot") ? data.get("picked_slot").getAsInt() : -1;
+    }
+
     public static JsonObject actionbar(final String text) {
         final JsonObject inputs = new JsonObject();
         inputs.addProperty("text", text);

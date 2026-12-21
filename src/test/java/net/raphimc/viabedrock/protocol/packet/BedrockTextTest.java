@@ -114,6 +114,43 @@ final class BedrockTextTest {
         assertTrue(tip.resolve(program).scene().contains("\"text\":\"Hint\""));
     }
 
+    @Test
+    void pickedItemLocalizesOnlyTheNameAndReplacesTheMatchingHotbarLabel() throws Exception {
+        Assumptions.assumeTrue(JsonUiProgram.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var program = new ResourcePackStorage(List.of()).getJsonUiProgram();
+        when(this.resources.getJsonUiProgram()).thenReturn(program);
+        when(this.resources.getUiContextGeneration()).thenReturn(7);
+        when(this.resources.getTexts().translate("tile.grass.name")).thenReturn("Grass Block");
+        final var channels = mock(ChannelStorage.class);
+        doReturn(channels).when(this.user).get(ChannelStorage.class);
+        assertTrue(this.pickItem().isCancelled());
+        when(channels.hasChannel(NativeHudInputs.Kind.POPUP.channel())).thenReturn(true);
+        final var packet = this.pickItem();
+        assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
+        final var pick = packet.get(NativeHudInputs.TYPE, 0);
+        assertEquals(4, pick.pickedSlot());
+        assertTrue(pick.resolve(program).scene().contains("Grass Block\\nSilk Touch I"));
+        final var replacement = this.send(2, TextPacketType.popup, "Next", null, false).get(NativeHudInputs.TYPE, 0);
+        assertEquals(-1, replacement.pickedSlot());
+    }
+
+    private PacketWrapper pickItem() throws Exception {
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.STRING.write(input, "tile.grass.name");
+            BedrockTypes.STRING.write(input, "Silk Touch I");
+            input.writeIntLE(4);
+            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.GUI_DATA_PICK_ITEM, input, this.user);
+            final PacketMapping mapping = this.protocol.mapping(packet);
+            mapping.applyType(packet);
+            mapping.handler().handle(packet);
+            assertFalse(input.isReadable());
+            return packet;
+        } finally {
+            input.release();
+        }
+    }
+
     private PacketWrapper send(final int body, final TextPacketType type, final String message, final String filtered,
                                final boolean queue, final String... parameters) throws Exception {
         final var input = Unpooled.buffer();

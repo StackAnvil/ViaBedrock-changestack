@@ -193,6 +193,10 @@ public final class ChatPackets {
     }
 
     private static void writePopup(final PacketWrapper wrapper, final String message, final NativeHudInputs.Kind kind) {
+        writePopup(wrapper, message, kind, null);
+    }
+
+    private static void writePopup(final PacketWrapper wrapper, final String message, final NativeHudInputs.Kind kind, final Integer pickedSlot) {
         // Only clients advertising this specific scene understand the appended HUD kind.
         final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), kind.channel());
         if (context != 0) {
@@ -200,6 +204,9 @@ public final class ChatPackets {
             final ClientPlayerEntity player = tracker != null ? tracker.getClientPlayer() : null;
             final GameMode mode = player == null ? null : player.javaGameMode();
             final var inputs = NativeHudInputs.actionbar(message);
+            if (pickedSlot != null) {
+                inputs.addProperty("picked_slot", pickedSlot);
+            }
             inputs.addProperty("survival", mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE);
             final var hud = new NativeHudInputs(context, kind, inputs.toString(), true, NativeHudMessage.ANIMATION_LIFETIME);
             if (!hud.resolve(wrapper.user().get(ResourcePackStorage.class).getJsonUiProgram()).scene().isEmpty()) {
@@ -209,10 +216,28 @@ public final class ChatPackets {
                 return;
             }
         }
-        writeChat(wrapper, message, true);
+        if (pickedSlot != null) {
+            // Java already shows the selected stack. Do not duplicate its label in overlay chat.
+            wrapper.cancel();
+        } else {
+            writeChat(wrapper, message, true);
+        }
+    }
+
+    private static void handlePickedItem(final PacketWrapper wrapper) {
+        final String key = wrapper.read(BedrockTypes.STRING);
+        final String effects = wrapper.read(BedrockTypes.STRING);
+        final int slot = wrapper.read(BedrockTypes.INT_LE);
+        if (ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.Kind.POPUP.channel()) == 0) {
+            wrapper.cancel();
+            return;
+        }
+        final String name = wrapper.user().get(ResourcePackStorage.class).getTexts().translate(key);
+        writePopup(wrapper, name + "\n" + effects, NativeHudInputs.Kind.POPUP, slot);
     }
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.GUI_DATA_PICK_ITEM, null, ChatPackets::handlePickedItem);
         protocol.registerClientbound(ClientboundBedrockPackets.TEXT, ClientboundPackets26_4.SYSTEM_CHAT, ChatPackets::handleText);
         protocol.registerClientbound(ClientboundBedrockPackets.COMMAND_OUTPUT, ClientboundPackets26_4.SYSTEM_CHAT, wrapper -> {
             final CommandOriginData originData = wrapper.read(BedrockTypes.COMMAND_ORIGIN_DATA); // origin
