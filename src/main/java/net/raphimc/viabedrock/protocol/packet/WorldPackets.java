@@ -875,7 +875,9 @@ public final class WorldPackets {
             // Consume all 16 length-prefixed rows even on a bad width so later sections remain aligned.
             // Java computes its surface and motion blocking maps from the fully translated column.
             for (int z = 0; z < 16; z++) {
-                if (wrapper.read(BedrockTypes.BYTE_ARRAY).length != 16) valid = false;
+                if (wrapper.read(BedrockTypes.BYTE_ARRAY).length != 16) {
+                    valid = false;
+                }
             }
         }
         return valid;
