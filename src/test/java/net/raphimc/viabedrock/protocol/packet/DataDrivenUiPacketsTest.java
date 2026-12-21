@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.DataDrivenScreenMessage;
+import net.raphimc.viabedrock.api.model.container.VirtualContainer;
 import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -60,7 +61,7 @@ class DataDrivenUiPacketsTest {
     @Test
     void malformedBatchDoesNotRemoveAnExistingTitle() {
         final Fixture fixture = new Fixture();
-        final var input = Unpooled.wrappedBuffer(HexFormat.of().parseHex("0202" + name("$.minecraft.custom_form_data_7.title") + "03"));
+        final var input = Unpooled.wrappedBuffer(HexFormat.of().parseHex("0202" + name("minecraft.custom_form_data_7.title") + "03"));
         try {
             final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.DATA_STORE, input, fixture.user);
             final var failure = assertThrows(InformativeException.class, () -> DataDrivenUiPackets.handleDataStore(packet));
@@ -69,6 +70,22 @@ class DataDrivenUiPacketsTest {
         } finally {
             input.release();
         }
+    }
+
+    @Test
+    void virtualInventoryKeepsItsWindowAndRejectsEvenUnknownScreensAsBusy() {
+        final Fixture fixture = new Fixture();
+        final InventoryTracker inventory = fixture.user.get(InventoryTracker.class);
+        final var menu = new VirtualContainer(fixture.user, (byte) 8, null, 10, 17L);
+        inventory.setCurrentContainer(menu);
+
+        fixture.show("minecraft:custom_form", 88, 7L);
+        fixture.show("example:missing", 89, null);
+        assertEquals(List.of("343:58000000" + name("userbusy"), "343:59000000" + name("userbusy")), fixture.serverbound);
+        assertSame(menu, inventory.getCurrentContainer());
+        assertNull(inventory.getPendingCloseContainer());
+        assertNull(fixture.storage.screen());
+        assertTrue(fixture.clientbound.isEmpty());
     }
 
     @Test
@@ -195,7 +212,7 @@ class DataDrivenUiPacketsTest {
     }
 
     private static String update(final String path, final String value, final int pathCount) {
-        return name("$.minecraft.custom_form_data_7." + path) + value
+        return name("minecraft.custom_form_data_7." + path) + value
                 + HexFormat.of().formatHex(new byte[]{(byte) pathCount, 0, 0, 0});
     }
 
@@ -224,8 +241,7 @@ class DataDrivenUiPacketsTest {
         private final UserConnection user = mock(UserConnection.class);
 
         private Fixture() {
-            final InventoryTracker inventory = mock(InventoryTracker.class);
-            when(inventory.isNonInventoryScreenOpen()).thenAnswer(call -> this.storage.screen() != null);
+            final InventoryTracker inventory = new InventoryTracker(this.user);
             final Map<Class<?>, Object> storages = new HashMap<>(Map.of(
                     DataDrivenUiStorage.class, this.storage,
                     InventoryTracker.class, inventory,
@@ -247,7 +263,7 @@ class DataDrivenUiPacketsTest {
                     "minValue", 0D, "maxValue", 10D, "step", 1D)));
             layout.add(new LinkedHashMap<>(Map.of("visible", true, "button_visible", true, "label", "Apply", "onClick", 0D)));
             form.put("layout", layout);
-            DataStoreFixture.populate(this.storage, "$.minecraft.custom_form_data_7", form);
+            DataStoreFixture.populate(this.storage, "minecraft.custom_form_data_7", form);
         }
 
         private void show(final String screenId, final long formId, final Long instanceId) {

@@ -32,6 +32,7 @@ import net.lenni0451.mcstructs_bedrock.forms.Form;
 import net.lenni0451.mcstructs_bedrock.forms.types.ActionForm;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
+import net.raphimc.viabedrock.api.model.container.VirtualContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
@@ -244,6 +245,10 @@ public class InventoryTracker extends StoredObject {
         }
         this.pendingCloseContainer = container;
         this.updateInventoryOptions();
+    }
+
+    public boolean isFormBlocked() {
+        return this.isNonInventoryScreenOpen() || this.currentContainer instanceof VirtualContainer;
     }
 
     public boolean isVirtualContainerBusy() {

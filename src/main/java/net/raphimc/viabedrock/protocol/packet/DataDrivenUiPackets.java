@@ -99,7 +99,7 @@ public final class DataDrivenUiPackets {
         final UserConnection user = wrapper.user();
         final InventoryTracker inventory = user.get(InventoryTracker.class);
         // A native client refuses a second screen while one is open and reports the new form as busy.
-        if (inventory.isNonInventoryScreenOpen()) {
+        if (inventory.isFormBlocked()) {
             sendClosed(user, formId, DataDrivenScreenClosedReason.UserBusy);
             return;
         }

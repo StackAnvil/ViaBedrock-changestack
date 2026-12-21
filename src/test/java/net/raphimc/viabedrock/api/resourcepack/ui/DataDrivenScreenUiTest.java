@@ -33,7 +33,7 @@ class DataDrivenScreenUiTest {
     @Test
     void resolvesTheNativeCustomFormThroughItsInstanceProperty() {
         final DataDrivenUiStorage values = new DataDrivenUiStorage();
-        DataStoreFixture.populate(values, "$.minecraft.custom_form_data_7", Map.of(
+        DataStoreFixture.populate(values, "minecraft.custom_form_data_7", Map.of(
                 "title", "Settings",
                 "style_id", "modalForm",
                 "top_close_button_visible", true,
@@ -83,7 +83,7 @@ class DataDrivenScreenUiTest {
         layout.put("0", Map.of("visible", true, "label_visible", true, "text", "Body"));
         layout.put("length", 2L);
         final DataDrivenUiStorage values = new DataDrivenUiStorage();
-        DataStoreFixture.populate(values, "$.minecraft.custom_form_data_9", Map.of(
+        DataStoreFixture.populate(values, "minecraft.custom_form_data_9", Map.of(
                 "title", "Game Settings", "layout", layout));
 
         final var controls = DataDrivenScreenUi.of(List.of())
@@ -108,7 +108,7 @@ class DataDrivenScreenUiTest {
         final var ui = new DataDrivenScreenUi(List.of(JsonUiProgram.builtinFiles(),
                 Map.of("ddui/root/box.json", definition.getBytes(StandardCharsets.UTF_8))));
         final DataDrivenUiStorage values = new DataDrivenUiStorage();
-        DataStoreFixture.populate(values, "$.minecraft.box_3", Map.of("ok", "OK"));
+        DataStoreFixture.populate(values, "minecraft.box_3", Map.of("ok", "OK"));
 
         assertEquals(List.of(new DataDrivenScreenUi.Button("OK", "", new DataDrivenScreenUi.Binding("minecraft", "box_3", "ok_click"),
                 true, false)), ui.resolve("minecraft:message_box", 3L, values::get, UnaryOperator.identity()).elements());

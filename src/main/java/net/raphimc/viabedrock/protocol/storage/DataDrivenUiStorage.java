@@ -41,13 +41,12 @@ public final class DataDrivenUiStorage implements StorableObject {
         }
     }
 
-    private String name(final String dataStore, final String property, final String path) {
-        final String key = dataStore + "." + property + (path.isEmpty() ? "" : "." + path);
-        return this.variables.containsKey("$." + key) || this.variables.containsKey("$." + key + ".length") ? "$." + key : key;
+    private static String name(final String dataStore, final String property, final String path) {
+        return dataStore + "." + property + (path.isEmpty() ? "" : "." + path);
     }
 
     public Object get(final String dataStore, final String property, final String path) {
-        final String name = this.name(dataStore, property, path);
+        final String name = name(dataStore, property, path);
         final Variable variable = this.variables.get(name);
         if (variable != null) {
             return variable.value();
@@ -78,7 +77,7 @@ public final class DataDrivenUiStorage implements StorableObject {
     }
 
     public DataStoreAction.Update set(final String dataStore, final String property, final String path, final Object value) {
-        final String name = this.name(dataStore, property, path);
+        final String name = name(dataStore, property, path);
         final Variable current = this.variables.get(name);
         if (current == null || value instanceof String text && text.getBytes(StandardCharsets.UTF_8).length > 5000) {
             return null;

@@ -27,13 +27,15 @@ class DataDrivenUiStorageTest {
     @Test
     void editsUseTheServerNameAndLatestCountAndRemovalLeavesSiblingsAlone() {
         final var storage = new DataDrivenUiStorage();
-        storage.apply(new DataStoreAction.Change("$.minecraft.form.title", 4, "Old"));
-        storage.apply(new DataStoreAction.Update("$.minecraft.form.title", "New", 6));
+        storage.apply(new DataStoreAction.Change("$.minecraft.form.title", 10, "Unrelated"));
+        assertNull(storage.get("minecraft", "form", "title"));
+        storage.apply(new DataStoreAction.Change("minecraft.form.title", 4, "Old"));
+        storage.apply(new DataStoreAction.Update("minecraft.form.title", "New", 6));
         storage.apply(new DataStoreAction.Change("minecraft.form.enabled", 8, true));
         assertEquals("New", storage.get("minecraft", "form", "title"));
-        assertEquals(new DataStoreAction.Update("$.minecraft.form.title", "Edited", 7),
+        assertEquals(new DataStoreAction.Update("minecraft.form.title", "Edited", 7),
                 storage.set("minecraft", "form", "title", "Edited"));
-        storage.apply(new DataStoreAction.Removal("$.minecraft.form.title"));
+        storage.apply(new DataStoreAction.Removal("minecraft.form.title"));
         assertNull(storage.set("minecraft", "form", "title", "Ignored"));
         assertEquals(true, storage.get("minecraft", "form", "enabled"));
     }
