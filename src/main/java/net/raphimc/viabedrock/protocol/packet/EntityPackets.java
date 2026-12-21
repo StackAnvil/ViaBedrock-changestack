@@ -807,6 +807,7 @@ public final class EntityPackets {
                         livingEntity.sendAttribute("minecraft:health");
                     }
                 }
+                case GROUND_DUST -> WorldEffectPackets.writeGroundDust(wrapper, entity);
                 case KINETIC_DAMAGE_DEALT -> {
                     if (!(entity instanceof PlayerEntity) || !channels.hasChannel(NativeKineticHit.CHANNEL)
                             || !NativeActorMessage.hasStateChannel(channels::hasChannel)) {

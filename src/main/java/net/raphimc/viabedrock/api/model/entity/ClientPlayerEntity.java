@@ -285,6 +285,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         if (!this.preMove(newPosition, null, this.onGround, false)) {
             return false;
         }
+        this.trackFall(newPosition, this.onGround);
         this.position = newPosition;
         return true;
     }
@@ -295,6 +296,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         if (!this.preMove(null, null, newOnGround)) {
             return;
         }
+        this.trackFall(null, newOnGround);
 
         this.onGround = newOnGround;
         this.horizontalCollision = (flags & MovePlayerFlag.HORIZONTAL_COLLISION.getBit()) != 0;
@@ -308,6 +310,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             return;
         }
 
+        this.trackFall(newPosition, newOnGround);
         this.position = newPosition;
         this.onGround = newOnGround;
         this.horizontalCollision = (flags & MovePlayerFlag.HORIZONTAL_COLLISION.getBit()) != 0;
@@ -322,6 +325,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             return;
         }
 
+        this.trackFall(newPosition, newOnGround);
         this.position = newPosition;
         this.rotation = newRotation;
         this.onGround = newOnGround;
@@ -335,6 +339,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         if (!this.preMove(null, newRotation, newOnGround)) {
             return;
         }
+        this.trackFall(null, newOnGround);
 
         this.rotation = newRotation;
         this.onGround = newOnGround;
@@ -545,6 +550,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     @Override
     public void setPosition(final Position3f position) {
+        this.trackFall(null, true);
         super.setPosition(position);
         this.prevPosition = position;
         final PlayerPredictionStorage predictions = this.user.get(PlayerPredictionStorage.class);

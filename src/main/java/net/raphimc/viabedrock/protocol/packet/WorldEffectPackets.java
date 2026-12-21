@@ -824,6 +824,38 @@ public final class WorldEffectPackets {
         });
     }
 
+    static void writeGroundDust(final PacketWrapper wrapper, final Entity actor) {
+        final float distance = actor.fallDistance();
+        if (!(distance >= 3F)) {
+            wrapper.cancel();
+            return;
+        }
+        final Position3f feet = actor.javaPosition();
+        final ChunkTracker chunks = wrapper.user().get(ChunkTracker.class);
+        final int block = chunks.getBlockState(new BlockPosition(MathUtil.floor(feet.x()), MathUtil.floor(feet.y() - 0.2F), MathUtil.floor(feet.z())));
+        final Particle particle = terrainParticle(wrapper.user(), block);
+        if (particle == null) {
+            wrapper.cancel();
+            return;
+        }
+
+        // Actor events pass a radius-like intensity to the level, which converts it to the emitter count.
+        final int intensity = (int) (150F * Math.min(2.5F, 0.2F + (float) Math.ceil(distance - 3F) / 15F));
+        final float scale = (float) Math.pow(intensity, 0.33F);
+        final float count = Math.min(255F, (scale - 1F) * scale * scale);
+        wrapper.setPacketType(ClientboundPackets26_4.LEVEL_PARTICLES);
+        PacketFactory.writeJavaLevelParticles(wrapper, feet, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, (int) count));
+        if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
+            final String variables = """
+                    [{"name":"variable.emitter_particles_count","value":{"type":"float","value":%s}},
+                     {"name":"variable.emitter_intensity","value":{"type":"float","value":%s}},
+                     {"name":"variable.velocity_scalar","value":{"type":"float","value":1}},
+                     {"name":"variable.emitter_radius","value":{"type":"float","value":0}}]""".formatted(count, (float) Math.cbrt(count));
+            final var effect = new SpawnParticleEffect(chunks.getDimension().ordinal(), SpawnParticleEffect.WORLD, feet, "minecraft:block_destruct", variables);
+            writeNativeParticle(wrapper, effect, feet, null, true);
+        }
+    }
+
     static void writeCriticalHit(final PacketWrapper wrapper, final Entity actor, final boolean magic, final float data) {
         // Java interprets a zero particle count as one directed particle. Bedrock truncates before emission.
         final int count = (int) data;
@@ -1038,18 +1070,26 @@ public final class WorldEffectPackets {
      * block. Air spawns nothing, like the native helper.
      */
     private static void sendTerrainParticles(final UserConnection user, final int bedrockBlockState, final Position3f position, final int count) {
-        if (bedrockBlockState == user.get(ChunkTracker.class).bedrockAirId()) {
+        final Particle particle = terrainParticle(user, bedrockBlockState);
+        if (particle == null) {
             return;
+        }
+        // The native emitter spreads particles within a 0.5 block radius; Java samples Gaussian offsets instead.
+        PacketFactory.sendJavaLevelParticles(user, position, new BedrockMappingData.JavaParticle(particle, 0.25F, 0.25F, 0.25F, 0F, count));
+    }
+
+    private static Particle terrainParticle(final UserConnection user, final int bedrockBlockState) {
+        if (bedrockBlockState == user.get(ChunkTracker.class).bedrockAirId()) {
+            return null;
         }
         final int javaBlockState = user.get(BlockStateRewriter.class).javaId(bedrockBlockState);
         if (javaBlockState == -1) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing block state: " + bedrockBlockState);
-            return;
+            return null;
         }
         final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:block"));
         particle.add(Types.VAR_INT, javaBlockState); // block state
-        // The native emitter spreads particles within a 0.5 block radius; Java samples Gaussian offsets instead.
-        PacketFactory.sendJavaLevelParticles(user, position, new BedrockMappingData.JavaParticle(particle, 0.25F, 0.25F, 0.25F, 0F, count));
+        return particle;
     }
 
     /** The in-bed label's text key, in the native order: a lone player or a full bed count skips the night first. */

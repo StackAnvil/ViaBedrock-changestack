@@ -234,6 +234,7 @@ public final class OtherPlayerPackets {
                 return;
             }
 
+            entity.trackFall(position, onGround || mode != PositionMode.Normal || ridingEntityRuntimeId != 0);
             entity.setPosition(position);
             entity.setRotation(rotation);
             entity.setOnGround(onGround);

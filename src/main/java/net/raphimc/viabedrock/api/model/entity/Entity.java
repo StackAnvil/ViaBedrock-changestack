@@ -123,6 +123,7 @@ public class Entity {
      */
     protected Position3f rotation = Position3f.ZERO;
     protected boolean onGround;
+    private float fallDistance;
     protected final Map<ActorDataIds, EntityData> entityData = new EnumMap<>(ActorDataIds.class);
     private final UUID nativeLifetime = UUID.randomUUID();
     private NativeActorMessage.Snapshot publishedNativeState;
@@ -613,6 +614,7 @@ public class Entity {
 
     /** Retain admitted network movement independently of ignored updates and live simulation. */
     public void admitSpatialUpdate(final Position3f position, final short flags, final long interpolationTicks) {
+        this.trackFall(position, (flags & 3) != 0);
         this.spatialAction = ActorSpatialCommand.Action.MOVE;
         this.admittedPosition = position;
         this.admittedMovementFlags = flags;
@@ -691,6 +693,20 @@ public class Entity {
         }
         // The native spawn cache packs normalized angles with division before multiplication.
         return MathUtil.byte2Float((byte) ((wrapped - 180F) / 360F * 256F));
+    }
+
+    /** Count only admitted airborne descent. Ground contact, upward travel and teleports end a fall. */
+    public final void trackFall(final Position3f next, final boolean reset) {
+        if (reset || this.position == null) {
+            this.fallDistance = 0F;
+        } else if (next != null) {
+            final float descent = this.position.y() - next.y();
+            this.fallDistance = descent > 0F && Float.isFinite(descent) ? this.fallDistance + descent : 0F;
+        }
+    }
+
+    public final float fallDistance() {
+        return this.fallDistance;
     }
 
     public boolean isOnGround() {
