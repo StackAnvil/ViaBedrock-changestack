@@ -26,6 +26,8 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 public record ItemUsePrediction(int sequence, boolean consumed) {
 
     public static final String CHANNEL = "viabedrock:item_use_prediction";
+    /** Clientbound signal to stop repeating the current use. Carries the local Java entity id as a VarInt. */
+    public static final String CHARGE_FINISHED_CHANNEL = "viabedrock:charge_finished_v1";
     public static final Type<ItemUsePrediction> TYPE = new Type<>(ItemUsePrediction.class) {
         @Override
         public ItemUsePrediction read(final ByteBuf buffer) {

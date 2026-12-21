@@ -44,6 +44,7 @@ import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
+import net.raphimc.viabedrock.api.model.ItemUsePrediction;
 import net.raphimc.viabedrock.api.model.NativeKineticHit;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.api.model.NativeFishingEvent;
@@ -806,6 +807,15 @@ public final class EntityPackets {
                         livingEntity.setHealth(0F);
                         livingEntity.sendAttribute("minecraft:health");
                     }
+                }
+                case FINISHED_CHARGING_ITEM -> {
+                    if (!(entity instanceof ClientPlayerEntity) || !channels.hasChannel(ItemUsePrediction.CHARGE_FINISHED_CHANNEL)) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
+                    wrapper.write(Types.STRING, ItemUsePrediction.CHARGE_FINISHED_CHANNEL);
+                    wrapper.write(Types.VAR_INT, entity.javaId());
                 }
                 case GROUND_DUST -> WorldEffectPackets.writeGroundDust(wrapper, entity);
                 case KINETIC_DAMAGE_DEALT -> {
