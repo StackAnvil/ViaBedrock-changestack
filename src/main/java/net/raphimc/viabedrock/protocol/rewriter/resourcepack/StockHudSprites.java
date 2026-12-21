@@ -86,6 +86,11 @@ final class StockHudSprites {
     }
 
     private static void hearts(final JsonUiProgram program, final Content output, final String name, final String type) {
+        heartSprites(program, output, name, type);
+        heartSprites(program, output, "hardcore/" + name, type + "hardcore_");
+    }
+
+    private static void heartSprites(final JsonUiProgram program, final Content output, final String name, final String type) {
         sprite(program, output, name, "heart/" + type + "full");
         sprite(program, output, name + "_half", "heart/" + type + "half");
         sprite(program, output, name + "_flash", "heart/" + type + "full_blinking");

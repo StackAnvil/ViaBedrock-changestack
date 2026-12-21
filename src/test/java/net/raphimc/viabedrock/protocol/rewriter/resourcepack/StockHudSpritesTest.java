@@ -64,7 +64,9 @@ class StockHudSpritesTest {
         final var content = new InMemoryContent();
         content.putPngImage("strip.png", strip);
         final var server = Map.of("textures/ui/experiencebarempty.png", content.get("strip.png"),
-                "textures/ui/poison_heart_flash_half.png", pixel(0xFF345678));
+                "textures/ui/poison_heart_flash_half.png", pixel(0xFF345678),
+                "textures/ui/hardcore/poison_heart_flash_half.png", pixel(0xFF812345),
+                "textures/ui/hardcore/absorption_heart.png", pixel(0xFF987654));
         final var output = new InMemoryContent();
         StockHudSprites.write(new JsonUiProgram(Map.of(), List.of(server)), output);
         final String hud = "assets/minecraft/textures/gui/sprites/hud/";
@@ -74,6 +76,9 @@ class StockHudSpritesTest {
         assertEquals(0xFF123456, bar.getRGB(175, 2));
         assertEquals(0, bar.getRGB(176, 2));
         assertEquals(0xFF345678, output.getImage(hud + "heart/poisoned_half_blinking.png").getImage().getRGB(0, 0));
+        assertEquals(0xFF812345, output.getImage(hud + "heart/poisoned_hardcore_half_blinking.png").getImage().getRGB(0, 0));
+        assertEquals(0xFF987654, output.getImage(hud + "heart/absorbing_hardcore_full.png").getImage().getRGB(0, 0));
+        assertFalse(output.contains(hud + "heart/absorbing_full.png"));
         assertFalse(output.contains(hud + "heart/poisoned_full.png"));
     }
 
