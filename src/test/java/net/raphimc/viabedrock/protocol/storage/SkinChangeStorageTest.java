@@ -69,6 +69,55 @@ class SkinChangeStorageTest {
     }
 
     @Test
+    void restrictedDefaultEndsOnlyTheSubmittedLocalChangeAndAllowsAnotherUpload() {
+        try (Fixture fixture = new Fixture()) {
+            fixture.nativeSkins.setRestrictions(true, false);
+            final var upload = fragments(skin());
+            fixture.storage.accept(upload.getFirst());
+            fixture.storage.receivedDefault(fixture.nativePlayer);
+            assertTrue(fixture.results.isEmpty());
+            upload.subList(1, upload.size()).forEach(fixture.storage::accept);
+            fixture.storage.receivedDefault(fixture.javaPlayer);
+            assertTrue(fixture.results.isEmpty());
+            fixture.storage.receivedDefault(fixture.nativePlayer);
+            assertEquals(List.of(new NativeSkinChange.Result(upload.getFirst().request(), false)), fixture.results);
+
+            final var next = fragments(skin());
+            next.forEach(fixture.storage::accept);
+            fixture.storage.confirm(fixture.nativePlayer, skin());
+            fixture.advance(15);
+            assertEquals(List.of(new NativeSkinChange.Result(upload.getFirst().request(), false),
+                    new NativeSkinChange.Result(next.getFirst().request(), true)), fixture.results);
+        }
+    }
+
+    @Test
+    void customRestrictionExemptsTrustedClassicSkinsAndDoesNotApplyToPersonas() {
+        try (Fixture fixture = new Fixture()) {
+            fixture.nativeSkins.setRestrictions(false, true);
+            for (final SkinData allowed : List.of(skin(), classic("True"))) {
+                final var upload = fragments(allowed);
+                upload.forEach(fixture.storage::accept);
+                fixture.storage.receivedDefault(fixture.nativePlayer);
+                fixture.storage.confirm(fixture.nativePlayer, allowed);
+                assertEquals(new NativeSkinChange.Result(upload.getFirst().request(), true), fixture.results.getLast());
+            }
+            for (final String trust : List.of("False", "Unset")) {
+                final var upload = fragments(classic(trust));
+                upload.forEach(fixture.storage::accept);
+                fixture.storage.receivedDefault(fixture.nativePlayer);
+                assertEquals(new NativeSkinChange.Result(upload.getFirst().request(), false), fixture.results.getLast());
+            }
+        }
+    }
+
+    private static SkinData classic(final String trust) {
+        return new SkinData("classic", "{}", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB),
+                List.of(), null, "", "", "", false, false, false, false, "", "", "wide", "#0",
+                List.of(), List.of(), false, trust, "");
+    }
+
+    @Test
     void acceptsServerJsonFormattingButRejectsChangedGeometryAndProfileHash() {
         try (Fixture fixture = new Fixture()) {
             fragments(skin("skin", 0, "profile", "False", "{\"value\":0.5,\"bones\":[1,2]}")).forEach(fixture.storage::accept);
@@ -230,6 +279,7 @@ class SkinChangeStorageTest {
         final UserConnection user = mock(UserConnection.class);
         final EmbeddedChannel channel = new EmbeddedChannel();
         final ChannelStorage channels = new ChannelStorage();
+        final NativeSkinStorage nativeSkins = new NativeSkinStorage(this.user);
         final UUID nativePlayer = UUID.randomUUID();
         final UUID javaPlayer = UUID.randomUUID();
         final ClientPlayerEntity actor = mock(ClientPlayerEntity.class);
@@ -245,6 +295,7 @@ class SkinChangeStorageTest {
             when(this.user.getProtocolInfo().getUuid()).thenReturn(this.javaPlayer);
             this.channels.addChannels(List.of(NativeSkinFragment.CHANNEL, NativeSkinChange.Result.CHANNEL));
             when(this.user.get(ChannelStorage.class)).thenReturn(this.channels);
+            when(this.user.get(NativeSkinStorage.class)).thenReturn(this.nativeSkins);
             final EntityTracker entities = mock(EntityTracker.class);
             when(this.user.get(EntityTracker.class)).thenReturn(entities);
             when(entities.getClientPlayer()).thenReturn(this.actor);

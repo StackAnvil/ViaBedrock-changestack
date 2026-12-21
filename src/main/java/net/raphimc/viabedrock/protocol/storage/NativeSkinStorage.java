@@ -30,6 +30,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TrustedSkinFlag;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 
 import java.util.ArrayDeque;
@@ -48,9 +49,20 @@ public final class NativeSkinStorage extends StoredObject {
     private final Deque<DeferredPacket> beforeJoin = new ArrayDeque<>();
     private long beforeJoinBytes;
     private boolean joined;
+    private boolean personasDisabled;
+    private boolean customSkinsDisabled;
 
     public NativeSkinStorage(final UserConnection user) {
         super(user);
+    }
+
+    public void setRestrictions(final boolean personasDisabled, final boolean customSkinsDisabled) {
+        this.personasDisabled = personasDisabled;
+        this.customSkinsDisabled = customSkinsDisabled;
+    }
+
+    boolean restricted(final SkinData skin) {
+        return skin.persona() ? this.personasDisabled : this.customSkinsDisabled && TrustedSkinFlag.getByName(skin.trustedSkinFlag()) != TrustedSkinFlag.True;
     }
 
     /** Player-list and skin packets can arrive before StartGame initializes their Java state. */

@@ -61,6 +61,7 @@ import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerWaypointTracker;
+import net.raphimc.viabedrock.protocol.storage.SkinChangeStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.UUID;
@@ -278,6 +279,12 @@ public final class OtherPlayerPackets {
             wrapper.read(BedrockTypes.STRING); // old skin name
 
             Via.getManager().getProviders().get(SkinProvider.class).setSkin(wrapper.user(), uuid, skin);
+            if (skin.skinData() == null && skin.skinId().isEmpty()) {
+                final SkinChangeStorage changes = wrapper.user().get(SkinChangeStorage.class);
+                if (changes != null) {
+                    changes.receivedDefault(uuid);
+                }
+            }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.EMOTE, null, wrapper -> {
             wrapper.cancel();

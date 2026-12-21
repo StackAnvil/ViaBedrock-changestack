@@ -57,6 +57,7 @@ public final class SkinChangeStorage extends StoredObject {
     private UUID request;
     private UUID player;
     private byte[] appearanceHash;
+    private boolean restricted;
     private JsonElement geometry;
     private ScheduledFuture<?> timeout;
 
@@ -146,6 +147,7 @@ public final class SkinChangeStorage extends StoredObject {
                 }
                 this.geometry = geometry(skin.geometryData());
                 this.appearanceHash = appearanceHash(skin);
+                this.restricted = this.user().get(NativeSkinStorage.class).restricted(skin);
                 this.armTimeout(10);
                 this.sendSkin.accept(this.player, skin);
             }
@@ -153,6 +155,15 @@ public final class SkinChangeStorage extends StoredObject {
             // Invalid native enums, counts, ranges and failed sends never produce a success result.
             this.finish(false);
         }
+    }
+
+    /** Only a PlayerSkin update can reject an upload. A player list can repeat an older default. */
+    public void receivedDefault(final UUID player) {
+        run(this.user(), () -> {
+            if (this.current() && this.restricted && player.equals(this.player)) {
+                this.finish(false);
+            }
+        });
     }
 
     /** Called only for an incoming native skin, after publishing that authoritative appearance to Java. */
@@ -267,6 +278,7 @@ public final class SkinChangeStorage extends StoredObject {
         this.request = null;
         this.player = null;
         this.appearanceHash = null;
+        this.restricted = false;
         this.geometry = null;
         this.assembler.clear();
         if (this.timeout != null) {

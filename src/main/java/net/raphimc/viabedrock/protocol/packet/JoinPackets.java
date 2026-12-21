@@ -288,8 +288,9 @@ public final class JoinPackets {
                 wrapper.read(Types.BOOLEAN); // from world template
                 wrapper.read(Types.BOOLEAN); // world template option locked
                 wrapper.read(Types.BOOLEAN); // only spawn v1 villagers
-                wrapper.read(Types.BOOLEAN); // disable personas
-                wrapper.read(Types.BOOLEAN); // disable custom skins
+                final boolean personasDisabled = wrapper.read(Types.BOOLEAN);
+                final boolean customSkinsDisabled = wrapper.read(Types.BOOLEAN);
+                wrapper.user().get(NativeSkinStorage.class).setRestrictions(personasDisabled, customSkinsDisabled);
                 final boolean emoteChatMuted = wrapper.read(Types.BOOLEAN); // mute emote chat
                 final String vanillaVersion = wrapper.read(BedrockTypes.STRING); // vanilla version
                 gameSession.setBedrockBaseGameVersion(BaseGameVersion.parse(vanillaVersion));
