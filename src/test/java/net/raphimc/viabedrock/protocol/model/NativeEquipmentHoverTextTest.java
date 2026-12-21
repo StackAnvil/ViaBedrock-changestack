@@ -43,6 +43,17 @@ final class NativeEquipmentHoverTextTest {
             "item.dyed", "Dyed");
 
     @Test
+    void ordinaryNamesKeepLoreAndEquipmentWithoutCustomItalics() {
+        assertEquals("§fDiamant§r", NativeEquipmentHoverText.describe(false, "minecraft:diamond", null, Function.identity(), "Diamant"));
+        final var data = stack(9, 2);
+        data.getCompoundTag("display").remove("Name");
+        assertEquals("§bSword§r\n§r§9Sharpness II§r\n§9+6 Attack Damage§r\n§5§oDetails",
+                NativeEquipmentHoverText.describe(false, "minecraft:wooden_sword", data, key -> TEXT.getOrDefault(key, key), "Sword"));
+        data.getCompoundTag("display").putString("FilteredName", "Hidden");
+        assertNull(NativeEquipmentHoverText.describe(false, "minecraft:wooden_sword", data, Function.identity(), "Sword"));
+    }
+
+    @Test
     void emptyAndUnidentifiedSlotsDoNotRequireDefinitionOrComponentLookups() {
         final var rewriter = mock(ItemRewriter.class, CALLS_REAL_METHODS);
         final var empty = mock(BedrockItem.class);

@@ -31,15 +31,20 @@ public final class NativeEquipmentHoverText {
 
     public static String describe(final boolean empty, final String identifier, final CompoundTag data,
                                   final Function<String, String> translate) {
-        final String custom = NativeItemHoverText.custom(empty, data);
-        if (empty || identifier == null || data == null) {
-            return custom;
+        return describe(empty, identifier, data, translate, null);
+    }
+
+    public static String describe(final boolean empty, final String identifier, final CompoundTag tag,
+                                  final Function<String, String> translate, final String ordinaryName) {
+        if (empty || identifier == null) {
+            return NativeItemHoverText.custom(empty, tag);
         }
+        final CompoundTag data = tag == null ? new CompoundTag() : tag;
         final ItemArmorData armor = ItemArmorData.vanilla(identifier);
         final Integer attack = attackDamage(identifier);
         final boolean bow = identifier.equals("minecraft:bow") || identifier.equals("minecraft:crossbow");
         if (armor.slot() < 0 && attack == null && !bow) {
-            return custom;
+            return NativeItemHoverText.describe(false, data, null, ordinaryName);
         }
         final String secondary;
         try {
@@ -80,8 +85,8 @@ public final class NativeEquipmentHoverText {
             }
             attribute(sections, attack + (int) (1.25F * sharpness), "attackDamage", translate);
         }
-        return NativeItemHoverText.custom(false, data, new NativeItemHoverText.Description(
-                data.get("ench") instanceof ListTag<?> ? "§b" : "§f", sections.toString()));
+        return NativeItemHoverText.describe(false, data, new NativeItemHoverText.Description(
+                data.get("ench") instanceof ListTag<?> ? "§b" : "§f", sections.toString()), ordinaryName);
     }
 
     private static void attribute(final StringBuilder text, final int amount, final String name,

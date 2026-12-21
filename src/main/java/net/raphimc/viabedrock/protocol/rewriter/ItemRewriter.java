@@ -627,11 +627,8 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         final String text;
         if (identifier == null) {
             text = NativeItemHoverText.custom(false, item.tag());
-        } else if (this.componentItems.contains(identifier)) {
-            text = NativeItemHoverText.custom(item.isEmpty(), item.tag());
         } else {
-            text = NativeEquipmentHoverText.describe(item.isEmpty(), identifier, item.tag(),
-                    key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key));
+            text = this.builtinHoverText(item, identifier);
         }
         // The native builder adds these sections only while the showTags game rule is a true Bool.
         if (text == null || text.isEmpty() || isEmpty(item.canBreak()) && isEmpty(item.canPlace())
@@ -645,6 +642,16 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         }
         return NativeItemHoverText.withBlockLists(text, canBreak, canPlace,
                 key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key));
+    }
+
+    private String builtinHoverText(final BedrockItem item, final String identifier) {
+        final String ordinary = NativeItemNames.customName(item.tag(), false) == null
+                ? this.registry.ordinaryHoverName(item, this.itemNameContext()) : null;
+        if (this.componentItems.contains(identifier)) {
+            return NativeItemHoverText.describe(false, item.tag() == null ? new CompoundTag() : item.tag(), null, ordinary);
+        }
+        return NativeEquipmentHoverText.describe(false, identifier, item.tag(),
+                key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key), ordinary);
     }
 
     private static boolean isEmpty(final String[] values) {

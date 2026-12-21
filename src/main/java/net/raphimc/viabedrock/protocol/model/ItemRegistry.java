@@ -350,6 +350,22 @@ public final class ItemRegistry {
                 () -> context.translate().apply(properties.ordinaryName(item.data(), item.tag(), context)), context.translate(), formatter);
     }
 
+    /** Only use the ordinary hover path when the item needs no specialized secondary text. */
+    public String ordinaryHoverName(final BedrockItem item, final ItemNameContext context) {
+        final var definition = this.definition(item);
+        if (definition == null) {
+            return null;
+        }
+        final var properties = (ItemDefinitionProperties) definition.receiver();
+        final var producer = properties.secondaryDescription();
+        if (producer != BuiltinItemFactories.SecondaryDescription.COMMON
+                && !(producer == BuiltinItemFactories.SecondaryDescription.ARROW && item.data() == 0)) {
+            return null;
+        }
+        final String key = properties.ordinaryName(item.data(), item.tag(), context);
+        return key == null || key.isEmpty() ? null : context.translate().apply(key);
+    }
+
     /** Native null-stack tests include the selected air definition, independently of its numeric ID. */
     public boolean isEmpty(final BedrockItem item) {
         final var definition = this.definition(item);

@@ -49,6 +49,14 @@ class BuiltinItemNameTest {
     private static final ItemNameContext NAMES = new ItemNameContext((block, metadata) -> fail("Non-block provider requested a block name"), Function.identity(), () -> BaseGameVersion.INVALID);
 
     @Test
+    void plainArrowsUseTheRegisteredNameButTippedArrowsNeedAnEffectDescription() {
+        final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry("minecraft:arrow", 303, true, ItemVersion.None, null)});
+        final var definition = registry.definition("minecraft:arrow");
+        assertEquals("item.arrow.name", registry.ordinaryHoverName(new BedrockItem(definition, (short) 0, (byte) 1), NAMES));
+        assertNull(registry.ordinaryHoverName(new BedrockItem(definition, (short) 6, (byte) 1), NAMES));
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_DESCRIPTOR_NAMES", matches = ".+")
     void registeredDescriptorsMatchActualNativeReceiversAndParsedUserdata() throws Exception {
         final var fixture = read(Path.of(System.getenv("STACKANVIL_NATIVE_DESCRIPTOR_NAMES")));

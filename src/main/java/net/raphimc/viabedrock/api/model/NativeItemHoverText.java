@@ -25,7 +25,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.List;
 import java.util.function.Function;
 
-/** The executed native custom-name/lore branch, without guessed default item localization. */
+/** Formats native names and lore after the item definition selects the ordinary name. */
 public final class NativeItemHoverText {
 
     public static final String RETAINED_TEXT_TAG = "viabedrock:hover_text";
@@ -40,6 +40,10 @@ public final class NativeItemHoverText {
 
     /** Additional stack fields are admitted only with their definition-owned description. */
     public static String custom(final boolean empty, final CompoundTag data, final Description description) {
+        return describe(empty, data, description, null);
+    }
+
+    public static String describe(final boolean empty, final CompoundTag data, final Description description, final String ordinaryName) {
         if (empty) {
             return "";
         }
@@ -52,19 +56,18 @@ public final class NativeItemHoverText {
                 return null;
             }
         }
-        if (!(data.get("display") instanceof final CompoundTag display)
-                || !display.contains("Name")
-                || display.contains("FilteredName")) {
+        if (data.contains("display") && !(data.get("display") instanceof CompoundTag)) {
             return null;
         }
+        final CompoundTag display = data.get("display") instanceof CompoundTag value ? value : new CompoundTag();
         for (final String key : display.keySet()) {
             if (!key.equals("Name") && !key.equals("Lore")) {
                 return null;
             }
         }
-        final String name =
-                display.get("Name") instanceof final StringTag value ? value.getValue() : "";
-        if (name.length() > MAX_TEXT) {
+        final boolean custom = display.contains("Name");
+        final String name = custom ? (display.get("Name") instanceof StringTag value ? value.getValue() : "") : ordinaryName;
+        if (name == null || name.length() > MAX_TEXT) {
             return null;
         }
         final String color = description == null ? "§f" : description.nameColor();
@@ -72,7 +75,7 @@ public final class NativeItemHoverText {
         if (color == null || sections == null || color.length() > 16 || sections.length() > MAX_TEXT) {
             return null;
         }
-        final StringBuilder text = new StringBuilder("§o").append(color).append(name).append("§r").append(sections);
+        final StringBuilder text = new StringBuilder(custom ? "§o" : "").append(color).append(name).append("§r").append(sections);
         if (text.length() > MAX_TEXT) {
             return null;
         }
