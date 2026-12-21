@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
 import net.raphimc.viabedrock.api.model.container.HorseContainer;
+import net.raphimc.viabedrock.api.model.NativeContainerStatus;
 import net.raphimc.viabedrock.api.model.container.VirtualContainer;
 import net.raphimc.viabedrock.api.model.container.block.*;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -129,6 +130,25 @@ final class ContainerPackets {
         PacketFactory.sendJavaContainerSetContent(user, menu);
     }
 
+    static void handleVirtualScreenStatus(final PacketWrapper wrapper) {
+        final NativeContainerStatus status;
+        try {
+            status = wrapper.read(NativeContainerStatus.TYPE);
+        } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+            return;
+        }
+        final var inventory = wrapper.user().get(InventoryTracker.class);
+        final var state = wrapper.user().get(NativeContainerUiState.class);
+        if (!status.accepted() && inventory != null && state != null
+                && inventory.getCurrentContainer() instanceof VirtualContainer menu
+                && Byte.toUnsignedInt(menu.javaContainerId()) == status.menuId()
+                && state.matchesVirtualPresentation(status.menuId(), status.sequence())) {
+            // The frontend has no screen to close. Keep the session until Bedrock confirms it.
+            inventory.markPendingClose(menu);
+            menu.sendClose(VirtualContainerCloseCause.UiCreationFailed);
+        }
+    }
+
     static void handleVirtualClose(final PacketWrapper wrapper) {
         wrapper.cancel();
         final long session = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
@@ -144,7 +164,7 @@ final class ContainerPackets {
             if (inventory.getCurrentContainer() instanceof VirtualContainer menu && menu.session() == session) {
                 inventory.markPendingClose(menu);
                 PacketFactory.sendJavaContainerClose(wrapper.user(), Byte.toUnsignedInt(menu.javaContainerId()));
-                menu.acknowledgeServerClose();
+                menu.sendClose(cause);
             } else {
                 PacketFactory.sendBedrockVirtualContainerClose(wrapper.user(), session, cause);
             }

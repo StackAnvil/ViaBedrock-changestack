@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -26,6 +27,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
@@ -35,7 +37,10 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+import net.raphimc.viabedrock.api.model.NativeContainerStatus;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -59,6 +64,7 @@ import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType;
@@ -410,6 +416,43 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
+    void failedVirtualScreenWaitsForConfirmationAndCannotCloseReusedWindows() throws Exception {
+        try (var f = new Fixture()) {
+            final var info = mock(ProtocolInfo.class);
+            when(info.getClientState()).thenReturn(State.PLAY);
+            when(f.user.getProtocolInfo()).thenReturn(info);
+            final var state = new NativeContainerUiState();
+            f.storage.put(NativeContainerUiState.class, state);
+            final var ui = mock(ContainerUi.class);
+            when(ui.presents(ContainerUi.Kind.VIRTUAL_CONTAINER)).thenReturn(true);
+            final var title = new ContainerUi.Title("Choose", true);
+            f.virtualOpen(11, 9);
+            final Container first = f.inventory.getCurrentContainer();
+            final var message = state.prepareVirtual(1, 8, 9, title, ui);
+            final var failure = new NativeContainerStatus(8, message.sequence(), false);
+            f.screenStatus(failure);
+            assertSame(first, f.inventory.getCurrentContainer());
+            f.user.get(ChannelStorage.class).addChannels(List.of(NativeContainerStatus.CHANNEL, NativeContainerMessage.VIRTUAL_CHANNEL));
+            f.screenStatus(new NativeContainerStatus(8, message.sequence(), true));
+            f.screenStatus(new NativeContainerStatus(7, message.sequence(), false));
+            assertSame(first, f.inventory.getCurrentContainer());
+            f.screenStatus(failure);
+            f.screenStatus(failure);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 11, VirtualContainerCloseCause.UiCreationFailed));
+            assertSame(first, f.inventory.getPendingCloseContainer());
+            f.virtualOpen(11, 9);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 11, VirtualContainerCloseCause.UiCreationFailed), times(2));
+            f.virtualClose(11, 2, 0);
+            f.virtualOpen(12, 9);
+            final Container second = f.inventory.getCurrentContainer();
+            assertNotNull(second);
+            state.prepareVirtual(1, 8, 9, title, ui);
+            f.screenStatus(failure);
+            assertSame(second, f.inventory.getCurrentContainer());
+        }
+    }
+
+    @Test
     void closeBeforeOpenRetiresTheSessionWithoutClosingAnotherWindow() throws Exception {
         try (var f = new Fixture()) {
             f.virtualClose(12, 0, 2);
@@ -609,6 +652,19 @@ class ContainerLifecyclePacketTest {
                     assertEquals(window, packet.get(Types.VAR_INT, 0));
                     assertEquals(BedrockProtocol.MAPPINGS.getJavaMenuId("generic_9x" + ((count + 8) / 9)), packet.get(Types.VAR_INT, 1));
                 }
+            } finally {
+                input.release();
+            }
+        }
+
+        private void screenStatus(final NativeContainerStatus status) throws Exception {
+            final ByteBuf input = Unpooled.buffer();
+            try {
+                Types.STRING.write(input, NativeContainerStatus.CHANNEL);
+                NativeContainerStatus.TYPE.write(input, status);
+                final var packet = new PacketWrapperImpl(ServerboundPackets26_3.CUSTOM_PAYLOAD, input, this.user);
+                MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(packet);
+                assertTrue(packet.isCancelled());
             } finally {
                 input.release();
             }

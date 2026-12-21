@@ -450,6 +450,14 @@ public final class MultiStatePackets {
             }
             return;
         }
+        if (channel.equals(NativeContainerStatus.CHANNEL)) {
+            final var channels = wrapper.user().get(ChannelStorage.class);
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && channels.hasChannel(channel) && channels.hasChannel(NativeContainerMessage.VIRTUAL_CHANNEL)) {
+                ContainerPackets.handleVirtualScreenStatus(wrapper);
+            }
+            return;
+        }
         if (channel.equals(NativeFurnaceOptions.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
                     && wrapper.user().get(ChannelStorage.class).hasChannel(channel)) {

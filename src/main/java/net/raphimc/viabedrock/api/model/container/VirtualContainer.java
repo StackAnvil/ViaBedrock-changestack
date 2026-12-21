@@ -41,8 +41,8 @@ public final class VirtualContainer extends ChestContainer {
         return this.session;
     }
 
-    public void acknowledgeServerClose() {
-        this.closeCause = VirtualContainerCloseCause.ServerRequested;
+    public void sendClose(final VirtualContainerCloseCause cause) {
+        this.closeCause = cause;
         this.sendClose();
     }
 

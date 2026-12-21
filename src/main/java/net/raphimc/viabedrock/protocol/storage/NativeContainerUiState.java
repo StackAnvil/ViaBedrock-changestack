@@ -97,6 +97,10 @@ public final class NativeContainerUiState implements StorableObject {
         }
     }
 
+    public boolean matchesVirtualPresentation(final int menuId, final long sequence) {
+        return this.kind == ContainerUi.Kind.VIRTUAL_CONTAINER && this.menuId == menuId && this.sequence == sequence;
+    }
+
     public boolean handleAction(final NativeContainerAction action) {
         if (this.actions == null || this.menuId != action.menuId() || this.sequence != action.sequence()) {
             return false;
