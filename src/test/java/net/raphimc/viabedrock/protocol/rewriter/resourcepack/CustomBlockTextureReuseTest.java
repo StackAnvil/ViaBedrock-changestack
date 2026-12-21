@@ -55,8 +55,8 @@ class CustomBlockTextureReuseTest {
                 """);
         content.putString("models/blocks/crystal.geo.json", """
                 {"format_version":"1.12.0","minecraft:geometry":[{"description":{"identifier":"geometry.crystal","texture_width":16,"texture_height":16},
-                  "bones":[{"name":"base","pivot":[0,0,0],"cubes":[{"origin":[-8,0,-8],"size":[16,16,16],"uv":{
-                    "north":{"uv":[0,0],"uv_size":[16,16],"material_instance":"crystal"},"south":{"uv":[0,0],"uv_size":[16,16]}}}]}]}]}
+                  "bones":[{"name":"base","pivot":[0,0,0],"cubes":[{"mirror":true,"origin":[-8,0,-8],"size":[16,16,16],"uv":{
+                    "west":{"uv":[0,0],"uv_size":[16,16],"material_instance":"crystal"},"east":{"uv":[0,0],"uv_size":[16,16]}}}]}]}]}
                 """);
         content.put("textures/blocks/copy.png", content.get("textures/blocks/skin.png"));
         final ResourcePackStorage storage = storage(content);
@@ -81,12 +81,12 @@ class CustomBlockTextureReuseTest {
         for (final var value : elements) {
             final var element = value.getAsJsonObject();
             final var faces = element.getAsJsonObject("faces");
-            if (faces.has("south")) {
-                assertTrue(textures.get(faces.getAsJsonObject("south").get("texture").getAsString().substring(1)).isJsonPrimitive());
+            if (faces.has("west")) {
+                assertTrue(textures.get(faces.getAsJsonObject("west").get("texture").getAsString().substring(1)).isJsonPrimitive());
                 continue;
             }
             assertEquals("up", element.get("shade_direction_override").getAsString());
-            final var reference = textures.getAsJsonObject(faces.getAsJsonObject("north").get("texture").getAsString().substring(1));
+            final var reference = textures.getAsJsonObject(faces.getAsJsonObject("east").get("texture").getAsString().substring(1));
             assertTrue(reference.get("force_translucent").getAsBoolean());
             final String png = "assets/viabedrock/textures/" + reference.get("sprite").getAsString().substring("viabedrock:".length()) + ".png";
             assertEquals(4, converted.getImage(png).getImage().getHeight());

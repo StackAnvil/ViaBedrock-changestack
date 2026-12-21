@@ -17,7 +17,6 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -35,9 +34,7 @@ import java.util.logging.Level;
 public class ModelDefinitions {
 
     private final Map<String, BedrockGeometryModel> entityModels = new HashMap<>();
-    private final Set<String> entityTextureMeshes = new HashSet<>();
     private final Map<String, BedrockGeometryModel> blockModels = new HashMap<>();
-    private final Map<String, Map<BlockFace, String>> blockMaterials = new HashMap<>();
     private final Set<String> legacyIdentifiers = new HashSet<>();
 
     public ModelDefinitions(final ResourcePackStorage resourcePackStorage) {
@@ -46,7 +43,6 @@ public class ModelDefinitions {
                 try {
                     final JsonObject document = pack.content().getJson(modelPath);
                     final var models = BedrockGeometryParser.parse(document);
-                    final Map<String, Boolean> textureMeshes = textureMeshes(document);
                     final boolean modern = document.has("minecraft:geometry");
                     for (BedrockGeometryModel bedrockGeometry : models) {
                         // Windows 1.26.60.5 keeps a legacy (1.8.0) definition when a higher pack defines the same
@@ -61,61 +57,15 @@ public class ModelDefinitions {
                         }
                         if (modelPath.startsWith("models/entity/")) {
                             this.entityModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
-                            this.entityTextureMeshes.remove(bedrockGeometry.getIdentifier());
-                            if (Boolean.TRUE.equals(textureMeshes.get(bedrockGeometry.getIdentifier()))) {
-                                this.entityTextureMeshes.add(bedrockGeometry.getIdentifier());
-                            }
                         }
                         // Blocks resolve geometry by identifier, including models stored with entities.
                         this.blockModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
-                        final String identifier = bedrockGeometry.getIdentifier();
-                        final var materials = faceMaterials(document, identifier);
-                        if (materials.isEmpty()) {
-                            this.blockMaterials.remove(identifier);
-                        } else {
-                            this.blockMaterials.put(identifier, materials);
-                        }
                     }
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse model definition " + modelPath + " in pack " + pack.key(), e);
                 }
             }
         }
-    }
-
-    public Map<BlockFace, String> blockMaterials(final String identifier) {
-        return this.blockMaterials.getOrDefault(identifier, Map.of());
-    }
-
-    // CubeConverter preserves the original bone name and cube index but drops UV material names.
-    private static Map<BlockFace, String> faceMaterials(final JsonObject document, final String identifier) {
-        if (!(document.get("minecraft:geometry") instanceof JsonArray geometries)) {
-            return Map.of();
-        }
-        final Map<BlockFace, String> materials = new HashMap<>();
-        for (final var value : geometries) {
-            if (!(value instanceof JsonObject model) || !(model.get("description") instanceof JsonObject description)
-                    || !description.has("identifier") || !identifier.equals(description.get("identifier").getAsString())
-                    || !(model.get("bones") instanceof JsonArray bones)) {
-                continue;
-            }
-            for (final var entry : bones) {
-                if (!(entry instanceof JsonObject bone) || !(bone.get("cubes") instanceof JsonArray cubes) || !bone.has("name")) {
-                    continue;
-                }
-                for (int i = 0; i < cubes.size(); i++) {
-                    if (!(cubes.get(i) instanceof JsonObject cube) || !(cube.get("uv") instanceof JsonObject faces)) {
-                        continue;
-                    }
-                    for (final var face : faces.entrySet()) {
-                        if (face.getValue() instanceof JsonObject uv && uv.has("material_instance") && uv.get("material_instance").isJsonPrimitive()) {
-                            materials.put(new BlockFace(bone.get("name").getAsString(), i, face.getKey()), uv.get("material_instance").getAsString());
-                        }
-                    }
-                }
-            }
-        }
-        return Map.copyOf(materials);
     }
 
     public BedrockGeometryModel getEntityModel(final String name) {
@@ -127,40 +77,12 @@ public class ModelDefinitions {
     }
 
     public boolean hasEntityTextureMeshes(final String identifier) {
-        return this.entityTextureMeshes.contains(identifier);
-    }
-
-    // CubeConverter retains cubes but does not retain native texture-mesh declarations.
-    private static Map<String, Boolean> textureMeshes(final JsonObject document) {
-        final Map<String, Boolean> models = new HashMap<>();
-        if (document.get("minecraft:geometry") instanceof JsonArray geometries) {
-            for (final var value : geometries) {
-                if (value instanceof JsonObject geometry) {
-                    recordTextureMeshes(models, geometry, "minecraft:geometry");
-                }
-            }
-        }
-        for (final var entry : document.entrySet()) {
-            if (entry.getKey().startsWith("geometry.") && entry.getValue() instanceof JsonObject geometry) {
-                recordTextureMeshes(models, geometry, entry.getKey());
-            }
-        }
-        return models;
-    }
-
-    private static void recordTextureMeshes(final Map<String, Boolean> models, final JsonObject geometry, final String fallbackIdentifier) {
-        final JsonObject description = geometry.has("description") ? geometry.getAsJsonObject("description") : geometry;
-        final String identifier = description.has("identifier") ? description.get("identifier").getAsString() : fallbackIdentifier;
-        final JsonArray bones = geometry.getAsJsonArray("bones");
-        final boolean hasTextureMeshes = bones != null && bones.asList().stream().anyMatch(value ->
-                value.getAsJsonObject().get("texture_meshes") instanceof JsonArray meshes && !meshes.isEmpty());
-        models.put(identifier, hasTextureMeshes);
+        final BedrockGeometryModel model = this.entityModels.get(identifier);
+        return model != null && model.getParents().stream().anyMatch(parent -> !parent.getGeometry().textureMeshes().isEmpty());
     }
 
     public Map<String, BedrockGeometryModel> blockModels() {
         return Collections.unmodifiableMap(this.blockModels);
     }
-
-    public record BlockFace(String bone, int cube, String direction) { }
 
 }

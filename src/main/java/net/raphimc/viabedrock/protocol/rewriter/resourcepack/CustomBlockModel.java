@@ -24,7 +24,6 @@ import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
 import net.raphimc.viabedrock.api.model.CustomBlockLighting;
 import net.raphimc.viabedrock.api.util.JsonUtil;
-import net.raphimc.viabedrock.api.resourcepack.definition.ModelDefinitions;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.converter.enums.RotationType;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
@@ -117,9 +116,12 @@ public final class CustomBlockModel {
             }
             slots.put(face, key);
         }
-        final Map<ModelDefinitions.BlockFace, String> overrides = storage.getModels() == null ? Map.of() : storage.getModels().blockMaterials(geometry);
+        final BedrockGeometryModel bedrockModel = storage.getModels() == null ? null : storage.getModels().blockModels().get(geometry);
         final Map<String, String> namedSlots = new LinkedHashMap<>();
-        for (final String name : overrides.values().stream().distinct().sorted().toList()) {
+        final List<String> names = bedrockModel == null ? List.of() : bedrockModel.getParents().stream()
+                .flatMap(parent -> parent.getCubes().values().stream())
+                .flatMap(cube -> cube.getUvMap().getMaterialInstances().values().stream()).distinct().sorted().toList();
+        for (final String name : names) {
             final String key = mappings != null && mappings.get(name) instanceof StringTag alias ? alias.getValue() : name;
             if (materials.containsKey(key)) {
                 final String slot = "material_" + namedSlots.size();
@@ -173,7 +175,6 @@ public final class CustomBlockModel {
         } else if (cross) {
             model = cross(textureIds);
         } else {
-            final BedrockGeometryModel bedrockModel = storage.getModels().blockModels().get(geometry);
             if (bedrockModel == null) {
                 return null;
             }
@@ -184,13 +185,15 @@ public final class CustomBlockModel {
             }
         }
         final JsonObject modelTextures = model.getAsJsonObject("textures");
-        if (!namedSlots.isEmpty()) {
+        if (!names.isEmpty()) {
             for (final var value : model.getAsJsonArray("elements")) {
                 final JsonObject element = value.getAsJsonObject();
-                final String bone = element.get("viabedrock_bone").getAsString();
-                final int cube = element.get("viabedrock_cube").getAsInt();
                 for (final var face : element.getAsJsonObject("faces").entrySet()) {
-                    final String slot = namedSlots.get(overrides.get(new ModelDefinitions.BlockFace(bone, cube, face.getKey())));
+                    final var instance = face.getValue().getAsJsonObject().remove("viabedrock_material");
+                    if (instance == null) {
+                        continue;
+                    }
+                    final String slot = namedSlots.get(instance.getAsString());
                     if (slot != null) {
                         face.getValue().getAsJsonObject().addProperty("texture", "#" + slot);
                         modelTextures.addProperty(slot, sprites.get(slot));
@@ -472,6 +475,14 @@ public final class CustomBlockModel {
                 final JsonObject element = elements.get(children.get(emitted++).getAsInt()).getAsJsonObject();
                 element.addProperty("viabedrock_bone", parent.getName());
                 element.addProperty("viabedrock_cube", entry.getKey());
+                // Java export reflects both the UVs and their material bindings on mirrored cubes.
+                final JsonObject faces = element.getAsJsonObject("faces");
+                entry.getValue().getUvMap().getMaterialInstances().forEach((direction, material) -> {
+                    final JsonObject face = faces.getAsJsonObject(direction.name().toLowerCase(Locale.ROOT));
+                    if (face != null) {
+                        face.addProperty("viabedrock_material", material);
+                    }
+                });
             }
         }
         return model;
