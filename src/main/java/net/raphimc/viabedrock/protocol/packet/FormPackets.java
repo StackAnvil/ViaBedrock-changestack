@@ -66,6 +66,7 @@ import net.lenni0451.mcstructs_bedrock.forms.types.CustomForm;
 import net.lenni0451.mcstructs_bedrock.forms.types.ModalForm;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTextUtils;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.container.VirtualContainer;
 import net.raphimc.viabedrock.api.model.container.block.*;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -95,7 +96,8 @@ final class FormPackets {
         final int id = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // id
         final String data = wrapper.read(BedrockTypes.STRING); // data
 
-        if (inventoryTracker.isNonInventoryScreenOpen()) {
+        if (inventoryTracker.isNonInventoryScreenOpen()
+                || inventoryTracker.getCurrentContainer() instanceof VirtualContainer) {
             final PacketWrapper modalFormResponse =
                     PacketWrapper.create(
                             ServerboundBedrockPackets.MODAL_FORM_RESPONSE,

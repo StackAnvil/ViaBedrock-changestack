@@ -33,6 +33,7 @@ import net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer;
 import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
+import net.raphimc.viabedrock.api.model.container.VirtualContainer;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
@@ -251,6 +252,24 @@ class ModalFormTransitionTest {
             inventory.setCurrentForm(IntObjectPair.of(4,
                     FormSerializer.deserialize("{\"type\":\"form\",\"title\":\"\",\"content\":\"\",\"buttons\":[]}")));
         }
+        assertFormBusy(user);
+    }
+
+    @Test
+    void incomingFormLeavesVirtualInventoryOpenForItsOwnCloseRequest() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        final var menu = new VirtualContainer(user, (byte) 8, null, 10, 42L);
+        inventory.setCurrentContainer(menu);
+
+        assertFormBusy(user);
+        assertSame(menu, inventory.getCurrentContainer());
+        assertNull(inventory.getPendingCloseContainer());
+        assertNull(inventory.getCurrentForm());
+    }
+
+    private static void assertFormBusy(final UserConnection user) throws Exception {
         final var response = mock(PacketWrapper.class);
         try (var wrappers = mockStatic(PacketWrapper.class);
              var packets = mockStatic(PacketFactory.class)) {
@@ -258,10 +277,12 @@ class ModalFormTransitionTest {
             final var input = Unpooled.buffer();
             try {
                 BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 17);
-                BedrockTypes.STRING.write(input, "{}");
+                BedrockTypes.STRING.write(input, "{\"type\":\"form\",\"title\":\"Selection\",\"content\":\"\",\"buttons\":[]}");
                 final var request = new PacketWrapperImpl(100, input, user);
                 FormPackets.handleModalFormRequest(request);
                 assertTrue(request.isCancelled());
+                assertFalse(input.isReadable());
+                verify(response).write(BedrockTypes.UNSIGNED_VAR_INT, 17);
                 verify(response).write(Types.BYTE, (byte) ModalFormCancelReason.UserBusy.getValue());
                 verify(response).sendToServer(BedrockProtocol.class);
                 packets.verifyNoInteractions();
