@@ -208,12 +208,7 @@ public final class ResourcePackPackets {
             final PackType type = PackType.getByValue(wrapper.read(Types.UNSIGNED_BYTE), PackType.Invalid); // pack type
 
             final ResourcePackDownloadTracker.Download download = wrapper.user().get(ResourcePackDownloadTracker.class).add(key, size, chunkSize, hash, premium, type);
-            for (long chunk = 0; chunk < download.receivedChunks().length; chunk++) {
-                final PacketWrapper resourcePackChunkRequest = wrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CHUNK_REQUEST);
-                resourcePackChunkRequest.write(BedrockTypes.STRING, key); // resource name
-                resourcePackChunkRequest.write(BedrockTypes.UNSIGNED_INT_LE, chunk); // chunk
-                resourcePackChunkRequest.sendToServer(BedrockProtocol.class);
-            }
+            requestChunks(wrapper, key, download);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.RESOURCE_PACK_CHUNK_DATA, null, wrapper -> {
             wrapper.cancel();
@@ -229,9 +224,11 @@ public final class ResourcePackPackets {
             final ResourcePackDownloadTracker downloadTracker = wrapper.user().get(ResourcePackDownloadTracker.class);
             final ResourcePackDownloadTracker.Download download = downloadTracker.get(key);
             if (download != null && !download.isComplete()) {
-                ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Downloading resource pack chunk " + chunk + "/" + download.chunkSize() + " for " + key);
+                ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Downloading resource pack chunk " + (chunk + 1) + "/" + download.receivedChunks().length + " for " + key);
                 if (download.acceptDataChunk(chunk, data)) {
                     finishDownload(wrapper.user(), downloadTracker, key, download);
+                } else {
+                    requestChunks(wrapper, key, download);
                 }
             } else {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received RESOURCE_PACK_CHUNK_DATA for unknown pack: " + key);
@@ -260,6 +257,16 @@ public final class ResourcePackPackets {
                 default -> throw new IllegalStateException("Unhandled ResourcePackAction: " + action);
             }
         });
+    }
+
+    private static void requestChunks(final PacketWrapper wrapper, final String key, final ResourcePackDownloadTracker.Download download) {
+        int chunk;
+        while ((chunk = download.nextChunkRequest()) >= 0) {
+            final PacketWrapper request = wrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CHUNK_REQUEST);
+            request.write(BedrockTypes.STRING, key); // resource name
+            request.write(BedrockTypes.UNSIGNED_INT_LE, (long) chunk); // chunk
+            request.sendToServer(BedrockProtocol.class);
+        }
     }
 
     private static void finishDownload(final UserConnection user, final ResourcePackDownloadTracker downloadTracker,

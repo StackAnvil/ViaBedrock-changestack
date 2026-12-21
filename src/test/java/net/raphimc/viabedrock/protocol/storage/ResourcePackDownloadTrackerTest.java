@@ -34,6 +34,29 @@ import static org.junit.jupiter.api.Assertions.*;
 class ResourcePackDownloadTrackerTest {
 
     @Test
+    void largeDownloadsRefillOneRequestPerAcceptedChunkEvenWhenRepliesArriveOutOfOrder() {
+        final var tracker = new ResourcePackDownloadTracker();
+        final var large = tracker.add("large", 203, 2, new byte[32], false, PackType.Resources);
+        final var small = tracker.add("small", 2, 2, new byte[32], false, PackType.Resources);
+        for (int i = 0; i < 100; i++) {
+            assertEquals(i, large.nextChunkRequest());
+        }
+        assertEquals(-1, large.nextChunkRequest());
+        assertEquals(0, small.nextChunkRequest());
+        assertEquals(-1, small.nextChunkRequest());
+
+        assertFalse(large.acceptDataChunk(99, new byte[2]));
+        assertEquals(100, large.nextChunkRequest());
+        assertEquals(-1, large.nextChunkRequest());
+        assertThrows(IllegalStateException.class, () -> large.acceptDataChunk(99, new byte[2]));
+        assertEquals(-1, large.nextChunkRequest());
+        assertFalse(large.acceptDataChunk(0, new byte[2]));
+        assertEquals(101, large.nextChunkRequest());
+        assertFalse(large.acceptDataChunk(101, new byte[1]));
+        assertEquals(-1, large.nextChunkRequest());
+    }
+
+    @Test
     void assemblesOrderedReversedAndShuffledChunksAndOnlyCompletesOnce() throws Exception {
         final byte[] archive = archive();
         for (int ordering = 0; ordering < 3; ordering++) {

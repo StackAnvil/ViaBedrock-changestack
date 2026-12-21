@@ -82,6 +82,8 @@ public class ResourcePackDownloadTracker implements StorableObject {
     /** Chunk assembly is owned by the event loop; a completed buffer is read only by its decoder. */
     public static final class Download {
 
+        private static final int MAX_PENDING_REQUESTS = 100;
+
         private final byte[] hash;
         private final boolean premium;
         private final PackType type;
@@ -89,6 +91,8 @@ public class ResourcePackDownloadTracker implements StorableObject {
         private final boolean[] receivedChunks;
         private final byte[] data;
         private int remainingChunks;
+        private int nextRequest;
+        private int pendingRequests;
 
         public Download(final byte[] hash, final boolean premium, final PackType type, final long chunkSize, final boolean[] receivedChunks, final byte[] data) {
             this.hash = hash;
@@ -104,6 +108,18 @@ public class ResourcePackDownloadTracker implements StorableObject {
             }
         }
 
+        /** Returns the next index to send, or -1 until another request can be issued. */
+        public int nextChunkRequest() {
+            while (this.pendingRequests < MAX_PENDING_REQUESTS && this.nextRequest < this.receivedChunks.length) {
+                final int index = this.nextRequest++;
+                if (!this.receivedChunks[index]) {
+                    this.pendingRequests++;
+                    return index;
+                }
+            }
+            return -1;
+        }
+
         /** Copies one chunk without hashing or inflating the complete archive. */
         public boolean acceptDataChunk(final long chunk, final byte[] data) {
             if (chunk < 0 || chunk >= this.receivedChunks.length) {
@@ -116,6 +132,9 @@ public class ResourcePackDownloadTracker implements StorableObject {
 
             System.arraycopy(data, 0, this.data, Math.toIntExact(chunk * this.chunkSize), data.length);
             this.receivedChunks[index] = true;
+            if (index < this.nextRequest) {
+                this.pendingRequests--;
+            }
             return --this.remainingChunks == 0;
         }
 
