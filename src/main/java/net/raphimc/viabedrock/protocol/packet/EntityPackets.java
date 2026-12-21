@@ -44,9 +44,11 @@ import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
+import net.raphimc.viabedrock.api.model.NativeKineticHit;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.model.entity.DroppedItemEntity;
 import net.raphimc.viabedrock.api.model.entity.MinecartEntity;
@@ -804,6 +806,16 @@ public final class EntityPackets {
                         livingEntity.setHealth(0F);
                         livingEntity.sendAttribute("minecraft:health");
                     }
+                }
+                case KINETIC_DAMAGE_DEALT -> {
+                    if (!(entity instanceof PlayerEntity) || !channels.hasChannel(NativeKineticHit.CHANNEL)
+                            || !NativeActorMessage.hasStateChannel(channels::hasChannel)) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
+                    wrapper.write(Types.STRING, NativeKineticHit.CHANNEL);
+                    wrapper.write(NativeKineticHit.TYPE, new NativeKineticHit(entityRuntimeId, entity.nativeLifetime(), data));
                 }
                 case ACTOR_GROW_UP -> {
                     final EntityData horns = entity.entityData().get(ActorDataIds.GOAT_HORN_COUNT);
