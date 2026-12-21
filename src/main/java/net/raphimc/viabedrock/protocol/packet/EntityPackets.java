@@ -48,6 +48,7 @@ import net.raphimc.viabedrock.api.model.ItemUsePrediction;
 import net.raphimc.viabedrock.api.model.NativeKineticHit;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.api.model.NativeFishingEvent;
+import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
@@ -622,6 +623,16 @@ public final class EntityPackets {
                 hurt.send(BedrockProtocol.class);
             }
             switch (event) {
+                case NOTIFY_TRADE -> {
+                    wrapper.cancel();
+                    // The item stack net manager accounts for stock through request responses.
+                    if (!gameSession.isInventoryServerAuthoritative()
+                            && wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof MerchantContainer merchant
+                            && merchant.notifyTrade(entity.uniqueId(), data)) {
+                        TradePackets.sendOffers(wrapper.user(), merchant);
+                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), merchant);
+                    }
+                }
                 case FISHHOOK_FISHPOS, FISHHOOK_HOOKTIME, FISHHOOK_TEASE -> {
                     wrapper.cancel();
                     if (entity.javaType() == EntityTypes26_4.FISHING_BOBBER) {

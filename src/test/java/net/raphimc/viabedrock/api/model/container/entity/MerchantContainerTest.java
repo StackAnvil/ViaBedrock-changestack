@@ -28,6 +28,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class MerchantContainerTest {
 
     @Test
+    void legacyNotificationsExhaustOnlyTheNamedTradersIndexedOfferAndClearItsPreview() {
+        final MerchantContainer merchant = merchant(offer(15));
+        merchant.replaceOffers(0, List.of(offer(15), offer(10)));
+        merchant.setItem(4, new BedrockItem(1, (short) 0, (byte) 24));
+
+        assertFalse(merchant.notifyTrade(-41, 0));
+        assertFalse(merchant.notifyTrade(-42, -1));
+        assertFalse(merchant.notifyTrade(-42, 2));
+        assertTrue(merchant.notifyTrade(-42, 1));
+        assertEquals(11, merchant.offers().get(1).uses());
+        assertEquals(3, merchant.getItem(50).identifier());
+
+        assertTrue(merchant.notifyTrade(-42, 0));
+        assertTrue(merchant.getItem(50).isEmpty());
+        assertFalse(merchant.notifyTrade(-42, 0));
+        assertEquals(16, merchant.selectedOffer().uses());
+    }
+
+    @Test
     void acceptedResultsAdvanceStockOnceAndRefreshThePreview() {
         final TradeOffer offer = offer(14);
         final MerchantContainer merchant = merchant(offer);
