@@ -113,9 +113,23 @@ public class ModelDefinitions {
         return Collections.unmodifiableMap(this.entityModels);
     }
 
-    public boolean hasEntityTextureMeshes(final String identifier) {
+    public boolean hasOnlyEntityTextureMeshes(final String identifier) {
         final BedrockGeometryModel model = this.entityModels.get(identifier);
-        return model != null && model.getParents().stream().anyMatch(parent -> !parent.getGeometry().textureMeshes().isEmpty());
+        if (model == null) {
+            return false;
+        }
+        // A converted cutout also has Java elements. Only authored geometry should replace bow draw states.
+        boolean hasSprite = false;
+        for (final var bone : model.getParents()) {
+            if (bone.getGeometry().neverRender()) {
+                continue;
+            }
+            if (!bone.getCubes().isEmpty() || bone.getGeometry().toJson().has("poly_mesh")) {
+                return false;
+            }
+            hasSprite |= !bone.getGeometry().textureMeshes().isEmpty();
+        }
+        return hasSprite;
     }
 
     public Map<String, BedrockGeometryModel> blockModels() {

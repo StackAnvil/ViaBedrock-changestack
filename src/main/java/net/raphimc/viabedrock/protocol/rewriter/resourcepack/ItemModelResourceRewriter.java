@@ -134,7 +134,7 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
     }
 
     /** A serialized parent is shared; each child owns its texture bindings and display transforms. */
-    protected record CompiledGeometry(String path, byte[] data, List<String> textureKeys, float scale, boolean hasElements) {
+    protected record CompiledGeometry(String path, byte[] data, List<String> textureKeys, float scale) {
 
         protected static CompiledGeometry compile(final BedrockGeometryModel geometry) {
             final var converted = geometry.toJavaItemModel("", RotationType.POST_1_21_11);
@@ -144,7 +144,7 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
             final byte[] data = GsonUtil.getGson().toJson(model).getBytes(StandardCharsets.UTF_8);
             try {
                 final String path = "geometry/" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
-                return new CompiledGeometry(path, data, textureKeys, converted.getScale(), !model.getAsJsonArray("elements").isEmpty());
+                return new CompiledGeometry(path, data, textureKeys, converted.getScale());
             } catch (final NoSuchAlgorithmException impossible) {
                 throw new IllegalStateException(impossible);
             }

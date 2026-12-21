@@ -238,7 +238,7 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
             final String javaTexturePath = this.getJavaTexturePath(bedrockTexturePath);
             final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
             final JsonObject itemModel;
-            if (bow && !geometry.hasElements() && resourcePackStorage.getModels().hasEntityTextureMeshes(modelEntry.getValue())) {
+            if (bow && resourcePackStorage.getModels().hasOnlyEntityTextureMeshes(modelEntry.getValue())) {
                 spriteFallback |= modelKey.equals("default");
                 // The client add-on handles the native texture mesh. The Java fallback
                 // uses a generated sprite with the standard bow transforms.
