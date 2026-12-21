@@ -176,20 +176,15 @@ public final class HudPackets {
         packet.send(BedrockProtocol.class);
     }
 
-    /**
-     * The Bedrock client answers each boss bar it adds or removes with PlayerAdded or PlayerRemoved for the same
-     * actor. Servers can wait for these replies before finishing a load, and repeat the request until they arrive.
-     * Native 1.26.60 replies echo the name, filtered name and percent and always carry BLUE and PROGRESS.
-     */
-    private static void acknowledgeBossEvent(final UserConnection user, final long bossEntityUniqueId, final BossEventUpdateType request,
-                                     final String name, final String filteredName, final float healthPercent) {
+    /** Servers can wait for registration before completing a load. Only PlayerAdded copies the name pair. */
+    private static void acknowledgeBossEvent(final UserConnection user, final long bossEntityUniqueId, final BossEventUpdateType response,
+                                             final String name, final String filteredName) {
         final PacketWrapper reply = PacketWrapper.create(ServerboundBedrockPackets.BOSS_EVENT, user);
         reply.write(BedrockTypes.VAR_LONG, bossEntityUniqueId); // boss entity unique id
-        reply.write(Types.BYTE, (byte) (request == BossEventUpdateType.Add
-                ? BossEventUpdateType.PlayerAdded : BossEventUpdateType.PlayerRemoved).getValue()); // update type
+        reply.write(Types.BYTE, (byte) response.getValue());
         reply.write(BedrockTypes.STRING, name); // boss name
         reply.write(BedrockTypes.STRING, filteredName); // filtered boss name
-        reply.write(BedrockTypes.FLOAT_LE, healthPercent); // health percent
+        reply.write(BedrockTypes.FLOAT_LE, 0F); // health percent
         reply.write(Types.BYTE, (byte) BossBarColor.BLUE.getValue()); // color
         reply.write(Types.BYTE, (byte) BossBarOverlay.PROGRESS.getValue()); // overlay
         reply.sendToServer(BedrockProtocol.class);
@@ -540,14 +535,15 @@ public final class HudPackets {
             final int fadeOutTicks = wrapper.read(BedrockTypes.VAR_INT); // fade out ticks
             wrapper.read(BedrockTypes.STRING); // xuid
             wrapper.read(BedrockTypes.STRING); // platform online id
-            wrapper.read(BedrockTypes.STRING); // filtered text
-
-            final Function<String, String> translator = wrapper.user().get(ResourcePackStorage.class).getTexts().lookup();
-            final String originalText = text;
+            final String filtered = wrapper.read(BedrockTypes.STRING);
+            final ClientSettingsStorage settings = wrapper.user().get(ClientSettingsStorage.class);
             try {
-                if (type.getValue() >= SetTitlePacket_TitleType.TitleTextObject.getValue() && type.getValue() <= SetTitlePacket_TitleType.ActionbarTextObject.getValue()) {
+                // Even for text objects the alternate is already a display string.
+                if (!filtered.isEmpty() && settings != null && settings.textFiltering()) {
+                    text = filtered;
+                } else if (type == SetTitlePacket_TitleType.TitleTextObject || type == SetTitlePacket_TitleType.SubtitleTextObject || type == SetTitlePacket_TitleType.ActionbarTextObject) {
                     final RootBedrockComponent rootComponent = BedrockComponentSerializer.deserialize(text);
-                    TextUtil.setTranslator(rootComponent, translator);
+                    TextUtil.setTranslator(rootComponent, wrapper.user().get(ResourcePackStorage.class).getTexts().lookup());
                     text = rootComponent.asString();
                 }
 
@@ -602,8 +598,8 @@ public final class HudPackets {
                     }
                     default -> throw new IllegalStateException("Unhandled SetTitlePacketPayload_TitleType: " + type);
                 }
-            } catch (final Throwable e) { // Bedrock client silently ignores errors
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Error while translating '" + originalText + "'", e);
+            } catch (final Exception e) {
+                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Could not translate Bedrock title " + type + " (" + e.getClass().getSimpleName() + ")");
                 wrapper.cancel();
             }
         });
@@ -741,9 +737,6 @@ public final class HudPackets {
             if (entity == null) {
                 return;
             }
-            if (updateType == BossEventUpdateType.Add || updateType == BossEventUpdateType.Remove) {
-                acknowledgeBossEvent(user, bossEntityUniqueId, updateType, bossName, filteredBossName, healthPercent);
-            }
             final NativeHudBossBars bossBars = user.get(NativeHudBossBars.class);
             final NativeHudBossBars.Bar bar = bossBars.get(bossEntityUniqueId);
             switch (updateType) {
@@ -751,12 +744,14 @@ public final class HudPackets {
                     if (!bossBars.add(bossEntityUniqueId, bossName, healthPercent, color, overlay)) {
                         return;
                     }
+                    acknowledgeBossEvent(user, bossEntityUniqueId, BossEventUpdateType.PlayerAdded, bossName, filteredBossName);
                 }
                 case Remove -> {
                     if (bar == null) {
                         return;
                     }
                     bossBars.remove(bossEntityUniqueId);
+                    acknowledgeBossEvent(user, bossEntityUniqueId, BossEventUpdateType.PlayerRemoved, "", "");
                     if (entity.hasBossBar()) {
                         entity.setHasBossBar(false);
                         sendJavaBossEvent(user, entity, BossEventOperationType.REMOVE, null);

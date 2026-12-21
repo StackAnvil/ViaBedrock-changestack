@@ -53,6 +53,21 @@ final class BossEventAcknowledgementTest {
     private static final String UPDATE_PERCENT = "a899caa2b9d49581010400000000003f0000";
 
     @Test
+    void acknowledgesOnlyRegistrationChangesAndKeepsReplyDefaults() throws Exception {
+        final var fixture = new Fixture(LOCAL_PLAYER);
+        // Distinct names, half health and a non-default style distinguish copied fields from defaults.
+        final String actor = "a899caa2b9d4958101";
+        final String data = "014101420000003f0301";
+        fixture.receive(actor + "02" + data);
+        fixture.receive(actor + "00" + data);
+        fixture.receive(ADD);
+        fixture.receive(actor + "02" + data);
+        fixture.receive(REMOVE);
+        fixture.receive(ADD);
+        assertEquals(List.of(actor + "0101410142000000000100", PLAYER_REMOVED, PLAYER_ADDED), fixture.sent);
+    }
+
+    @Test
     void answersAddAndRemoveWithTheNativeRegistrationReplies() throws Exception {
         final var fixture = new Fixture(LOCAL_PLAYER);
         fixture.receive(ADD);
