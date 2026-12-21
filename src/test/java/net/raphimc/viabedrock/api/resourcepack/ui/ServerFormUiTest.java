@@ -434,6 +434,33 @@ class ServerFormUiTest {
     }
 
     @Test
+    void singleTemplateButtonListsPopulateOnlyWhenTheirLengthBindingRuns() {
+        final String ui = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.body"},
+                 "body":{"type":"panel","controls":[
+                   {"active@server_form.rows":{"bindings":[{"binding_name":"#form_button_length","binding_name_override":"#collection_length"}]}},
+                   {"literal@server_form.rows":{"collection_length":3}},
+                   {"unbound@server_form.rows":{"property_bag":{"#collection_length":2}}},
+                   {"missing@server_form.rows":{"bindings":[{"binding_name":"#missing","binding_name_override":"#collection_length"}]}},
+                   {"defaulted@server_form.rows":{"property_bag":{"#collection_length":3},
+                     "bindings":[{"binding_name":"#missing","binding_name_override":"#collection_length"}]}},
+                   {"view@server_form.rows":{"bindings":[{"binding_type":"view","source_property_name":"#missing","target_property_name":"#collection_length"}]}}
+                 ]},
+                 "rows":{"type":"stack_panel","collection_name":"form_buttons",
+                   "factory":{"name":"buttons","control_name":"server_form.choice"}},
+                 "choice":{"type":"button","$pressed_button_name":"button.form_button_click"}}
+                """;
+        final var scene = new ServerFormUi(List.of(definitions(ui))).resolve(form("One", "Two"));
+        assertNotNull(scene);
+        final var lists = scene.getAsJsonObject("root").getAsJsonArray("children");
+        assertEquals(List.of(2, 0, 0, 1, 3, 0), lists.asList().stream()
+                .map(list -> list.getAsJsonObject().getAsJsonArray("children").size()).toList());
+        final var rows = lists.get(4).getAsJsonObject().getAsJsonArray("children");
+        assertEquals(1, rows.get(1).getAsJsonObject().get("action").getAsInt());
+        assertFalse(rows.get(2).getAsJsonObject().has("action"));
+    }
+
+    @Test
     void selectedLayoutRetainsItsCaptionButOnlyDirectButtonListsReceiveFormRows() {
         final String ui = """
                 {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.selector"},

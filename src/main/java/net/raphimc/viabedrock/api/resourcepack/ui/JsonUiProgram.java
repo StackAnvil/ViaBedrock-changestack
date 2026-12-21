@@ -2310,17 +2310,46 @@ public final class JsonUiProgram {
             }
         }
 
+        // A single-template form list creates rows on a length binding update. A literal
+        // length or a property bag alone does not trigger creation. Missing controller
+        // values keep the bag default or one row, whereas a missing view yields no rows.
+        private static int formButtonCount(final JsonObject owner, final Map<String, JsonElement> values) {
+            final JsonElement bindings = owner.get("bindings");
+            if (bindings == null || !bindings.isJsonArray()) {
+                return 0;
+            }
+            for (int i = bindings.getAsJsonArray().size() - 1; i >= 0; i--) {
+                final JsonObject binding = bindings.getAsJsonArray().get(i).getAsJsonObject();
+                final String type = UiBindingResolver.bindingName(binding, "binding_type", values);
+                if ("none".equals(type) || UiExpression.truth(UiBindingResolver.resolveValue(binding.get("ignored"), values, 0))
+                        || !"#collection_length".equals(bindingTarget(binding, values))) {
+                    continue;
+                }
+                final JsonElement length = values.get("#collection_length");
+                if (length == null || length.isJsonNull()) {
+                    return "view".equals(type) ? 0 : 1;
+                }
+                return collectionCount(length);
+            }
+            return 0;
+        }
+
         private void factory(final JsonObject owner, final JsonObject factory, final JsonObject node, final JsonArray children,
                              final Map<String, JsonElement> values, final UiBindings.Scope scope, final int depth) {
             final JsonElement controlIds = UiBindingResolver.resolveValue(factory.get("control_ids"), values, 0);
             node.addProperty("factory_name", UiExpression.text(UiBindingResolver.resolveValue(factory.get("name"), values, 0)));
             // The form controller fills its original button lists. A list created later by a
             // property-selected collection panel keeps its static controls but receives no rows.
-            if (values.containsKey("$__form_layout")
-                    && "stack_panel".equals(string(node, "type")) && "form_buttons".equals(string(node, "collection_name"))) {
-                node.addProperty("collection_length", 0);
-                node.addProperty("empty_action_collection", true);
-                return;
+            if (this.bindings instanceof FormBindings form && "form_buttons".equals(form.defaultCollection())
+                    && "stack_panel".equals(string(node, "type")) && "form_buttons".equals(string(node, "collection_name"))
+                    && (values.containsKey("$__form_layout") || factory.has("control_name"))) {
+                final int count = values.containsKey("$__form_layout") ? 0 : formButtonCount(owner, values);
+                node.addProperty("collection_length", count);
+                if (count == 0) {
+                    node.addProperty("empty_action_collection", true);
+                    return;
+                }
+                values.put("#collection_length", new JsonPrimitive(count));
             }
             final String name = string(node, "factory_name").isEmpty() ? string(node, "name") : string(node, "factory_name");
             final UiBindings.Scope controller = this.controllerScope(scope);
