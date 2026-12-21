@@ -450,9 +450,9 @@ public final class CustomBlockModel {
     }
 
     private static JsonObject geometry(final BedrockGeometryModel original, final Map<Direction, String> textures) {
-        final Map<String, Parent> bones = new LinkedHashMap<>();
+        final Set<String> names = new HashSet<>();
         for (Parent parent : original.getParents()) {
-            if (bones.putIfAbsent(parent.getName(), parent) != null) {
+            if (!names.add(parent.getName())) {
                 throw new IllegalArgumentException("Duplicate geometry bone");
             }
         }
@@ -463,8 +463,6 @@ public final class CustomBlockModel {
         final JsonArray elements = model.getAsJsonArray("elements");
         int groupIndex = 0;
         for (Parent parent : converted.getParents()) {
-            final JsonObject part = new JsonObject();
-            final JsonArray cubes = new JsonArray();
             final JsonArray children = groups.get(groupIndex++).getAsJsonObject().getAsJsonArray("children");
             int emitted = 0;
             for (var entry : parent.getCubes().entrySet()) {
@@ -474,26 +472,6 @@ public final class CustomBlockModel {
                 final JsonObject element = elements.get(children.get(emitted++).getAsInt()).getAsJsonObject();
                 element.addProperty("viabedrock_bone", parent.getName());
                 element.addProperty("viabedrock_cube", entry.getKey());
-                cubes.add(element);
-            }
-            part.add("elements", cubes);
-            final var visited = new HashSet<String>();
-            Parent bone = bones.get(parent.getName());
-            // Child pivots are expressed in model coordinates. Apply the child first, then
-            // its ancestors, to obtain the same root-to-child matrix product for each cube.
-            while (bone != null) {
-                if (!visited.add(bone.getName())) {
-                    throw new IllegalArgumentException("Cyclic geometry bone hierarchy");
-                }
-                if (!bone.getRotation().isZero()) {
-                    transformModel(part, new Transform(bone));
-                }
-                if (bone.getParent() == null || bone.getParent().isEmpty()) {
-                    break;
-                }
-                bone = bones.get(bone.getParent());
-                // Exported packs can retain a parent name after removing that bone.
-                // The remaining chain still supplies its own model-space transforms.
             }
         }
         return model;
@@ -819,15 +797,6 @@ public final class CustomBlockModel {
             this.rotationPivot = new double[]{8 + number(tag, "RXP", 0) * 16, 8 + number(tag, "RYP", 0) * 16, 8 + number(tag, "RZP", 0) * 16};
             this.scalePivot = new double[]{8 + number(tag, "SXP", 0) * 16, 8 + number(tag, "SYP", 0) * 16, 8 + number(tag, "SZP", 0) * 16};
             this.rotation = rotation(-number(tag, "RX", 0) * 90, -number(tag, "RY", 0) * 90, number(tag, "RZ", 0) * 90);
-        }
-
-        Transform(final Parent bone) {
-            this.physical = new NativeBlockTransform(null);
-            this.scale = new double[]{1, 1, 1};
-            this.translation = new double[]{0, 0, 0};
-            this.rotationPivot = new double[]{8 - bone.getPivot().getX(), bone.getPivot().getY(), 8 + bone.getPivot().getZ()};
-            this.scalePivot = new double[]{0, 0, 0};
-            this.rotation = rotation(-bone.getRotation().getX(), -bone.getRotation().getY(), bone.getRotation().getZ());
         }
 
         double[] point(final double[] point) {

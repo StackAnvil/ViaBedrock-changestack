@@ -114,15 +114,19 @@ class ModelResourceAssetsTest {
         assertEquals(sourcePosition.getZ(), position.getZ());
     }
 
+    private static void overflowCubeEndpoint(final JsonObject source) {
+        final var cube = source.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones").get(0).getAsJsonObject()
+                .getAsJsonArray("cubes").get(0).getAsJsonObject();
+        // Each component is finite, but origin + size overflows on the same axis.
+        cube.getAsJsonArray("origin").set(0, new JsonPrimitive(3e38));
+        cube.getAsJsonArray("size").set(0, new JsonPrimitive(3e38));
+    }
+
     @Test
     void omitsEntityModelsWhoseFittedScaleOverflowsInsteadOfStoringIt() {
         final ResourcePack pack = pack("example:actor", false);
         final JsonObject source = pack.content().getJson("models/entity/test.json");
-        final var size = source.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones").get(0).getAsJsonObject()
-                .getAsJsonArray("cubes").get(0).getAsJsonObject().getAsJsonArray("size");
-        // Each width fits a float, but their sum in the fitted bounds does not.
-        size.set(0, new JsonPrimitive(3e38));
-        size.set(2, new JsonPrimitive(3e38));
+        overflowCubeEndpoint(source);
         pack.content().putJson("models/entity/test.json", source);
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack));
 
@@ -142,10 +146,7 @@ class ModelResourceAssetsTest {
         final ResourcePack pack = pack(identifier, true);
         pack.content().put("textures/omitted.png", pack.content().get("textures/present.png"));
         final JsonObject source = pack.content().getJson("models/entity/test.json");
-        final var size = source.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones").get(0).getAsJsonObject()
-                .getAsJsonArray("cubes").get(0).getAsJsonObject().getAsJsonArray("size");
-        size.set(0, new JsonPrimitive(3e38));
-        size.set(2, new JsonPrimitive(3e38));
+        overflowCubeEndpoint(source);
         pack.content().putJson("models/entity/test.json", source);
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack));
 

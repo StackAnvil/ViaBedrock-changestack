@@ -382,6 +382,7 @@ public class ConvertedResourcePackCache {
                     .append(':').append(textureIdentity(visual.textures()))
                     .append(':').append(textureIdentity(visual.textureRenderMethods()));
         });
+        identity.append("\nactor-model-aliases:1");
         return HexFormat.of().formatHex(digest("SHA-256").digest(identity.toString().getBytes(StandardCharsets.UTF_8)));
     }
 

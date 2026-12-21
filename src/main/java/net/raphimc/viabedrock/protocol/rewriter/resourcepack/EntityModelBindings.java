@@ -110,6 +110,17 @@ final class EntityModelBindings {
                 selected = key;
             }
         }
+        if (selected == null) {
+            return null;
+        }
+        // CustomEntity resolves controller values back to the first alias for each asset.
+        // CubeCraft's game banners share one geometry across several texture variants.
+        final String asset = aliases.get(selected);
+        for (final var entry : aliases.entrySet()) {
+            if (entry.getValue().equals(asset)) {
+                return entry.getKey();
+            }
+        }
         return selected;
     }
 

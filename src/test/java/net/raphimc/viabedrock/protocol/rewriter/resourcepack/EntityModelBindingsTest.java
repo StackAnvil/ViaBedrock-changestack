@@ -22,6 +22,7 @@ import org.cube.converter.data.bedrock.controller.BedrockRenderController;
 import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +30,30 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class EntityModelBindingsTest {
+
+    @Test
+    void variantBannersSharingGeometryUseTheSameFirstAliasAsTheDisplay() {
+        final var geometries = new LinkedHashMap<String, String>();
+        geometries.put("small", "geometry.banner");
+        geometries.put("large", "geometry.banner");
+        final var entity = new BedrockEntityData("example:banner", null, entity().getControllers(), Map.of(), Map.of(),
+                Map.of("red", "textures/red", "blue", "textures/blue"), geometries);
+        final var controller = controller("query.variant", "query.variant");
+        assertEquals(Set.of(new EntityModelBindings.Binding("small", "red"),
+                new EntityModelBindings.Binding("small", "blue")), EntityModelBindings.collect(entity, _ -> controller));
+    }
+
+    @Test
+    void sharedTexturesRemainReachableThroughTheFirstTextureAlias() {
+        final var textures = new LinkedHashMap<String, String>();
+        textures.put("blue", "textures/banner");
+        textures.put("red", "textures/banner");
+        final var entity = new BedrockEntityData("example:banner", null, entity().getControllers(), Map.of(), Map.of(),
+                textures, entity().getGeometries());
+        final var controller = controller("query.variant", "query.variant");
+        assertEquals(Set.of(new EntityModelBindings.Binding("small", "blue"),
+                new EntityModelBindings.Binding("large", "blue")), EntityModelBindings.collect(entity, _ -> controller));
+    }
 
     @Test
     void matchingPropertySelectorsRetainOnlyTheirPairedModelsAndTextures() {
