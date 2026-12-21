@@ -89,6 +89,29 @@ class DataDrivenUiPacketsTest {
     }
 
     @Test
+    void virtualExitReservesTheNextFormAndSkipsCancelledPresentations() {
+        final Fixture fixture = new Fixture();
+        final InventoryTracker inventory = fixture.user.get(InventoryTracker.class);
+        final var menu = new VirtualContainer(fixture.user, (byte) 8, null, 10, 17L);
+        inventory.setCurrentContainer(menu);
+        menu.requestScreenClose();
+
+        fixture.show("minecraft:custom_form", 88, 7L);
+        fixture.show("minecraft:custom_form", 89, 7L);
+        fixture.closeScreen(88L);
+        assertEquals(List.of("343:59000000" + name("userbusy"), "343:58000000" + name("programmaticclose")), fixture.serverbound);
+        assertTrue(fixture.clientbound.isEmpty());
+        fixture.show("minecraft:custom_form", 90, 7L);
+        assertSame(menu, inventory.getCurrentContainer());
+        assertTrue(fixture.clientbound.isEmpty());
+        fixture.capture(menu::beginClose);
+        assertEquals(List.of("SHOW_DIALOG"), fixture.clientbound);
+        assertEquals(90L, fixture.storage.screen().formId());
+        fixture.capture(menu::sendClose);
+        assertEquals(List.of("SHOW_DIALOG"), fixture.clientbound);
+    }
+
+    @Test
     void refusesSecondAndUndefinedScreensWithTheNativeReasons() {
         final Fixture fixture = new Fixture();
         fixture.show("minecraft:custom_form", 4, 7L);

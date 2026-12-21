@@ -28,6 +28,7 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.body.PlainMessageBody;
 import com.viaversion.viaversion.libs.mcstructs.dialog.impl.MultiActionDialog;
 import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer;
 import net.raphimc.viabedrock.ConnectionFixtures;
@@ -267,6 +268,37 @@ class ModalFormTransitionTest {
         assertSame(menu, inventory.getCurrentContainer());
         assertNull(inventory.getPendingCloseContainer());
         assertNull(inventory.getCurrentForm());
+    }
+
+    @Test
+    void modalFormWaitsForVirtualExitAndReservesTheScreen() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+        when(user.get(ResourcePackStorage.class)).thenReturn(new ResourcePackStorage(List.of()));
+        final var menu = new VirtualContainer(user, (byte) 8, null, 10, 42L);
+        inventory.setCurrentContainer(menu);
+        menu.requestScreenClose();
+        final var request = new PacketWrapperImpl(100, null, user);
+        request.write(BedrockTypes.UNSIGNED_VAR_INT, 451);
+        request.write(BedrockTypes.STRING, """
+                {"type":"form","title":"Selection","content":"","buttons":[{"text":"Choose"}]}
+                """);
+        request.resetReader();
+        FormPackets.handleModalFormRequest(request);
+        assertTrue(request.isCancelled());
+        assertEquals(451, inventory.getCurrentForm().leftInt());
+        assertSame(menu, inventory.getCurrentContainer());
+        assertFormBusy(user);
+        final var show = mock(PacketWrapper.class);
+        when(show.user()).thenReturn(user);
+        try (var wrappers = mockStatic(PacketWrapper.class);
+             var packets = mockStatic(PacketFactory.class)) {
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.SHOW_DIALOG, user)).thenReturn(show);
+            menu.beginClose();
+            verify(show).send(BedrockProtocol.class);
+        }
     }
 
     private static void assertFormBusy(final UserConnection user) throws Exception {

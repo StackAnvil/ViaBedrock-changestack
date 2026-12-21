@@ -445,6 +445,32 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
+    void serverRequestWaitsForTheVirtualScreenExitBeforeReportingClosed() throws Exception {
+        try (var f = new Fixture()) {
+            final var state = new NativeContainerUiState();
+            f.storage.put(NativeContainerUiState.class, state);
+            final var ui = mock(ContainerUi.class);
+            when(ui.presents(ContainerUi.Kind.VIRTUAL_CONTAINER)).thenReturn(true);
+            f.virtualOpen(11, 9);
+            final Container menu = f.inventory.getCurrentContainer();
+            final var message = state.prepareVirtual(1, 8, 9, new ContainerUi.Title("Choose", true), ui);
+            f.user.get(ChannelStorage.class).addChannels(List.of(NativeContainerMessage.VIRTUAL_CLOSE_CHANNEL));
+            f.virtualClose(11, 0, 2);
+            f.virtualClose(11, 0, 2);
+            f.packets.verify(() -> PacketFactory.requestVirtualScreenClose(f.user, 8, message.sequence()));
+            f.packets.verify(() -> PacketFactory.sendJavaContainerClose(f.user, 8), never());
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 11, VirtualContainerCloseCause.ServerRequested), never());
+            f.virtualClose(11, 2, 0);
+            assertSame(menu, f.inventory.getCurrentContainer());
+            InventoryPackets.handleContainerClose(f.user, menu);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 11, VirtualContainerCloseCause.ServerRequested));
+            assertSame(menu, f.inventory.getPendingCloseContainer());
+            f.virtualClose(11, 2, 0);
+            assertFalse(f.inventory.isContainerOpen());
+        }
+    }
+
+    @Test
     void failedVirtualScreenWaitsForConfirmationAndCannotCloseReusedWindows() throws Exception {
         try (var f = new Fixture()) {
             final var info = mock(ProtocolInfo.class);

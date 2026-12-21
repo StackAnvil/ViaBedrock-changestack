@@ -344,7 +344,7 @@ class PlayerInventoryScreenTrackerTest {
             f.request(1, true);
             f.acknowledge();
             doReturn(true).when(f.requests).hasPending();
-            f.inventory.closeContainerForForm();
+            assertFalse(f.inventory.deferFormUntilExit(() -> fail("Unexpected deferred form")));
             assertEquals(List.of(1L), f.closedScreens());
             assertNotNull(f.inventory.getPendingCloseContainer());
         }

@@ -107,9 +107,15 @@ public final class DataDrivenUiPackets {
             sendClosed(user, formId, DataDrivenScreenClosedReason.InvalidForm);
             return;
         }
-        inventory.closeContainerForForm();
-        user.get(DataDrivenUiStorage.class).open(screenId, formId, instanceId);
-        present(user, true);
+        final DataDrivenUiStorage storage = user.get(DataDrivenUiStorage.class);
+        final var screen = storage.open(screenId, formId, instanceId);
+        if (!inventory.deferFormUntilExit(() -> {
+            if (storage.screen() == screen) {
+                present(user, true);
+            }
+        })) {
+            present(user, true);
+        }
     }
 
     static void handleCloseScreen(final PacketWrapper wrapper) {
@@ -312,7 +318,7 @@ public final class DataDrivenUiPackets {
         }
         if (screen.nativeFrontend()) {
             sendNative(user, new DataDrivenScreenMessage(screen.sequence(), screen.acknowledged(), null));
-        } else {
+        } else if (screen.presented() != null) {
             PacketWrapper.create(ClientboundPackets26_4.CLEAR_DIALOG, user).send(BedrockProtocol.class);
         }
         sendClosed(user, screen.formId(), reason);

@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
 import net.raphimc.viabedrock.api.model.container.HorseContainer;
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerStatus;
 import net.raphimc.viabedrock.api.model.container.VirtualContainer;
 import net.raphimc.viabedrock.api.model.container.block.*;
@@ -162,8 +163,18 @@ final class ContainerPackets {
             // A request can arrive before Open. Retire that session without disturbing a different window.
             inventory.advanceVirtualSession(session);
             if (inventory.getCurrentContainer() instanceof VirtualContainer menu && menu.session() == session) {
+                final int menuId = Byte.toUnsignedInt(menu.javaContainerId());
+                final var state = wrapper.user().get(NativeContainerUiState.class);
+                final long sequence = state != null ? state.virtualSequence(menuId) : 0;
+                if (sequence != 0 && wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerMessage.VIRTUAL_CLOSE_CHANNEL)) {
+                    // The screen returns a Java close after its authored exit, including any cursor reconciliation.
+                    if (menu.requestScreenClose()) {
+                        PacketFactory.requestVirtualScreenClose(wrapper.user(), menuId, sequence);
+                    }
+                    return;
+                }
                 inventory.markPendingClose(menu);
-                PacketFactory.sendJavaContainerClose(wrapper.user(), Byte.toUnsignedInt(menu.javaContainerId()));
+                PacketFactory.sendJavaContainerClose(wrapper.user(), menuId);
                 menu.sendClose(cause);
             } else {
                 PacketFactory.sendBedrockVirtualContainerClose(wrapper.user(), session, cause);

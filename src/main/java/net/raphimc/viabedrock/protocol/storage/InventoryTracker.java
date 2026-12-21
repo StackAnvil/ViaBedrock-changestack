@@ -248,7 +248,7 @@ public class InventoryTracker extends StoredObject {
     }
 
     public boolean isFormBlocked() {
-        return this.isNonInventoryScreenOpen() || this.currentContainer instanceof VirtualContainer;
+        return this.isNonInventoryScreenOpen() || this.currentContainer instanceof VirtualContainer menu && !menu.isExiting();
     }
 
     public boolean isVirtualContainerBusy() {
@@ -360,8 +360,13 @@ public class InventoryTracker extends StoredObject {
         this.currentContainer.beginClose();
     }
 
-    /** A server form replaces the inventory screen before its close acknowledgement arrives. */
-    public void closeContainerForForm() {
+    /** A server-requested exit owns the screen until the frontend finishes its animation. */
+    public boolean deferFormUntilExit(final Runnable present) {
+        if (this.currentContainer instanceof VirtualContainer menu && menu.isExiting()) {
+            menu.afterExit(present);
+            return true;
+        }
+        // Ordinary menus are replaced immediately, before the close acknowledgement arrives.
         final var screens = this.user().get(PlayerInventoryScreenTracker.class);
         if (screens != null) {
             screens.retire();
@@ -369,6 +374,7 @@ public class InventoryTracker extends StoredObject {
         if (this.currentContainer != null) {
             this.forceCloseCurrentContainer();
         }
+        return false;
     }
 
     public void closeCurrentForm() {

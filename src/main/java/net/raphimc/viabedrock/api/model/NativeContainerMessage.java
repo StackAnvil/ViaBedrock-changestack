@@ -40,6 +40,7 @@ public record NativeContainerMessage(int context, int menuId, long sequence, Con
     public static final String CHANNEL = "viabedrock:native_container_inputs_v1";
     public static final String CURRENT_CHANNEL = "viabedrock:native_container_inputs_v2";
     public static final String FAMILIES_CHANNEL = "viabedrock:native_container_inputs_v3";
+    public static final String VIRTUAL_CLOSE_CHANNEL = "viabedrock:native_virtual_container_close_v1";
     public static final String VIRTUAL_CHANNEL = "viabedrock:native_virtual_container_v1";
     public static final String WORKSTATIONS_CHANNEL = "viabedrock:native_container_inputs_v4";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;

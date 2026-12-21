@@ -34,6 +34,7 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeDeathText;
 import net.raphimc.viabedrock.api.model.NativeContainerItems;
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.block.StonecutterContainer;
@@ -246,6 +247,14 @@ public final class PacketFactory {
         entityEvent.write(Types.INT, entity.javaId()); // entity id
         entityEvent.write(Types.BYTE, event.getValue()); // event
         entityEvent.send(BedrockProtocol.class);
+    }
+
+    public static void requestVirtualScreenClose(final UserConnection user, final int menuId, final long sequence) {
+        final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
+        packet.write(Types.STRING, NativeContainerMessage.VIRTUAL_CLOSE_CHANNEL);
+        packet.write(Types.VAR_INT, menuId);
+        packet.write(Types.VAR_LONG, sequence);
+        packet.send(BedrockProtocol.class);
     }
 
     public static void sendJavaContainerClose(final UserConnection user, final int containerId) {

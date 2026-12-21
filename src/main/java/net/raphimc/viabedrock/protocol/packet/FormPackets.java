@@ -133,8 +133,25 @@ final class FormPackets {
                 element.setTranslator(form.getTranslator());
             }
         }
-        inventoryTracker.closeContainerForForm();
-        inventoryTracker.setCurrentForm(IntObjectPair.of(id, form));
+        final UserConnection user = wrapper.user();
+        final var current = IntObjectPair.of(id, form);
+        inventoryTracker.setCurrentForm(current);
+        if (inventoryTracker.deferFormUntilExit(() -> {
+            if (inventoryTracker.getCurrentForm() == current) {
+                final var show = PacketWrapper.create(ClientboundPackets26_4.SHOW_DIALOG, user);
+                writeForm(show, id, form);
+                show.send(BedrockProtocol.class);
+            }
+        })) {
+            wrapper.cancel();
+            return;
+        }
+        writeForm(wrapper, id, form);
+    }
+
+    private static void writeForm(final PacketWrapper wrapper, final int id, final Form form) {
+        final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
+        final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
         final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), NativeFormMessage.CHANNEL);
         final boolean nativeCustom = form instanceof CustomForm && context != 0;
         final JsonObject formData = JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject();
