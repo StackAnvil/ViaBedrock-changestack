@@ -206,6 +206,7 @@ public enum ClientboundBedrockPackets implements ClientboundPacketType {
     DATA_DRIVEN_UI_SHOW_SCREEN(MinecraftPacketIds.ClientboundDataDrivenUIShowScreenPacket.getValue()),
     DATA_DRIVEN_UI_CLOSE_SCREEN(MinecraftPacketIds.ClientboundDataDrivenUICloseScreenPacket.getValue()),
     DATA_DRIVEN_UI_RELOAD(MinecraftPacketIds.ClientboundDataDrivenUIReloadPacket.getValue()),
+    SEND_PARTY_DESTINATION_COOKIE(MinecraftPacketIds.SendPartyDestinationCookie.getValue()),
     MATCHMAKING_STATE(MinecraftPacketIds.ClientboundMatchmakingState.getValue());
     // PRIMITIVE_SHAPES(MinecraftPacketIds.PrimitiveShapesPacket.getValue()),
     // TEXTURE_SHIFT(MinecraftPacketIds.ClientboundTextureShiftPacket.getValue()),

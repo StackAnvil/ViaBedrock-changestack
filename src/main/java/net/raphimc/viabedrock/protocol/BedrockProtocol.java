@@ -46,6 +46,7 @@ import net.raphimc.viabedrock.protocol.packet.*;
 import net.raphimc.viabedrock.protocol.packet.MapPackets;
 import net.raphimc.viabedrock.protocol.provider.BlobCacheProvider;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
+import net.raphimc.viabedrock.protocol.provider.PartyDestinationProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
 import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
@@ -158,6 +159,7 @@ public class BedrockProtocol
     @Override
     public void register(final ViaProviders providers) {
         providers.require(NettyPipelineProvider.class);
+        providers.register(PartyDestinationProvider.class, (user, cookie, intent, name, reply) -> reply.accept(false));
         providers.register(
                 ResourcePackProvider.class,
                 ViaBedrock.getConfig().getPackCacheMode().createProvider());

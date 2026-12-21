@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
@@ -28,6 +29,11 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MatchmakingState;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationSeverity;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationType;
+import java.nio.charset.StandardCharsets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PartyDestinationCookieIntent;
+import net.raphimc.viabedrock.protocol.provider.PartyDestinationProvider;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.storage.MatchmakingQueue;
 import net.raphimc.viabedrock.protocol.storage.NativeToastQueue;
@@ -48,7 +54,48 @@ public final class MatchmakingPackets {
     private static final int POPUP_TICKS = 216000;
     private static final int SLIDE_OUT_TICKS = 8;
 
+    private static void rejectDestination(final PacketWrapper wrapper, final String context) {
+        final PacketWrapper warning = wrapper.create(ServerboundBedrockPackets.PACKET_VIOLATION_WARNING);
+        warning.write(BedrockTypes.VAR_INT, PacketViolationType.PacketMalformed.getValue());
+        warning.write(BedrockTypes.VAR_INT, PacketViolationSeverity.TerminatingConnection.getValue());
+        warning.write(BedrockTypes.VAR_INT, ClientboundBedrockPackets.SEND_PARTY_DESTINATION_COOKIE.getId());
+        warning.write(BedrockTypes.STRING, context + "\nreadNoHeader failed! packetId: " + ClientboundBedrockPackets.SEND_PARTY_DESTINATION_COOKIE.getId());
+        warning.sendToServer(BedrockProtocol.class);
+        BedrockProtocol.kickForIllegalState(wrapper.user(), "Malformed party destination packet.");
+    }
+
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.SEND_PARTY_DESTINATION_COOKIE, null, wrapper -> {
+            wrapper.cancel();
+            final byte[] cookie = wrapper.read(BedrockTypes.BYTE_ARRAY);
+            final String intent = wrapper.read(BedrockTypes.STRING);
+            // The Cereal enum uses lowercase strings on the wire, despite its int8 backing type.
+            final PartyDestinationCookieIntent parsed = switch (intent) {
+                case "notify" -> PartyDestinationCookieIntent.Notify;
+                case "optin" -> PartyDestinationCookieIntent.OptIn;
+                case "optout" -> PartyDestinationCookieIntent.OptOut;
+                default -> null;
+            };
+            if (parsed == null) {
+                final String context = "This value is bound to 'PartyDestinationCookieIntent' and expects one of the following strings: "
+                        + "'notify', 'optin', 'optout'. Found: '" + (intent.isEmpty() ? "" : "<invalid>") + "'";
+                rejectDestination(wrapper, context);
+                return;
+            }
+            final byte[] destination = wrapper.read(BedrockTypes.BYTE_ARRAY);
+            if (cookie.length > 2048 || destination.length > 64) {
+                rejectDestination(wrapper, "Party destination field exceeds its size limit.");
+                return;
+            }
+
+            final PacketWrapper response = wrapper.create(ServerboundBedrockPackets.PARTY_DESTINATION_COOKIE_RESPONSE);
+            Via.getManager().getProviders().get(PartyDestinationProvider.class).receive(wrapper.user(),
+                    new String(cookie, StandardCharsets.UTF_8), parsed, new String(destination, StandardCharsets.UTF_8), accepted -> {
+                        response.write(BedrockTypes.BYTE_ARRAY, cookie);
+                        response.write(Types.BOOLEAN, accepted);
+                        response.sendToServer(BedrockProtocol.class);
+                    });
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.MATCHMAKING_STATE, null, wrapper -> {
             wrapper.cancel();
             final MatchmakingState state = MatchmakingState.getByValue(wrapper.read(Types.UNSIGNED_BYTE), MatchmakingState.Idle);
