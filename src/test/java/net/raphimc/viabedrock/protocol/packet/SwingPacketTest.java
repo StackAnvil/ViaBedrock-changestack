@@ -1,0 +1,90 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package net.raphimc.viabedrock.protocol.packet;
+
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.entity.LivingEntity;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+final class SwingPacketTest {
+
+    @Test
+    void offhandSwingsRequireParityAndNeverFallBackToTheMainHand() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var protocol = mock(BedrockProtocol.class);
+        EntityPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.ANIMATE), eq(ClientboundPackets26_4.ANIMATE), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var session = mock(GameSessionStorage.class);
+        final var tracker = mock(EntityTracker.class);
+        final var actor = mock(LivingEntity.class);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        when(user.get(EntityTracker.class)).thenReturn(tracker);
+        when(tracker.getEntityByRid(7)).thenReturn(actor);
+        when(actor.javaId()).thenReturn(41);
+
+        assertTrue(swing(handler.getValue(), user, 1, "interact").isCancelled());
+        final var main = swing(handler.getValue(), user, 0, null);
+        assertFalse(main.isCancelled());
+        assertEquals(0, main.get(Types.VAR_INT, 1));
+
+        when(session.isOffhandParity()).thenReturn(true);
+        final var offhand = swing(handler.getValue(), user, 1, "interact");
+        assertFalse(offhand.isCancelled());
+        assertEquals(ClientboundPackets26_4.SWING_ANIMATION, offhand.getPacketType());
+        assertEquals(41, offhand.get(Types.VAR_INT, 0));
+        assertEquals(1, offhand.get(Types.VAR_INT, 1));
+        assertTrue(swing(handler.getValue(), user, 2, null).isCancelled());
+        when(tracker.getEntityByRid(7)).thenReturn(mock(Entity.class));
+        assertTrue(swing(handler.getValue(), user, 0, null).isCancelled());
+    }
+
+    private static PacketWrapperImpl swing(final PacketHandler handler, final UserConnection user, final int hand,
+                                           final String source) throws Exception {
+        final var input = Unpooled.buffer();
+        try {
+            input.writeByte(1).writeByte(7).writeFloatLE(0F);
+            BedrockTypes.OPTIONAL_STRING.write(input, source);
+            input.writeByte(hand);
+            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.ANIMATE, input, user);
+            handler.handle(packet);
+            assertFalse(input.isReadable());
+            return packet;
+        } finally {
+            input.release();
+        }
+    }
+
+}

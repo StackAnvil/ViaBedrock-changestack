@@ -993,7 +993,7 @@ public final class EntityPackets {
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
             final float data = wrapper.read(BedrockTypes.FLOAT_LE);
             wrapper.read(BedrockTypes.OPTIONAL_STRING); // swing source
-            final HandSlot hand = HandSlot.getByValue(wrapper.read(Types.BYTE), HandSlot.Mainhand); // hand
+            final HandSlot hand = HandSlot.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
 
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(entityRuntimeId);
             if (entity == null) {
@@ -1010,6 +1010,11 @@ public final class EntityPackets {
             switch (action) {
                 case NoAction -> wrapper.cancel();
                 case Swing -> {
+                    if (!(entity instanceof LivingEntity) || hand == null
+                            || hand == HandSlot.Offhand && !wrapper.user().get(GameSessionStorage.class).isOffhandParity()) {
+                        wrapper.cancel();
+                        return;
+                    }
                     wrapper.setPacketType(ClientboundPackets26_4.SWING_ANIMATION);
                     wrapper.write(Types.VAR_INT, hand.getValue()); // hand
                     wrapper.write(SwingAnimation.TYPE, DEFAULT_SWING_ANIMATION);
