@@ -374,6 +374,20 @@ class EntityMetadataRewriterTest {
     }
 
     @Test
+    void disablingCustomDisplayRestoresHopperHeightAndRetainsTheOffset() {
+        final Entity cart = new Entity(null, 1, 1, "minecraft:hopper_minecart", 1, null, EntityTypes26_4.HOPPER_MINECART);
+        cart.entityData().put(ActorDataIds.DISPLAY_OFFSET, new EntityData(17, EntityDataTypesBedrock.INT, -3));
+        assertEquals(1, EntityMetadataRewriter.minecartDisplayOffset(cart));
+        final EntityData enabled = new EntityData(18, EntityDataTypesBedrock.BYTE, (byte) 1);
+        cart.entityData().put(ActorDataIds.CUSTOM_DISPLAY, enabled);
+        assertEquals(-3, EntityMetadataRewriter.minecartDisplayOffset(cart));
+        enabled.setValue((byte) 0);
+        assertEquals(1, EntityMetadataRewriter.minecartDisplayOffset(cart));
+        enabled.setValue((byte) 1);
+        assertEquals(-3, EntityMetadataRewriter.minecartDisplayOffset(cart));
+    }
+
+    @Test
     void onlyDisplaysMinecartBlockWhenBedrockEnablesIt() {
         final Entity minecart = new Entity(null, 1, 1, EntityTypes26_4.MINECART.identifier(), 1, null, EntityTypes26_4.MINECART);
         minecart.entityData().put(ActorDataIds.DISPLAY_TILE_RUNTIME_ID,

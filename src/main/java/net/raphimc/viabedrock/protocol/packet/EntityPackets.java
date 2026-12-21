@@ -49,6 +49,7 @@ import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.model.entity.DroppedItemEntity;
+import net.raphimc.viabedrock.api.model.entity.MinecartEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
@@ -802,6 +803,12 @@ public final class EntityPackets {
                     if (entity.javaType() == EntityTypes26_4.ENDER_DRAGON && entity instanceof LivingEntity livingEntity && !livingEntity.isDead()) {
                         livingEntity.setHealth(0F);
                         livingEntity.sendAttribute("minecraft:health");
+                    }
+                }
+                case PRIME_TNTCART -> {
+                    wrapper.cancel();
+                    if (entity instanceof MinecartEntity minecart) {
+                        minecart.prime();
                     }
                 }
                 case UPDATE_STACK_SIZE -> {

@@ -54,7 +54,7 @@
   "AERIAL_ATTACK": null,
   "RESERVED_053": null,
   "RESERVED_054": null,
-  "FUSE_TIME": null,
+  "FUSE_TIME": "Int",
   "RESERVED_056": null,
   "SEAT_LOCK_PASSENGER_ROTATION": null,
   "SEAT_LOCK_PASSENGER_ROTATION_DEGREES": null,

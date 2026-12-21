@@ -19,7 +19,12 @@ package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeActorStates;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +32,32 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 
 class MinecartEntityTest {
+
+    @Test
+    void repeatedPrimingAndSnapshotReplayDoNotRestartTheFuse() {
+        final EntityTracker tracker = new EntityTracker(mock(UserConnection.class));
+        final MinecartEntity cart = (MinecartEntity) tracker.addEntity(1, 1, "minecraft:tnt_minecart", EntityTypes26_4.TNT_MINECART);
+        final var states = new NativeActorStates();
+        cart.prime();
+        final var primed = cart.nativeActorSnapshot();
+        states.apply(primed, null);
+        assertEquals(80, states.minecartFuse(cart.javaUuid()));
+        cart.tick();
+        states.tick();
+        states.apply(primed, null);
+        assertEquals(79, states.minecartFuse(cart.javaUuid()));
+        cart.prime();
+        states.apply(cart.nativeActorSnapshot(), null);
+        assertEquals(79, states.minecartFuse(cart.javaUuid()));
+
+        cart.entityData().put(ActorDataIds.FUSE_TIME, new EntityData(55, EntityDataTypesBedrock.INT, 3));
+        cart.prime();
+        states.apply(cart.nativeActorSnapshot(), null);
+        states.tick();
+        assertEquals(2, states.minecartFuse(cart.javaUuid()));
+        states.apply(new NativeActorMessage.Remove(cart.javaUuid(), primed.lifetime(), false), null);
+        assertEquals(-1, states.minecartFuse(cart.javaUuid()));
+    }
 
     @Test
     void minecartsStandOnTheFloorBelowTheirBedrockPosition() {

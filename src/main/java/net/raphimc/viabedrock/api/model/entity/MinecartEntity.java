@@ -19,6 +19,10 @@ package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 
 import java.util.UUID;
 
@@ -28,6 +32,32 @@ public final class MinecartEntity extends Entity {
     public MinecartEntity(final UserConnection user, final long uniqueId, final long runtimeId, final String type,
                           final int javaId, final UUID javaUuid, final EntityTypes26_4 javaType) {
         super(user, uniqueId, runtimeId, type, javaId, javaUuid, javaType);
+    }
+
+    public void prime() {
+        if (!"minecraft:tnt_minecart".equals(this.type()) || this.entityFlags().contains(ActorFlags.IGNITED)) {
+            return;
+        }
+        final EntityData fuse = this.entityData().get(ActorDataIds.FUSE_TIME);
+        if (fuse != null && fuse.<Integer>value() >= 0) {
+            return;
+        }
+        // Vanilla minecraft:on_prime activates minecraft:primed_tnt for four seconds.
+        this.entityData().put(ActorDataIds.FUSE_TIME, new EntityData(ActorDataIds.FUSE_TIME.getValue(), EntityDataTypesBedrock.INT, 80));
+        this.sendNativeActorSnapshot();
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!"minecraft:tnt_minecart".equals(this.type())) {
+            return;
+        }
+        final EntityData fuse = this.entityData().get(ActorDataIds.FUSE_TIME);
+        // Keep late joins and other metadata updates current without sending a snapshot every tick.
+        if (fuse != null && fuse.<Integer>value() > 0) {
+            fuse.setValue(fuse.<Integer>value() - 1);
+        }
     }
 
     @Override

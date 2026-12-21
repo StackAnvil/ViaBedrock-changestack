@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 
 import java.util.HashMap;
@@ -34,6 +35,7 @@ public final class NativeActorStates {
     private final Map<UUID, NativeShieldBlockingState> blocking = new HashMap<>();
     private final Map<UUID, NativeActorBoundsMessage> bounds = new HashMap<>();
     private final Map<UUID, NativeMovementSources> movement = new HashMap<>();
+    private final Map<UUID, Long> minecartFuseEnds = new HashMap<>();
     private long tick;
     private final Map<UUID, NativeAnimationControllers> animations = new HashMap<>();
 
@@ -63,6 +65,12 @@ public final class NativeActorStates {
             } else {
                 this.blocking.remove(uuid);
             }
+            final int fuse = minecartFuse(snapshot);
+            if (fuse < 0) {
+                this.minecartFuseEnds.remove(uuid);
+            } else if (previous == null || !snapshot.lifetime().equals(previous.lifetime()) || fuse != minecartFuse(previous)) {
+                this.minecartFuseEnds.put(uuid, this.tick + fuse);
+            }
             final UUID previousUuid = this.runtimeIds.put(snapshot.runtimeId(), uuid);
             if (previousUuid != null && !previousUuid.equals(uuid)) {
                 this.retire(previousUuid);
@@ -82,6 +90,7 @@ public final class NativeActorStates {
     }
 
     private void retire(final UUID uuid) {
+        this.minecartFuseEnds.remove(uuid);
         final var actor = this.actors.remove(uuid);
         if (actor != null) {
             this.runtimeIds.remove(actor.runtimeId(), uuid);
@@ -156,6 +165,18 @@ public final class NativeActorStates {
         return this.actors.get(this.runtimeIds.get(runtimeId));
     }
 
+    private static int minecartFuse(final NativeActorMessage.Snapshot snapshot) {
+        if (!"minecraft:tnt_minecart".equals(snapshot.identifier()) || snapshot.integerMetadata() == null) {
+            return -1;
+        }
+        return snapshot.integerMetadata().getOrDefault(ActorDataIds.FUSE_TIME, -1);
+    }
+
+    public int minecartFuse(final UUID uuid) {
+        final Long end = this.minecartFuseEnds.get(uuid);
+        return end == null ? -1 : (int) Math.max(0L, end - this.tick);
+    }
+
     public void tick() {
         this.tick++;
         for (var entry : this.blocking.entrySet()) {
@@ -171,6 +192,7 @@ public final class NativeActorStates {
     }
 
     public void clear() {
+        this.minecartFuseEnds.clear();
         this.actors.clear();
         this.runtimeIds.clear();
         this.uniqueIds.clear();

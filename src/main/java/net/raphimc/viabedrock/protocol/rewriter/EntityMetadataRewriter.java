@@ -526,23 +526,25 @@ public final class EntityMetadataRewriter {
                             VersionedTypes.V26_4.entityDataTypes().booleanType, boatPaddleTurning(entity, id)));
                 }
             }
-            case DISPLAY_TILE_RUNTIME_ID, CUSTOM_DISPLAY -> {
+            case DISPLAY_TILE_RUNTIME_ID, CUSTOM_DISPLAY, DISPLAY_OFFSET -> {
                 if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_MINECART)) {
-                    final int blockState = minecartDisplayBlockState(entity, user.get(BlockStateRewriter.class)::javaId);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_DISPLAY_BLOCK),
-                            VersionedTypes.V26_4.entityDataTypes().optionalBlockStateType, blockState));
+                    if (id != ActorDataIds.DISPLAY_OFFSET) {
+                        final int index = entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_DISPLAY_BLOCK);
+                        final int blockState = minecartDisplayBlockState(entity, user.get(BlockStateRewriter.class)::javaId);
+                        javaEntityData.removeIf(data -> data.id() == index);
+                        javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().optionalBlockStateType, blockState));
+                    }
+                    if (id != ActorDataIds.DISPLAY_TILE_RUNTIME_ID) {
+                        final int index = entity.getJavaEntityDataIndex(EntityDataFields.DISPLAY_OFFSET);
+                        javaEntityData.removeIf(data -> data.id() == index);
+                        javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().varIntType, minecartDisplayOffset(entity)));
+                    }
                 } else if (id == ActorDataIds.DISPLAY_TILE_RUNTIME_ID && entity.javaType().is(EntityTypes26_4.FIREWORK_ROCKET)) {
                     final Item rocket = fireworkDisplayItem(entityData, user.get(ItemRewriter.class)::javaItemStack);
                     if (rocket != null) {
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FIREWORKS_ITEM),
                                 VersionedTypes.V26_4.entityDataTypes().itemType, rocket));
                     }
-                }
-            }
-            case DISPLAY_OFFSET -> {
-                if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_MINECART)) {
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.DISPLAY_OFFSET),
-                            VersionedTypes.V26_4.entityDataTypes().varIntType, readNumber(entityData).intValue()));
                 }
             }
             case OWNER -> {
@@ -1428,13 +1430,25 @@ public final class EntityMetadataRewriter {
         return data != null && readNumber(data).floatValue() > 0f;
     }
 
+    private static boolean customMinecartDisplay(final Entity entity) {
+        final EntityData custom = entity.entityData().get(ActorDataIds.CUSTOM_DISPLAY);
+        return custom != null && custom.dataType() == EntityDataTypesBedrock.BYTE && custom.<Byte>value() == 1;
+    }
+
+    static int minecartDisplayOffset(final Entity entity) {
+        if (!customMinecartDisplay(entity)) {
+            return entity.javaType() == EntityTypes26_4.HOPPER_MINECART ? 1 : 6;
+        }
+        final EntityData offset = entity.entityData().get(ActorDataIds.DISPLAY_OFFSET);
+        return offset != null && offset.dataType() == EntityDataTypesBedrock.INT ? offset.<Integer>value() : 6;
+    }
+
     static int minecartDisplayBlockState(final Entity entity, final IntUnaryOperator bedrockToJavaBlockState) {
-        final EntityData customDisplay = entity.entityData().get(ActorDataIds.CUSTOM_DISPLAY);
-        final EntityData displayTile = entity.entityData().get(ActorDataIds.DISPLAY_TILE_RUNTIME_ID);
-        if (customDisplay == null || displayTile == null || readNumber(customDisplay).intValue() == 0) {
+        final EntityData tile = entity.entityData().get(ActorDataIds.DISPLAY_TILE_RUNTIME_ID);
+        if (!customMinecartDisplay(entity) || tile == null || tile.dataType() != EntityDataTypesBedrock.INT) {
             return 0;
         }
-        return Math.max(0, bedrockToJavaBlockState.applyAsInt(readNumber(displayTile).intValue()));
+        return Math.max(0, bedrockToJavaBlockState.applyAsInt(tile.<Integer>value()));
     }
 
     private static void updateScale(final Entity entity, final float scale, final List<EntityData> javaEntityData) {
