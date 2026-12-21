@@ -26,9 +26,12 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -41,11 +44,12 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class HotbarSelectionPacketTest {
 
     @Test
-    void serverSelectionReconcilesHeldStackWithoutSendingClientEquipment() throws Exception {
+    void serverSelectionRefreshesHoveredActorOnlyOnItemChangeAndLeavesEquipmentToJava() throws Exception {
         final Fixture fixture = new Fixture();
         final BedrockItem[] items = fixture.inventory.getItems();
         for (int slot = 0; slot < 9; slot++) {
@@ -55,11 +59,24 @@ class HotbarSelectionPacketTest {
         }
         fixture.inventory.setItems(items);
 
-        for (int slot : new int[]{8, 3, 0, 3, 3, 7}) {
-            fixture.serverSelection(slot, true, true);
-            assertEquals(slot, fixture.inventory.getSelectedHotbarSlot());
-            assertSame(items[slot], fixture.inventory.getSelectedHotbarItem());
-            assertArrayEquals(items, fixture.inventory.getItems());
+        final EntityTracker entities = mock(EntityTracker.class);
+        final ClientPlayerEntity player = mock(ClientPlayerEntity.class);
+        when(entities.getClientPlayer()).thenReturn(player);
+        when(player.hoveredActorRuntimeId()).thenReturn(174L);
+        fixture.stores.put(EntityTracker.class, entities);
+        final PacketWrapper update = mock(PacketWrapper.class);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.INTERACT, fixture.user)).thenReturn(update);
+            for (int slot : new int[]{8, 3, 0, 3, 3, 7}) {
+                fixture.serverSelection(slot, true, true);
+                assertEquals(slot, fixture.inventory.getSelectedHotbarSlot());
+                assertSame(items[slot], fixture.inventory.getSelectedHotbarItem());
+                assertArrayEquals(items, fixture.inventory.getItems());
+            }
+            fixture.serverSelection(1, false, false);
+            verify(update, times(5)).write(BedrockTypes.UNSIGNED_VAR_LONG, 174L);
+            verify(update, times(5)).sendToServer(BedrockProtocol.class);
+            packets.verify(() -> PacketWrapper.create(ServerboundBedrockPackets.MOB_EQUIPMENT, fixture.user), never());
         }
     }
 

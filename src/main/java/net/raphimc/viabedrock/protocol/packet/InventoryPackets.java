@@ -496,7 +496,7 @@ public final class InventoryPackets {
                             wrapper.read(Types.BOOLEAN); // should select slot
                     if (containerId == inventoryContainer.containerId()
                             && shouldSelectSlot
-                            && inventoryContainer.setSelectedHotbarSlot(slot)) {
+                            && inventoryContainer.applyServerHotbarSelection(slot)) {
                         wrapper.write(Types.VAR_INT, slot); // slot
                     } else {
                         wrapper.cancel();

@@ -290,6 +290,16 @@ public class InventoryContainer extends Container {
         return true;
     }
 
+    public boolean applyServerHotbarSelection(final int slot) {
+        final BedrockItem oldItem = this.getSelectedHotbarItem();
+        if (!this.setSelectedHotbarSlot(slot)) {
+            return false;
+        }
+        // Java reports equipment on its next tick, when both slots already refer to the new item.
+        this.updateInteractionTarget(oldItem, this.getSelectedHotbarItem());
+        return true;
+    }
+
     public void setSelectedHotbarSlot(final int slot, final PacketWrapper mobEquipment) {
         final BedrockItem oldItem = this.getItem(this.selectedHotbarSlot);
         if (!this.setSelectedHotbarSlot(slot)) {
@@ -316,16 +326,19 @@ public class InventoryContainer extends Container {
         }
     }
 
-    private void onSelectedHotbarSlotChanged(
-            final BedrockItem oldItem,
-            final BedrockItem newItem,
-            final PacketWrapper mobEquipment) {
+    private void updateInteractionTarget(final BedrockItem oldItem, final BedrockItem newItem) {
         if (oldItem.isDifferent(newItem)) {
             final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user);
             ClientPlayerPackets.writeInteractUpdate(interact, this.user.get(EntityTracker.class).getClientPlayer());
             interact.sendToServer(BedrockProtocol.class);
         }
+    }
 
+    private void onSelectedHotbarSlotChanged(
+            final BedrockItem oldItem,
+            final BedrockItem newItem,
+            final PacketWrapper mobEquipment) {
+        this.updateInteractionTarget(oldItem, newItem);
         mobEquipment.write(
                 BedrockTypes.UNSIGNED_VAR_LONG,
                 this.user
