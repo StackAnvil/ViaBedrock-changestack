@@ -390,6 +390,29 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
+    void dimensionChangesKeepVirtualWindowsBusyUntilTheServerConfirms() throws Exception {
+        try (var f = new Fixture()) {
+            f.virtualOpen(11, 9);
+            f.virtualClose(11, 0, 2);
+            f.inventory.closeForDimensionChange();
+            f.virtualOpen(12, 9);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 11, VirtualContainerCloseCause.ServerRequested));
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 12, VirtualContainerCloseCause.UserBusy));
+            f.virtualClose(11, 2, 0);
+
+            f.virtualOpen(13, 9);
+            f.inventory.closeForDimensionChange();
+            f.inventory.closeForDimensionChange();
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 13, VirtualContainerCloseCause.UserClosed));
+            f.virtualOpen(14, 9);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 14, VirtualContainerCloseCause.UserBusy));
+            f.virtualClose(13, 2, 0);
+            f.virtualOpen(15, 9);
+            assertNotNull(f.inventory.getCurrentContainer());
+        }
+    }
+
+    @Test
     void virtualCloseRequiresMatchingConfirmationBeforeReusingTheWindow() throws Exception {
         try (var f = new Fixture()) {
             f.virtualOpen(11, 9);
