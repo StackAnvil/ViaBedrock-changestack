@@ -22,6 +22,8 @@ import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -61,20 +63,13 @@ public class ScoreboardTracker implements StorableObject {
         this.objectives.remove(name);
     }
 
+    public Collection<ScoreboardObjective> objectives() {
+        return Collections.unmodifiableCollection(this.objectives.values());
+    }
+
     public Pair<ScoreboardObjective, ScoreboardEntry> getEntry(final long scoreboardId) {
         for (ScoreboardObjective objective : this.objectives.values()) {
             final ScoreboardEntry entry = objective.getEntry(scoreboardId);
-            if (entry != null) {
-                return new Pair<>(objective, entry);
-            }
-        }
-
-        return null;
-    }
-
-    public Pair<ScoreboardObjective, ScoreboardEntry> getEntryForPlayer(final long entityUniqueId) {
-        for (ScoreboardObjective objective : this.objectives.values()) {
-            final ScoreboardEntry entry = objective.getEntryForPlayer(entityUniqueId);
             if (entry != null) {
                 return new Pair<>(objective, entry);
             }

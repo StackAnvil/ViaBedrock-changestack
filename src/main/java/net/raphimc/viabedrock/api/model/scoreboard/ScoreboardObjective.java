@@ -28,7 +28,9 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.IdentityDefinition_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ObjectiveSortOrder;
 
+import java.util.ArrayList;
 import java.util.Map;
+import java.util.Set;
 import java.util.List;
 import java.util.Comparator;
 import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
@@ -81,34 +83,45 @@ public class ScoreboardObjective {
         return this.entries.get(scoreboardId);
     }
 
-    public ScoreboardEntry getEntryWithSameTarget(final ScoreboardEntry entry) {
-        for (ScoreboardEntry value : this.entries.values()) {
-            if (value.isSameTarget(entry)) {
-                return value;
+    public void removePreviousTarget(final UserConnection user, final long scoreId, final ScoreboardEntry entry) {
+        // Java identifies a row by owner. A replacement ID for that owner must also
+        // take over subsequent named removals without leaving a second row.
+        final var iterator = this.entries.long2ObjectEntrySet().iterator();
+        while (iterator.hasNext()) {
+            final var current = iterator.next();
+            if (current.getLongKey() != scoreId && current.getValue().isSameTarget(entry)) {
+                this.removeEntry0(user, current.getValue().javaName());
+                iterator.remove();
+                return;
             }
         }
-
-        return null;
     }
 
-    public ScoreboardEntry getEntryForPlayer(final long entityUniqueId) {
-        for (ScoreboardEntry value : this.entries.values()) {
-            if (value.entityUniqueId() != null && value.type() == IdentityDefinition_Type.Player && entityUniqueId == value.entityUniqueId()) {
-                return value;
+    public boolean refreshPlayers(final UserConnection user, final Set<Long> actorIds) {
+        return this.refreshEntries(user, this.entries.values().stream()
+                .filter(entry -> entry.type() == IdentityDefinition_Type.Player && actorIds.contains(entry.entityUniqueId()))
+                .toList());
+    }
+
+    public boolean refreshEntries(final UserConnection user, final List<ScoreboardEntry> entries) {
+        final List<ScoreboardEntry> changed = new ArrayList<>();
+        for (final ScoreboardEntry entry : entries) {
+            final String previous = entry.javaName();
+            entry.updateJavaName(user);
+            if (!previous.equals(entry.javaName())) {
+                this.removeEntry0(user, previous);
+                changed.add(entry);
             }
         }
-
-        return null;
+        // Clear all former owners first so swapped names cannot remove a new score.
+        for (final ScoreboardEntry entry : changed) {
+            this.updateEntry0(user, entry);
+        }
+        return !changed.isEmpty();
     }
 
     public void addEntry(final UserConnection user, final long scoreboardId, final ScoreboardEntry entry) {
         this.entries.put(scoreboardId, entry);
-        entry.updateJavaName(user);
-        this.updateEntry0(user, entry);
-    }
-
-    public void updateEntry(final UserConnection user, final ScoreboardEntry entry) {
-        this.removeEntry0(user, entry);
         entry.updateJavaName(user);
         this.updateEntry0(user, entry);
     }
@@ -118,7 +131,7 @@ public class ScoreboardObjective {
     }
 
     public void removeEntry(final UserConnection user, final long scoreboardId) {
-        this.removeEntry0(user, this.entries.remove(scoreboardId));
+        this.removeEntry0(user, this.entries.remove(scoreboardId).javaName());
     }
 
     private void updateEntry0(final UserConnection user, final ScoreboardEntry entry) {
@@ -141,9 +154,9 @@ public class ScoreboardObjective {
         }
     }
 
-    private void removeEntry0(final UserConnection user, final ScoreboardEntry entry) {
+    private void removeEntry0(final UserConnection user, final String name) {
         final PacketWrapper resetScore = PacketWrapper.create(ClientboundPackets26_4.RESET_SCORE, user);
-        resetScore.write(Types.STRING, entry.javaName()); // player name
+        resetScore.write(Types.STRING, name); // player name
         resetScore.write(Types.OPTIONAL_STRING, this.name); // objective name
         resetScore.send(BedrockProtocol.class);
     }

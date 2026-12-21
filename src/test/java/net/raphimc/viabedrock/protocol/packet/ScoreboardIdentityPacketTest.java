@@ -1,0 +1,111 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package net.raphimc.viabedrock.protocol.packet;
+
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
+import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.IdentityDefinition_Type;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ObjectiveSortOrder;
+import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
+import net.raphimc.viabedrock.protocol.storage.ScoreboardTracker;
+import org.junit.jupiter.api.Test;
+
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class ScoreboardIdentityPacketTest {
+
+    @Test
+    void sharedIdKeepsIndependentScoresAndRestoresOriginalOwnersAfterRemapping() {
+        final var user = mock(UserConnection.class);
+        final var tracker = new ScoreboardTracker();
+        final var players = new PlayerListStorage();
+        when(user.get(ScoreboardTracker.class)).thenReturn(tracker);
+        when(user.get(PlayerListStorage.class)).thenReturn(players);
+        final UUID alex = UUID.randomUUID();
+        players.addPlayer(alex, 11, "Alex");
+        players.addPlayer(UUID.randomUUID(), 12, "Lee");
+        final var first = new ScoreboardObjective("first", ObjectiveSortOrder.Descending);
+        final var second = new ScoreboardObjective("second", ObjectiveSortOrder.Descending);
+        tracker.addObjective("first", first);
+        tracker.addObjective("second", second);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            final var packet = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_SCORE, user)).thenReturn(packet);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.RESET_SCORE, user)).thenReturn(packet);
+            HudPackets.changeScore(tracker, user, 7, "first", fake(10, "old"));
+            HudPackets.changeScore(tracker, user, 7, "second", fake(15, "other"));
+            HudPackets.changeScore(tracker, user, 8, "first", fake(3, "third"));
+            identities(user, 0, 2, 14, 1, 22, 16, 1, 24);
+            assertEquals("Alex", first.getEntry(7).javaName());
+            assertEquals("Alex", second.getEntry(7).javaName());
+            assertEquals("Lee", first.getEntry(8).javaName());
+            HudPackets.changeScore(tracker, user, 7, "second", fake(21, "replacement"));
+            assertEquals(10, first.getEntry(7).score());
+            assertEquals(21, second.getEntry(7).score());
+            assertEquals("Alex", second.getEntry(7).javaName());
+
+            assertThrows(IllegalArgumentException.class, () -> identities(user, 1, 2, 14, 0, 16, 1, 22));
+            assertThrows(IllegalArgumentException.class, () -> identities(user, 0, 1, 14, 1, 1));
+            assertThrows(IllegalArgumentException.class, () -> identities(user, 0, 1, 14, 0));
+            assertEquals("Alex", first.getEntry(7).javaName());
+            players.addPlayer(alex, 11, "Renamed");
+            for (final var objective : tracker.objectives()) {
+                assertTrue(objective.refreshPlayers(user, Set.of(11L)));
+                assertEquals("Renamed", objective.getEntry(7).javaName());
+                assertFalse(objective.refreshPlayers(user, Set.of(11L)));
+            }
+            identities(user, 1, 2, 14, 0, 16, 0);
+            assertEquals("old", first.getEntry(7).javaName());
+            assertEquals("replacement", second.getEntry(7).javaName());
+            assertEquals("third", first.getEntry(8).javaName());
+            HudPackets.changeScore(tracker, user, 9, "first", fake(5, "old"));
+            HudPackets.removeScoreEntries(tracker, user, 7, null);
+            assertNull(second.getEntry(7));
+            assertNull(first.getEntry(7));
+            assertEquals(5, first.getEntry(9).score());
+        }
+    }
+
+    private static ScoreboardEntry fake(final int score, final String name) {
+        return new ScoreboardEntry(score, IdentityDefinition_Type.FakePlayer, null, name);
+    }
+
+    private static void identities(final UserConnection user, final int... bytes) {
+        final var input = Unpooled.buffer();
+        try {
+            for (final int value : bytes) {
+                input.writeByte(value);
+            }
+            HudPackets.updateScoreboardIdentities(new PacketWrapperImpl(ClientboundBedrockPackets.SET_SCOREBOARD_IDENTITY, input, user));
+            assertFalse(input.isReadable());
+        } finally {
+            input.release();
+        }
+    }
+
+}

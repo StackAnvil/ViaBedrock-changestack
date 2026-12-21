@@ -382,13 +382,6 @@ public final class HudPackets {
         }
     }
 
-    private static void refreshPlayerScore(final UserConnection user, final ScoreboardTracker scoreboardTracker, final long actorId) {
-        final Pair<ScoreboardObjective, ScoreboardEntry> entry = scoreboardTracker.getEntryForPlayer(actorId);
-        if (entry != null) {
-            entry.key().updateEntry(user, entry.value());
-        }
-    }
-
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.ON_SCREEN_TEXTURE_ANIMATION, ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper -> {
             final long effectId = wrapper.read(BedrockTypes.UNSIGNED_INT_LE);
@@ -463,6 +456,7 @@ public final class HudPackets {
             final Map<UUID, GameProfile> profiles = new LinkedHashMap<>();
             final Set<UUID> removals = new LinkedHashSet<>();
             final Set<String> removedNames = new LinkedHashSet<>();
+            final Set<Long> changedActors = new LinkedHashSet<>();
             for (final PlayerListChange change : changes) {
                 final UUID uuid = change.uuid();
                 final boolean alreadyAdded = profiles.containsKey(uuid);
@@ -476,7 +470,7 @@ public final class HudPackets {
                     previous = playerListStorage.addPlayer(uuid, change.actorId(), change.profile().name());
                     profiles.put(uuid, change.profile());
                     Via.getManager().getProviders().get(SkinProvider.class).setSkin(wrapper.user(), uuid, change.skin());
-                    refreshPlayerScore(wrapper.user(), scoreboardTracker, change.actorId());
+                    changedActors.add(change.actorId());
                 }
                 if (previous != null) {
                     removals.add(uuid);
@@ -484,8 +478,14 @@ public final class HudPackets {
                         removedNames.add(previous.value());
                     }
                     if (change.profile() == null || previous.key() != change.actorId()) {
-                        refreshPlayerScore(wrapper.user(), scoreboardTracker, previous.key());
+                        changedActors.add(previous.key());
                     }
+                }
+            }
+
+            for (final ScoreboardObjective objective : scoreboardTracker.objectives()) {
+                if (objective.refreshPlayers(wrapper.user(), changedActors) && objective == scoreboardTracker.sidebar()) {
+                    sidebarChanged(wrapper.user());
                 }
             }
 
@@ -700,72 +700,13 @@ public final class HudPackets {
                     continue;
                 }
 
-                final ScoreboardObjective objective = scoreboardTracker.getObjective(objectiveName);
-                final Pair<ScoreboardObjective, ScoreboardEntry> existingEntry = scoreboardTracker.getEntry(scoreboardId);
-                if (existingEntry != null) {
-                    existingEntry.key().removeEntry(wrapper.user(), scoreboardId);
-                    if (entry != null && objective != null) {
-                        existingEntry.value().setScore(entry.score());
-                        objective.addEntry(wrapper.user(), scoreboardId, existingEntry.value());
-                    }
-                } else if (entry != null && objective != null) {
-                    final ScoreboardEntry sameTargetEntry = objective.getEntryWithSameTarget(entry);
-                    if (sameTargetEntry != null) {
-                        sameTargetEntry.setScore(entry.score());
-                        objective.updateEntryInPlace(wrapper.user(), sameTargetEntry);
-                    } else if (entry.isValid()) {
-                        objective.addEntry(wrapper.user(), scoreboardId, entry);
-                    }
-                }
+                changeScore(scoreboardTracker, wrapper.user(), scoreboardId, objectiveName, entry);
             }
             sidebarChanged(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_SCOREBOARD_IDENTITY, null, wrapper -> {
             wrapper.cancel();
-            final ScoreboardTracker scoreboardTracker = wrapper.user().get(ScoreboardTracker.class);
-
-            final byte rawAction = wrapper.read(Types.BYTE); // action
-            final ScoreboardIdentityPacketType action = ScoreboardIdentityPacketType.getByValue(rawAction);
-            if (action == null) {
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown ScoreboardIdentityPacketType: " + rawAction);
-                return;
-            }
-            final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // count
-            for (int i = 0; i < count; i++) {
-                final long scoreboardId = wrapper.read(BedrockTypes.VAR_LONG); // scoreboard id
-                if (wrapper.read(Types.BOOLEAN)) {
-                    wrapper.read(BedrockTypes.VAR_LONG); // playerId
-                    // TODO: Only update if it points to the client player? wtf is this for mojang
-                }
-
-                final Pair<ScoreboardObjective, ScoreboardEntry> entry = scoreboardTracker.getEntry(scoreboardId);
-                switch (action) {
-                    case Update -> {
-                        final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
-                        if (entry == null) {
-                            continue;
-                        }
-                        final ScoreboardEntry scoreboardEntry = entry.value();
-
-                        if (scoreboardEntry.entityUniqueId() == null) {
-                            scoreboardEntry.updateTarget(IdentityDefinition_Type.Player, entityUniqueId, scoreboardEntry.fakePlayerName());
-                            entry.key().updateEntry(wrapper.user(), scoreboardEntry);
-                        }
-                    }
-                    case Remove -> {
-                        if (entry == null) {
-                            continue;
-                        }
-                        final ScoreboardEntry scoreboardEntry = entry.value();
-
-                        if (scoreboardEntry.fakePlayerName() != null) {
-                            scoreboardEntry.updateTarget(IdentityDefinition_Type.FakePlayer, null, scoreboardEntry.fakePlayerName());
-                            entry.key().updateEntry(wrapper.user(), scoreboardEntry);
-                        }
-                    }
-                    default -> throw new IllegalStateException("Unhandled ScoreboardIdentityPacketType: " + action);
-                }
-            }
+            updateScoreboardIdentities(wrapper);
             sidebarChanged(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_OBJECTIVE, ClientboundPackets26_4.SET_OBJECTIVE, new PacketHandlers() {
@@ -868,6 +809,71 @@ public final class HudPackets {
         });
     }
 
+    static void changeScore(final ScoreboardTracker tracker, final UserConnection user, final long scoreId, final String name, final ScoreboardEntry entry) {
+        final ScoreboardObjective objective = tracker.getObjective(name);
+        if (objective == null || !entry.isValid()) {
+            return;
+        }
+
+        final ScoreboardEntry previous = objective.getEntry(scoreId);
+        if (previous != null && previous.isSameTarget(entry)) {
+            previous.setScore(entry.score());
+            objective.updateEntryInPlace(user, previous);
+            return;
+        }
+
+        // A score belongs to one objective, but the player mapping belongs to the ID.
+        final Pair<ScoreboardObjective, ScoreboardEntry> shared = tracker.getEntry(scoreId);
+        if (shared != null) {
+            entry.setMappedPlayerId(shared.value().mappedPlayerId());
+        }
+        if (previous != null) {
+            objective.removeEntry(user, scoreId);
+        }
+        objective.removePreviousTarget(user, scoreId, entry);
+        objective.addEntry(user, scoreId, entry);
+    }
+
+    static void updateScoreboardIdentities(final PacketWrapper wrapper) {
+        final byte rawAction = wrapper.read(Types.BYTE);
+        final ScoreboardIdentityPacketType action = ScoreboardIdentityPacketType.getByValue(rawAction);
+        if (action == null) {
+            throw new IllegalArgumentException("Unknown ScoreboardIdentityPacketType: " + rawAction);
+        }
+
+        // Validate the entire packet before replacing any Java score owners.
+        final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+        if (count < 0) {
+            throw new IllegalArgumentException("Invalid scoreboard identity count");
+        }
+        final var changes = new LinkedHashMap<Long, Long>();
+        for (int i = 0; i < count; i++) {
+            final long scoreId = wrapper.read(BedrockTypes.VAR_LONG);
+            final boolean present = wrapper.read(Types.BOOLEAN);
+            if (scoreId == -1 || present != (action == ScoreboardIdentityPacketType.Update)) {
+                throw new IllegalArgumentException("Invalid scoreboard identity for " + action);
+            }
+            final Long playerId = present ? wrapper.read(BedrockTypes.VAR_LONG) : null;
+            if (present && playerId == -1) {
+                throw new IllegalArgumentException("Invalid scoreboard player ID");
+            }
+            changes.put(scoreId, playerId);
+        }
+
+        final ScoreboardTracker tracker = wrapper.user().get(ScoreboardTracker.class);
+        for (final ScoreboardObjective objective : tracker.objectives()) {
+            final List<ScoreboardEntry> changed = new ArrayList<>();
+            changes.forEach((id, player) -> {
+                final ScoreboardEntry entry = objective.getEntry(id);
+                if (entry != null) {
+                    entry.setMappedPlayerId(player);
+                    changed.add(entry);
+                }
+            });
+            objective.refreshEntries(wrapper.user(), changed);
+        }
+    }
+
     static void removeScoreEntries(final ScoreboardTracker tracker, final UserConnection user, final long scoreboardId, final String objectiveName) {
         if (objectiveName != null) {
             final ScoreboardObjective objective = tracker.getObjective(objectiveName);
@@ -877,9 +883,10 @@ public final class HudPackets {
             return;
         }
 
-        Pair<ScoreboardObjective, ScoreboardEntry> entry;
-        while ((entry = tracker.getEntry(scoreboardId)) != null) {
-            entry.key().removeEntry(user, scoreboardId);
+        for (final ScoreboardObjective objective : tracker.objectives()) {
+            if (objective.getEntry(scoreboardId) != null) {
+                objective.removeEntry(user, scoreboardId);
+            }
         }
     }
 

@@ -29,26 +29,23 @@ import java.util.UUID;
 
 public class ScoreboardEntry {
 
-    private IdentityDefinition_Type type;
-    private Long entityUniqueId;
-    private String fakePlayerName;
+    private final IdentityDefinition_Type type;
+    private final Long entityUniqueId;
+    private final String fakePlayerName;
 
+    private Long mappedPlayerId;
     private int score;
     private String javaName;
 
     public ScoreboardEntry(final int score, final IdentityDefinition_Type type, final Long entityUniqueId, final String fakePlayerName) {
-        this.updateTarget(type, entityUniqueId, fakePlayerName);
         this.score = score;
+        this.type = type;
+        this.entityUniqueId = entityUniqueId;
+        this.fakePlayerName = fakePlayerName;
     }
 
     public boolean isSameTarget(final ScoreboardEntry entry) {
         return this.type == entry.type && Objects.equals(this.entityUniqueId, entry.entityUniqueId) && Objects.equals(this.fakePlayerName, entry.fakePlayerName);
-    }
-
-    public void updateTarget(final IdentityDefinition_Type type, final Long entityUniqueId, final String fakePlayerName) {
-        this.type = type;
-        this.entityUniqueId = entityUniqueId;
-        this.fakePlayerName = fakePlayerName;
     }
 
     public boolean isValid() {
@@ -56,11 +53,19 @@ public class ScoreboardEntry {
     }
 
     public IdentityDefinition_Type type() {
-        return this.type;
+        return this.mappedPlayerId != null ? IdentityDefinition_Type.Player : this.type;
     }
 
     public Long entityUniqueId() {
-        return this.entityUniqueId;
+        return this.mappedPlayerId != null ? this.mappedPlayerId : this.entityUniqueId;
+    }
+
+    public Long mappedPlayerId() {
+        return this.mappedPlayerId;
+    }
+
+    public void setMappedPlayerId(final Long playerId) {
+        this.mappedPlayerId = playerId;
     }
 
     public String fakePlayerName() {
@@ -80,14 +85,14 @@ public class ScoreboardEntry {
     }
 
     public void updateJavaName(final UserConnection user) {
-        switch (this.type) {
+        switch (this.type()) {
             case Player -> {
                 final PlayerListStorage playerList = user.get(PlayerListStorage.class);
-                final Pair<UUID, String> player = playerList.getPlayer(this.entityUniqueId);
+                final Pair<UUID, String> player = playerList.getPlayer(this.entityUniqueId());
                 if (player != null) {
                     this.javaName = player.value();
                 } else {
-                    this.javaName = StringUtil.encodeLong(this.entityUniqueId) + user.get(ResourcePackStorage.class).getTexts().get("commands.scoreboard.players.offlinePlayerName");
+                    this.javaName = StringUtil.encodeLong(this.entityUniqueId()) + user.get(ResourcePackStorage.class).getTexts().get("commands.scoreboard.players.offlinePlayerName");
                 }
             }
             case Entity -> this.javaName = String.valueOf(this.entityUniqueId);
