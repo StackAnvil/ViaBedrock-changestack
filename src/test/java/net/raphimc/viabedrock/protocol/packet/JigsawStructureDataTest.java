@@ -19,7 +19,6 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
-import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
@@ -78,21 +77,38 @@ final class JigsawStructureDataTest {
     }
 
     @Test
+    void populatedServerCollectionsPrepareWorldJoin() {
+        final CompoundTag rules = new CompoundTag();
+        for (final String name : new String[]{"processors", "template_pools", "jigsaws", "structure_sets"}) {
+            final CompoundTag entry = new CompoundTag();
+            entry.put("description", new CompoundTag());
+            final ListTag<CompoundTag> entries = new ListTag<>();
+            entries.add(entry);
+            rules.put(name, entries);
+        }
+        this.send(rules);
+        assertEquals(rules, this.user.remove(JoinPackets.PendingStructures.class).rules());
+    }
+
+    @Test
     void aMalformedReplacementInvalidatesThePreviousRulesUntilAnotherValidPacket() {
         final CompoundTag rules = new CompoundTag();
         rules.put("processors", new ListTag<>());
         rules.put("jigsaws", new ListTag<>());
         rules.put("structure_sets", new ListTag<>());
-        final ListTag<StringTag> pool = new ListTag<>();
-        pool.add(new StringTag("example:pool"));
-        final ListTag<ListTag<StringTag>> pools = new ListTag<>();
+        final CompoundTag pool = new CompoundTag();
+        pool.put("description", new CompoundTag());
+        pool.put("elements", new ListTag<>());
+        final ListTag<CompoundTag> pools = new ListTag<>();
         pools.add(pool);
         rules.put("template_pools", pools);
         this.send(rules);
         assertEquals(pools, this.user.get(JoinPackets.PendingStructures.class).rules().get("template_pools"));
 
         this.user.getProtocolInfo().setServerState(State.PLAY);
-        rules.put("template_pools", pool);
+        final ListTag<ListTag<CompoundTag>> nested = new ListTag<>();
+        nested.add(pools);
+        rules.put("template_pools", nested);
         this.send(rules);
         assertNull(this.user.get(JoinPackets.PendingStructures.class));
         rules.remove("template_pools");

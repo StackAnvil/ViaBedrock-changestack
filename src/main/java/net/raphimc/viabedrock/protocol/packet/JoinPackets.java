@@ -773,7 +773,7 @@ public final class JoinPackets {
             return;
         }
         for (final String name : List.of("processors", "template_pools", "jigsaws", "structure_sets")) {
-            if (!(rules.get(name) instanceof ListTag<?> entries) || !entries.isEmpty() && entries.getElementType() != ListTag.class) {
+            if (!(rules.get(name) instanceof ListTag<?> entries) || !entries.isEmpty() && entries.getElementType() != CompoundTag.class) {
                 return;
             }
         }
