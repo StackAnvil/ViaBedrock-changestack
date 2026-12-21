@@ -97,7 +97,7 @@ final class ContainerPackets {
             PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.InvalidContents);
             return;
         }
-        if (inventory.isAnyScreenOpen()) {
+        if (inventory.isVirtualContainerBusy()) {
             wrapper.cancel();
             PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.UserBusy);
             return;

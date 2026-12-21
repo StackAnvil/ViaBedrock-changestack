@@ -395,6 +395,7 @@ class ContainerLifecyclePacketTest {
             f.virtualOpen(11, 9);
             f.virtualClose(11, 0, 2);
             f.inventory.closeForDimensionChange();
+            f.protocol.playerLoaded(f.user);
             f.virtualOpen(12, 9);
             f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 11, VirtualContainerCloseCause.ServerRequested));
             f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 12, VirtualContainerCloseCause.UserBusy));
@@ -408,6 +409,11 @@ class ContainerLifecyclePacketTest {
             f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 14, VirtualContainerCloseCause.UserBusy));
             f.virtualClose(13, 2, 0);
             f.virtualOpen(15, 9);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 15, VirtualContainerCloseCause.UserBusy));
+            f.protocol.playerLoaded(f.user);
+            f.virtualOpen(15, 9);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 15, VirtualContainerCloseCause.UiCancelled));
+            f.virtualOpen(16, 9);
             assertNotNull(f.inventory.getCurrentContainer());
         }
     }
@@ -764,6 +770,12 @@ class ContainerLifecyclePacketTest {
 
         private TestProtocol() {
             InventoryPackets.register(this);
+        }
+
+        private void playerLoaded(final UserConnection user) throws Exception {
+            final var packet = new PacketWrapperImpl(ServerboundPackets26_3.PLAYER_LOADED, Unpooled.EMPTY_BUFFER, user);
+            this.serverboundMappings.mappedPacket(State.PLAY, packet.getId()).handler().handle(packet);
+            assertTrue(packet.isCancelled());
         }
 
         private void translate(final PacketWrapper packet) throws Exception {

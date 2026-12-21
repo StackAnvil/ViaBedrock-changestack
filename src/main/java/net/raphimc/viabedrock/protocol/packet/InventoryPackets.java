@@ -317,6 +317,11 @@ public final class InventoryPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.VIRTUAL_CONTAINER_OPEN,
                 ClientboundPackets26_4.OPEN_SCREEN, ContainerPackets::handleVirtualOpen);
         protocol.registerClientbound(ClientboundBedrockPackets.VIRTUAL_CONTAINER_CLOSE, null, ContainerPackets::handleVirtualClose);
+        // ChangeDimensionAck can precede terrain delivery. Keep virtual menus off the loading screen until Java is ready.
+        protocol.registerServerbound(ServerboundPackets26_3.PLAYER_LOADED, null, wrapper -> {
+            wrapper.cancel();
+            wrapper.user().get(InventoryTracker.class).finishDimensionLoad();
+        });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_OPEN,
                 ClientboundPackets26_4.OPEN_SCREEN,
