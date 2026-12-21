@@ -135,11 +135,19 @@ final class ContainerPackets {
         final var kind = VirtualContainerCloseKind.getByValue(wrapper.read(Types.BYTE));
         final var cause = VirtualContainerCloseCause.getByValue(wrapper.read(Types.BYTE));
         final var inventory = wrapper.user().get(InventoryTracker.class);
-        if (kind == VirtualContainerCloseKind.Request && cause == VirtualContainerCloseCause.ServerRequested
-                && inventory.getCurrentContainer() instanceof VirtualContainer menu && menu.session() == session) {
-            inventory.markPendingClose(menu);
-            PacketFactory.sendJavaContainerClose(wrapper.user(), Byte.toUnsignedInt(menu.javaContainerId()));
-            menu.acknowledgeServerClose();
+        if (session == 0) {
+            return;
+        }
+        if (kind == VirtualContainerCloseKind.Request && cause == VirtualContainerCloseCause.ServerRequested) {
+            // A request can arrive before Open. Retire that session without disturbing a different window.
+            inventory.advanceVirtualSession(session);
+            if (inventory.getCurrentContainer() instanceof VirtualContainer menu && menu.session() == session) {
+                inventory.markPendingClose(menu);
+                PacketFactory.sendJavaContainerClose(wrapper.user(), Byte.toUnsignedInt(menu.javaContainerId()));
+                menu.acknowledgeServerClose();
+            } else {
+                PacketFactory.sendBedrockVirtualContainerClose(wrapper.user(), session, cause);
+            }
         } else if (kind == VirtualContainerCloseKind.Confirmed && cause == VirtualContainerCloseCause.Unknown
                 && inventory.getPendingCloseContainer() instanceof VirtualContainer pending && pending.session() == session) {
             inventory.setCurrentContainerClosed(false);

@@ -410,6 +410,33 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
+    void closeBeforeOpenRetiresTheSessionWithoutClosingAnotherWindow() throws Exception {
+        try (var f = new Fixture()) {
+            f.virtualClose(12, 0, 2);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 12, VirtualContainerCloseCause.ServerRequested));
+            f.virtualOpen(12, 9);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 12, VirtualContainerCloseCause.UiCancelled));
+            assertFalse(f.inventory.isContainerOpen());
+
+            f.virtualOpen(13, 9);
+            final Container active = f.inventory.getCurrentContainer();
+            assertNotNull(active);
+            f.virtualClose(14, 0, 2);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 14, VirtualContainerCloseCause.ServerRequested));
+            assertSame(active, f.inventory.getCurrentContainer());
+            InventoryPackets.handleContainerClose(f.user, active);
+            f.virtualClose(13, 0, 2);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 13, VirtualContainerCloseCause.ServerRequested));
+            f.virtualOpen(13, 9);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 13, VirtualContainerCloseCause.UserClosed), times(2));
+            f.virtualClose(13, 2, 0);
+            f.virtualOpen(14, 9);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 14, VirtualContainerCloseCause.UiCancelled));
+            assertFalse(f.inventory.isContainerOpen());
+        }
+    }
+
+    @Test
     void virtualOpeningRejectsReservedWindowsAndOversizedUtf8TitlesBeforeBusyChecks() throws Exception {
         try (var f = new Fixture()) {
             f.virtualOpen(0, 1, 1, "Choose");
