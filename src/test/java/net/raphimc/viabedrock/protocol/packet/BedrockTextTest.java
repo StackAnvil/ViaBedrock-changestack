@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -64,6 +65,31 @@ final class BedrockTextTest {
         assertEquals(TextUtil.stringToNbt("Safe value"), this.send(2, TextPacketType.translate, "original", "key", true, "value").get(Types.TAG, 0));
         assertEquals(TextUtil.stringToNbt("original"), this.send(0, TextPacketType.systemMessage, "original", "alternate", false).get(Types.TAG, 0));
         assertEquals(TextUtil.stringToNbt(""), this.send(0, TextPacketType.raw, "original", "", false).get(Types.TAG, 0));
+    }
+
+    @Test
+    void disconnectWithoutMessagesWritesEmptyComponentsInEveryState() throws Exception {
+        final var info = mock(ProtocolInfo.class);
+        when(this.user.getProtocolInfo()).thenReturn(info);
+        for (final State state : List.of(State.LOGIN, State.CONFIGURATION, State.PLAY)) {
+            when(info.getServerState()).thenReturn(state);
+            final var input = Unpooled.buffer();
+            try {
+                BedrockTypes.VAR_INT.write(input, 68); // Shutdown
+                BedrockTypes.UNSIGNED_VAR_INT.write(input, 1); // No messages
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.DISCONNECT, input, this.user);
+                this.protocol.mapping(packet).handler().handle(packet);
+                assertFalse(input.isReadable());
+                assertEquals(state, packet.getPacketType().state());
+                if (state == State.LOGIN) {
+                    assertEquals(TextUtil.stringToGson(""), packet.get(Types.COMPONENT, 0));
+                } else {
+                    assertEquals(TextUtil.stringToNbt(""), packet.get(Types.TAG, 0));
+                }
+            } finally {
+                input.release();
+            }
+        }
     }
 
     @Test
@@ -182,6 +208,7 @@ final class BedrockTextTest {
 
         private TestProtocol() {
             ChatPackets.register(this);
+            MultiStatePackets.register(this);
         }
 
         private PacketMapping mapping(final PacketWrapper packet) {

@@ -140,11 +140,13 @@ public final class MultiStatePackets {
             final TextDefinitions translations = new TextDefinitions(List.of(
                     BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY)));
             final String rawMessage = wrapper.read(BedrockTypes.STRING); // message
-            wrapper.read(BedrockTypes.STRING); // filtered message
-            final String translatedMessage = translations.translate(rawMessage);
+            final String filtered = wrapper.read(BedrockTypes.STRING);
+            final ClientSettingsStorage settings = wrapper.user().get(ClientSettingsStorage.class);
+            final boolean useFiltered = !filtered.isEmpty() && settings != null && settings.textFiltering();
+            final String translatedMessage = translations.translate(useFiltered ? filtered : rawMessage);
             PacketFactory.writeJavaDisconnect(wrapper, translatedMessage + " §r(Reason: " + disconnectReason + ")");
         } else {
-            PacketFactory.writeJavaDisconnect(wrapper, null);
+            PacketFactory.writeJavaDisconnect(wrapper, "");
         }
     };
 
