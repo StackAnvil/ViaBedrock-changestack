@@ -17,14 +17,18 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -153,8 +157,22 @@ class NativeActorEntityTest {
     }
 
     @Test
+    void airSnapshotsRetainTheLocalCapacityAcrossSparseUpdatesAndRejectWrongTypes() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final var player = new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
+        player.entityData().put(ActorDataIds.AIR_SUPPLY_MAX, new EntityData(42, EntityDataTypesBedrock.SHORT, (short) 600));
+        player.entityData().put(ActorDataIds.AIR_SUPPLY, new EntityData(7, EntityDataTypesBedrock.SHORT, (short) 301));
+        final var snapshot = player.nativeActorSnapshot();
+        player.entityData().put(ActorDataIds.AIR_SUPPLY, new EntityData(7, EntityDataTypesBedrock.FLOAT, 1F));
+        assertEquals(Map.of(ActorDataIds.AIR_SUPPLY_MAX, (short) 600, ActorDataIds.AIR_SUPPLY, (short) 301), snapshot.numericMetadata());
+        assertEquals(Map.of(ActorDataIds.AIR_SUPPLY_MAX, (short) 600), player.nativeActorSnapshot().numericMetadata());
+    }
+
+    @Test
     void snapshotsCarryOnlyTheShortLongAndFloatDataThatNativeQueriesRead() {
         final Entity wither = new Entity(null, 1, 2, "minecraft:wither", 3, UUID.randomUUID(), EntityTypes26_4.WITHER);
+        wither.entityData().put(ActorDataIds.AIR_SUPPLY, new EntityData(7, EntityDataTypesBedrock.SHORT, (short) 30));
         wither.entityData().put(ActorDataIds.AERIAL_ATTACK, new EntityData(52, EntityDataTypesBedrock.SHORT, (short) 1));
         wither.entityData().put(ActorDataIds.OWNER, new EntityData(5, EntityDataTypesBedrock.LONG, -1L));
         wither.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, .6F));

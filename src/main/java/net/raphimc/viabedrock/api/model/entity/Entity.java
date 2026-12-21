@@ -1008,6 +1008,13 @@ public class Entity {
     protected final Map<ActorDataIds, Number> nativeNumericMetadata() {
         final Map<ActorDataIds, Number> values = new EnumMap<>(ActorDataIds.class);
         this.entityData.forEach((id, data) -> {
+            // Only the local player's air affects the HUD. Do not republish every submerged actor each tick.
+            if (id == ActorDataIds.AIR_SUPPLY || id == ActorDataIds.AIR_SUPPLY_MAX) {
+                if (this instanceof ClientPlayerEntity && data.dataType() == EntityDataTypesBedrock.SHORT && data.value() instanceof Short value) {
+                    values.put(id, value);
+                }
+                return;
+            }
             if (!NATIVE_NUMERIC_DATA.contains(id)) {
                 return;
             }
