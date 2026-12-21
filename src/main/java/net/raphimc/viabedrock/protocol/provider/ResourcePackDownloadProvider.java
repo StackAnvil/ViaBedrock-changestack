@@ -86,7 +86,12 @@ public class ResourcePackDownloadProvider implements Provider {
      *
      * @param required the pack belongs to an add-on, so the world needs it to play
      */
-    public record Pack(ResourcePack.Key key, long size, boolean required) {
+    public record Pack(ResourcePack.Key key, long size, boolean required, boolean rayTracing) {
+
+        public Pack(final ResourcePack.Key key, final long size, final boolean required) {
+            this(key, size, required, false);
+        }
+
     }
 
 }

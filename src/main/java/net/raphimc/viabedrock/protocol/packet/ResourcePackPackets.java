@@ -96,7 +96,7 @@ public final class ResourcePackPackets {
                 final String contentId = wrapper.read(BedrockTypes.STRING); // content identity
                 final boolean hasScripts = wrapper.read(Types.BOOLEAN); // has scripts
                 final boolean addon = wrapper.read(Types.BOOLEAN); // is addon pack
-                wrapper.read(Types.BOOLEAN); // is ray tracing capable
+                final boolean rayTracing = wrapper.read(Types.BOOLEAN); // is ray tracing capable
                 URL cdnUrl = null;
                 try {
                     final String cdnUrlString = wrapper.read(BedrockTypes.STRING); // cdn url
@@ -106,7 +106,7 @@ public final class ResourcePackPackets {
                 } catch (final MalformedURLException ignored) {
                 }
                 infos[i] = new ResourcePackLoadStateTracker.Info(new ResourcePack.Key(id, version), contentKey, contentId, cdnUrl);
-                offered[i] = new ResourcePackDownloadProvider.Pack(infos[i].key(), size, hasScripts || addon);
+                offered[i] = new ResourcePackDownloadProvider.Pack(infos[i].key(), size, hasScripts || addon, rayTracing);
             }
             final UserConnection user = wrapper.user();
             final ResourcePackLoadStateTracker loadStateTracker = new ResourcePackLoadStateTracker(user, infos);
