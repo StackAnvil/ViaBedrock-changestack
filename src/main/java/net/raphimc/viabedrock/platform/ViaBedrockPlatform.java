@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.platform;
 
 import com.viaversion.viaversion.api.Via;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.ViaBedrockConfig;
@@ -49,6 +50,12 @@ public interface ViaBedrockPlatform {
 
     Logger getLogger();
 
+    /** Hosts with online audio can supply the current playback restrictions for this connection. */
+    default MusicPlaybackRestrictions musicPlaybackRestrictions(final UserConnection user) {
+        // Java has no signed online audio service by default.
+        return new MusicPlaybackRestrictions(false, true, false);
+    }
+
     File getDataFolder();
 
     default File getDataCacheFolder() {
@@ -61,6 +68,9 @@ public interface ViaBedrockPlatform {
 
     default File getBlobCacheFolder() {
         return new File(this.getDataCacheFolder(), "blob_cache");
+    }
+
+    record MusicPlaybackRestrictions(boolean offline, boolean onlineAudioDisabled, boolean cellularDataDisabled) {
     }
 
 }

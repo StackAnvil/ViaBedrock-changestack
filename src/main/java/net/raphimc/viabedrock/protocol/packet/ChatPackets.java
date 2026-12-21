@@ -183,6 +183,25 @@ public final class ChatPackets {
         }
     }
 
+    private static void handleMusicPlaybackFailure(final PacketWrapper wrapper) {
+        wrapper.cancel();
+        final UserConnection user = wrapper.user();
+        final var texts = user.get(ResourcePackStorage.class).getTexts();
+        final var messages = MusicPlaybackFailures.messages(wrapper.read(Types.REMAINING_BYTES), texts,
+                ViaBedrock.getPlatform().musicPlaybackRestrictions(user));
+        if (messages.isEmpty()) {
+            return;
+        }
+
+        user.get(JukeboxPopupQueue.class).reset();
+        final PacketWrapper popup = PacketWrapper.create(ClientboundPackets26_4.SYSTEM_CHAT, user);
+        writePopup(popup, texts.translate("disc.playbackFailed"), NativeHudInputs.Kind.JUKEBOX);
+        popup.send(BedrockProtocol.class);
+        for (final String message : messages) {
+            sendSystemChat(user, message);
+        }
+    }
+
     public static void tickJukeboxPopups(final UserConnection user) {
         final String next = user.get(JukeboxPopupQueue.class).tick();
         if (next != null) {
@@ -238,6 +257,7 @@ public final class ChatPackets {
 
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.GUI_DATA_PICK_ITEM, null, ChatPackets::handlePickedItem);
+        protocol.registerClientbound(ClientboundBedrockPackets.MUSIC_PLAYBACK_FAILURE, null, ChatPackets::handleMusicPlaybackFailure);
         protocol.registerClientbound(ClientboundBedrockPackets.TEXT, ClientboundPackets26_4.SYSTEM_CHAT, ChatPackets::handleText);
         protocol.registerClientbound(ClientboundBedrockPackets.COMMAND_OUTPUT, ClientboundPackets26_4.SYSTEM_CHAT, wrapper -> {
             final CommandOriginData originData = wrapper.read(BedrockTypes.COMMAND_ORIGIN_DATA); // origin
