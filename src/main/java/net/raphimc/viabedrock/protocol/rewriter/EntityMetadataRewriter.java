@@ -734,8 +734,8 @@ public final class EntityMetadataRewriter {
                 if (entity.javaType().is(EntityTypes26_4.GOAT)) {
                     // In bedrock the goat always loses its right horn first, whereas in java its random
                     final int hornCount = readNumber(entityData).intValue();
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HAS_LEFT_HORN), VersionedTypes.V26_4.entityDataTypes().booleanType, hornCount != 0));
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HAS_RIGHT_HORN), VersionedTypes.V26_4.entityDataTypes().booleanType, hornCount == 2));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HAS_LEFT_HORN), VersionedTypes.V26_4.entityDataTypes().booleanType, hornCount > 0));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HAS_RIGHT_HORN), VersionedTypes.V26_4.entityDataTypes().booleanType, hornCount >= 2));
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received GOAT_HORN_COUNT for non-GOAT entity " + entity.type());
                 }

@@ -805,6 +805,19 @@ public final class EntityPackets {
                         livingEntity.sendAttribute("minecraft:health");
                     }
                 }
+                case ACTOR_GROW_UP -> {
+                    final EntityData horns = entity.entityData().get(ActorDataIds.GOAT_HORN_COUNT);
+                    // Bedrock initializes goats with both horns and restores them on growth.
+                    if (entity.javaType() != EntityTypes26_4.GOAT || horns == null || Integer.valueOf(2).equals(horns.value())) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    final List<EntityData> changes = new ArrayList<>();
+                    entity.updateEntityData(new EntityData[]{new EntityData(horns.id(), EntityDataTypesBedrock.INT, 2)}, changes);
+                    wrapper.setPacketType(ClientboundPackets26_4.SET_ENTITY_DATA);
+                    wrapper.write(Types.VAR_INT, entity.javaId());
+                    wrapper.write(VersionedTypes.V26_4.entityDataList, changes);
+                }
                 case PRIME_TNTCART -> {
                     wrapper.cancel();
                     if (entity instanceof MinecartEntity minecart) {
