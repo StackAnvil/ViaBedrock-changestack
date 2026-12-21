@@ -650,7 +650,7 @@ public final class HudPackets {
                     : TextUtil.stringToNbt(translatedTitle);
             final PacketWrapper scoreboardObjective = PacketWrapper.create(ClientboundPackets26_4.SET_OBJECTIVE, wrapper.user());
             final boolean hideNumbers = displaySlot.equals("sidebar") && !resourcePacks.getScoreboardUi().showsNumbers();
-            scoreboardTracker.getObjective(objectiveName).setNumbersShown(wrapper.user(), !hideNumbers);
+            scoreboardTracker.getObjective(objectiveName).setPresentation(wrapper.user(), sortOrder, !hideNumbers);
             writeObjectivePresentation(scoreboardObjective, objectiveName,
                     newObjective ? ObjectiveAction.ADD : ObjectiveAction.CHANGE,
                     title, hideNumbers);

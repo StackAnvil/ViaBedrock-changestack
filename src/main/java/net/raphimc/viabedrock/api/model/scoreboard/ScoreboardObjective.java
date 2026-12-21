@@ -36,7 +36,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
 public class ScoreboardObjective {
 
     private final String name;
-    private final ObjectiveSortOrder sortOrder;
+    private ObjectiveSortOrder sortOrder;
     private Map<Character, Integer> formattingColors = Map.of();
     private boolean numbersShown;
     private final Long2ObjectMap<ScoreboardEntry> entries = new Long2ObjectOpenHashMap<>();
@@ -46,13 +46,12 @@ public class ScoreboardObjective {
         this.sortOrder = sortOrder;
     }
 
-    /** Shown ascending scores need their real value, because Java sorts by the negated score this objective sends. */
-    public void setNumbersShown(final UserConnection user, final boolean shown) {
-        if (this.numbersShown == shown) {
-            return;
-        }
+    /** Reapply Java sort keys and fixed numbers when Bedrock redisplays an existing objective. */
+    public void setPresentation(final UserConnection user, final ObjectiveSortOrder order, final boolean shown) {
+        final boolean refresh = this.sortOrder != order || (this.numbersShown != shown && order == ObjectiveSortOrder.Ascending);
+        this.sortOrder = order;
         this.numbersShown = shown;
-        if (this.sortOrder == ObjectiveSortOrder.Ascending) {
+        if (refresh) {
             for (final ScoreboardEntry entry : this.entries.values()) {
                 this.updateEntry0(user, entry);
             }
@@ -131,7 +130,8 @@ public class ScoreboardObjective {
     void writeJavaScore(final PacketWrapper setScore, final ScoreboardEntry entry) {
         setScore.write(Types.STRING, entry.javaName()); // player name
         setScore.write(Types.STRING, this.name); // objective name
-        setScore.write(Types.VAR_INT, this.sortOrder == ObjectiveSortOrder.Ascending ? -entry.score() : entry.score()); // score
+        // Complement reverses the full signed range, including Integer.MIN_VALUE.
+        setScore.write(Types.VAR_INT, this.sortOrder == ObjectiveSortOrder.Ascending ? ~entry.score() : entry.score()); // score
         setScore.write(Types.OPTIONAL_TAG, TextUtil.stringToNbt(entry.javaName(), this.formattingColors)); // display name
         final boolean fixed = this.numbersShown && this.sortOrder == ObjectiveSortOrder.Ascending;
         setScore.write(Types.BOOLEAN, fixed); // has number format

@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.scoreboard;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
@@ -29,8 +31,41 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class ScoreboardPresentationTest {
+
+    @Test
+    void minimumScoreRanksFirstWhenAscendingAndKeepsItsDisplayedValue() {
+        final var objective = new ScoreboardObjective("points", ObjectiveSortOrder.Ascending);
+        objective.setPresentation(null, ObjectiveSortOrder.Ascending, true);
+        final var packet = mock(PacketWrapper.class);
+        final var entry = new ScoreboardEntry(Integer.MIN_VALUE, IdentityDefinition_Type.FakePlayer, null, "low");
+        entry.updateJavaName(null);
+        objective.writeJavaScore(packet, entry);
+        verify(packet).write(Types.VAR_INT, Integer.MAX_VALUE);
+        verify(packet).write(Types.TAG, TextUtil.stringToNbt("§c-2147483648"));
+    }
+
+    @Test
+    void changingDirectionResendsExistingScoresWithoutAnotherBedrockScoreUpdate() {
+        final var objective = new ScoreboardObjective("points", ObjectiveSortOrder.Descending);
+        final var entry = new ScoreboardEntry(42, IdentityDefinition_Type.FakePlayer, null, "red");
+        final var user = mock(UserConnection.class);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            final var added = mock(PacketWrapper.class);
+            final var ascending = mock(PacketWrapper.class);
+            final var descending = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_SCORE, user)).thenReturn(added, ascending, descending);
+            objective.addEntry(user, 7L, entry);
+            objective.setPresentation(user, ObjectiveSortOrder.Ascending, true);
+            objective.setPresentation(user, ObjectiveSortOrder.Descending, true);
+            verify(ascending).write(Types.VAR_INT, -43);
+            verify(ascending).write(Types.TAG, TextUtil.stringToNbt("§c42"));
+            verify(descending).write(Types.VAR_INT, 42);
+            verify(descending).write(Types.BOOLEAN, false);
+        }
+    }
 
     @Test
     void translatesExtendedColorsWithoutChangingScoreIdentityOrOrdering() throws Exception {
@@ -47,7 +82,7 @@ class ScoreboardPresentationTest {
                 assertEquals(ClientboundPackets26_4.SET_SCORE.getId(), Types.VAR_INT.read(buffer));
                 assertEquals(rawName, Types.STRING.read(buffer));
                 assertEquals("ranking", Types.STRING.read(buffer));
-                assertEquals(order == ObjectiveSortOrder.Ascending ? -17 : 17, Types.VAR_INT.read(buffer));
+                assertEquals(order == ObjectiveSortOrder.Ascending ? -18 : 17, Types.VAR_INT.read(buffer));
                 assertEquals(TextUtil.stringToNbt(rawName), Types.OPTIONAL_TAG.read(buffer));
                 assertFalse(Types.BOOLEAN.read(buffer));
                 assertEquals(0, buffer.readableBytes());
@@ -65,7 +100,7 @@ class ScoreboardPresentationTest {
         final var entry = new ScoreboardEntry(15, IdentityDefinition_Type.FakePlayer, null, "Players: 3349");
         entry.updateJavaName(null);
         final var objective = new ScoreboardObjective("sidebar", ObjectiveSortOrder.Ascending);
-        objective.setNumbersShown(null, true);
+        objective.setPresentation(null, ObjectiveSortOrder.Ascending, true);
         final var packet = new PacketWrapperImpl(ClientboundPackets26_4.SET_SCORE, null, null);
         objective.writeJavaScore(packet, entry);
         final var buffer = Unpooled.buffer();
@@ -74,7 +109,7 @@ class ScoreboardPresentationTest {
             Types.VAR_INT.read(buffer);
             Types.STRING.read(buffer);
             Types.STRING.read(buffer);
-            assertEquals(-15, Types.VAR_INT.read(buffer));
+            assertEquals(-16, Types.VAR_INT.read(buffer));
             Types.OPTIONAL_TAG.read(buffer);
             assertTrue(Types.BOOLEAN.read(buffer));
             assertEquals(2, Types.VAR_INT.read(buffer));
