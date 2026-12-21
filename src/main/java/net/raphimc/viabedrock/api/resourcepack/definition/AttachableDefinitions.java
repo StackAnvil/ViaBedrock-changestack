@@ -47,12 +47,8 @@ public class AttachableDefinitions {
                     final BedrockAttachableData attachableData = BedrockAttachableParser.parse(pack.content().getString(attachablePath));
                     final String identifier = Key.namespaced(attachableData.getIdentifier());
                     final Map<String, String> items = new LinkedHashMap<>();
-                    final var description = pack.content().getJson(attachablePath).getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
-                    if (description.has("item")) {
-                        for (final var entry : description.getAsJsonObject("item").entrySet()) {
-                            items.put(Key.namespaced(entry.getKey()), entry.getValue().getAsString());
-                        }
-                    }
+                    attachableData.getOptions().itemBindings().forEach((item, condition) ->
+                            items.put(Key.namespaced(item), condition));
                     this.attachables.remove(identifier);
                     this.attachables.put(identifier, new AttachableDefinition(identifier, attachableData, items));
                 } catch (final Throwable e) {
@@ -76,7 +72,8 @@ public class AttachableDefinitions {
         final String identifier = Key.namespaced(item);
         AttachableDefinition selected = null;
         for (final AttachableDefinition definition : this.bindings.getOrDefault(identifier, List.of())) {
-            if (condition.test(definition.itemBindings().get(identifier))) {
+            final String expression = definition.itemBindings().get(identifier);
+            if (expression.isEmpty() || condition.test(expression)) {
                 selected = definition;
             }
         }

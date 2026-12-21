@@ -284,6 +284,35 @@ class ModelResourceAssetsTest {
     }
 
     @Test
+    void resolvesInheritedModelFromLaterPackDocument() throws IOException {
+        final ResourcePack child = pack("test:child", true);
+        child.content().putString("models/entity/test.json", """
+                {"geometry.child:geometry.test":{"bones":[{"name":"hat","parent":"body"}]}}
+                """);
+        final ResourcePack base = pack("test:base", true);
+        base.content().putString("models/entity/test.json", """
+                {"minecraft:geometry":[{"description":{"identifier":"geometry.test","texture_width":128},
+                  "bones":[{"name":"Body","cubes":[{"size":[2,2,2],"uv":[0,0]}]}]}]}
+                """);
+        final var models = new ResourcePackStorage(List.of(base, child)).getModels();
+        final var model = models.getEntityModel("geometry.child");
+        assertEquals(128, model.getTextureSize().getX());
+        assertEquals(1, model.getParents().getFirst().getCubes().size());
+        assertEquals("Body", model.getParents().getLast().getParent());
+        assertSame(model, models.blockModels().get("geometry.child"));
+    }
+
+    @Test
+    void selectsStringItemBindingWithoutEvaluatingAnEmptyCondition() throws IOException {
+        final ResourcePack armor = pack("test:armor", true);
+        final var document = armor.content().getJson("attachables/test.json");
+        document.getAsJsonObject("minecraft:attachable").getAsJsonObject("description").addProperty("item", "iron_chestplate");
+        armor.content().putJson("attachables/test.json", document);
+        final var definitions = new ResourcePackStorage(List.of(armor)).getAttachables();
+        assertEquals("test:armor", definitions.selectItem("minecraft:iron_chestplate", expression -> false).identifier());
+    }
+
+    @Test
     void retainsOwnerSpecificItemBindingsAcrossResolvedPackLayers() throws IOException {
         final String item = "minecraft:iron_chestplate";
         final String alias = item + ".player";

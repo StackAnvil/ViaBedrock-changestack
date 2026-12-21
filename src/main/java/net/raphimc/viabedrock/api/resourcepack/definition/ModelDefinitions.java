@@ -24,6 +24,7 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.cube.converter.parser.bedrock.geometry.BedrockGeometryParser;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,35 +36,71 @@ public class ModelDefinitions {
 
     private final Map<String, BedrockGeometryModel> entityModels = new HashMap<>();
     private final Map<String, BedrockGeometryModel> blockModels = new HashMap<>();
-    private final Set<String> legacyIdentifiers = new HashSet<>();
 
     public ModelDefinitions(final ResourcePackStorage resourcePackStorage) {
+        record Source(ResourcePack pack, String path, JsonObject document) {
+        }
+
+        final var sources = new ArrayList<Source>();
+        final Map<String, JsonObject> parents = new HashMap<>();
+        final Set<String> legacyParents = new HashSet<>();
+        // Resolve forward references against the same pack precedence as the final model maps.
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             for (String modelPath : pack.content().getFilesDeep("models/", ".json")) {
                 try {
                     final JsonObject document = pack.content().getJson(modelPath);
-                    final var models = BedrockGeometryParser.parse(document);
-                    final boolean modern = document.has("minecraft:geometry");
-                    for (BedrockGeometryModel bedrockGeometry : models) {
-                        // Windows 1.26.60.5 keeps a legacy (1.8.0) definition when a higher pack defines the same
-                        // identifier in the "minecraft:geometry" format, while a legacy override still replaces it.
-                        // The vanilla_1.21.90 villager_v2 copy omits the brim's bind_pose_rotation; native villagers
-                        // keep the base pack's flat brim.
-                        if (modern && this.legacyIdentifiers.contains(bedrockGeometry.getIdentifier())) {
-                            continue;
+                    if (document.has("minecraft:geometry")) {
+                        for (final var entry : document.getAsJsonArray("minecraft:geometry")) {
+                            final var description = entry.getAsJsonObject().getAsJsonObject("description");
+                            if (description == null || !description.has("identifier")) {
+                                continue;
+                            }
+                            final String name = description.get("identifier").getAsString();
+                            if (!legacyParents.contains(name)) {
+                                parents.put(name, document);
+                            }
                         }
-                        if (!modern) {
-                            this.legacyIdentifiers.add(bedrockGeometry.getIdentifier());
+                    } else {
+                        for (final String key : document.keySet()) {
+                            if (!key.startsWith("geometry.")) {
+                                continue;
+                            }
+                            final int separator = key.indexOf(":geometry.");
+                            final String name = separator < 0 ? key : key.substring(0, separator);
+                            legacyParents.add(name);
+                            parents.put(name, document);
                         }
-                        if (modelPath.startsWith("models/entity/")) {
-                            this.entityModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
-                        }
-                        // Blocks resolve geometry by identifier, including models stored with entities.
-                        this.blockModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
                     }
+                    sources.add(new Source(pack, modelPath, document));
                 } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse model definition " + modelPath + " in pack " + pack.key(), e);
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to index model definition " + modelPath + " in pack " + pack.key(), e);
                 }
+            }
+        }
+        final Set<String> legacyIdentifiers = new HashSet<>();
+        for (final Source source : sources) {
+            try {
+                final var models = BedrockGeometryParser.parse(source.document(), parents::get);
+                final boolean modern = source.document().has("minecraft:geometry");
+                for (BedrockGeometryModel bedrockGeometry : models) {
+                    // Windows 1.26.60.5 keeps a legacy (1.8.0) definition when a higher pack defines the same
+                    // identifier in the "minecraft:geometry" format, while a legacy override still replaces it.
+                    // The vanilla_1.21.90 villager_v2 copy omits the brim's bind_pose_rotation; native villagers
+                    // keep the base pack's flat brim.
+                    if (modern && legacyIdentifiers.contains(bedrockGeometry.getIdentifier())) {
+                        continue;
+                    }
+                    if (!modern) {
+                        legacyIdentifiers.add(bedrockGeometry.getIdentifier());
+                    }
+                    if (source.path().startsWith("models/entity/")) {
+                        this.entityModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
+                    }
+                    // Blocks resolve geometry by identifier, including models stored with entities.
+                    this.blockModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
+                }
+            } catch (final Throwable e) {
+                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse model definition " + source.path() + " in pack " + source.pack().key(), e);
             }
         }
     }
