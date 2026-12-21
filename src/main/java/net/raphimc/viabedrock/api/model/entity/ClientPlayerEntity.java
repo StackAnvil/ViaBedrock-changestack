@@ -53,6 +53,8 @@ import net.raphimc.viabedrock.api.model.FlightMovementContext;
 import net.raphimc.viabedrock.api.model.LastDeathLocation;
 import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
@@ -132,6 +134,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     private GameType gameType;
     private GameMode javaGameMode;
     private boolean cancelNextSwingPacket;
+    private HandSlot swingingHand;
+    private int swingTicks;
     private boolean flightLegacyFriction;
     private BlockBreakingInfo blockBreakingInfo;
     private BlockBreakingInfo blockBreakingAfterClose;
@@ -187,6 +191,9 @@ public class ClientPlayerEntity extends PlayerEntity {
     @Override
     public void tick() {
         super.tick();
+        if (this.swingingHand != null && ++this.swingTicks >= this.swingDuration()) {
+            this.swingingHand = null;
+        }
 
         this.prevPosition = this.position;
         this.prevOnGround = this.onGround;
@@ -275,7 +282,32 @@ public class ClientPlayerEntity extends PlayerEntity {
         playerAction.sendToServer(BedrockProtocol.class);
     }
 
+    private int swingDuration() {
+        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
+        final var held = this.swingingHand == HandSlot.Offhand ? inventory.getOffhandContainer().getItem(0)
+                : inventory.getInventoryContainer().getSelectedHotbarItem();
+        final int base = this.user.get(ItemRewriter.class).swingDuration(held);
+        final int speed = Math.max(this.effectLevel("minecraft:haste"), this.effectLevel("minecraft:conduit_power"));
+        return speed > 0 ? base - speed : base + 2 * this.effectLevel("minecraft:mining_fatigue");
+    }
+
+    private int effectLevel(final String identifier) {
+        final var effect = this.effects.get(identifier);
+        return effect == null ? 0 : effect.amplifier() + 1;
+    }
+
+    /** The previous hand sets the restart threshold, even if the new swing switches hands. */
+    public boolean startSwing(final HandSlot hand) {
+        if (this.swingingHand != null && this.swingTicks >= 0 && this.swingTicks < this.swingDuration() / 2) {
+            return false;
+        }
+        this.swingingHand = hand;
+        this.swingTicks = -1;
+        return true;
+    }
+
     public void sendSwingPacketToServer() {
+        this.startSwing(HandSlot.Mainhand);
         ActorSwingPacketFactory.sendSwing(this.user, this.runtimeId, ActorSwingSource.Attack, HandSlot.Mainhand);
     }
 

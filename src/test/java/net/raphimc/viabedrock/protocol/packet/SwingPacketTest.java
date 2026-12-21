@@ -24,7 +24,15 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.ActorSwingPacketFactory;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorSwingSource;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.EntityEffect;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -33,6 +41,8 @@ import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -69,6 +79,45 @@ final class SwingPacketTest {
         assertTrue(swing(handler.getValue(), user, 2, null).isCancelled());
         when(tracker.getEntityByRid(7)).thenReturn(mock(Entity.class));
         assertTrue(swing(handler.getValue(), user, 0, null).isCancelled());
+    }
+
+    @Test
+    void localRepliesKeepTheSourceAndOnlyRestartAfterHalfThePreviousHandsDuration() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var protocol = mock(BedrockProtocol.class);
+        EntityPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.ANIMATE), eq(ClientboundPackets26_4.ANIMATE), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var tracker = mock(EntityTracker.class);
+        final var session = mock(GameSessionStorage.class);
+        final var inventory = mock(InventoryTracker.class, RETURNS_DEEP_STUBS);
+        final var items = mock(ItemRewriter.class);
+        when(user.get(EntityTracker.class)).thenReturn(tracker);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        when(items.swingDuration(inventory.getOffhandContainer().getItem(0))).thenReturn(10);
+        final var player = new ClientPlayerEntity(user, 7, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
+        when(tracker.getEntityByRid(7)).thenReturn(player);
+        final var haste = new EntityEffect("minecraft:haste", 1, 200, false, false);
+        player.effects().put(haste.identifier(), haste);
+        try (var replies = mockStatic(ActorSwingPacketFactory.class)) {
+            assertTrue(swing(handler.getValue(), user, 1, "interact").isCancelled());
+            when(session.isOffhandParity()).thenReturn(true);
+            assertFalse(swing(handler.getValue(), user, 1, "interact").isCancelled());
+            replies.verify(() -> ActorSwingPacketFactory.sendSwing(user, 7, ActorSwingSource.Interact, HandSlot.Offhand));
+            for (int tick = 0; tick < 4; tick++) {
+                player.tick();
+                assertTrue(swing(handler.getValue(), user, 0, "attack").isCancelled());
+            }
+            player.tick();
+            assertFalse(swing(handler.getValue(), user, 0, null).isCancelled());
+            replies.verify(() -> ActorSwingPacketFactory.sendSwing(user, 7, ActorSwingSource.None, HandSlot.Mainhand));
+            when(tracker.getEntityByRid(7)).thenReturn(mock(LivingEntity.class));
+            assertFalse(swing(handler.getValue(), user, 0, "attack").isCancelled());
+            replies.verifyNoMoreInteractions();
+        }
     }
 
     private static PacketWrapperImpl swing(final PacketHandler handler, final UserConnection user, final int hand,

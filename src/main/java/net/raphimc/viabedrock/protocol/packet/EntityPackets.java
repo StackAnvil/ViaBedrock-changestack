@@ -60,6 +60,7 @@ import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.RegistryUtil;
+import net.raphimc.viabedrock.protocol.ActorSwingPacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -994,7 +995,7 @@ public final class EntityPackets {
             final AnimatePacketPayload_Action action = AnimatePacketPayload_Action.getByValue(wrapper.read(Types.UNSIGNED_BYTE), AnimatePacketPayload_Action.NoAction); // action
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
             final float data = wrapper.read(BedrockTypes.FLOAT_LE);
-            wrapper.read(BedrockTypes.OPTIONAL_STRING); // swing source
+            final String source = wrapper.read(BedrockTypes.OPTIONAL_STRING); // swing source
             final HandSlot hand = HandSlot.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
 
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(entityRuntimeId);
@@ -1016,6 +1017,16 @@ public final class EntityPackets {
                             || hand == HandSlot.Offhand && !wrapper.user().get(GameSessionStorage.class).isOffhandParity()) {
                         wrapper.cancel();
                         return;
+                    }
+                    if (entity instanceof ClientPlayerEntity player) {
+                        if (!player.startSwing(hand)) {
+                            wrapper.cancel();
+                            return;
+                        }
+                        final ActorSwingSource cause = source == null ? ActorSwingSource.None : ActorSwingSource.getByName(source);
+                        if (cause != null) {
+                            ActorSwingPacketFactory.sendSwing(wrapper.user(), entityRuntimeId, cause, hand);
+                        }
                     }
                     wrapper.setPacketType(ClientboundPackets26_4.SWING_ANIMATION);
                     wrapper.write(Types.VAR_INT, hand.getValue()); // hand

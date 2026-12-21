@@ -220,6 +220,7 @@ public final class InteractionPackets {
         }
 
         if (blockUse.held() && use.successful()) {
+            clientPlayer.startSwing(hand);
             ActorSwingPacketFactory.sendSwing(user, clientPlayer.runtimeId(), use.swingSource(), hand);
         }
         final BlockPlacementPrediction prediction = blockPlacementPrediction(inventoryTracker,

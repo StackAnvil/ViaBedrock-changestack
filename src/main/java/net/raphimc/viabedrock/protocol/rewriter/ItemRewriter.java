@@ -757,6 +757,14 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         return this.items;
     }
 
+    public int swingDuration(final BedrockItem item) {
+        if (item == null || item.isEmpty()) {
+            return 6;
+        }
+        final Integer duration = this.animationData.getOrDefault(this.itemIdentifier(item), ItemAnimationData.EMPTY).swingDurationTicks();
+        return duration != null ? duration : 6;
+    }
+
     public String itemIdentifier(final int id) {
         return this.registry.identifier(id);
     }

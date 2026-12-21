@@ -1315,6 +1315,7 @@ public final class ClientPlayerPackets {
                 return;
             }
 
+            clientPlayer.startSwing(HandSlot.Mainhand);
             ActorSwingPacketFactory.writeSwing(wrapper, clientPlayer.runtimeId(), ActorSwingSource.Attack, HandSlot.Mainhand);
 
             clientPlayer.addAuthInputData(PlayerAuthInputData.MissedSwing);
