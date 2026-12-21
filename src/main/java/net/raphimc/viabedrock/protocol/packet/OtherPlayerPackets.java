@@ -69,6 +69,8 @@ import java.util.logging.Level;
 
 public final class OtherPlayerPackets {
 
+    public static final String SHOW_PROFILE_CHANNEL = "viabedrock:show_profile";
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.LOCATOR_BAR, null, wrapper -> {
             wrapper.cancel();
@@ -270,6 +272,27 @@ public final class OtherPlayerPackets {
             wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
 
             PacketFactory.sendJavaRotateHead(wrapper.user(), entity);
+        });
+        protocol.registerClientbound(ClientboundBedrockPackets.SHOW_PROFILE, ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper -> {
+            final String id = wrapper.read(BedrockTypes.STRING);
+            if (!wrapper.user().get(ChannelStorage.class).hasChannel(SHOW_PROFILE_CHANNEL)
+                    || id.isEmpty() || id.length() > 20 || !id.chars().allMatch(c -> c >= '0' && c <= '9')) {
+                wrapper.cancel();
+                return;
+            }
+            final long xuid;
+            try {
+                xuid = Long.parseUnsignedLong(id);
+            } catch (final NumberFormatException overflow) {
+                wrapper.cancel();
+                return;
+            }
+            if (xuid == 0) {
+                wrapper.cancel();
+                return;
+            }
+            wrapper.write(Types.STRING, SHOW_PROFILE_CHANNEL);
+            wrapper.write(Types.LONG, xuid);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_SKIN, null, wrapper -> {
             wrapper.cancel();
