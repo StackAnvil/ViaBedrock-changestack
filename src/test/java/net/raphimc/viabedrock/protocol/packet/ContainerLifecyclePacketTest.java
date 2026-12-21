@@ -410,6 +410,51 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
+    void virtualOpeningRejectsReservedWindowsAndOversizedUtf8TitlesBeforeBusyChecks() throws Exception {
+        try (var f = new Fixture()) {
+            f.virtualOpen(0, 1, 1, "Choose");
+            f.virtualOpen(100, 2, 1, "Choose");
+            f.virtualOpen(200, 3, 1, "Choose");
+            f.virtualOpen(1, 4, 1, "é".repeat(128) + "x");
+            assertFalse(f.inventory.isContainerOpen());
+            f.virtualOpen(99, 5, 1, "é".repeat(128));
+            final Container active = f.inventory.getCurrentContainer();
+            assertNotNull(active);
+            f.virtualOpen(100, 6, 1, "Choose");
+            assertSame(active, f.inventory.getCurrentContainer());
+            for (long session : new long[]{1, 2, 3, 4, 6}) {
+                f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, session, VirtualContainerCloseCause.InvalidContents));
+            }
+        }
+    }
+
+    @Test
+    void virtualSessionsAdvanceUnsignedEvenOnFailureAndRepeatPendingCloseCauses() throws Exception {
+        try (var f = new Fixture()) {
+            f.virtualOpen(Long.MAX_VALUE, 55);
+            f.virtualOpen(Long.MAX_VALUE, 1);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, Long.MAX_VALUE, VirtualContainerCloseCause.UiCancelled));
+            assertFalse(f.inventory.isContainerOpen());
+            f.virtualOpen(Long.MIN_VALUE, 9);
+            final Container active = f.inventory.getCurrentContainer();
+            assertNotNull(active);
+            f.packets.clearInvocations();
+            f.virtualOpen(Long.MIN_VALUE, 1);
+            f.packets.verifyNoInteractions();
+            assertSame(active, f.inventory.getCurrentContainer());
+            f.virtualClose(Long.MIN_VALUE, 0, 2);
+            f.virtualOpen(Long.MIN_VALUE, 1);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, Long.MIN_VALUE, VirtualContainerCloseCause.ServerRequested), times(2));
+            f.virtualClose(Long.MIN_VALUE, 2, 0);
+            f.virtualOpen(Long.MIN_VALUE, 1);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, Long.MIN_VALUE, VirtualContainerCloseCause.UiCancelled));
+            assertFalse(f.inventory.isContainerOpen());
+            f.virtualOpen(-1L, 1);
+            assertNotNull(f.inventory.getCurrentContainer());
+        }
+    }
+
+    @Test
     void invalidVirtualCapacityDoesNotBlockTheNextOpening() throws Exception {
         try (var f = new Fixture()) {
             f.virtualOpen(7, 55);
@@ -507,14 +552,19 @@ class ContainerLifecyclePacketTest {
         }
 
         private void virtualOpen(final long session, final int count) throws Exception {
+            this.virtualOpen(8, session, count, "Choose");
+        }
+
+        private void virtualOpen(final int window, final long session, final int count, final String title) throws Exception {
+            final Container previous = this.inventory.getCurrentContainer();
             this.storage.put(ResourcePackStorage.class, new ResourcePackStorage(List.of()));
             final var codec = new NetworkItemStackDescriptorType(0, true, NetworkItemStackFixtures.CONTEXT);
             when(this.user.get(ItemRewriter.class).newItemType()).thenReturn(codec);
             final ByteBuf input = Unpooled.buffer();
             try {
-                input.writeByte(8);
+                input.writeByte(window);
                 BedrockTypes.UNSIGNED_VAR_LONG.write(input, session);
-                BedrockTypes.STRING.write(input, "Choose");
+                BedrockTypes.STRING.write(input, title);
                 BedrockTypes.UNSIGNED_VAR_INT.write(input, count);
                 final var stack = new BedrockItem(1);
                 stack.setAmount(4);
@@ -526,10 +576,10 @@ class ContainerLifecyclePacketTest {
                 doNothing().when(packet).send(BedrockProtocol.class);
                 this.protocol.translate(packet);
                 assertTrue(packet.isCancelled());
-                if (this.inventory.getCurrentContainer() != null) {
+                if (this.inventory.getCurrentContainer() != previous) {
                     verify(packet).send(BedrockProtocol.class);
                     assertEquals(0, input.readableBytes());
-                    assertEquals(8, packet.get(Types.VAR_INT, 0));
+                    assertEquals(window, packet.get(Types.VAR_INT, 0));
                     assertEquals(BedrockProtocol.MAPPINGS.getJavaMenuId("generic_9x" + ((count + 8) / 9)), packet.get(Types.VAR_INT, 1));
                 }
             } finally {

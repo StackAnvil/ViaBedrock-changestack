@@ -29,6 +29,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.VirtualConta
 public final class VirtualContainer extends ChestContainer {
 
     private final long session;
+    private VirtualContainerCloseCause closeCause = VirtualContainerCloseCause.UserClosed;
 
     public VirtualContainer(final UserConnection user, final byte id, final TextComponent title, final int size, final long session) {
         super(user, id, ContainerType.VIRTUAL_CONTAINER, title, null, size,
@@ -40,9 +41,14 @@ public final class VirtualContainer extends ChestContainer {
         return this.session;
     }
 
+    public void acknowledgeServerClose() {
+        this.closeCause = VirtualContainerCloseCause.ServerRequested;
+        this.sendClose();
+    }
+
     @Override
     public void sendClose() {
-        PacketFactory.sendBedrockVirtualContainerClose(this.user, this.session, VirtualContainerCloseCause.UserClosed);
+        PacketFactory.sendBedrockVirtualContainerClose(this.user, this.session, this.closeCause);
     }
 
 }

@@ -55,6 +55,7 @@ import net.raphimc.viabedrock.protocol.rewriter.blockentity.ChestBlockEntityRewr
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.nio.charset.StandardCharsets;
 import java.util.logging.Level;
 
 final class ContainerPackets {
@@ -67,14 +68,16 @@ final class ContainerPackets {
         final byte id = wrapper.read(Types.BYTE);
         final long session = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
         final var inventory = user.get(InventoryTracker.class);
-        if (session == 0 || inventory.getCurrentContainer() instanceof VirtualContainer active && active.session() == session
-                || inventory.getPendingCloseContainer() instanceof VirtualContainer closing && closing.session() == session) {
+        if (!inventory.advanceVirtualSession(session)) {
             wrapper.cancel();
-            return;
-        }
-        if (inventory.isAnyScreenOpen()) {
-            wrapper.cancel();
-            PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.UserBusy);
+            if (session == 0 || inventory.getCurrentContainer() instanceof VirtualContainer active && active.session() == session) {
+                return;
+            }
+            if (inventory.getPendingCloseContainer() instanceof VirtualContainer closing && closing.session() == session) {
+                closing.sendClose();
+            } else {
+                PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.UiCancelled);
+            }
             return;
         }
         final var items = user.get(ItemRewriter.class);
@@ -85,13 +88,20 @@ final class ContainerPackets {
             return;
         }
 
-        final String title = wrapper.read(BedrockTypes.STRING);
+        final byte[] titleBytes = wrapper.read(BedrockTypes.BYTE_ARRAY);
         final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-        if (count < 1 || count > 54 || title.codePointCount(0, title.length()) > 256) {
+        if (count < 1 || count > 54 || titleBytes.length > 256
+                || id < ContainerID.CONTAINER_ID_FIRST.getValue() || id >= ContainerID.CONTAINER_ID_LAST.getValue()) {
             wrapper.cancel();
             PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.InvalidContents);
             return;
         }
+        if (inventory.isAnyScreenOpen()) {
+            wrapper.cancel();
+            PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.UserBusy);
+            return;
+        }
+        final String title = new String(titleBytes, StandardCharsets.UTF_8);
         final BedrockItem[] contents = new BedrockItem[count];
         final var codec = items.newItemType();
         for (int slot = 0; slot < count; slot++) {
@@ -129,7 +139,7 @@ final class ContainerPackets {
                 && inventory.getCurrentContainer() instanceof VirtualContainer menu && menu.session() == session) {
             inventory.markPendingClose(menu);
             PacketFactory.sendJavaContainerClose(wrapper.user(), Byte.toUnsignedInt(menu.javaContainerId()));
-            PacketFactory.sendBedrockVirtualContainerClose(wrapper.user(), session, cause);
+            menu.acknowledgeServerClose();
         } else if (kind == VirtualContainerCloseKind.Confirmed && cause == VirtualContainerCloseCause.Unknown
                 && inventory.getPendingCloseContainer() instanceof VirtualContainer pending && pending.session() == session) {
             inventory.setCurrentContainerClosed(false);

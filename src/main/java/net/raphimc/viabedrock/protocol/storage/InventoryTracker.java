@@ -81,6 +81,7 @@ public class InventoryTracker extends StoredObject {
     private Container currentContainer = null;
     private Container pendingCloseContainer = null;
     private long lastContainerGeneration;
+    private long latestVirtualSession;
     private long currentContainerGeneration;
     private long pendingCloseContainerGeneration;
     private ContainerOpenContext currentContainerOpenContext;
@@ -216,6 +217,15 @@ public class InventoryTracker extends StoredObject {
         }
         PacketFactory.sendJavaContainerClose(this.user(), Byte.toUnsignedInt(owner.javaContainerId()));
         InventoryPackets.handleContainerClose(this.user(), owner);
+    }
+
+    /** Opening attempts consume their connection-scoped session even if validation fails. */
+    public boolean advanceVirtualSession(final long session) {
+        if (Long.compareUnsigned(session, this.latestVirtualSession) <= 0) {
+            return false;
+        }
+        this.latestVirtualSession = session;
+        return true;
     }
 
     public void markPendingClose(final Container container) {
