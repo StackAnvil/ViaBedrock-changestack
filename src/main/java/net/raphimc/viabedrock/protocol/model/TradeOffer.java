@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.Tag;
 
 import java.util.ArrayList;
@@ -35,8 +36,9 @@ public record TradeOffer(int networkId, int tier, Ingredient first, Ingredient s
         }
         final List<TradeOffer> offers = new ArrayList<>(recipes.size());
         for (final CompoundTag recipe : recipes) {
+            final int maxUses = recipe.get("maxUses") instanceof IntTag limit ? limit.asInt() : 7;
             // Some servers append a hidden recipe for the trading screen's progress bar.
-            if (recipe.getInt("tier") == 5 && recipe.getInt("maxUses", -1) == 0
+            if (recipe.getInt("tier") == 5 && maxUses == 0
                     && !recipe.contains("netId") && !recipe.contains("buyA")
                     && !recipe.contains("buyB") && !recipe.contains("sell")) {
                 continue;
@@ -57,7 +59,7 @@ public record TradeOffer(int networkId, int tier, Ingredient first, Ingredient s
             }
             result.setData(resultTag.getShort("Damage"));
             offers.add(new TradeOffer(networkId, Math.max(0, recipe.getInt("tier")), first, second,
-                    result, Math.max(0, recipe.getInt("uses")), Math.max(0, recipe.getInt("maxUses")),
+                    result, Math.max(0, recipe.getInt("uses")), Math.max(0, maxUses),
                     Math.max(0, recipe.getInt("traderExp"))));
         }
         return List.copyOf(offers);

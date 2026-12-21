@@ -84,6 +84,32 @@ class TradeOfferTest {
     }
 
     @Test
+    void defaultsToSevenUsesForMissingOrMistypedLimitsButHonorsExplicitZero() {
+        final CompoundTag recipe = new CompoundTag();
+        recipe.put("buyA", item((byte) 1, (short) 0));
+        recipe.put("sell", item((byte) 1, (short) 0));
+        recipe.putInt("netId", 1);
+        recipe.putInt("uses", 6);
+        final CompoundTag mistyped = recipe.copy();
+        mistyped.putInt("netId", 2);
+        mistyped.putByte("maxUses", (byte) 1);
+        final CompoundTag disabled = recipe.copy();
+        disabled.putInt("netId", 3);
+        disabled.putInt("uses", 0);
+        disabled.putInt("maxUses", 0);
+        final CompoundTag root = new CompoundTag();
+        root.put("Recipes", new ListTag<>(List.of(recipe, mistyped, disabled)));
+
+        final List<TradeOffer> offers = TradeOffer.read(root, tag -> new BedrockItem(9, (short) 0, tag.getByte("Count")));
+
+        for (final TradeOffer offer : offers.subList(0, 2)) {
+            assertTrue(offer.available(0));
+            assertFalse(offer.used(1).available(0));
+        }
+        assertFalse(offers.get(2).available(0));
+    }
+
+    @Test
     void readsSingleIngredientOfferWithEmptySecondCostAndProgressPlaceholder() {
         final CompoundTag recipe = new CompoundTag();
         recipe.put("buyA", item((byte) 2, (short) 0));
