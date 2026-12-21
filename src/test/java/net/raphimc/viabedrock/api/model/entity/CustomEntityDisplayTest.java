@@ -22,11 +22,16 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity.DisplayState;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.cube.converter.data.bedrock.controller.BedrockRenderController;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -38,6 +43,27 @@ class CustomEntityDisplayTest {
     @BeforeAll
     static void initializeStructuredDataKeys() throws Exception {
         Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
+    }
+
+    @Test
+    void animatedAdditiveReflectionCannotCoverAnExistingDisplay() {
+        final InMemoryContent pack = new InMemoryContent();
+        pack.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"test","uuid":"00000000-0000-0000-0000-000000000001","version":[1,0,0]}}
+                """);
+        pack.putString("materials/entity.material", """
+                {"materials":{"reflection:entity_emissive":{"+states":["Blending"],"blendSrc":"One","blendDst":"One"},
+                              "glass:entity":{"states":["Blending"],"blendSrc":"SourceAlpha","blendDst":"OneMinusSrcAlpha"}}}
+                """);
+        final ResourcePackStorage packs = new ResourcePackStorage(List.of(new ResourcePack(pack)));
+        final var motion = new BedrockRenderController.UvAnimation("q.rotation_to_camera(1)", "0", "1", "1");
+        final var reflection = new CustomEntity.EvaluatedModel("reflection", "shell", List.of("environment"),
+                Map.of("*", "reflection"), true, .5F, motion);
+        assertTrue(reflection.visibleOnDisplay(packs, 0));
+        assertFalse(reflection.visibleOnDisplay(packs, 1));
+        final var glass = new CustomEntity.EvaluatedModel("glass", "shell", List.of("glass"),
+                Map.of("*", "glass"), true, 1F, motion);
+        assertTrue(glass.visibleOnDisplay(packs, 1));
     }
 
     @Test

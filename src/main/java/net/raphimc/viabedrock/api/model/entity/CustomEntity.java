@@ -215,6 +215,9 @@ public class CustomEntity extends Entity {
 
         int index = 0;
         for (EvaluatedModel model : this.models) {
+            if (!model.visibleOnDisplay(resourcePackStorage, index)) {
+                continue;
+            }
             final String key = "ce_" + this.entityDefinition.identifier() + "_" + model.key() + "_scale";
             if (!(resourcePackStorage.getConverterData().get(key) instanceof Number fitted)) {
                 continue;
@@ -426,6 +429,13 @@ public class CustomEntity extends Entity {
                 throw new IllegalArgumentException("Invalid native actor texture count");
             }
             materials = Collections.unmodifiableMap(new LinkedHashMap<>(materials));
+        }
+
+        boolean visibleOnDisplay(final ResourcePackStorage packs, final int displayedParts) {
+            // A static item display would paint an animated additive reflection over the base as an opaque shell.
+            return displayedParts == 0 || BedrockRenderController.UvAnimation.IDENTITY.equals(this.uvAnimation)
+                    || this.materials.size() != 1 || !this.materials.containsKey("*")
+                    || !packs.getRenderControllers().isAdditiveMaterial(this.materials.get("*"));
         }
     }
 
