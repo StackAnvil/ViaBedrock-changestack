@@ -1906,6 +1906,13 @@ public final class JsonUiProgram {
                             ? new JsonPrimitive(value.getAsJsonArray().size()) : value);
                 }
             }
+            if ("3d_structure_renderer".equals(string(node, "renderer"))) {
+                node.remove("gesture_source");
+                final String source = gestureSource(control, values);
+                if (source != null) {
+                    node.addProperty("gesture_source", source);
+                }
+            }
             node.add("propagate_alpha", values.get("#propagateAlpha"));
             if (!bound.isEmpty()) {
                 final JsonObject eventProperties = new JsonObject();
@@ -2739,6 +2746,34 @@ public final class JsonUiProgram {
             } finally {
                 this.bindingControls.pop();
             }
+        }
+
+        // A gesture arrives after layout. Retain its panel only when it supplies the complete motion vector.
+        private static String gestureSource(final JsonObject control, final Map<String, JsonElement> values) {
+            final JsonElement bindings = control.get("bindings");
+            if (bindings == null || !bindings.isJsonArray()) {
+                return null;
+            }
+            final Map<String, String> sources = new HashMap<>();
+            for (final JsonElement element : bindings.getAsJsonArray()) {
+                final JsonObject binding = element.getAsJsonObject();
+                if (UiExpression.truth(UiBindingResolver.resolveValue(binding.get("ignored"), values, 0))) {
+                    continue;
+                }
+                final String target = UiBindingResolver.bindingName(binding, "target_property_name", values);
+                if (!target.equals("#gesture_delta_source") && !target.equals("#gesture_mouse_delta_x") && !target.equals("#gesture_mouse_delta_y")) {
+                    continue;
+                }
+                if ("view".equals(UiBindingResolver.bindingName(binding, "binding_type", values))
+                        && target.equals(UiBindingResolver.bindingSource(binding, values))) {
+                    sources.put(target, UiBindingResolver.bindingName(binding, "source_control_name", values));
+                } else {
+                    sources.remove(target);
+                }
+            }
+            final String panel = sources.get("#gesture_delta_source");
+            return panel != null && !panel.isEmpty() && panel.equals(sources.get("#gesture_mouse_delta_x"))
+                    && panel.equals(sources.get("#gesture_mouse_delta_y")) ? panel : null;
         }
 
         private Set<String> bindControl(final JsonObject control, final String name, final Map<String, JsonElement> values, final UiBindings.Scope scope) {
