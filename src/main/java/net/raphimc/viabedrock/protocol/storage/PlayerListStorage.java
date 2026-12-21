@@ -25,6 +25,7 @@ import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class PlayerListStorage implements StorableObject {
@@ -66,6 +67,12 @@ public class PlayerListStorage implements StorableObject {
             }
         });
         return updates;
+    }
+
+    public void retainDepartedNames(final Set<String> names) {
+        for (final Pair<Long, String> player : this.playerList.values()) {
+            names.remove(player.value());
+        }
     }
 
     public boolean containsPlayer(final UUID uuid) {

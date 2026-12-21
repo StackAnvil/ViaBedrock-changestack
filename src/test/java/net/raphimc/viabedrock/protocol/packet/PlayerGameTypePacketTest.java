@@ -58,6 +58,7 @@ import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerWaypointTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
@@ -71,6 +72,58 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class PlayerGameTypePacketTest {
+
+    @Test
+    void mixedRosterEntriesLeaveTheLastProfileAndRemoveTheDepartedPlayer() throws Exception {
+        final Fixture fixture = new Fixture();
+        final UUID returning = UUID.randomUUID();
+        final UUID leaving = UUID.randomUUID();
+        fixture.players.addPlayer(returning, 30, "before");
+        fixture.players.setGameType(returning, 30, GameType.Creative);
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.UNSIGNED_VAR_INT.write(input, 5);
+            writeRemoval(input, returning);
+            writeProfile(input, leaving, 40, "leaving");
+            writeProfile(input, returning, 30, "after");
+            writeRemoval(input, leaving);
+            writeProfile(input, returning, 30, "renamed");
+            fixture.translate(ClientboundBedrockPackets.PLAYER_LIST, input);
+            assertEquals(Map.of(returning, GameMode.SURVIVAL), fixture.addedProfileModes());
+            assertEquals("renamed", fixture.players.getPlayer(returning).value());
+            assertFalse(fixture.players.containsPlayer(leaving));
+            assertEquals(List.of("before"), fixture.completions(1));
+            assertEquals(List.of("renamed"), fixture.completions(0));
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
+    void malformedRosterDiscriminatorsDoNotApplyEarlierEntriesOrRemovePlayers() throws Exception {
+        for (final int[] tags : List.of(new int[]{0, 0}, new int[]{2, 1})) {
+            final Fixture fixture = new Fixture();
+            final UUID current = UUID.randomUUID();
+            fixture.players.addPlayer(current, 30, "before");
+            final var input = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_INT.write(input, 2);
+                writeProfile(input, current, 31, "after");
+                input.writeByte(tags[0]).writeByte(tags[1]);
+                BedrockTypes.UUID.write(input, current);
+                fixture.translate(ClientboundBedrockPackets.PLAYER_LIST, input);
+                assertEquals("before", fixture.players.getPlayer(current).value());
+                assertTrue(fixture.sent.isEmpty());
+            } finally {
+                input.release();
+            }
+        }
+    }
+
+    private static void writeRemoval(final ByteBuf input, final UUID uuid) {
+        input.writeByte(0).writeByte(1);
+        BedrockTypes.UUID.write(input, uuid);
+    }
 
     @Test
     void remoteUpdatesRetainRawInheritanceOutsideRenderDistance() throws Exception {
@@ -220,6 +273,21 @@ final class PlayerGameTypePacketTest {
         return new PlayerPrediction(frame, new Position3f(0, 0, 0), new Position3f(0, 0, 0), PlayerPosture.STANDING, false, false, false, false, 1F, false, false);
     }
 
+    private static void writeProfile(final ByteBuf input, final UUID uuid, final long actor, final String name) {
+        BedrockTypes.UNSIGNED_VAR_INT.write(input, 1); // Add variant
+        input.writeByte(0); // ordinal
+        BedrockTypes.UUID.write(input, uuid);
+        BedrockTypes.VAR_LONG.write(input, actor);
+        BedrockTypes.STRING.write(input, name);
+        for (int i = 0; i < 3; i++) {
+            BedrockTypes.STRING.write(input, "");
+        }
+        input.writeIntLE(0);
+        BedrockTypes.SKIN.write(input, new SkinData("", "", null, List.of(), null, "", "", "",
+                false, false, false, false, "", "", "wide", "#FF000000", List.of(), List.of(), false, "", ""));
+        input.writeBoolean(false).writeBoolean(false).writeBoolean(false).writeIntLE(0);
+    }
+
     private static final class Fixture {
         private final Map<Class<?>, Object> storage = new HashMap<>();
         private final List<byte[]> sent = new ArrayList<>();
@@ -277,6 +345,7 @@ final class PlayerGameTypePacketTest {
             session.setLevelGameType(GameType.Survival);
             this.storage.put(GameSessionStorage.class, session);
             this.storage.put(PlayerListStorage.class, this.players);
+            this.storage.put(PlayerWaypointTracker.class, new PlayerWaypointTracker(this.user));
             final var tracker = new EntityTracker(this.user);
             this.storage.put(EntityTracker.class, tracker);
             this.local = tracker.addEntity(new ClientPlayerEntity(this.user, 100, UUID.randomUUID(),
@@ -333,23 +402,28 @@ final class PlayerGameTypePacketTest {
             try {
                 BedrockTypes.UNSIGNED_VAR_INT.write(input, 2);
                 for (final UUID uuid : new UUID[]{this.local.javaUuid(), remote}) {
-                    BedrockTypes.UNSIGNED_VAR_INT.write(input, 1); // Add variant
-                    input.writeByte(0); // ordinal
-                    BedrockTypes.UUID.write(input, uuid);
-                    BedrockTypes.VAR_LONG.write(input, uuid.equals(remote) ? 20L : 10L);
-                    BedrockTypes.STRING.write(input, uuid.toString());
-                    for (int i = 0; i < 3; i++) {
-                        BedrockTypes.STRING.write(input, "");
-                    }
-                    input.writeIntLE(0);
-                    BedrockTypes.SKIN.write(input, new SkinData("", "", null, List.of(), null, "", "", "",
-                            false, false, false, false, "", "", "wide", "#FF000000", List.of(), List.of(), false, "", ""));
-                    input.writeBoolean(false).writeBoolean(false).writeBoolean(false).writeIntLE(0);
+                    writeProfile(input, uuid, uuid.equals(remote) ? 20L : 10L, uuid.toString());
                 }
                 assertTrue(this.translate(ClientboundBedrockPackets.PLAYER_LIST, input).isCancelled());
             } finally {
                 input.release();
             }
+        }
+
+        private List<String> completions(final int action) throws Exception {
+            final List<String> names = new ArrayList<>();
+            for (final byte[] bytes : this.sent) {
+                final var input = Unpooled.wrappedBuffer(bytes);
+                try {
+                    if (Types.VAR_INT.read(input) == ClientboundPackets26_4.CUSTOM_CHAT_COMPLETIONS.getId()
+                            && Types.VAR_INT.read(input) == action) {
+                        names.addAll(List.of(Types.STRING_ARRAY.read(input)));
+                    }
+                } finally {
+                    input.release();
+                }
+            }
+            return names;
         }
 
         private Map<UUID, GameMode> addedProfileModes() throws Exception {
@@ -368,7 +442,7 @@ final class PlayerGameTypePacketTest {
                         final UUID uuid = Types.UUID.read(input);
                         Types.STRING.read(input);
                         Types.PROFILE_PROPERTY_ARRAY.read(input);
-                        result.put(uuid, GameMode.values()[Types.VAR_INT.read(input)]);
+                        assertNull(result.put(uuid, GameMode.values()[Types.VAR_INT.read(input)]));
                         Types.BOOLEAN.read(input);
                         Types.OPTIONAL_TAG.read(input);
                     }
