@@ -2314,6 +2314,14 @@ public final class JsonUiProgram {
                              final Map<String, JsonElement> values, final UiBindings.Scope scope, final int depth) {
             final JsonElement controlIds = UiBindingResolver.resolveValue(factory.get("control_ids"), values, 0);
             node.addProperty("factory_name", UiExpression.text(UiBindingResolver.resolveValue(factory.get("name"), values, 0)));
+            // The form controller fills its original button lists. A list created later by a
+            // property-selected collection panel keeps its static controls but receives no rows.
+            if (values.containsKey("$__form_layout")
+                    && "stack_panel".equals(string(node, "type")) && "form_buttons".equals(string(node, "collection_name"))) {
+                node.addProperty("collection_length", 0);
+                node.addProperty("empty_action_collection", true);
+                return;
+            }
             final String name = string(node, "factory_name").isEmpty() ? string(node, "name") : string(node, "factory_name");
             final UiBindings.Scope controller = this.controllerScope(scope);
             final List<UiFactoryInstances.Instance> instances = this.bindings.factoryInstances(name, controller);
@@ -2376,6 +2384,11 @@ public final class JsonUiProgram {
                             final JsonElement selected = ids.get(UiExpression.text(entry));
                             if (selected != null) {
                                 final Map<String, JsonElement> context = this.created(values, owner);
+                                if (this.bindings instanceof FormBindings form && "form_buttons".equals(form.defaultCollection())
+                                        && "collection_panel".equals(string(node, "type"))
+                                        && string(node, "collection_name").isEmpty() && collection != null && collection.isJsonPrimitive()) {
+                                    context.put("$__form_layout", new JsonPrimitive(true));
+                                }
                                 context.put("#collection_index", new JsonPrimitive(elementIndex));
                                 final JsonObject child = this.expandChild(UiExpression.text(UiBindingResolver.resolveValue(selected, values, 0)), new JsonObject(), context, rows.get(elementIndex), null, depth + 1);
                                 if (child != null) {

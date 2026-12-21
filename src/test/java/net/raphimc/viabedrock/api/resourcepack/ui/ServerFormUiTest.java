@@ -434,6 +434,30 @@ class ServerFormUiTest {
     }
 
     @Test
+    void selectedLayoutRetainsItsCaptionButOnlyDirectButtonListsReceiveFormRows() {
+        final String ui = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.selector"},
+                 "selector":{"type":"collection_panel","property_bag":{"#screens":["long"],"#collection_length":"#screens"},
+                   "factory":{"name":"screens","control_ids":{"long":"server_form.layout"}}},
+                 "layout":{"type":"panel","controls":[{"title":{"type":"label","text":"Pick"}},
+                   {"rows":{"type":"stack_panel","collection_name":"form_buttons",
+                     "bindings":[{"binding_name":"#form_button_length","binding_name_override":"#collection_length"}],
+                     "factory":{"name":"buttons","control_name":"server_form.choice"}}}]},
+                 "choice":{"type":"button","$pressed_button_name":"button.form_button_click"}}
+                """;
+        final var request = form("One", "Two");
+        final var nested = new ServerFormUi(List.of(definitions(ui))).resolve(request);
+        assertNotNull(nested);
+        final var controls = nested.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject().getAsJsonArray("children");
+        assertEquals("Pick", controls.get(0).getAsJsonObject().get("text").getAsString());
+        assertTrue(controls.get(1).getAsJsonObject().getAsJsonArray("children").isEmpty());
+        assertTrue(ServerFormUi.presentation(nested).buttons().isEmpty());
+        final var direct = new ServerFormUi(List.of(definitions(ui.replace("server_form.selector", "server_form.layout")))).resolve(request);
+        assertEquals(2, ServerFormUi.presentation(direct).buttons().size());
+        assertNull(new ServerFormUi(List.of(definitions(ui.replace("[\"long\"]", "[\"long\",\"missing\"]")))).resolve(request));
+    }
+
+    @Test
     void emptyFactorySelectionKeepsTheAuthoredScreenButMissingPropertiesStillFallBack() {
         final String selector = """
                 {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},

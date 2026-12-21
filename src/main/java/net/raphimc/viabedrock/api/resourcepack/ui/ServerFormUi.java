@@ -179,8 +179,8 @@ public final class ServerFormUi {
         return scene;
     }
 
-    // A title selector can route every factory to an empty property-bag array. An unresolved
-    // property or a missing row template must still use the ordinary form fallback.
+    // Each selected layout must account for its missing actions. Reject unknown selectors
+    // and missing branches even if a sibling has an intentionally empty list.
     private static boolean onlyEmptySelections(final JsonObject root) {
         final var pending = new ArrayDeque<JsonObject>();
         pending.push(root);
@@ -193,9 +193,25 @@ public final class ServerFormUi {
             if ("collection_panel".equals(string(node, "type")) && node.has("factory_name")) {
                 final JsonObject properties = node.getAsJsonObject("property_bag");
                 final JsonElement entries = properties == null ? null : properties.get(string(node, "collection_length"));
-                if (entries == null || !entries.isJsonArray() || !entries.getAsJsonArray().isEmpty()) {
+                if (entries == null || !entries.isJsonArray()) {
                     return false;
                 }
+                final JsonArray children = node.getAsJsonArray("children");
+                if (entries.getAsJsonArray().size() != (children == null ? 0 : children.size())) {
+                    return false;
+                }
+                if (children != null) {
+                    for (final JsonElement child : children) {
+                        if (!onlyEmptySelections(child.getAsJsonObject())) {
+                            return false;
+                        }
+                    }
+                }
+                selected = true;
+                continue;
+            }
+            if ("form_buttons".equals(string(node, "collection_name")) && node.has("empty_action_collection")
+                    && node.get("empty_action_collection").getAsBoolean()) {
                 selected = true;
             }
             if (node.has("children")) {
