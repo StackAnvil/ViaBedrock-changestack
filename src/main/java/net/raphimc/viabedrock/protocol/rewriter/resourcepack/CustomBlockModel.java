@@ -450,19 +450,13 @@ public final class CustomBlockModel {
     }
 
     private static JsonObject geometry(final BedrockGeometryModel original, final Map<Direction, String> textures) {
-        final BedrockGeometryModel geometry = new BedrockGeometryModel(original.getIdentifier(), original.getTextureSize());
         final Map<String, Parent> bones = new LinkedHashMap<>();
         for (Parent parent : original.getParents()) {
             if (bones.putIfAbsent(parent.getName(), parent) != null) {
                 throw new IllegalArgumentException("Duplicate geometry bone");
             }
-            final Parent clone = parent.clone();
-            // CubeConverter subtracts inflate from the origin but only adds it once to the size.
-            // Bedrock inflation expands both faces; compensate on this block-only copy.
-            clone.getCubes().values().forEach(cube -> cube.getSize().set(cube.getSize().add(cube.getInflate(), cube.getInflate(), cube.getInflate())));
-            geometry.getParents().add(clone);
         }
-        final JavaItemModel converted = geometry.toJavaItemModel(textures, RotationType.POST_1_21_11);
+        final JavaItemModel converted = original.toJavaItemModel(textures, RotationType.POST_1_21_11);
         final JsonObject model = converted.compile();
         final JsonArray groups = model.getAsJsonArray("groups");
         undoItemFit(model, converted.getScale());
