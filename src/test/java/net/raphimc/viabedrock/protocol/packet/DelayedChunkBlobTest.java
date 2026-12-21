@@ -24,6 +24,8 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
+import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
@@ -37,6 +39,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.*;
@@ -86,6 +89,73 @@ class DelayedChunkBlobTest {
     }
 
     @Test
+    void copiedAndExplicitRenderHeightsPreserveFollowingSectionOffsets() throws Exception {
+        final ByteBuf packet = subChunks(2);
+        airSection(packet, 1);
+        heightMap(packet, 16);
+        packet.writeByte(4).writeBoolean(false); // AllCopied
+        packet.writeBoolean(false); // No blob
+        airSection(packet, 2);
+        heightMap(packet, 16);
+        heightMap(packet, 16);
+        packet.writeBoolean(false);
+
+        this.receive(ClientboundBedrockPackets.SUB_CHUNK, packet);
+        verify(this.tracker).mergeSubChunk(eq(3), eq(4), eq(-2), any(), anyList());
+        verify(this.tracker).mergeSubChunk(eq(4), eq(4), eq(-2), any(), anyList());
+    }
+
+    @Test
+    void malformedRenderRowRetriesOnlyItsSectionAndPreservesTheFollowingEntry() throws Exception {
+        final ByteBuf packet = subChunks(2);
+        airSection(packet, 1);
+        heightMap(packet, 16);
+        heightMap(packet, 15);
+        packet.writeBoolean(false);
+        airSection(packet, 2);
+        packet.writeZero(5);
+
+        this.receive(ClientboundBedrockPackets.SUB_CHUNK, packet);
+        verify(this.tracker).retrySubChunk(3, 4, -2);
+        verify(this.tracker, never()).mergeSubChunk(eq(3), anyInt(), anyInt(), any(), anyList());
+        verify(this.tracker).mergeSubChunk(eq(4), eq(4), eq(-2), any(), anyList());
+    }
+
+    @Test
+    void primaryMapCannotCopyItself() throws Exception {
+        final ByteBuf packet = subChunks(1);
+        airSection(packet, 1);
+        packet.writeByte(4).writeBoolean(false).writeZero(3);
+
+        this.receive(ClientboundBedrockPackets.SUB_CHUNK, packet);
+        verify(this.tracker).retrySubChunk(3, 4, -2);
+        verify(this.tracker, never()).mergeSubChunk(anyInt(), anyInt(), anyInt(), any(), anyList());
+    }
+
+    private static ByteBuf subChunks(final int count) {
+        final ByteBuf packet = Unpooled.buffer();
+        packet.writeBoolean(false);
+        BedrockTypes.VAR_INT.writePrimitive(packet, Dimension.OVERWORLD.ordinal());
+        packet.writeIntLE(2).writeIntLE(4).writeIntLE(-2);
+        BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(packet, count);
+        return packet;
+    }
+
+    private static void airSection(final ByteBuf packet, final int x) {
+        BedrockTypes.SUB_CHUNK_OFFSET.write(packet, new BlockPosition(x, 0, 0));
+        packet.writeByte(SubChunkPacketPayload_SubChunkRequestResult.SuccessAllAir.getValue());
+        packet.writeBoolean(false);
+    }
+
+    private static void heightMap(final ByteBuf packet, final int lastWidth) {
+        packet.writeByte(1).writeBoolean(true);
+        for (int z = 0; z < 16; z++) {
+            final int width = z == 15 ? lastWidth : 16;
+            packet.writeByte(width).writeByte(-1).writeZero(width - 2).writeByte(16);
+        }
+    }
+
+    @Test
     void oldDimensionCannotRequestSectionsWhenItsColumnBlobArrives() throws Exception {
         final var chunk = mock(BedrockChunk.class);
         when(this.tracker.getMaxY()).thenReturn(256);
@@ -115,7 +185,10 @@ class DelayedChunkBlobTest {
     }
 
     private void receive(final ClientboundBedrockPackets type, final ByteBuf packet) throws Exception {
-        try {
+        try (var via = mockStatic(ViaBedrock.class)) {
+            final var platform = mock(ViaBedrockPlatform.class);
+            via.when(ViaBedrock::getPlatform).thenReturn(platform);
+            when(platform.getLogger()).thenReturn(mock(Logger.class));
             final var protocol = mock(BedrockProtocol.class);
             WorldPackets.register(protocol);
             final var handler = ArgumentCaptor.forClass(PacketHandler.class);

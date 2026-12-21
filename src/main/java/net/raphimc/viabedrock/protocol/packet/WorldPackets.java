@@ -79,7 +79,6 @@ import net.raphimc.viabedrock.protocol.rewriter.blockentity.BellBlockEntityRewri
 import net.raphimc.viabedrock.protocol.rewriter.blockentity.PistonBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
-import net.raphimc.viabedrock.protocol.types.array.ByteArrayType;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -380,16 +379,21 @@ public final class WorldPackets {
                 final BlockPosition offset = wrapper.read(BedrockTypes.SUB_CHUNK_OFFSET); // offset
                 final SubChunkPacketPayload_SubChunkRequestResult result = SubChunkPacketPayload_SubChunkRequestResult.getByValue(wrapper.read(Types.BYTE), SubChunkPacketPayload_SubChunkRequestResult.Undefined); // result
                 final byte[] data = wrapper.read(Types.BOOLEAN) ? wrapper.read(BedrockTypes.BYTE_ARRAY) : new byte[0]; // optional data
-                SubChunkPacketPayload_HeightMapDataType.getByValue(wrapper.read(Types.BYTE), SubChunkPacketPayload_HeightMapDataType.NoData); // heightmap result
-                if (wrapper.read(Types.BOOLEAN)) {
-                    wrapper.read(new ByteArrayType(272)); // optional heightmap data
+                final boolean validHeights = readHeightMap(wrapper, false);
+                final boolean validRenderHeights = readHeightMap(wrapper, true);
+                final boolean hasBlob = wrapper.read(Types.BOOLEAN);
+                if (hasBlob && !cachingEnabled) {
+                    throw new IllegalStateException("Received sub chunk blob id while caching is disabled");
                 }
-                SubChunkPacketPayload_HeightMapDataType.getByValue(wrapper.read(Types.BYTE), SubChunkPacketPayload_HeightMapDataType.NoData); // render heightmap result
-                if (wrapper.read(Types.BOOLEAN)) {
-                    wrapper.read(new ByteArrayType(272)); // optional render heightmap data
-                }
+                final long hash = hasBlob ? wrapper.read(BedrockTypes.LONG_LE) : 0L;
 
                 final BlockPosition absolute = new BlockPosition(center.x() + offset.x(), center.y() + offset.y(), center.z() + offset.z());
+                if (!validHeights || !validRenderHeights) {
+                    ViaBedrock.getPlatform().getLogger().warning("Invalid height map for subchunk " + absolute);
+                    chunkTracker.retrySubChunk(absolute.x(), absolute.y(), absolute.z());
+                    continue;
+                }
+
                 final Consumer<byte[]> dataConsumer = combinedData -> {
                     try {
                         if (result == SubChunkPacketPayload_SubChunkRequestResult.SuccessAllAir) {
@@ -426,13 +430,7 @@ public final class WorldPackets {
                     }
                 };
 
-                final boolean hasBlob = wrapper.read(Types.BOOLEAN); // optional blob id
                 if (hasBlob) {
-                    if (!cachingEnabled) {
-                        throw new IllegalStateException("Received sub chunk blob id while caching is disabled");
-                    }
-
-                    final long hash = wrapper.read(BedrockTypes.LONG_LE); // blob id
                     final UserConnection user = wrapper.user();
                     final BedrockChunk chunk = chunkTracker.getChunk(absolute.x(), absolute.z());
                     user.get(BlobCache.class).getBlob(hash).thenAccept(blob -> {
@@ -866,6 +864,21 @@ public final class WorldPackets {
 
     static long packSectionPosition(final BlockPosition section) {
         return (section.x() & 0x3FFFFFL) << 42 | (section.z() & 0x3FFFFFL) << 20 | (section.y() & 0xFFFFFL);
+    }
+
+    private static boolean readHeightMap(final PacketWrapper wrapper, final boolean render) {
+        final var type = SubChunkPacketPayload_HeightMapDataType.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
+        final boolean present = wrapper.read(Types.BOOLEAN);
+        boolean valid = type != null && (render || type != SubChunkPacketPayload_HeightMapDataType.AllCopied)
+                && present == (type == SubChunkPacketPayload_HeightMapDataType.HasData);
+        if (present) {
+            // Consume all 16 length-prefixed rows even on a bad width so later sections remain aligned.
+            // Java computes its surface and motion blocking maps from the fully translated column.
+            for (int z = 0; z < 16; z++) {
+                if (wrapper.read(BedrockTypes.BYTE_ARRAY).length != 16) valid = false;
+            }
+        }
+        return valid;
     }
 
     static int requestSectionCount(final int limit, final int dimensionSections) {
