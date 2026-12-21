@@ -21,6 +21,8 @@ import com.vdurmont.semver4j.Semver;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.DimensionDefinition;
@@ -43,6 +45,7 @@ public class GameSessionStorage extends StoredObject {
     private CompoundTag bedrockBiomeDefinitions = BedrockProtocol.MAPPINGS.getBedrockBiomeDefinitions();
     private final Map<String, DimensionDefinition> bedrockDimensionDefinitions = new HashMap<>();
     private final Set<String> availableEntityIdentifiers = new HashSet<>(BedrockProtocol.MAPPINGS.getBedrockEntities().keySet());
+    private final Map<String, EntityTypes26_4> entityBaseTypes = new HashMap<>();
     private Semver bedrockVanillaVersion;
     private BaseGameVersion bedrockBaseGameVersion = BaseGameVersion.INVALID;
     private boolean flatGenerator;
@@ -108,8 +111,30 @@ public class GameSessionStorage extends StoredObject {
         return this.availableEntityIdentifiers;
     }
 
-    public void addEntityIdentifier(final String entityIdentifier) {
-        this.availableEntityIdentifiers.add(entityIdentifier);
+    public void addEntityIdentifiers(final CompoundTag identifiers) {
+        for (final CompoundTag entry : identifiers.getListTag("idlist", CompoundTag.class)) {
+            final String name = entry.getString("id", "");
+            if (name.isEmpty()) {
+                continue;
+            }
+            final String identifier = Key.namespaced(name);
+            // The native actor factory skips names it already knows, including built-in actors.
+            if (!this.availableEntityIdentifiers.add(identifier)) {
+                continue;
+            }
+            final String base = entry.getString("bid", "");
+            if (!base.isEmpty()) {
+                final EntityTypes26_4 type = BedrockProtocol.MAPPINGS.getBedrockToJavaEntities().get(Key.namespaced(base));
+                // A player requires a profile and the separate AddPlayer path.
+                if (type != null && type != EntityTypes26_4.PLAYER) {
+                    this.entityBaseTypes.put(identifier, type);
+                }
+            }
+        }
+    }
+
+    public EntityTypes26_4 getEntityBaseType(final String identifier) {
+        return this.entityBaseTypes.get(identifier);
     }
 
     public BaseGameVersion getBedrockBaseGameVersion() {

@@ -472,12 +472,7 @@ public final class JoinPackets {
                 wrapper.cancel();
                 final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
                 final CompoundTag entityIdentifiers = (CompoundTag) wrapper.read(BedrockTypes.NETWORK_TAG); // entity identifiers
-                for (CompoundTag entityIdentifier : entityIdentifiers.getListTag("idlist", CompoundTag.class)) {
-                    final String identifier = entityIdentifier.getString("id");
-                    if (identifier != null) {
-                        gameSession.addEntityIdentifier(identifier);
-                    }
-                }
+                gameSession.addEntityIdentifiers(entityIdentifiers);
             }
         );
     }

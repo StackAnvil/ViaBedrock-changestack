@@ -234,13 +234,15 @@ public final class EntityPackets {
             } else if (gameSession.getAvailableEntityIdentifiers().contains(type)) {
                 final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
                 final EntityDefinitions.EntityDefinition entityDefinition = resourcePackStorage.getEntities().get(type);
-                if (entityDefinition != null) {
-                    if (resourcePackStorage.isLoadedOnJavaClient()) {
-                        entity = new CustomEntity(wrapper.user(), entityUniqueId, entityRuntimeId, type, entityTracker.getNextJavaEntityId(), entityDefinition);
-                        entityTracker.addEntity(entity);
-                    } else {
-                        entity = entityTracker.addEntity(entityUniqueId, entityRuntimeId, type, EntityTypes26_4.PIG);
-                    }
+                final EntityTypes26_4 baseType = gameSession.getEntityBaseType(type);
+                if (entityDefinition != null && resourcePackStorage.isLoadedOnJavaClient()) {
+                    entity = new CustomEntity(wrapper.user(), entityUniqueId, entityRuntimeId, type, entityTracker.getNextJavaEntityId(), entityDefinition);
+                    entityTracker.addEntity(entity);
+                } else if (baseType != null) {
+                    // Keep the advertised identifier for actor state, properties and animations.
+                    entity = entityTracker.addEntity(entityUniqueId, entityRuntimeId, type, baseType);
+                } else if (entityDefinition != null) {
+                    entity = entityTracker.addEntity(entityUniqueId, entityRuntimeId, type, EntityTypes26_4.PIG);
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing bedrock entity type: " + type);
                     wrapper.cancel();
