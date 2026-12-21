@@ -45,7 +45,7 @@ if (stackAnvilMavenRepo.present) {
         withDependencies { declaredDependencies ->
             def upstreamCubeConverter = declaredDependencies.find {
                 (it.group == "com.github.oryxel1" && it.name == "CubeConverter") ||
-                        (it.group == "com.github.oryxel1.CubeConverter" && it.name == "vv-json")
+                        (it.group in ["com.github.oryxel1.CubeConverter", "com.github.AlexProgrammerDE.CubeConverter"] && it.name == "vv-json")
             }
             if (upstreamCubeConverter != null) {
                 declaredDependencies.remove(upstreamCubeConverter)
@@ -139,7 +139,7 @@ dependencies {
     api "com.vdurmont:semver4j:3.1.0"
     api "com.mojang:brigadier:1.3.10"
     api "at.yawk.lz4:lz4-java:1.16.0"
-    api("com.github.oryxel1.CubeConverter:vv-json:d97a8a9b30") {
+    api("com.github.AlexProgrammerDE.CubeConverter:vv-json:6a6782d7d3") {
         transitive = false
     }
     api("org.redlance.mochafloats:runtime:6.1.0") {
