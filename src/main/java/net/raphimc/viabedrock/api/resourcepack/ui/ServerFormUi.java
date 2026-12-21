@@ -24,6 +24,7 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParseException;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -117,8 +118,14 @@ public final class ServerFormUi {
         final FormBindings bindings = new FormBindings(form, custom ? responseValues(form, values) : null, expanded, this.program::translate, loaded);
         final JsonUiProgram.Resolution resolution = this.program.resolveScreen("server_form.third_party_server_screen", "server_form.main_screen_content", bindings);
         final JsonObject root = resolution.root();
-        if (root == null || (!custom && bindings.actions.isEmpty())) {
+        if (root == null) {
             return null;
+        }
+        if (!custom && bindings.actions.isEmpty()) {
+            if (!resolution.missingTemplates().isEmpty() || !onlyEmptySelections(root)) {
+                return null;
+            }
+            root.addProperty("empty_action_collection", true);
         }
         final JsonObject scene = new JsonObject();
         scene.addProperty("format", custom ? 2 : 1);
@@ -170,6 +177,34 @@ public final class ServerFormUi {
             throw new IllegalArgumentException("UI scene exceeds the local expansion limit");
         }
         return scene;
+    }
+
+    // A title selector can route every factory to an empty property-bag array. An unresolved
+    // property or a missing row template must still use the ordinary form fallback.
+    private static boolean onlyEmptySelections(final JsonObject root) {
+        final var pending = new ArrayDeque<JsonObject>();
+        pending.push(root);
+        boolean selected = false;
+        while (!pending.isEmpty()) {
+            final JsonObject node = pending.pop();
+            if (node.has("visible") && !node.get("visible").getAsBoolean()) {
+                continue;
+            }
+            if ("collection_panel".equals(string(node, "type")) && node.has("factory_name")) {
+                final JsonObject properties = node.getAsJsonObject("property_bag");
+                final JsonElement entries = properties == null ? null : properties.get(string(node, "collection_length"));
+                if (entries == null || !entries.isJsonArray() || !entries.getAsJsonArray().isEmpty()) {
+                    return false;
+                }
+                selected = true;
+            }
+            if (node.has("children")) {
+                for (final JsonElement child : node.getAsJsonArray("children")) {
+                    pending.push(child.getAsJsonObject());
+                }
+            }
+        }
+        return selected;
     }
 
     /** Without one unambiguous submitted value, action-form edit boxes and submit controls stay inert. */

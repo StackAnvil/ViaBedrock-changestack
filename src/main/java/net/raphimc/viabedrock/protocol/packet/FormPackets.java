@@ -171,7 +171,9 @@ final class FormPackets {
         final var presentation = scene == null || nativeCustom ? null
                 : ServerFormUi.presentation(scene);
 
-        final Dialog dialog = createFormDialog(wrapper.user(), id, form, presentation);
+        // An empty authored selection has no actions to project into a Java dialog.
+        final Dialog dialog = createFormDialog(wrapper.user(), id, form,
+                presentation != null && !presentation.buttons().isEmpty() ? presentation : null);
 
         wrapper.write(
                 Types.TRUSTED_COMPOUND_TAG_HOLDER,

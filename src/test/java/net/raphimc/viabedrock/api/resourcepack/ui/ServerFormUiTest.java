@@ -434,6 +434,28 @@ class ServerFormUiTest {
     }
 
     @Test
+    void emptyFactorySelectionKeepsTheAuthoredScreenButMissingPropertiesStillFallBack() {
+        final String selector = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"collection_panel","collection_name":"form_buttons",
+                   "property_bag":{"#none":[],"#collection_length":"#none"},
+                   "factory":{"name":"rows","control_ids":{"button":"server_form.choice"}}},
+                 "choice":{"type":"button","$pressed_button_name":"button.form_button_click"}}
+                """;
+        final var request = form("Choose");
+        final var scene = new ServerFormUi(List.of(definitions(selector))).resolve(request);
+        assertNotNull(scene);
+        assertTrue(ServerFormUi.presentation(scene).buttons().isEmpty());
+        assertEquals("Choose", scene.getAsJsonObject("fallback").getAsJsonArray("buttons").get(0).getAsJsonObject().get("text").getAsString());
+        final String mixed = selector.replace("\"main_screen_content\":", """
+                "main_screen_content":{"type":"panel","controls":[{"zero@server_form.row":{}},
+                  {"broken@server_form.row":{"property_bag":{"#collection_length":"#missing"}}}]},
+                "row":
+                """);
+        assertNull(new ServerFormUi(List.of(definitions(mixed))).resolve(request));
+    }
+
+    @Test
     void cyclesMissingBasesAndOversizedCollectionsUseOrdinaryFormFallback() {
         final var recursive = new ServerFormUi(List.of(definitions(UI.replace("server_form.cell", "server_form.main_screen_content"))));
         assertNull(recursive.resolve(form("tile:One")));

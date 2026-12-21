@@ -50,6 +50,7 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.HashMap;
@@ -61,8 +62,8 @@ import static org.mockito.Mockito.*;
 class ModalFormTransitionTest {
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void actionFormsSendOnlyTheFormToConfirmedProgramAndOtherwiseUseOrdinaryControls(final boolean confirmed) throws Exception {
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void actionFormsSendOnlyTheFormToConfirmedProgramAndOtherwiseUseOrdinaryControls(final boolean confirmed, final boolean empty) throws Exception {
         final var user = mock(UserConnection.class);
         final var inventory = new InventoryTracker(user);
         when(user.get(InventoryTracker.class)).thenReturn(inventory);
@@ -74,10 +75,14 @@ class ModalFormTransitionTest {
         doReturn(confirmed ? 5 : 0).when(packs).getUiContextGeneration();
         final var forms = mock(ServerFormUi.class);
         doReturn(forms).when(packs).getServerFormUi();
-        when(forms.resolve(any())).thenReturn(JsonParser.parseString("""
+        final var scene = JsonParser.parseString("""
                 {"format":1,"root":{"type":"button","action":0,"children":[{"type":"label","text":"First"}]},
                  "fallback":{"title":"Choices","content":"Body","buttons":[{"text":"First"}]}}
-                """).getAsJsonObject());
+                """).getAsJsonObject();
+        if (empty) {
+            scene.add("root", JsonParser.parseString("{\"type\":\"panel\",\"children\":[]}"));
+        }
+        when(forms.resolve(any())).thenReturn(scene);
         when(user.get(ResourcePackStorage.class)).thenReturn(packs);
         final var input = Unpooled.buffer();
         try (var packets = mockStatic(PacketFactory.class)) {
