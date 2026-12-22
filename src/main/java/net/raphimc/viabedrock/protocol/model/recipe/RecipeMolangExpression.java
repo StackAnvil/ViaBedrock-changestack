@@ -18,16 +18,16 @@
 package net.raphimc.viabedrock.protocol.model.recipe;
 
 import net.raphimc.viabedrock.api.util.Fnv1;
-import net.raphimc.viabedrock.api.util.MoLangEngine;
-import net.raphimc.viabedrock.api.util.MoLangMath;
-import net.raphimc.viabedrock.api.util.MoLangParser;
-import org.redlance.mocha.parser.ast.*;
-import org.redlance.mocha.runtime.MolangInterpreter;
-import org.redlance.mocha.runtime.Scope;
-import org.redlance.mocha.runtime.value.Function;
-import org.redlance.mocha.runtime.value.MutableObjectBinding;
-import org.redlance.mocha.runtime.value.ObjectValue;
-import org.redlance.mocha.runtime.value.Value;
+import org.cube.converter.molang.MoLangEngine;
+import org.cube.converter.molang.MoLangMath;
+import org.cube.converter.molang.MoLangParser;
+import org.cube.converter.molang.parser.ast.*;
+import org.cube.converter.molang.runtime.MolangInterpreter;
+import org.cube.converter.molang.runtime.Scope;
+import org.cube.converter.molang.runtime.value.Function;
+import org.cube.converter.molang.runtime.value.MutableObjectBinding;
+import org.cube.converter.molang.runtime.value.ObjectValue;
+import org.cube.converter.molang.runtime.value.Value;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

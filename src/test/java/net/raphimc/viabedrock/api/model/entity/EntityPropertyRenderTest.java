@@ -20,13 +20,13 @@ package net.raphimc.viabedrock.api.model.entity;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
-import net.raphimc.viabedrock.api.util.MoLangEngine;
+import org.cube.converter.molang.MoLangEngine;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.api.model.entity.properties.EntityProperty;
 import net.raphimc.viabedrock.api.model.entity.properties.EntityPropertyList;
 import org.junit.jupiter.api.Test;
-import org.redlance.mocha.runtime.Scope;
-import org.redlance.mocha.runtime.value.MutableObjectBinding;
+import org.cube.converter.molang.runtime.Scope;
+import org.cube.converter.molang.runtime.value.MutableObjectBinding;
 
 import java.util.List;
 import java.util.Map;

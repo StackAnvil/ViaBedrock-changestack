@@ -43,14 +43,17 @@ def stackAnvilMavenRepo = providers.gradleProperty("stackanvilMavenRepo")
 if (stackAnvilMavenRepo.present) {
     configurations.configureEach {
         withDependencies { declaredDependencies ->
-            def upstreamCubeConverter = declaredDependencies.find {
+            declaredDependencies.findAll {
                 (it.group == "com.github.oryxel1" && it.name == "CubeConverter") ||
-                        (it.group in ["com.github.oryxel1.CubeConverter", "com.github.AlexProgrammerDE.CubeConverter"] && it.name == "vv-json")
-            }
-            if (upstreamCubeConverter != null) {
+                        (it.group in ["com.github.oryxel1.CubeConverter", "com.github.AlexProgrammerDE.CubeConverter"] && it.name in ["vv-json", "molang", "molang-modern"])
+            }.each { upstreamCubeConverter ->
                 declaredDependencies.remove(upstreamCubeConverter)
-                def localCubeConverter = project.dependencies.create("org.oryxel.cube:vv-json:${project.providers.gradleProperty('stackanvilCubeConverterVersion').get()}")
+                def module = upstreamCubeConverter.name == "CubeConverter" ? "vv-json" : upstreamCubeConverter.name
+                def localCubeConverter = project.dependencies.create("org.oryxel.cube:${module}:${project.providers.gradleProperty('stackanvilCubeConverterVersion').get()}")
                 localCubeConverter.transitive = upstreamCubeConverter.transitive
+                upstreamCubeConverter.excludeRules.each { rule ->
+                    localCubeConverter.exclude(group: rule.group, module: rule.module)
+                }
                 declaredDependencies.add(localCubeConverter)
             }
         }
@@ -136,12 +139,15 @@ dependencies {
     api "org.apache.commons:commons-compress:1.28.0"
     implementation "org.tukaani:xz:1.12"
     implementation "commons-io:commons-io:2.20.0"
+    api("com.github.AlexProgrammerDE.CubeConverter:molang:master-SNAPSHOT") {
+        exclude group: "io.netty"
+    }
     api "com.vdurmont:semver4j:3.1.0"
     api "com.mojang:brigadier:1.3.10"
     api "at.yawk.lz4:lz4-java:1.16.0"
     api "com.github.AlexProgrammerDE.CubeConverter:vv-json:1.4.1"
-    api("org.redlance.mochafloats:runtime:6.1.0") {
-        exclude group: "io.netty"
+    runtimeOnly("com.github.AlexProgrammerDE.CubeConverter:molang-modern:master-SNAPSHOT") {
+        transitive = false
     }
 
     toolImplementation "org.jsoup:jsoup:1.24.1"

@@ -20,13 +20,13 @@ package net.raphimc.viabedrock.api.model.entity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import net.raphimc.viabedrock.api.util.MoLangEngine;
+import org.cube.converter.molang.MoLangEngine;
 import org.cube.converter.data.bedrock.controller.BedrockRenderController;
 import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
 import org.junit.jupiter.api.Test;
-import org.redlance.mocha.runtime.Scope;
-import org.redlance.mocha.runtime.value.MutableObjectBinding;
-import org.redlance.mocha.runtime.value.Value;
+import org.cube.converter.molang.runtime.Scope;
+import org.cube.converter.molang.runtime.value.MutableObjectBinding;
+import org.cube.converter.molang.runtime.value.Value;
 
 import static org.junit.jupiter.api.Assertions.*;
 

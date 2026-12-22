@@ -46,7 +46,7 @@ import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.BitSets;
 import net.raphimc.viabedrock.api.util.EnumUtil;
-import net.raphimc.viabedrock.api.util.BedrockTrigonometry;
+import net.raphimc.viabedrock.api.util.CameraRotation;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -1217,8 +1217,8 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.VAR_INT, NewInteractionModel.Touch.getValue()); // interaction mode
             final Position2f interactRotation = Via.getManager().getProviders().get(CameraRotationProvider.class)
                     .renderedRotation(wrapper.user(), clientPlayer.rotation());
-            wrapper.write(BedrockTypes.FLOAT_LE, BedrockTrigonometry.cameraStep(interactRotation.x())); // interact pitch
-            wrapper.write(BedrockTypes.FLOAT_LE, BedrockTrigonometry.interactYaw(interactRotation.y())); // interact yaw
+            wrapper.write(BedrockTypes.FLOAT_LE, CameraRotation.cameraStep(interactRotation.x())); // interact pitch
+            wrapper.write(BedrockTypes.FLOAT_LE, CameraRotation.interactYaw(interactRotation.y())); // interact yaw
             predictionStorage.remember(clientPlayer.age(), predictions.clockFrame());
             wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, (long) clientPlayer.age()); // tick
             wrapper.write(BedrockTypes.POSITION_3F, velocity); // delta

@@ -17,8 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-import net.raphimc.viabedrock.api.util.BedrockTrigonometry;
-import net.raphimc.viabedrock.api.util.MoLangMath;
+import org.cube.converter.molang.BedrockTrigonometry;
+import org.cube.converter.molang.MoLangMath;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
 /** Native glide travel before collision resolution, with confirmed rocket boosts. */
