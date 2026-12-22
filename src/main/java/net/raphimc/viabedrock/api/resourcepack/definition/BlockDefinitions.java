@@ -37,7 +37,7 @@ public class BlockDefinitions {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             if (pack.content().contains("blocks.json")) {
                 try {
-                    BlockEntry.read(pack.content().getJson("blocks.json")).forEach((name, block) -> {
+                    BlockEntry.DOCUMENT.decode(pack.content().getJson("blocks.json"), "blocks.json").forEach((name, block) -> {
                         final String identifier = Key.namespaced(name);
                         this.blocks.put(identifier, new BlockDefinition(identifier, block.sound(), block.textures()));
                     });

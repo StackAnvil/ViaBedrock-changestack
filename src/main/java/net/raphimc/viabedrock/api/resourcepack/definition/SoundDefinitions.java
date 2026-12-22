@@ -66,7 +66,7 @@ public class SoundDefinitions {
             }
             if (pack.content().contains("sounds.json")) {
                 try {
-                    final SoundEvents sounds = SoundEvents.read(pack.content().getJson("sounds.json"));
+                    final SoundEvents sounds = SoundEvents.DECODER.decode(pack.content().getJson("sounds.json"), "sounds.json");
                     sounds.individual().forEach((name, sound) -> {
                         final ConfiguredSound configured = ConfiguredSound.from(sound);
                         if (configured != null) {
