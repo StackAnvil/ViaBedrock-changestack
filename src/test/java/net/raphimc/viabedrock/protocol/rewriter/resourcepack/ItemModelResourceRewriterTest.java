@@ -22,9 +22,9 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.util.element.Direction;
-import org.cube.converter.util.element.Position2V;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.util.element.Direction;
+import net.pistonmaster.cubeconverter.util.element.Vec2;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
@@ -77,7 +77,7 @@ class ItemModelResourceRewriterTest {
     @Test
     void keepsConcurrentVariantBindingsSeparateFromTheSharedGeometry() throws Exception {
         final var geometry = new BedrockGeometryModel(
-                "geometry.test", new Position2V(64, 64));
+                "geometry.test", new Vec2(64, 64));
         final var compiled = ItemModelResourceRewriter.CompiledGeometry.compile(geometry);
         final byte[] original = compiled.data().clone();
         final List<Future<JsonObject>> variants = new ArrayList<>();

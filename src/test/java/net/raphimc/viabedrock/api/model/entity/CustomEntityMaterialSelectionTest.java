@@ -20,13 +20,13 @@ package net.raphimc.viabedrock.api.model.entity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import org.cube.converter.molang.MoLangEngine;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
-import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
+import net.pistonmaster.cubeconverter.molang.MoLangEngine;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.parser.bedrock.controller.BedrockControllerParser;
 import org.junit.jupiter.api.Test;
-import org.cube.converter.molang.runtime.Scope;
-import org.cube.converter.molang.runtime.value.MutableObjectBinding;
-import org.cube.converter.molang.runtime.value.Value;
+import net.pistonmaster.cubeconverter.molang.runtime.Scope;
+import net.pistonmaster.cubeconverter.molang.runtime.value.MutableObjectBinding;
+import net.pistonmaster.cubeconverter.molang.runtime.value.Value;
 
 import static org.junit.jupiter.api.Assertions.*;
 

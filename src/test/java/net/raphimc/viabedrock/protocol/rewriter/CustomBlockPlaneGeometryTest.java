@@ -24,7 +24,7 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockModel;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.util.element.Direction;
+import net.pistonmaster.cubeconverter.util.element.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
@@ -48,7 +48,7 @@ class CustomBlockPlaneGeometryTest {
                 default -> "[10,12,0]";
             };
             final ResourcePackStorage storage = storage(size, "\"" + name + "\":{\"uv\":[12,2],\"uv_size\":[-8,10]}");
-            final var cube = storage.getModels().blockModels().get("geometry.test").getParents().get(0).getCubes().get(0);
+            final var cube = storage.getModels().blockModels().get("geometry.test").bones().get(0).getCubes().get(0);
             for (int rotation = 0; rotation < 360; rotation += 90) {
                 cube.getUvMap().getUvRotation().put(direction, (float) rotation);
                 final CompoundTag components = components("alpha_test");
@@ -119,7 +119,7 @@ class CustomBlockPlaneGeometryTest {
             }
         }
         final ResourcePackStorage inflated = storage("[0,10,12]", "\"west\":{\"uv\":[12,2],\"uv_size\":[-8,10]}");
-        inflated.getModels().blockModels().get("geometry.test").getParents().get(0).getCubes().get(0).setInflate(0.25F);
+        inflated.getModels().blockModels().get("geometry.test").bones().get(0).getCubes().get(0).setInflate(0.25F);
         final var elements = compile(inflated, components("alpha_test")).getAsJsonArray("elements");
         assertEquals(2, elements.size());
         assertTrue(elements.get(1).getAsJsonObject().getAsJsonObject("faces").has("east"));

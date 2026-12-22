@@ -54,7 +54,7 @@ class CustomBlockBoneGeometryTest {
         assertEquals(-22.5, head.getAsJsonObject("rotation").get("y").getAsDouble(), 1E-8);
         assertEquals(head.getAsJsonObject("rotation"), hat.getAsJsonObject("rotation"));
         assertEquals(model, compile(storage));
-        final var original = storage.getModels().blockModels().get("geometry.test").getParents().get(1).getCubes().get(0);
+        final var original = storage.getModels().blockModels().get("geometry.test").bones().get(1).getCubes().get(0);
         assertEquals(-4, original.getPosition().getX());
         assertEquals(8, original.getSize().getX());
         assertEquals(0.25, original.getInflate());
@@ -125,7 +125,7 @@ class CustomBlockBoneGeometryTest {
         assertEquals(90, separate.getAsJsonObject("rotation").get("z").getAsDouble(), 1E-8);
         assertEquals(6, separate.getAsJsonObject("faces").size());
         assertEquals(model, compile(storage));
-        final var source = storage.getModels().blockModels().get("geometry.test").getParents();
+        final var source = storage.getModels().blockModels().get("geometry.test").bones();
         assertEquals(1, source.get(0).getCubes().size());
         assertEquals(2, source.get(1).getCubes().size());
         assertTrue(source.get(0).getCubes().get(0).getUvMap().getUvMap().isEmpty());

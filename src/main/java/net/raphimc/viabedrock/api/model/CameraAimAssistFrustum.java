@@ -20,7 +20,7 @@ package net.raphimc.viabedrock.api.model;
 import net.raphimc.viabedrock.api.model.CameraAimAssistTargeting.Candidate;
 import net.raphimc.viabedrock.api.model.CameraPose.Vector;
 import net.raphimc.viabedrock.api.model.CameraRaycast.Box;
-import org.cube.converter.molang.BedrockTrigonometry;
+import net.pistonmaster.cubeconverter.molang.BedrockTrigonometry;
 
 import java.util.ArrayList;
 import java.util.List;

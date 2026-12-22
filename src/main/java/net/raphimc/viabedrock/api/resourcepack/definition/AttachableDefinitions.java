@@ -21,8 +21,8 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.data.bedrock.BedrockAttachableData;
-import org.cube.converter.parser.bedrock.data.impl.BedrockAttachableParser;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockAttachableData;
+import net.pistonmaster.cubeconverter.parser.bedrock.data.impl.BedrockAttachableParser;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -45,9 +45,9 @@ public class AttachableDefinitions {
             for (String attachablePath : pack.content().getFilesDeep("attachables/", ".json")) {
                 try {
                     final BedrockAttachableData attachableData = BedrockAttachableParser.parse(pack.content().getString(attachablePath));
-                    final String identifier = Key.namespaced(attachableData.getIdentifier());
+                    final String identifier = Key.namespaced(attachableData.identifier());
                     final Map<String, String> items = new LinkedHashMap<>();
-                    attachableData.getOptions().itemBindings().forEach((item, condition) ->
+                    attachableData.options().itemBindings().forEach((item, condition) ->
                             items.put(Key.namespaced(item), condition));
                     this.attachables.remove(identifier);
                     this.attachables.put(identifier, new AttachableDefinition(identifier, attachableData, items));

@@ -34,10 +34,10 @@ class BuiltinActorResourcesTest {
         final ResourcePack server = pack(2, "geometry.server");
         final ResourcePackStorage baseline = new ResourcePackStorage(List.of(), List.of(builtin));
         assertEquals("geometry.builtin", baseline.getAttachables().attachables().get("minecraft:shield")
-                .attachableData().getGeometries().get("default"));
+                .attachableData().resources().geometries().get("default"));
         final ResourcePackStorage overridden = new ResourcePackStorage(List.of(server), List.of(builtin));
         assertEquals("geometry.server", overridden.getAttachables().attachables().get("minecraft:shield")
-                .attachableData().getGeometries().get("default"));
+                .attachableData().resources().geometries().get("default"));
         assertFalse(overridden.isServerPack(builtin));
         assertTrue(overridden.isServerPack(server));
     }

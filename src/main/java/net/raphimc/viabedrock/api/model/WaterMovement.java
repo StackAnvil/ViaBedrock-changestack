@@ -17,9 +17,9 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-import org.cube.converter.molang.BedrockTrigonometry;
+import net.pistonmaster.cubeconverter.molang.BedrockTrigonometry;
 import net.raphimc.viabedrock.api.util.MathUtil;
-import org.cube.converter.molang.MoLangMath;
+import net.pistonmaster.cubeconverter.molang.MoLangMath;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
 /** Native 1.26.51 water acceleration and damping, including confirmed dolphin boosts. */

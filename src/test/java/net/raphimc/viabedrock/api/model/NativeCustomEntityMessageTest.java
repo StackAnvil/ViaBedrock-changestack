@@ -21,7 +21,7 @@ import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

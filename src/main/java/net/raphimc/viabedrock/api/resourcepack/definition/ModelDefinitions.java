@@ -21,8 +21,8 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.parser.bedrock.geometry.BedrockGeometryParser;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.parser.bedrock.geometry.BedrockGeometryParser;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -87,17 +87,17 @@ public class ModelDefinitions {
                     // identifier in the "minecraft:geometry" format, while a legacy override still replaces it.
                     // The vanilla_1.21.90 villager_v2 copy omits the brim's bind_pose_rotation; native villagers
                     // keep the base pack's flat brim.
-                    if (modern && legacyIdentifiers.contains(bedrockGeometry.getIdentifier())) {
+                    if (modern && legacyIdentifiers.contains(bedrockGeometry.identifier())) {
                         continue;
                     }
                     if (!modern) {
-                        legacyIdentifiers.add(bedrockGeometry.getIdentifier());
+                        legacyIdentifiers.add(bedrockGeometry.identifier());
                     }
                     if (source.path().startsWith("models/entity/")) {
-                        this.entityModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
+                        this.entityModels.put(bedrockGeometry.identifier(), bedrockGeometry);
                     }
                     // Blocks resolve geometry by identifier, including models stored with entities.
-                    this.blockModels.put(bedrockGeometry.getIdentifier(), bedrockGeometry);
+                    this.blockModels.put(bedrockGeometry.identifier(), bedrockGeometry);
                 }
             } catch (final Throwable e) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse model definition " + source.path() + " in pack " + source.pack().key(), e);
@@ -120,7 +120,7 @@ public class ModelDefinitions {
         }
         // A converted cutout also has Java elements. Only authored geometry should replace bow draw states.
         boolean hasSprite = false;
-        for (final var bone : model.getParents()) {
+        for (final var bone : model.bones()) {
             if (bone.getGeometry().neverRender()) {
                 continue;
             }

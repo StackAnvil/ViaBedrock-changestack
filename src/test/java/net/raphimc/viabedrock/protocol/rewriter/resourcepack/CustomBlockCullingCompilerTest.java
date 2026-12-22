@@ -76,7 +76,7 @@ class CustomBlockCullingCompilerTest {
         assertEquals(List.of(new Rectangle(0, 0, 1, 1)), compiled.slice(Direction.NORTH));
         assertTrue(compiled.slice(Direction.SOUTH).isEmpty());
         assertEquals(List.of(new Rectangle(0, 0, 1, 0.5)), compiled.slice(Direction.DOWN));
-        assertEquals(-8, storage.getModels().blockModels().get("geometry.test").getParents().get(0).getCubes().get(1).getPosition().getX());
+        assertEquals(-8, storage.getModels().blockModels().get("geometry.test").bones().get(0).getCubes().get(1).getPosition().getX());
         content.putString("block_culling/test.json", content.getString("block_culling/test.json")
                 .replace("\"condition\":\"same_block_permutation\",", ""));
         final var defaultStorage = new ResourcePackStorage(List.of(new ResourcePack(content)));

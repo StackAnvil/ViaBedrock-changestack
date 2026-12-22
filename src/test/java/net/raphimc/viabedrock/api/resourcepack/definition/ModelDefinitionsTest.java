@@ -72,7 +72,7 @@ class ModelDefinitionsTest {
 
     // A legacy bind pose rotates the brim's cube, and a modern rotation rotates the bone; only one is set.
     private static float brimRotation(final ModelDefinitions models) {
-        final var brim = models.getEntityModel("geometry.villager_v2").getParents().stream()
+        final var brim = models.getEntityModel("geometry.villager_v2").bones().stream()
                 .filter(bone -> bone.getName().equals("brim")).findFirst().orElseThrow();
         return brim.getRotation().getX() + brim.getCubes().get(0).getRotation().getX();
     }

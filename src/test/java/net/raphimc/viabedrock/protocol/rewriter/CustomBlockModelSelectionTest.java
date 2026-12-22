@@ -570,7 +570,7 @@ class CustomBlockModelSelectionTest {
     @Test
     void scalesQuarterTurnedCubesAlongTheirTurnedAxes() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
-        final var geometry = storage.getModels().blockModels().get("geometry.test").getParents().get(0);
+        final var geometry = storage.getModels().blockModels().get("geometry.test").bones().get(0);
         geometry.getRotation().set(0, 90, 0);
         final CompoundTag components = components("geometry.test", "ruby", "opaque");
         final CompoundTag transform = unitScale();
@@ -590,7 +590,7 @@ class CustomBlockModelSelectionTest {
     @Test
     void nonuniformScaleShearsTurnedCubeLikeTheNativeVertexTransform() {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))));
-        storage.getModels().blockModels().get("geometry.test").getParents().get(0).getRotation().set(0, 30, 0);
+        storage.getModels().blockModels().get("geometry.test").bones().get(0).getRotation().set(0, 30, 0);
         final CompoundTag components = components("geometry.test", "ruby", "opaque");
         final List<double[]> turned = corners(element(CustomBlockModel.compile(storage, "test:bench", 1, components)));
         final CompoundTag transform = unitScale();

@@ -28,9 +28,9 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 
-import org.cube.converter.converter.enums.RotationType;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.model.impl.java.JavaItemModel;
+import net.pistonmaster.cubeconverter.converter.ItemExportOptions;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.java.JavaItemModel;
 
 import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
@@ -140,21 +140,21 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
         protected static CompiledGeometry compile(final BedrockGeometryModel geometry) {
             final JavaItemModel converted;
             try {
-                converted = geometry.toJavaItemModel("", RotationType.POST_1_21_11);
+                converted = geometry.toJavaItemModel("", ItemExportOptions.MODERN);
             } catch (final IllegalArgumentException invalidGeometry) {
                 // A pack can contain one unrepresentable model alongside valid variants.
                 return null;
             }
-            if (!Float.isFinite(converted.getScale())) {
+            if (!Float.isFinite(converted.scale())) {
                 return null;
             }
-            final JsonObject model = converted.compile();
+            final JsonObject model = converted.toJson();
             final List<String> textureKeys = model.getAsJsonObject("textures").keySet().stream().sorted().toList();
             model.remove("textures");
             final byte[] data = GsonUtil.getGson().toJson(model).getBytes(StandardCharsets.UTF_8);
             try {
                 final String path = "geometry/" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
-                return new CompiledGeometry(path, data, textureKeys, converted.getScale());
+                return new CompiledGeometry(path, data, textureKeys, converted.scale());
             } catch (final NoSuchAlgorithmException impossible) {
                 throw new IllegalStateException(impossible);
             }

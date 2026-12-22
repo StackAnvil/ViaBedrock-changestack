@@ -54,8 +54,8 @@ class EntityDefinitionsTest {
         higher.add("scripts", higherScripts);
         final var entities = new ResourcePackStorage(List.of(pack(higher), pack(lower))).getEntities();
         final var effective = entities.getDescription("test:actor");
-        assertEquals("animation.test.overlay_right", entities.get("test:actor").entityData().getAnimations().get("right"));
-        assertEquals("animation.test.left", entities.get("test:actor").entityData().getAnimations().get("left"));
+        assertEquals("animation.test.overlay_right", entities.get("test:actor").entityData().resources().animations().get("right"));
+        assertEquals("animation.test.left", entities.get("test:actor").entityData().resources().animations().get("left"));
         assertEquals(roots, effective.getAsJsonObject("scripts").get("animate"));
         assertEquals(.875, effective.getAsJsonObject("scripts").get("scale").getAsDouble());
         effective.getAsJsonObject("scripts").remove("animate");

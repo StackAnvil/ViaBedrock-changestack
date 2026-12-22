@@ -23,9 +23,9 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.data.bedrock.BedrockEntityData;
-import org.cube.converter.parser.bedrock.data.impl.BedrockEntityParser;
-import org.cube.converter.resource.EntityLayers;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityData;
+import net.pistonmaster.cubeconverter.parser.bedrock.data.impl.BedrockEntityParser;
+import net.pistonmaster.cubeconverter.resource.EntityLayers;
 
 import java.util.Collections;
 import java.util.HashMap;

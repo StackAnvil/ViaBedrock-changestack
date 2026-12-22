@@ -25,8 +25,8 @@ import net.raphimc.viabedrock.api.model.CustomBlockCulling;
 import net.raphimc.viabedrock.api.model.CustomBlockLighting;
 import net.raphimc.viabedrock.api.util.JsonUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.converter.BlockExporter;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.converter.BlockExporter;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,7 +36,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.LinkedHashMap;
 import java.util.Set;
-import org.cube.converter.util.element.Direction;
+import net.pistonmaster.cubeconverter.util.element.Direction;
 
 /** Compiles static Bedrock block components in block units, without item-display fitting. */
 public final class CustomBlockModel {
@@ -114,7 +114,7 @@ public final class CustomBlockModel {
         }
         final BedrockGeometryModel bedrockModel = storage.getModels() == null ? null : storage.getModels().blockModels().get(geometry);
         final Map<String, String> namedSlots = new LinkedHashMap<>();
-        final List<String> names = bedrockModel == null ? List.of() : bedrockModel.getParents().stream()
+        final List<String> names = bedrockModel == null ? List.of() : bedrockModel.bones().stream()
                 .flatMap(parent -> parent.getCubes().values().stream())
                 .flatMap(cube -> cube.getUvMap().getMaterialInstances().values().stream()).distinct().sorted().toList();
         for (final String name : names) {

@@ -32,8 +32,8 @@ import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.converter.enums.RotationType;
-import org.cube.converter.util.element.Direction;
+import net.pistonmaster.cubeconverter.converter.ItemExportOptions;
+import net.pistonmaster.cubeconverter.util.element.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
@@ -73,9 +73,9 @@ class ModelResourceAssetsTest {
         pack.content().putJson("entity/test.json", document);
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack));
         final var geometry = storage.getModels().entityModels().get("geometry.test");
-        final var sourcePosition = geometry.getParents().getFirst().getCubes().values().iterator().next().getPosition().clone();
-        final var converted = geometry.toJavaItemModel("", RotationType.POST_1_21_11);
-        final JsonObject expected = converted.compile();
+        final var sourcePosition = geometry.bones().getFirst().getCubes().values().iterator().next().getPosition().clone();
+        final var converted = geometry.toJavaItemModel("", ItemExportOptions.MODERN);
+        final JsonObject expected = converted.toJson();
         expected.getAsJsonArray("elements").forEach(element -> element.getAsJsonObject().remove("name"));
 
         for (int iteration = 0; iteration < 2; iteration++) {
@@ -99,7 +99,7 @@ class ModelResourceAssetsTest {
                 assertFalse(model.has("groups"));
                 assertEquals(parents.getFirst(), "assets/viabedrock/models/"
                         + model.get("parent").getAsString().substring("viabedrock:".length()) + ".json");
-                assertEquals(converted.getScale(), storage.getConverterData().get("ce_example:actor_" + key + "_scale"));
+                assertEquals(converted.scale(), storage.getConverterData().get("ce_example:actor_" + key + "_scale"));
                 final String texture = key.endsWith("_resolved") ? "present" : "omitted";
                 final JsonObject bindings = model.getAsJsonObject("textures");
                 for (var direction : Direction.values()) {
@@ -108,7 +108,7 @@ class ModelResourceAssetsTest {
                 assertTrue(bindings.has(bindings.get("particle").getAsString().substring(1)));
             }
         }
-        final var position = geometry.getParents().getFirst().getCubes().values().iterator().next().getPosition();
+        final var position = geometry.bones().getFirst().getCubes().values().iterator().next().getPosition();
         assertEquals(sourcePosition.getX(), position.getX());
         assertEquals(sourcePosition.getY(), position.getY());
         assertEquals(sourcePosition.getZ(), position.getZ());
@@ -219,7 +219,7 @@ class ModelResourceAssetsTest {
             assertFalse(model.has("elements"));
             assertEquals(1, parent.getAsJsonArray("elements").size());
             final float scale = storage.getModels().entityModels().get("geometry.test")
-                    .toJavaItemModel("", RotationType.POST_1_21_11).getScale();
+                    .toJavaItemModel("", ItemExportOptions.MODERN).scale();
             final JsonObject display = model.getAsJsonObject("display");
             assertEquals(8, display.size());
             display.entrySet().forEach(entry -> {
@@ -296,9 +296,9 @@ class ModelResourceAssetsTest {
                 """);
         final var models = new ResourcePackStorage(List.of(base, child)).getModels();
         final var model = models.getEntityModel("geometry.child");
-        assertEquals(128, model.getTextureSize().getX());
-        assertEquals(1, model.getParents().getFirst().getCubes().size());
-        assertEquals("Body", model.getParents().getLast().getParent());
+        assertEquals(128, model.textureSize().getX());
+        assertEquals(1, model.bones().getFirst().getCubes().size());
+        assertEquals("Body", model.bones().getLast().getParent());
         assertSame(model, models.blockModels().get("geometry.child"));
     }
 

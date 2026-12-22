@@ -29,7 +29,7 @@ import net.raphimc.viabedrock.api.resourcepack.definition.AttachableDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.VanillaItemIcons;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 
 import java.util.List;
 import java.util.LinkedHashSet;
@@ -219,16 +219,16 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
         // Only textures paired with a geometry become Java models. Render-controller-only textures, such as OPBlocks'
         // thousands of animation frames, would fill the shared items atlas and make Java drop every server pack.
         final Set<String> modelTextures = new LinkedHashSet<>();
-        for (final String modelKey : attachableDefinition.attachableData().getGeometries().keySet()) {
-            final String texture = attachableDefinition.attachableData().getTextures().get(modelKey);
+        for (final String modelKey : attachableDefinition.attachableData().resources().geometries().keySet()) {
+            final String texture = attachableDefinition.attachableData().resources().textures().get(modelKey);
             if (texture != null) {
                 modelTextures.add(texture);
             }
         }
         final Set<String> textures = this.copyTextures(resourcePackStorage, modelTextures, javaContent);
-        for (Map.Entry<String, String> modelEntry : attachableDefinition.attachableData().getGeometries().entrySet()) {
+        for (Map.Entry<String, String> modelEntry : attachableDefinition.attachableData().resources().geometries().entrySet()) {
             final BedrockGeometryModel bedrockGeometry = resourcePackStorage.getModels().entityModels().get(modelEntry.getValue());
-            final String bedrockTexturePath = attachableDefinition.attachableData().getTextures().get(modelEntry.getKey());
+            final String bedrockTexturePath = attachableDefinition.attachableData().resources().textures().get(modelEntry.getKey());
             final String modelKey = modelEntry.getKey();
             final boolean hasTexture = textures.contains(bedrockTexturePath);
             this.recordMissingAssets(resourcePackStorage, attachableDefinition.identifier(), modelKey, modelEntry.getValue(), bedrockTexturePath, bedrockGeometry != null, hasTexture);
@@ -280,7 +280,7 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
     }
 
     private static String shieldTexture(final AttachableDefinitions.AttachableDefinition definition, final Set<String> textures) {
-        final String texture = definition.attachableData().getTextures().get("default");
+        final String texture = definition.attachableData().resources().textures().get("default");
         return textures.contains(texture) ? texture : null;
     }
 

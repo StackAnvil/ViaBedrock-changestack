@@ -16,7 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
-import org.cube.converter.data.bedrock.controller.ModelBindings;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.ModelBindings;
 
 import com.viaversion.viaversion.api.minecraft.item.data.ItemModel;
 import com.viaversion.viaversion.util.Key;
@@ -24,7 +24,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 
 import java.util.Map;
 import java.util.Set;
@@ -55,10 +55,10 @@ public class CustomEntityResourceRewriter extends ItemModelResourceRewriter {
     private Content handleEntityDefinition(final ResourcePackStorage resourcePackStorage, final EntityDefinitions.EntityDefinition entityDefinition,
                                           final Map<BedrockGeometryModel, CompiledGeometry> geometries) {
         final ItemModelContent javaContent = new ItemModelContent(entityDefinition.identifier());
-        final Set<String> textures = this.copyTextures(resourcePackStorage, entityDefinition.entityData().getTextures().values(), javaContent);
+        final Set<String> textures = this.copyTextures(resourcePackStorage, entityDefinition.entityData().resources().textures().values(), javaContent);
         for (final var binding : ModelBindings.collect(entityDefinition.entityData(), resourcePackStorage.getRenderControllers()::get)) {
-            final String geometryName = entityDefinition.entityData().getGeometries().get(binding.geometry());
-            final String textureName = entityDefinition.entityData().getTextures().get(binding.texture());
+            final String geometryName = entityDefinition.entityData().resources().geometries().get(binding.geometry());
+            final String textureName = entityDefinition.entityData().resources().textures().get(binding.texture());
             final BedrockGeometryModel bedrockGeometry = resourcePackStorage.getModels().entityModels().get(geometryName);
             final String modelKey = binding.geometry() + "_" + binding.texture();
             final boolean hasTexture = textures.contains(textureName);

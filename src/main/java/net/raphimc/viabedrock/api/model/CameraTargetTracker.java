@@ -19,7 +19,7 @@ package net.raphimc.viabedrock.api.model;
 
 import net.raphimc.viabedrock.api.model.CameraPose.Quaternion;
 import net.raphimc.viabedrock.api.model.CameraPose.Vector;
-import org.cube.converter.molang.BedrockTrigonometry;
+import net.pistonmaster.cubeconverter.molang.BedrockTrigonometry;
 
 /** Per-preset target rotation. Inactive cameras must also receive frame updates. */
 public final class CameraTargetTracker {

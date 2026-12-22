@@ -20,7 +20,7 @@ package net.raphimc.viabedrock.api.model.entity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

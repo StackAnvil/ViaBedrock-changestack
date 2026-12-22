@@ -23,7 +23,7 @@ import com.viaversion.viaversion.api.type.types.StringType;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

@@ -17,7 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-import org.cube.converter.molang.BedrockTrigonometry;
+import net.pistonmaster.cubeconverter.molang.BedrockTrigonometry;
 
 /** Listener orientation is independent of the rendered camera when a preset selects the player. */
 public record CameraAudioListener(CameraPose.Vector position, CameraPose.Vector forward, CameraPose.Vector up) {
