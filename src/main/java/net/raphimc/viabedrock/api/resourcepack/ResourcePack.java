@@ -88,7 +88,7 @@ public class ResourcePack {
             this.key = new Key(id, version);
             this.name = headerObj.get("name").getAsString();
             this.dependencies = parseDependencies(manifestJson);
-            this.subpacks = PackManifestReader.subpacks(manifestJson);
+            this.subpacks = PackManifestReader.subpacks(manifestJson).keySet();
             /*if (formatVersion >= 2) { // Technically needed, but not feasible to implement currently
              *     final Semver minEngineVersion;
              *     if (formatVersion >= 3) {
