@@ -16,6 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
+import org.cube.converter.data.bedrock.controller.ModelBindings;
 
 import com.viaversion.viaversion.api.minecraft.item.data.ItemModel;
 import com.viaversion.viaversion.util.Key;
@@ -55,7 +56,7 @@ public class CustomEntityResourceRewriter extends ItemModelResourceRewriter {
                                           final Map<BedrockGeometryModel, CompiledGeometry> geometries) {
         final ItemModelContent javaContent = new ItemModelContent(entityDefinition.identifier());
         final Set<String> textures = this.copyTextures(resourcePackStorage, entityDefinition.entityData().getTextures().values(), javaContent);
-        for (final var binding : EntityModelBindings.collect(entityDefinition.entityData(), resourcePackStorage.getRenderControllers()::get)) {
+        for (final var binding : ModelBindings.collect(entityDefinition.entityData(), resourcePackStorage.getRenderControllers()::get)) {
             final String geometryName = entityDefinition.entityData().getGeometries().get(binding.geometry());
             final String textureName = entityDefinition.entityData().getTextures().get(binding.texture());
             final BedrockGeometryModel bedrockGeometry = resourcePackStorage.getModels().entityModels().get(geometryName);
