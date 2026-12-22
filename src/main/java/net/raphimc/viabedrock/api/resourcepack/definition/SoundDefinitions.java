@@ -18,9 +18,9 @@
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
-import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.resource.ResourceLibrary;
 import net.pistonmaster.cubeconverter.resource.SoundEvents;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -50,13 +50,9 @@ public class SoundDefinitions {
                     continue;
                 }
                 try {
-                    JsonObject soundDefinitions = pack.content().getJson(path);
-                    soundDefinitions = soundDefinitions.has("sound_definitions") ? soundDefinitions.getAsJsonObject("sound_definitions") : soundDefinitions;
-                    for (Map.Entry<String, JsonElement> entry : soundDefinitions.entrySet()) {
-                        if (entry.getKey().equals("format_version")) {
-                            continue;
-                        }
-                        final JsonObject entryData = entry.getValue().isJsonObject() ? entry.getValue().getAsJsonObject() : new JsonObject();
+                    final var soundDefinitions = ResourceLibrary.soundDefinitions(pack.content().getJson(path));
+                    for (final var entry : soundDefinitions.entrySet()) {
+                        final JsonObject entryData = entry.getValue();
                         if (resourcePackStorage.isServerPack(pack)) {
                             authored.put(entry.getKey(), entryData);
                         }

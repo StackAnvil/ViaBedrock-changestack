@@ -23,6 +23,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.pistonmaster.cubeconverter.resource.ClientItem;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -34,12 +35,12 @@ class ItemDefinitionsTest {
 
     @Test
     void readsPinnedSpearAndLegacyIconShapes() {
-        assertEquals("stone_spear", ItemDefinitions.icon(JsonParser.parseString(
-                "{\"textures\":{\"default\":\"stone_spear\"}}")));
-        assertEquals("stone_spear", ItemDefinitions.icon(JsonParser.parseString("\"stone_spear\"")));
-        assertEquals("stone_spear", ItemDefinitions.icon(JsonParser.parseString("{\"texture\":\"stone_spear\"}")));
-        assertNull(ItemDefinitions.icon(JsonParser.parseString("{}")));
-        assertEquals("item.stone_spear.name", ItemDefinitions.stringValue(JsonParser.parseString(
+        assertEquals("stone_spear", ClientItem.icons(JsonParser.parseString(
+                "{\"textures\":{\"default\":\"stone_spear\"}}")).get("default"));
+        assertEquals("stone_spear", ClientItem.icons(JsonParser.parseString("\"stone_spear\"")).get("default"));
+        assertEquals("stone_spear", ClientItem.icons(JsonParser.parseString("{\"texture\":\"stone_spear\"}")).get("default"));
+        assertNull(ClientItem.icons(JsonParser.parseString("{}")).get("default"));
+        assertEquals("item.stone_spear.name", ClientItem.stringValue(JsonParser.parseString(
                 "{\"value\":\"item.stone_spear.name\"}")));
     }
 

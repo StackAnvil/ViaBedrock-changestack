@@ -23,7 +23,7 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.Strictness;
 import com.viaversion.viaversion.util.GsonUtil;
 import net.raphimc.viabedrock.api.util.JsonUtil;
-import net.raphimc.viabedrock.api.resourcepack.definition.LanguageFile;
+import net.pistonmaster.cubeconverter.resource.LanguageFile;
 
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 

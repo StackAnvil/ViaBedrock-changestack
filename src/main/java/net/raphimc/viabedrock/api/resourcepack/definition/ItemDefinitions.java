@@ -19,9 +19,8 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.StringTag;
-import com.viaversion.viaversion.libs.gson.JsonElement;
-import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.resource.ClientItem;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
@@ -41,39 +40,18 @@ public class ItemDefinitions {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             for (String itemPath : pack.content().getFilesDeep("items/", ".json")) {
                 try {
-                    final JsonObject item =
-                            pack.content().getJson(itemPath).getAsJsonObject("minecraft:item");
-                    final String identifier =
-                            Key.namespaced(
-                                    item.getAsJsonObject("description")
-                                            .get("identifier")
-                                            .getAsString());
+                    final ClientItem item = ClientItem.read(pack.content().getJson(itemPath));
+                    final String identifier = Key.namespaced(item.identifier());
                     final ItemDefinition itemDefinition = new ItemDefinition(identifier);
-                    if (item.has("components")) {
-                        final JsonObject components = item.getAsJsonObject("components");
-                        if (components.has("minecraft:use_modifiers")) {
-                            final JsonObject modifiers = components.getAsJsonObject("minecraft:use_modifiers");
-                            itemDefinition.useModifiers = new ItemUseModifiers(
-                                    modifiers.has("movement_modifier") ? modifiers.get("movement_modifier").getAsFloat() : 1F,
-                                    !modifiers.has("emit_vibrations") || modifiers.get("emit_vibrations").getAsBoolean());
-                        }
-                        if (components.has("minecraft:cooldown")) {
-                            final JsonObject cooldown = components.getAsJsonObject("minecraft:cooldown");
-                            itemDefinition.cooldown = new ItemCooldown(cooldown.get("category").getAsString(),
-                                    cooldown.get("duration").getAsFloat());
-                        }
-                        if (components.has("minecraft:hand_equipped")) {
-                            itemDefinition.handEquipped = Boolean.parseBoolean(stringValue(components.get("minecraft:hand_equipped")));
-                        }
-                        if (components.has("minecraft:icon")) {
-                            itemDefinition.iconComponent =
-                                    icon(components.get("minecraft:icon"));
-                        }
-                        if (components.has("minecraft:display_name")) {
-                            itemDefinition.displayNameComponent =
-                                    stringValue(components.get("minecraft:display_name"));
-                        }
+                    if (item.useModifiers() != null) {
+                        itemDefinition.useModifiers = new ItemUseModifiers(item.useModifiers().movementModifier(), item.useModifiers().emitVibrations());
                     }
+                    if (item.cooldown() != null) {
+                        itemDefinition.cooldown = new ItemCooldown(item.cooldown().category(), item.cooldown().duration());
+                    }
+                    itemDefinition.handEquipped = item.handEquipped();
+                    itemDefinition.iconComponent = item.icon();
+                    itemDefinition.displayNameComponent = item.displayName();
                     this.items.put(identifier, itemDefinition);
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform()
@@ -88,34 +66,6 @@ public class ItemDefinitions {
                 }
             }
         }
-    }
-
-    static String icon(final JsonElement component) {
-        if (component.isJsonPrimitive()) {
-            return component.getAsString();
-        }
-        if (component.isJsonObject()) {
-            final JsonObject icon = component.getAsJsonObject();
-            if (icon.has("textures") && icon.get("textures").isJsonObject()) {
-                final JsonElement texture = icon.getAsJsonObject("textures").get("default");
-                return texture != null && texture.isJsonPrimitive() ? texture.getAsString() : null;
-            }
-            if (icon.has("texture") && icon.get("texture").isJsonPrimitive()) {
-                return icon.get("texture").getAsString();
-            }
-        }
-        return null;
-    }
-
-    static String stringValue(final JsonElement component) {
-        if (component.isJsonPrimitive()) {
-            return component.getAsString();
-        }
-        if (component.isJsonObject()) {
-            final JsonElement value = component.getAsJsonObject().get("value");
-            return value != null && value.isJsonPrimitive() ? value.getAsString() : null;
-        }
-        return null;
     }
 
     public void addFromNetworkTag(final String identifier, final CompoundTag tag) {
