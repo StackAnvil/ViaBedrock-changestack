@@ -50,15 +50,11 @@ public class SoundDefinitions {
                     continue;
                 }
                 try {
-                    final var soundDefinitions = ResourceLibrary.soundDefinitions(pack.content().getJson(path));
-                    for (final var entry : soundDefinitions.entrySet()) {
-                        final JsonObject entryData = entry.getValue();
+                    for (final var entry : ResourceLibrary.SOUND_ENTRIES.decode(pack.content().getJson(path), path)) {
                         if (resourcePackStorage.isServerPack(pack)) {
-                            authored.put(entry.getKey(), entryData);
+                            authored.put(entry.name(), entry.source());
                         }
-                        final String category = entryData.has("category") && entryData.get("category").isJsonPrimitive() ? entryData.get("category").getAsString() : null;
-                        final SoundDefinition soundDefinition = new SoundDefinition(entry.getKey(), category);
-                        this.soundDefinitions.put(entry.getKey(), soundDefinition);
+                        this.soundDefinitions.put(entry.name(), new SoundDefinition(entry.name(), entry.category()));
                     }
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse sound_definitions.json in pack " + pack.key(), e);
