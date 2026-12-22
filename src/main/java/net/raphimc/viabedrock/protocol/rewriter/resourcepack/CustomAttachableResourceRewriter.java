@@ -236,7 +236,6 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
                 continue;
             }
             final String javaTexturePath = this.getJavaTexturePath(bedrockTexturePath);
-            final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
             final JsonObject itemModel;
             if (bow && resourcePackStorage.getModels().hasOnlyEntityTextureMeshes(modelEntry.getValue())) {
                 spriteFallback |= modelKey.equals("default");
@@ -248,8 +247,8 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
                 sprite.addProperty("layer0", "viabedrock:" + javaTexturePath);
                 itemModel.add("textures", sprite);
             } else {
-                if (!Float.isFinite(geometry.scale())) {
-                    // Cubes near the float limit overflow the fitted bounds. Java cannot load an infinite display scale.
+                final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
+                if (geometry == null) {
                     continue;
                 }
                 javaContent.putGeometry(geometry);

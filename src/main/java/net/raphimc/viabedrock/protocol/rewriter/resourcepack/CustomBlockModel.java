@@ -25,9 +25,8 @@ import net.raphimc.viabedrock.api.model.CustomBlockCulling;
 import net.raphimc.viabedrock.api.model.CustomBlockLighting;
 import net.raphimc.viabedrock.api.util.JsonUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.converter.enums.RotationType;
+import org.cube.converter.converter.BlockExporter;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.model.impl.java.JavaItemModel;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,11 +35,8 @@ import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.LinkedHashMap;
-import java.util.HashSet;
-import java.util.Objects;
 import java.util.Set;
 import org.cube.converter.util.element.Direction;
-import org.cube.converter.model.element.Parent;
 
 /** Compiles static Bedrock block components in block units, without item-display fitting. */
 public final class CustomBlockModel {
@@ -453,39 +449,18 @@ public final class CustomBlockModel {
     }
 
     private static JsonObject geometry(final BedrockGeometryModel original, final Map<Direction, String> textures) {
-        final Set<String> names = new HashSet<>();
-        for (Parent parent : original.getParents()) {
-            if (!names.add(parent.getName())) {
-                throw new IllegalArgumentException("Duplicate geometry bone");
-            }
+        final var block = BlockExporter.export(original, textures, Map.of());
+        final JsonArray elements = block.model().getAsJsonArray("elements");
+        for (int index = 0; index < block.sources().size(); index++) {
+            final var source = block.sources().get(index);
+            final JsonObject element = elements.get(index).getAsJsonObject();
+            element.addProperty("viabedrock_bone", source.bone());
+            element.addProperty("viabedrock_cube", source.cube());
+            final JsonObject faces = element.getAsJsonObject("faces");
+            source.materials().forEach((side, material) -> faces.getAsJsonObject(side.name().toLowerCase(Locale.ROOT))
+                    .addProperty("viabedrock_material", material));
         }
-        final JavaItemModel converted = original.toJavaItemModel(textures, RotationType.POST_1_21_11);
-        final JsonObject model = converted.compile();
-        final JsonArray groups = model.getAsJsonArray("groups");
-        undoItemFit(model, converted.getScale());
-        final JsonArray elements = model.getAsJsonArray("elements");
-        int groupIndex = 0;
-        for (Parent parent : converted.getParents()) {
-            final JsonArray children = groups.get(groupIndex++).getAsJsonObject().getAsJsonArray("children");
-            int emitted = 0;
-            for (var entry : parent.getCubes().entrySet()) {
-                if (entry.getValue().getUvMap().getUvMap().values().stream().noneMatch(Objects::nonNull)) {
-                    continue;
-                }
-                final JsonObject element = elements.get(children.get(emitted++).getAsInt()).getAsJsonObject();
-                element.addProperty("viabedrock_bone", parent.getName());
-                element.addProperty("viabedrock_cube", entry.getKey());
-                // Java export reflects both the UVs and their material bindings on mirrored cubes.
-                final JsonObject faces = element.getAsJsonObject("faces");
-                entry.getValue().getUvMap().getMaterialInstances().forEach((direction, material) -> {
-                    final JsonObject face = faces.getAsJsonObject(direction.name().toLowerCase(Locale.ROOT));
-                    if (face != null) {
-                        face.addProperty("viabedrock_material", material);
-                    }
-                });
-            }
-        }
-        return model;
+        return block.model();
     }
 
     private static JsonObject fullCube(final Map<Direction, String> textureIds, final boolean legacyOrientation) {
@@ -549,22 +524,6 @@ public final class CustomBlockModel {
         }
         model.add("elements", elements);
         return model;
-    }
-
-    private static void undoItemFit(final JsonObject model, final double scale) {
-        for (JsonElement value : model.getAsJsonArray("elements")) {
-            final JsonObject element = value.getAsJsonObject();
-            element.remove("name");
-            for (String key : List.of("from", "to")) {
-                final double[] point = point(element.getAsJsonArray(key));
-                element.add(key, vector((point[0] - 8) * scale + 8, point[1] * scale, (point[2] - 8) * scale + 8));
-            }
-            if (element.get("rotation") instanceof JsonObject rotation) {
-                final double[] pivot = point(rotation.getAsJsonArray("origin"));
-                rotation.add("origin", vector((pivot[0] - 8) * scale + 8, pivot[1] * scale, (pivot[2] - 8) * scale + 8));
-            }
-        }
-        model.remove("groups");
     }
 
     static void transformModel(final JsonObject model, final Transform transform) {

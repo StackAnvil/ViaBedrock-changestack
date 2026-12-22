@@ -30,6 +30,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 
 import org.cube.converter.converter.enums.RotationType;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import org.cube.converter.model.impl.java.JavaItemModel;
 
 import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
@@ -137,7 +138,16 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
     protected record CompiledGeometry(String path, byte[] data, List<String> textureKeys, float scale) {
 
         protected static CompiledGeometry compile(final BedrockGeometryModel geometry) {
-            final var converted = geometry.toJavaItemModel("", RotationType.POST_1_21_11);
+            final JavaItemModel converted;
+            try {
+                converted = geometry.toJavaItemModel("", RotationType.POST_1_21_11);
+            } catch (final IllegalArgumentException invalidGeometry) {
+                // A pack can contain one unrepresentable model alongside valid variants.
+                return null;
+            }
+            if (!Float.isFinite(converted.getScale())) {
+                return null;
+            }
             final JsonObject model = converted.compile();
             final List<String> textureKeys = model.getAsJsonObject("textures").keySet().stream().sorted().toList();
             model.remove("textures");
