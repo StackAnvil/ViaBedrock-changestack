@@ -17,10 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
-import com.viaversion.viaversion.libs.gson.JsonElement;
+import net.pistonmaster.cubeconverter.resource.PackManifestReader;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
-
-import java.util.StringJoiner;
 
 /** The cumulative vanilla resource cutoff advertised by a world, independent of server packs. */
 public record BaseGameVersion(int major, int minor, int patch) implements Comparable<BaseGameVersion> {
@@ -67,26 +65,8 @@ public record BaseGameVersion(int major, int minor, int patch) implements Compar
 
     public boolean includes(final ResourcePack pack) {
         final String manifest = pack.content().contains("manifest.json") ? "manifest.json" : "pack_manifest.json";
-        final var header = pack.content().getJson(manifest).getAsJsonObject("header");
-        final JsonElement minimum = header.get("min_engine_version");
-        if (minimum == null) {
-            return true;
-        }
-        final String version;
-        if (minimum.isJsonArray()) {
-            final var parts = minimum.getAsJsonArray();
-            if (parts.size() < 2 || parts.size() > 4) {
-                throw new IllegalArgumentException("Invalid vanilla resource version");
-            }
-            final StringJoiner components = new StringJoiner(".");
-            for (final JsonElement part : parts) {
-                components.add(part.getAsString());
-            }
-            version = components.toString();
-        } else {
-            version = minimum.getAsString();
-        }
-        return parse(version).compareTo(this) <= 0;
+        final String version = new PackManifestReader.Document(pack.content().getJson(manifest)).minimumEngineVersion();
+        return version == null || parse(version).compareTo(this) <= 0;
     }
 
     @Override

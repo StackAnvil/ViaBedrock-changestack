@@ -21,9 +21,9 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.resource.SoundEvents;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.api.util.JsonUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.Collections;
@@ -70,46 +70,16 @@ public class SoundDefinitions {
             }
             if (pack.content().contains("sounds.json")) {
                 try {
-                    final JsonObject sounds = pack.content().getJson("sounds.json");
-                    if (sounds.has("individual_event_sounds")) {
-                        final JsonObject events = sounds.getAsJsonObject("individual_event_sounds").getAsJsonObject("events");
-                        for (Map.Entry<String, JsonElement> entry : events.entrySet()) {
-                            final ConfiguredSound configuredSound = ConfiguredSound.fromJson(entry.getValue().getAsJsonObject());
-                            if (configuredSound != null) {
-                                this.eventSounds.put(entry.getKey(), new EventSound(entry.getKey(), configuredSound));
-                            }
+                    final SoundEvents sounds = SoundEvents.read(pack.content().getJson("sounds.json"));
+                    sounds.individual().forEach((name, sound) -> {
+                        final ConfiguredSound configured = ConfiguredSound.from(sound);
+                        if (configured != null) {
+                            this.eventSounds.put(name, new EventSound(name, configured));
                         }
-                    }
-                    if (sounds.has("entity_sounds")) {
-                        final JsonObject entitySounds = sounds.getAsJsonObject("entity_sounds");
-                        final JsonObject entities = entitySounds.getAsJsonObject("entities");
-                        this.mergeDefaults(entitySounds, entities);
-                        this.parseEvents(entities, true, this.entitySounds);
-                    }
-                    if (sounds.has("block_sounds")) {
-                        final JsonObject blockSounds = sounds.getAsJsonObject("block_sounds");
-                        this.parseEvents(blockSounds, false, this.blockSounds);
-                    }
-                    if (sounds.has("interactive_sounds")) {
-                        final JsonObject interactiveSounds = sounds.getAsJsonObject("interactive_sounds");
-                        if (interactiveSounds.has("entity_sounds")) {
-                            final JsonObject entitySounds = interactiveSounds.getAsJsonObject("entity_sounds");
-                            final JsonObject entities = entitySounds.getAsJsonObject("entities");
-                            this.mergeDefaults(entitySounds, entities);
-                            // Entries can have different sounds for each block sound, but that's too much work and code for now, so we just modify the json to only have the default sound
-                            for (Map.Entry<String, JsonElement> entityEntry : entities.entrySet()) {
-                                final JsonObject events = entityEntry.getValue().getAsJsonObject().getAsJsonObject("events");
-                                for (Map.Entry<String, JsonElement> eventEntry : events.entrySet()) {
-                                    if (eventEntry.getValue().isJsonObject() && eventEntry.getValue().getAsJsonObject().has("default")) {
-                                        events.add(eventEntry.getKey(), eventEntry.getValue().getAsJsonObject().get("default"));
-                                    }
-                                }
-                            }
-                            this.parseEvents(entities, true, this.entitySounds);
-                        }
-                        if (interactiveSounds.has("block_sounds")) {
-                            this.parseEvents(interactiveSounds.getAsJsonObject("block_sounds"), false, this.blockSounds);
-                        }
+                    });
+                    for (final var group : List.of(sounds.regular(), sounds.interactive())) {
+                        mergeEvents(group.entities(), true, this.entitySounds);
+                        mergeEvents(group.blocks(), false, this.blockSounds);
                     }
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse sounds.json in pack " + pack.key(), e);
@@ -123,60 +93,18 @@ public class SoundDefinitions {
         return this.stock;
     }
 
-    private void parseEvents(final JsonObject sounds, final boolean namespace, final Map<String, EventSounds> soundMap) {
-        for (Map.Entry<String, JsonElement> entry : sounds.entrySet()) {
-            final JsonObject entity = entry.getValue().getAsJsonObject();
-            if (!entity.has("events")) {
-                continue;
-            }
-
-            final JsonElement volume = entity.has("volume") ? entity.get("volume") : null;
-            final JsonElement pitch = entity.has("pitch") ? entity.get("pitch") : null;
-            final Map<String, ConfiguredSound> eventSounds = new HashMap<>();
-            for (Map.Entry<String, JsonElement> eventEntry : entity.getAsJsonObject("events").entrySet()) {
-                if (eventEntry.getValue().isJsonPrimitive()) {
-                    final JsonObject eventSound = new JsonObject();
-                    eventSound.addProperty("sound", eventEntry.getValue().getAsString());
-                    if (volume != null) {
-                        eventSound.add("volume", volume);
-                    }
-                    if (pitch != null) {
-                        eventSound.add("pitch", pitch);
-                    }
-                    final ConfiguredSound configuredSound = ConfiguredSound.fromJson(eventSound);
-                    if (configuredSound != null) {
-                        eventSounds.put(eventEntry.getKey(), configuredSound);
-                    }
-                } else {
-                    final JsonObject eventSound = eventEntry.getValue().getAsJsonObject();
-                    if (!eventSound.has("volume") && volume != null) {
-                        eventSound.add("volume", volume);
-                    }
-                    if (!eventSound.has("pitch") && pitch != null) {
-                        eventSound.add("pitch", pitch);
-                    }
-                    final ConfiguredSound configuredSound = ConfiguredSound.fromJson(eventSound);
-                    if (configuredSound != null) {
-                        eventSounds.put(eventEntry.getKey(), configuredSound);
-                    }
+    private static void mergeEvents(final Map<String, Map<String, SoundEvents.Event>> groups, final boolean namespace,
+                                    final Map<String, EventSounds> target) {
+        groups.forEach((key, events) -> {
+            final String name = namespace ? Key.namespaced(key) : key;
+            final var sounds = target.computeIfAbsent(name, id -> new EventSounds(id, new HashMap<>()));
+            events.forEach((event, value) -> {
+                final ConfiguredSound configured = ConfiguredSound.from(value.fallback());
+                if (configured != null) {
+                    sounds.eventSounds().put(event, configured);
                 }
-            }
-            final String key = namespace ? Key.namespaced(entry.getKey()) : entry.getKey();
-            if (soundMap.containsKey(key)) {
-                soundMap.get(key).eventSounds().putAll(eventSounds);
-            } else {
-                soundMap.put(key, new EventSounds(key, eventSounds));
-            }
-        }
-    }
-
-    private void mergeDefaults(final JsonObject sounds, final JsonObject target) {
-        if (sounds.has("defaults")) {
-            final JsonObject defaults = sounds.getAsJsonObject("defaults");
-            for (JsonElement value : target.asMap().values()) {
-                JsonUtil.merge(value.getAsJsonObject(), defaults);
-            }
-        }
+            });
+        });
     }
 
     public Map<String, SoundDefinition> soundDefinitions() {
@@ -201,43 +129,14 @@ public class SoundDefinitions {
     public record ConfiguredSound(String sound, float minVolume, float maxVolume, float minPitch, float maxPitch) {
 
         public static ConfiguredSound fromJson(final JsonObject obj) {
-            if (!obj.has("sound")) {
-                return null;
-            }
-            final String sound = obj.get("sound").getAsString();
-            if (sound.isEmpty()) {
-                return null;
-            }
+            return from(SoundEvents.Sound.read(obj));
+        }
 
-            final float minVolume;
-            final float maxVolume;
-            if (obj.has("volume")) {
-                if (obj.get("volume").isJsonArray()) {
-                    minVolume = obj.get("volume").getAsJsonArray().get(0).getAsFloat();
-                    maxVolume = obj.get("volume").getAsJsonArray().get(1).getAsFloat();
-                } else {
-                    minVolume = obj.get("volume").getAsFloat();
-                    maxVolume = obj.get("volume").getAsFloat();
-                }
-            } else {
-                minVolume = 1F;
-                maxVolume = 1F;
+        private static ConfiguredSound from(final SoundEvents.Sound sound) {
+            if (sound == null || sound.name() == null || sound.name().isEmpty()) {
+                return null;
             }
-            final float minPitch;
-            final float maxPitch;
-            if (obj.has("pitch")) {
-                if (obj.get("pitch").isJsonArray()) {
-                    minPitch = obj.get("pitch").getAsJsonArray().get(0).getAsFloat();
-                    maxPitch = obj.get("pitch").getAsJsonArray().get(1).getAsFloat();
-                } else {
-                    minPitch = obj.get("pitch").getAsFloat();
-                    maxPitch = obj.get("pitch").getAsFloat();
-                }
-            } else {
-                minPitch = 1F;
-                maxPitch = 1F;
-            }
-            return new ConfiguredSound(sound, minVolume, maxVolume, minPitch, maxPitch);
+            return new ConfiguredSound(sound.name(), sound.volume().min(), sound.volume().max(), sound.pitch().min(), sound.pitch().max());
         }
 
         public JsonObject toJson() {

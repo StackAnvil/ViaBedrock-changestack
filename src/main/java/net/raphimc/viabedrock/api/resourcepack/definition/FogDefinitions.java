@@ -17,9 +17,9 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.resource.FogSettings;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -68,54 +68,36 @@ public class FogDefinitions {
     }
 
     static FogDefinition parse(final JsonObject fog) {
-        final String identifier = Key.namespaced(fog.getAsJsonObject("description").get("identifier").getAsString());
+        final FogSettings settings = FogSettings.settings(fog);
         final Map<String, Integer> colors = new HashMap<>();
         final Map<String, FogState.Distance> distances = new HashMap<>();
-        final JsonObject distance = fog.getAsJsonObject("distance");
-        if (distance != null) {
-            for (final Map.Entry<String, JsonElement> entry : distance.entrySet()) {
-                final JsonObject value = entry.getValue().getAsJsonObject();
-                if (value.has("fog_color")) {
-                    final int color = Integer.parseInt(value.get("fog_color").getAsString().substring(1), 16);
-                    colors.put(entry.getKey(), color);
-                    final FogState.Distance setting = distance(value, transition(value.getAsJsonObject("transition_fog")));
-                    if (setting != null) {
-                        distances.put(entry.getKey(), setting);
-                    }
-                }
+        settings.distances().forEach((medium, value) -> {
+            if (value.color() == null) {
+                return;
             }
-        }
-        return new FogDefinition(identifier, colors, distances);
+            colors.put(medium, Integer.parseInt(value.color().substring(1), 16));
+            final FogState.Distance setting = distance(value);
+            if (setting != null) {
+                distances.put(medium, setting);
+            }
+        });
+        return new FogDefinition(Key.namespaced(settings.identifier()), colors, distances);
     }
 
-    private static FogState.Distance distance(final JsonObject value, final FogState.Transition transition) {
-        if (!value.has("fog_color") || !value.has("fog_start") || !value.has("fog_end") || !value.has("render_distance_type")) {
+    private static FogState.Distance distance(final FogSettings.Distance value) {
+        if (value.color() == null || value.start() == null || value.end() == null || value.type() == null) {
             return null;
         }
-        final String type = value.get("render_distance_type").getAsString();
-        if (!type.equals("fixed") && !type.equals("render")) {
-            throw new IllegalArgumentException("Unknown fog distance type: " + type);
-        }
-        final int color = Integer.parseInt(value.get("fog_color").getAsString().substring(1), 16);
-        return new FogState.Distance(value.get("fog_start").getAsFloat(), value.get("fog_end").getAsFloat(), color,
-                type.equals("render"), transition);
-    }
-
-    /**
-     * Reads a {@code transition_fog} entry. An entry without a complete initial setting or timing is ignored, like a
-     * color-only distance setting.
-     */
-    private static FogState.Transition transition(final JsonObject transition) {
-        if (transition == null || !transition.has("init_fog") || !transition.has("min_percent") || !transition.has("mid_seconds")
-                || !transition.has("mid_percent") || !transition.has("max_seconds")) {
-            return null;
-        }
-        final FogState.Distance initial = distance(transition.getAsJsonObject("init_fog"), null);
-        if (initial == null) {
-            return null;
-        }
-        return new FogState.Transition(initial, transition.get("min_percent").getAsFloat(), transition.get("mid_seconds").getAsFloat(),
-                transition.get("mid_percent").getAsFloat(), transition.get("max_seconds").getAsFloat());
+        final boolean relative = switch (value.type()) {
+            case "fixed" -> false;
+            case "render" -> true;
+            default -> throw new IllegalArgumentException("Unknown fog distance type: " + value.type());
+        };
+        final var transition = value.transition();
+        final FogState.Distance initial = transition == null ? null : distance(transition.initial());
+        return new FogState.Distance(value.start(), value.end(), Integer.parseInt(value.color().substring(1), 16), relative,
+                initial == null ? null : new FogState.Transition(initial, transition.minimumPercent(), transition.midSeconds(),
+                        transition.midPercent(), transition.maxSeconds()));
     }
 
     public record FogDefinition(String identifier, Map<String, Integer> colors, Map<String, FogState.Distance> distances) {

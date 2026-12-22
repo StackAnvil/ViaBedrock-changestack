@@ -39,8 +39,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
-import java.util.stream.Collectors;
-import java.util.stream.StreamSupport;
 
 public class ResourcePack {
 
@@ -78,28 +76,16 @@ public class ResourcePack {
                 throw new IllegalStateException("Missing manifest.json");
             }
             final JsonObject manifestJson = content.contains("manifest.json") ? content.getJson("manifest.json") : content.getJson("pack_manifest.json");
-            final int formatVersion = manifestJson.get("format_version").getAsInt();
+            final var manifest = new PackManifestReader.Document(manifestJson);
+            final int formatVersion = manifest.formatVersion();
             if (formatVersion < 1 || formatVersion > 3) {
                 throw new IllegalStateException("Unsupported format version: " + formatVersion);
             }
-            final JsonObject headerObj = manifestJson.getAsJsonObject("header");
-            final UUID id = UUID.fromString(headerObj.get("uuid").getAsString());
-            final String version = versionString(headerObj.get("version"));
-            this.key = new Key(id, version);
-            this.name = headerObj.get("name").getAsString();
-            this.dependencies = parseDependencies(manifestJson);
+            final var graph = manifest.graph();
+            this.key = new Key(graph.id().uuid(), graph.id().version());
+            this.name = manifest.name();
+            this.dependencies = graph.dependencies().stream().map(id -> new Key(id.uuid(), id.version())).toList();
             this.subpacks = PackManifestReader.subpacks(manifestJson).keySet();
-            /*if (formatVersion >= 2) { // Technically needed, but not feasible to implement currently
-             *     final Semver minEngineVersion;
-             *     if (formatVersion >= 3) {
-             *         minEngineVersion = new Semver(headerObj.get("min_engine_version").getAsString());
-             *     } else {
-             *         minEngineVersion = new Semver(StreamSupport.stream(headerObj.getAsJsonArray("min_engine_version").spliterator(), false).map(JsonElement::getAsString).collect(Collectors.joining(".")));
-             *     }
-             *     if (minEngineVersion.isGreaterThan(ProtocolConstants.BEDROCK_VERSION_NAME)) {
-             *         throw new RuntimeException("Resource pack requires a newer game version: " + minEngineVersion + " > " + ProtocolConstants.BEDROCK_VERSION_NAME);
-             *     }
-             * }*/
             this.content = content;
         } catch (final Throwable e) {
             throw new RuntimeException("Failed to parse resource pack", e);
@@ -112,38 +98,6 @@ public class ResourcePack {
         this.dependencies = source.dependencies;
         this.subpacks = source.subpacks;
         this.content = content;
-    }
-
-    private static List<Key> parseDependencies(final JsonObject manifestJson) {
-        if (!manifestJson.has("dependencies")) {
-            return List.of();
-        }
-        return StreamSupport.stream(manifestJson.getAsJsonArray("dependencies").spliterator(), false)
-            .map(JsonElement::getAsJsonObject)
-            .filter(dependency -> dependency.has("uuid") && dependency.has("version")) // Script module dependencies have no UUID.
-            .map(dependency -> new Key(UUID.fromString(dependency.get("uuid").getAsString()), versionString(dependency.get("version"))))
-            .toList();
-    }
-
-    private static String versionString(final JsonElement version) {
-        if (version.isJsonArray()) {
-            return StreamSupport.stream(version.getAsJsonArray().spliterator(), false).map(JsonElement::getAsString).collect(Collectors.joining("."));
-        }
-        if (version.isJsonObject()) {
-            final JsonObject semver = version.getAsJsonObject();
-            final StringBuilder result = new StringBuilder()
-                .append(semver.get("major").getAsInt()).append('.')
-                .append(semver.get("minor").getAsInt()).append('.')
-                .append(semver.get("patch").getAsInt());
-            if (semver.has("preRelease")) {
-                result.append('-').append(semver.get("preRelease").getAsString());
-            }
-            if (semver.has("buildMeta")) {
-                result.append('+').append(semver.get("buildMeta").getAsString());
-            }
-            return result.toString();
-        }
-        return version.getAsString();
     }
 
     /** The empty name selects the root pack. Other names must match a manifest subpack's folder_name. */

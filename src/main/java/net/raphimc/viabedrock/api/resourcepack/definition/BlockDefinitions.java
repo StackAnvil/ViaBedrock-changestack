@@ -17,10 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import com.viaversion.viaversion.libs.gson.JsonElement;
-import com.viaversion.viaversion.libs.gson.JsonObject;
-import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.resource.BlockEntry;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -28,7 +26,6 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.LinkedHashMap;
 import java.util.logging.Level;
 
 // https://wiki.bedrock.dev/blocks/blocks-intro.html
@@ -40,23 +37,10 @@ public class BlockDefinitions {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             if (pack.content().contains("blocks.json")) {
                 try {
-                    final JsonObject blocks = pack.content().getJson("blocks.json");
-                    for (Map.Entry<String, JsonElement> entry : blocks.entrySet()) {
-                        if (entry.getKey().equals("format_version")) {
-                            continue;
-                        }
-                        final JsonObject block = entry.getValue().getAsJsonObject();
-                        final String sound = block.has("sound") ? block.get("sound").getAsString() : null;
-                        final Map<String, String> textures = new LinkedHashMap<>();
-                        if (block.get("textures") instanceof JsonPrimitive texture) {
-                            textures.put("*", texture.getAsString());
-                        } else if (block.get("textures") instanceof JsonObject faces) {
-                            for (Map.Entry<String, JsonElement> face : faces.entrySet()) {
-                                textures.put(face.getKey(), face.getValue().getAsString());
-                            }
-                        }
-                        this.blocks.put(Key.namespaced(entry.getKey()), new BlockDefinition(Key.namespaced(entry.getKey()), sound, textures));
-                    }
+                    BlockEntry.read(pack.content().getJson("blocks.json")).forEach((name, block) -> {
+                        final String identifier = Key.namespaced(name);
+                        this.blocks.put(identifier, new BlockDefinition(identifier, block.sound(), block.textures()));
+                    });
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse blocks.json in pack " + pack.key(), e);
                 }

@@ -17,9 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import com.viaversion.viaversion.libs.gson.JsonElement;
-import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.resource.ClientBiome;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -47,44 +46,41 @@ public class BiomeDefinitions {
         final Map<String, List<String>> legacyFog = new HashMap<>();
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             if (pack.content().contains("biomes_client.json")) {
-                final JsonObject defaults = defaultEntry(pack);
-                if (defaults != null) {
-                    try {
-                        this.readDefaultAppearance(defaults);
-                    } catch (final Throwable e) {
-                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse the default fog colors in pack " + pack.key(), e);
+                try {
+                    final var biomes = ClientBiome.legacy(pack.content().getJson("biomes_client.json"));
+                    final var defaults = biomes.get("default");
+                    if (defaults != null) {
+                        try {
+                            this.readDefaultAppearance(defaults);
+                        } catch (final Throwable e) {
+                            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse default fog colors in pack " + pack.key(), e);
+                        }
                     }
-                }
-                if (resourcePackStorage.isServerPack(pack)
-                        || resourcePackStorage.getBaseGameVersion().compareTo(CLIENT_BIOMES_VERSION) < 0) {
-                    this.loadLegacyFog(pack, legacyFog);
+                    if (resourcePackStorage.isServerPack(pack)
+                            || resourcePackStorage.getBaseGameVersion().compareTo(CLIENT_BIOMES_VERSION) < 0) {
+                        loadLegacyFog(biomes, legacyFog);
+                    }
+                } catch (final Throwable e) {
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse legacy biomes in pack " + pack.key(), e);
                 }
             }
             for (String biomePath : pack.content().getFilesDeep("biomes/", ".json")) {
                 try {
-                    final JsonObject biome = pack.content().getJson(biomePath).getAsJsonObject("minecraft:client_biome");
-                    final String name = Key.namespaced(biome.getAsJsonObject("description").get("identifier").getAsString());
+                    final ClientBiome biome = ClientBiome.read(pack.content().getJson(biomePath));
+                    final String name = Key.namespaced(biome.identifier());
                     final BiomeDefinition biomeDefinition = new BiomeDefinition(name);
-                    if (biome.has("components")) {
-                        final JsonObject components = biome.getAsJsonObject("components");
-                        if (components.has("minecraft:sky_color")) {
-                            biomeDefinition.skyColor = Integer.parseInt(components.getAsJsonObject("minecraft:sky_color").get("sky_color").getAsString().substring(1, 7), 16);
-                        }
-                        if (components.has("minecraft:water_appearance")) {
-                            final JsonObject water = components.getAsJsonObject("minecraft:water_appearance");
-                            if (water.has("surface_color")) {
-                                biomeDefinition.waterSurfaceColor = Integer.parseInt(water.get("surface_color").getAsString().substring(1, 7), 16);
-                            }
-                            if (water.has("surface_opacity")) {
-                                final float opacity = water.get("surface_opacity").getAsFloat();
-                                if (Float.isFinite(opacity) && opacity >= 0 && opacity <= 1) {
-                                    biomeDefinition.waterSurfaceOpacity = opacity;
-                                }
-                            }
-                        }
-                        if (components.has("minecraft:fog_appearance")) {
-                            biomeDefinition.fog = Key.namespaced(components.getAsJsonObject("minecraft:fog_appearance").get("fog_identifier").getAsString());
-                        }
+                    if (biome.skyColor() != null) {
+                        biomeDefinition.skyColor = color(biome.skyColor());
+                    }
+                    if (biome.waterColor() != null) {
+                        biomeDefinition.waterSurfaceColor = color(biome.waterColor());
+                    }
+                    final Float opacity = biome.waterOpacity();
+                    if (opacity != null && opacity >= 0 && opacity <= 1) {
+                        biomeDefinition.waterSurfaceOpacity = opacity;
+                    }
+                    if (biome.fogIdentifier() != null) {
+                        biomeDefinition.fog = Key.namespaced(biome.fogIdentifier());
                     }
                     this.biomes.put(name, biomeDefinition);
                 } catch (final Throwable e) {
@@ -105,32 +101,21 @@ public class BiomeDefinitions {
         this.fogBindings = Map.copyOf(bindings);
     }
 
-    private static JsonObject defaultEntry(final ResourcePack pack) {
-        try {
-            return pack.content().getJson("biomes_client.json").getAsJsonObject("biomes").getAsJsonObject("default");
-        } catch (final Throwable e) {
-            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse the default biome entry in pack " + pack.key(), e);
-            return null;
-        }
-    }
-
     /**
      * Reads the color-only default that modern clients keep when the entry has no {@code fog_identifier}. Native reparses
      * {@code fog_color}, {@code water_fog_color} and {@code water_fog_distance} from the default entry for its data fog
      * layer (default-entry parser 0x141e9eac0), so the last pack with a value wins.
      */
-    private void readDefaultAppearance(final JsonObject defaults) {
-        if (defaults.has("fog_color")) {
-            this.defaultAirColor = color(defaults.get("fog_color").getAsString());
+    private void readDefaultAppearance(final ClientBiome.Legacy defaults) {
+        if (defaults.fogColor() != null) {
+            this.defaultAirColor = color(defaults.fogColor());
         }
-        if (defaults.has("water_fog_color")) {
-            this.defaultWaterColor = color(defaults.get("water_fog_color").getAsString());
+        if (defaults.waterFogColor() != null) {
+            this.defaultWaterColor = color(defaults.waterFogColor());
         }
-        if (defaults.has("water_fog_distance")) {
-            final float distance = defaults.get("water_fog_distance").getAsFloat();
-            if (Float.isFinite(distance) && distance >= 0) {
-                this.defaultWaterDistance = distance;
-            }
+        final Float distance = defaults.waterFogDistance();
+        if (distance != null && distance >= 0) {
+            this.defaultWaterDistance = distance;
         }
     }
 
@@ -138,29 +123,23 @@ public class BiomeDefinitions {
         return Integer.parseInt(value.substring(1, 7), 16);
     }
 
-    private void loadLegacyFog(final ResourcePack pack, final Map<String, List<String>> bindings) {
-        try {
-            final JsonObject biomes = pack.content().getJson("biomes_client.json").getAsJsonObject("biomes");
-            final JsonObject defaults = biomes.getAsJsonObject("default");
-            if (defaults != null && defaults.has("remove_all_prior_fog") && defaults.get("remove_all_prior_fog").getAsBoolean()) {
-                bindings.clear();
-            }
-            for (Map.Entry<String, JsonElement> entry : biomes.entrySet()) {
-                final JsonObject biome = entry.getValue().getAsJsonObject();
-                if (!biome.has("fog_identifier")) {
-                    continue;
-                }
-                final String name = entry.getKey().equals("default") ? "default" : Key.namespaced(entry.getKey());
-                final List<String> fog = new ArrayList<>();
-                if (biome.has("inherit_from_prior_fog") && biome.get("inherit_from_prior_fog").getAsBoolean()) {
-                    fog.addAll(bindings.getOrDefault(name, List.of()));
-                }
-                fog.add(Key.namespaced(biome.get("fog_identifier").getAsString()));
-                bindings.put(name, List.copyOf(fog));
-            }
-        } catch (final Throwable e) {
-            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse legacy biome fog in pack " + pack.key(), e);
+    private static void loadLegacyFog(final Map<String, ClientBiome.Legacy> biomes, final Map<String, List<String>> bindings) {
+        final var defaults = biomes.get("default");
+        if (defaults != null && defaults.removePriorFog()) {
+            bindings.clear();
         }
+        biomes.forEach((key, biome) -> {
+            if (biome.fogIdentifier() == null) {
+                return;
+            }
+            final String name = key.equals("default") ? key : Key.namespaced(key);
+            final List<String> fog = new ArrayList<>();
+            if (biome.inheritFog()) {
+                fog.addAll(bindings.getOrDefault(name, List.of()));
+            }
+            fog.add(Key.namespaced(biome.fogIdentifier()));
+            bindings.put(name, List.copyOf(fog));
+        });
     }
 
     public Map<String, List<String>> fogBindings() {
