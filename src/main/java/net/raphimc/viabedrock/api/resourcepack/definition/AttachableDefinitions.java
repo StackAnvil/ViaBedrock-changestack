@@ -18,11 +18,11 @@
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockAttachableData;
+import net.pistonmaster.cubeconverter.parser.bedrock.data.impl.BedrockAttachableParser;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import net.pistonmaster.cubeconverter.data.bedrock.BedrockAttachableData;
-import net.pistonmaster.cubeconverter.parser.bedrock.data.impl.BedrockAttachableParser;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,8 +30,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.logging.Level;
 import java.util.function.Predicate;
+import java.util.logging.Level;
 
 // https://wiki.bedrock.dev/items/attachables.html
 public class AttachableDefinitions {

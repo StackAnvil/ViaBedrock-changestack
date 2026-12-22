@@ -22,7 +22,6 @@ import net.pistonmaster.cubeconverter.molang.MoLangEngine;
 import net.pistonmaster.cubeconverter.molang.MoLangMath;
 import net.pistonmaster.cubeconverter.molang.MoLangParser;
 import net.pistonmaster.cubeconverter.molang.parser.ast.*;
-import net.pistonmaster.cubeconverter.molang.runtime.MolangInterpreter;
 import net.pistonmaster.cubeconverter.molang.runtime.Scope;
 import net.pistonmaster.cubeconverter.molang.runtime.value.Function;
 import net.pistonmaster.cubeconverter.molang.runtime.value.MutableObjectBinding;
@@ -60,7 +59,7 @@ public final class RecipeMolangExpression {
         }
         try {
             final MoLangParser.Syntax syntax = MoLangParser.parseSyntax(source);
-            final Scope scope = MolangInterpreter.standard().scope();
+            final Scope scope = Scope.standard();
             final ObjectValue math = MoLangMath.extend((ObjectValue) scope.get("math"));
             return Optional.of(new RecipeMolangExpression(MoLangEngine.compile(compile(syntax.expressions(), math, syntax))));
         } catch (final IOException exception) {
@@ -246,7 +245,7 @@ public final class RecipeMolangExpression {
     }
 
     public boolean matches(final Collection<String> tags) {
-        final Scope scope = MolangInterpreter.standard().scope();
+        final Scope scope = Scope.standard();
         final MutableObjectBinding queries = new MutableObjectBinding();
         final Set<Long> hashes = new HashSet<>();
         tags.forEach(tag -> hashes.add(tagHash(tag)));

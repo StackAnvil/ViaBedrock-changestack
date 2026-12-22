@@ -20,11 +20,11 @@ import net.pistonmaster.cubeconverter.data.bedrock.controller.ModelBindings;
 
 import com.viaversion.viaversion.api.minecraft.item.data.ItemModel;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 
 import java.util.Map;
 import java.util.Set;

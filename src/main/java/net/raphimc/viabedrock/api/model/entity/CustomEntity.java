@@ -30,13 +30,19 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockActorData;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.molang.MoLangEngine;
+import net.pistonmaster.cubeconverter.molang.runtime.Scope;
+import net.pistonmaster.cubeconverter.molang.runtime.value.MutableObjectBinding;
+import net.pistonmaster.cubeconverter.molang.runtime.value.Value;
+import net.pistonmaster.cubeconverter.render.RenderArrays;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeActorIntegerQueries;
-import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
+import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
 import net.raphimc.viabedrock.api.util.MathUtil;
-import net.pistonmaster.cubeconverter.molang.MoLangEngine;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -48,13 +54,6 @@ import net.raphimc.viabedrock.protocol.rewriter.resourcepack.ItemModelResourceRe
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import net.pistonmaster.cubeconverter.data.bedrock.BedrockActorData;
-import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
-import net.pistonmaster.cubeconverter.molang.runtime.Scope;
-import net.pistonmaster.cubeconverter.molang.runtime.binding.JavaObjectBinding;
-import net.pistonmaster.cubeconverter.molang.runtime.standard.MochaMath;
-import net.pistonmaster.cubeconverter.molang.runtime.value.MutableObjectBinding;
-import net.pistonmaster.cubeconverter.molang.runtime.value.Value;
 
 import java.io.IOException;
 import java.util.*;
@@ -64,18 +63,10 @@ import java.util.logging.Level;
 
 public class CustomEntity extends Entity {
 
-    private static final Scope BASE_SCOPE = Scope.create();
-
-    static {
-        //noinspection UnstableApiUsage
-        BASE_SCOPE.set("math", JavaObjectBinding.of(MochaMath.class, null, new MochaMath()));
-        BASE_SCOPE.readOnly(true);
-    }
-
     private final EntityDefinitions.EntityDefinition entityDefinition;
     private final Map<String, String> inverseGeometryMap = new HashMap<>();
     private final Map<String, String> inverseTextureMap = new HashMap<>();
-    private final Scope entityScope = BASE_SCOPE.copy();
+    private final Scope entityScope = Scope.standard();
     private final MoLangEngine.CompiledExpressions expressions = new MoLangEngine.CompiledExpressions();
     private final List<EvaluatedModel> models = new ArrayList<>();
     private final List<ItemDisplayEntity> partEntities = new ArrayList<>();
@@ -86,9 +77,6 @@ public class CustomEntity extends Entity {
         super(user, uniqueId, runtimeId, type, javaId, UUID.randomUUID(), EntityTypes26_4.INTERACTION);
         this.entityDefinition = entityDefinition;
 
-        final MutableObjectBinding variableBinding = new MutableObjectBinding();
-        this.entityScope.set("variable", variableBinding);
-        this.entityScope.set("v", variableBinding);
         try {
             for (String initExpression : this.entityDefinition.entityData().scripts().initialize()) {
                 this.expressions.eval(this.entityScope, initExpression);
@@ -392,17 +380,15 @@ public class CustomEntity extends Entity {
         return true;
     }
 
-    private static MutableObjectBinding getArrayBinding(final MoLangEngine.CompiledExpressions expressions, final Scope executionScope, final List<BedrockRenderController.Array> arrays) throws IOException {
-        final MutableObjectBinding arrayBinding = new MutableObjectBinding();
+    static MutableObjectBinding getArrayBinding(final MoLangEngine.CompiledExpressions expressions, final Scope executionScope, final List<BedrockRenderController.Array> arrays) throws IOException {
+        final Map<String, List<String>> definitions = new LinkedHashMap<>();
         for (BedrockRenderController.Array array : arrays) {
-            if (array.name().toLowerCase(Locale.ROOT).startsWith("array.")) {
-                final String[] resolvedExpressions = new String[array.values().size()];
-                for (int i = 0; i < array.values().size(); i++) {
-                    resolvedExpressions[i] = expressions.eval(executionScope, array.values().get(i)).getAsString();
-                }
-                arrayBinding.set(array.name().substring(6), Value.of(resolvedExpressions));
-            }
+            definitions.put(RenderArrays.key(array.name()), array.values());
         }
+
+        final MutableObjectBinding arrayBinding = new MutableObjectBinding();
+        RenderArrays.resolve(definitions, source -> expressions.eval(executionScope, source).getAsString())
+                .forEach((name, values) -> arrayBinding.set(name, Value.of(values)));
         arrayBinding.block();
         return arrayBinding;
     }

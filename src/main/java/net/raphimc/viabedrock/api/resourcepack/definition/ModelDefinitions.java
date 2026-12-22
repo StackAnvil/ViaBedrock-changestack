@@ -18,11 +18,11 @@
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.parser.bedrock.geometry.BedrockGeometryParser;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
-import net.pistonmaster.cubeconverter.parser.bedrock.geometry.BedrockGeometryParser;
 
 import java.util.ArrayList;
 import java.util.Collections;

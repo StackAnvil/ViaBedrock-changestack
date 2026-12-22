@@ -20,12 +20,12 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.util.Key;
-import net.raphimc.viabedrock.ViaBedrock;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityData;
 import net.pistonmaster.cubeconverter.parser.bedrock.data.impl.BedrockEntityParser;
 import net.pistonmaster.cubeconverter.resource.EntityLayers;
+import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -51,7 +51,7 @@ public class EntityDefinitions {
                     final String identifier = Key.namespaced(description.get("identifier").getAsString());
                     final JsonObject merged = mergeDescriptions(this.descriptions.get(identifier), description);
                     entity.add("description", merged);
-                    final BedrockEntityData entityData = BedrockEntityParser.parse(document.toString());
+                    final BedrockEntityData entityData = BedrockEntityParser.parse(document);
                     this.entities.put(identifier, new EntityDefinition(identifier, entityData));
                     this.descriptions.put(identifier, merged);
                 } catch (final Throwable e) {
