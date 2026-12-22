@@ -38,8 +38,8 @@ public class FogDefinitions {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             for (String fogPath : pack.content().getFilesDeep("fogs/", ".json")) {
                 try {
-                    final JsonObject fog = pack.content().getJson(fogPath).getAsJsonObject("minecraft:fog_settings");
-                    final FogDefinition definition = parse(fog);
+                    final FogSettings settings = FogSettings.DECODER.decode(pack.content().getJson(fogPath), fogPath);
+                    final FogDefinition definition = parse(settings);
                     this.fogs.put(definition.identifier(), definition);
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse fog definition " + fogPath + " in pack " + pack.key(), e);
@@ -68,7 +68,10 @@ public class FogDefinitions {
     }
 
     static FogDefinition parse(final JsonObject fog) {
-        final FogSettings settings = FogSettings.settings(fog);
+        return parse(FogSettings.SETTINGS.decode(fog));
+    }
+
+    private static FogDefinition parse(final FogSettings settings) {
         final Map<String, Integer> colors = new HashMap<>();
         final Map<String, FogState.Distance> distances = new HashMap<>();
         settings.distances().forEach((medium, value) -> {

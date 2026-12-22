@@ -76,7 +76,7 @@ public class ResourcePack {
                 throw new IllegalStateException("Missing manifest.json");
             }
             final JsonObject manifestJson = content.contains("manifest.json") ? content.getJson("manifest.json") : content.getJson("pack_manifest.json");
-            final var manifest = new PackManifestReader.Document(manifestJson);
+            final var manifest = PackManifestReader.DOCUMENT.decode(manifestJson);
             final int formatVersion = manifest.formatVersion();
             if (formatVersion < 1 || formatVersion > 3) {
                 throw new IllegalStateException("Unsupported format version: " + formatVersion);

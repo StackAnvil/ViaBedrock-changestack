@@ -40,7 +40,7 @@ public class ItemDefinitions {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             for (String itemPath : pack.content().getFilesDeep("items/", ".json")) {
                 try {
-                    final ClientItem item = ClientItem.read(pack.content().getJson(itemPath));
+                    final ClientItem item = ClientItem.DECODER.decode(pack.content().getJson(itemPath), itemPath);
                     final String identifier = Key.namespaced(item.identifier());
                     final ItemDefinition itemDefinition = new ItemDefinition(identifier);
                     if (item.useModifiers() != null) {

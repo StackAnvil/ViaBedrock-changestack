@@ -65,7 +65,7 @@ public record BaseGameVersion(int major, int minor, int patch) implements Compar
 
     public boolean includes(final ResourcePack pack) {
         final String manifest = pack.content().contains("manifest.json") ? "manifest.json" : "pack_manifest.json";
-        final String version = new PackManifestReader.Document(pack.content().getJson(manifest)).minimumEngineVersion();
+        final String version = PackManifestReader.DOCUMENT.decode(pack.content().getJson(manifest), manifest).minimumEngineVersion();
         return version == null || parse(version).compareTo(this) <= 0;
     }
 

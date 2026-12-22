@@ -66,7 +66,7 @@ public class BiomeDefinitions {
             }
             for (String biomePath : pack.content().getFilesDeep("biomes/", ".json")) {
                 try {
-                    final ClientBiome biome = ClientBiome.read(pack.content().getJson(biomePath));
+                    final ClientBiome biome = ClientBiome.DECODER.decode(pack.content().getJson(biomePath), biomePath);
                     final String name = Key.namespaced(biome.identifier());
                     final BiomeDefinition biomeDefinition = new BiomeDefinition(name);
                     if (biome.skyColor() != null) {
