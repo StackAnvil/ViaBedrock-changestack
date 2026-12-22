@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.content;
 
+import net.pistonmaster.cubeconverter.resource.PackLayout;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,12 +30,12 @@ public final class SubpackContent extends Content {
     private static final String SUBPACKS_PATH = "subpacks/";
 
     private final Content source;
-    private final String selectedPrefix;
+    private final PackLayout layout;
     private final Map<String, byte[]> changes = new ConcurrentHashMap<>();
 
     public SubpackContent(final Content source, final String selectedSubpack) {
         this.source = source;
-        this.selectedPrefix = selectedSubpack.isEmpty() ? null : SUBPACKS_PATH + selectedSubpack + '/';
+        this.layout = new PackLayout(selectedSubpack);
     }
 
     /** Complete accepted source, including unselected subpacks and changes made through this view. */
@@ -44,12 +45,12 @@ public final class SubpackContent extends Content {
         }
         final InMemoryContent result = new InMemoryContent();
         result.putAll(this.source);
-        this.changes.forEach((path, bytes) -> result.put((this.selectedPrefix == null ? "" : this.selectedPrefix) + path, bytes));
+        this.changes.forEach((path, bytes) -> result.put(this.layout.physicalPath(path), bytes));
         return result;
     }
 
     public String selectedSubpack() {
-        return this.selectedPrefix == null ? "" : this.selectedPrefix.substring(SUBPACKS_PATH.length(), this.selectedPrefix.length() - 1);
+        return this.layout.folder();
     }
 
     @Override
@@ -61,17 +62,15 @@ public final class SubpackContent extends Content {
 
     @Override
     public List<String> getFilesDeep(final String path, final String extension) {
-        final LinkedHashSet<String> files = new LinkedHashSet<>();
-        for (String file : this.source.getFilesDeep(path, extension)) {
-            if (!file.startsWith(SUBPACKS_PATH)) {
-                files.add(file);
-            }
+        if (path.startsWith(SUBPACKS_PATH)) {
+            return List.of();
         }
-        if (this.selectedPrefix != null) {
-            for (String file : this.source.getFilesDeep(this.selectedPrefix + path, extension)) {
-                files.add(file.substring(this.selectedPrefix.length()));
-            }
+        final List<String> paths = new ArrayList<>(this.source.getFilesDeep(path, extension));
+        if (!this.layout.folder().isEmpty() && !path.isEmpty()) {
+            paths.addAll(this.source.getFilesDeep(this.layout.physicalPath(path), extension));
         }
+        final LinkedHashSet<String> files = new LinkedHashSet<>(this.layout.files(paths).keySet());
+        files.removeIf(file -> !file.startsWith(path));
         for (String file : this.changes.keySet()) {
             if (file.startsWith(path) && file.endsWith(extension)) {
                 files.add(file);
@@ -85,7 +84,7 @@ public final class SubpackContent extends Content {
         if (path.startsWith(SUBPACKS_PATH)) {
             return false;
         }
-        return this.changes.containsKey(path) || this.selectedPrefix != null && this.source.contains(this.selectedPrefix + path) || this.source.contains(path);
+        return this.changes.containsKey(path) || this.layout.get(path, file -> this.source.contains(file) ? Boolean.TRUE : null) != null;
     }
 
     @Override
@@ -97,13 +96,7 @@ public final class SubpackContent extends Content {
         if (changed != null) {
             return changed;
         }
-        if (this.selectedPrefix != null) {
-            final byte[] selected = this.source.get(this.selectedPrefix + path);
-            if (selected != null) {
-                return selected;
-            }
-        }
-        return this.source.get(path);
+        return this.layout.get(path, this.source::get);
     }
 
     @Override

@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
+import net.pistonmaster.cubeconverter.resource.PackLayout;
+import net.pistonmaster.cubeconverter.resource.PackManifestReader;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -62,11 +64,8 @@ public class ResourcePack {
                 }
             }
             if (!content.contains("manifest.json") && !content.contains("pack_manifest.json")) {
-                final List<String> manifests = content.getFilesDeep("", "").stream()
-                    .filter(path -> path.endsWith("/manifest.json") || path.endsWith("/pack_manifest.json"))
-                    .toList();
-                if (manifests.size() == 1) {
-                    final String manifest = manifests.get(0);
+                final String manifest = PackLayout.manifest(content.getFilesDeep("", ""));
+                if (manifest != null) {
                     final String prefix = manifest.substring(0, manifest.lastIndexOf('/') + 1);
                     final Content root = new InMemoryContent();
                     for (String file : content.getFilesDeep(prefix, "")) {
@@ -89,7 +88,7 @@ public class ResourcePack {
             this.key = new Key(id, version);
             this.name = headerObj.get("name").getAsString();
             this.dependencies = parseDependencies(manifestJson);
-            this.subpacks = parseSubpacks(manifestJson);
+            this.subpacks = PackManifestReader.subpacks(manifestJson);
             /*if (formatVersion >= 2) { // Technically needed, but not feasible to implement currently
              *     final Semver minEngineVersion;
              *     if (formatVersion >= 3) {
@@ -124,16 +123,6 @@ public class ResourcePack {
             .filter(dependency -> dependency.has("uuid") && dependency.has("version")) // Script module dependencies have no UUID.
             .map(dependency -> new Key(UUID.fromString(dependency.get("uuid").getAsString()), versionString(dependency.get("version"))))
             .toList();
-    }
-
-    private static Set<String> parseSubpacks(final JsonObject manifestJson) {
-        if (!manifestJson.has("subpacks")) {
-            return Set.of();
-        }
-        return StreamSupport.stream(manifestJson.getAsJsonArray("subpacks").spliterator(), false)
-            .map(JsonElement::getAsJsonObject)
-            .map(subpack -> subpack.get("folder_name").getAsString())
-            .collect(Collectors.toUnmodifiableSet());
     }
 
     private static String versionString(final JsonElement version) {

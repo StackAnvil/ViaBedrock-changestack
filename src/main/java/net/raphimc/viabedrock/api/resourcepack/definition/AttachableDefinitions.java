@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
+import net.pistonmaster.cubeconverter.resource.AttachableIndex;
 import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.data.bedrock.BedrockAttachableData;
 import net.pistonmaster.cubeconverter.parser.bedrock.data.impl.BedrockAttachableParser;
@@ -24,11 +25,8 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 import java.util.logging.Level;
@@ -38,7 +36,7 @@ public class AttachableDefinitions {
 
     private final Map<String, AttachableDefinition> attachables = new LinkedHashMap<>();
     /** Definitions that bind each item, in definition order. Renderers select attachables for every held item each frame. */
-    private final Map<String, List<AttachableDefinition>> bindings = new HashMap<>();
+    private final AttachableIndex<AttachableDefinition> bindings;
 
     public AttachableDefinitions(final ResourcePackStorage resourcePackStorage) {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
@@ -56,11 +54,7 @@ public class AttachableDefinitions {
                 }
             }
         }
-        for (AttachableDefinition definition : this.attachables.values()) {
-            for (String item : definition.itemBindings().keySet()) {
-                this.bindings.computeIfAbsent(item, key -> new ArrayList<>()).add(definition);
-            }
-        }
+        this.bindings = new AttachableIndex<>(this.attachables, AttachableDefinition::itemBindings);
     }
 
     public Map<String, AttachableDefinition> attachables() {
@@ -69,19 +63,7 @@ public class AttachableDefinitions {
 
     /** Explicit item bindings take precedence over the legacy item-identifier definition. */
     public AttachableDefinition selectItem(final String item, final Predicate<String> condition) {
-        final String identifier = Key.namespaced(item);
-        AttachableDefinition selected = null;
-        for (final AttachableDefinition definition : this.bindings.getOrDefault(identifier, List.of())) {
-            final String expression = definition.itemBindings().get(identifier);
-            if (expression.isEmpty() || condition.test(expression)) {
-                selected = definition;
-            }
-        }
-        if (selected != null) {
-            return selected;
-        }
-        final AttachableDefinition generic = this.attachables.get(identifier);
-        return generic != null && generic.itemBindings().isEmpty() ? generic : null;
+        return this.bindings.select(Key.namespaced(item), condition);
     }
 
     public record AttachableDefinition(String identifier, BedrockAttachableData attachableData, Map<String, String> itemBindings) {

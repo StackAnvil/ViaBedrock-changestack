@@ -33,6 +33,10 @@ final class ImageDecodingLimit {
         require(width, height, Runtime.getRuntime().maxMemory());
     }
 
+    static long maxPixels(final long maxMemory) {
+        return Math.min(MAX_ARRAY_PIXELS, maxMemory / 32);
+    }
+
     /**
      * Rejects dimensions whose decoded four-byte pixels would need more than an eighth of the heap or exceed a Java
      * array. Conversion holds a decoded image and usually one ARGB copy, and two converter threads can decode at once,
@@ -40,7 +44,7 @@ final class ImageDecodingLimit {
      */
     static void require(final long width, final long height, final long maxMemory) {
         final long pixels = width * height;
-        if (width <= 0 || height <= 0 || pixels > MAX_ARRAY_PIXELS || pixels * 4 > maxMemory / 8) {
+        if (width <= 0 || height <= 0 || pixels > maxPixels(maxMemory)) {
             throw new IllegalArgumentException("Image dimensions " + width + "x" + height + " exceed the decoding limit");
         }
     }

@@ -203,6 +203,7 @@ sourceSets {
 
 dependencies {
     uiImageGeneratorImplementation "org.tukaani:xz:1.12"
+    uiImageGeneratorImplementation("com.github.AlexProgrammerDE.CubeConverter:vv-json:2.0.1") { transitive = false }
 }
 
 tasks.named("compileUiImageGeneratorJava") {

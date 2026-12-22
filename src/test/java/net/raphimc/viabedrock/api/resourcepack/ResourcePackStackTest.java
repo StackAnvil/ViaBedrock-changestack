@@ -83,6 +83,8 @@ class ResourcePackStackTest {
         assertArrayEquals("large".getBytes(StandardCharsets.UTF_8), selected.content().get("textures/root.png"));
         assertArrayEquals("unchanged".getBytes(StandardCharsets.UTF_8), selected.content().get("textures/unchanged.png"));
         assertTrue(selected.content().getFilesDeep("textures/", ".png").contains("textures/extra.png"));
+        assertTrue(selected.content().getFilesDeep("subpacks/", ".png").isEmpty());
+        assertTrue(selected.content().getFilesDeep("s", ".png").isEmpty());
         assertFalse(selected.content().getFilesDeep("", "").stream().anyMatch(path -> path.startsWith("subpacks/")));
         assertArrayEquals("root".getBytes(StandardCharsets.UTF_8), source.content().get("textures/root.png"));
         final ResourcePack noSubpack = source.selectSubpack("");

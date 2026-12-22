@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.content;
 
+import net.pistonmaster.cubeconverter.resource.PackLayout;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -67,7 +68,7 @@ public class ZipContent extends InMemoryContent {
                 files.add(zipEntry);
             }
             for (final ZipArchiveEntry zipEntry : files) {
-                final String path = zipEntry.getName().replace('\\', '/').replaceAll("/{2,}", "/");
+                final String path = PackLayout.normalize(zipEntry.getName());
                 try (var input = new CheckedInputStream(archive.getInputStream(zipEntry), new CRC32())) {
                     // Inflate at most one byte past the declared size, so a forged size cannot exhaust the heap.
                     final byte[] data = input.readNBytes((int) zipEntry.getSize() + 1);
