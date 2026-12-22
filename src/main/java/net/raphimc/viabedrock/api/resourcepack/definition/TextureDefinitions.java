@@ -17,7 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import com.viaversion.viaversion.libs.gson.JsonArray;
+import net.pistonmaster.cubeconverter.resource.TextureAtlas;
+import net.pistonmaster.cubeconverter.resource.Flipbook;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -33,37 +34,23 @@ public class TextureDefinitions {
     private final Map<String, List<ItemTextureDefinition>> itemTextures = new HashMap<>();
     private final Map<String, Flipbook> flipbooks = new HashMap<>();
     private final Map<String, String> terrainTextures = new HashMap<>();
-    private final Map<String, List<String>> terrainTextureVariants = new HashMap<>();
+    private final Map<String, TextureAtlas.Tile> terrainTextureVariants = new HashMap<>();
     private final Set<String> serverTerrainTextures = new HashSet<>();
 
     public TextureDefinitions(final ResourcePackStorage resourcePackStorage) {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             if (pack.content().contains("textures/terrain_texture.json")) {
                 try {
-                    final JsonObject terrainTexture = pack.content().getJson("textures/terrain_texture.json");
-                    final JsonObject textureData = terrainTexture.getAsJsonObject("texture_data");
-                    if (textureData != null) {
-                        for (Map.Entry<String, JsonElement> entry : textureData.entrySet()) {
-                            if (!entry.getValue().isJsonObject()) {
-                                continue;
-                            }
-                            final String path = firstTexturePath(entry.getValue().getAsJsonObject().get("textures"));
-                            if (path != null) {
-                                this.terrainTextures.put(entry.getKey(), path);
-                                final JsonElement textures = entry.getValue().getAsJsonObject().get("textures");
-                                if (textures.isJsonArray()) {
-                                    final List<String> variants = new ArrayList<>();
-                                    for (final JsonElement texture : textures.getAsJsonArray()) {
-                                        variants.add(firstTexturePath(texture));
-                                    }
-                                    this.terrainTextureVariants.put(entry.getKey(), Collections.unmodifiableList(variants));
-                                } else {
-                                    this.terrainTextureVariants.remove(entry.getKey());
-                                }
-                                if (resourcePackStorage.isServerPack(pack)) {
-                                    this.serverTerrainTextures.add(entry.getKey());
-                                }
-                            }
+                    final var atlas = TextureAtlas.read(pack.content().getJson("textures/terrain_texture.json"));
+                    for (var entry : atlas.tiles().entrySet()) {
+                        final String path = entry.getValue().path(0);
+                        if (path == null) {
+                            continue;
+                        }
+                        this.terrainTextures.put(entry.getKey(), path);
+                        this.terrainTextureVariants.put(entry.getKey(), entry.getValue());
+                        if (resourcePackStorage.isServerPack(pack)) {
+                            this.serverTerrainTextures.add(entry.getKey());
                         }
                     }
                 } catch (final Throwable e) {
@@ -83,32 +70,18 @@ public class TextureDefinitions {
             }
             if (pack.content().contains("textures/item_texture.json")) {
                 try {
-                    final JsonObject itemTexture = pack.content().getJson("textures/item_texture.json");
-                    final String textureName = itemTexture.has("texture_name") ? itemTexture.get("texture_name").getAsString() : "atlas.items";
-                    if (textureName.equals("atlas.items")) {
-                        final JsonObject textureData = itemTexture.getAsJsonObject("texture_data");
-                        for (Map.Entry<String, JsonElement> entry : textureData.entrySet()) {
-                            final String name = entry.getKey();
-                            final JsonElement textures = entry.getValue().getAsJsonObject().get("textures");
-                            final List<ItemTextureDefinition> itemTextureDefinitions = new ArrayList<>();
-                            if (textures.isJsonPrimitive() && textures.getAsJsonPrimitive().isString()) {
-                                itemTextureDefinitions.add(new ItemTextureDefinition(name, textures.getAsString()));
-                            } else if (textures.isJsonArray()) {
-                                for (JsonElement texture : textures.getAsJsonArray()) {
-                                    final String path = firstTexturePath(texture);
-                                    if (path != null) {
-                                        itemTextureDefinitions.add(new ItemTextureDefinition(name, path));
-                                    }
-                                }
-                            }
-                            if (textures.isJsonObject()) {
-                                final String path = firstTexturePath(textures);
+                    final var atlas = TextureAtlas.read(pack.content().getJson("textures/item_texture.json"));
+                    if (atlas.name() == null || atlas.name().equals("atlas.items")) {
+                        atlas.tiles().forEach((name, tile) -> {
+                            final List<ItemTextureDefinition> items = new ArrayList<>();
+                            for (int i = 0; i < tile.variants().size(); i++) {
+                                final String path = tile.path(i);
                                 if (path != null) {
-                                    itemTextureDefinitions.add(new ItemTextureDefinition(name, path));
+                                    items.add(new ItemTextureDefinition(name, path));
                                 }
                             }
-                            this.itemTextures.put(name, itemTextureDefinitions);
-                        }
+                            this.itemTextures.put(name, items);
+                        });
                     }
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse item_texture.json in pack " + pack.key(), e);
@@ -124,25 +97,9 @@ public class TextureDefinitions {
     private void readFlipbook(final JsonObject tile) {
         try {
             // The custom block compiler currently selects the first terrain variant.
-            if (tile.has("atlas_index") && tile.get("atlas_index").getAsInt() != 0
-                    || tile.has("atlas_tile_variant") && tile.get("atlas_tile_variant").getAsInt() != 0) {
-                return;
-            }
-            final String name = tile.get("atlas_tile").getAsString();
-            final String path = tile.get("flipbook_texture").getAsString();
-            final int ticks = tile.has("ticks_per_frame") ? tile.get("ticks_per_frame").getAsInt() : 1;
-            final boolean blend = !tile.has("blend_frames") || tile.get("blend_frames").getAsBoolean();
-            final List<Integer> frames = new ArrayList<>();
-            int count = 0;
-            if (tile.get("frames") instanceof JsonArray indices) {
-                for (final JsonElement index : indices) {
-                    frames.add(index.getAsInt());
-                }
-            } else if (tile.has("frames")) {
-                count = tile.get("frames").getAsInt();
-            }
-            if (!name.isBlank() && !path.isBlank() && ticks > 0 && count >= 0) {
-                this.flipbooks.put(name, new Flipbook(path, ticks, blend, List.copyOf(frames), count));
+            final Flipbook animation = Flipbook.read(tile);
+            if (animation.atlasIndex() == 0 && animation.variant() == 0) {
+                this.flipbooks.put(animation.tile(), animation);
             }
         } catch (final RuntimeException ignored) {
             // A malformed tile must not suppress the other animations in the pack.
@@ -159,68 +116,15 @@ public class TextureDefinitions {
 
     /** Bedrock auxiliary values select atlas entries, while a scalar override applies to every variant. */
     public String terrainTexture(final String name, final int index) {
-        if (index < 0) {
-            return null;
-        }
-        final List<String> variants = this.terrainTextureVariants.get(name);
-        return variants == null ? this.terrainTextures.get(name) : index < variants.size() ? variants.get(index) : null;
+        final TextureAtlas.Tile tile = this.terrainTextureVariants.get(name);
+        return tile == null ? null : tile.path(index);
     }
 
     public Set<String> serverTerrainTextures() {
         return Collections.unmodifiableSet(this.serverTerrainTextures);
     }
 
-    private static String firstTexturePath(final JsonElement textures) {
-        if (textures == null || textures.isJsonNull()) {
-            return null;
-        }
-        if (textures.isJsonPrimitive()) {
-            return textures.getAsString();
-        }
-        if (textures.isJsonArray() && !textures.getAsJsonArray().isEmpty()) {
-            return firstTexturePath(textures.getAsJsonArray().get(0));
-        }
-        if (textures.isJsonObject()) {
-            final JsonObject texture = textures.getAsJsonObject();
-            final JsonElement variations = texture.get("variations");
-            if (variations != null && variations.isJsonArray()) {
-                return firstTexturePath(variations);
-            }
-            if (texture.has("path")) {
-                return texture.get("path").getAsString();
-            }
-        }
-        return null;
-    }
-
     public record ItemTextureDefinition(String name, String texturePath) {
-    }
-
-    public record Flipbook(String path, int ticks, boolean blend, List<Integer> frames, int count) {
-
-        public boolean fits(final int width, final int height) {
-            final int available = height / width;
-            return available > 1 && height % width == 0 && this.count <= available
-                    && this.frames.stream().allMatch(index -> index >= 0 && index < available);
-        }
-
-        public JsonObject metadata() {
-            final JsonObject animation = new JsonObject();
-            animation.addProperty("frametime", this.ticks);
-            animation.addProperty("interpolate", this.blend);
-            final JsonArray order = new JsonArray();
-            this.frames.forEach(order::add);
-            for (int i = 0; i < this.count; i++) {
-                order.add(i);
-            }
-            if (!order.isEmpty()) {
-                animation.add("frames", order);
-            }
-            final JsonObject metadata = new JsonObject();
-            metadata.add("animation", animation);
-            return metadata;
-        }
-
     }
 
 }

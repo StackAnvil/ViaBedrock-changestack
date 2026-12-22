@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonParser;
@@ -29,7 +30,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextureDefinitions;
+import net.pistonmaster.cubeconverter.resource.Flipbook;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.Comparator;
@@ -162,8 +163,25 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
         return method.equals("opaque") ? 255 : method.startsWith("alpha_test") ? (pixel >>> 24 >= 128 ? 255 : 0) : pixel >>> 24;
     }
 
+    private static JsonObject metadata(final Flipbook tile) {
+        final JsonObject animation = new JsonObject();
+        animation.addProperty("frametime", tile.ticks());
+        animation.addProperty("interpolate", tile.blend());
+        final JsonArray order = new JsonArray();
+        tile.frames().forEach(order::add);
+        for (int i = 0; i < tile.count(); i++) {
+            order.add(i);
+        }
+        if (!order.isEmpty()) {
+            animation.add("frames", order);
+        }
+        final JsonObject metadata = new JsonObject();
+        metadata.add("animation", animation);
+        return metadata;
+    }
+
     private static String exportTexture(final Content result, final Content.LazyImage texture, final String method,
-                                        final TextureDefinitions.Flipbook animation) {
+                                        final Flipbook animation) {
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (var output = new MemoryCacheImageOutputStream(bytes)) {
             ImageIO.write(materialTexture(texture, method), "png", output);
@@ -171,7 +189,7 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
             throw new UncheckedIOException(e);
         }
         final byte[] png = bytes.toByteArray();
-        final JsonObject metadata = animation == null ? null : animation.metadata();
+        final JsonObject metadata = animation == null ? null : metadata(animation);
         final String hash;
         try {
             final MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -199,6 +217,6 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
         });
     }
 
-    private record Sprite(String pixels, TextureDefinitions.Flipbook animation) { }
+    private record Sprite(String pixels, Flipbook animation) { }
 
 }

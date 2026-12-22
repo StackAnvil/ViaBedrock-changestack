@@ -19,7 +19,7 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextureDefinitions;
+import net.pistonmaster.cubeconverter.resource.Flipbook;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
@@ -34,7 +34,7 @@ public final class CustomBlockTextures {
     private static final String MISSING_TILE = "textures/blocks/missing_tile";
 
     private final ResourcePackStorage storage;
-    private final Map<String, TextureDefinitions.Flipbook> animations = new HashMap<>();
+    private final Map<String, Flipbook> animations = new HashMap<>();
     private final Map<String, Content.LazyImage> images = new HashMap<>();
     private final Map<Content.LazyImage, Transparency> transparency = new IdentityHashMap<>();
     private Content.LazyImage missingTile;
@@ -59,7 +59,7 @@ public final class CustomBlockTextures {
         return this.image(this.storage.getTextures().terrainTextures().get(texture));
     }
 
-    public TextureDefinitions.Flipbook animation(final String texture) {
+    public Flipbook animation(final String texture) {
         return this.animations.get(texture);
     }
 
