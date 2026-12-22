@@ -37,7 +37,13 @@ public class BlockDefinitions {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             if (pack.content().contains("blocks.json")) {
                 try {
-                    BlockEntry.DOCUMENT.decode(pack.content().getJson("blocks.json"), "blocks.json").forEach((name, block) -> {
+                    final var result = BlockEntry.RECOVERING_DOCUMENT.tryDecode(pack.content().getJson("blocks.json"),
+                            pack.key() + "/blocks.json");
+                    result.errors().forEach(error -> ViaBedrock.getPlatform().getLogger().warning(error.toString()));
+                    if (result.value() == null) {
+                        continue;
+                    }
+                    result.value().forEach((name, block) -> {
                         final String identifier = Key.namespaced(name);
                         this.blocks.put(identifier, new BlockDefinition(identifier, block.sound(), block.textures()));
                     });
