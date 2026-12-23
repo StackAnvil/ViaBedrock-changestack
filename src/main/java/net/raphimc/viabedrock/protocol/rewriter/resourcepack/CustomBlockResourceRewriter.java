@@ -168,10 +168,7 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
         animation.addProperty("frametime", tile.ticks());
         animation.addProperty("interpolate", tile.blend());
         final JsonArray order = new JsonArray();
-        tile.frames().forEach(order::add);
-        for (int i = 0; i < tile.count(); i++) {
-            order.add(i);
-        }
+        tile.sequence().forEach(order::add);
         if (!order.isEmpty()) {
             animation.add("frames", order);
         }

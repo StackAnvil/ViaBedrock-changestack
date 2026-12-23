@@ -74,7 +74,7 @@ public class TextureDefinitions {
                     if (atlas.name() == null || atlas.name().equals("atlas.items")) {
                         atlas.tiles().forEach((name, tile) -> {
                             final List<ItemTextureDefinition> items = new ArrayList<>();
-                            for (int i = 0; i < tile.variants().size(); i++) {
+                            for (int i = 0; i < tile.textures().groups().size(); i++) {
                                 final String path = tile.path(i);
                                 if (path != null) {
                                     items.add(new ItemTextureDefinition(name, path));
@@ -97,7 +97,7 @@ public class TextureDefinitions {
     private void readFlipbook(final JsonObject tile) {
         try {
             // The custom block compiler currently selects the first terrain variant.
-            final Flipbook animation = Flipbook.read(tile);
+            final Flipbook animation = Flipbook.CODEC.decode(tile);
             if (animation.atlasIndex() == 0 && animation.variant() == 0) {
                 this.flipbooks.put(animation.tile(), animation);
             }
