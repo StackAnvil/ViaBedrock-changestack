@@ -18,9 +18,10 @@
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.pistonmaster.cubeconverter.codec.JsonInput;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import net.pistonmaster.cubeconverter.parser.bedrock.geometry.BedrockGeometryParser;
-import net.pistonmaster.cubeconverter.resource.BedrockCodecs;
+import net.pistonmaster.cubeconverter.resource.ResourceDocument;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -28,9 +29,7 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.logging.Level;
 
 public class ModelDefinitions {
@@ -42,62 +41,37 @@ public class ModelDefinitions {
         record Source(ResourcePack pack, String path, JsonObject document) {
         }
 
-        final var sources = new ArrayList<Source>();
+        // A legacy child can precede its parent or inherit from a file outside models/entity.
         final Map<String, JsonObject> parents = new HashMap<>();
-        final Set<String> legacyParents = new HashSet<>();
-        // Resolve forward references against the same pack precedence as the final model maps.
+        final var sources = new ArrayList<Source>();
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             for (String modelPath : pack.content().getFilesDeep("models/", ".json")) {
                 try {
-                    final JsonObject document = pack.content().getJson(modelPath);
-                    if (document.has("minecraft:geometry")) {
-                        for (final var entry : document.getAsJsonArray("minecraft:geometry")) {
-                            final var description = entry.getAsJsonObject().getAsJsonObject("description");
-                            if (description == null || !description.has("identifier")) {
-                                continue;
-                            }
-                            final String name = description.get("identifier").getAsString();
-                            if (!legacyParents.contains(name)) {
-                                parents.put(name, document);
-                            }
+                    final JsonObject document = BedrockGeometryParser.document(pack.content().getString(modelPath));
+                    ResourceDocument.geometries(JsonInput.root(document), (section, name, model) -> {
+                        // Legacy definitions keep their bind poses even if a newer pack ships a modern copy.
+                        final JsonObject previous = parents.get(name);
+                        if (previous == null || previous.has("minecraft:geometry") || !model.has("minecraft:geometry")) {
+                            parents.put(name, model);
                         }
-                    } else {
-                        for (final String key : document.keySet()) {
-                            if (!key.startsWith("geometry.")) {
-                                continue;
-                            }
-                            final String name = BedrockCodecs.GeometryKey.parse(key).name();
-                            legacyParents.add(name);
-                            parents.put(name, document);
-                        }
-                    }
-                    sources.add(new Source(pack, modelPath, document));
+                        sources.add(new Source(pack, modelPath, model));
+                    });
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to index model definition " + modelPath + " in pack " + pack.key(), e);
                 }
             }
         }
-        final Set<String> legacyIdentifiers = new HashSet<>();
+
         for (final Source source : sources) {
             try {
-                final var models = BedrockGeometryParser.parse(source.document(), parents::get);
-                final boolean modern = source.document().has("minecraft:geometry");
-                for (BedrockGeometryModel bedrockGeometry : models) {
-                    // Windows 1.26.60.5 keeps a legacy (1.8.0) definition when a higher pack defines the same
-                    // identifier in the "minecraft:geometry" format, while a legacy override still replaces it.
-                    // The vanilla_1.21.90 villager_v2 copy omits the brim's bind_pose_rotation; native villagers
-                    // keep the base pack's flat brim.
-                    if (modern && legacyIdentifiers.contains(bedrockGeometry.identifier())) {
+                for (BedrockGeometryModel model : BedrockGeometryParser.parse(source.document(), parents::get)) {
+                    if (source.document().has("minecraft:geometry") && !parents.get(model.identifier()).has("minecraft:geometry")) {
                         continue;
                     }
-                    if (!modern) {
-                        legacyIdentifiers.add(bedrockGeometry.identifier());
-                    }
                     if (source.path().startsWith("models/entity/")) {
-                        this.entityModels.put(bedrockGeometry.identifier(), bedrockGeometry);
+                        this.entityModels.put(model.identifier(), model);
                     }
-                    // Blocks resolve geometry by identifier, including models stored with entities.
-                    this.blockModels.put(bedrockGeometry.identifier(), bedrockGeometry);
+                    this.blockModels.put(model.identifier(), model);
                 }
             } catch (final Throwable e) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse model definition " + source.path() + " in pack " + source.pack().key(), e);
