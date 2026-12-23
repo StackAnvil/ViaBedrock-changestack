@@ -39,7 +39,7 @@ class RenderArrayBindingTest {
                 new BedrockRenderController.Array("Array.extra", List.of("v.skin"))
         );
 
-        final List<String> script = List.of("v.skin = 'red';", "v.enabled ? {", "variable.skin = 'blue';", "};");
+        final List<String> script = List.of("v.count = v.count + 1;", "v.skin = 'red';", "v.enabled ? {", "variable.skin = 'blue';", "};");
         expressions.eval(scope, "v.enabled = 0;");
         expressions.runPreAnimation(scope, script);
         scope.set("array", CustomEntity.getArrayBinding(expressions, scope, arrays));

@@ -78,10 +78,7 @@ public class CustomEntity extends Entity {
         this.entityDefinition = entityDefinition;
 
         try {
-            final List<String> initialize = this.entityDefinition.entityData().scripts().initialize();
-            if (!initialize.isEmpty()) {
-                MoLangEngine.eval(this.entityScope, String.join("\n", initialize));
-            }
+            this.expressions.runScript(this.entityScope, this.entityDefinition.entityData().scripts().initialize());
         } catch (final Throwable e) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to initialize custom entity variables", e);
         }
