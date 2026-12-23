@@ -124,7 +124,7 @@ public class ModelDefinitions {
             if (bone.getGeometry().neverRender()) {
                 continue;
             }
-            if (!bone.getCubes().isEmpty() || bone.getGeometry().toJson().has("poly_mesh")) {
+            if (!bone.getCubes().isEmpty() || bone.getGeometry().hasPolygonMesh()) {
                 return false;
             }
             hasSprite |= !bone.getGeometry().textureMeshes().isEmpty();
