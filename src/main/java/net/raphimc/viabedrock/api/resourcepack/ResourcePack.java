@@ -46,8 +46,6 @@ public class ResourcePack {
     private static final byte[] CONTENTS_JSON_ENCRYPTION_MAGIC = new byte[]{(byte) 0xFC, (byte) 0xB9, (byte) 0xCF, (byte) 0x9B};
     private static final Set<String> UNENCRYPTED_FILES = Set.of("manifest.json", "pack_manifest.json", "pack_icon.png", "pack_icon.jpg", "README.txt");
 
-    private final Key key;
-    private final String name;
     private final Content content;
     private final ZipContent archive;
     private final BedrockResourcePack<byte[]> pack;
@@ -66,8 +64,6 @@ public class ResourcePack {
             if (formatVersion < 1 || formatVersion > 3) {
                 throw new IllegalStateException("Unsupported format version: " + formatVersion);
             }
-            this.key = new Key(this.pack.id().uuid(), this.pack.id().version());
-            this.name = this.pack.manifest().name();
             // Preserve a caller's existing selection and storage behavior when no directory needs stripping.
             this.content = hasRootManifest(content) ? content : Content.of(this.pack.files());
             this.archive = this.content instanceof ZipContent zip ? zip : null;
@@ -77,8 +73,6 @@ public class ResourcePack {
     }
 
     private ResourcePack(final ResourcePack source, final Content content) {
-        this.key = source.key;
-        this.name = source.name;
         this.pack = source.pack;
         this.archive = source.archive;
         this.content = content;
@@ -99,7 +93,7 @@ public class ResourcePack {
 
     /** A name the manifest does not declare selects the root pack, so a server's stale selection cannot block the join. */
     public ResourcePack selectSubpack(final String subpackName) {
-        return new ResourcePack(this, Content.of(this.pack.select(this.hasSubpack(subpackName) ? subpackName : "")));
+        return new ResourcePack(this, Content.of(this.pack.selectOrBase(subpackName)));
     }
 
     public void decryptContent(final byte[] contentKey, final String expectedContentId) {
@@ -173,20 +167,20 @@ public class ResourcePack {
         }
     }
 
-    public Key key() {
-        return this.key;
+    public PackManifest.Id key() {
+        return this.pack.id();
     }
 
     public UUID id() {
-        return this.key.id();
+        return this.pack.id().uuid();
     }
 
     public String version() {
-        return this.key.version();
+        return this.pack.id().version();
     }
 
     public String name() {
-        return this.name;
+        return this.pack.manifest().name();
     }
 
     public Content content() {
@@ -200,23 +194,6 @@ public class ResourcePack {
 
     public PackManifest manifest() {
         return this.pack.graph();
-    }
-
-    public record Key(UUID id, String version) {
-
-        public static Key fromString(final String s) {
-            final String[] parts = s.split("_", 2);
-            if (parts.length != 2) {
-                throw new IllegalArgumentException("Invalid resource pack key: " + s);
-            }
-            return new Key(UUID.fromString(parts[0]), parts[1]);
-        }
-
-        @Override
-        public String toString() {
-            return this.id + "_" + this.version;
-        }
-
     }
 
 }

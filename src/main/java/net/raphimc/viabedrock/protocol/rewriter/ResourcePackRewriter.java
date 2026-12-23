@@ -80,7 +80,7 @@ public final class ResourcePackRewriter {
         for (CompletableFuture<Content> task : tasks) {
             merged.putAll(task.getNow(null));
         }
-        resourcePackStorage.getSounds().stock().write(merged);
+        resourcePackStorage.stockSounds().write(merged);
         applyLighting(merged, resourcePackStorage.getPresentation());
         final Content javaContent = merged;
         javaContent.putJson("pack.mcmeta", createPackManifest());

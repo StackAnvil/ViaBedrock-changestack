@@ -24,7 +24,6 @@ import com.viaversion.viaversion.util.GsonUtil;
 import net.pistonmaster.cubeconverter.converter.ItemExportOptions;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import net.pistonmaster.cubeconverter.model.impl.java.JavaItemModel;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.util.StringUtil;
@@ -103,32 +102,26 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
         return result;
     }
 
-    protected static String texturePath(final ResourcePack pack, final String path) {
-        return pack.content().resolvePath(path, "png", "jpg", "tga");
-    }
-
     protected Set<String> copyTextures(final ResourcePackStorage storage, final Collection<String> paths, final ItemModelContent content) {
         final Set<String> resolved = new HashSet<>();
         for (String path : paths) {
             if (resolved.contains(path)) {
                 continue;
             }
-            for (ResourcePack pack : storage.getPackStackTopToBottom()) {
-                final String fullPath = texturePath(pack, path);
-                if (fullPath != null) {
-                    final Content.LazyImage image = pack.content().getImage(fullPath);
-                    final String target = "assets/viabedrock/textures/" + this.getJavaTexturePath(path) + ".png";
-                    final BufferedImage source = image != null ? image.getImage() : null;
-                    // Bedrock draws an undecodable texture as missing; it does not fall back to a lower pack.
-                    if (source != null && Math.max(source.getWidth(), source.getHeight()) > MAX_ATLAS_TEXTURE_SIZE) {
-                        content.putPngImage(target, fitAtlas(source));
-                    } else if (source != null) {
-                        content.putPngImage(target, image);
-                    }
-                    resolved.add(path);
-                    break;
-                }
+            final var texture = storage.resources().texture(path);
+            if (texture == null) {
+                continue;
             }
+            final var image = Content.of(texture.layer().files()).getImage(texture.path());
+            final String target = "assets/viabedrock/textures/" + this.getJavaTexturePath(path) + ".png";
+            final BufferedImage source = image != null ? image.getImage() : null;
+            // Bedrock draws an undecodable texture as missing; it does not fall back to a lower pack.
+            if (source != null && Math.max(source.getWidth(), source.getHeight()) > MAX_ATLAS_TEXTURE_SIZE) {
+                content.putPngImage(target, fitAtlas(source));
+            } else if (source != null) {
+                content.putPngImage(target, image);
+            }
+            resolved.add(path);
         }
         return resolved;
     }

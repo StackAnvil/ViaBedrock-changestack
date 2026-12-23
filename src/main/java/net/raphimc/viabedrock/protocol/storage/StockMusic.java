@@ -116,7 +116,7 @@ public final class StockMusic implements StorableObject {
             this.clear();
             return;
         }
-        final var sounds = packs.getSounds().stock();
+        final var sounds = packs.stockSounds();
         final String event = packs.isLoadedOnJavaClient() ? sounds.event(track.name()) : null;
         final Holder<SoundEvent> sound;
         if (event != null) {

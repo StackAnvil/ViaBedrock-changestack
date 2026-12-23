@@ -21,6 +21,7 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -46,9 +47,9 @@ import java.util.function.BiConsumer;
 
 public class ResourcePackLoadStateTracker extends StoredObject {
 
-    private final Map<ResourcePack.Key, Info> requests = new HashMap<>();
-    private final Map<ResourcePack.Key, ResourcePack> resourcePacks = new ConcurrentHashMap<>();
-    private final Set<ResourcePack.Key> remoteResourcePacks = ConcurrentHashMap.newKeySet();
+    private final Map<PackManifest.Id, Info> requests = new HashMap<>();
+    private final Map<PackManifest.Id, ResourcePack> resourcePacks = new ConcurrentHashMap<>();
+    private final Set<PackManifest.Id> remoteResourcePacks = ConcurrentHashMap.newKeySet();
     private final AtomicInteger remainingResourcePackCount = new AtomicInteger();
     private final ExecutorService executor = new ForkJoinPool(Runtime.getRuntime().availableProcessors(), pool -> {
         final ForkJoinWorkerThread thread = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
@@ -69,7 +70,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         this.remainingResourcePackCount.set(this.requests.size());
     }
 
-    public Info getRequest(final ResourcePack.Key key) {
+    public Info getRequest(final PackManifest.Id key) {
         return this.requests.get(key);
     }
 
@@ -86,7 +87,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
                 (pack, error) -> ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to save resource pack: " + pack.key(), error));
     }
 
-    static void saveRemoteResourcePacks(final Collection<ResourcePack> downloaded, final Map<ResourcePack.Key, Info> requests,
+    static void saveRemoteResourcePacks(final Collection<ResourcePack> downloaded, final Map<PackManifest.Id, Info> requests,
                                         final ResourcePackProvider provider, final BiConsumer<ResourcePack, Throwable> failed) {
         for (final ResourcePack pack : downloaded) {
             try {
@@ -120,18 +121,18 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }
 
     /** Drops requests before loading starts. STACK may still select them, which loads only a cached copy. */
-    public void skipRequests(final Collection<ResourcePack.Key> keys) {
+    public void skipRequests(final Collection<PackManifest.Id> keys) {
         if (this.builtinRequested) {
             throw new IllegalStateException("Resource pack loading already started");
         }
-        for (final ResourcePack.Key key : keys) {
+        for (final PackManifest.Id key : keys) {
             if (this.requests.remove(key) != null) {
                 this.remainingResourcePackCount.decrementAndGet();
             }
         }
     }
 
-    public ResourcePack getResourcePack(final ResourcePack.Key key) {
+    public ResourcePack getResourcePack(final PackManifest.Id key) {
         return this.resourcePacks.get(key);
     }
 
@@ -142,7 +143,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
             return this.loadedFuture();
         }
         final List<Callable<Void>> asyncTasks = new ArrayList<>();
-        final List<ResourcePack.Key> downloadList = Collections.synchronizedList(new ArrayList<>());
+        final List<PackManifest.Id> downloadList = Collections.synchronizedList(new ArrayList<>());
         for (Info info : this.requests.values()) {
             if (BedrockProtocol.MAPPINGS.getBedrockResourcePacks().containsKey(info.key())) {
                 this.addLocalResourcePack(BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(info.key()));
@@ -196,7 +197,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
             if (!downloadList.isEmpty()) {
                 ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Downloading " + downloadList.size() + " resource packs over the game protocol");
                 final PacketWrapper resourcePackClientResponse = PacketWrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, this.user());
-                ResourcePackClientResponse.writeDownloading(resourcePackClientResponse, downloadList.stream().map(ResourcePack.Key::toString).toArray(String[]::new));
+                ResourcePackClientResponse.writeDownloading(resourcePackClientResponse, downloadList.stream().map(PackManifest.Id::toString).toArray(String[]::new));
                 resourcePackClientResponse.scheduleSendToServer(BedrockProtocol.class);
             } else {
                 this.loadFuture.complete(null);
@@ -208,8 +209,8 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         return this.loadedFuture();
     }
 
-    public void loadUnrequestedResourcePacks(final ResourcePack.Key[] keys) {
-        for (ResourcePack.Key key : keys) {
+    public void loadUnrequestedResourcePacks(final PackManifest.Id[] keys) {
+        for (PackManifest.Id key : keys) {
             if (this.resourcePacks.containsKey(key)) {
                 continue;
             }
@@ -289,7 +290,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         }
     }
 
-    public record Info(ResourcePack.Key key, byte[] contentKey, String contentId, URL httpUrl) {
+    public record Info(PackManifest.Id key, byte[] contentKey, String contentId, URL httpUrl) {
 
         public String cacheIdentity() {
             if (this.contentId.isEmpty()) {

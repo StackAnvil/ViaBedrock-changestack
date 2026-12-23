@@ -25,6 +25,7 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.java.JavaItemModel;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.definition.AttachableDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.VanillaItemIcons;
@@ -32,7 +33,6 @@ import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -202,7 +202,7 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
             return null;
         }
         final String path = textures.getFirst().texturePath();
-        if (packs.getPackStackTopToBottom().stream().noneMatch(pack -> texturePath(pack, path) != null)) {
+        if (packs.resources().texture(path) == null) {
             return null;
         }
         final JsonObject model = new JsonObject();
@@ -253,18 +253,7 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
                 }
                 javaContent.putGeometry(geometry);
                 itemModel = geometry.withTexture("viabedrock:" + javaTexturePath);
-                final JsonArray scaling = new JsonArray();
-                scaling.add(geometry.scale());
-                scaling.add(geometry.scale());
-                scaling.add(geometry.scale());
-                final JsonObject value = new JsonObject();
-                value.add("scale", scaling);
-                final JsonObject display = new JsonObject();
-                for (final String context : List.of("firstperson_righthand", "firstperson_lefthand",
-                        "thirdperson_righthand", "thirdperson_lefthand", "head", "gui", "ground", "fixed")) {
-                    display.add(context, value);
-                }
-                itemModel.add("display", display);
+                JavaItemModel.applyDisplayScale(itemModel, geometry.scale());
             }
 
             javaContent.putModel(modelKey, itemModel);

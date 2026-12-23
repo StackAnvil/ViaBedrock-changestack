@@ -25,6 +25,7 @@ import com.viaversion.viaversion.protocols.v1_21_7to1_21_9.packet.ServerboundCon
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
@@ -105,7 +106,7 @@ public final class ResourcePackPackets {
                     }
                 } catch (final MalformedURLException ignored) {
                 }
-                infos[i] = new ResourcePackLoadStateTracker.Info(new ResourcePack.Key(id, version), contentKey, contentId, cdnUrl);
+                infos[i] = new ResourcePackLoadStateTracker.Info(new PackManifest.Id(id, version), contentKey, contentId, cdnUrl);
                 offered[i] = new ResourcePackDownloadProvider.Pack(infos[i].key(), size, hasScripts || addon, rayTracing);
             }
             final UserConnection user = wrapper.user();
@@ -148,13 +149,13 @@ public final class ResourcePackPackets {
             }
 
             wrapper.read(Types.BOOLEAN); // resource pack required
-            final ResourcePack.Key[] keys = new ResourcePack.Key[wrapper.read(BedrockTypes.UNSIGNED_VAR_INT)]; // resource packs size
+            final PackManifest.Id[] keys = new PackManifest.Id[wrapper.read(BedrockTypes.UNSIGNED_VAR_INT)]; // resource packs size
             final String[] subpackNames = new String[keys.length];
             for (int i = 0; i < keys.length; i++) {
                 final UUID id = UUID.fromString(wrapper.read(BedrockTypes.STRING)); // id
                 final String version = wrapper.read(BedrockTypes.STRING); // version
                 subpackNames[i] = wrapper.read(BedrockTypes.STRING); // selected subpack name
-                keys[i] = new ResourcePack.Key(id, version);
+                keys[i] = new PackManifest.Id(id, version);
             }
             final var baseGameVersion = BaseGameVersion.parse(wrapper.read(BedrockTypes.STRING)); // base game version
             final Experiment[] experiments = wrapper.read(BedrockTypes.EXPERIMENT_ARRAY); // experiments
@@ -319,7 +320,7 @@ public final class ResourcePackPackets {
         });
     }
 
-    private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion) {
+    private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final PackManifest.Id[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion) {
         final Presentation presentation = ViaBedrock.getConfig().getPresentation();
         final Function<Supplier<ResourcePackStorage>, CompletableFuture<ResourcePackStorage>> preparation = ViaBedrock.getResourcePackServer() != null
                 ? ViaBedrock.getResourcePackServer()::prepareStorage : loadStateTracker::prepareStack;
@@ -366,12 +367,12 @@ public final class ResourcePackPackets {
                 }, error -> BedrockProtocol.kickForIllegalState(user, "Failed to publish the server resource packs.", error));
     }
 
-    private static ResourcePackStorage prepareStack(final ResourcePackLoadStateTracker loadStateTracker, final ResourcePack.Key[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion, final Presentation presentation) {
+    private static ResourcePackStorage prepareStack(final ResourcePackLoadStateTracker loadStateTracker, final PackManifest.Id[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion, final Presentation presentation) {
         loadStateTracker.saveRemoteResourcePacks();
         loadStateTracker.loadUnrequestedResourcePacks(keys);
         final List<ResourcePack> resourcePacks = new ArrayList<>();
         for (int i = 0; i < keys.length; i++) {
-            final ResourcePack.Key key = keys[i];
+            final PackManifest.Id key = keys[i];
             final ResourcePack resourcePack = loadStateTracker.getResourcePack(key);
             if (resourcePack != null) {
                 final ResourcePackLoadStateTracker.Info info = loadStateTracker.getRequest(key);

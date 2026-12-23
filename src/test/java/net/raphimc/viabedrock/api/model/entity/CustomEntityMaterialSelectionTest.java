@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.model.entity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.ActorRenderContext;
 import net.pistonmaster.cubeconverter.molang.MoLangEngine;
 import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
 import net.pistonmaster.cubeconverter.parser.bedrock.controller.BedrockControllerParser;
@@ -49,12 +50,12 @@ class CustomEntityMaterialSelectionTest {
             }}}
             """).get(0);
         final var expressions = new MoLangEngine.CompiledExpressions();
-        final var selected = CustomEntity.evaluateMaterials(expressions, scope, controller);
+        final var selected = ActorRenderContext.materials(expressions, scope, controller);
         assertEquals(List.of("*", "Light*"), List.copyOf(selected.keySet()));
         assertEquals("entity_alphatest", selected.get("*"));
         assertEquals("entity_emissive_alpha", selected.get("Light*"));
         query.set("variant", Value.of(0));
-        final var updated = CustomEntity.evaluateMaterials(expressions, scope, controller);
+        final var updated = ActorRenderContext.materials(expressions, scope, controller);
         assertEquals(selected.get("*"), updated.get("Light*"));
         assertNotEquals(selected.get("Light*"), updated.get("Light*"));
         assertThrows(UnsupportedOperationException.class, () -> selected.put("other", "entity"));
@@ -83,7 +84,7 @@ class CustomEntityMaterialSelectionTest {
                     {"*":"v.trace=v.trace*10+3;return Material.base;"}]
             }}}
             """).getFirst();
-        final var selected = CustomEntity.evaluateMaterials(
+        final var selected = ActorRenderContext.materials(
             new MoLangEngine.CompiledExpressions(), scope, controller);
         assertEquals(123, variables.get("trace").getAsNumber());
         assertEquals(List.of("Arm*", "*"), List.copyOf(selected.keySet()));

@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.http.ResourcePackHttpServer;
@@ -94,7 +95,7 @@ class EmptyResourcePackStackTest {
         final ResourcePackHttpServer server = mock(ResourcePackHttpServer.class);
         final BedrockProtocol protocol = mock(BedrockProtocol.class);
         final EmbeddedChannel channel = new EmbeddedChannel();
-        final var pack = new ResourcePackLoadStateTracker.Info(new ResourcePack.Key(packId, "1.0.0"), new byte[0], "", null);
+        final var pack = new ResourcePackLoadStateTracker.Info(new PackManifest.Id(packId, "1.0.0"), new byte[0], "", null);
         final var tracker = new ResourcePackLoadStateTracker(user, new ResourcePackLoadStateTracker.Info[]{pack});
         when(user.getChannel()).thenReturn(channel);
         when(user.getProtocolInfo()).thenReturn(info);

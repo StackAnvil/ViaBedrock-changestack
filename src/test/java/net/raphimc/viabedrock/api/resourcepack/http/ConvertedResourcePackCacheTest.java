@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.http;
 
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
@@ -356,9 +357,9 @@ class ConvertedResourcePackCacheTest {
         final InMemoryResourcePackProvider provider = new InMemoryResourcePackProvider();
         provider.save(pack(id, new byte[]{1}), "first");
 
-        assertTrue(provider.has(new ResourcePack.Key(id, "1.0.0"), "first"));
-        assertFalse(provider.has(new ResourcePack.Key(id, "1.0.0"), "second"));
-        assertArrayEquals(new byte[]{1}, provider.load(new ResourcePack.Key(id, "1.0.0"), "first").content().get("assets/example"));
+        assertTrue(provider.has(new PackManifest.Id(id, "1.0.0"), "first"));
+        assertFalse(provider.has(new PackManifest.Id(id, "1.0.0"), "second"));
+        assertArrayEquals(new byte[]{1}, provider.load(new PackManifest.Id(id, "1.0.0"), "first").content().get("assets/example"));
     }
 
     @Test

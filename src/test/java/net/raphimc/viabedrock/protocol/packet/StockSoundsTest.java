@@ -65,7 +65,7 @@ final class StockSoundsTest {
         final var user = mock(UserConnection.class);
         when(user.get(ResourcePackStorage.class)).thenReturn(storage);
         final var output = new InMemoryContent();
-        storage.getSounds().stock().write(output);
+        storage.stockSounds().write(output);
         assertNull(WorldEffectPackets.stockEvent(user, "Map:Bell"));
         storage.setLoadedOnJavaClient();
         final String event = WorldEffectPackets.stockEvent(user, "Map:Bell");

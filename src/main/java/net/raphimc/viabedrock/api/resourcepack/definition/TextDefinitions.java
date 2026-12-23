@@ -17,14 +17,13 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
+import net.pistonmaster.cubeconverter.resource.LanguageFile;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 
 public class TextDefinitions {
@@ -37,13 +36,7 @@ public class TextDefinitions {
 
     /** Uses already accepted layers in their resolved bottom-to-top order. */
     public TextDefinitions(final Iterable<ResourcePack> packs) {
-        final Map<String, String> translations = new HashMap<>();
-        for (final ResourcePack pack : packs) {
-            if (pack.content().contains("texts/en_US.lang")) {
-                translations.putAll(pack.content().getLang("texts/en_US.lang"));
-            }
-        }
-        final Map<String, String> snapshot = Map.copyOf(translations);
+        final var snapshot = LanguageFile.merge(packs, pack -> pack.content().getLang("texts/en_US.lang"));
         this.language = new LanguageLookup(key -> {
             final String value = snapshot.get(NbtUtf8.decode(key));
             return value == null ? null : NbtUtf8.encode(value);

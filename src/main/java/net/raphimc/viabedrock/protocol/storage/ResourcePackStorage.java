@@ -71,7 +71,7 @@ public class ResourcePackStorage implements StorableObject {
     private final ItemDefinitions items;
     private final AttachableDefinitions attachables;
     private final TextureDefinitions textures;
-    private final SoundDefinitions sounds;
+    private final StockSounds sounds;
     private final ParticleDefinitions particles;
     private final ModelDefinitions models;
     private final FogDefinitions fogs;
@@ -154,7 +154,7 @@ public class ResourcePackStorage implements StorableObject {
         this.items = new ItemDefinitions(this);
         this.attachables = new AttachableDefinitions(this);
         this.textures = new TextureDefinitions(this);
-        this.sounds = new SoundDefinitions(this);
+        this.sounds = new StockSounds(this);
         this.particles = new ParticleDefinitions(this);
         this.models = new ModelDefinitions(this);
         this.fogs = new FogDefinitions(this);
@@ -354,7 +354,7 @@ public class ResourcePackStorage implements StorableObject {
         return this.textures;
     }
 
-    public SoundDefinitions getSounds() {
+    public StockSounds stockSounds() {
         return this.sounds;
     }
 

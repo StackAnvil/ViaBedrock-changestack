@@ -21,7 +21,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.platform.providers.Provider;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 
 /**
  * Chooses which server resource packs to download before ViaBedrock requests them. The Bedrock client asks the
@@ -86,9 +86,9 @@ public class ResourcePackDownloadProvider implements Provider {
      *
      * @param required the pack belongs to an add-on, so the world needs it to play
      */
-    public record Pack(ResourcePack.Key key, long size, boolean required, boolean rayTracing) {
+    public record Pack(PackManifest.Id key, long size, boolean required, boolean rayTracing) {
 
-        public Pack(final ResourcePack.Key key, final long size, final boolean required) {
+        public Pack(final PackManifest.Id key, final long size, final boolean required) {
             this(key, size, required, false);
         }
 

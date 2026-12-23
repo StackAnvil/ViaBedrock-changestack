@@ -41,14 +41,17 @@ public final class StockSounds {
     private final Map<String, byte[]> files = new HashMap<>();
     private final JsonObject definitions = new JsonObject();
 
-    StockSounds(final ResourcePackStorage storage, final Map<String, JsonObject> authored) {
+    public StockSounds(final ResourcePackStorage storage) {
         final List<ResourcePack> packs = storage.getPackStackTopToBottom().stream().filter(storage::isServerPack).toList();
         if (packs.isEmpty() || !storage.getPresentation().usesStockBedrock()) {
             return;
         }
         final Map<String, Double> seconds = new HashMap<>();
-        for (final var entry : authored.entrySet()) {
-            final JsonElement declared = entry.getValue().get("sounds");
+        for (final var entry : storage.resources().sounds().definitions().entrySet()) {
+            if (packs.stream().noneMatch(pack -> pack.content() == entry.getValue().layer().files())) {
+                continue;
+            }
+            final JsonElement declared = entry.getValue().source().get("sounds");
             final List<JsonElement> choices;
             if (declared != null && declared.isJsonArray() && declared.getAsJsonArray().size() <= 4096) {
                 choices = declared.getAsJsonArray().asList();

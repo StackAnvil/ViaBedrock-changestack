@@ -29,13 +29,13 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.resource.SoundEvents;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.CustomMusic;
 import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
-import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.model.SpawnParticleEffect;
@@ -242,7 +242,7 @@ public final class WorldEffectPackets {
                     return;
                 }
             }
-            final SoundDefinitions.ConfiguredSound configuredSound;
+            final SoundEvents.Sound configuredSound;
             switch (soundEvent) {
                 case "record.null" -> {
                     wrapper.setPacketType(ClientboundPackets26_4.STOP_SOUND);
@@ -255,7 +255,7 @@ public final class WorldEffectPackets {
                     final String noteBlockSound = BedrockProtocol.MAPPINGS.getBedrockNoteBlockInstrumentSounds().get(noteBlockInstrument);
                     final int key = data & 0xFF;
                     final float pitch = (float) Math.pow(2D, (double) (key - 12) / 12);
-                    configuredSound = new SoundDefinitions.ConfiguredSound(noteBlockSound, 1F, 1F, pitch, pitch);
+                    configuredSound = new SoundEvents.Sound(noteBlockSound, 1F, 1F, pitch, pitch);
                 }
                 default -> {
                     // Swim data is a volume, not a block.
@@ -269,10 +269,10 @@ public final class WorldEffectPackets {
                     }
                 }
             }
-            final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getJavaSoundForLevelSoundEvent(soundEvent, configuredSound.sound());
-            final String event = stockEvent(wrapper.user(), configuredSound.sound());
+            final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getJavaSoundForLevelSoundEvent(soundEvent, configuredSound.name());
+            final String event = stockEvent(wrapper.user(), configuredSound.name());
             if (javaSound == null && event == null) {
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + configuredSound.sound());
+                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + configuredSound.name());
                 wrapper.cancel();
                 return;
             }
@@ -283,7 +283,7 @@ public final class WorldEffectPackets {
             }
 
             wrapper.write(Types.SOUND_EVENT, event == null ? Holder.of(javaSound.id()) : Holder.of(new SoundEvent(event, null)));
-            wrapper.write(Types.VAR_INT, event == null ? javaSound.category().ordinal() : stockCategory(wrapper.user(), configuredSound.sound()));
+            wrapper.write(Types.VAR_INT, event == null ? javaSound.category().ordinal() : stockCategory(wrapper.user(), configuredSound.name()));
             wrapper.write(Types.INT, (int) (position.x() * 8F)); // x
             wrapper.write(Types.INT, (int) (position.y() * 8F)); // y
             wrapper.write(Types.INT, (int) (position.z() * 8F)); // z
@@ -294,10 +294,10 @@ public final class WorldEffectPackets {
                 // The native sound handler (REA: 0x1453ebb21) plays swim at data / 16777215 instead of the definition's volume.
                 volume = data / SWIM_VOLUME_RANGE;
             } else {
-                volume = MathUtil.randomFloatInclusive(configuredSound.minVolume(), configuredSound.maxVolume());
+                volume = MathUtil.randomFloatInclusive(configuredSound.volume().min(), configuredSound.volume().max());
             }
             wrapper.write(Types.FLOAT, volume); // volume
-            wrapper.write(Types.FLOAT, MathUtil.randomFloatInclusive(configuredSound.minPitch(), configuredSound.maxPitch())); // pitch
+            wrapper.write(Types.FLOAT, MathUtil.randomFloatInclusive(configuredSound.pitch().min(), configuredSound.pitch().max())); // pitch
             wrapper.write(Types.LONG, ThreadLocalRandom.current().nextLong()); // seed
         });
         protocol.registerClientbound(ClientboundBedrockPackets.LEVEL_EVENT, ClientboundPackets26_4.LEVEL_EVENT, wrapper -> {
@@ -932,18 +932,18 @@ public final class WorldEffectPackets {
         wrapper.scheduleSend(BedrockProtocol.class);
     }
 
-    private static SoundDefinitions.ConfiguredSound tryFindSound(final UserConnection user, final String soundEvent, final int data, final String entityIdentifier, final boolean isBabyMob) {
-        final Map<String, SoundDefinitions.ConfiguredSound> soundEvents = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents().get(soundEvent);
+    private static SoundEvents.Sound tryFindSound(final UserConnection user, final String soundEvent, final int data, final String entityIdentifier, final boolean isBabyMob) {
+        final Map<String, SoundEvents.Sound> soundEvents = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents().get(soundEvent);
         if (soundEvents == null) {
             return null;
         }
-        SoundDefinitions.ConfiguredSound configuredSound = null;
+        SoundEvents.Sound configuredSound = null;
         if (!entityIdentifier.isEmpty()) { // entity specific sound
             final String entityId = Key.namespaced(entityIdentifier);
             configuredSound = soundEvents.get(entityId);
             if (configuredSound == null && "minecraft:chicken".equals(entityId) && soundEvent.endsWith(".baby")) {
                 final String adultEvent = soundEvent.substring(0, soundEvent.length() - ".baby".length());
-                final Map<String, SoundDefinitions.ConfiguredSound> adultSounds = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents().get(adultEvent);
+                final Map<String, SoundEvents.Sound> adultSounds = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents().get(adultEvent);
                 if (adultSounds != null && (configuredSound = adultSounds.get(entityId)) != null) {
                     return babyMobSound(adultEvent, entityId, configuredSound);
                 }
@@ -979,11 +979,11 @@ public final class WorldEffectPackets {
 
     static String stockEvent(final UserConnection user, final String name) {
         final ResourcePackStorage packs = user.get(ResourcePackStorage.class);
-        return packs != null && packs.isLoadedOnJavaClient() && packs.getPresentation().usesStockBedrock() ? packs.getSounds().stock().event(name) : null;
+        return packs != null && packs.isLoadedOnJavaClient() && packs.getPresentation().usesStockBedrock() ? packs.stockSounds().event(name) : null;
     }
 
     private static int stockCategory(final UserConnection user, final String name) {
-        final var definition = user.get(ResourcePackStorage.class).getSounds().soundDefinitions().get(name);
+        final var definition = user.get(ResourcePackStorage.class).resources().sounds().definitions().get(name);
         return BedrockProtocol.MAPPINGS.soundCategory(definition.category()).ordinal();
     }
 
@@ -1013,7 +1013,7 @@ public final class WorldEffectPackets {
         wrapper.write(Types.LONG, seed);
     }
 
-    private static SoundDefinitions.ConfiguredSound babyMobSound(final String soundEvent, final String entityIdentifier, final SoundDefinitions.ConfiguredSound sound) {
+    private static SoundEvents.Sound babyMobSound(final String soundEvent, final String entityIdentifier, final SoundEvents.Sound sound) {
         if ("minecraft:chicken".equals(entityIdentifier)) {
             final String babyChickenSound = switch (soundEvent) {
                 case "ambient" -> "mob.baby_chicken.ambient";
@@ -1023,10 +1023,10 @@ public final class WorldEffectPackets {
                 default -> null;
             };
             if (babyChickenSound != null) {
-                return new SoundDefinitions.ConfiguredSound(babyChickenSound, sound.minVolume(), sound.maxVolume(), sound.minPitch(), sound.maxPitch());
+                return new SoundEvents.Sound(babyChickenSound, sound.volume().min(), sound.volume().max(), sound.pitch().min(), sound.pitch().max());
             }
         }
-        return new SoundDefinitions.ConfiguredSound(sound.sound(), sound.minVolume(), sound.maxVolume(), sound.minPitch() + 0.5F, sound.maxPitch() + 0.5F);
+        return new SoundEvents.Sound(sound.name(), sound.volume().min(), sound.volume().max(), sound.pitch().min() + 0.5F, sound.pitch().max() + 0.5F);
     }
 
     private WorldEffectPackets() {

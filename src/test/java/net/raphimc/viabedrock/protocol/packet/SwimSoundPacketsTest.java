@@ -24,7 +24,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
-import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
+import net.pistonmaster.cubeconverter.resource.SoundEvents;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
@@ -67,7 +67,7 @@ class SwimSoundPacketsTest {
         try {
             overrides.set(BedrockProtocol.MAPPINGS, Map.of());
             levelSoundEvents.set(BedrockProtocol.MAPPINGS, Map.of("swim", Map.of("minecraft:player",
-                    new SoundDefinitions.ConfiguredSound("random.swim", 1F, 1F, 0.6F, 1.4F))));
+                    new SoundEvents.Sound("random.swim", 1F, 1F, 0.6F, 1.4F))));
             javaSounds.set(BedrockProtocol.MAPPINGS, Map.of("random.swim", new BedrockMappingData.JavaSound(7, "minecraft:entity.player.swim", SoundSource.PLAYERS)));
             // A quarter of the 24-bit range, which is also not a valid block runtime id to look a sound up with.
             final int data = 0x3FFFFF;

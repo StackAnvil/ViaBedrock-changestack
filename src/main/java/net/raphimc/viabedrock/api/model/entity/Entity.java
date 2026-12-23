@@ -24,6 +24,7 @@ import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import net.pistonmaster.cubeconverter.resource.SoundEvents;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
@@ -31,7 +32,6 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
-import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
 import net.raphimc.viabedrock.api.model.MovementEffect;
 import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
@@ -398,9 +398,9 @@ public class Entity {
 
     /** Plays a level sound with the volume and pitch that the native request carries instead of the definition's range. */
     private void playJavaLevelSound(final String soundEvent, final float volume, final float pitch) {
-        final Map<String, SoundDefinitions.ConfiguredSound> sounds = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents().get(soundEvent);
-        final SoundDefinitions.ConfiguredSound sound = sounds != null ? sounds.get("") : null;
-        final BedrockMappingData.JavaSound javaSound = sound != null ? BedrockProtocol.MAPPINGS.getJavaSoundForLevelSoundEvent(soundEvent, sound.sound()) : null;
+        final Map<String, SoundEvents.Sound> sounds = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents().get(soundEvent);
+        final SoundEvents.Sound sound = sounds != null ? sounds.get("") : null;
+        final BedrockMappingData.JavaSound javaSound = sound != null ? BedrockProtocol.MAPPINGS.getJavaSoundForLevelSoundEvent(soundEvent, sound.name()) : null;
         if (javaSound == null) {
             return;
         }

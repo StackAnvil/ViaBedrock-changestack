@@ -47,6 +47,8 @@ import com.viaversion.viaversion.util.Key;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 
+import net.pistonmaster.cubeconverter.resource.PackManifest;
+import net.pistonmaster.cubeconverter.resource.SoundEvents;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockStateUpgrader;
@@ -56,7 +58,6 @@ import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.ReservedJavaBlocks;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
-import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
 import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.api.util.FileSystemUtil;
 import net.raphimc.viabedrock.api.util.JsonUtil;
@@ -97,8 +98,8 @@ public class BedrockMappingData extends MappingDataBase {
             new NativeLight("minecraft:ice_crystal", 0, 4));
 
     // Bedrock misc
-    private Map<ResourcePack.Key, ResourcePack> bedrockResourcePacks;
-    private Map<ResourcePack.Key, ResourcePack> bedrockSkinPacks;
+    private Map<PackManifest.Id, ResourcePack> bedrockResourcePacks;
+    private Map<PackManifest.Id, ResourcePack> bedrockSkinPacks;
     private List<ResourcePack> bedrockVanillaResourcePacks;
     private Map<String, Object> bedrockGameRules;
 
@@ -165,7 +166,7 @@ public class BedrockMappingData extends MappingDataBase {
     private BiMap<String, Integer> javaSounds;
     private BiMap<String, Integer> javaParticles;
     private Map<String, String> bedrockBlockSounds;
-    private Map<String, Map<String, SoundDefinitions.ConfiguredSound>> bedrockLevelSoundEvents;
+    private Map<String, Map<String, SoundEvents.Sound>> bedrockLevelSoundEvents;
     private Map<NoteBlockInstrument, String> bedrockNoteBlockInstrumentSounds;
     private Map<String, SoundSource> bedrockToJavaSoundCategories;
     private Map<String, JavaSound> bedrockToJavaSounds;
@@ -231,7 +232,7 @@ public class BedrockMappingData extends MappingDataBase {
             this.bedrockVanillaResourcePacks =
                     new ArrayList<>(bedrockVanillaResourcePacksJson.size());
             for (JsonElement entry : bedrockVanillaResourcePacksJson) {
-                final ResourcePack.Key key = ResourcePack.Key.fromString(entry.getAsString());
+                final PackManifest.Id key = PackManifest.Id.parse(entry.getAsString());
                 if (!this.bedrockResourcePacks.containsKey(key)) {
                     throw new RuntimeException("Unknown bedrock vanilla resource pack: " + key);
                 }
@@ -992,7 +993,7 @@ public class BedrockMappingData extends MappingDataBase {
                     continue;
                 }
                 final JsonObject soundData = entry.getValue().getAsJsonObject();
-                final Map<String, SoundDefinitions.ConfiguredSound> soundEvents =
+                final Map<String, SoundEvents.Sound> soundEvents =
                         new HashMap<>(soundData.size());
                 for (Map.Entry<String, JsonElement> soundEventEntry : soundData.entrySet()) {
                     final String[] keySplit = soundEventEntry.getKey().split(":", 2);
@@ -1012,12 +1013,12 @@ public class BedrockMappingData extends MappingDataBase {
                                 "Unknown bedrock level sound event definition: "
                                         + soundEventEntry.getKey());
                     }
-                    final SoundDefinitions.ConfiguredSound configuredSound =
-                            SoundDefinitions.ConfiguredSound.fromJson(
+                    final SoundEvents.Sound configuredSound =
+                            SoundEvents.Sound.read(
                                     soundEventEntry.getValue().getAsJsonObject());
-                    if (!bedrockSounds.containsKey(configuredSound.sound())) {
+                    if (!bedrockSounds.containsKey(configuredSound.name())) {
                         throw new RuntimeException(
-                                "Unknown bedrock sound: " + configuredSound.sound());
+                                "Unknown bedrock sound: " + configuredSound.name());
                     }
                     if (soundEventEntry.getKey().isEmpty()) {
                         soundEvents.put(null, configuredSound);
@@ -1104,7 +1105,7 @@ public class BedrockMappingData extends MappingDataBase {
             this.bedrockLevelSoundEventOverrides = new HashMap<>(soundEventOverridesJson.size());
             for (Map.Entry<String, JsonElement> eventEntry : soundEventOverridesJson.entrySet()) {
                 final String soundEvent = eventEntry.getKey();
-                final Map<String, SoundDefinitions.ConfiguredSound> eventSounds = this.bedrockLevelSoundEvents.get(soundEvent);
+                final Map<String, SoundEvents.Sound> eventSounds = this.bedrockLevelSoundEvents.get(soundEvent);
                 if (eventSounds == null) {
                     throw new IllegalStateException("Unknown bedrock level sound event: " + soundEvent);
                 }
@@ -1112,7 +1113,7 @@ public class BedrockMappingData extends MappingDataBase {
                 final Map<String, JavaSound> overrides = new HashMap<>(overridesJson.size());
                 for (Map.Entry<String, JsonElement> overrideEntry : overridesJson.entrySet()) {
                     final String bedrockSound = overrideEntry.getKey();
-                    if (eventSounds.values().stream().noneMatch(sound -> sound.sound().equals(bedrockSound))) {
+                    if (eventSounds.values().stream().noneMatch(sound -> sound.name().equals(bedrockSound))) {
                         throw new IllegalStateException("Sound " + bedrockSound + " is not used by level sound event " + soundEvent);
                     }
                     final String javaIdentifier = overrideEntry.getValue().getAsString();
@@ -1586,11 +1587,11 @@ public class BedrockMappingData extends MappingDataBase {
         }
     }
 
-    public Map<ResourcePack.Key, ResourcePack> getBedrockResourcePacks() {
+    public Map<PackManifest.Id, ResourcePack> getBedrockResourcePacks() {
         return this.bedrockResourcePacks;
     }
 
-    public Map<ResourcePack.Key, ResourcePack> getBedrockSkinPacks() {
+    public Map<PackManifest.Id, ResourcePack> getBedrockSkinPacks() {
         return this.bedrockSkinPacks;
     }
 
@@ -1829,7 +1830,7 @@ public class BedrockMappingData extends MappingDataBase {
         return this.bedrockBlockSounds;
     }
 
-    public Map<String, Map<String, SoundDefinitions.ConfiguredSound>> getBedrockLevelSoundEvents() {
+    public Map<String, Map<String, SoundEvents.Sound>> getBedrockLevelSoundEvents() {
         return this.bedrockLevelSoundEvents;
     }
 

@@ -48,7 +48,7 @@ class ResourcePackStackTest {
 
     @Test
     void dependenciesOutsideTheResourceStackDoNotChangeItsOrder() {
-        final ResourcePack dependent = pack(UUID.randomUUID(), new ResourcePack.Key(UUID.randomUUID(), "1.0.0"));
+        final ResourcePack dependent = pack(UUID.randomUUID(), new PackManifest.Id(UUID.randomUUID(), "1.0.0"));
         final ResourcePack independent = pack(UUID.randomUUID(), null);
 
         assertEquals(List.of(dependent, independent), PackManifest.orderTopToBottom(List.of(dependent, independent), ResourcePack::manifest));
@@ -68,8 +68,8 @@ class ResourcePackStackTest {
     void cyclicResourcePackDependenciesAreRejected() {
         final UUID firstId = UUID.randomUUID();
         final UUID secondId = UUID.randomUUID();
-        final ResourcePack first = pack(firstId, new ResourcePack.Key(secondId, "1.0.0"));
-        final ResourcePack second = pack(secondId, new ResourcePack.Key(firstId, "1.0.0"));
+        final ResourcePack first = pack(firstId, new PackManifest.Id(secondId, "1.0.0"));
+        final ResourcePack second = pack(secondId, new PackManifest.Id(firstId, "1.0.0"));
 
         assertThrows(IllegalStateException.class, () -> PackManifest.orderTopToBottom(List.of(first, second), ResourcePack::manifest));
     }
@@ -168,12 +168,13 @@ class ResourcePackStackTest {
         assertEquals("animation.current", animations.get("idle"));
         assertEquals("animation.run", animations.get("run"));
         assertEquals(List.of(dependent, base), storage.getPackStackTopToBottom().stream().limit(2).toList());
-        assertEquals(List.of(dependent, base), List.copyOf(storage.getPackStackBottomToTop()).reversed().stream().limit(2).toList());
+        final List<ResourcePack> bottomToTop = List.copyOf(storage.getPackStackBottomToTop());
+        assertEquals(List.of(base, dependent), bottomToTop.subList(bottomToTop.size() - 2, bottomToTop.size()));
     }
 
-    private static ResourcePack pack(final UUID id, final ResourcePack.Key dependency) {
+    private static ResourcePack pack(final UUID id, final PackManifest.Id dependency) {
         final InMemoryContent content = new InMemoryContent();
-        final String dependencyJson = dependency == null ? "" : ",\"dependencies\":[{\"uuid\":\"" + dependency.id() + "\",\"version\":[1,0,0]}]";
+        final String dependencyJson = dependency == null ? "" : ",\"dependencies\":[{\"uuid\":\"" + dependency.uuid() + "\",\"version\":[1,0,0]}]";
         content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + id + "\",\"version\":[1,0,0],\"name\":\"test\"}" + dependencyJson + "}");
         return new ResourcePack(content);
     }

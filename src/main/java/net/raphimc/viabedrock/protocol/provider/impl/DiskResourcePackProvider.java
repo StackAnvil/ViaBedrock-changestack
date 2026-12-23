@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.provider.impl;
 
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
@@ -52,12 +53,12 @@ public class DiskResourcePackProvider extends ResourcePackProvider {
     }
 
     @Override
-    public boolean has(final ResourcePack.Key key, final String contentIdentity) {
+    public boolean has(final PackManifest.Id key, final String contentIdentity) {
         return contentIdentity != null && Files.isRegularFile(this.getPath(key, contentIdentity));
     }
 
     @Override
-    public ResourcePack load(final ResourcePack.Key key, final String contentIdentity) throws IOException {
+    public ResourcePack load(final PackManifest.Id key, final String contentIdentity) throws IOException {
         if (!this.has(key, contentIdentity)) {
             throw new IOException("Resource pack not found");
         }
@@ -65,7 +66,7 @@ public class DiskResourcePackProvider extends ResourcePackProvider {
     }
 
     @Override
-    public ResourcePack loadAny(final ResourcePack.Key key) throws IOException {
+    public ResourcePack loadAny(final PackManifest.Id key) throws IOException {
         return read(this.getLegacyPath(key));
     }
 
@@ -107,7 +108,7 @@ public class DiskResourcePackProvider extends ResourcePackProvider {
         FileSystemUtil.evictLeastRecentlyUsed(archives, this.maxDiskBytes, written, Long.MAX_VALUE);
     }
 
-    private Path getPath(final ResourcePack.Key key, final String contentIdentity) {
+    private Path getPath(final PackManifest.Id key, final String contentIdentity) {
         try {
             final MessageDigest digest = MessageDigest.getInstance("SHA-256");
             digest.update(key.toString().getBytes(StandardCharsets.UTF_8));
@@ -123,7 +124,7 @@ public class DiskResourcePackProvider extends ResourcePackProvider {
         return this.folder.get().resolve("source");
     }
 
-    private Path getLegacyPath(final ResourcePack.Key key) {
+    private Path getLegacyPath(final PackManifest.Id key) {
         final Path basePath = this.folder.get();
         final Path resolvedPath = basePath.resolve(key.toString() + ".mcpack").normalize();
         if (!resolvedPath.startsWith(basePath)) {

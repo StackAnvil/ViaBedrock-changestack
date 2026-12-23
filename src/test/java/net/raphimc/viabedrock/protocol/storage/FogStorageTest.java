@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.PacketFixtures;
 import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
@@ -187,7 +188,7 @@ class FogStorageTest {
 
     /** The bundled vanilla stack, bottom to top, as a modern world without server packs loads it. */
     private static ResourcePackStorage vanillaResources() throws IOException, URISyntaxException {
-        final Map<ResourcePack.Key, ResourcePack> packs = new HashMap<>();
+        final Map<PackManifest.Id, ResourcePack> packs = new HashMap<>();
         for (final byte[] data : FileSystemUtil.getFilesInDirectory("assets/viabedrock/resource_packs").values()) {
             final var pack = new ResourcePack(new ZipContent(data));
             packs.put(pack.key(), pack);
@@ -195,7 +196,7 @@ class FogStorageTest {
         final List<ResourcePack> stack = new ArrayList<>();
         try (var order = FogStorageTest.class.getResourceAsStream("/assets/viabedrock/data/custom/vanilla_resource_packs.json")) {
             for (final var key : JsonParser.parseString(new String(order.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonArray()) {
-                stack.add(packs.get(ResourcePack.Key.fromString(key.getAsString())));
+                stack.add(packs.get(PackManifest.Id.parse(key.getAsString())));
             }
         }
         final var resources = ResourcePackFixtures.storage(stack);

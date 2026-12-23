@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
@@ -43,7 +44,7 @@ class ResourcePackLoadStateTrackerTest {
 
     @Test
     void sourceCacheIdentityTracksContentAndDecryptionKey() {
-        final ResourcePack.Key key = new ResourcePack.Key(UUID.randomUUID(), "1.0.0");
+        final PackManifest.Id key = new PackManifest.Id(UUID.randomUUID(), "1.0.0");
         final ResourcePackLoadStateTracker.Info original = new ResourcePackLoadStateTracker.Info(key, new byte[]{1}, "first", null);
         final ResourcePackLoadStateTracker.Info same = new ResourcePackLoadStateTracker.Info(key, new byte[]{1}, "first", null);
         final ResourcePackLoadStateTracker.Info changedContent = new ResourcePackLoadStateTracker.Info(key, new byte[]{1}, "second", null);
@@ -79,7 +80,7 @@ class ResourcePackLoadStateTrackerTest {
         final ResourcePack unused = pack(new byte[]{2});
         final var failedInfo = new ResourcePackLoadStateTracker.Info(failed.key(), new byte[0], "failed", null);
         final var unusedInfo = new ResourcePackLoadStateTracker.Info(unused.key(), new byte[0], "unused", null);
-        final List<ResourcePack.Key> failures = new ArrayList<>();
+        final List<PackManifest.Id> failures = new ArrayList<>();
         final InMemoryResourcePackProvider provider = new InMemoryResourcePackProvider() {
             @Override
             public void save(final ResourcePack pack, final String identity) throws IOException {
@@ -115,7 +116,7 @@ class ResourcePackLoadStateTrackerTest {
     @Test
     void declinedDownloadDoesNotHoldUpTheNegotiation() throws Exception {
         final ResourcePack kept = pack(new byte[]{1});
-        final ResourcePack.Key declined = new ResourcePack.Key(UUID.randomUUID(), "1.0.0");
+        final PackManifest.Id declined = new PackManifest.Id(UUID.randomUUID(), "1.0.0");
         final ResourcePackLoadStateTracker tracker = new ResourcePackLoadStateTracker(null, new ResourcePackLoadStateTracker.Info[]{
             new ResourcePackLoadStateTracker.Info(kept.key(), new byte[0], "", null),
             new ResourcePackLoadStateTracker.Info(declined, new byte[0], "", null)});

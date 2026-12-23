@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.provider.impl;
 
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
@@ -28,15 +29,15 @@ import java.util.concurrent.ConcurrentHashMap;
 public class InMemoryResourcePackProvider extends ResourcePackProvider {
 
     private final Map<CacheKey, byte[]> resourcePacks = new ConcurrentHashMap<>();
-    private final Map<ResourcePack.Key, byte[]> latestPacks = new ConcurrentHashMap<>();
+    private final Map<PackManifest.Id, byte[]> latestPacks = new ConcurrentHashMap<>();
 
     @Override
-    public boolean has(final ResourcePack.Key key, final String contentIdentity) {
+    public boolean has(final PackManifest.Id key, final String contentIdentity) {
         return contentIdentity != null && this.resourcePacks.containsKey(new CacheKey(key, contentIdentity));
     }
 
     @Override
-    public ResourcePack load(final ResourcePack.Key key, final String contentIdentity) throws IOException {
+    public ResourcePack load(final PackManifest.Id key, final String contentIdentity) throws IOException {
         final byte[] bytes = this.resourcePacks.get(new CacheKey(key, contentIdentity));
         if (bytes == null) {
             throw new IOException("Pack not found");
@@ -45,7 +46,7 @@ public class InMemoryResourcePackProvider extends ResourcePackProvider {
     }
 
     @Override
-    public ResourcePack loadAny(final ResourcePack.Key key) throws IOException {
+    public ResourcePack loadAny(final PackManifest.Id key) throws IOException {
         final byte[] bytes = this.latestPacks.get(key);
         if (bytes == null) {
             throw new IOException("Pack not found");
@@ -62,7 +63,7 @@ public class InMemoryResourcePackProvider extends ResourcePackProvider {
         this.latestPacks.put(resourcePack.key(), bytes);
     }
 
-    private record CacheKey(ResourcePack.Key key, String contentIdentity) {
+    private record CacheKey(PackManifest.Id key, String contentIdentity) {
     }
 
 }
