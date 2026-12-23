@@ -22,10 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.util.Locale;
 import java.util.function.IntConsumer;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.InflaterInputStream;
 
 public class BedrockPackDownloader {
 
@@ -37,13 +34,12 @@ public class BedrockPackDownloader {
         this.url = url;
     }
 
-    /** Charge decoded archive bytes before retaining them. HTTP Content-Length describes the encoded body. */
+    /** Reserve archive bytes as they arrive, including for responses without Content-Length. */
     public byte[] download(final IntConsumer reserve) throws IOException {
         final HttpURLConnection connection = this.createConnection();
         try {
             this.checkResponseCode(connection);
-            try (InputStream body = connection.getInputStream();
-                 InputStream archive = decode(body, connection.getContentEncoding())) {
+            try (InputStream archive = connection.getInputStream()) {
                 final ByteArrayOutputStream data = new ByteArrayOutputStream();
                 final byte[] buffer = new byte[16384];
                 int count;
@@ -58,18 +54,6 @@ public class BedrockPackDownloader {
         }
     }
 
-    private static InputStream decode(final InputStream body, final String encoding) throws IOException {
-        if (encoding == null) {
-            return body;
-        }
-        return switch (encoding.trim().toLowerCase(Locale.ROOT)) {
-            case "identity" -> body;
-            case "gzip" -> new GZIPInputStream(body);
-            case "deflate" -> new InflaterInputStream(body);
-            default -> throw new IOException("Unsupported resource pack Content-Encoding: " + encoding);
-        };
-    }
-
     private HttpURLConnection createConnection() throws IOException {
         final HttpURLConnection connection = (HttpURLConnection) this.url.openConnection();
         connection.setConnectTimeout(TIMEOUT);
@@ -77,7 +61,7 @@ public class BedrockPackDownloader {
         connection.setDoInput(true);
         connection.setDoOutput(false);
         connection.setInstanceFollowRedirects(true);
-        connection.setRequestProperty("Accept-Encoding", "gzip, deflate");
+        connection.setRequestProperty("Accept-Encoding", "identity");
         connection.setRequestProperty("Accept", "*/*");
         connection.setRequestProperty("User-Agent", "libhttpclient/1.0.0.0");
         connection.setRequestProperty("Cache-Control", "no-cache");

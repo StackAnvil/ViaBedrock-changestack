@@ -21,47 +21,35 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.zip.DeflaterOutputStream;
-import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class BedrockPackDownloaderTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "identity", "GZip", "deflate"})
-    void chargesDecodedBytesFromOneGetEvenWithoutContentLength(final String encoding) throws Exception {
+    @ValueSource(strings = {"", "identity", "aws-chunked"})
+    void acceptsPlainZipBytesFromOneGetEvenWithCubeCraftEncoding(final String encoding) throws Exception {
         final byte[] archive = new byte[50000];
         archive[0] = 'P';
         archive[1] = 'K';
-        final ByteArrayOutputStream body = new ByteArrayOutputStream();
-        try (var output = switch (encoding) {
-                case "GZip" -> new GZIPOutputStream(body);
-                case "deflate" -> new DeflaterOutputStream(body);
-                default -> body;
-            }) {
-            output.write(archive);
-        }
         final AtomicInteger requests = new AtomicInteger();
         final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/pack.zip", exchange -> {
             requests.incrementAndGet();
             try (exchange) {
                 final String accepted = exchange.getRequestHeaders().getFirst("Accept-Encoding");
-                if (!exchange.getRequestMethod().equals("GET") || accepted == null || !accepted.contains("gzip") || !accepted.contains("deflate")) {
+                if (!exchange.getRequestMethod().equals("GET") || !"identity".equals(accepted)) {
                     exchange.sendResponseHeaders(400, -1);
                     return;
                 }
                 if (!encoding.isEmpty()) {
                     exchange.getResponseHeaders().set("Content-Encoding", encoding);
                 }
-                exchange.sendResponseHeaders(200, encoding.equals("GZip") ? body.size() : 0);
-                body.writeTo(exchange.getResponseBody());
+                exchange.sendResponseHeaders(200, 0);
+                exchange.getResponseBody().write(archive);
             }
         });
         server.start();
@@ -71,26 +59,6 @@ class BedrockPackDownloaderTest {
             assertArrayEquals(archive, downloader.download(charged::addAndGet));
             assertEquals(archive.length, charged.get());
             assertEquals(1, requests.get());
-        } finally {
-            server.stop(0);
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"br", "gzip", "deflate"})
-    void rejectsUnsupportedOrMalformedResponsesBeforeParsingThePack(final String encoding) throws Exception {
-        final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/pack.zip", exchange -> {
-            try (exchange) {
-                exchange.getResponseHeaders().set("Content-Encoding", encoding);
-                exchange.sendResponseHeaders(200, 3);
-                exchange.getResponseBody().write(new byte[]{1, 2, 3});
-            }
-        });
-        server.start();
-        try {
-            final var downloader = new BedrockPackDownloader(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/pack.zip").toURL());
-            assertThrows(IOException.class, () -> downloader.download(bytes -> fail("Invalid body was retained")));
         } finally {
             server.stop(0);
         }
