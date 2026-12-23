@@ -22,6 +22,7 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.mcstructs.core.Identifier;
+import net.pistonmaster.cubeconverter.ui.UiDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -117,17 +118,10 @@ public final class ScoreboardUiDefinitions {
         paths.add("ui/scoreboards.json");
         if (content.contains("ui/_ui_defs.json") && content.get("ui/_ui_defs.json").length <= 262144) {
             try {
-                final JsonElement definitions = content.getJson("ui/_ui_defs.json").get("ui_defs");
-                if (definitions != null && definitions.isJsonArray() && definitions.getAsJsonArray().size() <= 128) {
-                    for (JsonElement value : definitions.getAsJsonArray()) {
-                        if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-                            final String path = value.getAsString();
-                            if (path.matches("ui/[A-Za-z0-9_./-]+\\.json") && !path.contains("..")) {
-                                paths.remove(path);
-                                paths.add(path);
-                            }
-                        }
-                    }
+                for (final String path : UiDefinitions.paths(content.getJson("ui/_ui_defs.json"), 128,
+                        value -> value.matches("ui/[A-Za-z0-9_./-]+\\.json") && !value.contains(".."))) {
+                    paths.remove(path);
+                    paths.add(path);
                 }
             } catch (final RuntimeException ignored) {
                 // Malformed additional definitions do not activate unused UI files.

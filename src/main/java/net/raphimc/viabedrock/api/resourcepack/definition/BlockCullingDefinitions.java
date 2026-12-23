@@ -17,22 +17,18 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.resource.BlockCulling;
 import net.pistonmaster.cubeconverter.util.element.Direction;
-import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling.Condition;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling.Rule;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.logging.Level;
 
 /** Ordered resource-pack rules retain the authored bone, cube and face selection. */
 public final class BlockCullingDefinitions {
@@ -42,25 +38,14 @@ public final class BlockCullingDefinitions {
     private final boolean needsPermutation;
 
     public BlockCullingDefinitions(final ResourcePackStorage storage) {
-        for (ResourcePack pack : storage.getPackStackBottomToTop()) {
-            for (String path : pack.content().files("block_culling/", ".json")) {
-                try {
-                    final JsonObject document = pack.content().getJson(path);
-                    if (document.getAsJsonObject("minecraft:block_culling_rules").getAsJsonArray("rules").size() > 512) {
-                        throw new IllegalArgumentException("Too many block culling rules");
-                    }
-                    final var definition = BlockCulling.read(document);
-                    final List<Part> parts = new ArrayList<>();
-                    for (var authored : definition.rules()) {
-                        final var direction = CustomBlockCulling.Direction.valueOf(authored.direction().name());
-                        parts.add(new Part(authored, new Rule(direction, Condition.fromAuthored(authored.condition()),
-                                authored.cullAgainstFullAndOpaque())));
-                    }
-                    this.definitions.put(Key.namespaced(definition.identifier()), List.copyOf(parts));
-                } catch (final RuntimeException error) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse block culling definition " + path + " in pack " + pack.key(), error);
-                }
+        for (final var definition : storage.resources().blockCulling(512).values()) {
+            final List<Part> parts = new ArrayList<>();
+            for (var authored : definition.rules()) {
+                final var direction = CustomBlockCulling.Direction.valueOf(authored.direction().name());
+                parts.add(new Part(authored, new Rule(direction, Condition.fromAuthored(authored.condition()),
+                        authored.cullAgainstFullAndOpaque())));
             }
+            this.definitions.put(Key.namespaced(definition.identifier()), List.copyOf(parts));
         }
         final var rules = this.definitions.values().stream().flatMap(List::stream).map(Part::rule).toList();
         this.needsPermutation = rules.stream().anyMatch(rule -> rule.condition() == Condition.SAME_BLOCK_PERMUTATION);

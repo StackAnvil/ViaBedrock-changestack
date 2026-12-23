@@ -17,27 +17,17 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.content;
 
-import net.pistonmaster.cubeconverter.resource.PackLayout;
+import net.pistonmaster.cubeconverter.io.PackArchive;
+
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.zip.CRC32;
-import java.util.zip.CheckedInputStream;
-import java.util.zip.ZipException;
-import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
-import org.apache.commons.compress.archivers.zip.ZipFile;
-import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 
 public class ZipContent extends InMemoryContent {
 
-    private static final int MAX_ENTRY_BYTES = Integer.MAX_VALUE - 8;
-    // Far above the largest recorded server pack, whose converted archive is about 110 MB.
     private static final long MAX_EXPANDED_BYTES = 1L << 30;
 
     private final byte[] sourceZip;
@@ -49,34 +39,10 @@ public class ZipContent extends InMemoryContent {
 
     ZipContent(final byte[] zipData, final long maxExpandedBytes) throws IOException {
         this.sourceZip = zipData.clone();
-        try (var channel = new SeekableInMemoryByteChannel(this.sourceZip);
-             var archive = ZipFile.builder().setSeekableByteChannel(channel).get()) {
-            // Check every declared size before inflating, so many honest but huge entries cannot exhaust the heap either.
-            final List<ZipArchiveEntry> files = new ArrayList<>();
-            long expandedBytes = 0;
-            for (final ZipArchiveEntry zipEntry : Collections.list(archive.getEntriesInPhysicalOrder())) {
-                if (zipEntry.isDirectory()) {
-                    continue;
-                }
-                if (zipEntry.getSize() < 0 || zipEntry.getSize() > MAX_ENTRY_BYTES) {
-                    throw new ZipException("ZIP entry size is unknown or exceeds the array limit");
-                }
-                expandedBytes += zipEntry.getSize();
-                if (expandedBytes > maxExpandedBytes) {
-                    throw new ZipException("ZIP entries expand beyond the archive size limit");
-                }
-                files.add(zipEntry);
-            }
-            for (final ZipArchiveEntry zipEntry : files) {
-                final String path = PackLayout.normalize(zipEntry.getName());
-                try (var input = new CheckedInputStream(archive.getInputStream(zipEntry), new CRC32())) {
-                    // Inflate at most one byte past the declared size, so a forged size cannot exhaust the heap.
-                    final byte[] data = input.readNBytes((int) zipEntry.getSize() + 1);
-                    if (data.length != zipEntry.getSize() || input.getChecksum().getValue() != zipEntry.getCrc()) {
-                        throw new ZipException("ZIP entry size or checksum does not match its central directory");
-                    }
-                    this.content.put(path, data);
-                }
+        try (var archive = new PackArchive(zipData, maxExpandedBytes)) {
+            final var files = archive.materialize();
+            for (final String path : files.files()) {
+                this.content.put(path, files.get(path));
             }
         }
         final MessageDigest digest = digest();

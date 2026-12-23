@@ -18,7 +18,6 @@
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
-import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
@@ -27,7 +26,6 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,32 +49,17 @@ public final class StockSounds {
             if (packs.stream().noneMatch(pack -> pack.content() == entry.getValue().layer().files())) {
                 continue;
             }
-            final JsonElement declared = entry.getValue().source().get("sounds");
-            final List<JsonElement> choices;
-            if (declared != null && declared.isJsonArray() && declared.getAsJsonArray().size() <= 4096) {
-                choices = declared.getAsJsonArray().asList();
-            } else if (declared != null && declared.isJsonObject() && declared.getAsJsonObject().size() <= 4096) {
-                choices = declared.getAsJsonObject().entrySet().stream().sorted((a, b) -> Arrays.compareUnsigned(
-                        a.getKey().getBytes(StandardCharsets.UTF_8), b.getKey().getBytes(StandardCharsets.UTF_8))).map(Map.Entry::getValue).toList();
-            } else {
-                continue;
-            }
             final JsonArray samples = new JsonArray();
             int totalWeight = 0;
             long duration = 0;
-            for (final JsonElement sample : choices) {
-                final JsonObject options = sample.isJsonObject() ? sample.getAsJsonObject() : new JsonObject();
-                final JsonElement name = sample.isJsonObject() ? options.get("name") : sample;
-                if (name == null || !name.isJsonPrimitive() || !name.getAsJsonPrimitive().isString()) {
-                    continue;
-                }
-                final float volume = number(options, "volume");
-                final float pitch = number(options, "pitch");
-                final int weight = (int) number(options, "weight");
+            for (final var sample : entry.getValue().samples(4096)) {
+                final float volume = sample.volume();
+                final float pitch = sample.pitch();
+                final int weight = sample.weight();
                 if (!(volume > 0) || !(pitch > 0) || weight <= 0 || weight > Integer.MAX_VALUE - totalWeight) {
                     continue;
                 }
-                final String path = name.getAsString();
+                final String path = sample.name();
                 final String file = this.resolve(packs, path);
                 if (file == null) {
                     continue;
@@ -87,9 +70,8 @@ public final class StockSounds {
                 javaSample.addProperty("volume", volume);
                 javaSample.addProperty("pitch", pitch);
                 javaSample.addProperty("weight", weight);
-                final JsonElement stream = options.get("stream");
-                if (stream != null && stream.isJsonPrimitive() && stream.getAsJsonPrimitive().isBoolean()) {
-                    javaSample.addProperty("stream", stream.getAsBoolean());
+                if (sample.stream()) {
+                    javaSample.addProperty("stream", true);
                 }
                 samples.add(javaSample);
                 if (samples.size() == 1) {
@@ -109,15 +91,6 @@ public final class StockSounds {
                 }
             }
         }
-    }
-
-    private static float number(final JsonObject options, final String key) {
-        final JsonElement value = options.get(key);
-        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
-            return 1F;
-        }
-        final float result = value.getAsFloat();
-        return Float.isFinite(result) ? result : 1F;
     }
 
     private static String id(final String name) {

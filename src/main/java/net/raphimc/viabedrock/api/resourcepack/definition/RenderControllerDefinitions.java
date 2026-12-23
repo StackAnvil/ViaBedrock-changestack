@@ -17,61 +17,26 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import com.viaversion.viaversion.libs.gson.JsonArray;
-import com.viaversion.viaversion.libs.gson.JsonObject;
-import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
-import net.raphimc.viabedrock.ViaBedrock;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.pistonmaster.cubeconverter.resource.ActorMaterials;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
-import java.util.logging.Level;
 
 // https://wiki.bedrock.dev/entities/render-controllers
 public class RenderControllerDefinitions {
 
     private final Map<String, BedrockRenderController> renderControllers;
 
-    private final Set<String> additiveMaterials = new HashSet<>();
+    private final ActorMaterials materials;
 
     public RenderControllerDefinitions(final ResourcePackStorage resourcePackStorage) {
         this.renderControllers = resourcePackStorage.resources().renderControllers();
-        for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
-            for (String path : pack.content().files("materials/", ".material")) {
-                try {
-                    if (pack.content().getJson(path).get("materials") instanceof JsonObject materials) {
-                        materials.asMap().forEach((key, value) -> {
-                            if (value instanceof JsonObject fields) {
-                                final String name = key.split(":", 2)[0];
-                                if (isAdditive(fields)) {
-                                    this.additiveMaterials.add(name);
-                                } else {
-                                    this.additiveMaterials.remove(name);
-                                }
-                            }
-                        });
-                    }
-                } catch (final RuntimeException e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse materials " + path + " in pack " + pack.key(), e);
-                }
-            }
-        }
-    }
-
-    private static boolean isAdditive(final JsonObject fields) {
-        final JsonPrimitive one = new JsonPrimitive("One");
-        final JsonPrimitive blending = new JsonPrimitive("Blending");
-        return one.equals(fields.get("blendSrc")) && one.equals(fields.get("blendDst"))
-                && (fields.get("states") instanceof JsonArray states && states.contains(blending)
-                || fields.get("+states") instanceof JsonArray added && added.contains(blending))
-                && !(fields.get("-states") instanceof JsonArray removed && removed.contains(blending));
+        this.materials = resourcePackStorage.resources().materials();
     }
 
     public boolean isAdditiveMaterial(final String name) {
-        return this.additiveMaterials.contains(name);
+        return this.materials.isAdditive(name);
     }
 
     public BedrockRenderController get(final String name) {

@@ -17,34 +17,19 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
-import com.viaversion.viaversion.libs.gson.JsonArray;
-import com.viaversion.viaversion.libs.gson.JsonElement;
-import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.pistonmaster.cubeconverter.io.BedrockPackIO;
 import net.pistonmaster.cubeconverter.resource.BedrockResourcePack;
 import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
-
-import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 
 public class ResourcePack {
-
-    private static final byte[] CONTENTS_JSON_ENCRYPTION_VERSION = new byte[]{(byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00};
-    private static final byte[] CONTENTS_JSON_ENCRYPTION_MAGIC = new byte[]{(byte) 0xFC, (byte) 0xB9, (byte) 0xCF, (byte) 0x9B};
-    private static final Set<String> UNENCRYPTED_FILES = Set.of("manifest.json", "pack_manifest.json", "pack_icon.png", "pack_icon.jpg", "README.txt");
 
     private final Content content;
     private final ZipContent archive;
@@ -98,73 +83,15 @@ public class ResourcePack {
 
     public void decryptContent(final byte[] contentKey, final String expectedContentId) {
         try {
-            if (!this.content.contains("contents.json")) {
-                throw new IllegalStateException("Missing contents.json");
-            }
-            final DataInputStream contents = new DataInputStream(new ByteArrayInputStream(this.content.get("contents.json")));
-            contents.mark(256);
-            final byte[] version = contents.readNBytes(4); // version
-            if (!Arrays.equals(version, CONTENTS_JSON_ENCRYPTION_VERSION)) {
-                throw new IllegalStateException("contents.json version mismatch: " + Arrays.toString(version) + " != " + Arrays.toString(CONTENTS_JSON_ENCRYPTION_VERSION));
-            }
-            final byte[] magic = contents.readNBytes(4); // magic
-            if (!Arrays.equals(magic, CONTENTS_JSON_ENCRYPTION_MAGIC)) {
-                throw new IllegalStateException("contents.json magic mismatch: " + Arrays.toString(magic) + " != " + Arrays.toString(CONTENTS_JSON_ENCRYPTION_MAGIC));
-            }
-            contents.skipNBytes(8); // ?
-            final String contentId = new String(contents.readNBytes(contents.readUnsignedByte()), StandardCharsets.UTF_8); // content id
-            if (!contentId.equalsIgnoreCase(expectedContentId)) {
-                throw new IllegalStateException("contents.json content id mismatch: " + contentId + " != " + expectedContentId);
-            }
-            contents.reset();
-            contents.skipNBytes(256); // header
-            final Cipher aesCfb8 = Cipher.getInstance("AES/CFB8/NoPadding");
-            aesCfb8.init(Cipher.DECRYPT_MODE, new SecretKeySpec(contentKey, "AES"), new IvParameterSpec(Arrays.copyOfRange(contentKey, 0, 16)));
-            this.content.put("contents.json", aesCfb8.doFinal(contents.readAllBytes())); // encrypted contents.json
-
-            final JsonObject contentsJson = this.content.getJson("contents.json");
-            final JsonArray contentArray = contentsJson.getAsJsonArray("content");
-            for (JsonElement element : contentArray) {
-                final JsonObject contentItem = element.getAsJsonObject();
-                if (!contentItem.has("key") || contentItem.get("key").isJsonNull()) {
-                    continue;
-                }
-                final String path = contentItem.get("path").getAsString();
-                if (!this.content.contains(path)) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing resource pack file: " + path);
-                    continue;
-                }
-                if (UNENCRYPTED_FILES.contains(path)) {
-                    continue;
-                }
-
-                final byte[] key = contentItem.get("key").getAsString().getBytes(StandardCharsets.ISO_8859_1);
-                aesCfb8.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(Arrays.copyOfRange(key, 0, 16)));
-                this.content.put(path, aesCfb8.doFinal(this.content.get(path)));
-            }
-        } catch (final Throwable e) {
-            throw new RuntimeException("Failed to decrypt content", e);
+            BedrockPackIO.decrypt(this.content, contentKey, expectedContentId,
+                    path -> ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing resource pack file: " + path));
+        } catch (final IOException e) {
+            throw new IllegalStateException("Failed to decrypt content", e);
         }
     }
 
     public boolean isContentEncrypted() {
-        try {
-            if (!this.content.contains("contents.json")) {
-                return false;
-            }
-            final DataInputStream contents = new DataInputStream(new ByteArrayInputStream(this.content.get("contents.json")));
-            final byte[] version = contents.readNBytes(4); // version
-            if (!Arrays.equals(version, CONTENTS_JSON_ENCRYPTION_VERSION)) {
-                return false;
-            }
-            final byte[] magic = contents.readNBytes(4); // magic
-            if (!Arrays.equals(magic, CONTENTS_JSON_ENCRYPTION_MAGIC)) {
-                return false;
-            }
-            return true;
-        } catch (final Throwable e) {
-            return false;
-        }
+        return BedrockPackIO.encrypted(this.content);
     }
 
     public PackManifest.Id key() {
