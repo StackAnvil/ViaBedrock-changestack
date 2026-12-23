@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.pistonmaster.cubeconverter.resource.BitmapFont;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -55,7 +56,7 @@ final class UiBitmapFonts {
     void load(final Map<String, byte[]> layer, final boolean keepJavaFont) {
         this.converted = null;
         layer.forEach((path, bytes) -> {
-            if (path.matches("font/glyph_[0-9A-Fa-f]{2}\\.png") && bytes.length <= MAX_BYTES) {
+            if (BitmapFont.glyphPage(path).isPresent() && bytes.length <= MAX_BYTES) {
                 this.unicode.put(path.toLowerCase(Locale.ROOT), new UnicodePage(bytes, keepJavaFont));
             }
         });
@@ -209,7 +210,7 @@ final class UiBitmapFonts {
                                 || image.getWidth() % COLUMNS != 0 || image.getHeight() % COLUMNS != 0) {
                             return;
                         }
-                        final int page = Integer.parseInt(path.substring("font/glyph_".length(), path.length() - 4), 16);
+                        final int page = BitmapFont.glyphPage(path).orElseThrow();
                         final String resource = path;
                         // Private-use pages retain source-pixel size; ordinary Unicode cells cover eight UI units.
                         final int height = page >= 0xE0 && page <= 0xF8 ? image.getHeight() / COLUMNS : 8;
@@ -316,9 +317,10 @@ final class UiBitmapFonts {
         if (metadata != null && metadata.length <= JsonUiProgram.MAX_PAYLOAD_BYTES) {
             try {
                 final JsonObject json = Content.parseJson(metadata).getAsJsonObject();
-                final boolean extended = json.has("ascii_extended") && json.get("ascii_extended").getAsBoolean();
-                final int height = integer(json, "ascii_character_height", extended ? 12 : 8);
-                final int offset = integer(json, "ascii_character_y_offset", extended ? -3 : 0);
+                final var font = BitmapFont.read(json);
+                final boolean extended = font.extended();
+                final int height = font.height() != null ? font.height() : extended ? 12 : 8;
+                final int offset = font.offset() != null ? font.offset() : extended ? -3 : 0;
                 if (height > 0 && height <= 128 && offset >= -128 && offset <= 128) {
                     return new Layout(height, offset, extended);
                 }
@@ -327,20 +329,6 @@ final class UiBitmapFonts {
             }
         }
         return new Layout(8, 0, false);
-    }
-
-    private static int integer(final JsonObject object, final String name, final int fallback) {
-        if (!object.has(name)) {
-            return fallback;
-        }
-        if (!object.get(name).isJsonPrimitive() || !object.getAsJsonPrimitive(name).isNumber()) {
-            throw new IllegalArgumentException("Invalid bitmap font layout");
-        }
-        final double number = object.get(name).getAsDouble();
-        if (!Double.isFinite(number) || number != Math.rint(number) || number < Integer.MIN_VALUE || number > Integer.MAX_VALUE) {
-            throw new IllegalArgumentException("Invalid bitmap font layout");
-        }
-        return (int) number;
     }
 
     private record Converted(Map<String, byte[]> resources, String characters, short[] advances) { }

@@ -17,81 +17,14 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.content;
 
-import net.pistonmaster.cubeconverter.resource.PackFiles;
+import net.pistonmaster.cubeconverter.io.DirectoryFiles;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 
 public class DirectoryContent extends Content {
 
     public DirectoryContent(final Path dir) {
         super(new DirectoryFiles(dir));
-    }
-
-    private record DirectoryFiles(Path dir) implements PackFiles<byte[]> {
-
-        @Override
-        public List<String> files() {
-            if (!Files.exists(this.dir)) {
-                return List.of();
-            }
-            try (var paths = Files.walk(this.dir)) {
-                return paths
-                    .filter(Files::isRegularFile)
-                    .map(this.dir::relativize)
-                    .map(Path::toString)
-                    .map(s -> s.replace('\\', '/'))
-                    .toList();
-            } catch (final IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
-
-        @Override
-        public boolean contains(final String path) {
-            return Files.isRegularFile(this.resolvePath(this.dir, Path.of(path)));
-        }
-
-        @Override
-        public byte[] get(final String path) {
-            final Path resolvedPath = this.resolvePath(this.dir, Path.of(path));
-            if (!Files.exists(resolvedPath)) {
-                return null;
-            }
-            try {
-                return Files.readAllBytes(resolvedPath);
-            } catch (final IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
-
-        @Override
-        public boolean put(final String path, final byte[] data) {
-            final boolean exists = this.contains(path);
-            try {
-                Files.write(this.resolvePath(this.dir, Path.of(path)), data);
-            } catch (final IOException e) {
-                throw new UncheckedIOException(e);
-            }
-            return exists;
-        }
-
-        private Path resolvePath(final Path basePath, final Path userPath) {
-            if (!basePath.isAbsolute()) {
-                throw new IllegalArgumentException("Base path must be absolute");
-            }
-            if (userPath.isAbsolute()) {
-                throw new IllegalArgumentException("User path must be relative");
-            }
-            final Path resolvedPath = basePath.resolve(userPath).normalize();
-            if (!resolvedPath.startsWith(basePath)) {
-                throw new IllegalArgumentException("Path traversal attempt: " + userPath);
-            }
-            return resolvedPath;
-        }
     }
 
 }

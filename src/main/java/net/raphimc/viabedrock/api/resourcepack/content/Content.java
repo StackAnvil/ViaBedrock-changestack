@@ -22,19 +22,13 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.Strictness;
 import com.viaversion.viaversion.util.GsonUtil;
+import net.pistonmaster.cubeconverter.image.PackImage;
 import net.pistonmaster.cubeconverter.resource.LanguageFile;
 import net.pistonmaster.cubeconverter.resource.PackFiles;
 import net.raphimc.viabedrock.api.util.JsonUtil;
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.MemoryCacheImageInputStream;
-import javax.imageio.stream.MemoryCacheImageOutputStream;
-
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
@@ -170,14 +164,8 @@ public class Content implements PackFiles<byte[]> {
             return null;
         }
 
-        final boolean isPng = bytes.length > 8 && bytes[0] == (byte) 0x89 && bytes[1] == (byte) 0x50 && bytes[2] == (byte) 0x4E && bytes[3] == (byte) 0x47 && bytes[4] == (byte) 0x0D && bytes[5] == (byte) 0x0A && bytes[6] == (byte) 0x1A && bytes[7] == (byte) 0x0A;
-        final boolean isJpg = bytes.length > 2 && bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xD8 && bytes[2] == (byte) 0xFF;
-        final boolean isTga = path.endsWith(".tga");
-        if (!isPng && !isJpg && !isTga) {
-            return null;
-        }
-
-        return new LazyImage(bytes, isPng ? "png" : isJpg ? "jpg" : "tga");
+        final String format = PackImage.format(path, bytes);
+        return format == null ? null : new LazyImage(bytes, format);
     }
 
     public boolean putPngImage(final String path, final LazyImage image) {
@@ -185,13 +173,11 @@ public class Content implements PackFiles<byte[]> {
     }
 
     public boolean putPngImage(final String path, final BufferedImage image) {
-        final ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        try (var output = new MemoryCacheImageOutputStream(baos)) {
-            ImageIO.write(image, "png", output);
+        try {
+            return this.put(path, PackImage.png(image));
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
         }
-        return this.put(path, baos.toByteArray());
     }
 
     public void putAll(final Content content) {
@@ -239,7 +225,7 @@ public class Content implements PackFiles<byte[]> {
                     return this.image;
                 }
                 try {
-                    this.image = decode(this.bytes);
+                    this.image = this.decode(this.bytes);
                 } catch (final IOException e) {
                     // Bedrock's libpng and Java's stb_image ignore a bad zlib checksum after the last row; ImageIO does not.
                     final byte[] repaired = PngZlibChecksum.repair(this.bytes);
@@ -247,7 +233,7 @@ public class Content implements PackFiles<byte[]> {
                         if (repaired == null) {
                             throw e;
                         }
-                        this.image = decode(repaired);
+                        this.image = this.decode(repaired);
                     } catch (final IOException unreadable) {
                         // libpng also rejects image data that ends early or is corrupt. Bedrock then shows the
                         // texture as missing and keeps the rest of the pack, so report no image instead of failing.
@@ -258,24 +244,8 @@ public class Content implements PackFiles<byte[]> {
             return this.image;
         }
 
-        private static BufferedImage decode(final byte[] bytes) throws IOException {
-            try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
-                final Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
-                if (!readers.hasNext()) {
-                    return null;
-                }
-                final ImageReader reader = readers.next();
-                try {
-                    reader.setInput(input, true, true);
-                    // A few compressed bytes can declare dimensions that need gigabytes once decoded.
-                    final int width = reader.getWidth(0);
-                    final int height = reader.getHeight(0);
-                    ImageDecodingLimit.require(width, height);
-                    return reader.read(0);
-                } finally {
-                    reader.dispose();
-                }
-            }
+        private BufferedImage decode(final byte[] bytes) throws IOException {
+            return new PackImage(bytes, this.format, ImageDecodingLimit.maxPixels(Runtime.getRuntime().maxMemory())).image();
         }
 
         public byte[] getPngBytes() {
@@ -286,14 +256,11 @@ public class Content implements PackFiles<byte[]> {
             if (this.format.equals("png") && !forceWrite) {
                 return this.bytes;
             } else {
-                final BufferedImage image = this.getImage();
-                final ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                try (var output = new MemoryCacheImageOutputStream(baos)) {
-                    ImageIO.write(image, "png", output);
+                try {
+                    return PackImage.png(this.getImage());
                 } catch (final IOException e) {
-                    throw new RuntimeException(e);
+                    throw new UncheckedIOException(e);
                 }
-                return baos.toByteArray();
             }
         }
 

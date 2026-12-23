@@ -106,11 +106,11 @@ public final class HudChatUi extends HudFactoryUi {
     }
 
     private static boolean content(final JsonObject node, final boolean textOnly) {
-        if (node.has("ignored") && UiExpression.truth(node.get("ignored"))
-                || node.has("visible") && !UiExpression.truth(node.get("visible"))) {
+        if (node.has("ignored") && NativeUiExpressions.truth(node.get("ignored"))
+                || node.has("visible") && !NativeUiExpressions.truth(node.get("visible"))) {
             return false;
         }
-        if (JsonUiProgram.string(node, "type").equals("label") && node.has("text") && !UiExpression.text(node.get("text")).isEmpty()
+        if (JsonUiProgram.string(node, "type").equals("label") && node.has("text") && !NativeUiExpressions.text(node.get("text")).isEmpty()
                 || !textOnly && JsonUiProgram.string(node, "type").equals("image") && !JsonUiProgram.string(node, "texture").isEmpty()) {
             return true;
         }

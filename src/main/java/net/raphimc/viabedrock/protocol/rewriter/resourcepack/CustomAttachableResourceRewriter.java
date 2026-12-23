@@ -227,7 +227,7 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
         }
         final Set<String> textures = this.copyTextures(resourcePackStorage, modelTextures, javaContent);
         for (Map.Entry<String, String> modelEntry : attachableDefinition.attachableData().resources().geometries().entrySet()) {
-            final BedrockGeometryModel bedrockGeometry = resourcePackStorage.resources().entityModels().get(modelEntry.getValue());
+            final BedrockGeometryModel bedrockGeometry = resourcePackStorage.resources().entityModel(modelEntry.getValue());
             final String bedrockTexturePath = attachableDefinition.attachableData().resources().textures().get(modelEntry.getKey());
             final String modelKey = modelEntry.getKey();
             final boolean hasTexture = textures.contains(bedrockTexturePath);

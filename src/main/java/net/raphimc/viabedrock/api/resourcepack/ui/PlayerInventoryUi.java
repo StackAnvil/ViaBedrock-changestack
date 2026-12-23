@@ -273,7 +273,7 @@ public final class PlayerInventoryUi {
                 final JsonArray outputActions = node.has("inventory_actions") ? node.getAsJsonArray("inventory_actions") : new JsonArray();
                 for (final var value : node.getAsJsonArray("button_mappings")) {
                     final var mapping = value.getAsJsonObject();
-                    if (!UiExpression.truth(mapping.get("ignored")) && Set.of("button.crafting_output_primary",
+                    if (!NativeUiExpressions.truth(mapping.get("ignored")) && Set.of("button.crafting_output_primary",
                             "button.crafting_output_secondary", "button.crafting_output_tertiary").contains(JsonUiProgram.string(mapping, "to_button_id"))) {
                         outputActions.add(mapping.deepCopy());
                     }
@@ -293,7 +293,7 @@ public final class PlayerInventoryUi {
             if (node.has("button_mappings")) {
                 for (final JsonElement value : node.getAsJsonArray("button_mappings")) {
                     final JsonObject mapping = value.getAsJsonObject();
-                    if (!UiExpression.truth(mapping.get("ignored")) && RECIPE_ACTIONS.contains(JsonUiProgram.string(mapping, "to_button_id"))) {
+                    if (!NativeUiExpressions.truth(mapping.get("ignored")) && RECIPE_ACTIONS.contains(JsonUiProgram.string(mapping, "to_button_id"))) {
                         actions.add(mapping.deepCopy());
                     }
                 }

@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
+import net.pistonmaster.cubeconverter.io.PackArchive;
 import net.pistonmaster.cubeconverter.resource.PackLayout;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -29,10 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
-import java.util.zip.CRC32;
-import java.util.zip.CheckedInputStream;
-import org.apache.commons.compress.archivers.zip.ZipFile;
-import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 
 /** Native actor resources in resolved pack order, including their server or built-in provenance. */
 public final class NativeActorLibrary {
@@ -111,27 +108,13 @@ public final class NativeActorLibrary {
             final byte[] archive = pack.archive();
             NativeResourceArchive.validateSourceDirectory(archive);
             final Map<String, byte[]> source = new LinkedHashMap<>();
-            try (var channel = new SeekableInMemoryByteChannel(archive);
-                 var zip = ZipFile.builder().setSeekableByteChannel(channel).get()) {
-                final var entries = zip.getEntriesInPhysicalOrder();
-                while (entries.hasMoreElements()) {
-                    final var entry = entries.nextElement();
-                    if (entry.isDirectory()) {
-                        continue;
-                    }
-                    final String path = entry.getName().replace('\\', '/').replaceAll("/{2,}", "/");
+            try (var zip = new PackArchive(archive)) {
+                for (final String path : zip.files()) {
                     NativeResourceArchive.validatePath(path, ignored -> true);
-                    if (entry.getSize() < 0 || entry.getSize() > Integer.MAX_VALUE - 8) {
-                        throw new IOException("Invalid native source file size");
-                    }
-                    try (var input = new CheckedInputStream(zip.getInputStream(entry), new CRC32())) {
-                        final byte[] bytes = input.readNBytes((int) entry.getSize() + 1);
-                        if (bytes.length != entry.getSize() || input.getChecksum().getValue() != entry.getCrc()) {
-                            throw new IOException("Corrupt native source file");
-                        }
-                        // ZipContent accepts the final occurrence of a normalized path too.
-                        source.put(path, bytes);
-                    }
+                }
+                final var files = zip.materialize();
+                for (final String path : files.files()) {
+                    source.put(path, files.get(path));
                 }
             }
             if (!source.containsKey("manifest.json") && !source.containsKey("pack_manifest.json")) {

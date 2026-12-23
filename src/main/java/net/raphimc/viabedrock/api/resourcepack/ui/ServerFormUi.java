@@ -374,7 +374,7 @@ public final class ServerFormUi {
     }
 
     private static void project(final JsonObject node, final Map<Integer, String> labels, final List<String> prose) {
-        if (node.has("visible") && !UiExpression.truth(node.get("visible"))) {
+        if (node.has("visible") && !NativeUiExpressions.truth(node.get("visible"))) {
             return;
         }
         if (node.has("action")) {
@@ -398,7 +398,7 @@ public final class ServerFormUi {
     }
 
     private static void captions(final JsonObject node, final List<String> text) {
-        if (node.has("visible") && !UiExpression.truth(node.get("visible"))) {
+        if (node.has("visible") && !NativeUiExpressions.truth(node.get("visible"))) {
             return;
         }
         if ("label".equals(string(node, "type")) && !string(node, "text").isBlank()) {

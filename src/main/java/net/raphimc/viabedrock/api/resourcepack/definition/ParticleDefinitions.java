@@ -32,17 +32,19 @@ public class ParticleDefinitions {
     private final Map<String, ParticleDefinition> particles = new HashMap<>();
 
     public ParticleDefinitions(final ResourcePackStorage resourcePackStorage) {
-        resourcePackStorage.resources().particles().forEach((identifier, effect) -> {
+        final var definitions = resourcePackStorage.resources().particleDefinitions();
+        for (final String identifier : definitions.names()) {
+            final var effect = definitions.get(identifier);
             final ParticleDefinition particle = new ParticleDefinition(identifier);
             this.particles.put(identifier, particle);
-            if (effect.get("components") instanceof JsonObject components) {
+            if (effect != null) {
                 try {
-                    particle.burst = Burst.read(components);
+                    particle.burst = Burst.read(effect.components());
                 } catch (final RuntimeException e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse burst " + identifier, e);
                 }
             }
-        });
+        }
     }
 
     public ParticleDefinition get(final String identifier) {

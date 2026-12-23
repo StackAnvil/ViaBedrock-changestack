@@ -264,7 +264,7 @@ public final class JsonUiProgram {
     public Resolution resolve(final String reference, final UiBindings bindings) {
         final Session session = new Session(bindings, "resolve:" + reference);
         final JsonObject root = session.expand(reference, new JsonObject(), session.initial, null, null, 0);
-        if (root != null && UiExpression.truth(root.get("close_on_player_hurt"))) {
+        if (root != null && NativeUiExpressions.truth(root.get("close_on_player_hurt"))) {
             root.addProperty("native_hurt_policy", 1);
         }
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates));
@@ -282,8 +282,8 @@ public final class JsonUiProgram {
         final JsonObject host = this.template("hud.hud_screen", session.requiredDefinitions);
         String background = "";
         if (host != null) {
-            UiBindingResolver.declarations(host, screenValues);
-            background = UiExpression.text(UiBindingResolver.resolveValue(new JsonPrimitive("$screen_bg_content"), screenValues, 0));
+            NativeUiExpressions.BINDINGS.declarations(host, screenValues);
+            background = NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive("$screen_bg_content"), screenValues, 0));
         }
         JsonObject backgroundBranch = null;
         if (!background.isEmpty() && !background.startsWith("$") && !background.equals("common.base_screen_empty_panel")) {
@@ -321,10 +321,10 @@ public final class JsonUiProgram {
         if (++count[0] > MAX_NODES || depth > 64) {
             throw new IllegalArgumentException("HUD decoration exceeds limits");
         }
-        final String[] parts = UiBindingResolver.substitute(reference, inherited).split("@", 2);
+        final String[] parts = NativeUiExpressions.BINDINGS.substitute(reference, inherited).split("@", 2);
         final String declared = parts.length == 2 ? parts[1] : parts[0];
         final String base = parts.length == 2 && !declared.contains(".")
-                ? UiExpression.text(inherited.get("$__namespace")) + "." + declared : declared;
+                ? NativeUiExpressions.text(inherited.get("$__namespace")) + "." + declared : declared;
         // The scoreboard scene presents the native sidebar; a decoration copy would draw its rows twice.
         if (base.equals("scoreboard.scoreboard_sidebar")) {
             return null;
@@ -334,7 +334,7 @@ public final class JsonUiProgram {
             return null;
         }
         // Path definitions such as hud.root_panel/chat_stack edit this instance, as they do during expansion.
-        final String parentPath = UiExpression.text(inherited.get("$__decoration_path"));
+        final String parentPath = NativeUiExpressions.text(inherited.get("$__decoration_path"));
         final String path = parentPath.isEmpty() ? base : parentPath + "/" + parts[0];
         final Definition instance = this.definitions.get(path);
         if (instance != null && !instance.parent().isEmpty()) {
@@ -354,14 +354,14 @@ public final class JsonUiProgram {
         // A template grid over a collection the HUD controller supplies expands like its native grid.
         final boolean collectionGrid = "grid".equals(string(control, "type")) && control.has("grid_item_template")
                 && !control.has("collection_index") && control.has("collection_name")
-                && bindings.ownsCollection(UiExpression.text(UiBindingResolver.collectionName(control.get("collection_name"), inherited)));
+                && bindings.ownsCollection(NativeUiExpressions.text(NativeUiExpressions.BINDINGS.collectionName(control.get("collection_name"), inherited)));
         // A panel whose factory creates one row per entry of an owned collection expands like that collection.
-        final JsonElement factory = control.has("factory") ? UiBindingResolver.resolveValue(control.get("factory"), inherited, 0) : JsonNull.INSTANCE;
+        final JsonElement factory = control.has("factory") ? NativeUiExpressions.BINDINGS.resolveValue(control.get("factory"), inherited, 0) : JsonNull.INSTANCE;
         final boolean collectionFactory = !collectionGrid && factory.isJsonObject() && factory.getAsJsonObject().has("control_name")
                 && Set.of("panel", "stack_panel").contains(control.has("type") ? string(control, "type") : "panel")
                 && !control.has("collection_index") && control.has("collection_name")
-                && bindings.ownsCollection(UiExpression.text(UiBindingResolver.collectionName(control.get("collection_name"), inherited)))
-                && this.hudPresentable(UiExpression.text(UiBindingResolver.resolveValue(factory.getAsJsonObject().get("control_name"), inherited, 0)),
+                && bindings.ownsCollection(NativeUiExpressions.text(NativeUiExpressions.BINDINGS.collectionName(control.get("collection_name"), inherited)))
+                && this.hudPresentable(NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(factory.getAsJsonObject().get("control_name"), inherited, 0)),
                         new HashSet<>());
         if (!collectionFactory && (control.has("factory") || "factory".equals(string(control, "type"))
                 || !collectionGrid && (control.has("collection_name") || control.has("collection_index")))) {
@@ -377,11 +377,11 @@ public final class JsonUiProgram {
             values.put("$__namespace", new JsonPrimitive(base.substring(0, base.indexOf('.'))));
         }
         values.put("$__decoration_path", new JsonPrimitive(path));
-        UiBindingResolver.declarations(control, values);
+        NativeUiExpressions.BINDINGS.declarations(control, values);
         if (!supportedHudBindings(control, values, bindings)) {
             return null;
         }
-        if (UiExpression.truth(UiBindingResolver.resolveValue(control.get("ignored"), inherited, 0))) {
+        if (NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(control.get("ignored"), inherited, 0))) {
             return null;
         }
         JsonObject original = nativeOverrides == null ? null : this.nativeTemplate(base);
@@ -398,7 +398,7 @@ public final class JsonUiProgram {
                 child.getAsJsonObject().entrySet().forEach(entry -> originalChildren.put(entry.getKey(), entry.getValue().getAsJsonObject()));
             }
         }
-        final JsonElement rawChildren = UiBindingResolver.resolveControls(control.get("controls"), values);
+        final JsonElement rawChildren = NativeUiExpressions.BINDINGS.resolveControls(control.get("controls"), values);
         final JsonArray selected = new JsonArray();
         boolean draws = false;
         if (rawChildren.isJsonArray()) {
@@ -434,7 +434,7 @@ public final class JsonUiProgram {
             }
             if (!collectionGrid && !type.equals("label") && !type.equals("image")
                     || control.equals(original) && !(collectionGrid && this.authoredTemplate(
-                        UiExpression.text(UiBindingResolver.resolveValue(control.get("grid_item_template"), values, 0)), new HashSet<>()))) {
+                        NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(control.get("grid_item_template"), values, 0)), new HashSet<>()))) {
                 return null;
             }
         }
@@ -621,10 +621,10 @@ public final class JsonUiProgram {
             return new HudFactoryHost(null, Map.of(), Set.of());
         }
         final Map<String, JsonElement> values = new HashMap<>(session.initial);
-        UiBindingResolver.declarations(host, values);
+        NativeUiExpressions.BINDINGS.declarations(host, values);
         final JsonArray controls = new JsonArray();
         for (final String key : List.of("$screen_bg_content", "$screen_content")) {
-            final String reference = UiExpression.text(UiBindingResolver.resolveValue(new JsonPrimitive(key), values, 0));
+            final String reference = NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive(key), values, 0));
             if (reference.isEmpty()) {
                 continue;
             }
@@ -656,10 +656,10 @@ public final class JsonUiProgram {
         if (++count[0] > MAX_NODES || depth > 64) {
             throw new IllegalArgumentException("UI factory exceeds limits");
         }
-        final String[] parts = UiBindingResolver.substitute(reference, inherited).split("@", 2);
+        final String[] parts = NativeUiExpressions.BINDINGS.substitute(reference, inherited).split("@", 2);
         final String declared = parts.length == 2 ? parts[1] : parts[0];
         final String base = parts.length == 2 && !declared.contains(".")
-                ? UiExpression.text(inherited.get("$__namespace")) + "." + declared : declared;
+                ? NativeUiExpressions.text(inherited.get("$__namespace")) + "." + declared : declared;
         final JsonObject template = this.template(base, required);
         final JsonObject control = template == null ? new JsonObject() : template;
         UiDefinitions.merge(control, overrides);
@@ -669,7 +669,7 @@ public final class JsonUiProgram {
         if (template != null && base.contains(".")) {
             values.put("$__namespace", new JsonPrimitive(base.substring(0, base.indexOf('.'))));
         }
-        UiBindingResolver.declarations(control, values);
+        NativeUiExpressions.BINDINGS.declarations(control, values);
         final JsonObject host = control.getAsJsonObject("factory");
         if (host != null && factory.equals(string(host, "name"))) {
             return control;
@@ -678,7 +678,7 @@ public final class JsonUiProgram {
             control.addProperty("name", factory);
             return control;
         }
-        final JsonElement raw = UiBindingResolver.resolveControls(control.get("controls"), values);
+        final JsonElement raw = NativeUiExpressions.BINDINGS.resolveControls(control.get("controls"), values);
         final JsonArray selected = new JsonArray();
         // A stack panel places each child after the ones before it. Keep those earlier siblings so the factory
         // keeps its native position, such as the chat panel below root_panel/chat_stack's paddings, but draw
@@ -719,13 +719,13 @@ public final class JsonUiProgram {
         final JsonObject screen = this.template(host, session.requiredDefinitions);
         final Map<String, JsonElement> values = new HashMap<>(session.initial);
         if (screen != null) {
-            UiBindingResolver.declarations(screen, values);
+            NativeUiExpressions.BINDINGS.declarations(screen, values);
         }
-        final String selected = UiExpression.text(UiBindingResolver.resolveValue(new JsonPrimitive("$screen_content"), values, 0));
+        final String selected = NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive("$screen_content"), values, 0));
         final String content = selected.isEmpty() ? fallback : selected;
         final String reference = content.contains("@") ? content : content + "@" + content;
         final JsonObject root = session.expand(reference, new JsonObject(), values, null, null, 0);
-        final boolean forceRenderBelow = screen != null && UiExpression.truth(UiBindingResolver.resolveValue(screen.get("force_render_below"), values, 0));
+        final boolean forceRenderBelow = screen != null && NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(screen.get("force_render_below"), values, 0));
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates), forceRenderBelow);
     }
 
@@ -824,7 +824,7 @@ public final class JsonUiProgram {
     public boolean ignores(final String name) {
         final Definition definition = this.definitions.get(name);
         return definition != null && definition.value().has("ignored")
-                && UiExpression.truth(UiBindingResolver.resolveValue(definition.value().get("ignored"), this.globals, 0));
+                && NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(definition.value().get("ignored"), this.globals, 0));
     }
 
     private void recordReplacements(final String identity, final JsonElement modifications) {
@@ -1350,7 +1350,7 @@ public final class JsonUiProgram {
                 return this.expandChild(template, new JsonObject(), context, scope, null, depth);
             }
             final Map<String, JsonElement> frozen = UiBindingValues.frozen(values);
-            final CellKey key = new CellKey(this.cacheHost, UiExpression.text(frozen.get("$__instance_path")), template, scope, depth);
+            final CellKey key = new CellKey(this.cacheHost, NativeUiExpressions.text(frozen.get("$__instance_path")), template, scope, depth);
             for (final CellEntry cached : JsonUiProgram.this.cells.getOrDefault(key, List.of())) {
                 if (this.reusable(cached, frozen, chain)) {
                     return this.replay(cached, frozen);
@@ -1501,12 +1501,12 @@ public final class JsonUiProgram {
             if (++this.nodes > MAX_SCENE_NODES || depth > 64) {
                 throw new IllegalArgumentException("UI scene exceeds limits");
             }
-            final String resolvedName = UiBindingResolver.substitute(reference, inherited);
+            final String resolvedName = NativeUiExpressions.BINDINGS.substitute(reference, inherited);
             final String[] parts = resolvedName.split("@", 2);
             final String name = parts[0];
             final String declaredBase = parts.length == 2 ? parts[1] : name;
             final String baseName = parts.length == 2 && !declaredBase.contains(".")
-                    ? UiExpression.text(inherited.get("$__namespace")) + "." + declaredBase : declaredBase;
+                    ? NativeUiExpressions.text(inherited.get("$__namespace")) + "." + declaredBase : declaredBase;
             final JsonObject base = JsonUiProgram.this.template(baseName, this.requiredDefinitions);
             if (base == null && parts.length == 2) {
                 throw new MissingControlException(baseName);
@@ -1543,7 +1543,7 @@ public final class JsonUiProgram {
             }
             JsonUiProgram.this.library.applyModifications(control);
             final UiBindingValues values = new UiBindingValues(inherited);
-            values.put("$__instance_path", new JsonPrimitive(UiExpression.text(inherited.get("$__instance_path")) + "/" + name));
+            values.put("$__instance_path", new JsonPrimitive(NativeUiExpressions.text(inherited.get("$__instance_path")) + "/" + name));
             final Set<String> paths = new LinkedHashSet<>(templatePaths);
             paths.addAll(instancePaths);
             if (paths.size() > MAX_NODES) {
@@ -1557,19 +1557,19 @@ public final class JsonUiProgram {
             }
             values.put("#visible", new JsonPrimitive(true));
             final boolean parentVisible = !inherited.containsKey("$__effective_visible")
-                    || UiExpression.truth(inherited.get("$__effective_visible"));
+                    || NativeUiExpressions.truth(inherited.get("$__effective_visible"));
             values.put("#enabled", new JsonPrimitive(true));
-            UiBindingResolver.declarations(control, values);
+            NativeUiExpressions.BINDINGS.declarations(control, values);
             if (control.has("collection_name")) {
-                values.put("$__collection_name", UiBindingResolver.collectionName(control.get("collection_name"), values));
+                values.put("$__collection_name", NativeUiExpressions.BINDINGS.collectionName(control.get("collection_name"), values));
             }
-            final JsonElement collectionIndex = UiBindingResolver.resolveValue(control.get("collection_index"), values, 0);
+            final JsonElement collectionIndex = NativeUiExpressions.BINDINGS.resolveValue(control.get("collection_index"), values, 0);
             final UiBindings.Scope selectedScope;
             if (parentGrid != null) {
-                if (UiExpression.truth(UiBindingResolver.resolveValue(control.get("ignored"), inherited, 0))) {
+                if (NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(control.get("ignored"), inherited, 0))) {
                     return null;
                 }
-                final int[] position = integerPair(UiBindingResolver.resolveValue(control.get("grid_position"), values, 0), "grid position");
+                final int[] position = integerPair(NativeUiExpressions.BINDINGS.resolveValue(control.get("grid_position"), values, 0), "grid position");
                 final int index;
                 try {
                     index = Math.addExact(Math.multiplyExact(parentGrid.columns, position[1]), position[0]);
@@ -1587,8 +1587,8 @@ public final class JsonUiProgram {
                     throw new IllegalArgumentException("Invalid UI collection index");
                 }
                 final String collection = control.has("collection_name")
-                        ? UiExpression.text(UiBindingResolver.collectionName(control.get("collection_name"), values))
-                        : values.containsKey("$__collection_name") ? UiExpression.text(values.get("$__collection_name"))
+                        ? NativeUiExpressions.text(NativeUiExpressions.BINDINGS.collectionName(control.get("collection_name"), values))
+                        : values.containsKey("$__collection_name") ? NativeUiExpressions.text(values.get("$__collection_name"))
                         : scope == null ? this.defaultCollection() : scope.collection();
                 final UiBindings.Scope parent = scope != null && collection.equals(scope.collection()) ? scope.parent() : scope;
                 selectedScope = this.scope(collection, collectionIndex.getAsInt(), parent, scope);
@@ -1601,40 +1601,40 @@ public final class JsonUiProgram {
                 values.put("#collection_index", new JsonPrimitive(selectedScope.index()));
             }
             if (control.has("collection_length")) {
-                values.put("#collection_length", UiBindingResolver.resolveValue(control.get("collection_length"), values, 0));
+                values.put("#collection_length", NativeUiExpressions.BINDINGS.resolveValue(control.get("collection_length"), values, 0));
             }
-            values.put("#visible", control.has("visible") ? UiBindingResolver.resolveValue(control.get("visible"), values, 0) : new JsonPrimitive(true));
-            values.put("#enabled", control.has("enabled") ? UiBindingResolver.resolveValue(control.get("enabled"), values, 0) : new JsonPrimitive(true));
+            values.put("#visible", control.has("visible") ? NativeUiExpressions.BINDINGS.resolveValue(control.get("visible"), values, 0) : new JsonPrimitive(true));
+            values.put("#enabled", control.has("enabled") ? NativeUiExpressions.BINDINGS.resolveValue(control.get("enabled"), values, 0) : new JsonPrimitive(true));
             // Native render bindings belong to the current control, not the inherited binding scope.
-            values.put("#alpha", control.has("alpha") ? UiBindingResolver.resolveValue(control.get("alpha"), values, 0) : new JsonPrimitive(1));
+            values.put("#alpha", control.has("alpha") ? NativeUiExpressions.BINDINGS.resolveValue(control.get("alpha"), values, 0) : new JsonPrimitive(1));
             values.put("#propagateAlpha", control.has("propagate_alpha")
-                    ? UiBindingResolver.resolveValue(control.get("propagate_alpha"), values, 0) : new JsonPrimitive(false));
+                    ? NativeUiExpressions.BINDINGS.resolveValue(control.get("propagate_alpha"), values, 0) : new JsonPrimitive(false));
             final Set<String> bound = this.bind(control, name, values, selectedScope);
-            final String componentAlias = UiExpression.text(UiBindingResolver.resolveValue(control.get("toggle_view_binding_name"), values, 0));
+            final String componentAlias = NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(control.get("toggle_view_binding_name"), values, 0));
             final var componentState = this.controlBindings(componentAlias.isEmpty() ? name : componentAlias);
             values.putAll(componentState);
             bound.addAll(componentState.keySet());
-            final boolean visible = parentVisible && UiExpression.truth(values.get("#visible"));
+            final boolean visible = parentVisible && NativeUiExpressions.truth(values.get("#visible"));
             values.put("$__effective_visible", new JsonPrimitive(visible));
             final Map<String, JsonElement> registered = values.snapshot();
             this.putControl(name, registered);
             this.putSibling(name, registered);
-            final String toggleAlias = UiExpression.text(UiBindingResolver.resolveValue(control.get("toggle_view_binding_name"), values, 0));
+            final String toggleAlias = NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(control.get("toggle_view_binding_name"), values, 0));
             if (!toggleAlias.isEmpty()) {
                 this.putControl(toggleAlias, registered);
             }
             // Native evaluates ignored before the control's own variables apply, including its own |default ones.
-            if (UiExpression.truth(UiBindingResolver.resolveValue(control.get("ignored"), inherited, 0))) {
+            if (NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(control.get("ignored"), inherited, 0))) {
                 return null;
             }
-            final boolean stateBranch = UiExpression.truth(inherited.get("$__state_branch"));
+            final boolean stateBranch = NativeUiExpressions.truth(inherited.get("$__state_branch"));
             final JsonObject node = new JsonObject();
             node.addProperty("name", name);
             for (final Map.Entry<String, JsonElement> entry : control.entrySet()) {
                 if (entry.getKey().startsWith("$") || UNRESOLVED_CONTROL_KEYS.contains(entry.getKey())) {
                     continue;
                 }
-                node.add(entry.getKey(), UiBindingResolver.resolveValue(entry.getValue(), values, 0,
+                node.add(entry.getKey(), NativeUiExpressions.BINDINGS.resolveValue(entry.getValue(), values, 0,
                         entry.getKey().equals("text_box_name") || entry.getKey().equals("collection_name")));
             }
             for (int index = 0; index < BOUND_PROPERTIES.size(); index++) {
@@ -1677,7 +1677,7 @@ public final class JsonUiProgram {
             }
             node.addProperty("visible", visible);
             if (stateBranch) {
-                node.addProperty("visible_when_active", UiExpression.truth(values.get("#visible")));
+                node.addProperty("visible_when_active", NativeUiExpressions.truth(values.get("#visible")));
             }
             if (!node.has("type")) {
                 node.addProperty("type", "panel");
@@ -1692,7 +1692,7 @@ public final class JsonUiProgram {
                 node.remove("texture_file_system");
             }
             if ("grid".equals(string(node, "type")) && control.has("grid_dimension_binding")) {
-                final JsonElement dimensions = UiBindingResolver.resolveValue(control.get("grid_dimension_binding"), values, 0);
+                final JsonElement dimensions = NativeUiExpressions.BINDINGS.resolveValue(control.get("grid_dimension_binding"), values, 0);
                 if (!dimensions.isJsonArray()) {
                     throw new IllegalArgumentException("Missing UI grid dimension binding");
                 }
@@ -1700,7 +1700,7 @@ public final class JsonUiProgram {
                 node.add("grid_dimensions", dimensions);
             }
             if (node.has("texture")) {
-                final String texture = UiExpression.text(node.get("texture"));
+                final String texture = NativeUiExpressions.text(node.get("texture"));
                 if (FormBindings.LOADING_TEXTURE.equals(texture) && "url".equals(string(node, "texture_file_system"))) {
                     // A pending URL image draws nothing; authored loading indicators bind to this value.
                     node.remove("texture");
@@ -1775,8 +1775,8 @@ public final class JsonUiProgram {
             final String textProperty = "label".equals(string(node, "type")) ? "text"
                     : "custom".equals(string(node, "type")) && "hover_text_renderer".equals(string(node, "renderer")) ? "hover_text" : "";
             if (!textProperty.isEmpty() && node.has(textProperty) && !node.get(textProperty).isJsonNull()) {
-                String text = UiExpression.text(node.get(textProperty));
-                if (!node.has("localize") || UiExpression.truth(node.get("localize"))) {
+                String text = NativeUiExpressions.text(node.get(textProperty));
+                if (!node.has("localize") || NativeUiExpressions.truth(node.get("localize"))) {
                     text = JsonUiProgram.this.translator.apply(text);
                 }
                 final int terminator = text.indexOf(0);
@@ -1824,7 +1824,7 @@ public final class JsonUiProgram {
 
         private void expandChildren(final JsonObject control, final JsonObject node, final JsonArray children,
                                     final Map<String, JsonElement> values, final UiBindings.Scope selectedScope, final int depth) {
-            final JsonElement childControls = UiBindingResolver.resolveControls(control.get("controls"), values);
+            final JsonElement childControls = NativeUiExpressions.BINDINGS.resolveControls(control.get("controls"), values);
             if (childControls.isJsonArray()) {
                 this.children(childControls.getAsJsonArray(), children, values, selectedScope, depth, stateControls(node), manualGrid(node));
             } else if (!childControls.isJsonNull()) {
@@ -1832,15 +1832,15 @@ public final class JsonUiProgram {
             }
             final boolean templateGrid = "grid".equals(string(control, "type")) && control.has("grid_item_template");
             // Templates such as settings_common.option_radio_group_control name their factory through a variable.
-            final JsonElement factoryValue = control.has("factory") ? UiBindingResolver.resolveValue(control.get("factory"), values, 0) : JsonNull.INSTANCE;
+            final JsonElement factoryValue = control.has("factory") ? NativeUiExpressions.BINDINGS.resolveValue(control.get("factory"), values, 0) : JsonNull.INSTANCE;
             final JsonObject factory = factoryValue.isJsonObject() ? factoryValue.getAsJsonObject() : null;
-            final JsonElement factoryIds = factory == null ? JsonNull.INSTANCE : UiBindingResolver.resolveValue(factory.get("control_ids"), values, 0);
+            final JsonElement factoryIds = factory == null ? JsonNull.INSTANCE : NativeUiExpressions.BINDINGS.resolveValue(factory.get("control_ids"), values, 0);
             final boolean factoryOwnsCells = factory != null && (factory.has("control_name")
                     || factoryIds.isJsonObject() && !factoryIds.getAsJsonObject().isEmpty());
             if (factory != null) {
                 if (templateGrid && factory.has("control_name")) {
-                    node.addProperty("factory_name", UiExpression.text(UiBindingResolver.resolveValue(factory.get("name"), values, 0)));
-                    this.gridCollection(UiExpression.text(UiBindingResolver.resolveValue(factory.get("control_name"), values, 0)), node, children, values, selectedScope, depth);
+                    node.addProperty("factory_name", NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(factory.get("name"), values, 0)));
+                    this.gridCollection(NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(factory.get("control_name"), values, 0)), node, children, values, selectedScope, depth);
                 } else if ("slider".equals(string(node, "type")) && factoryIds.isJsonObject()) {
                     this.sliderSteps(factoryIds.getAsJsonObject(), node, children, values, selectedScope, depth);
                 } else {
@@ -1851,13 +1851,13 @@ public final class JsonUiProgram {
                 this.factory(control, control, node, children, values, selectedScope, depth);
             }
             if (templateGrid && !factoryOwnsCells) {
-                this.gridCollection(UiExpression.text(UiBindingResolver.resolveValue(control.get("grid_item_template"), values, 0)), node, children, values, selectedScope, depth);
+                this.gridCollection(NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(control.get("grid_item_template"), values, 0)), node, children, values, selectedScope, depth);
             }
         }
 
         private int animation(final String reference, final Map<String, JsonElement> values,
                               final JsonArray tracks, final Map<String, Integer> indices) {
-            String next = animationName(reference, UiExpression.text(values.get("$__namespace")));
+            String next = animationName(reference, NativeUiExpressions.text(values.get("$__namespace")));
             final int root = indices.getOrDefault(next, tracks.size());
             JsonObject previous = null;
             while (!next.isEmpty()) {
@@ -1876,11 +1876,11 @@ public final class JsonUiProgram {
                     throw new MissingControlException(next);
                 }
                 final Map<String, JsonElement> animated = new HashMap<>(values);
-                UiBindingResolver.declarations(definition, animated);
+                NativeUiExpressions.BINDINGS.declarations(definition, animated);
                 final JsonObject track = new JsonObject();
                 for (final var entry : definition.entrySet()) {
                     if (!entry.getKey().startsWith("$")) {
-                        track.add(entry.getKey(), UiBindingResolver.resolveValue(entry.getValue(), animated, 0));
+                        track.add(entry.getKey(), NativeUiExpressions.BINDINGS.resolveValue(entry.getValue(), animated, 0));
                     }
                 }
                 final int index = tracks.size();
@@ -1922,7 +1922,7 @@ public final class JsonUiProgram {
                     if (!entry.getValue().isJsonObject()) {
                         throw new IllegalArgumentException("Invalid UI control");
                     }
-                    final String name = UiBindingResolver.substitute(entry.getKey(), values).split("@", 2)[0];
+                    final String name = NativeUiExpressions.BINDINGS.substitute(entry.getKey(), values).split("@", 2)[0];
                     final Map<String, JsonElement> context;
                     if (stateControls.contains(name)) {
                         context = new UiBindingValues(values);
@@ -2055,7 +2055,7 @@ public final class JsonUiProgram {
                 if (reference == null) {
                     continue;
                 }
-                final JsonObject child = this.expandChild(UiExpression.text(UiBindingResolver.resolveValue(reference, values, 0)), new JsonObject(),
+                final JsonObject child = this.expandChild(NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(reference, values, 0)), new JsonObject(),
                         stepValues, scope, null, depth + 1);
                 if (child != null) {
                     child.addProperty("slider_step_variant", variant);
@@ -2074,8 +2074,8 @@ public final class JsonUiProgram {
             }
             for (int i = bindings.getAsJsonArray().size() - 1; i >= 0; i--) {
                 final JsonObject binding = bindings.getAsJsonArray().get(i).getAsJsonObject();
-                final String type = UiBindingResolver.bindingName(binding, "binding_type", values);
-                if ("none".equals(type) || UiExpression.truth(UiBindingResolver.resolveValue(binding.get("ignored"), values, 0))
+                final String type = NativeUiExpressions.BINDINGS.bindingName(binding, "binding_type", values);
+                if ("none".equals(type) || NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(binding.get("ignored"), values, 0))
                         || !"#collection_length".equals(bindingTarget(binding, values))) {
                     continue;
                 }
@@ -2090,8 +2090,8 @@ public final class JsonUiProgram {
 
         private void factory(final JsonObject owner, final JsonObject factory, final JsonObject node, final JsonArray children,
                              final Map<String, JsonElement> values, final UiBindings.Scope scope, final int depth) {
-            final JsonElement controlIds = UiBindingResolver.resolveValue(factory.get("control_ids"), values, 0);
-            node.addProperty("factory_name", UiExpression.text(UiBindingResolver.resolveValue(factory.get("name"), values, 0)));
+            final JsonElement controlIds = NativeUiExpressions.BINDINGS.resolveValue(factory.get("control_ids"), values, 0);
+            node.addProperty("factory_name", NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(factory.get("name"), values, 0)));
             // The form controller fills its original button lists. A list created later by a
             // property-selected collection panel keeps its static controls but receives no rows.
             if (this.bindings instanceof FormBindings form && "form_buttons".equals(form.defaultCollection())
@@ -2112,7 +2112,7 @@ public final class JsonUiProgram {
             if (instances != null) {
                 node.addProperty("factory_name", name);
                 final Set<Long> identities = new HashSet<>();
-                final JsonElement maximum = UiBindingResolver.resolveValue(factory.get("max_children_size"), values, 0);
+                final JsonElement maximum = NativeUiExpressions.BINDINGS.resolveValue(factory.get("max_children_size"), values, 0);
                 int start = 0;
                 if (!maximum.isJsonNull()) {
                     if (!maximum.isJsonPrimitive() || !maximum.getAsJsonPrimitive().isNumber()
@@ -2130,7 +2130,7 @@ public final class JsonUiProgram {
                 return;
             }
             if (factory.has("control_name")) {
-                final String reference = UiExpression.text(UiBindingResolver.resolveValue(factory.get("control_name"), values, 0));
+                final String reference = NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(factory.get("control_name"), values, 0));
                 if ("factory".equals(string(node, "type"))) {
                     final JsonObject child = this.expandChild(reference, new JsonObject(), this.created(values, owner), scope, null, depth + 1);
                     if (child != null) {
@@ -2149,7 +2149,7 @@ public final class JsonUiProgram {
                     this.read(Read.FACTORY_KEY, null, null, null, factoryKey);
                     final JsonElement selected = ids.get(factoryKey);
                     if (selected != null) {
-                        final JsonObject child = this.expandChild(UiExpression.text(UiBindingResolver.resolveValue(selected, values, 0)), new JsonObject(), this.created(values, owner), scope, null, depth + 1);
+                        final JsonObject child = this.expandChild(NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(selected, values, 0)), new JsonObject(), this.created(values, owner), scope, null, depth + 1);
                         if (child != null) {
                             children.add(child);
                         }
@@ -2158,13 +2158,13 @@ public final class JsonUiProgram {
                     final JsonElement collection = node.has("collection_length") ? values.get("#collection_length")
                             : this.globalValue("#collection_length");
                     final JsonElement entries = collection != null && collection.isJsonArray() ? collection
-                            : values.get(UiExpression.text(collection));
+                            : values.get(NativeUiExpressions.text(collection));
                     if (entries != null && entries.isJsonArray()) {
                         final List<UiBindings.Scope> rows = this.collectionScopes(string(node, "collection_name"), scope, entries.getAsJsonArray().size());
                         int index = 0;
                         for (final JsonElement entry : entries.getAsJsonArray()) {
                             final int elementIndex = index++;
-                            final JsonElement selected = ids.get(UiExpression.text(entry));
+                            final JsonElement selected = ids.get(NativeUiExpressions.text(entry));
                             if (selected != null) {
                                 final Map<String, JsonElement> context = this.created(values, owner);
                                 if (this.bindings instanceof FormBindings form && "form_buttons".equals(form.defaultCollection())
@@ -2173,7 +2173,7 @@ public final class JsonUiProgram {
                                     context.put("$__form_layout", new JsonPrimitive(true));
                                 }
                                 context.put("#collection_index", new JsonPrimitive(elementIndex));
-                                final JsonObject child = this.expandChild(UiExpression.text(UiBindingResolver.resolveValue(selected, values, 0)), new JsonObject(), context, rows.get(elementIndex), null, depth + 1);
+                                final JsonObject child = this.expandChild(NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(selected, values, 0)), new JsonObject(), context, rows.get(elementIndex), null, depth + 1);
                                 if (child != null) {
                                     children.add(child);
                                 }
@@ -2187,7 +2187,7 @@ public final class JsonUiProgram {
         private void factoryInstance(final JsonObject owner, final JsonObject factory, final JsonArray children, final Map<String, JsonElement> values,
                                      final UiBindings.Scope scope, final int depth, final UiFactoryInstances.Instance instance) {
             final JsonObject properties = instance.properties();
-            final JsonElement controlIds = UiBindingResolver.resolveValue(factory.get("control_ids"), values, 0);
+            final JsonElement controlIds = NativeUiExpressions.BINDINGS.resolveValue(factory.get("control_ids"), values, 0);
             final JsonElement template;
             if (factory.has("control_name")) {
                 template = factory.get("control_name");
@@ -2213,7 +2213,7 @@ public final class JsonUiProgram {
                 this.recorder.copiedControls(previousControls, this.controls);
             }
             try {
-                final JsonObject child = this.expandChild(UiExpression.text(UiBindingResolver.resolveValue(template, context, 0)), new JsonObject(), context, scope, null, depth + 1);
+                final JsonObject child = this.expandChild(NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(template, context, 0)), new JsonObject(), context, scope, null, depth + 1);
                 if (child != null) {
                     child.addProperty("factory_instance_id", instance.id());
                     if (!instance.name().isEmpty()) {
@@ -2234,7 +2234,7 @@ public final class JsonUiProgram {
 
         private void gridCollection(final String reference, final JsonObject node, final JsonArray children,
                                     final Map<String, JsonElement> values, final UiBindings.Scope scope, final int depth) {
-            final String namespace = UiExpression.text(values.get("$__namespace"));
+            final String namespace = NativeUiExpressions.text(values.get("$__namespace"));
             final String template = reference.contains(".") || namespace.isEmpty() ? reference : namespace + "." + reference;
             final String declaredCollection = string(node, "collection_name");
             final String collection = declaredCollection.isEmpty() ? this.defaultCollection() : declaredCollection;
@@ -2256,7 +2256,7 @@ public final class JsonUiProgram {
                 final int capacity = (int) Math.min(MAX_NODES, (long) declaredDimensions[0] * declaredDimensions[1]);
                 limit = Math.min(limit == null ? this.size(this.collection(collection, scope)) : limit, capacity);
             }
-            final String key = UiExpression.text(values.get("$__instance_path"));
+            final String key = NativeUiExpressions.text(values.get("$__instance_path"));
             final UiBindings.Scope controller = this.controllerScope(scope);
             final UiBindings.Window window = this.bindings.window(key, collection, controller);
             this.read(Read.WINDOW, key, collection, controller, window);
@@ -2264,7 +2264,7 @@ public final class JsonUiProgram {
             final UiRetainedBindings retainedBindings = this.retained();
             if (retainedBindings != null) {
                 final JsonElement instance = values.get("$__factory_instance");
-                this.resizeRetained(retainedBindings, key, collection, scope, instance == null ? "" : "|" + UiExpression.text(instance), rows.size());
+                this.resizeRetained(retainedBindings, key, collection, scope, instance == null ? "" : "|" + NativeUiExpressions.text(instance), rows.size());
             }
             if (window == null) {
                 this.collection(template, children, values, rows, depth);
@@ -2292,15 +2292,15 @@ public final class JsonUiProgram {
                 throw new MissingControlException(template);
             }
             final Map<String, JsonElement> dimensions = new HashMap<>(values);
-            UiBindingResolver.declarations(cell, dimensions);
+            NativeUiExpressions.BINDINGS.declarations(cell, dimensions);
             for (final String property : List.of("size", "min_size", "max_size", "offset")) {
                 if (this.rowDependent(cell.get(property), cell, values, rowBindings, new HashSet<>())) {
                     throw new IllegalArgumentException("Windowed UI grid has row-dependent cell geometry");
                 }
             }
-            final JsonElement size = UiBindingResolver.resolveValue(cell.get("size"), dimensions, 0);
+            final JsonElement size = NativeUiExpressions.BINDINGS.resolveValue(cell.get("size"), dimensions, 0);
             if (!fixedPair(size, true) || cell.has("min_size") || cell.has("max_size")
-                    || cell.has("offset") && !zeroPair(UiBindingResolver.resolveValue(cell.get("offset"), dimensions, 0))) {
+                    || cell.has("offset") && !zeroPair(NativeUiExpressions.BINDINGS.resolveValue(cell.get("offset"), dimensions, 0))) {
                 throw new IllegalArgumentException("Windowed UI grid requires fixed cell dimensions");
             }
             final int start = Math.min(window.start(), Math.max(0, rows.size() - 1));
@@ -2494,7 +2494,7 @@ public final class JsonUiProgram {
             if (owner == null) {
                 return null;
             }
-            final JsonElement declared = UiBindingResolver.resolveValue(owner.control().get("controls"), values, 0);
+            final JsonElement declared = NativeUiExpressions.BINDINGS.resolveValue(owner.control().get("controls"), values, 0);
             if (!declared.isJsonArray()) {
                 return null;
             }
@@ -2503,13 +2503,13 @@ public final class JsonUiProgram {
                     continue;
                 }
                 for (final Map.Entry<String, JsonElement> entry : element.getAsJsonObject().entrySet()) {
-                    final String[] parts = UiBindingResolver.substitute(entry.getKey(), values).split("@", 2);
+                    final String[] parts = NativeUiExpressions.BINDINGS.substitute(entry.getKey(), values).split("@", 2);
                     if (!parts[0].equals(sourceControl) || !entry.getValue().isJsonObject()) {
                         continue;
                     }
                     final JsonObject child;
                     if (parts.length == 2) {
-                        final String base = parts[1].contains(".") ? parts[1] : UiExpression.text(values.get("$__namespace")) + "." + parts[1];
+                        final String base = parts[1].contains(".") ? parts[1] : NativeUiExpressions.text(values.get("$__namespace")) + "." + parts[1];
                         final JsonObject template = JsonUiProgram.this.template(base, this.requiredDefinitions);
                         if (template == null) {
                             return null;
@@ -2520,11 +2520,11 @@ public final class JsonUiProgram {
                         child = entry.getValue().getAsJsonObject();
                     }
                     final UiBindingValues childValues = new UiBindingValues(values);
-                    UiBindingResolver.declarations(child, childValues);
-                    final JsonElement bindings = UiBindingResolver.resolveValue(child.get("bindings"), childValues, 0);
+                    NativeUiExpressions.BINDINGS.declarations(child, childValues);
+                    final JsonElement bindings = NativeUiExpressions.BINDINGS.resolveValue(child.get("bindings"), childValues, 0);
                     if (bindings.isJsonArray()) {
                         for (final JsonElement binding : bindings.getAsJsonArray()) {
-                            if (binding.isJsonObject() && !"view".equals(UiBindingResolver.bindingName(binding.getAsJsonObject(), "binding_type", childValues))) {
+                            if (binding.isJsonObject() && !"view".equals(NativeUiExpressions.BINDINGS.bindingName(binding.getAsJsonObject(), "binding_type", childValues))) {
                                 this.applyBinding(binding.getAsJsonObject(), sourceControl, childValues, owner.scope(), JsonNull.INSTANCE, new HashSet<>());
                             }
                         }
@@ -2553,16 +2553,16 @@ public final class JsonUiProgram {
             final Map<String, String> sources = new HashMap<>();
             for (final JsonElement element : bindings.getAsJsonArray()) {
                 final JsonObject binding = element.getAsJsonObject();
-                if (UiExpression.truth(UiBindingResolver.resolveValue(binding.get("ignored"), values, 0))) {
+                if (NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(binding.get("ignored"), values, 0))) {
                     continue;
                 }
-                final String target = UiBindingResolver.bindingName(binding, "target_property_name", values);
+                final String target = NativeUiExpressions.BINDINGS.bindingName(binding, "target_property_name", values);
                 if (!target.equals("#gesture_delta_source") && !target.equals("#gesture_mouse_delta_x") && !target.equals("#gesture_mouse_delta_y")) {
                     continue;
                 }
-                if ("view".equals(UiBindingResolver.bindingName(binding, "binding_type", values))
-                        && target.equals(UiBindingResolver.bindingSource(binding, values))) {
-                    sources.put(target, UiBindingResolver.bindingName(binding, "source_control_name", values));
+                if ("view".equals(NativeUiExpressions.BINDINGS.bindingName(binding, "binding_type", values))
+                        && target.equals(NativeUiExpressions.BINDINGS.bindingSource(binding, values))) {
+                    sources.put(target, NativeUiExpressions.BINDINGS.bindingName(binding, "source_control_name", values));
                 } else {
                     sources.remove(target);
                 }
@@ -2574,10 +2574,10 @@ public final class JsonUiProgram {
 
         private Set<String> bindControl(final JsonObject control, final String name, final Map<String, JsonElement> values, final UiBindings.Scope scope) {
             final Set<String> bound = new HashSet<>();
-            final JsonElement propertyBag = UiBindingResolver.resolveValue(control.get("property_bag"), values, 0, true);
+            final JsonElement propertyBag = NativeUiExpressions.BINDINGS.resolveValue(control.get("property_bag"), values, 0, true);
             if (propertyBag.isJsonObject()) {
                 for (final Map.Entry<String, JsonElement> entry : propertyBag.getAsJsonObject().entrySet()) {
-                    values.put(entry.getKey(), UiBindingResolver.resolveValue(entry.getValue(), values, 0, true));
+                    values.put(entry.getKey(), NativeUiExpressions.BINDINGS.resolveValue(entry.getValue(), values, 0, true));
                     // Native grids read the maximum from their field or a binding update, never from the bag.
                     if (!entry.getKey().equals("#maximum_grid_items")) {
                         bound.add(entry.getKey());
@@ -2590,19 +2590,19 @@ public final class JsonUiProgram {
             values.putAll(this.factoryProperties);
             bound.addAll(this.factoryProperties.keySet());
             final JsonElement bindings = control.has("bindings") && control.get("bindings").isJsonArray()
-                    ? control.get("bindings") : UiBindingResolver.resolveValue(control.get("bindings"), values, 0);
+                    ? control.get("bindings") : NativeUiExpressions.BINDINGS.resolveValue(control.get("bindings"), values, 0);
             if (!bindings.isJsonArray()) {
                 return bound;
             }
             // Collection details initialize the control's event bag before binding updates.
             for (final JsonElement element : bindings.getAsJsonArray()) {
                 final JsonObject binding = element.getAsJsonObject();
-                if (!"collection_details".equals(UiBindingResolver.bindingName(binding, "binding_type", values))
-                        || UiExpression.truth(UiBindingResolver.resolveValue(binding.get("ignored"), values, 0))) {
+                if (!"collection_details".equals(NativeUiExpressions.BINDINGS.bindingName(binding, "binding_type", values))
+                        || NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(binding.get("ignored"), values, 0))) {
                     continue;
                 }
-                final String collection = UiBindingResolver.bindingName(binding, "binding_collection_name", values);
-                final String declaredPrefix = UiBindingResolver.bindingName(binding, "binding_collection_prefix", values);
+                final String collection = NativeUiExpressions.BINDINGS.bindingName(binding, "binding_collection_name", values);
+                final String declaredPrefix = NativeUiExpressions.BINDINGS.bindingName(binding, "binding_collection_prefix", values);
                 final String prefix = declaredPrefix.isEmpty() ? "" : declaredPrefix + "_";
                 if (collection.isEmpty()) {
                     final JsonObject collections = new JsonObject();
@@ -2635,7 +2635,7 @@ public final class JsonUiProgram {
             for (final JsonElement element : bindings.getAsJsonArray()) {
                 final JsonObject binding = element.getAsJsonObject();
                 ordered.add(binding);
-                final String condition = retained == null ? "" : UiBindingResolver.bindingName(binding, "binding_condition", values);
+                final String condition = retained == null ? "" : NativeUiExpressions.BINDINGS.bindingName(binding, "binding_condition", values);
                 if ("visibility_changed".equals(condition)) {
                     conditioned.add(binding);
                 } else if ("once".equals(condition)) {
@@ -2652,8 +2652,8 @@ public final class JsonUiProgram {
             // values until the control's visibility changes, and each change can make the control change again.
             // A factory instance has its own lifetime, so its creation identity separates its state.
             final JsonElement instance = values.get("$__factory_instance");
-            final String key = UiExpression.text(values.get("$__instance_path")) + "|" + scope
-                    + (instance == null ? "" : "|" + UiExpression.text(instance));
+            final String key = NativeUiExpressions.text(values.get("$__instance_path")) + "|" + scope
+                    + (instance == null ? "" : "|" + NativeUiExpressions.text(instance));
             final UiRetainedBindings.Control previous = this.retainedControl(retained, key);
             final UiRetainedBindings.Control state = previous == null ? UiRetainedBindings.Control.created() : previous;
             final Map<String, JsonElement> kept = new HashMap<>(state.values());
@@ -2676,7 +2676,7 @@ public final class JsonUiProgram {
                         this.applyBinding(binding, name, values, scope, propertyBag, bound);
                     }
                 }
-                final boolean now = UiExpression.truth(values.get("#visible"));
+                final boolean now = NativeUiExpressions.truth(values.get("#visible"));
                 if (now == visible || change == MAX_VISIBILITY_CHANGES) {
                     visible = now;
                     break;
@@ -2716,27 +2716,27 @@ public final class JsonUiProgram {
         /** Applies one binding and returns its updated property, or null when the binding did not update one. */
         private String applyBinding(final JsonObject binding, final String name, final Map<String, JsonElement> values,
                                     final UiBindings.Scope scope, final JsonElement propertyBag, final Set<String> bound) {
-            final String bindingType = UiBindingResolver.bindingName(binding, "binding_type", values);
-            if (bindingType.equals("none") || UiExpression.truth(UiBindingResolver.resolveValue(binding.get("ignored"), values, 0))) {
+            final String bindingType = NativeUiExpressions.BINDINGS.bindingName(binding, "binding_type", values);
+            if (bindingType.equals("none") || NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(binding.get("ignored"), values, 0))) {
                 return null;
             }
-            final String sourceControl = UiBindingResolver.bindingName(binding, "source_control_name", values);
+            final String sourceControl = NativeUiExpressions.BINDINGS.bindingName(binding, "source_control_name", values);
             Map<String, JsonElement> source = sourceControl.isEmpty() ? values
-                    : UiExpression.truth(UiBindingResolver.resolveValue(binding.get("resolve_sibling_scope"), values, 0))
+                    : NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(binding.get("resolve_sibling_scope"), values, 0))
                     ? this.siblingSource(sourceControl, name, values) : this.controlSource(sourceControl, values);
             final var componentState = this.controlBindings(sourceControl);
             if (!sourceControl.isEmpty() && !componentState.isEmpty()) {
                 source = new HashMap<>(source);
                 source.putAll(componentState);
             }
-            final String expression = UiBindingResolver.bindingSource(binding, values);
+            final String expression = NativeUiExpressions.BINDINGS.bindingSource(binding, values);
             if (expression.isEmpty()) {
                 return null;
             }
-            final String collection = UiBindingResolver.bindingName(binding, "binding_collection_name", values);
+            final String collection = NativeUiExpressions.BINDINGS.bindingName(binding, "binding_collection_name", values);
             final Engine engine = this.engine(scope, collection, "collection_details".equals(bindingType));
-            final String target = binding.has("target_property_name") ? UiBindingResolver.bindingName(binding, "target_property_name", values)
-                    : binding.has("binding_name_override") ? UiBindingResolver.bindingName(binding, "binding_name_override", values) : expression;
+            final String target = binding.has("target_property_name") ? NativeUiExpressions.BINDINGS.bindingName(binding, "target_property_name", values)
+                    : binding.has("binding_name_override") ? NativeUiExpressions.BINDINGS.bindingName(binding, "binding_name_override", values) : expression;
             final boolean controllerValue = !"view".equals(bindingType) && sourceControl.isEmpty();
             final Object engineValue = controllerValue ? engine.lookup(expression) : null;
             // A controller that supplies no value has not updated this control's authored default.
@@ -2750,7 +2750,7 @@ public final class JsonUiProgram {
                 value = engineValue instanceof JsonElement element ? element : null;
             } else {
                 try {
-                    value = UiBindingResolver.resolveValue(new JsonPrimitive(expression), source, 0);
+                    value = NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive(expression), source, 0);
                 } catch (final IllegalArgumentException unsupported) {
                     if (!"view".equals(bindingType)) {
                         throw unsupported;
@@ -2769,9 +2769,9 @@ public final class JsonUiProgram {
         }
 
         private static String bindingTarget(final JsonObject binding, final Map<String, JsonElement> values) {
-            final String expression = UiBindingResolver.bindingSource(binding, values);
-            return binding.has("target_property_name") ? UiBindingResolver.bindingName(binding, "target_property_name", values)
-                    : binding.has("binding_name_override") ? UiBindingResolver.bindingName(binding, "binding_name_override", values) : expression;
+            final String expression = NativeUiExpressions.BINDINGS.bindingSource(binding, values);
+            return binding.has("target_property_name") ? NativeUiExpressions.BINDINGS.bindingName(binding, "target_property_name", values)
+                    : binding.has("binding_name_override") ? NativeUiExpressions.BINDINGS.bindingName(binding, "binding_name_override", values) : expression;
         }
 
         /** Requirement sets that report additions to the recording cell. */

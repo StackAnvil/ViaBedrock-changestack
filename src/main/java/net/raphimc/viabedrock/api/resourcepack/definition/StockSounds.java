@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.pistonmaster.cubeconverter.resource.PackResources;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -60,7 +61,7 @@ public final class StockSounds {
                     continue;
                 }
                 final String path = sample.name();
-                final String file = this.resolve(packs, path);
+                final String file = this.resolve(storage.resources(), packs, path);
                 if (file == null) {
                     continue;
                 }
@@ -97,35 +98,27 @@ public final class StockSounds {
         return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    private String resolve(final List<ResourcePack> packs, final String path) {
+    private String resolve(final PackResources resources, final List<ResourcePack> packs, final String path) {
         if (!path.startsWith("sounds/") || path.contains("..") || path.contains("\\") || path.endsWith(".fsb") || path.endsWith(".wav")) {
             return null;
         }
         final boolean explicit = path.endsWith(".ogg");
         final String ogg = explicit ? path : path + ".ogg";
-        for (final ResourcePack pack : packs) {
-            final Content content = pack.content();
-            // The first pack with any matching sample wins, then FSB, OGG, WAV within that pack.
-            if (!explicit && content.contains(path + ".fsb")) {
-                return null;
-            }
-            if (content.contains(ogg)) {
-                final String file = "sample/" + id(ogg);
-                if (!this.files.containsKey(file)) {
-                    final byte[] bytes = content.get(ogg);
-                    if (bytes == null || bytes.length < 58 || bytes[0] != 'O' || bytes[1] != 'g' || bytes[2] != 'g' || bytes[3] != 'S'
-                            || bytes[26] != 1 || bytes[27] != 30 || bytes[28] != 1 || !"vorbis".equals(new String(bytes, 29, 6, StandardCharsets.US_ASCII))) {
-                        return null;
-                    }
-                    this.files.put(file, bytes);
-                }
-                return file;
-            }
-            if (!explicit && content.contains(path + ".wav")) {
-                return null;
-            }
+        final var source = resources.soundFile(path, explicit ? List.of("") : List.of("fsb", "ogg", "wav"),
+                layer -> packs.stream().anyMatch(pack -> pack.content() == layer.files()));
+        if (source == null || !source.path().equals(ogg)) {
+            return null;
         }
-        return null;
+        final String file = "sample/" + id(ogg);
+        if (!this.files.containsKey(file)) {
+            final byte[] bytes = source.bytes();
+            if (bytes == null || bytes.length < 58 || bytes[0] != 'O' || bytes[1] != 'g' || bytes[2] != 'g' || bytes[3] != 'S'
+                    || bytes[26] != 1 || bytes[27] != 30 || bytes[28] != 1 || !"vorbis".equals(new String(bytes, 29, 6, StandardCharsets.US_ASCII))) {
+                return null;
+            }
+            this.files.put(file, bytes);
+        }
+        return file;
     }
 
     /** Vorbis I, appendix A. The final Ogg granule counts PCM samples per channel. */

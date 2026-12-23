@@ -309,14 +309,14 @@ public final class NpcDialogueUi {
                 return;
             }
             String target =
-                    UiExpression.text(
-                            UiBindingResolver.resolveValue(
+                    NativeUiExpressions.text(
+                            NativeUiExpressions.BINDINGS.resolveValue(
                                     new JsonPrimitive("$pressed_button_name"), resolved, 0));
             if (node.has("button_mappings")) {
                 for (final JsonElement entry : node.getAsJsonArray("button_mappings")) {
                     final String mapped =
-                            UiExpression.text(
-                                    UiBindingResolver.resolveValue(
+                            NativeUiExpressions.text(
+                                    NativeUiExpressions.BINDINGS.resolveValue(
                                             entry.getAsJsonObject().get("to_button_id"),
                                             resolved,
                                             0));

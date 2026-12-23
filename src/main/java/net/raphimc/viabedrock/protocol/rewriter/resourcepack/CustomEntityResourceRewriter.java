@@ -58,7 +58,7 @@ public class CustomEntityResourceRewriter extends ItemModelResourceRewriter {
         for (final var binding : ModelBindings.collect(entityDefinition, resourcePackStorage.resources().renderControllers()::get)) {
             final String geometryName = entityDefinition.resources().geometries().get(binding.geometry());
             final String textureName = entityDefinition.resources().textures().get(binding.texture());
-            final BedrockGeometryModel bedrockGeometry = resourcePackStorage.resources().entityModels().get(geometryName);
+            final BedrockGeometryModel bedrockGeometry = resourcePackStorage.resources().entityModel(geometryName);
             final String modelKey = binding.geometry() + "_" + binding.texture();
             final boolean hasTexture = textures.contains(textureName);
             this.recordMissingAssets(resourcePackStorage, entityDefinition.identifier(), modelKey, geometryName, textureName, bedrockGeometry != null, hasTexture);

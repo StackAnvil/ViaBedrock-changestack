@@ -281,7 +281,7 @@ final class NpcEditorBindings implements UiBindings {
         final String type = JsonUiProgram.string(node, "type");
         if (type.equals("edit_box")) {
             final String binding =
-                    UiExpression.text(values.get("$text_edit_box_content_binding_name"));
+                    NativeUiExpressions.text(values.get("$text_edit_box_content_binding_name"));
             final int input =
                 switch (binding) {
                     case "#name_text" -> 0;
@@ -307,8 +307,8 @@ final class NpcEditorBindings implements UiBindings {
             return;
         }
         String target =
-                UiExpression.text(
-                        UiBindingResolver.resolveValue(
+                NativeUiExpressions.text(
+                        NativeUiExpressions.BINDINGS.resolveValue(
                                 new JsonPrimitive(
                                         type.equals("toggle")
                                                 ? "$toggle_name"
@@ -318,8 +318,8 @@ final class NpcEditorBindings implements UiBindings {
         if (!COMMANDS.contains(target) && node.has("button_mappings")) {
             for (final var entry : node.getAsJsonArray("button_mappings")) {
                 final String mapped =
-                        UiExpression.text(
-                                UiBindingResolver.resolveValue(
+                        NativeUiExpressions.text(
+                                NativeUiExpressions.BINDINGS.resolveValue(
                                         entry.getAsJsonObject().get("to_button_id"), values, 0));
                 if (COMMANDS.contains(mapped)) {
                     target = mapped;

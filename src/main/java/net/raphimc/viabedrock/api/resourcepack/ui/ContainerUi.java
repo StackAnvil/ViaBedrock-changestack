@@ -769,8 +769,8 @@ public final class ContainerUi {
                     node.addProperty("bundle_slot", reference.get("bundle_slot").getAsInt());
                     node.addProperty("bundle_identity", reference.get("bundle_identity").getAsInt());
                 }
-            } else if (this.singletonCollections.contains(UiExpression.text(resolved.get("$item_collection_name")))) {
-                final String collection = UiExpression.text(resolved.get("$item_collection_name"));
+            } else if (this.singletonCollections.contains(NativeUiExpressions.text(resolved.get("$item_collection_name")))) {
+                final String collection = NativeUiExpressions.text(resolved.get("$item_collection_name"));
                 final var reference = this.collections.get(collection).details().get("#item_renderer_data").getAsJsonObject();
                 node.addProperty("inventory_slot", reference.get("java_slot").getAsInt());
                 node.addProperty("collection", collection);
@@ -818,10 +818,10 @@ public final class ContainerUi {
                 final JsonObject mapping = element.getAsJsonObject();
                 for (final String field : List.of("from_button_id", "to_button_id", "mapping_type")) {
                     if (mapping.has(field)) {
-                        mapping.addProperty(field, UiExpression.text(UiBindingResolver.resolveValue(mapping.get(field), resolved, 0)));
+                        mapping.addProperty(field, NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(mapping.get(field), resolved, 0)));
                     }
                 }
-                final boolean ignored = UiExpression.truth(UiBindingResolver.resolveValue(mapping.get("ignored"), resolved, 0));
+                final boolean ignored = NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(mapping.get("ignored"), resolved, 0));
                 if (mapping.has("ignored")) {
                     mapping.addProperty("ignored", ignored);
                 }
@@ -1087,23 +1087,23 @@ public final class ContainerUi {
         }
 
         private static String countSource(final JsonObject control, final Map<String, JsonElement> values) {
-            String source = UiBindingResolver.bindingName(control, "text", values);
+            String source = NativeUiExpressions.BINDINGS.bindingName(control, "text", values);
             final JsonElement bindings = control.has("bindings") && control.get("bindings").isJsonArray()
-                    ? control.get("bindings") : UiBindingResolver.resolveValue(control.get("bindings"), values, 0);
+                    ? control.get("bindings") : NativeUiExpressions.BINDINGS.resolveValue(control.get("bindings"), values, 0);
             if (!bindings.isJsonArray()) {
                 return source;
             }
             for (final JsonElement element : bindings.getAsJsonArray()) {
                 final JsonObject binding = element.getAsJsonObject();
-                if ("none".equals(UiBindingResolver.bindingName(binding, "binding_type", values))
-                        || UiExpression.truth(UiBindingResolver.resolveValue(binding.get("ignored"), values, 0))) {
+                if ("none".equals(NativeUiExpressions.BINDINGS.bindingName(binding, "binding_type", values))
+                        || NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(binding.get("ignored"), values, 0))) {
                     continue;
                 }
-                final String expression = UiBindingResolver.bindingSource(binding, values);
-                final String target = binding.has("target_property_name") ? UiBindingResolver.bindingName(binding, "target_property_name", values)
-                        : binding.has("binding_name_override") ? UiBindingResolver.bindingName(binding, "binding_name_override", values) : expression;
+                final String expression = NativeUiExpressions.BINDINGS.bindingSource(binding, values);
+                final String target = binding.has("target_property_name") ? NativeUiExpressions.BINDINGS.bindingName(binding, "target_property_name", values)
+                        : binding.has("binding_name_override") ? NativeUiExpressions.BINDINGS.bindingName(binding, "binding_name_override", values) : expression;
                 if ("#text".equals(target)) {
-                    source = UiBindingResolver.bindingName(binding, "source_control_name", values).isEmpty() ? expression : "";
+                    source = NativeUiExpressions.BINDINGS.bindingName(binding, "source_control_name", values).isEmpty() ? expression : "";
                 }
             }
             return source;

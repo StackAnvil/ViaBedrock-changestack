@@ -88,8 +88,8 @@ public abstract class HudFactoryUi implements UiBindings {
     }
 
     private JsonObject factoryBranches(final JsonObject node) {
-        if (node == null || node.has("ignored") && UiExpression.truth(node.get("ignored"))
-                || node.has("visible") && !UiExpression.truth(node.get("visible"))) {
+        if (node == null || node.has("ignored") && NativeUiExpressions.truth(node.get("ignored"))
+                || node.has("visible") && !NativeUiExpressions.truth(node.get("visible"))) {
             return null;
         }
         final JsonArray children = node.getAsJsonArray("children");
@@ -119,8 +119,8 @@ public abstract class HudFactoryUi implements UiBindings {
     }
 
     private static JsonObject visibleBranch(final JsonObject node) {
-        if (node.has("ignored") && UiExpression.truth(node.get("ignored"))
-                || node.has("visible") && !UiExpression.truth(node.get("visible"))) {
+        if (node.has("ignored") && NativeUiExpressions.truth(node.get("ignored"))
+                || node.has("visible") && !NativeUiExpressions.truth(node.get("visible"))) {
             return null;
         }
         return node;

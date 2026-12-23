@@ -96,7 +96,7 @@ public final class CookingUi {
         final var resolved = this.program.resolve(menu.family.host,
                 new Controller(menu, this.title == null ? menu.title : this.title, quantity).retain(this.retained)
                         .bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION)).selectedItem(selected));
-        if (resolved.root() == null || !"screen".equals(UiExpression.text(resolved.root().get("type")))
+        if (resolved.root() == null || !"screen".equals(NativeUiExpressions.text(resolved.root().get("type")))
                 || !resolved.requiredDefinitions().contains(menu.family.host) || !resolved.missingTemplates().isEmpty()) {
             throw new IllegalArgumentException("Incomplete native cooking program");
         }
@@ -464,7 +464,7 @@ public final class CookingUi {
             final JsonArray actions = new JsonArray();
             for (final JsonElement element : node.getAsJsonArray("button_mappings")) {
                 final JsonObject mapping = element.getAsJsonObject();
-                if (!UiExpression.truth(mapping.get("ignored")) && RECIPE_ACTIONS.contains(JsonUiProgram.string(mapping, "to_button_id"))) {
+                if (!NativeUiExpressions.truth(mapping.get("ignored")) && RECIPE_ACTIONS.contains(JsonUiProgram.string(mapping, "to_button_id"))) {
                     actions.add(mapping.deepCopy());
                 }
             }

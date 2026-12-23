@@ -186,8 +186,8 @@ public final class HudRootUi extends HudFactoryUi {
             return false;
         }
         final String type = node.has("type") ? node.get("type").getAsString() : "";
-        if (type.equals("label") && node.has("text") && !UiExpression.text(node.get("text")).isEmpty()
-                || type.equals("image") && node.has("texture") && !UiExpression.text(node.get("texture")).isEmpty()) {
+        if (type.equals("label") && node.has("text") && !NativeUiExpressions.text(node.get("text")).isEmpty()
+                || type.equals("image") && node.has("texture") && !NativeUiExpressions.text(node.get("texture")).isEmpty()) {
             return true;
         }
         final JsonArray children = node.getAsJsonArray("children");

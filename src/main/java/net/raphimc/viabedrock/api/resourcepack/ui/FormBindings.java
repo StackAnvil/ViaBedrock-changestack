@@ -215,11 +215,11 @@ final class FormBindings implements UiBindings {
     public void decorate(final JsonObject node, final JsonObject control, final Map<String, JsonElement> values, final Scope scope) {
         final int selectedElement = this.elementIndex(scope);
         if (Set.of("button", "toggle").contains(JsonUiProgram.string(node, "type"))) {
-            String action = UiExpression.text(UiBindingResolver.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0));
+            String action = NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0));
             if (action.isEmpty() && node.has("button_mappings") && node.get("button_mappings").isJsonArray()) {
                 for (final JsonElement mapping : node.getAsJsonArray("button_mappings")) {
                     if (mapping.isJsonObject()) {
-                        final String target = UiExpression.text(UiBindingResolver.resolveValue(mapping.getAsJsonObject().get("to_button_id"), values, 0));
+                        final String target = NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(mapping.getAsJsonObject().get("to_button_id"), values, 0));
                         if (target.equals("button.form_button_click") || target.equals("button.menu_exit")) {
                             action = target;
                             break;
@@ -258,7 +258,7 @@ final class FormBindings implements UiBindings {
             this.decorateActionTextInput(node, values);
         }
         if (this.custom && ("button".equals(JsonUiProgram.string(node, "type")) || "toggle".equals(JsonUiProgram.string(node, "type")))) {
-            final String pressed = UiExpression.text(UiBindingResolver.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0));
+            final String pressed = NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0));
             if (pressed.equals("button.submit_custom_form")) {
                 node.addProperty("command", "submit");
             } else if (pressed.equals("button.menu_exit") || (node.has("action") && node.get("action").getAsInt() == -1)) {
@@ -291,7 +291,7 @@ final class FormBindings implements UiBindings {
             input.addProperty("type", "input");
             node.add("input", input);
         } else if (("button".equals(widget) || "toggle".equals(widget)) && !node.has("action")
-            && UiExpression.text(UiBindingResolver.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0)).equals("button.submit_custom_form")) {
+            && NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive("$pressed_button_name"), values, 0)).equals("button.submit_custom_form")) {
             node.addProperty("command", "submit");
         }
     }
@@ -352,7 +352,7 @@ final class FormBindings implements UiBindings {
                 result.put("#custom_slider_steps", new JsonPrimitive(options(element).size()));
                 final JsonElement caption = value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
                     && value.getAsInt() >= 0 && value.getAsInt() < options(element).size() ? options(element).get(value.getAsInt()) : new JsonPrimitive("");
-                result.put("#custom_slider_step_text", new JsonPrimitive(this.sliderCaption(element, UiExpression.text(caption))));
+                result.put("#custom_slider_step_text", new JsonPrimitive(this.sliderCaption(element, NativeUiExpressions.text(caption))));
                 result.put("#custom_slider_step_text_value", caption);
                 result.put("#dropdown_option_text", caption);
                 result.put("#custom_dropdown_length", new JsonPrimitive(options(element).size()));
@@ -364,8 +364,8 @@ final class FormBindings implements UiBindings {
             final JsonObject image = element.has("image") && element.get("image").isJsonObject()
                 ? element.getAsJsonObject("image") : new JsonObject();
             final JsonElement texture = image.has("data") ? image.get("data") : new JsonPrimitive("");
-            final boolean pending = "url".equals(string(image, "type")) && !UiExpression.text(texture).isEmpty()
-                && !this.loadedImages.test(UiExpression.text(texture));
+            final boolean pending = "url".equals(string(image, "type")) && !NativeUiExpressions.text(texture).isEmpty()
+                && !this.loadedImages.test(NativeUiExpressions.text(texture));
             result.put("#form_button_texture", pending ? new JsonPrimitive(LOADING_TEXTURE) : texture);
             result.put("#form_button_texture_file_system", image.has("type") ? image.get("type") : new JsonPrimitive("path"));
         }
@@ -378,7 +378,7 @@ final class FormBindings implements UiBindings {
     }
 
     private String sliderCaption(final JsonObject element, final String value) {
-        final String text = element.has("text") ? UiExpression.text(element.get("text")) : "";
+        final String text = element.has("text") ? NativeUiExpressions.text(element.get("text")) : "";
         return BedrockTranslator.translate("options.sliderLabelFormat", this.translator::apply, new Object[]{text, value});
     }
 
