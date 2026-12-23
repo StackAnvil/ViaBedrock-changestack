@@ -887,7 +887,7 @@ public final class JsonUiProgram {
             // Native paths are case-sensitive and permit characters Java identifiers reject.
             // Hash the normalized source name, keeping references and converted bytes identical.
             return "viabedrock:textures/server_ui/" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(textureBasename(path).getBytes(StandardCharsets.UTF_8))) + (path.endsWith(".jpg") ? ".jpg" : ".png");
+                    .digest(textureBasename(path).getBytes(StandardCharsets.UTF_8))) + (path.endsWith(".jpg") || path.endsWith(".jpeg") ? ".jpg" : ".png");
         } catch (final NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
@@ -914,7 +914,7 @@ public final class JsonUiProgram {
     }
 
     private static String textureBasename(final String path) {
-        return path.replaceAll("\\.(png|jpg|tga)$", "");
+        return path.replaceAll("\\.(png|jpe?g|tga)$", "");
     }
 
     private static List<String> loadedPaths(final ResourcePack pack) {

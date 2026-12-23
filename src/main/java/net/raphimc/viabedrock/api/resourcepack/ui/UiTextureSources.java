@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.cubeconverter.resource.PackFiles;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -37,7 +39,6 @@ import java.util.Optional;
 public final class UiTextureSources {
 
     private static final String PREFIX = "textures/server_ui/";
-    private static final List<String> FORMATS = List.of("png", "jpg", "tga");
 
     private final List<Map<String, byte[]>> layers;
     private final Map<String, String> basenames;
@@ -73,7 +74,7 @@ public final class UiTextureSources {
                     continue;
                 }
                 if (image(path)) {
-                    final String basename = path.substring(0, path.length() - 4);
+                    final String basename = path.substring(0, path.lastIndexOf('.'));
                     basenames.putIfAbsent(digest(basename), basename);
                 }
             }
@@ -108,7 +109,7 @@ public final class UiTextureSources {
         // The highest layer with a usable image wins. An unusable image leaves the lower layer's image in place.
         for (int index = this.layers.size() - 1; index >= 0; index--) {
             final Map<String, byte[]> layer = this.layers.get(index);
-            for (final String format : FORMATS) {
+            for (final String format : PackFiles.TEXTURE_EXTENSIONS) {
                 final byte[] bytes = layer.get(basename + "." + format);
                 if (bytes == null || bytes.length > UiTextureLimits.MAX_ENCODED_BYTES) {
                     continue;
@@ -116,7 +117,7 @@ public final class UiTextureSources {
                 final byte[] encoded = UiTextures.encode(bytes, format);
                 if (encoded != null) {
                     // The program names a JPEG image with .jpg and every other image with .png.
-                    return format.equals("jpg") == jpeg ? encoded : null;
+                    return UiTextures.isJpeg(format) == jpeg ? encoded : null;
                 }
                 break;
             }
@@ -125,7 +126,7 @@ public final class UiTextureSources {
     }
 
     private static boolean image(final String path) {
-        return path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga");
+        return path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".tga");
     }
 
     private static String digest(final String basename) {

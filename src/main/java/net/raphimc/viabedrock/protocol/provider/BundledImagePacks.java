@@ -131,7 +131,8 @@ final class BundledImagePacks {
                     throw new IOException("Bundled image identity mismatch");
                 }
                 if (pack == null || !resource.startsWith("textures/") || !(resource.endsWith(".png") || resource.endsWith(".jpg")
-                        || resource.endsWith(".tga") || resource.equals("textures/item_texture.json") || resource.equals("textures/terrain_texture.json"))) {
+                        || resource.endsWith(".tga") || resource.endsWith(".jpeg") || resource.equals("textures/flipbook_textures.json")
+                        || resource.equals("textures/item_texture.json") || resource.equals("textures/terrain_texture.json"))) {
                     throw new IOException("Unsupported bundled image resource");
                 }
                 pack.put(resource, bytes);

@@ -65,12 +65,11 @@ class NativeActorLibraryTest {
         final InMemoryContent definitions = content(2);
         final InMemoryContent textures = content(3);
         final List<String> paths = List.of("sounds.json", "sounds/sound_definitions.json", "sounds/a.ogg", "sounds/b.fsb", "sounds/c.wav",
-                "texts/en_US.lang", "particles/a.json", "render_controllers/a.json", "textures/a.png", "textures/b.tga", "other/c.png");
+                "texts/en_US.lang", "particles/a.json", "render_controllers/a.json", "textures/a.png", "textures/b.tga", "textures/actor.jpg", "textures/icon.jpeg", "other/c.png");
         for (int index = 0; index < paths.size(); index++) {
             definitions.put(paths.get(index), new byte[]{(byte) index, (byte) (index + 1)});
         }
         definitions.put("models/entity/a.json", new byte[]{42});
-        definitions.put("textures/actor.jpg", new byte[]{43});
         definitions.put("animations/a.json", new byte[]{44});
         textures.put("textures/a.png", new byte[]{45});
         final List<ResourcePack> packs = List.of(new ResourcePack(empty), new ResourcePack(definitions), new ResourcePack(textures));

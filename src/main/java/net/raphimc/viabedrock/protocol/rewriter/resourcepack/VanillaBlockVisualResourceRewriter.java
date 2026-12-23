@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -121,6 +122,7 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
                 break;
             }
         }
+        convertIndexedFlipbooks(storage, output);
         convertBeds(storage, output);
         convertGlassPanes(storage, output);
         convertCarriedIcons(storage, output);
@@ -853,6 +855,96 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
         element.add("to", vector(16, 16, 16));
         element.add("faces", faces);
         return element;
+    }
+
+    private static void convertIndexedFlipbooks(final ResourcePackStorage storage, final Content output) {
+        final var textures = new CustomBlockTextures(storage);
+        final var columns = new LinkedHashMap<String, JsonArray>();
+        for (final Flipbook tile : storage.resources().flipbooks().values()) {
+            final int index = tile.atlasIndex();
+            final int variant = tile.variant();
+            final String name = tile.tile();
+            final boolean column = switch (name) {
+                case "bubble_column_outer", "bubble_column_mid", "bubble_column_up_top", "bubble_column_down_top" -> true;
+                default -> false;
+            };
+            final String sprite;
+            if (column && variant == index) {
+                sprite = name + "_" + index;
+            } else if (index == 1 && variant == 0 && name.equals("firefly_bush")) {
+                sprite = "firefly_bush_emissive";
+            } else if (index == 1 && variant == 1 && (name.equals("sculk_catalyst_side") || name.equals("sculk_catalyst_top"))) {
+                sprite = name + "_bloom";
+            } else if (index == 1 && variant == 1 && name.equals("sculk_shrieker_inner_top")) {
+                sprite = "sculk_shrieker_can_summon_inner_top";
+            } else if (name.equals("respawn_anchor_top") && index >= 1 && index <= 4 && variant == index) {
+                sprite = name + "_" + index;
+            } else {
+                continue;
+            }
+
+            if (textures.animation(name, index, variant) == null) {
+                continue;
+            }
+            final var strip = textures.get(name, index, variant).getImage();
+            if (strip.getWidth() > 1024 || strip.getHeight() > 16384) {
+                continue;
+            }
+            final String path = "assets/minecraft/textures/block/" + sprite + ".png";
+            output.putPngImage(path, strip);
+            output.putJson(path + ".mcmeta", CustomBlockResourceRewriter.metadata(tile));
+            if (name.equals("respawn_anchor_top")) {
+                // Java shares one charged top. Bedrock can give each charge a different strip or timing.
+                final var model = texturedModel("minecraft:block/cube_bottom_top", "top", "minecraft:block/" + sprite);
+                final var faces = model.getAsJsonObject("textures");
+                faces.addProperty("bottom", "minecraft:block/respawn_anchor_bottom");
+                faces.addProperty("side", "minecraft:block/respawn_anchor_side" + index);
+                output.putJson("assets/minecraft/models/block/respawn_anchor_" + index + ".json", model);
+            } else if (column) {
+                addColumnVariant(output, columns.computeIfAbsent(name, ignored -> new JsonArray()), name, sprite);
+            }
+        }
+        if (!columns.isEmpty()) {
+            final JsonObject state = new JsonObject();
+            // The Java fluid model has no individual atlas slots. Use one weighted model
+            // list per layer so alternatives do not all render on top of one another.
+            final var parts = new JsonArray();
+            columns.forEach((name, choices) -> {
+                final var part = new JsonObject();
+                if (name.endsWith("_top")) {
+                    final var when = new JsonObject();
+                    when.addProperty("drag", Boolean.toString(name.equals("bubble_column_down_top")));
+                    part.add("when", when);
+                }
+                part.add("apply", choices);
+                parts.add(part);
+            });
+            state.add("multipart", parts);
+            output.putJson("assets/minecraft/blockstates/bubble_column.json", state);
+        }
+    }
+
+    private static void addColumnVariant(final Content output, final JsonArray choices, final String tile, final String sprite) {
+        final boolean top = tile.endsWith("_top");
+        final String texture = "minecraft:block/" + sprite;
+        final JsonObject model;
+        if (top) {
+            model = texturedModel("minecraft:block/water", "cap", texture);
+            final var faces = new JsonObject();
+            final var cap = face("#cap", false);
+            cap.addProperty("cullface", "up");
+            faces.add("up", cap);
+            final var elements = new JsonArray();
+            elements.add(element(faces));
+            model.add("elements", elements);
+        } else {
+            model = texturedModel("minecraft:block/cross", "cross", texture);
+            model.getAsJsonObject("textures").addProperty("particle", "minecraft:block/water_still");
+        }
+        output.putJson("assets/viabedrock/models/block/" + sprite + ".json", model);
+        final var choice = new JsonObject();
+        choice.addProperty("model", "viabedrock:block/" + sprite);
+        choices.add(choice);
     }
 
     private static void convertBeds(final ResourcePackStorage storage, final Content output) {

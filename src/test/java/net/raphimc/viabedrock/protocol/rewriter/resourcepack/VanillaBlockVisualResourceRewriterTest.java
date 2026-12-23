@@ -36,6 +36,41 @@ import static org.junit.jupiter.api.Assertions.*;
 final class VanillaBlockVisualResourceRewriterTest {
 
     @Test
+    void exportsAuthoredAtlasSlotsWithIndependentTimingsAndColumnAlternatives() {
+        final var pack = pack(0xFF112233);
+        final var content = pack.content();
+        content.putPngImage("textures/strip.png", new BufferedImage(2, 4, BufferedImage.TYPE_INT_ARGB));
+        content.putString("textures/flipbook_textures.json", """
+                [
+                  {"atlas_tile":"firefly_bush","atlas_index":1,"flipbook_texture":"textures/strip","ticks_per_frame":3},
+                  {"atlas_tile":"sculk_catalyst_side","atlas_index":1,"atlas_tile_variant":1,"flipbook_texture":"textures/strip"},
+                  {"atlas_tile":"sculk_catalyst_top","atlas_index":1,"atlas_tile_variant":1,"flipbook_texture":"textures/absent"},
+                  {"atlas_tile":"respawn_anchor_top","atlas_index":2,"atlas_tile_variant":2,"flipbook_texture":"textures/strip","ticks_per_frame":5},
+                  {"atlas_tile":"respawn_anchor_top","atlas_index":3,"atlas_tile_variant":3,"flipbook_texture":"textures/strip","ticks_per_frame":7},
+                  {"atlas_tile":"bubble_column_outer","flipbook_texture":"textures/strip"},
+                  {"atlas_tile":"bubble_column_outer","atlas_index":1,"atlas_tile_variant":1,"flipbook_texture":"textures/strip"},
+                  {"atlas_tile":"bubble_column_down_top","atlas_index":2,"atlas_tile_variant":2,"flipbook_texture":"textures/strip"}
+                ]
+                """);
+        final var output = convert(new ResourcePackStorage(List.of(pack)));
+        final String root = "assets/minecraft/textures/block/";
+        assertEquals(3, output.getJson(root + "firefly_bush_emissive.png.mcmeta").getAsJsonObject("animation").get("frametime").getAsInt());
+        assertTrue(output.contains(root + "sculk_catalyst_side_bloom.png"));
+        assertFalse(output.contains(root + "sculk_catalyst_top_bloom.png"));
+        for (int charge : List.of(2, 3)) {
+            final var model = output.getJson("assets/minecraft/models/block/respawn_anchor_" + charge + ".json");
+            assertEquals("minecraft:block/respawn_anchor_top_" + charge, model.getAsJsonObject("textures").get("top").getAsString());
+            assertEquals(charge == 2 ? 5 : 7, output.getJson(root + "respawn_anchor_top_" + charge + ".png.mcmeta")
+                    .getAsJsonObject("animation").get("frametime").getAsInt());
+        }
+        final var parts = output.getJson("assets/minecraft/blockstates/bubble_column.json").getAsJsonArray("multipart");
+        assertEquals(2, parts.size());
+        assertEquals(2, parts.get(0).getAsJsonObject().getAsJsonArray("apply").size());
+        assertTrue(parts.get(1).getAsJsonObject().getAsJsonObject("when").get("drag").getAsBoolean());
+        assertTrue(output.contains("assets/viabedrock/models/block/bubble_column_outer_1.json"));
+    }
+
+    @Test
     void resolvesAcceptedPixelsAboveBuiltinAndLeavesJavaFallbackWhenMissing() {
         final var storage = new ResourcePackStorage(List.of(pack(0xFF445566)), List.of(pack(0xFF112233)));
         final var output = convert(storage);

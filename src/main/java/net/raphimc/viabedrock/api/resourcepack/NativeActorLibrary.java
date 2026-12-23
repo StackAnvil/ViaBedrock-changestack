@@ -88,7 +88,7 @@ public final class NativeActorLibrary {
             packs.add(content);
         }
         return NativeResourceArchive.select(packs, NativeActorLibrary::effectResource, List.of("sounds.json"),
-                List.of(".json", ".png", ".tga", ".ogg", ".fsb", ".wav", ".lang"));
+                List.of(".json", ".png", ".tga", ".jpg", ".jpeg", ".ogg", ".fsb", ".wav", ".lang"));
     }
 
     private static boolean effectResource(final String path) {
@@ -96,7 +96,7 @@ public final class NativeActorLibrary {
                 || path.startsWith("sounds/") && (path.endsWith(".json") || path.endsWith(".ogg") || path.endsWith(".fsb") || path.endsWith(".wav"))
                 || path.startsWith("texts/") && path.endsWith(".lang")
                 || path.endsWith(".json") && (path.startsWith("particles/") || path.startsWith("render_controllers/"))
-                || path.endsWith(".png") || path.endsWith(".tga");
+                || path.endsWith(".png") || path.endsWith(".tga") || path.endsWith(".jpg") || path.endsWith(".jpeg");
     }
 
     static List<Layer> decodePacks(final List<PackedLayer> packs) throws IOException {
@@ -129,7 +129,7 @@ public final class NativeActorLibrary {
         if (path.equals("manifest.json") || path.equals("pack_manifest.json") || path.equals("sounds.json")) {
             return true;
         }
-        if (path.endsWith(".png") || path.endsWith(".tga") || path.endsWith(".jpg")) {
+        if (path.endsWith(".png") || path.endsWith(".tga") || path.endsWith(".jpg") || path.endsWith(".jpeg")) {
             return true;
         }
         if (path.startsWith("sounds/") && (path.endsWith(".ogg") || path.endsWith(".fsb") || path.endsWith(".wav"))) {

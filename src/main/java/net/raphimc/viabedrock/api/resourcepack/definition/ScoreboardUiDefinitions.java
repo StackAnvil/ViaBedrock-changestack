@@ -278,7 +278,7 @@ public final class ScoreboardUiDefinitions {
             background = null;
         }
         for (ResourcePack pack : storage.getPackStackTopToBottom()) {
-            final String fullPath = pack.content().resolvePath(path, "png", "jpg", "tga");
+            final String fullPath = pack.content().resolveTexture(path);
             if (fullPath == null) {
                 continue;
             }
@@ -366,7 +366,7 @@ public final class ScoreboardUiDefinitions {
             return null;
         }
         for (final ResourcePack pack : storage.getPackStackTopToBottom()) {
-            final String fullPath = pack.content().resolvePath(path, "png", "jpg", "tga");
+            final String fullPath = pack.content().resolveTexture(path);
             if (fullPath == null) {
                 continue;
             }

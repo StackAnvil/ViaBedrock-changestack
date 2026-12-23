@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.cubeconverter.resource.PackFiles;
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -71,8 +73,8 @@ final class UiTextures {
                 if (metadata != null) {
                     result.put(path, metadata);
                 }
-            } else if (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")) {
-                images.add(path.substring(0, path.length() - 4));
+            } else if (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".tga")) {
+                images.add(path.substring(0, path.lastIndexOf('.')));
             }
         }
         for (final String basename : images) {
@@ -86,6 +88,10 @@ final class UiTextures {
         }
     }
 
+    static boolean isJpeg(final String format) {
+        return format.equals("jpg") || format.equals("jpeg");
+    }
+
     static void load(final Map<String, byte[]> files, final Map<String, byte[]> result) {
         final Set<String> images = new LinkedHashSet<>();
         for (final var entry : files.entrySet()) {
@@ -96,12 +102,12 @@ final class UiTextures {
             }
             if (path.endsWith(".json")) {
                 result.put(path, entry.getValue());
-            } else if (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")) {
-                images.add(path.substring(0, path.length() - 4));
+            } else if (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".tga")) {
+                images.add(path.substring(0, path.lastIndexOf('.')));
             }
         }
         for (final String path : images) {
-            for (final String format : List.of("png", "jpg", "tga")) {
+            for (final String format : PackFiles.TEXTURE_EXTENSIONS) {
                 final byte[] bytes = files.get(path + "." + format);
                 if (bytes == null || bytes.length > UiTextureLimits.MAX_ENCODED_BYTES) {
                     continue;
@@ -110,7 +116,7 @@ final class UiTextures {
                 if (encoded != null) {
                     result.remove(path + ".png");
                     result.remove(path + ".jpg");
-                    result.put(path + (format.equals("jpg") ? ".jpg" : ".png"), encoded);
+                    result.put(path + (isJpeg(format) ? ".jpg" : ".png"), encoded);
                 }
                 break;
             }
@@ -125,7 +131,7 @@ final class UiTextures {
         try {
             validateDimensions(bytes, format);
             final Content.LazyImage image = new Content.LazyImage(bytes, format);
-            final boolean jpeg = format.equals("jpg");
+            final boolean jpeg = isJpeg(format);
             if (jpeg && image.getImage() == null) {
                 throw new IOException("Invalid UI JPEG");
             }

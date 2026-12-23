@@ -114,8 +114,9 @@ public class ResourcePackStorage implements StorableObject {
         final List<ResourcePack> selectedBuiltins = builtinImagesBottomToTop.stream().filter(baseGameVersion::includes).toList();
         for (ResourcePack builtinImages : selectedBuiltins) {
             for (String path : builtinImages.content().files()) {
-                if (!path.equals("manifest.json") && !path.equals("textures/item_texture.json") && !path.equals("textures/terrain_texture.json") && !(path.startsWith("textures/")
-                        && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")
+                if (!path.equals("manifest.json") && !path.equals("textures/item_texture.json") && !path.equals("textures/terrain_texture.json")
+                        && !path.equals("textures/flipbook_textures.json") && !(path.startsWith("textures/")
+                        && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".tga")
                         || (path.startsWith("textures/ui/") && path.endsWith(".json")
                         && builtinImages.content().contains(path.substring(0, path.length() - 5) + ".png"))))
                         && !(path.startsWith("ui/") && path.endsWith(".json"))
