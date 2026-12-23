@@ -22,6 +22,7 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import java.nio.file.Files;
@@ -90,7 +91,7 @@ final class LanguageFileTest {
             final var content = content(hex.parseHex(row.get("raw").getAsString()));
             final var packs = List.of(new ResourcePack(content));
             final var texts = new ResourcePackStorage(packs).getTexts();
-            final var bootstrapTexts = new TextDefinitions(packs);
+            final var bootstrapTexts = ResourcePackFixtures.storage(packs).resources().language("en_US");
             for (final var query : row.getAsJsonArray("queries")) {
                 final var nativeQuery = query.getAsJsonObject();
                 final byte[] key = hex.parseHex(nativeQuery.get("key").getAsString());

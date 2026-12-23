@@ -38,12 +38,15 @@ import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.ints.IntSortedSet;
 import com.viaversion.viaversion.util.Key;
 
+import net.pistonmaster.cubeconverter.resource.ClientItem;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.blockstate.BuiltinBlockNames;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.NativeItemNames;
 import net.raphimc.viabedrock.api.model.NativeItemHoverText;
+import net.raphimc.viabedrock.api.resourcepack.definition.LanguageIntegerFormat;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.model.NativeEquipmentHoverText;
 import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
@@ -59,7 +62,6 @@ import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.NativeStoragePolicy;
 import net.raphimc.viabedrock.api.model.container.RecipeIngredientMatcher;
 import net.raphimc.viabedrock.api.model.container.Container;
-import net.raphimc.viabedrock.api.resourcepack.definition.ItemDefinitions;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
@@ -112,6 +114,7 @@ import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType
 import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackContext;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -143,6 +146,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
 
     private final Map<String, Integer> items;
     private final Set<String> componentItems;
+    private final Map<String, ClientItem> clientItems;
     private final Int2ObjectMap<IntSortedSet> blockItemValidBlockStates;
     private final Type<BedrockItem> itemType;
     private final Type<BedrockItem> recipeResultType;
@@ -187,8 +191,11 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         if (networkModifiers != null) {
             return networkModifiers;
         }
-        final ItemDefinitions.ItemDefinition definition = this.user().get(ResourcePackStorage.class).getItems().get(identifier);
-        return definition != null && definition.useModifiers() != null ? definition.useModifiers() : ItemUseModifiers.DEFAULT;
+        final ClientItem definition = this.clientItems.get(identifier);
+        if (definition == null || definition.useModifiers() == null) {
+            return ItemUseModifiers.DEFAULT;
+        }
+        return new ItemUseModifiers(definition.useModifiers().movementModifier(), definition.useModifiers().emitVibrations());
     }
 
     public ItemRewriter(final UserConnection user, final ItemEntry[] itemEntries) {
@@ -200,6 +207,13 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         this.foodProperties = this.registry.foodProperties();
         this.items = this.registry.ids();
         this.componentItems = this.registry.componentItems();
+        final var removed = Arrays.stream(itemEntries)
+                .filter(entry -> entry.version() == ItemVersion.DataDriven && this.componentItems.contains(entry.identifier()))
+                .map(ItemEntry::identifier).toList();
+        final var replacements = this.registry.registrations().stream()
+                .filter(entry -> entry.version() == ItemVersion.DataDriven && this.componentItems.contains(entry.identifier()) && entry.componentData() != null)
+                .map(ItemEntry::clientItem).toList();
+        this.clientItems = user.get(ResourcePackStorage.class).resources().itemsWithOverrides(removed, replacements);
         for (ItemEntry itemEntry : this.registry.registrations()) {
             if (itemEntry.componentData() != null
                     && itemEntry.componentData().get("components") instanceof CompoundTag components) {
@@ -368,14 +382,14 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         } else {
             final ResourcePackStorage resourcePackStorage =
                     this.user().get(ResourcePackStorage.class);
-            final ItemDefinitions.ItemDefinition itemDefinition =
-                    resourcePackStorage.getItems().get(identifier);
+            final ClientItem itemDefinition =
+                    this.clientItems.get(identifier);
             final StructuredDataContainer data = ProtocolConstants.createStructuredDataContainer();
 
             if (itemDefinition != null) {
                 if (ordinaryNameKey == null) {
-                    if (itemDefinition.displayNameComponent() != null) {
-                        data.set(StructuredDataKey.ITEM_NAME, TextUtil.stringToNbt(resourcePackStorage.getTexts().translate(itemDefinition.displayNameComponent())));
+                    if (itemDefinition.displayName() != null && !itemDefinition.displayName().isEmpty()) {
+                        data.set(StructuredDataKey.ITEM_NAME, TextUtil.stringToNbt(resourcePackStorage.getTexts().translate(itemDefinition.displayName())));
                     } else if (this.componentItems.contains(identifier)) {
                         data.set(StructuredDataKey.ITEM_NAME, TextUtil.stringToNbt(resourcePackStorage.getTexts().get("item." + Key.stripMinecraftNamespace(identifier))));
                     } else {
@@ -383,8 +397,8 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                     }
                 }
 
-                if (itemDefinition.iconComponent() != null && resourcePackStorage.isLoadedOnJavaClient()) {
-                    data.set(StructuredDataKey.ITEM_MODEL, CustomItemTextureResourceRewriter.getItemModel(resourcePackStorage, itemDefinition.iconComponent(), itemDefinition.handEquipped()));
+                if (itemDefinition.icon() != null && resourcePackStorage.isLoadedOnJavaClient()) {
+                    data.set(StructuredDataKey.ITEM_MODEL, CustomItemTextureResourceRewriter.getItemModel(resourcePackStorage, itemDefinition.icon(), itemDefinition.handEquipped()));
                     data.set(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4, CustomItemTextureResourceRewriter.getCustomModelData("0"));
                 } else {
                     data.set(
@@ -414,9 +428,9 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
 
         ItemCooldown cooldown = this.cooldowns.get(identifier);
         if (cooldown == null) {
-            final ItemDefinitions.ItemDefinition definition = this.user().get(ResourcePackStorage.class).getItems().get(identifier);
-            if (definition != null) {
-                cooldown = definition.cooldown();
+            final ClientItem definition = this.clientItems.get(identifier);
+            if (definition != null && definition.cooldown() != null) {
+                cooldown = new ItemCooldown(definition.cooldown().category(), definition.cooldown().duration());
             }
         }
         if (cooldown != null) {
@@ -692,7 +706,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                 key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key),
                 () -> this.user().get(GameSessionStorage.class).getBedrockBaseGameVersion(),
                 stack -> this.stackingAuxiliary(stack), this::bedrockItemStack, this::itemPrimaryName,
-                (key, value) -> this.user().get(ResourcePackStorage.class).getTexts().formatInteger(key, value)));
+                (key, value) -> LanguageIntegerFormat.format(this.user().get(ResourcePackStorage.class).getTexts().get(key), value)));
     }
 
     private ItemNameContext itemNameContext() {
@@ -1050,6 +1064,10 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
             return ItemCookingProperties.NONE;
         }
         return this.registry.cookingProperties(item);
+    }
+
+    public Map<String, ClientItem> clientItems() {
+        return this.clientItems;
     }
 
     public Set<String> getComponentItems() {

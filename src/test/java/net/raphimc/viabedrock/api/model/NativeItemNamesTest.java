@@ -25,11 +25,8 @@ import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.Unpooled;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.api.resourcepack.content.Content;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -158,14 +155,7 @@ class NativeItemNamesTest {
             final var table = row.has("translations") ? row.getAsJsonObject("translations") : fixture.getAsJsonObject("translations");
             final var translations = new HashMap<String, String>();
             table.entrySet().forEach(entry -> translations.put(entry.getKey(), entry.getValue().getAsString()));
-            final var content = mock(Content.class);
-            when(content.contains("texts/en_US.lang")).thenReturn(true);
-            when(content.getLang("texts/en_US.lang")).thenReturn(translations);
-            final var pack = mock(ResourcePack.class);
-            when(pack.content()).thenReturn(content);
-            final var storage = mock(ResourcePackStorage.class);
-            when(storage.getPackStackBottomToTop()).thenReturn(List.of(pack));
-            final var texts = new TextDefinitions(storage);
+            final var texts = new LanguageTable(translations);
             final CompoundTag data = row.get("data").isJsonNull() ? null : compound(row.getAsJsonObject("data"));
             final String key = row.get("ordinaryKey").getAsString();
             final boolean registered = row.get("registered").getAsBoolean();

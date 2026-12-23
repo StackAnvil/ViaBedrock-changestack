@@ -17,10 +17,11 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MatchmakingState;
 import org.junit.jupiter.api.Test;
 
@@ -34,7 +35,7 @@ final class MatchmakingPacketsTest {
 
     @Test
     void stateToastsUseTheNativeKeysAndArguments() throws Exception {
-        final TextDefinitions texts = texts();
+        final LanguageTable texts = texts();
         assertNull(MatchmakingPackets.message(MatchmakingState.Matchmaking, "Bed Wars", null, texts),
                 "the queue popup replaces the in-queue toast");
         assertEquals("Loading Bed Wars!",
@@ -62,8 +63,8 @@ final class MatchmakingPacketsTest {
         assertNull(MatchmakingPackets.message(MatchmakingState.Idle, "Bed Wars", null, texts));
     }
 
-    private static TextDefinitions texts() throws Exception {
-        return new TextDefinitions(List.of(pack(String.join("\n",
+    private static LanguageTable texts() throws Exception {
+        return ResourcePackFixtures.storage(List.of(pack(String.join("\n",
                 "matchmaking.toast.inQueue=In queue: %s",
                 "matchmaking.toast.loading=Loading %s!",
                 "matchmaking.toast.canceled=The queue was canceled",
@@ -74,7 +75,7 @@ final class MatchmakingPacketsTest {
                 "matchmaking.toast.playerLeftServer=%s left the server, the queue is canceled",
                 "matchmaking.toast.serverShutdown=The server shut down, the queue is canceled",
                 "matchmaking.toast.timedOut=The queue timed out",
-                "matchmaking.toast.requeueAsParty=Rejoining the queue with your party"))));
+                "matchmaking.toast.requeueAsParty=Rejoining the queue with your party")))).resources().language("en_US");
     }
 
     private static ResourcePack pack(final String lang) throws Exception {

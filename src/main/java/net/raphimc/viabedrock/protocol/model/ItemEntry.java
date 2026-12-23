@@ -18,7 +18,12 @@
 package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.StringTag;
+import net.pistonmaster.cubeconverter.resource.ClientItem;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
+
+import java.util.HashMap;
+import java.util.Map;
 
 public record ItemEntry(String identifier, int id, boolean componentBased, int versionId, CompoundTag componentData) {
 
@@ -38,6 +43,48 @@ public record ItemEntry(String identifier, int id, boolean componentBased, int v
     @Override
     public CompoundTag componentData() {
         return this.componentData == null ? null : this.componentData.copy();
+    }
+
+    public ClientItem clientItem() {
+        if (this.componentData == null || !(this.componentData.get("components") instanceof CompoundTag components)) {
+            return new ClientItem(this.identifier, Map.of(), null, false, null, null);
+        }
+        final CompoundTag properties = components.get("item_properties") instanceof CompoundTag tag ? tag : components;
+        Map<String, String> icons = icons(properties);
+        if (icons.isEmpty() && properties != components) {
+            icons = icons(components);
+        }
+        final String displayName = components.get("minecraft:display_name") instanceof CompoundTag name
+                && name.get("value") instanceof StringTag value ? value.getValue() : null;
+        final ItemCooldown cooldown = ItemCooldown.fromNetworkComponents(components);
+        final ItemUseModifiers modifiers = ItemUseModifiers.fromNetworkComponents(components);
+        return new ClientItem(this.identifier, icons, displayName, properties.getBoolean("hand_equipped"),
+                cooldown == null ? null : new ClientItem.Cooldown(cooldown.category(), cooldown.seconds()),
+                new ClientItem.UseModifiers(modifiers.movementModifier(), modifiers.emitVibrations(), null));
+    }
+
+    private static Map<String, String> icons(final CompoundTag components) {
+        final var value = components.get("minecraft:icon");
+        if (value instanceof StringTag name) {
+            return Map.of("default", name.getValue());
+        }
+        if (value instanceof CompoundTag icon) {
+            if (icon.get("textures") instanceof CompoundTag textures) {
+                final Map<String, String> variants = new HashMap<>();
+                for (String key : textures.keySet()) {
+                    if (textures.get(key) instanceof StringTag name) {
+                        variants.put(key, name.getValue());
+                    }
+                }
+                if (!variants.isEmpty()) {
+                    return variants;
+                }
+            }
+            if (icon.get("texture") instanceof StringTag name) {
+                return Map.of("default", name.getValue());
+            }
+        }
+        return Map.of();
     }
 
 }

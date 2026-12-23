@@ -20,11 +20,12 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
+import net.pistonmaster.cubeconverter.resource.LanguageFile;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 import java.nio.charset.StandardCharsets;
@@ -89,7 +90,7 @@ public final class NativeUiContext {
                 servers.add(pack);
             }
         }
-        final TextDefinitions texts = new TextDefinitions(packs);
+        final var texts = new LanguageTable(LanguageFile.merge(packs, pack -> pack.content().getLang("texts/en_US.lang")));
         return new JsonUiProgram(packs, servers::contains, texts::translate);
     }
 

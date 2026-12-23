@@ -22,11 +22,9 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.api.resourcepack.content.Content;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
@@ -41,7 +39,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
@@ -137,14 +134,8 @@ class ItemPrimaryNameTest {
     static void configure(final ItemRewriter items, final UserConnection user, final ItemRegistry registry,
                           final Map<String, String> translations) throws Exception {
         ItemFixtures.installRegistry(items, registry);
-        final var content = mock(Content.class);
-        when(content.contains("texts/en_US.lang")).thenReturn(true);
-        when(content.getLang("texts/en_US.lang")).thenReturn(translations);
-        final var pack = mock(ResourcePack.class);
-        when(pack.content()).thenReturn(content);
         final var resources = mock(ResourcePackStorage.class);
-        when(resources.getPackStackBottomToTop()).thenReturn(List.of(pack));
-        final var texts = new TextDefinitions(resources);
+        final var texts = new LanguageTable(translations);
         when(resources.getTexts()).thenReturn(texts);
         when(user.get(ResourcePackStorage.class)).thenReturn(resources);
         when(user.get(ItemRewriter.class)).thenReturn(items);

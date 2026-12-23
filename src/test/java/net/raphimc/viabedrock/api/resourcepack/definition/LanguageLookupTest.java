@@ -19,11 +19,13 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.pistonmaster.cubeconverter.resource.LanguageTranslations;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.function.Function;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
@@ -35,13 +37,13 @@ final class LanguageLookupTest {
     void foldingCachesValuesWithoutSharingMutableResults() {
         final var table = new HashMap<String, byte[]>();
         table.put("name", new byte[]{1, 2});
-        final var lookup = new LanguageLookup(key -> table.get(NbtUtf8.decode(key)));
+        final var lookup = LanguageTranslations.lookup(key -> table.get(NbtUtf8.decode(key)));
         final byte[] key = NbtUtf8.encode("NAME");
         final byte[] first = lookup.apply(key);
         first[0] = 9;
         table.put("name", new byte[]{3, 4});
         assertArrayEquals(new byte[]{1, 2}, lookup.apply(key));
-        final var replacement = new LanguageLookup(raw -> table.get(NbtUtf8.decode(raw)));
+        final var replacement = LanguageTranslations.lookup(raw -> table.get(NbtUtf8.decode(raw)));
         assertArrayEquals(new byte[]{3, 4}, replacement.apply(key));
         assertNull(lookup.apply(new byte[0]));
     }
@@ -55,7 +57,7 @@ final class LanguageLookupTest {
         for (final String group : new String[]{"cases", "lifecycle"}) {
             final var translations = new HashMap<String, byte[]>();
             final var calls = new JsonArray();
-            LanguageLookup lookup = null;
+            Function<byte[], byte[]> lookup = null;
             int epoch = -1;
             for (final var element : document.getAsJsonArray(group)) {
                 final var row = element.getAsJsonObject();
@@ -66,7 +68,7 @@ final class LanguageLookupTest {
                 }
                 if (epoch != row.get("epoch").getAsInt()) {
                     epoch = row.get("epoch").getAsInt();
-                    lookup = new LanguageLookup(key -> {
+                    lookup = LanguageTranslations.lookup(key -> {
                         final String encoded = hex.formatHex(key);
                         calls.add(encoded);
                         return translations.get(encoded);

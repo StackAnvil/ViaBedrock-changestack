@@ -78,8 +78,8 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
 
     private static JsonObject inventoryIcon(final ResourcePackStorage packs, final String identifier, final JsonObject shield) {
         final var definition = packs.getItems().get(identifier);
-        if (definition != null && definition.iconComponent() != null) {
-            return atlasIcon(packs, definition.iconComponent());
+        if (definition != null && definition.icon() != null) {
+            return atlasIcon(packs, definition.icon());
         }
         if (SHIELD.equals(identifier)) {
             return shield;

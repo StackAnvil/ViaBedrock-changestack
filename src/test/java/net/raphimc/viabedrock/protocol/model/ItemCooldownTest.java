@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.minecraft.item.data.UseCooldown;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
@@ -39,8 +40,8 @@ class ItemCooldownTest {
                 + "\",\"version\":[1,0,0],\"name\":\"Cooldown probe\"}}");
         content.putString("items/wand.json", "{\"minecraft:item\":{\"description\":{\"identifier\":\"probe:wand\"},"
                 + "\"components\":{\"minecraft:cooldown\":{\"category\":\"Probe shared: Ω\",\"duration\":2.75}}}}");
-        final var definitions = new ResourcePackStorage(List.of(new ResourcePack(content))).getItems();
-        final ItemCooldown resourceCooldown = definitions.get("probe:wand").cooldown();
+        final var resources = new ResourcePackStorage(List.of(new ResourcePack(content))).resources();
+        final var resourceCooldown = resources.items().get("probe:wand").cooldown();
         final CompoundTag registryCooldown = new CompoundTag();
         registryCooldown.putString("category", resourceCooldown.category());
         registryCooldown.putFloat("duration", 1.25F);
@@ -48,12 +49,14 @@ class ItemCooldownTest {
         components.put("minecraft:cooldown", registryCooldown);
         final CompoundTag registry = new CompoundTag();
         registry.put("components", components);
-        definitions.addFromNetworkTag("probe:wand", registry);
-        final var javaCooldown = definitions.get("probe:wand").cooldown().javaComponent();
+        final var entry = new ItemEntry("probe:wand", 1, true, ItemVersion.DataDriven, registry);
+        final var definitions = resources.itemsWithOverrides(List.of(), List.of(entry.clientItem()));
+        final var cooldown = definitions.get("probe:wand").cooldown();
+        final var javaCooldown = new ItemCooldown(cooldown.category(), cooldown.duration()).javaComponent();
 
-        assertEquals(2.75F, resourceCooldown.seconds());
+        assertEquals(2.75F, resourceCooldown.duration());
         assertEquals(1.25F, javaCooldown.seconds());
-        assertEquals(resourceCooldown.javaComponent().cooldownGroup(), javaCooldown.cooldownGroup());
+        assertEquals(new ItemCooldown(resourceCooldown.category(), resourceCooldown.duration()).javaComponent().cooldownGroup(), javaCooldown.cooldownGroup());
         assertTrue(javaCooldown.cooldownGroup().matches("[a-z0-9_.-]+:[a-z0-9/._-]+"));
         final var wire = Unpooled.buffer();
         try {

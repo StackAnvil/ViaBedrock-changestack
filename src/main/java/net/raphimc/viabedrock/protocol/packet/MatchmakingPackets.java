@@ -22,8 +22,8 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudToastUi;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -105,7 +105,7 @@ public final class MatchmakingPackets {
             if (!HudPackets.stockNotices(wrapper.user()) && ResourcePackStorage.nativeUiContext(wrapper.user(), HudPackets.hudChannel(wrapper.user(), NativeHudInputs.Kind.MATCHMAKING)) == 0) {
                 return;
             }
-            final TextDefinitions texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
+            final LanguageTable texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
             final MatchmakingQueue queue = wrapper.user().get(MatchmakingQueue.class);
             if (state == MatchmakingState.Matchmaking) {
                 final boolean hidden = queue.enter(texts.translate("matchmaking.toast.inQueue", destination), System.nanoTime());
@@ -126,7 +126,7 @@ public final class MatchmakingPackets {
      * the triggering player's name when the source is not the local player.
      */
     static String message(final MatchmakingState state, final String destination, final Options options,
-                          final TextDefinitions texts) {
+                          final LanguageTable texts) {
         return switch (state) {
             case Matchmaking, Idle -> null;
             case MatchFound -> texts.translate("matchmaking.toast.loading", destination);

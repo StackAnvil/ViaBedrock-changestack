@@ -38,11 +38,11 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeDeathText;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
@@ -234,7 +234,7 @@ final class DeathMessagePacketsTest {
             when(info.getServerState()).thenReturn(State.PLAY);
             this.rules = rules(this.user);
             final var resources = mock(ResourcePackStorage.class);
-            final var texts = mock(TextDefinitions.class);
+            final var texts = mock(LanguageTable.class);
             final var chunks = mock(ChunkTracker.class);
             final Map<Class<?>, Object> storage = Map.of(EntityTracker.class, entities,
                     GameSessionStorage.class, this.session, GameRulesStorage.class, this.rules,

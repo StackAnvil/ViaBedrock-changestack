@@ -18,7 +18,7 @@
 package net.raphimc.viabedrock.api.model;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.protocol.packet.WorldPackets;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -44,7 +44,7 @@ public final class HudStatusLines {
         if (rules == null || packs == null) {
             return Lines.NONE;
         }
-        final TextDefinitions texts = packs.getTexts();
+        final LanguageTable texts = packs.getTexts();
         final Optional<String> position = Boolean.TRUE.equals(rules.getGameRule("showCoordinates"))
                 ? Optional.of(position(texts, x, feetY, z)) : Optional.empty();
         final OptionalLong time = Boolean.TRUE.equals(rules.getGameRule("showDaysPlayed"))
@@ -54,7 +54,7 @@ public final class HudStatusLines {
     }
 
     /** Native map.position with each component floored to a block coordinate. */
-    public static String position(final TextDefinitions texts, final double x, final double feetY, final double z) {
+    public static String position(final LanguageTable texts, final double x, final double feetY, final double z) {
         return texts.translate("map.position", (int) Math.floor(x), (int) Math.floor(feetY), (int) Math.floor(z));
     }
 
@@ -62,7 +62,7 @@ public final class HudStatusLines {
      * Native hudScreen.daysPlayed with the 32-bit level time divided by a day length. A negative quotient means the
      * time overflowed, and the native HUD prints hudScreen.daysPlayed.overflow in place of the number.
      */
-    public static String daysPlayed(final TextDefinitions texts, final long time) {
+    public static String daysPlayed(final LanguageTable texts, final long time) {
         final int days = (int) time / TICKS_PER_DAY;
         final String count = days < 0 ? texts.translate("hudScreen.daysPlayed.overflow") : Integer.toString(days);
         return texts.translate("hudScreen.daysPlayed", count);

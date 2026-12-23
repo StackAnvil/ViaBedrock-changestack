@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
@@ -47,12 +48,12 @@ class TextDefinitionsTest {
         final var parsed = upper.content().getLang("texts/en_US.lang");
         assertThrows(UnsupportedOperationException.class, () -> parsed.put("key", "Changed"));
         upper.content().put("texts/en_US.lang", NbtUtf8.encode("key=After\n"));
-        final var after = new TextDefinitions(List.of(lower, upper));
+        final var after = ResourcePackFixtures.storage(List.of(lower, upper)).resources().language("en_US");
         assertEquals("Upper", before.get("KEY"));
         assertEquals("After", after.get("KEY"));
         assertEquals(Map.of("key", "After"), upper.content().getLang("texts/en_US.lang"));
         upper.content().putStored("texts/en_US.lang", NbtUtf8.encode("key=\n"));
-        assertEquals("Lower", new TextDefinitions(List.of(lower, upper)).get("KEY"));
+        assertEquals("Lower", ResourcePackFixtures.storage(List.of(lower, upper)).resources().language("en_US").get("KEY"));
         assertEquals("After", after.get("KEY"));
     }
 

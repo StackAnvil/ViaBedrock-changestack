@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import io.netty.buffer.Unpooled;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.api.model.NativeProjectileOwnerMessage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -115,7 +116,6 @@ import net.raphimc.viabedrock.protocol.storage.PlayerWaypointTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.protocol.storage.ChunkRadiusNegotiation;
 import net.raphimc.viabedrock.protocol.storage.PacketSyncStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
@@ -137,8 +137,7 @@ public final class MultiStatePackets {
         final DisconnectFailReason disconnectReason = DisconnectFailReason.getByValue(wrapper.read(BedrockTypes.VAR_INT), DisconnectFailReason.Unknown); // reason
         final boolean hasMessage = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT) == 0; // has message
         if (hasMessage) {
-            final TextDefinitions translations = new TextDefinitions(List.of(
-                    BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY)));
+            final LanguageTable translations = new LanguageTable(BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY).content().getLang("texts/en_US.lang"));
             final String rawMessage = wrapper.read(BedrockTypes.STRING); // message
             final String filtered = wrapper.read(BedrockTypes.STRING);
             final ClientSettingsStorage settings = wrapper.user().get(ClientSettingsStorage.class);

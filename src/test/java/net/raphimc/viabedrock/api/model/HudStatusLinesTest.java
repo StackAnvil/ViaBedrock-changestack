@@ -17,10 +17,11 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.protocol.storage.WorldClockTracker;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class HudStatusLinesTest {
 
-    private static final TextDefinitions TEXTS = texts("""
+    private static final LanguageTable TEXTS = texts("""
             map.position=Position: %s, %s, %s
             hudScreen.daysPlayed=Days played: %s
             hudScreen.daysPlayed.overflow=Too many to count!
@@ -58,12 +59,12 @@ class HudStatusLinesTest {
         assertEquals(30_050L, tracker.overworldTime(400L, 0).orElseThrow());
     }
 
-    private static TextDefinitions texts(final String lang) {
+    private static LanguageTable texts(final String lang) {
         final InMemoryContent content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID()
                 + "\",\"version\":[1,0,0],\"name\":\"HUD status texts\"}}");
         content.put("texts/en_US.lang", NbtUtf8.encode(lang));
-        return new TextDefinitions(List.of(new ResourcePack(content)));
+        return ResourcePackFixtures.storage(List.of(new ResourcePack(content))).resources().language("en_US");
     }
 
 }

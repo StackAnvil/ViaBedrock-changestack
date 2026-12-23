@@ -19,7 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform.MusicPlaybackRestrictions;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MusicPlaybackState;
 
@@ -49,7 +49,7 @@ final class MusicPlaybackFailures {
     private MusicPlaybackFailures() {
     }
 
-    static List<String> messages(final byte[] payload, final TextDefinitions texts, final MusicPlaybackRestrictions restrictions) {
+    static List<String> messages(final byte[] payload, final LanguageTable texts, final MusicPlaybackRestrictions restrictions) {
         final var groups = new EnumMap<Reason, List<String>>(Reason.class);
         final ByteBuf input = Unpooled.wrappedBuffer(payload);
         try {

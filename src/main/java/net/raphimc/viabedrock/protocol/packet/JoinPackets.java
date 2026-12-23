@@ -38,10 +38,9 @@ import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
 import com.viaversion.viaversion.protocols.base.v1_7.ClientboundBaseProtocol1_7;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
-import net.raphimc.viabedrock.api.resourcepack.definition.ItemDefinitions;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.api.util.BitSets;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.StringUtil;
@@ -453,19 +452,7 @@ public final class JoinPackets {
             final ItemRewriter itemRewriter = new ItemRewriter(wrapper.user(), itemEntries);
             wrapper.user().put(itemRewriter);
             gameSession.setItemRegistryReceived(true);
-            final ItemDefinitions itemDefinitions = wrapper.user().get(ResourcePackStorage.class).getItems();
-
-            // Component items are loaded from the item registry entries
-            for (final ItemEntry entry : itemEntries) {
-                if (entry.version() == ItemVersion.DataDriven && itemRewriter.getComponentItems().contains(entry.identifier())) {
-                    itemDefinitions.remove(entry.identifier());
-                }
-            }
-            for (ItemEntry itemEntry : itemRewriter.getItemRegistry().registrations()) {
-                if (itemEntry.componentData() != null && itemEntry.version() == ItemVersion.DataDriven && itemRewriter.getComponentItems().contains(itemEntry.identifier())) {
-                    itemDefinitions.addFromNetworkTag(itemEntry.identifier(), itemEntry.componentData());
-                }
-            }
+            wrapper.user().get(ResourcePackStorage.class).setRegisteredItems(itemRewriter.clientItems());
         });
         protocol.registerClientboundTransition(ClientboundBedrockPackets.AVAILABLE_ENTITY_IDENTIFIERS,
             State.CONFIGURATION, (PacketHandler) PacketWrapper::cancel, // Bedrock client ignores entity identifiers before start game
@@ -485,8 +472,7 @@ public final class JoinPackets {
     }
 
     private static void writePlayStatusKickMessage(final PacketWrapper wrapper, final PlayStatus status) {
-        final TextDefinitions translations = new TextDefinitions(List.of(
-                BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY)));
+        final LanguageTable translations = new LanguageTable(BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY).content().getLang("texts/en_US.lang"));
 
         switch (status) {
             case LoginFailed_ClientOld -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.outdatedClient"));

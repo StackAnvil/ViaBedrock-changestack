@@ -949,7 +949,7 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
 
     private static void convertBeds(final ResourcePackStorage storage, final Content output) {
         final var definition = storage.getItems().get("minecraft:bed");
-        final String icon = definition != null && definition.iconComponent() != null ? definition.iconComponent() : "bed";
+        final String icon = definition != null && definition.icon() != null ? definition.icon() : "bed";
         final List<TextureDefinitions.ItemTextureDefinition> textures = storage.getTextures().itemTextures().get(icon);
         if (textures == null || textures.isEmpty()) {
             return;
@@ -978,8 +978,8 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
         if (definition == null) {
             definition = storage.getItems().get(identifier);
         }
-        if (definition != null && definition.iconComponent() != null) {
-            final var icons = storage.getTextures().itemTextures().get(definition.iconComponent());
+        if (definition != null && definition.icon() != null) {
+            final var icons = storage.getTextures().itemTextures().get(definition.icon());
             if (icons != null && !icons.isEmpty()) {
                 convertItemSprite(storage, output, name, icons.getFirst().texturePath(), false);
             }

@@ -29,6 +29,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.pistonmaster.cubeconverter.resource.SoundEvents;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
@@ -36,7 +37,6 @@ import net.raphimc.viabedrock.api.model.CustomMusic;
 import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.model.SpawnParticleEffect;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -716,7 +716,7 @@ public final class WorldEffectPackets {
                         wrapper.cancel();
                     } else {
                         wrapper.setPacketType(ClientboundPackets26_4.SYSTEM_CHAT);
-                        final TextDefinitions textDefinitions = wrapper.user().get(ResourcePackStorage.class).getTexts();
+                        final LanguageTable textDefinitions = wrapper.user().get(ResourcePackStorage.class).getTexts();
                         final int sleepingPlayerCount = data.getInt("sleepingPlayerCount");
                         final int playerCount = data.getInt("overworldPlayerCount");
                         final String key = sleepingPlayersKey(sleepingPlayerCount, playerCount, data.getInt("ableToSleep") != 0);

@@ -71,7 +71,7 @@ final class LanguageTranslationsTest {
                     final var pair = entry.getAsJsonArray();
                     translations.put(NbtUtf8.decode(hex.parseHex(pair.get(0).getAsString())), hex.parseHex(pair.get(1).getAsString()));
                 }
-                final var lookup = new LanguageLookup(key -> translations.get(NbtUtf8.decode(key)));
+                final var lookup = LanguageTranslations.lookup(key -> translations.get(NbtUtf8.decode(key)));
                 tables.add(key -> {
                     if (attempts.isEmpty() || attempts.get(attempts.size() - 1).getAsInt() != index) {
                         attempts.add(index);

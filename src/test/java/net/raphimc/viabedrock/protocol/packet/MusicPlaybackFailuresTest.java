@@ -18,9 +18,10 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import io.netty.buffer.Unpooled;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform.MusicPlaybackRestrictions;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MusicPlaybackFailuresTest {
 
-    private final TextDefinitions texts;
+    private final LanguageTable texts;
 
     MusicPlaybackFailuresTest() throws Exception {
         final var pack = new InMemoryContent();
@@ -47,7 +48,7 @@ class MusicPlaybackFailuresTest {
                 disc.ownershipOrConnectivity.failedSong=Check %s
                 disc.cellularDataDisabled.failedSong=Cellular %s
                 """);
-        this.texts = new TextDefinitions(List.of(new ResourcePack(pack)));
+        this.texts = ResourcePackFixtures.storage(List.of(new ResourcePack(pack))).resources().language("en_US");
     }
 
     @Test

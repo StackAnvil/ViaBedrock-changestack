@@ -24,6 +24,8 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.pistonmaster.cubeconverter.resource.ClientItem;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
+import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -46,31 +48,26 @@ class ItemDefinitionsTest {
 
     @Test
     void keepsNamespacedIconsFromDirectAndLegacyRegistryComponents() {
-        final var packs = ResourcePackFixtures.storage(List.of());
-        final ItemDefinitions definitions = new ItemDefinitions(packs);
         final CompoundTag data = new CompoundTag();
         final CompoundTag components = new CompoundTag();
         data.put("components", components);
         components.putString("minecraft:icon", "ztp:iron_hammer");
-        definitions.addFromNetworkTag("ztp:iron_hammer", data);
-        assertEquals("ztp:iron_hammer", definitions.get("ztp:iron_hammer").iconComponent());
+        assertEquals("ztp:iron_hammer", new ItemEntry("ztp:iron_hammer", 1, true, ItemVersion.DataDriven, data).clientItem().icon());
 
         final CompoundTag properties = new CompoundTag();
         final CompoundTag icon = new CompoundTag();
         icon.putString("texture", "ztp:diamond_hammer");
         properties.put("minecraft:icon", icon);
         components.put("item_properties", properties);
-        definitions.addFromNetworkTag("ztp:diamond_hammer", data);
-        assertEquals("ztp:diamond_hammer", definitions.get("ztp:diamond_hammer").iconComponent());
+        assertEquals("ztp:diamond_hammer", new ItemEntry("ztp:diamond_hammer", 1, true, ItemVersion.DataDriven, data).clientItem().icon());
     }
 
     @Test
     void readsGeyserNetworkIcon() {
-        final var packs = ResourcePackFixtures.storage(List.of());
-        final ItemDefinitions definitions = new ItemDefinitions(packs);
         final CompoundTag properties = new CompoundTag();
         final CompoundTag textures = new CompoundTag();
         textures.putString("default", "minecart_furnace");
+        textures.putString("active", "minecart_lit");
         final CompoundTag icon = new CompoundTag();
         icon.put("textures", textures);
         properties.put("minecraft:icon", icon);
@@ -78,20 +75,21 @@ class ItemDefinitionsTest {
         components.put("item_properties", properties);
         final CompoundTag data = new CompoundTag();
         data.put("components", components);
-        definitions.addFromNetworkTag("geysermc:furnace_minecart", data);
-        assertEquals("minecart_furnace", definitions.get("geysermc:furnace_minecart").iconComponent());
+        final var item = new ItemEntry("geysermc:furnace_minecart", 1, true, ItemVersion.DataDriven, data).clientItem();
+        assertEquals("minecart_furnace", item.icon());
+        assertEquals("minecart_lit", item.icons().get("active"));
     }
 
     @Test
-    void emptyPackDisplayNameOverridesLowerPackWithoutHidingOrdinaryName() {
+    void upperPackDisplayNameOverridesLowerPackEvenWhenEmpty() {
         final String identifier = "custom:probe";
         for (final boolean objectForm : List.of(false, true)) {
             for (final String value : List.of("", " ", identifier)) {
                 final ResourcePack lower = itemPack(identifier, identifier, false);
                 final ResourcePack upper = itemPack(identifier, value, objectForm);
                 final var packs = ResourcePackFixtures.storage(List.of(lower, upper));
-                final var definition = new ItemDefinitions(packs).get(identifier);
-                assertEquals(value.isEmpty() ? null : value, definition.displayNameComponent());
+                final var definition = packs.resources().items().get(identifier);
+                assertEquals(value, definition.displayName());
             }
         }
     }

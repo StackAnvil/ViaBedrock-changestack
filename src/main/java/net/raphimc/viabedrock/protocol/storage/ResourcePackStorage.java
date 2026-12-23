@@ -19,6 +19,8 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.pistonmaster.cubeconverter.resource.ClientItem;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.pistonmaster.cubeconverter.resource.PackResources;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -58,7 +60,6 @@ public class ResourcePackStorage implements StorableObject {
     private final Map<String, Object> converterData = new ConcurrentHashMap<>();
 
     private final PackResources resources;
-    private final TextDefinitions texts;
     private final TextFormattingDefinitions textFormatting;
     private final ScoreboardUiDefinitions scoreboardUi;
     private JsonUiProgram jsonUiProgram;
@@ -68,7 +69,7 @@ public class ResourcePackStorage implements StorableObject {
     private CookingUi cookingUi;
     private final BlockCullingDefinitions blockCulling;
     private VoxelShapeRegistry.Snapshot voxelShapes = new VoxelShapeRegistry.Snapshot(List.of(), Map.of(), 0);
-    private final ItemDefinitions items;
+    private Map<String, ClientItem> registeredItems;
     private final AttachableDefinitions attachables;
     private final TextureDefinitions textures;
     private final StockSounds sounds;
@@ -148,11 +149,9 @@ public class ResourcePackStorage implements StorableObject {
                 .map(pack -> new PackResources.Layer(pack.key().toString(), pack.content())).toList(),
                 ProtocolConstants.BEDROCK_VERSION_NAME, problem -> ViaBedrock.getPlatform().getLogger().log(Level.WARNING,
                 "Failed to read " + problem.path() + " in pack " + problem.pack(), problem.cause()));
-        this.texts = new TextDefinitions(this);
         this.textFormatting = new TextFormattingDefinitions(this);
         this.scoreboardUi = new ScoreboardUiDefinitions(this);
         this.blockCulling = new BlockCullingDefinitions(this);
-        this.items = new ItemDefinitions(this);
         this.attachables = new AttachableDefinitions(this);
         this.textures = new TextureDefinitions(this);
         this.sounds = new StockSounds(this);
@@ -327,8 +326,8 @@ public class ResourcePackStorage implements StorableObject {
         return this.resources;
     }
 
-    public TextDefinitions getTexts() {
-        return this.texts;
+    public LanguageTable getTexts() {
+        return this.resources.language("en_US");
     }
 
     public BlockCullingDefinitions getBlockCulling() {
@@ -343,8 +342,12 @@ public class ResourcePackStorage implements StorableObject {
         this.voxelShapes = shapes;
     }
 
-    public ItemDefinitions getItems() {
-        return this.items;
+    public Map<String, ClientItem> getItems() {
+        return this.registeredItems != null ? this.registeredItems : this.resources.items();
+    }
+
+    public void setRegisteredItems(final Map<String, ClientItem> items) {
+        this.registeredItems = items;
     }
 
     public AttachableDefinitions getAttachables() {
