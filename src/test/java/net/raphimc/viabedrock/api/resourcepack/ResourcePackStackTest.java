@@ -17,12 +17,16 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
+import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.charset.StandardCharsets;
 import java.awt.image.BufferedImage;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
@@ -93,6 +97,30 @@ class ResourcePackStackTest {
     }
 
     @Test
+    void wrappedClientMcpackPreservesOtherVariantsWhenExportingEdits(@TempDir final Path directory) throws Exception {
+        final InMemoryContent archive = new InMemoryContent();
+        archive.putString("client/manifest.json", """
+                {"format_version":2,"header":{"name":"client","uuid":"%s","version":[1,0,0]},
+                 "modules":[{"type":"resources","uuid":"%s","version":[1,0,0]}],
+                 "subpacks":[{"folder_name":"high"},{"folder_name":"low"}]}
+                """.formatted(UUID.randomUUID(), UUID.randomUUID()));
+        archive.putString("client/textures/shared.txt", "base");
+        archive.putString("client/subpacks/high/textures/detail.txt", "original");
+        archive.putString("client/subpacks/low/textures/detail.txt", "low");
+        final Path file = Files.write(directory.resolve("client.mcpack"), archive.toZip());
+        final ResourcePack pack = new ResourcePack(new ZipContent(Files.readAllBytes(file)));
+        final Content selected = pack.selectSubpack("high").content();
+        assertEquals("base", selected.getString("textures/shared.txt"));
+        assertEquals("original", selected.getString("textures/detail.txt"));
+        selected.putString("textures/detail.txt", "edited");
+
+        final ResourcePack exported = new ResourcePack(new ZipContent(selected.source().toZip()));
+        assertEquals("edited", exported.selectSubpack("high").content().getString("textures/detail.txt"));
+        assertEquals("low", exported.selectSubpack("low").content().getString("textures/detail.txt"));
+        assertEquals("original", pack.selectSubpack("high").content().getString("textures/detail.txt"));
+    }
+
+    @Test
     void unknownServerSubpackSelectsRootPackInsteadOfFailing() {
         final InMemoryContent content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":[0,0,1],\"name\":\"test\"},\"subpacks\":[{\"folder_name\":\"low\",\"name\":\"Low\"}]}");
@@ -108,7 +136,7 @@ class ResourcePackStackTest {
 
     @Test
     void missingTextureInSubpackFallsThroughToLowerPack() {
-        final SubpackContent upper = new SubpackContent(new InMemoryContent(), "selected");
+        final Content upper = Content.of(new InMemoryContent().select("selected"));
         final InMemoryContent lower = new InMemoryContent();
         lower.putPngImage("textures/shared.png", new BufferedImage(2, 3, BufferedImage.TYPE_INT_ARGB));
 

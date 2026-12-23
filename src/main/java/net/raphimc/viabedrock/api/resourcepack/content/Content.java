@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.content;
 
+import net.pistonmaster.cubeconverter.resource.PackFiles;
 import com.viaversion.viaversion.libs.gson.Gson;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -41,7 +42,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-public abstract class Content {
+public class Content implements PackFiles<byte[]> {
 
     // Keep comments legal through the end-of-document check, but still reject a second root value.
     private static final Gson PACK_JSON = GsonUtil.getGson().newBuilder().setStrictness(Strictness.LENIENT).create();
@@ -50,9 +51,39 @@ public abstract class Content {
 
     private final Map<String, Map<String, String>> langCache = new ConcurrentHashMap<>();
 
-    public abstract List<String> getFilesShallow(final String path, final String extension);
+    private final PackFiles<byte[]> files;
 
-    public abstract List<String> getFilesDeep(final String path, final String extension);
+    public Content(final PackFiles<byte[]> files) {
+        this.files = files;
+    }
+
+    public static Content of(final PackFiles<byte[]> files) {
+        return files instanceof Content content ? content : new Content(files);
+    }
+
+    @Override
+    public Content source() {
+        final PackFiles<byte[]> source = this.files.source();
+        return source == this.files ? this : of(source);
+    }
+
+    @Override
+    public String selectedSubpack() {
+        return this.files.selectedSubpack();
+    }
+
+    @Override
+    public List<String> files() {
+        return this.files.files();
+    }
+
+    public List<String> getFilesShallow(final String path, final String extension) {
+        return this.files.shallowFiles(path, extension);
+    }
+
+    public List<String> getFilesDeep(final String path, final String extension) {
+        return this.files.files(path, extension);
+    }
 
     public String getFullPath(final String shortNamePath, final String... extensions) {
         if (this.contains(shortNamePath)) {
@@ -67,10 +98,17 @@ public abstract class Content {
         return null;
     }
 
-    public abstract boolean contains(final String path);
+    @Override
+    public boolean contains(final String path) {
+        return this.files.contains(path);
+    }
 
-    public abstract byte[] get(final String path);
+    @Override
+    public byte[] get(final String path) {
+        return this.files.get(path);
+    }
 
+    @Override
     public final boolean put(final String path, final byte[] data) {
         final boolean replaced = this.putBytes(path, data);
         this.langCache.remove(path);
@@ -90,7 +128,9 @@ public abstract class Content {
         return this.storedZipEntries.contains(path);
     }
 
-    protected abstract boolean putBytes(final String path, final byte[] data);
+    protected boolean putBytes(final String path, final byte[] data) {
+        return this.files.put(path, data);
+    }
 
     public String getString(final String path) {
         final byte[] bytes = this.get(path);
@@ -131,6 +171,14 @@ public abstract class Content {
             return null;
         }
 
+        return decodeJson(string);
+    }
+
+    public static JsonObject decodeJson(final byte[] bytes) {
+        return decodeJson(new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    private static JsonObject decodeJson(final String string) {
         return PACK_JSON.fromJson(string.trim(), JsonObject.class);
     }
 

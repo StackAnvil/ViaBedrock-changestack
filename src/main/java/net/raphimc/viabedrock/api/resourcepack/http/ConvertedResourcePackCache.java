@@ -29,7 +29,6 @@ import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
-import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 import net.raphimc.viabedrock.api.util.FileSystemUtil;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
@@ -341,8 +340,8 @@ public class ConvertedResourcePackCache {
             writeString(output, conversionVersion);
             for (ResourcePack pack : packs) {
                 writeString(output, pack.key().toString());
-                final Content source = pack.content() instanceof SubpackContent selected ? selected.source() : pack.content();
-                writeString(output, pack.content() instanceof SubpackContent selected ? selected.selectedSubpack() : "");
+                final Content source = pack.content().source();
+                writeString(output, pack.content().selectedSubpack());
                 final List<String> paths = new ArrayList<>(source.getFilesDeep("", ""));
                 paths.sort(String::compareTo);
                 output.writeInt(paths.size());

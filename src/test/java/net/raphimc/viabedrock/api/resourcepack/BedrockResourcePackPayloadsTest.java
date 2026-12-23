@@ -21,7 +21,6 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import org.junit.jupiter.api.Test;
@@ -54,7 +53,7 @@ class BedrockResourcePackPayloadsTest {
         source.putString("blocks.json", "{\"example:block\":{\"textures\":\"source_only\"}}");
         final byte[] original = source.toZip();
         final ZipContent received = new ZipContent(original);
-        final SubpackContent selected = new SubpackContent(received, "high/nested");
+        final Content selected = Content.of(received.select("high/nested"));
         final ResourcePack pack = new ResourcePack(selected);
         final Content exported = export(List.of(pack), pack);
         assertFalse(exported.contains("assets/viabedrock/actor_library.bin"));

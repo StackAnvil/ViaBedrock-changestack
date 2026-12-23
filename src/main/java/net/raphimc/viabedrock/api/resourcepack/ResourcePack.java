@@ -17,15 +17,12 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
-import net.pistonmaster.cubeconverter.resource.PackLayout;
-import net.pistonmaster.cubeconverter.resource.PackManifestReader;
+import net.pistonmaster.cubeconverter.resource.BedrockResourcePack;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
-import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 
 import javax.crypto.Cipher;
@@ -50,7 +47,7 @@ public class ResourcePack {
     private final String name;
     private final Content content;
     private final List<Key> dependencies;
-    private final Set<String> subpacks;
+    private final BedrockResourcePack<byte[]> pack;
 
     public ResourcePack(Content content) {
         try {
@@ -61,32 +58,15 @@ public class ResourcePack {
                     content = new ZipContent(content.get(files.get(0)));
                 }
             }
-            if (!content.contains("manifest.json") && !content.contains("pack_manifest.json")) {
-                final String manifest = PackLayout.manifest(content.getFilesDeep("", ""));
-                if (manifest != null) {
-                    final String prefix = manifest.substring(0, manifest.lastIndexOf('/') + 1);
-                    final Content root = new InMemoryContent();
-                    for (String file : content.getFilesDeep(prefix, "")) {
-                        root.put(file.substring(prefix.length()), content.get(file));
-                    }
-                    content = root;
-                }
-            }
-            if (!content.contains("manifest.json") && !content.contains("pack_manifest.json")) {
-                throw new IllegalStateException("Missing manifest.json");
-            }
-            final JsonObject manifestJson = content.contains("manifest.json") ? content.getJson("manifest.json") : content.getJson("pack_manifest.json");
-            final var manifest = PackManifestReader.DOCUMENT.decode(manifestJson);
-            final int formatVersion = manifest.formatVersion();
+            this.pack = BedrockResourcePack.open(content, Content::decodeJson);
+            final int formatVersion = this.pack.manifest().formatVersion();
             if (formatVersion < 1 || formatVersion > 3) {
                 throw new IllegalStateException("Unsupported format version: " + formatVersion);
             }
-            final var graph = manifest.graph();
-            this.key = new Key(graph.id().uuid(), graph.id().version());
-            this.name = manifest.name();
-            this.dependencies = graph.dependencies().stream().map(id -> new Key(id.uuid(), id.version())).toList();
-            this.subpacks = PackManifestReader.subpacks(manifestJson).keySet();
-            this.content = content;
+            this.key = new Key(this.pack.id().uuid(), this.pack.id().version());
+            this.name = this.pack.manifest().name();
+            this.dependencies = this.pack.dependencies().stream().map(id -> new Key(id.uuid(), id.version())).toList();
+            this.content = Content.of(this.pack.files());
         } catch (final Throwable e) {
             throw new RuntimeException("Failed to parse resource pack", e);
         }
@@ -96,22 +76,22 @@ public class ResourcePack {
         this.key = source.key;
         this.name = source.name;
         this.dependencies = source.dependencies;
-        this.subpacks = source.subpacks;
+        this.pack = source.pack;
         this.content = content;
     }
 
     /** The empty name selects the root pack. Other names must match a manifest subpack's folder_name. */
     public boolean hasSubpack(final String subpackName) {
-        return subpackName.isEmpty() || this.subpacks.contains(subpackName);
+        return this.pack.hasSubpack(subpackName);
     }
 
     public boolean hasSubpacks() {
-        return !this.subpacks.isEmpty();
+        return !this.pack.subpacks().isEmpty();
     }
 
     /** A name the manifest does not declare selects the root pack, so a server's stale selection cannot block the join. */
     public ResourcePack selectSubpack(final String subpackName) {
-        return new ResourcePack(this, new SubpackContent(this.content, this.hasSubpack(subpackName) ? subpackName : ""));
+        return new ResourcePack(this, Content.of(this.pack.select(this.hasSubpack(subpackName) ? subpackName : "")));
     }
 
     public void decryptContent(final byte[] contentKey, final String expectedContentId) {

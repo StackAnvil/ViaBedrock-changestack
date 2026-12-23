@@ -17,9 +17,9 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
+import net.pistonmaster.cubeconverter.resource.PackLayout;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -42,7 +42,7 @@ public final class NativeActorLibrary {
     /** Complete source context and the existing actor view, without compression for local consumers. */
     public static List<Layer> resources(final Collection<ResourcePack> bottomToTop, final Predicate<ResourcePack> server) throws IOException {
         final List<ResourcePack> packs = List.copyOf(bottomToTop);
-        final List<Map<String, byte[]>> sources = NativeResourceArchive.select(packs.stream().map(pack -> source(pack.content())).toList(),
+        final List<Map<String, byte[]>> sources = NativeResourceArchive.select(packs.stream().map(pack -> pack.content().source()).toList(),
                 ignored -> true, List.of(), List.of(""));
         final List<Layer> layers = new ArrayList<>(packs.size());
         for (int index = 0; index < packs.size(); index++) {
@@ -52,12 +52,8 @@ public final class NativeActorLibrary {
         return List.copyOf(layers);
     }
 
-    static Content source(final Content content) {
-        return content instanceof SubpackContent selected ? selected.source() : content;
-    }
-
     static String selection(final Content content) throws IOException {
-        final String selection = content instanceof SubpackContent selected ? selected.selectedSubpack() : "";
+        final String selection = content.selectedSubpack();
         validateSelection(selection);
         return selection;
     }
@@ -73,21 +69,17 @@ public final class NativeActorLibrary {
         if (selection.isEmpty() && source.keySet().stream().allMatch(path -> !path.startsWith("subpacks/") && resource(path))) {
             return new Layer(server, source, source, selection);
         }
-        final Map<String, byte[]> effective = new LinkedHashMap<>();
-        source.forEach((path, bytes) -> {
-            if (!path.startsWith("subpacks/") && resource(path)) {
-                effective.put(path, bytes);
+        return new Layer(server, selectedFiles(source, selection, NativeActorLibrary::resource), source, selection);
+    }
+
+    private static Map<String, byte[]> selectedFiles(final Map<String, byte[]> source, final String selection, final Predicate<String> include) {
+        final Map<String, byte[]> result = new LinkedHashMap<>();
+        new PackLayout(selection).files(source.keySet()).forEach((path, physical) -> {
+            if (include.test(path)) {
+                result.put(path, source.get(physical));
             }
         });
-        if (!selection.isEmpty()) {
-            final String prefix = "subpacks/" + selection + '/';
-            source.forEach((path, bytes) -> {
-                if (path.startsWith(prefix) && resource(path.substring(prefix.length()))) {
-                    effective.put(path.substring(prefix.length()), bytes);
-                }
-            });
-        }
-        return new Layer(server, effective, source, selection);
+        return result;
     }
 
     /** Shares effect dependencies while preserving empty layers and excluding actor-only definitions. */
@@ -193,21 +185,7 @@ public final class NativeActorLibrary {
          * so consumers that need other files read them here instead of widening the actor view.
          */
         public Map<String, byte[]> selectedFiles(final Predicate<String> include) {
-            final Map<String, byte[]> result = new LinkedHashMap<>();
-            this.sourceResources.forEach((path, bytes) -> {
-                if (!path.startsWith("subpacks/") && include.test(path)) {
-                    result.put(path, bytes);
-                }
-            });
-            if (!this.selectedSubpack.isEmpty()) {
-                final String prefix = "subpacks/" + this.selectedSubpack + '/';
-                this.sourceResources.forEach((path, bytes) -> {
-                    if (path.startsWith(prefix) && include.test(path.substring(prefix.length()))) {
-                        result.put(path.substring(prefix.length()), bytes);
-                    }
-                });
-            }
-            return result;
+            return NativeActorLibrary.selectedFiles(this.sourceResources, this.selectedSubpack, include);
         }
     }
 

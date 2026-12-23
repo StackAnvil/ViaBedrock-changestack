@@ -49,7 +49,7 @@ public final class BedrockResourcePackPayloads {
     public static Content export(final String baseGameVersion, final Collection<ResourcePack> bottomToTop,
                                  final Predicate<ResourcePack> server) throws IOException {
         final List<ResourcePack> packs = List.copyOf(bottomToTop);
-        NativeResourceArchive.select(packs.stream().map(pack -> NativeActorLibrary.source(pack.content())).toList(),
+        NativeResourceArchive.select(packs.stream().map(pack -> pack.content().source()).toList(),
                 ignored -> true, List.of(), List.of(""));
         final Content result = new InMemoryContent();
         final JsonObject index = new JsonObject();
@@ -59,7 +59,7 @@ public final class BedrockResourcePackPayloads {
         final JsonArray layers = new JsonArray();
         final MessageDigest digest = digest();
         for (final ResourcePack pack : packs) {
-            final Content source = NativeActorLibrary.source(pack.content());
+            final Content source = pack.content().source();
             byte[] zip = source instanceof ZipContent received ? received.sourceZip() : source.toZip();
             try {
                 NativeResourceArchive.validateSourceDirectory(zip);

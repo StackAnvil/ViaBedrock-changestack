@@ -22,7 +22,6 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.provider.impl.InMemoryResourcePackProvider;
@@ -104,7 +103,7 @@ class ConvertedResourcePackCacheTest {
         final InMemoryContent source = new InMemoryContent();
         source.putAll(pack(new UUID(0, 1), new byte[]{1}).content());
         source.put("subpacks/unselected/future.custom", new byte[]{1});
-        final ResourcePack pack = new ResourcePack(new SubpackContent(source, ""));
+        final ResourcePack pack = new ResourcePack(Content.of(source.select("")));
         final String before = ConvertedResourcePackCache.fingerprint(List.of(pack));
         source.put("subpacks/unselected/future.custom", new byte[]{2});
         assertNotEquals(before, ConvertedResourcePackCache.fingerprint(List.of(pack)));
