@@ -79,26 +79,6 @@ public class ResourcePackDownloadTracker implements StorableObject {
         this.downloads.remove(key);
     }
 
-    /** Return a failed HTTP attempt's budget before the game protocol retries the pack. */
-    public final class HttpReservation implements AutoCloseable {
-        private long bytes;
-
-        public void reserve(final int count) {
-            ResourcePackDownloadTracker.this.reserve(count);
-            this.bytes += count;
-        }
-
-        public void commit() {
-            this.bytes = 0;
-        }
-
-        @Override
-        public void close() {
-            ResourcePackDownloadTracker.this.release(this.bytes);
-            this.bytes = 0;
-        }
-    }
-
     /** Chunk assembly is owned by the event loop; a completed buffer is read only by its decoder. */
     public static final class Download {
 
@@ -211,6 +191,26 @@ public class ResourcePackDownloadTracker implements StorableObject {
             return this.data;
         }
 
+    }
+
+    /** Return a failed HTTP attempt's budget before the game protocol retries the pack. */
+    public final class HttpReservation implements AutoCloseable {
+        private long bytes;
+
+        public void reserve(final int count) {
+            ResourcePackDownloadTracker.this.reserve(count);
+            this.bytes += count;
+        }
+
+        public void commit() {
+            this.bytes = 0;
+        }
+
+        @Override
+        public void close() {
+            ResourcePackDownloadTracker.this.release(this.bytes);
+            this.bytes = 0;
+        }
     }
 
 }
