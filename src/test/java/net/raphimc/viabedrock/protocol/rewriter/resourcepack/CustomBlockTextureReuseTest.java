@@ -43,6 +43,28 @@ class CustomBlockTextureReuseTest {
     private static final int[] PIXELS = {0x00123456, 0x7F224466, 0x804080C0, 0xFFABCDEF};
 
     @Test
+    void selectsIndexedStripsIndependentlyAndFallsBackToTheIndexedStill() throws Exception {
+        final CountingContent content = content(PIXELS);
+        content.putString("textures/terrain_texture.json", """
+                {"texture_data":{"skin":{"textures":["textures/base","textures/still"]}}}
+                """);
+        content.putPngImage("textures/still.png", new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB));
+        content.putPngImage("textures/strip.png", new BufferedImage(2, 4, BufferedImage.TYPE_INT_ARGB));
+        content.putString("textures/flipbook_textures.json", """
+                [{"atlas_tile":"skin","atlas_index":1,"flipbook_texture":"textures/strip","ticks_per_frame":3},
+                 {"atlas_tile":"skin","atlas_index":1,"atlas_tile_variant":1,"flipbook_texture":"textures/strip","ticks_per_frame":6},
+                 {"atlas_tile":"skin","atlas_index":1,"atlas_tile_variant":2,"flipbook_texture":"textures/absent"}]
+                """);
+        final var textures = new CustomBlockTextures(storage(content));
+        assertNull(textures.animation("skin"));
+        assertEquals(4, textures.get("skin", 1, 0).getImage().getHeight());
+        assertEquals(3, textures.animation("skin", 1, 0).ticks());
+        assertEquals(6, textures.animation("skin", 1, 1).ticks());
+        assertEquals(2, textures.get("skin", 1, 2).getImage().getHeight());
+        assertNull(textures.animation("skin", 1, 2));
+    }
+
+    @Test
     void exportsTheAnimatedCrystalFaceSeparatelyFromTheStaticBaseAndOtherTimings() throws Exception {
         final CountingContent content = content(PIXELS);
         final var strip = new BufferedImage(2, 4, BufferedImage.TYPE_INT_ARGB);

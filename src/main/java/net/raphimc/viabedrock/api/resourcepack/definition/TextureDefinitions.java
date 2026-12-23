@@ -17,7 +17,6 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import net.pistonmaster.cubeconverter.resource.Flipbook;
 import net.pistonmaster.cubeconverter.resource.TextureAtlas;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
@@ -26,7 +25,6 @@ import java.util.*;
 public class TextureDefinitions {
 
     private final Map<String, List<ItemTextureDefinition>> itemTextures = new HashMap<>();
-    private final Map<String, Flipbook> flipbooks = new HashMap<>();
     private final Map<String, String> terrainTextures = new HashMap<>();
     private final Map<String, TextureAtlas.Tile> terrainTextureVariants = new HashMap<>();
     private final Set<String> serverTerrainTextures = new HashSet<>();
@@ -44,11 +42,6 @@ public class TextureDefinitions {
                 }
             });
         }
-        resources.flipbooks().forEach((key, animation) -> {
-            if (key.atlasIndex() == 0 && key.variant() == 0) {
-                this.flipbooks.put(key.tile(), animation);
-            }
-        });
         resourcePackStorage.resources().itemTextures().forEach((name, tile) -> {
             final List<ItemTextureDefinition> items = new ArrayList<>();
             for (int i = 0; i < tile.textures().groups().size(); i++) {
@@ -63,10 +56,6 @@ public class TextureDefinitions {
 
     public Map<String, List<ItemTextureDefinition>> itemTextures() {
         return Collections.unmodifiableMap(this.itemTextures);
-    }
-
-    public Flipbook flipbook(final String tile) {
-        return this.flipbooks.get(tile);
     }
 
     public Map<String, String> terrainTextures() {

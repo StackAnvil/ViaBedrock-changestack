@@ -34,7 +34,7 @@ public final class CustomBlockTextures {
     private static final String MISSING_TILE = "textures/blocks/missing_tile";
 
     private final ResourcePackStorage storage;
-    private final Map<String, Flipbook> animations = new HashMap<>();
+    private final Map<Flipbook, Boolean> animations = new HashMap<>();
     private final Map<String, Content.LazyImage> images = new HashMap<>();
     private final Map<Content.LazyImage, Transparency> transparency = new IdentityHashMap<>();
     private Content.LazyImage missingTile;
@@ -45,22 +45,28 @@ public final class CustomBlockTextures {
     }
 
     public Content.LazyImage get(final String texture) {
-        final var flipbook = this.storage.getTextures().flipbook(texture);
-        if (flipbook != null) {
-            if (!this.animations.containsKey(texture)) {
-                final var strip = this.image(flipbook.path());
-                final var pixels = strip == null ? null : strip.getImage();
-                this.animations.put(texture, pixels != null && flipbook.fits(pixels.getWidth(), pixels.getHeight()) ? flipbook : null);
-            }
-            if (this.animations.get(texture) != null) {
-                return this.image(flipbook.path());
-            }
-        }
-        return this.image(this.storage.getTextures().terrainTextures().get(texture));
+        return this.get(texture, 0, 0);
+    }
+
+    public Content.LazyImage get(final String texture, final int index, final int variant) {
+        final Flipbook animation = this.animation(texture, index, variant);
+        return this.image(animation == null ? this.storage.getTextures().terrainTexture(texture, index) : animation.path());
     }
 
     public Flipbook animation(final String texture) {
-        return this.animations.get(texture);
+        return this.animation(texture, 0, 0);
+    }
+
+    public Flipbook animation(final String texture, final int index, final int variant) {
+        final Flipbook flipbook = this.storage.resources().flipbook(texture, index, variant);
+        if (flipbook == null) {
+            return null;
+        }
+        return this.animations.computeIfAbsent(flipbook, tile -> {
+            final var strip = this.image(tile.path());
+            final var pixels = strip == null ? null : strip.getImage();
+            return pixels != null && tile.fits(pixels.getWidth(), pixels.getHeight());
+        }) ? flipbook : null;
     }
 
     private Content.LazyImage image(final String path) {

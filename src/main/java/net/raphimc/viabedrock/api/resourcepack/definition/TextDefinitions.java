@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
+import net.pistonmaster.cubeconverter.resource.LanguageTranslations;
+
 import net.pistonmaster.cubeconverter.resource.LanguageFile;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;

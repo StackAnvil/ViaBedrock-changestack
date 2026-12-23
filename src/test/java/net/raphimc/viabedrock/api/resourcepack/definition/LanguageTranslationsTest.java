@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
+import net.pistonmaster.cubeconverter.resource.LanguageTranslations;
+
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.io.NbtUtf8;

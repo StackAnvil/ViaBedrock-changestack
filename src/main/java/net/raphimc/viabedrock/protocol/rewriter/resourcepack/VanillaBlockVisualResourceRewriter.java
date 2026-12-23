@@ -21,6 +21,7 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.resource.Flipbook;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextureDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
@@ -891,7 +892,11 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
                 convertItemSprite(storage, output, name, icons.getFirst().texturePath(), false);
             }
         } else {
-            convertItemSprite(storage, output, name, storage.getTextures().terrainTexture(terrainTexture, index), true);
+            final var textures = new CustomBlockTextures(storage);
+            final var sprite = textures.get(terrainTexture, index, 0);
+            if (sprite != null) {
+                writeItemSprite(output, name, sprite, true, textures.animation(terrainTexture, index, 0));
+            }
         }
     }
 
@@ -905,34 +910,43 @@ public final class VanillaBlockVisualResourceRewriter implements ResourcePackRew
             if (source == null) {
                 continue;
             }
-            final var image = source.getImage();
-            if (image != null && image.getWidth() <= 1024 && image.getHeight() <= 1024) {
-                final String texture = "viabedrock:item/native/" + name;
-                output.putPngImage("assets/viabedrock/textures/item/native/" + name + ".png", image);
-                final JsonObject model = new JsonObject();
-                model.addProperty("parent", "minecraft:item/generated");
-                final JsonObject layers = new JsonObject();
-                layers.addProperty("layer0", texture);
-                model.add("textures", layers);
-                if (pane) {
-                    // The target-native inventory plate is tilted; held panes remain generated flat sprites.
-                    final JsonObject gui = new JsonObject();
-                    gui.add("rotation", vector(30, 225, 0));
-                    gui.add("scale", vector(0.75F, 0.75F, 0.75F));
-                    final JsonObject display = new JsonObject();
-                    display.add("gui", gui);
-                    model.add("display", display);
-                }
-                output.putJson("assets/viabedrock/models/item/native/" + name + ".json", model);
-                final JsonObject rendering = new JsonObject();
-                rendering.addProperty("type", "minecraft:model");
-                rendering.addProperty("model", "viabedrock:item/native/" + name);
-                final JsonObject item = new JsonObject();
-                item.add("model", rendering);
-                // Java beds use a special renderer, so changing only its model cannot select the native sprite.
-                output.putJson("assets/minecraft/items/" + name + ".json", item);
-            }
+            writeItemSprite(output, name, source, pane, null);
             break;
+        }
+    }
+
+    private static void writeItemSprite(final Content output, final String name, final Content.LazyImage source,
+                                        final boolean pane, final Flipbook animation) {
+        final var image = source.getImage();
+        if (image != null && image.getWidth() <= 1024 && image.getHeight() <= 1024) {
+            final String texture = "viabedrock:item/native/" + name;
+            final String path = "assets/viabedrock/textures/item/native/" + name + ".png";
+            output.putPngImage(path, image);
+            if (animation != null) {
+                output.putJson(path + ".mcmeta", CustomBlockResourceRewriter.metadata(animation));
+            }
+            final JsonObject model = new JsonObject();
+            model.addProperty("parent", "minecraft:item/generated");
+            final JsonObject layers = new JsonObject();
+            layers.addProperty("layer0", texture);
+            model.add("textures", layers);
+            if (pane) {
+                // The target-native inventory plate is tilted; held panes remain generated flat sprites.
+                final JsonObject gui = new JsonObject();
+                gui.add("rotation", vector(30, 225, 0));
+                gui.add("scale", vector(0.75F, 0.75F, 0.75F));
+                final JsonObject display = new JsonObject();
+                display.add("gui", gui);
+                model.add("display", display);
+            }
+            output.putJson("assets/viabedrock/models/item/native/" + name + ".json", model);
+            final JsonObject rendering = new JsonObject();
+            rendering.addProperty("type", "minecraft:model");
+            rendering.addProperty("model", "viabedrock:item/native/" + name);
+            final JsonObject item = new JsonObject();
+            item.add("model", rendering);
+            // Java beds use a special renderer, so changing only its model cannot select the native sprite.
+            output.putJson("assets/minecraft/items/" + name + ".json", item);
         }
     }
 

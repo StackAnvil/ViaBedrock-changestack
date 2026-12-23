@@ -163,7 +163,7 @@ public class CustomBlockResourceRewriter implements ResourcePackRewriter.Rewrite
         return method.equals("opaque") ? 255 : method.startsWith("alpha_test") ? (pixel >>> 24 >= 128 ? 255 : 0) : pixel >>> 24;
     }
 
-    private static JsonObject metadata(final Flipbook tile) {
+    static JsonObject metadata(final Flipbook tile) {
         final JsonObject animation = new JsonObject();
         animation.addProperty("frametime", tile.ticks());
         animation.addProperty("interpolate", tile.blend());
